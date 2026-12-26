@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Params
+import Manyanlib.Ref.Spec.Splice
 
 /-!
 # An override of the configuration, as a constant
@@ -254,6 +255,117 @@ theorem rename_over_self {x y : _root_.String} {d : Expr} (hm : ¬ Mentions x d)
     simp [renamer, overR, hzx])) a]
   exact Expr.rename_self _ d ps fun _ _ _ => by simp [renamer]
 
+theorem plainMeaning_congr {ρ ρ' : Scope U} {ps : List _root_.String} {d : Expr} (h : Agree ρ ρ' d) :
+    M.plainMeaning ρ ps d = M.plainMeaning ρ' ps d := by
+  unfold plainMeaning
+  split
+  · rw [den_agree d h]
+  · exact congrArg Meaning.op (funext fun as => den_agree d (h.append _))
+
+theorem meaningOf_plain {ρ : Scope U} {x : _root_.String} {ps : List _root_.String} {d : Expr} (hx : ¬ Mentions x d) :
+    M.meaningOf ρ x ps d = M.plainMeaning ρ ps d := by
+  unfold meaningOf plainMeaning
+  split
+  · rfl
+  · rw [opOf_plain (.inl hx)]
+
+
+omit M in
+/-- `U` with `x` defined as `y` is, just before `y`'s definition:
+`x(ps) == d`, `y(ps) == d`. -/
+def withOp (x y : _root_.String) (U : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  U.flatMap fun q => if q.1 == y then [(x, q.2.1, q.2.2), q] else [q]
+
+omit M in
+theorem flatMap_withOp {x y : _root_.String} :
+    ∀ {L : List (_root_.String × List _root_.String × Expr)}, y ∉ L.map (·.1) →
+      L.flatMap (fun q => if q.1 == y then [(x, q.2.1, q.2.2), q] else [q]) = L
+  | [], _ => rfl
+  | q :: L, h => by
+    have hq : (q.1 == y) = false := beq_false_of_ne fun e => h (by simp [e])
+    simp only [List.flatMap_cons, hq, Bool.false_eq_true, ite_false, List.singleton_append, List.cons.injEq, true_and]
+    exact flatMap_withOp fun h' => h (List.mem_cons_of_mem _ h')
+
+omit M in
+theorem withOp_split {x y : _root_.String} {A B : List (_root_.String × List _root_.String × Expr)}
+    {ps : List _root_.String} {d : Expr} (hA : y ∉ A.map (·.1)) (hB : y ∉ B.map (·.1)) :
+    withOp x y (A ++ (y, ps, d) :: B) = A ++ (x, ps, d) :: (y, ps, d) :: B := by
+  simp only [withOp, List.flatMap_append, flatMap_withOp hA, flatMap_withOp hB, List.flatMap_cons,
+    beq_self_eq_true, ite_true, List.nil_append, List.cons_append]
+
+/-- The definitions after `y`'s, renamed `x` to `y`, mean in `F` what they
+do in `T`, where `T` has at `x` what `F` has at `y`, and they agree but at `x`. -/
+theorem scopeOf_post {x y : _root_.String} :
+    ∀ (B : List (_root_.String × List _root_.String × Expr)) {F T : Scope U},
+    (∀ q ∈ B, overDef? x y q = true) → x ∉ B.map (·.1) → y ∉ B.map (·.1) →
+    (∀ z, z ≠ x → F.lookup z = T.lookup z) → F.lookup y = T.lookup x → (F.lookup y).isSome →
+    ∀ z, z ≠ x → (M.scopeOf F (B.map (renDef x y))).lookup z = (M.scopeOf T B).lookup z
+  | [], F, T, _, _, _, h1, _, _, z, hz => h1 z hz
+  | (w, ps, d) :: B, F, T, hall, hxB, hyB, h1, h2, hs, z, hz => by
+    have hwx : w ≠ x := fun e => hxB (by simp [e])
+    have hwy : w ≠ y := fun e => hyB (by simp [e])
+    obtain ⟨k1, k2, k0⟩ := over_keys (M := M) (hall (w, ps, d) (.head _)) hwx h1 (fun _ => ⟨hwy, h2, hs⟩)
+    have hmq := meaningOf_ext (M := M) k1 k2 k0
+    simp only [List.map_cons, renDef, scopeOf_cons] at hmq ⊢
+    refine scopeOf_post B (fun q hq => hall q (.tail _ hq)) (fun h' => hxB (.tail _ h'))
+      (fun h' => hyB (.tail _ h')) (fun z' hz' => ?_) ?_ ?_ z hz
+    · simp only [List.lookup]
+      by_cases hzw : z' = w
+      · subst hzw; simp [hmq]
+      · simp only [beq_false_of_ne hzw]; exact h1 z' hz'
+    · simp only [List.lookup, beq_false_of_ne (Ne.symm hwy), beq_false_of_ne (Ne.symm hwx)]; exact h2
+    · simp only [List.lookup, beq_false_of_ne (Ne.symm hwy)]; exact hs
+
+/-- Of definitions `D`, and `U'` with `x` written for `y`: `U'` with `x`
+defined as `y` is, just before it, means what `D` does but at `x`. -/
+theorem scopeOf_withOp {ρ : Scope U} {x y : _root_.String} {D U' : List (_root_.String × List _root_.String × Expr)}
+    (hxy : x ≠ y) (hD : U'.map (renDef x y) = D) (hall : ∀ q ∈ U', overDef? x y q = true)
+    (hxD : x ∉ U'.map (·.1)) (hnd : (U'.map (·.1)).Nodup) (hbef : beforeY? x y U' = true)
+    {ps : List _root_.String} {d : Expr} (hf : (y, ps, d) ∈ D) :
+    ∀ z, z ≠ x → (M.scopeOf ρ D).lookup z = (M.scopeOf ρ (withOp x y U')).lookup z := by
+  rw [← hD] at hf
+  obtain ⟨⟨w, ps', dq⟩, hq, hqe⟩ := List.mem_map.1 hf
+  simp only [renDef, Prod.mk.injEq] at hqe
+  obtain ⟨hw, hps, hdq⟩ := hqe
+  subst hw hps
+  obtain ⟨A, B, eAB⟩ := List.append_of_mem hq
+  obtain ⟨hA, hB, -⟩ := names_split eAB hnd
+  simp only at hA hB
+  have hnm : ∀ pre q post, U' = pre ++ q :: post → w ∉ pre.map (·.1) → ¬ Mentions x q.2.2 :=
+    fun pre q post e hy hm => hy (beforeY?_sound hbef pre q post e hm)
+  have hmA : ∀ q ∈ A, ¬ Mentions x q.2.2 := fun q hqA => by
+    obtain ⟨a1, a2, e'⟩ := List.append_of_mem hqA
+    refine hnm a1 q (a2 ++ (w, ps', dq) :: B) (by rw [eAB, e', List.append_assoc]; rfl) fun h => hA ?_
+    rw [e']; simp [h]
+  have hmq : ¬ Mentions x dq := hnm A (w, ps', dq) B eAB hA
+  have hmy : ¬ Mentions w dq := (overDef?_parts (hall _ hq)).2
+  have hdq' : d = dq := hdq.symm.trans (rename_over_self (y := w) hmq ps')
+  subst hdq'
+  have hAr : A.map (renDef x w) = A := by
+    conv => rhs; rw [← List.map_id A]
+    exact List.map_congr_left fun q hqA => by
+      simp only [renDef, rename_over_self (hmA q hqA), id]
+  have hDe : D = A ++ (w, ps', d) :: B.map (renDef x w) := by
+    rw [← hD, eAB, List.map_append, List.map_cons, hAr]
+    simp only [renDef, rename_over_self hmq]
+  rw [hDe, eAB, withOp_split hA hB]
+  have hxB : x ∉ B.map (·.1) := fun h => hxD (by rw [eAB]; simp [h])
+  have hxF : x ≠ w := hxy
+  simp only [scopeOf_append, scopeOf_cons]
+  refine scopeOf_post B (fun q hqB => hall q (by rw [eAB]; simp [hqB])) hxB hB (fun z hz => ?_) ?_ ?_
+  · by_cases hzw : z = w
+    · subst hzw
+      simp only [List.lookup, beq_self_eq_true, Option.some.injEq]
+      rw [meaningOf_plain hmy, meaningOf_plain hmy]
+      refine plainMeaning_congr fun v hv => ?_
+      have hvx : v ≠ x := fun e => hmq (e ▸ hv)
+      simp [List.lookup, beq_false_of_ne hvx]
+    · simp only [List.lookup, beq_false_of_ne hzw, beq_false_of_ne hz]
+  · simp only [List.lookup, beq_self_eq_true, beq_false_of_ne hxF]
+    rw [meaningOf_plain hmy, meaningOf_plain hmq]
+  · simp [List.lookup]
+
 omit M in
 /-- The definitions `D`, `y` written back as `x`. -/
 def unren (x y : _root_.String) (D : List (_root_.String × List _root_.String × Expr)) :
@@ -262,22 +374,25 @@ def unren (x y : _root_.String) (D : List (_root_.String × List _root_.String �
 
 omit M in
 /-- Of each override `x <- y`, after those of `X`, where `D` has `y`
-defined as a constant `val` finds the value of: that value, and the
-definitions as written, `x` in place of `y`. -/
+defined: the definitions as written, `x` in place of `y`, and `x` a
+constant of the value `val` finds of `y`'s definition where it takes no
+arguments (`Nat <- NatOverride`); else an operator `x(ps) == d` defined
+just before `y(ps) == d` (`Seq <- LimitedSeq`), which `opSubsts?` takes for
+an operator constant. -/
 def overConsts? (val : Expr → Option Val) (Γ X : List _root_.String) : List (_root_.String × _root_.String) →
     List (_root_.String × List _root_.String × Expr) →
     Option (List (_root_.String × Val) × List (_root_.String × List _root_.String × Expr))
   | [], D => some ([], D)
   | (x, y) :: O, D => match D.find? (·.1 == y) with
-    | some (_, [], d) =>
+    | some (_, ps, d) =>
       if !Γ.contains x && x != y && !(D.map (·.1)).contains x && decide (D.map (·.1)).Nodup && laterOk? D &&
           (unren x y D).all (overDef? x y) && beforeY? x y (unren x y D) &&
           sameDefs? ((unren x y D).map (renDef x y)) D && X.all (fun z => !mentions? z d) then
-        match val d with
-        | some v => (overConsts? val (Γ ++ [x]) (X ++ [x]) O (unren x y D)).map fun (vs, D') => ((x, v) :: vs, D')
-        | none => none
+        match ps, val d with
+        | [], some v => (overConsts? val (Γ ++ [x]) (X ++ [x]) O (unren x y D)).map fun (vs, D') => ((x, v) :: vs, D')
+        | _, _ => overConsts? val Γ (X ++ [x]) O (withOp x y (unren x y D))
       else none
-    | _ => none
+    | none => none
 
 /-- Where `val` is right of the definitions `D₀` above constants `Γ₀`,
 and `D` above `Γ` means as they do but at `X`: what `overConsts?` makes
@@ -300,26 +415,26 @@ theorem scopeOf_overConsts {ι : _root_.String → U} {val : Expr → Option Val
   | (x, y) :: O, Γ, X, D, vs, D', hinv, h => by
     unfold overConsts? at h
     split at h
-    · next w d hf =>
+    · next w ps d hf =>
       split at h
       · next hc =>
         simp only [Bool.and_eq_true] at hc
         obtain ⟨⟨⟨⟨⟨⟨⟨⟨hΓ, hxy⟩, hxD⟩, hnd⟩, hl⟩, hall⟩, hbef⟩, hsame⟩, hX⟩ := hc
+        have hwy : w = y := by simpa using List.find?_some hf
+        subst hwy
+        have hD : (unren x w D).map (renDef x w) = D := sameDefs?_sound hsame
+        have hnames : (unren x w D).map (·.1) = D.map (·.1) := by simp [unren]
+        have hxD' : x ∉ (unren x w D).map (·.1) := by rw [hnames]; simpa using hxD
+        have hnd' : ((unren x w D).map (·.1)).Nodup := by rw [hnames]; simpa using hnd
+        have hxy' : x ≠ w := by simpa using hxy
+        have hall' : ∀ q ∈ unren x w D, overDef? x w q = true := List.all_eq_true.1 hall
+        have hxΓ : x ∉ Γ.map (·.1) := by simpa using hΓ
+        have hcm : (M.constScope ι Γ).map (·.1) = Γ.map (·.1) := by simp [constScope]
         split at h
         · next v hv =>
           obtain ⟨⟨vs', D''⟩, hr, he⟩ := Option.map_eq_some_iff.1 h
           simp only [Prod.mk.injEq] at he
           obtain ⟨rfl, rfl⟩ := he
-          have hwy : w = y := by simpa using List.find?_some hf
-          subst hwy
-          have hD : (unren x w D).map (renDef x w) = D := sameDefs?_sound hsame
-          have hnames : (unren x w D).map (·.1) = D.map (·.1) := by simp [unren]
-          have hxD' : x ∉ (unren x w D).map (·.1) := by rw [hnames]; simpa using hxD
-          have hnd' : ((unren x w D).map (·.1)).Nodup := by rw [hnames]; simpa using hnd
-          have hxy' : x ≠ w := by simpa using hxy
-          have hall' : ∀ q ∈ unren x w D, overDef? x w q = true := List.all_eq_true.1 hall
-          have hxΓ : x ∉ Γ.map (·.1) := by simpa using hΓ
-          have hcm : (M.constScope ι Γ).map (·.1) = Γ.map (·.1) := by simp [constScope]
           -- `x` beneath the definitions as written, its value; else the scopes are one
           have h0 : ∀ z, z ≠ x → (M.constScope ι Γ ++ M.preludeScope).lookup z =
               (M.constScope ι (Γ ++ [(x, v)]) ++ M.preludeScope).lookup z := fun z hz => by
@@ -382,7 +497,16 @@ theorem scopeOf_overConsts {ι : _root_.String → U} {val : Expr → Option Val
           have hzx : z ≠ x := fun h' => hzO (by simp [h'])
           rw [ih1 z (by simpa [hzx] using hzX) (fun h' => hzO (by simp at h' ⊢; exact .inr h')), List.append_assoc]
           rfl
-        · cases h
+        · -- an operator: `x` defined as `y` is, just before it
+          have ih1 := scopeOf_overConsts hval O Γ (X ++ [x]) (withOp x w (unren x w D))
+            (fun z hz => by
+              have hzX : z ∉ X := fun h' => hz (List.mem_append_left _ h')
+              have hzx : z ≠ x := fun h' => hz (List.mem_append_right _ (by simp [h']))
+              rw [hinv z hzX]
+              exact scopeOf_withOp hxy' hD hall' hxD' hnd' hbef (List.mem_of_find?_eq_some hf) z hzx) h
+          intro z hzX hzO
+          have hzx : z ≠ x := fun h' => hzO (by simp [h'])
+          exact ih1 z (by simpa [hzx] using hzX) (fun h' => hzO (by simp at h' ⊢; exact .inr h'))
       · cases h
     · cases h
 
@@ -431,11 +555,94 @@ theorem writtenConsts?_later {val : Expr → Option Val} {Γ Ns : List _root_.St
   · next hl => exact fun pre q post e => (laterOk?_sound (by simpa using hl) pre q post e).imp_left fun h y hy hu => h y hy hu.1
 
 omit M in
+/-- Whether `writtenOk?` reads `m` with the module it extends first written
+in its place (`splice`): that module is one `flatOk?` does not take as
+extended (it instantiates a module of its own), and `splices?` holds. -/
+def splicesWritten? (mods : List Module) (m : Module) : Bool :=
+  !(m.extends_.all fun x => match mods.find? (·.name == x) with
+      | some n => plainL? mods mods.length n
+      | none => true) && splices? mods (mods.length - 1) m
+
+omit M in
+/-- `flatOk?` of `e` in `m` as written: where `splicesWritten?`, in `m` with
+the module it extends first written in its place, which `ref` flattens to the
+same definitions as `fm`'s (those of `fm` all in `D`, those of the spliced
+flattening in `D` and `D`'s in it, by `flatOk?`). -/
+def writtenFlat? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
+    (Γ : List _root_.String) (e : Expr) : Bool :=
+  if splicesWritten? mods m then
+    match flattenParts mods (splice mods m) [] (mods.length + 1) false with
+    | .ok fm' => flatOk? mods mods.length (splice mods m) fm' D Γ e && fm.defs.all (hasDef? D)
+    | .error _ => false
+  else flatOk? mods mods.length m fm D Γ e
+
+/-- A module `m` that is read spliced means the same as its splice. -/
+theorem defined_splicesWritten {mods : List Module} {m : Module} (h : splicesWritten? mods m = true)
+    (σ : Scope U) : M.defined mods (mods.length + 1) m σ = M.defined mods (mods.length + 1) (splice mods m) σ := by
+  unfold splicesWritten? at h
+  simp only [Bool.and_eq_true] at h
+  have hs := h.2
+  obtain ⟨n, hn⟩ : ∃ n, mods.length = n + 1 := by
+    cases hl : mods.length with
+    | zero =>
+      have : mods = [] := List.length_eq_zero_iff.1 hl
+      subst this
+      simp [splices?] at hs
+    | succ n => exact ⟨n, rfl⟩
+  rw [hn, Nat.add_sub_cancel] at hs
+  have f := unitsFlat_splice hs
+  rw [hn]
+  show M.defined mods (n + 2) m σ = M.defined mods (n + 2) (splice mods m) σ
+  rw [M.defined_seq f.1, M.defined_seq f.2, M.definedSeq_splice hs]
+
+omit M in
+/-- What `writtenFlat?` gives of the definitions `D`. -/
+theorem writtenFlat?_defs {mods : List Module} {m fm : Module} {D : List (_root_.String × List _root_.String × Expr)}
+    {Γ : List _root_.String} {e : Expr} (h : writtenFlat? mods m fm D Γ e = true) :
+    (D.map (·.1)).Nodup ∧ fm.defs.all (hasDef? D) = true ∧ laterUses? D = true := by
+  unfold writtenFlat? at h
+  split at h
+  · split at h
+    · simp only [Bool.and_eq_true] at h
+      have hf := h.1
+      simp only [flatOk?, Bool.and_eq_true, decide_eq_true_eq] at hf
+      obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hndu⟩, -⟩, -⟩, -⟩, hlu⟩, -⟩ := hf.1
+      exact ⟨hndu, h.2, hlu⟩
+    · cases h
+  · simp only [flatOk?, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hndu⟩, -⟩, hfmD⟩, -⟩, hlu⟩, -⟩ := h.1
+    exact ⟨hndu, hfmD, hlu⟩
+
+/-- Where `writtenFlat?` holds, `e` means in `m` as written, with the
+constants `κ` (each of `Γ` a value, or any meaning where `m` is read as it is
+and has no instances), what it means in the definitions `D`. -/
+theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ : List _root_.String} {e : Expr}
+    (hκ : ValScope κ Γ ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
+    (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
+    {D : List (_root_.String × List _root_.String × Expr)} (h : writtenFlat? mods m fm D Γ e = true) (P : Scope U) :
+    M.den (P ++ ((M.defined mods (mods.length + 1) m (κ ++ M.preludeScope)).map (·.2) ++ κ ++ M.preludeScope)) e =
+      M.den (P ++ M.scopeOf (κ ++ M.preludeScope) D) e := by
+  unfold writtenFlat? at h
+  by_cases hs : splicesWritten? mods m = true
+  · rw [if_pos hs] at h
+    cases hf' : flattenParts mods (splice mods m) [] (mods.length + 1) false with
+    | error _ => rw [hf'] at h; cases h
+    | ok fm' =>
+      rw [hf'] at h
+      simp only [Bool.and_eq_true] at h
+      have hκ' : ValScope κ Γ := hκ.resolve_right fun h' => by rw [hs] at h'; exact absurd h'.2 (by simp)
+      rw [defined_splicesWritten hs]
+      exact flatOk?_at (.inl hκ') hf' h.1 P
+  · have hs' : splicesWritten? mods m = false := by simpa using hs
+    rw [if_neg hs] at h
+    exact flatOk?_at (hκ.imp_right fun h' => h'.1) hfl h P
+
+omit M in
 /-- `flatOk?` of `e`, which names none of the overridden operators, in
 the definitions `D` with each parameter `ref` named apart named back. -/
 def writtenOk? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
     (Γ : List _root_.String) (O : List (_root_.String × _root_.String)) (e : Expr) : Bool :=
-  D.all (fun q => apartOk? (unapart fm.defs q) q) && flatOk? mods mods.length m fm (D.map (unapart fm.defs)) Γ e &&
+  D.all (fun q => apartOk? (unapart fm.defs q) q) && writtenFlat? mods m fm (D.map (unapart fm.defs)) Γ e &&
     avoids? (O.map (·.1)) e
 
 end Manyanlib.Ref.Spec.Model

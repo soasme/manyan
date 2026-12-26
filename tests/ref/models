@@ -207,3 +207,15 @@ OpenCycle
 Spliced
 SpecEnabled
 SetVal
+OpenHolds
+OpenConstraint
+OverrideOp
+OverrideOpInst
+FcnLazyOps
+InstLocal
+InstLocalHidden
+InstLocalNest
+InstLocalNestHidden
+ExtOwnInst
+ExtOwnInstMore
+ExtOwnInstParams
