@@ -543,7 +543,7 @@ marked `$in(A, <<<<x^j, x>>, ...>>, T)` (of `WF_v`, its `<<A>>_v`): `T`
 the action expanded (`defs`, those of `impure`), each `x` of `xs` a prime
 reaches written `x^j`. One an inner instance marked keeps its marks and
 gains this instance's. -/
-def Expr.markAt (xs : List String) (defs : List (String × List String × Expr)) (impure : List String) :
+def Expr.markAt (of_ : String) (xs : List String) (defs : List (String × List String × Expr)) (impure : List String) :
     Nat → Expr → StateM Nat Expr
   | 0, e => pure e
   | n + 1, e => do
@@ -553,10 +553,9 @@ def Expr.markAt (xs : List String) (defs : List (String × List String × Expr))
         | _ => (a, [], a)
       let t ← t.expand defs (fun x _ => impure.contains x)
         (fun ps d _ => primesHere xs ps d || d.uses.any impure.contains) 64
-      let t ← t.markAt xs defs impure n
+      let t ← t.markAt of_ xs defs impure n
       let j ← modifyGet fun k => (k, k + 1)
-      -- apart from the names an inner instance gave, which this one renames around
-      let j := if tup.isEmpty then toString j else s!"{j}.{tup.length}"
+      let j := toString j ++ "." ++ of_
       let tup := tup.map (·.primedTo xs j false) ++ xs.map fun x => .op "<<>>" [.name (x ++ "^" ++ j), .name x]
       pure (.op "$in" [a, .op "<<>>" tup, t.primesOut.primedTo xs j false])
     match e with
@@ -568,42 +567,42 @@ def Expr.markAt (xs : List String) (defs : List (String × List String × Expr))
       | _ => do
         let m ← mark (.op "<<A>>_" [a, v])
         pure (.op o [v, match m with | .op "$in" (_ :: r) => .op "$in" (a :: r) | m => m])
-    | e => e.mapKids (Expr.markAt xs defs impure n)
+    | e => e.mapKids (Expr.markAt of_ xs defs impure n)
 
 /-- `e`, a definition of an instance whose module's variables are named
 `xs` in it and whose definitions are `defs`, as Specifying Systems has
 it (above): each call of a definition that reaches an `ENABLED`, or that
 is passed one, expanded, then each `ENABLED` marked (`markAt`). -/
-def Expr.instEnabledOf (xs : List String) (defs : List (String × List String × Expr)) (en impure : List String)
+def Expr.instEnabledOf (of_ : String) (xs : List String) (defs : List (String × List String × Expr)) (en impure : List String)
     (e : Expr) : Expr :=
   let carries (a : Expr) := !a.enabledActs.isEmpty || a.uses.any fun y => en.contains y || y == "$in"
   let want (x : String) (args : List Expr) := en.contains x || impure.contains x && args.any carries
   -- a LET's definition that primes, of a body with an `ENABLED`, is expanded too
   let letWant (ps : List String) (d body : Expr) :=
     carries d || !body.enabledActs.isEmpty && (primesHere xs ps d || d.uses.any impure.contains)
-  (do e.expand defs want letWant 64 >>= Expr.markAt xs defs impure 10000).run' 0
+  (do e.expand defs want letWant 64 >>= Expr.markAt of_ xs defs impure 10000).run' 0
 
-def Expr.instEnabled (xs : List String) (defs : List (String × List String × Expr)) (e : Expr) : Expr :=
+def Expr.instEnabled (of_ : String) (xs : List String) (defs : List (String × List String × Expr)) (e : Expr) : Expr :=
   if xs.isEmpty then e else
   let en := reaching defs fun _ e => !e.enabledActs.isEmpty || e.uses.contains "$in"
   let impure := reaching defs (primesHere xs)
-  e.instEnabledOf xs defs en impure
+  e.instEnabledOf of_ xs defs en impure
 
 /-- `instEnabled` of each definition of `ds`. -/
-def instEnabledAll (xs : List String) (defs ds : List (String × List String × Expr)) :
+def instEnabledAll (of_ : String) (xs : List String) (defs ds : List (String × List String × Expr)) :
     List (String × List String × Expr) :=
-  ds.map fun (d, ps, e) => (d, ps, e.instEnabled xs defs)
+  ds.map fun (d, ps, e) => (d, ps, e.instEnabled of_ xs defs)
 
 /-- As `instEnabledAll`, what `defs` reach read once for them all. -/
-def instEnabledAllFast (xs : List String) (defs ds : List (String × List String × Expr)) :
+def instEnabledAllFast (of_ : String) (xs : List String) (defs ds : List (String × List String × Expr)) :
     List (String × List String × Expr) :=
   if xs.isEmpty then ds else
   let en := reaching defs fun _ e => !e.enabledActs.isEmpty || e.uses.contains "$in"
   let impure := reaching defs (primesHere xs)
-  ds.map fun (d, ps, e) => (d, ps, e.instEnabledOf xs defs en impure)
+  ds.map fun (d, ps, e) => (d, ps, e.instEnabledOf of_ xs defs en impure)
 
 @[csimp] theorem instEnabledAll_fast : @instEnabledAll = @instEnabledAllFast := by
-  funext xs defs ds
+  funext of_ xs defs ds
   unfold instEnabledAll instEnabledAllFast Expr.instEnabled
   split <;> simp
 

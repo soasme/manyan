@@ -689,9 +689,10 @@ def instanceDefs (i : Instance) (n : Module) : List (String × List String × Ex
   -- a kept one of `INSTANCE N` matters only where an argument can bring in
   -- the instantiating module's own prime
   let xs := if (n.defs.all fun (_, _, e) => e.enabledActs.isEmpty) then []
-    else n.vars.filterMap fun v => if p.isEmpty && trivial v && !passesIn n then none else some (inner v)
-  let defs := n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps)
-  substs ++ instEnabledAll xs defs defs
+    else n.vars.filter fun v => !(p.isEmpty && trivial v) || passesIn n
+  -- twinned in `N`'s own names, as the spec does (`twinOf`), then renamed
+  let defs := (instEnabledAll i.module xs n.defs n.defs).map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps)
+  substs ++ defs
 
 /-- `xs` with each list of `adds` placed before the element at its index
 (after the last at `xs.length`). -/

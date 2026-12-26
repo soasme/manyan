@@ -49,7 +49,8 @@ def instInner (i : Instance) (n : Module) (x : String) : String :=
 def instR (i : Instance) (n : Module) (x : String) : Option String :=
   if (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x then some (instInner i n x) else none
 
-theorem instEnabled_nil (ds : List (String × List String × Expr)) (e : Expr) : e.instEnabled [] ds = e := by
+theorem instEnabled_nil (of_ : String) (ds : List (String × List String × Expr)) (e : Expr) :
+    e.instEnabled of_ [] ds = e := by
   unfold Expr.instEnabled; simp
 
 theorem filterMap_eq_map_of {α β} {f : α → Option β} {g : α → β} :
@@ -103,10 +104,12 @@ theorem instanceDefs_simple {i : Instance} {n : Module} (hp : i.params = [])
   · intro hP
     rcases he with he | he
     · exact absurd (by simp only [List.all_eq_true]; intro q hq; simp [he q hq]) hP
-    · refine List.filterMap_eq_nil_iff.2 fun v hv => ?_
+    · refine List.filter_eq_nil_iff.2 fun v hv => ?_
       have := he.1 v hv
       simp only [instKept, instPre, instEs] at this
-      exact if_pos (by rw [he.2, Bool.not_false, Bool.and_true]; exact this)
+      intro h
+      rw [he.2, Bool.or_false, Bool.not_eq_true'] at h
+      exact absurd (this.symm.trans h) (by decide)
 
 end Manyanlib.Ref
 

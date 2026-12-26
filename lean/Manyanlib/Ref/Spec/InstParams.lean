@@ -519,9 +519,11 @@ theorem instanceDefs_params {i : Instance} {n : Module} (hp : i.params ≠ [])
   · intro hP
     rcases he with he | he
     · exact absurd (by simp only [List.all_eq_true]; intro q hq; simp [he q hq]) hP
-    · refine List.filterMap_eq_nil_iff.2 fun v hv => ?_
+    · refine List.filter_eq_nil_iff.2 fun v hv => ?_
       have := he.1 v hv
       simp only [instKept, instPre, instEs] at this
-      exact if_pos (by rw [he.2, Bool.not_false, Bool.and_true]; exact this)
+      intro h
+      rw [he.2, Bool.or_false, Bool.not_eq_true'] at h
+      exact absurd (this.symm.trans h) (by decide)
 
 end Manyanlib.Ref.Spec.Model
