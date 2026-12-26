@@ -141,7 +141,7 @@ deadlock proved as written
 InstanceParams
 deadlock proved as written
 InstanceDeclared
-deadlock proved as written
+undefined: I!c, which Tick does not define
 ConstrainedProps
 property Below proved as written where it holds (tsem, spec)
 property NoFour proved as written where it holds (tsem, spec)
@@ -173,7 +173,7 @@ OpenEnabled
 invariant Inv proved as written
 deadlock proved as written
 UnboundKept
-deadlock proved as written
+undefined: c, which UnboundKept does not define
 AssumeNamedFalse
 assumption 1 proved as written
 deadlock proved as written
@@ -694,3 +694,10 @@ invariant Here proved
 deadlock proved
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
+UndefInstName
+undefined: K!Nope, which UndefN does not define
+UndefName
+undefined: Nope, which UndefName does not define
+UnansweredAssume
+assumption 1 proved as written
+assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's

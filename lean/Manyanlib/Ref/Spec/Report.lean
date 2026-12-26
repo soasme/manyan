@@ -136,6 +136,18 @@ theorem lasso_of {T : Prop} {C : (trace : List State) → (j : _root_.Nat) → j
     ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C trace j hj :=
   let ⟨trace, j, hj, k⟩ := h; ⟨trace, j, hj, k ht⟩
 
+/-- Why `ref model` answers nothing, where it gives `e`. -/
+def says : Err → String
+  | .unknown why => s!"manyan-sem model says unknown: {why}"
+  | .undef why | .undefBool why => s!"manyan-sem model says undefined: {why}"
+
+/-- `line`, unless it claims a verdict of `subject` proved that `ref model` does not give, for `why`: a
+theorem says that what `ref` answers is right, and nothing where it answers nothing. -/
+def answeredOnly (why : Option String) (subject line : String) : String :=
+  match why with
+  | some why => if line.startsWith (subject ++ " proved") then s!"{subject} not proved: {why}" else line
+  | none => line
+
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
 right of it, TRUE or FALSE (`model_assume_holds`, as written
 `written_assume_holds`), one line each. -/
@@ -151,6 +163,9 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let val := worldVal? θ O' Rs w fuel
     m.assumes.zipIdx.map fun (a, i) =>
+      answeredOnly (match (world .exec w).ev .empty [] a >>= asBool with
+        | .error e => some (says e)
+        | .ok _ => none) s!"assumption {i + 1}" <|
       if ha : core? θ O' Rs a then
         let line := claim (fun n b ev => model_assume_holds.{0} h3 hsub hw hord hok ha (n := n) (b := b) ev)
           s!"assumption {i + 1} proved"
@@ -185,7 +200,30 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     -- whether `writtenOk?` holds of `es` and the model's expressions
     let wok (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (es : List Expr) :=
       (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O)
+    -- what `ref model` answers, as `Manyanlib.check` asks it: the assumptions first
+    let answer : Except String Ref.Answer :=
+      match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
+      | .error e => .error (says e)
+      | .ok false => .error "an assumption is FALSE, so manyan-sem model answers no more"
+      | .ok true => (md.answer [16, 256, 4096, 65536]).mapError says
+    -- why it answers nothing of an invariant `x`, of deadlock (`none`), or of a property `x`
+    let cut := "manyan-sem model cuts its search short and does not answer it"
+    let noInvariant (x : String) : Option String := match answer with
+      | .error why => some why
+      | .ok (.cut _ invs _) => if invs.any (·.1 == x) then none else some cut
+      | .ok (.whole _) => none
+    let noDeadlock : Option String := match answer with
+      | .error why => some why
+      | .ok (.cut _ _ d) => if d.isSome then none else some cut
+      | .ok (.whole _) => none
+    let noProperty (x : String) : Option String := match answer with
+      | .error why => some why
+      | .ok (.cut ..) => some cut
+      | .ok (.whole v) => match (While.verdict md v).properties.lookup x with
+        | some (.error e) => some (says e)
+        | _ => none
     (md.invariants.attach.map fun ⟨(x, e), hxe⟩ =>
+      answeredOnly (noInvariant x) s!"invariant {x}" <|
       if hinv : invOk? θ O' Rs defs e then
         let hinv' : ∀ e', (x, e') ∈ md.invariants → invOk? θ O' Rs defs e' = true := fun e' he' => by
           rw [hinvs x e' he', ← hinvs x e hxe]; exact hinv
@@ -209,7 +247,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         | none => line
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
-      [match hna : md.next with
+      [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
       | none => "deadlock not proved: there is no next-state action"
       | some a =>
         if hn : nextOk? θ O' Rs md then
@@ -234,6 +272,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         else if a.2.isEmpty then s!"deadlock not proved: {shortly (coreWhy θ defs O' Rs a.1)} is not of the fragment"
         else "deadlock not proved: the next-state action is evaluated with bindings"] else []) ++
     md.properties.attach.map fun ⟨(x, e), hxe⟩ =>
+      answeredOnly (noProperty x) s!"property {x}" <|
       let old := match hf : toLtl md.c [] false e with
       | .ok f =>
         match hfa : (md.fairness.foldl .and f).atoms.find?
