@@ -31875,6 +31875,7 @@ static int dfid_nonleaf;           /* no successor of the state expanded is new 
 static List dfid_found;            /* an action's successors */
 static Value **dfid_succ;          /* the successor checked, NULL while they are generated */
 static int dfid_outside;           /* it is outside the model */
+static int dfid_located;           /* where the error is, already printed */
 
 static int dfid_completed(int s) { return (s & DFID_LEVELED) == dfid_leveled || (s & DFID_DONE); }
 static int dfid_leaf(int s) { return s == 0 || s >> 2 == dfid_level; }
@@ -31954,13 +31955,13 @@ static int dfid_next(int s, int pos) {
     Value **st = error_state;
     error_check = NULL, error_state = NULL;
     /* expanding the state again, TLC reports where the property failed */
-    if (prop && dfid_again == -2 && st) nfrozen = -1, replay_check(c, expanding_state, st), print_evaluating();
+    if (prop && dfid_again == -2 && st) nfrozen = -1, replay_check(c, expanding_state, st), print_evaluating(), dfid_located = 1;
     if (inv || prop) {
         if (dfid_err(inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, 1)) {
             printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
             dfid_trace(0, s, dfid_succ);
             /* TLC replays the step to the state outside the model: the invariant's positions */
-            if (inv && dfid_outside && st) nfrozen = -1, replay_check(c, NULL, st), print_evaluating();
+            if (inv && dfid_outside && st) nfrozen = -1, replay_check(c, NULL, st), print_evaluating(), dfid_located = 1;
             /* TLC's replay of the step checks one outside the model again,
                never seen: with -continue its error, silent, is the run's status */
             if (inv && keep_going && dfid_outside) dfid_error = MANYAN_ERROR;
@@ -31975,7 +31976,10 @@ static int dfid_next(int s, int pos) {
         print_error_text();
         dfid_trace(0, s, dfid_succ);
     }
-    if (dfid_err(MANYAN_ERROR, 1)) print_error_exception(cls, ": "), putchar('\n');   /* again, as the iteration ends */
+    if (dfid_err(MANYAN_ERROR, 1)) {   /* again, as the iteration ends */
+        print_error_exception(cls, ": ");
+        if (dfid_level >= dfid_max) putchar('\n');   /* no positions follow */
+    }
     return -1;
 }
 
@@ -32110,7 +32114,18 @@ static int dfid(void) {
         ran = 1;
         if (dfid_error) {
             int s = dfid_again;
-            if (s >= 0 && to < dfid_max) dfid_again = -2, dfid_next(s, dfid_again_pos);
+            if (s >= 0 && to < dfid_max) {   /* with its call stack, for where the error is */
+                const EvalFn *fns = eval_fns;
+                int was = tracking;
+                tracking = 1;
+                for (int i = 0; i <= K_WHILE; i++) eval_tracking[i] = eval_tracked;
+                eval_fns = eval_tracking;
+                nframes = 0, nfrozen = -1;
+                dfid_again = -2;
+                dfid_next(s, dfid_again_pos);
+                tracking = was, eval_fns = fns;
+                if (nfrozen > 0 && !dfid_located) print_evaluating();   /* it failed again */
+            }
             break;
         }
     }
@@ -50314,7 +50329,7 @@ static void reset_check(void) {
     Z(mono_repeat); Z(mono_fcnsets); Z(mono_string); Z(sym_open_gens); Z(typed_mark);
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
-    Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
+    Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
     Z(cov_at); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     Z(dist_frozen); Z(inv_next); Z(time_limit); Z(memory_budget); Z(reporting); Z(counted_size); Z(limited_at); Z(memory_before);
