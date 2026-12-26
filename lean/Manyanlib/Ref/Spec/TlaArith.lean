@@ -37,6 +37,10 @@ theorem mod_mem_intvl (h : M.Axioms) {a b : U} (ha : M.holds (M.mem a M.Int)) (h
   rw [mod_ofInt h _ _ (by omega), subint_ofInt h, holds_mem_intvl h]
   exact ⟨_, rfl, Int.emod_nonneg _ (by omega), by have := Int.emod_lt_of_pos x (show 0 < n by omega); omega⟩
 
+/-- `∃ k ∈ Int, P k` as a witness `ofInt z`, in the form `mem_Int_iff` leaves. -/
+theorem exists_ofInt_and {P : U → Prop} : (∃ k, (∃ z, k = M.ofInt z) ∧ P k) ↔ ∃ z, P (M.ofInt z) :=
+  ⟨fun ⟨_, ⟨z, e⟩, p⟩ => ⟨z, e ▸ p⟩, fun ⟨z, p⟩ => ⟨_, ⟨z, rfl⟩, p⟩⟩
+
 open Classical in
 theorem cond_ite (A t e : U) : M.cond A t e = if M.holds A then t else e := by
   split
@@ -47,6 +51,15 @@ end Manyanlib.Ref.Spec.Model
 
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
+
+/-- A divisor of a positive number is at most it: `i * q = m`, `m > 0`, `0 ≤ i` give `i ≤ i * q`. -/
+theorem int_le_mul_of_ne_zero {a c : _root_.Int} (ha : 0 ≤ a) (hne : a * c ≠ 0) (hc : 0 ≤ a * c) :
+    a ≤ a * c := by
+  by_cases h : 0 < c
+  · have := _root_.Int.mul_le_mul_of_nonneg_left (show 1 ≤ c by omega) ha
+    omega
+  · have : a * c ≤ 0 := _root_.Int.mul_nonpos_of_nonneg_of_nonpos ha (by omega)
+    omega
 
 open Lean Elab Tactic Meta in
 /-- Takes apart each hypothesis that is an `∧` or an `∃`, and then an `∨`,
@@ -78,6 +91,31 @@ elab "tla_bounded " n:num t:tacticSeq : tactic => do
       withTheReader Core.Context (fun c => { c with maxHeartbeats := n.getNat * 1000 }) <| evalTactic t)
     fun _ => do s.restore; throwError "tla_bounded: out of heartbeats or depth"
 
+open Lean Meta Elab Tactic in
+/-- `tla_wit`: of a goal `∃ z : Int, P z`, a witness found among `1`, `0`, the integers
+of the context, and their differences and sums, whichever `grind` closes the rest with. -/
+elab "tla_wit" : tactic => withMainContext do
+  let t ← whnfR (← (← getMainGoal).getType)
+  let int := mkConst ``_root_.Int
+  unless t.isAppOf ``Exists && (← isDefEq t.appFn!.appArg! int) do throwError "tla_wit: not an integer ∃"
+  let mut vs : Array Lean.Expr := #[]
+  for d in ← getLCtx do
+    if !d.isImplementationDetail && (← isDefEq d.type int) then vs := vs.push d.toExpr
+  let mut cs : Array Lean.Expr := #[mkIntLit 1, mkIntLit 0] ++ vs
+  for a in vs do
+    for b in vs do
+      unless a == b do cs := cs.push (← mkAppM ``HSub.hSub #[a, b])
+  for a in vs do
+    for b in vs do
+      if a.fvarId!.name.hash < b.fvarId!.name.hash then cs := cs.push (← mkAppM ``HAdd.hAdd #[a, b])
+  let s ← saveState
+  for c in cs do
+    try
+      evalTactic (← `(tactic| (refine ⟨$(← Term.exprToSyntax c), ?_⟩; tla_bounded 500 grind)))
+      return
+    catch _ => s.restore
+  throwError "tla_wit: no witness among the integers"
+
 /-- `tla_ints h`: hypotheses and goals rewritten with each other, integer
 terms as Lean's. `decide` settles the `0 < b` of `\div` and `%` for a
 literal `b`; another divisor stays. -/
@@ -87,7 +125,7 @@ macro_rules
   | `(tactic| tla_ints $h) => `(tactic|
     simp_all (config := { decide := true }) only [cond_ite, holds_not, holds_conj, holds_disj, holds_eq,
       addint_ofInt $h, subint_ofInt $h, multint_ofInt $h, div_ofInt $h, mod_ofInt $h, ofInt_eq_iff $h,
-      holds_leq_ofInt $h, exists_eq_left', exists_and_left])
+      holds_leq_ofInt $h, exists_eq_left', exists_and_left, exists_ofInt_and])
 
 /-- `tla_arith h`: integers of `Int`, `Nat` and `a..b` as Lean's, and `omega`. -/
 syntax "tla_arith " term : tactic
@@ -104,6 +142,12 @@ macro_rules
     all_goals repeat' split
     all_goals try tla_ints $h
     all_goals try and_intros
-    all_goals (first | trivial | omega | exact ⟨_, rfl, by omega⟩ | exact ⟨_, rfl⟩ | grind)))
+    all_goals (first
+      | trivial | omega | exact ⟨_, rfl, by omega⟩ | exact ⟨_, rfl⟩
+      | exact int_le_mul_of_ne_zero (by assumption) (by assumption) (by assumption)
+      | tla_wit
+      -- `(∃ ..) ∧ (∃ ..) ↔ (∃ ..) ∧ (∃ ..)`: each way, witnesses made of the hypotheses'
+      | (refine Iff.intro ?_ ?_ <;> intro <;> tla_cases <;> and_intros <;> first | omega | tla_wit)
+      | grind)))
 
 end Manyanlib.Ref.Spec

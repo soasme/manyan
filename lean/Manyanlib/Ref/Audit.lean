@@ -383,6 +383,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+#assert_axioms Spec.Model.law_cdot Spec.Model.law_enabled_cdot
 
 -- `\EE` and `\AA` as `tden` reads them (`Manyanlib/Ref/Spec/Temporal.lean`, `Manyanlib/Ref/Open.lean`): *The Temporal
 -- Logic of Actions* §8.2's formula (49), `\AA h : F` as `~\EE h : ~F`; of a behavior of `vars`, `\EE` is `Hidden`.

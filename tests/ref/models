@@ -216,4 +216,6 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+OpArgHigher
+ActCdot
 InstEnabledAtom
