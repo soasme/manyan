@@ -36782,6 +36782,38 @@ static int substituted(int name, int module) {
     return 0;
 }
 
+/* Of the names left of a <- that the root module lacks, the one TLC meets
+   first: it keeps every such name of the root in a Java Hashtable (11
+   buckets, 2n+1 past three quarters full, a new entry first in its bucket)
+   and enumerates it from the last bucket down. */
+static void hashtable_put(int *seq, int *n, int name, int cap) {
+    int i = 0;
+    while (i < *n && java_bucket(seq[i], cap) > java_bucket(name, cap)) i++;
+    memmove(seq + i + 1, seq + i, sizeof(int) * (size_t)(*n - i));
+    seq[i] = name, (*n)++;
+}
+
+static int first_stray(const int *strays, int nstrays) {
+    int *seq = NEWN(int, ncfg), *old = NEWN(int, ncfg), n = 0, cap = 11, found = 0;
+    for (int i = 0; i < ncfg; i++) {
+        if ((cfg[i].op != '<' && !cfg[i].target) || cfg[i].module) continue;
+        int seen = 0;
+        for (int j = 0; j < n; j++) seen |= seq[j] == cfg[i].name;
+        if (seen) continue;
+        if (n >= cap * 3 / 4) {
+            int m = n;
+            memcpy(old, seq, sizeof(int) * (size_t)m);
+            cap = cap * 2 + 1, n = 0;
+            for (int j = 0; j < m; j++) hashtable_put(seq, &n, old[j], cap);
+        }
+        hashtable_put(seq, &n, cfg[i].name, cap);
+    }
+    for (int i = 0; i < n && !found; i++)
+        for (int j = 0; j < nstrays && !found; j++)
+            if (seq[i] == strays[j]) found = seq[i];
+    return found;
+}
+
 /* TLC's checks of a substitution for d, configured for module (0: the root). */
 /* lhs: the name the configuration gives d, where it is not d's own. */
 static void check_substitution(Def *d, int module, const char *lhs) {
@@ -36840,13 +36872,20 @@ static int setup_model(void) {
     order_variables();
     Expr *spec = NULL, *init = NULL, *next = NULL, *e;
     int stray = 0, module_stray = 0, no_module = 0;   /* a name substituted for, or a module, the spec does not have */
-    /* TLC takes the constants, then the invariants, then the rest but the
-       constraints, then the constraints, then the action constraints. */
+    int *strays = NEWN(int, ncfg), nstrays = 0;
     /* As TLC: the constants, the invariants, the specification, its
-       properties, the constraints, the action constraints. */
-    for (int pass = 0; pass < 7; pass++) {
+       properties, the constraints, the action constraints, _POSSIBLE, the
+       view, the symmetry. */
+    for (int pass = 0; pass < 9; pass++) {
+    if (pass == 2) {
+        int with_spec = 0, with_init = 0;
+        for (int i = 0; i < ncfg; i++) {
+            with_spec |= !strcmp(cfg[i].keyword, "SPECIFICATION");
+            with_init |= !strcmp(cfg[i].keyword, "INIT") || !strcmp(cfg[i].keyword, "NEXT");
+        }
+        if (with_spec && with_init) config_error("The configuration file cannot specify both INIT/NEXT and SPECIFICATION fields.");
+    }
     if (pass == 3) {
-        if (spec && (init || next)) config_error("The configuration file cannot specify both INIT/NEXT and SPECIFICATION fields.");
         if (spec) use_specification(spec);
         if (init) {
             init_expr = init;
@@ -36855,7 +36894,7 @@ static int setup_model(void) {
         }
         if (next) next_expr = next;
     }
-    if (pass == 6 && view_expr && !literal_def(view_expr) && constant_value(view_expr))   /* after the action constraints, as TLC */
+    if (pass == 8 && view_expr && !literal_def(view_expr) && constant_value(view_expr))   /* before the symmetry, as TLC */
         config_error("The view function %s cannot be a constant.", S(view_expr->def->name));
     if (pass == 1 && symbolic_mode) sym_overrides();
     if (pass == 1) {
@@ -36868,6 +36907,7 @@ static int setup_model(void) {
         for (int i = 0; i < n; i++) check_substitution(c[i], 0, NULL);
         for (int i = 0; i < root->nsyms; i++) check_substitution(root->syms[i].def, 0, NULL);
         for (int i = 0; i < noverrides; i++) if (overrides[i].def) check_substitution(overrides[i].def, 0, overrides[i].name);
+        if (nstrays) stray = first_stray(strays, nstrays);
         if (stray) config_error("In the configuration file, the identifier %s does not appear in the specification.", S(stray));
         for (int i = 0; i < ncfg; i++) {
             Module *m = cfg[i].module ? find_module(cfg[i].module) : NULL;
@@ -36884,7 +36924,7 @@ static int setup_model(void) {
         const char *k = it->keyword;
         if (pass != (strncmp(k, "CONSTANT", 8) == 0 ? 0 : strncmp(k, "INVARIANT", 9) == 0 ? 1 : strncmp(k, "PROPERT", 7) == 0 ? 3
                      : strncmp(k, "CONSTRAINT", 10) == 0 ? 4 : strncmp(k, "ACTION_CONSTRAINT", 17) == 0 ? 5
-                     : strcmp(k, "_POSSIBLE") == 0 ? 6 : 2)) continue;
+                     : strcmp(k, "_POSSIBLE") == 0 ? 6 : strcmp(k, "VIEW") == 0 ? 7 : strcmp(k, "SYMMETRY") == 0 ? 8 : 2)) continue;
         if (pass == 0) {
             Module *m = it->module ? find_module(it->module) : root;
             Sym *s = m ? module_lookup(m, it->name) : NULL;
@@ -36903,7 +36943,8 @@ static int setup_model(void) {
             if (s && it->op == '<' && s->def->kind == D_VAR) s = NULL;   /* nor a variable's */
             if (s && it->module && s->def->kind == D_CONST) continue;   /* [M] names M's definitions, not its constants */
             int *missing = !m ? &no_module : it->module ? &module_stray : &stray;
-            if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
+            if (!s && it->op != '=' && missing == &stray) strays[nstrays++] = it->name;
+            else if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
             if (it->op == '=' && !it->args) {   /* as TLC, C <- R wins over C = v, in either order */
