@@ -1,5 +1,7 @@
 Unreleased:
 
+2026-12-26 0.36.3:
+
 - A constant past 64 bits without -strict printed TLC's crash; it now says the
   number is past TLC's integers and -strict reads it (#296).
 - After an incompletely specified successor, a later action's Assert or Print
@@ -11,7 +13,7 @@ Unreleased:
 - An ALIAS or POSTCONDITION naming a constant was "not defined", where TLC says
   it cannot be a constant (#632).
 - With `-continue`, an `Assert` that fails in the `VIEW` lacked the
-  `EvalException` line TLC prints between its two reports.
+  `EvalException` line TLC prints between its two reports (#770).
 - pyspec: a spec nested too deeply, or not UTF-8, ended in a Python traceback
   (#629).
 - pyspec: a second model() of a name in models.py silently replaced the first
@@ -34,6 +36,8 @@ Unreleased:
   `TLCSet` was kept as a constant, so later uses missed the register; it is
   evaluated at each use, as TLC (#842).
 - A `StackOverflowError` is reported as TLC reports it (#226, #857).
+- The manual lists TLC's crash on a trace state it cannot recover, which
+  Manyan does not copy (#856).
 
 2026-12-26 0.36.2:
 
