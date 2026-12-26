@@ -349,23 +349,41 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
           else "a value it is evaluated with is not of the fragment"
       | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
-      -- `F -+-> G`, as `While.check` answers it (`While.verdict`), where `whileOk?` covers it
+      -- `F -+-> G`, as `While.solve` answers it
       match While.arrow md.c 100 [] e with
       | some ([], f, g) =>
-        if hwk : whileOk? md.c θ O' Rs defs f g then
-          match hck : While.check md [] f g with
-          | .ok .holds =>
+        -- where `G` holds of the specification, as a property of its own does, whatever `F` is
+        let viaG := match hp : While.propertyHolds md g with
+          | .ok true =>
+            match hG : toLtl md.c [] false g with
+            | .ok G =>
+              match hfa : (md.fairness.foldl .and G).atoms.find?
+                  (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with
+              | none =>
+                if ht : tsemOk? md.c θ O' Rs defs false g then
+                  claim (model_whilePlus_of_property.{0} h3 hsub hw hmd hord hok hspec (f := f) hp hG
+                    ((Ltl.All_of_find hfa).imp fun a h => by simpa using h) ht)
+                    s!"property {x} proved (tsem)"
+                else old
+              | some _ => old
+            | .error _ => old
+          | _ => old
+        match hck : While.check md [] f g with
+        | .ok .holds =>
+          if hwk : whileOk? md.c θ O' Rs defs f g then
             claim (fun r h => model_whilePlus_holds.{0} h3 hsub hw hmd hord hok hspec (r := r) h hck hwk)
               s!"property {x} proved (tsem)"
-          | .ok (.violated ..) =>
+          else viaG
+        | .ok (.violated ..) =>
+          if hwk : whileOk? md.c θ O' Rs defs f g then
             if hfa : (md.fairness.foldl Ltl.and Ltl.tt).atoms.all
                 (fun a => valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1) then
               claim ((model_whilePlus_violated.{0} h3 hsub hw hmd hord hok hspec hck hwk).imp fun _ hn =>
                 hn (Ltl.All_of_atoms fun a ha => by simpa using List.all_eq_true.1 hfa a ha))
                 s!"property {x} proved (tsem)"
             else old
-          | .error _ => old
-        else old
+          else old
+        | .error _ => viaG
       | _ => old
 
 /-- Of each line `ref trace` prints of `trace` (with no universe),

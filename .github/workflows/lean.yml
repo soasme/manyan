@@ -10,10 +10,10 @@ name: lean
 on:
   push:
     branches: [main]
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
   workflow_dispatch:
 
 # Not on a draft, nor on a bug fix's pull request (a fix-* branch): its session runs

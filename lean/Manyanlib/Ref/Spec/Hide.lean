@@ -83,6 +83,12 @@ theorem hideDefs_names (e : Module) (D : List (String × List String × Expr)) :
     (hideDefs e D).map (·.1) = D.map (hideName e ·.1) := by
   rw [hideDefs_eq, List.map_map]; rfl
 
+theorem hideDefs_mem_names {e : Module} {D : List (String × List String × Expr)} {x : String}
+    (h : x ∈ D.map (·.1)) (hl : x ∉ e.locals) : x ∈ (hideDefs e D).map (·.1) := by
+  rw [hideDefs_names]
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.1 h
+  exact List.mem_map.2 ⟨q, hq, by simp [hideName, List.contains_iff_mem, hl]⟩
+
 theorem hideDefs_nil {e : Module} (h : e.locals = []) (D : List (String × List String × Expr)) : hideDefs e D = D :=
   (hideLocals_plain (n := { e with defs := D }) h).1
 

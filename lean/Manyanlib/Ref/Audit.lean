@@ -51,6 +51,8 @@ import Manyanlib.Ref.Spec.Arith
 import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
+import Manyanlib.Ref.Spec.SetVal
+import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -216,6 +218,9 @@ namespace Manyanlib.Ref
 -- `Cardinality` of n distinct elements is n, as FiniteSets defines it by a recursive function, and `a ^ b` the power
 -- `CHOOSE`n; ref's of an enumerated set is (`Manyanlib/Ref/Spec/Card.lean`, `Manyanlib/Ref/Spec/Lazy.lean`).
 #assert_axioms Spec.Model.card_enum Spec.Model.card_rep Spec.Model.powOf_ofInt Spec.Model.powOf_ofInt_neg Spec.Model.pow_rep
+-- Of Sets.tla's `Cardinality`, an operator constant of `CardinalityAxiom`: `{}` and each `{m}` are finite, of cardinality 0 and 1,
+-- and a finite set of cardinality 0 is `{}`, as TLAPS's CardinalityZero and CardinalityOne say (`Manyanlib/Ref/Spec/CardAxiom.lean`).
+#assert_axioms Spec.Model.card_zero Spec.Model.card_one
 -- A set ref keeps unevaluated and marks infinite is infinite in every model, so not `IsFiniteSet`; `Cardinality` and
 -- `IsFiniteSet` of a set expression are as ref has them (`Manyanlib/Ref/Spec/Lazy.lean`, `Manyanlib/Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.not_isFinite Spec.Model.infinite_of_manyProduct Spec.Model.infinite_setminus Spec.Model.infinite_Seq Spec.Model.infinite_String Spec.Model.preSet_rep Spec.Model.SetE.denArgs
@@ -362,5 +367,21 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
 #assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
 #assert_axioms Spec.Model.eq_eq_FALSE
+-- `UNION` of any set expression, and a set operator where a value is needed (a tuple's element, a record's field,
+-- a function's value), where ref's value keeps no set unevaluated (`Manyanlib/Ref/Spec/SetVal.lean`).
+#assert_axioms Spec.Model.union_setE_rep Spec.Model.tuple_setVal_rep Spec.Model.record_setVal_rep
+  Spec.Model.binder_fcn_setVal_rep Spec.Model.mkFcn_setVal_rep
+-- `F -+-> G` of any `F`, constraints too: where `ref model` says `G` holds (`While.propertyHolds`), every
+-- behavior of the specification, fair, in every model satisfies it, `F` read as `tsem` reads it where it is
+-- not of the fragment too; `While.solve` answers so where `While.check` has no answer.
+#assert_axioms While.propertyHolds_true Spec.Model.model_whilePlus_of_property
+#assert_axioms Spec.Model.scopeOf_post Spec.Model.scopeOf_withOp
+-- A function ref keeps unevaluated, `[x \in S |-> e]` over a set not enumerated, stands for the function in every model, applied,
+-- under `DOMAIN`, `EXCEPT`ed and `=` (`Manyanlib/Ref/Spec/FcnLazy.lean`).
+#assert_axioms Spec.Model.fcn_lazyRep Spec.Model.fcn_eval_rep Spec.Model.LazyFcnRep.app Spec.Model.FcnValRep.app
+#assert_axioms Spec.Model.strict1_domain_fcnValRep Spec.Model.update_lazyFcn
+#assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
+-- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
+#assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
 
 end Manyanlib.Ref
