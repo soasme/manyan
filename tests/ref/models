@@ -226,3 +226,8 @@ UnansweredAssume
 RecLocal
 RecLocalInst
 FragUnion
+CaseGuard
+CaseClash
+CaseGap
+CaseSame
+CaseReach

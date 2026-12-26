@@ -403,4 +403,13 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.tWhile_holds_model Spec.Model.tWhile_violated_model
 #assert_axioms Spec.Model.model_tWhile_holds Spec.Model.model_tWhile_violated Spec.Model.model_tWhile_of_property
 
+
+-- A `CASE` of guards that change from moment to moment, in a temporal formula (`Manyanlib/Ref/Check.lean`,
+-- `toLtl`'s `settled`): read only where its guards leave no value open at any step the search reaches (`settledF`:
+-- the first true guard has each later true one say the same arm, or none is true and there is an `OTHER`),
+-- as `tden` reads it (`caseSat`, which `caseSat_first` takes where they leave none open).
+#assert_axioms Spec.Model.caseSat_first caseFormula_sat settledF_sat settledF_all
+#assert_axioms Spec.Model.settledE_caseSettled toLtl_mono Model.unsat_run Graph.settledAt_sound
+#assert_axioms Spec.Model.model_property_holds_calm Spec.Model.CalmIn.never
+
 end Manyanlib.Ref
