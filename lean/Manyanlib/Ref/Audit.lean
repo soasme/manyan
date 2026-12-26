@@ -334,6 +334,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.law_tstep Spec.Model.law_texists Spec.Model.law_tforall Spec.Model.law_tbox
 #assert_axioms Spec.Model.law_tdiamond Spec.Model.law_tbox_now Spec.Model.law_tbox_box Spec.Model.law_tleadsto
 #assert_axioms Spec.Model.law_tleadsto_refl Spec.Model.law_twf Spec.Model.law_tsf Spec.Model.law_tsf_wf
+#assert_axioms Spec.Model.law_tCase_agree Spec.Model.law_tCase_one
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
 #assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
@@ -383,5 +384,23 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+#assert_axioms Spec.Model.law_cdot Spec.Model.law_enabled_cdot
+
+-- `\EE` and `\AA` as `tden` reads them (`Manyanlib/Ref/Spec/Temporal.lean`, `Manyanlib/Ref/Open.lean`): *The Temporal
+-- Logic of Actions* §8.2's formula (49), `\AA h : F` as `~\EE h : ~F`; of a behavior of `vars`, `\EE` is `Hidden`.
+#assert_axioms Spec.Model.law_tEE Spec.Model.law_tEE_hidden Spec.Model.law_tEE_intro Spec.Model.law_tEE_mono
+#assert_axioms Spec.Model.law_tAA Spec.Model.law_tAA_elim Spec.Model.law_tAA_mono Spec.Model.law_tAA_EE
+-- An instance's `ENABLED` inside a larger atom is read through its twin, as a whole atom's is (#289).
+#assert_axioms Spec.Model.law_atom_not Spec.Model.law_atom_and Spec.Model.law_atom_or Spec.Model.law_atom_imp
+#assert_axioms Spec.Model.law_atom_iff Spec.Model.law_tnot
+
+-- `F -+-> G` as `tden` reads it (`Manyanlib/Ref/Spec/Temporal.lean`): *Specifying Systems* §16.2.4, as `WhilePlus` (`Manyanlib/Ref/Open.lean`)
+-- has it but for the extension of a prefix being of `vars`; of a behavior of `vars` the two are one, where `F` and `G` read no other name.
+#assert_axioms Spec.Model.law_tWhile_def Spec.Model.law_tWhile
+-- Of `tden`, where `While.check` says `F -+-> G` holds, it holds of every behavior of the specification in every model; where
+-- violated, a fair behavior does not satisfy it; of a property, it holds (`Manyanlib/Ref/Spec/OpenRun.lean`).
+#assert_axioms Spec.Model.whileBy_holds_model Spec.Model.whileBy_violated_model Spec.Model.tdenWhile_iff Spec.Model.tscopeOf_while
+#assert_axioms Spec.Model.tWhile_holds_model Spec.Model.tWhile_violated_model
+#assert_axioms Spec.Model.model_tWhile_holds Spec.Model.model_tWhile_violated Spec.Model.model_tWhile_of_property
 
 end Manyanlib.Ref
