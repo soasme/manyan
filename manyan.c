@@ -52060,9 +52060,13 @@ static Json *tl_parse(const char *text, const char *what) {
     return j;
 }
 
-/* Writes path.tmp, which a failure removes. */
+/* Where path is written before it is renamed to it: this process's own, as
+   another may write path meanwhile. */
+static char *tl_staged(const char *path) { return tl_cat("%s.tmp%ld", path, (long)getpid()); }
+
+/* Writes tl_staged(path), which a failure removes. */
 static int tl_stage(const char *path, const char *text, size_t n) {
-    char *tmp = tl_cat("%s.tmp", path);
+    char *tmp = tl_staged(path);
     FILE *f = fopen(tmp, "wb");
     int ok = f && fwrite(text, 1, n, f) == n;
     if (f && fclose(f)) ok = 0;
@@ -52071,7 +52075,7 @@ static int tl_stage(const char *path, const char *text, size_t n) {
 }
 
 static void tl_save(const char *path, const char *text, size_t n) {
-    if (!tl_stage(path, text, n) || rename(tl_cat("%s.tmp", path), path)) tl_die("cannot write %s", path);
+    if (!tl_stage(path, text, n) || rename(tl_staged(path), path)) tl_die("cannot write %s", path);
 }
 
 static void tl_save_json(const char *path, Json *j) {
@@ -52443,14 +52447,14 @@ static void tl_install(const char *dir, TlPackages ps, TlPackages old, int curre
             if (had && read_size == text->n && !memcmp(had, text->s, text->n)) continue;
             if (current && had) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
             if (!tl_stage(path, text->s, text->n)) {
-                while (nstaged) remove(tl_cat("%s.tmp", staged[--nstaged]));
+                while (nstaged) remove(tl_staged(staged[--nstaged]));
                 tl_die("cannot write %s", path);
             }
             staged = xrealloc(staged, sizeof *staged * (size_t)(nstaged + 1));
             staged[nstaged++] = path;
         }
     for (int i = 0; i < nstaged; i++)
-        if (rename(tl_cat("%s.tmp", staged[i]), staged[i])) tl_die("cannot write %s", staged[i]);
+        if (rename(tl_staged(staged[i]), staged[i])) tl_die("cannot write %s", staged[i]);
     DIR *d = opendir(dir);
     for (const char *file; (file = tl_next_module(d));) {
         if (tl_listed(ps, file)) continue;
