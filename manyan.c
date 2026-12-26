@@ -35428,17 +35428,20 @@ static Value *constant_value(Expr *e) {
 
 /* The value of e, of constant level, or NULL where it fails. */
 static Value *evaluated_constant(Expr *e) {
+    int64_t level = cur_level;
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) {
-        precomputing = 0; eval_restore(es); error_reset();
+        precomputing = 0; cur_level = level; eval_restore(es); error_reset();
         if (e->kind == K_CALL && !e->n && e->def->kind == D_OP && !e->def->nparams) e->def->uncached = 1;   /* as TLC, tried once */
         return NULL;
     }
     precomputing = !strict;   /* TLC has no worker yet: one reaching a TLCSet is no constant to it */
+    cur_level = 1;   /* as TLC, before any state */
     Value *v = eval(e, root_ctx);
     precomputing = 0;
+    cur_level = level;
     eval_restore(es);
     return v;
 }
