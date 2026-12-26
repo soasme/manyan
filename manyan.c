@@ -2760,9 +2760,11 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
     return 0;
 }
 
-/* Whether each factor of the product v can be counted: one that cannot is the
-   error itself, as it is enumerated. */
-static int factors_counted(Value *v) {
+/* Whether v is a product too large to count of factors that can be: TLC
+   counts it before it builds it, and fails. A factor that cannot be counted
+   is the error itself, as it is enumerated. */
+static int product_overflows(Value *v) {
+    if (v->kind != V_LAZY || v->lazy != L_TIMES || set_size(v) >= 0) return 0;
     for (int i = 0; i < v->n; i++) if (set_size(v->u.l.names[v->n + i]) < 0) return 0;
     return 1;
 }
@@ -2775,7 +2777,7 @@ static Value *enumerate_lazy(Value *s) {
         fp_enter(s->u.l.expr);
         if (set_is_infinite(s->u.l.a)) count_infinite(s->u.l.a);
         /* TLC counts a product before it builds it, as one too large to hold. */
-        if (s->u.l.a->kind == V_LAZY && s->u.l.a->lazy == L_TIMES && set_size(s->u.l.a) < 0 && factors_counted(s->u.l.a)) {
+        if (product_overflows(s->u.l.a)) {
             fp_enter(s->u.l.a->u.l.expr);
             fail("Overflow when computing the number of elements in %s", pretty(s->u.l.a));
         }
@@ -13531,7 +13533,7 @@ static int gen_bound_fn(Ctx c, void *data), exists_fn(Ctx c, void *data), forall
 static Value *subset_streamed(Value *s) {
     if (symbolic_mode || s->kind != V_LAZY || s->lazy != L_SUBSET) return NULL;
     subset_of_atom(s);
-    if (set_is_infinite(s->u.l.a)) return NULL;
+    if (set_is_infinite(s->u.l.a) || product_overflows(s->u.l.a)) return NULL;   /* enumerate_lazy fails on it */
     Value *base = enumerate(s->u.l.a);
     return base->n > 24 ? base : NULL;
 }
