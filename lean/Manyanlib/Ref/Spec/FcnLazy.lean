@@ -1,4 +1,4 @@
-import Manyanlib.Ref.Spec.Correct
+import Manyanlib.Ref.Spec.Fragment
 
 /-!
 # Functions ref keeps unevaluated, in every model
