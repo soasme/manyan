@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 38 of module override_literal_operator failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.SequencesExt.foldLeft(tlc2.value.impl.OpValue,tlc2.value.impl.Value,tlc2.value.impl.Value),
+but it produced the following error:
+Cannot cast tlc2.value.impl.IntValue to tlc2.value.impl.OpValue
+exit 10
