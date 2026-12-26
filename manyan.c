@@ -28415,6 +28415,7 @@ static int continued_trace(const char *check, int name, Value **st) {
 
 static int live_fails(int own);
 static int live_fails_from(int lo, int own);
+static int live_stack(int idx);
 static int live_report(int fp);
 static void live_print(int fp);
 static void live_watch(int n);
@@ -32444,6 +32445,10 @@ static int search(void) {
                     }
                 }
             }
+            else if (!keep_going && !nfp && !over && live_stack(expanding)) {
+                print_counts(nstates - expanded);
+                return MANYAN_ERROR;
+            }
             else replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
             if (!nfp && (over || bad >= 0 || nfrozen <= 0))   /* failing again outside its evaluator, or a constraint that is no boolean, TLC has no stack */
                 print_empty_stack();
@@ -32501,6 +32506,10 @@ static int search(void) {
                 for (int i = 0; i + 1 < nreplay_steps; i++)
                     for (int j = 0; j < naction_props; j++) replay_check(&action_props[j], from, replay_steps[i]);
                 if (keep_going) replay_check(failing, from, to);   /* the call stack is this run's */
+            }
+            if (!keep_going && !nfp && live_stack(expanding)) {
+                print_counts(nstates - expanded - violation_fresh);
+                return MANYAN_VIOLATION_LIVENESS;   /* TLC's status then, though no behavior violates one */
             }
             if (!keep_going || nfp) replay_check(failing, from, to);
             print_unfingerprinted(fps, nfp);
@@ -40130,6 +40139,18 @@ static void live_replay(void) {
     expanding = saved, live_replaying = 0;
     tracking = was;
     eval_fns = fns;
+}
+
+/* TLC adds a state whose step failed to its temporal checks before it
+   replays the step, and an error there, as of a fairness action enabled,
+   leaves its call stack in place of the step's (#852). */
+static int live_stack(int idx) {
+    int saved = expanding;
+    expanding = idx + 1;
+    int failed = ntemporal_props && live_fails_from(idx, 0) == 1;
+    if (failed) live_replay(), print_evaluating();
+    expanding = saved;
+    return failed;
 }
 
 static int live_report(int fp) {
