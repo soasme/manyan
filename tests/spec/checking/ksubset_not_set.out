@@ -1,0 +1,5 @@
+{}
+Error: Evaluating assumption line 5, col 8 to line 5, col 31 of module ksubset_not_set failed.
+The second argument of kSubset should be a set, but instead it is:
+<<>>
+exit 10
