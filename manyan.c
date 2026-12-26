@@ -40514,7 +40514,7 @@ static void variant_expand(Variant *v) {
    the nested expressions it met it in, and the behavior to the state it
    was expanding, at (#841). */
 static void view_error(TF *t, Value **cur, Value **next, int at) {
-    sigjmp_buf here;
+    sigjmp_buf here, *outer = handler;
     handler = &here;
     if (!sigsetjmp(here, 0)) {
         int was = tracking;
@@ -40526,7 +40526,7 @@ static void view_error(TF *t, Value **cur, Value **next, int at) {
         if (!next) cur_level = state_depth(at) + 1;
         if (next && t->atom->kind == X_ANGLEACT) holds_in(t->atom->args[0], t->c, cur, next);   /* of <<A>>_v, TLC's positions are A's */
         atom_in(t, cur, next);
-        tracking = was, eval_fns = fns;   /* it did not fail again */
+        tracking = was, eval_fns = fns, handler = outer;   /* it did not fail again */
         return;
     }
     handler = NULL;
