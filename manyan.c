@@ -15923,6 +15923,7 @@ static int tlc_finite(Value *s) {
         if (dom && finite_size(a) == 0) return 1;
         int range = tlc_finite(b);
         if (range && !dom && user_set(b)) count_infinite(b);   /* TLC counts the range, as it cannot an overridden set */
+        if (range && !user_set(b) && finite_size(b) == 0) return 1;   /* TLC asks before whether S -> T is finite */
         return range && (dom || set_size(union_cache(b)) <= 1);
     }
     case L_SEQ: return tlc_finite(a) && set_size(union_cache(a)) == 0;
