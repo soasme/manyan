@@ -284,13 +284,14 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}` | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
 | 51 | An operator whose body is a numeral or a string, given to a CommunityModules override such as `FoldLeft` † | `Cannot cast ... to tlc2.value.impl.OpValue` | as TLC | applied | it is an operator; #824 |
 | 52 | `TLCGet("level")` in a `VIEW` under `SYMMETRY` † | 1 for a state a permutation changes | as TLC | the state's level | it is the state's level, whichever state stands for its orbit; #840 |
+| 53 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 [Machine closure](manual.md#machine-closure--strict--lint). The rule is that
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
-Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840. Row 10, a cycle back into its first state, went
+Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840, row 53 with #827. Row 10, a cycle back into its first state, went
 with TLC 8650790 (tlaplus#1559), which prints it as `-strict` did.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.

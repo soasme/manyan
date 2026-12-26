@@ -996,13 +996,17 @@ static ManyanValue *quantify(ManyanCall *call, ManyanValue **a) {
 
 static int is_function(ManyanValue *f) { return manyan_kind(f) == MANYAN_TUPLE || manyan_kind(f) == MANYAN_FUNCTION; }
 
+ManyanValue *manyan_record_set_fields(ManyanValue *);   /* manyan.c's */
+
 /* IsInjective(f): no two of its values equal. */
 static ManyanValue *is_injective(ManyanCall *call, ManyanValue **a) {
-    if (!is_function(a[0]))
-        manyan_fail(call, "The argument of IsInjective should be a function, but instead it is:\n%s", manyan_print(a[0]));
-    for (size_t i = 0; i < manyan_size(a[0]); i++)
-        for (size_t j = i + 1; j < manyan_size(a[0]); j++)
-            if (manyan_equal(manyan_value(a[0], i), manyan_value(a[0], j))) return manyan_bool(0);
+    ManyanValue *f = manyan_record_set_fields(a[0]);   /* as TLC, a set of records' sets by field */
+    if (!f) f = a[0];
+    if (!is_function(f))
+        manyan_fail(call, "The argument of IsInjective should be a function, but instead it is:\n%s", manyan_print(f));
+    for (size_t i = 0; i < manyan_size(f); i++)
+        for (size_t j = i + 1; j < manyan_size(f); j++)
+            if (manyan_equal(manyan_value(f, i), manyan_value(f, j))) return manyan_bool(0);
     return manyan_bool(1);
 }
 

@@ -169,13 +169,13 @@ Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 an
 | S4-D-3 | #619 | With a VIEW, a `~>` property under WF is reported violated; no behavior violates it. || PR #684 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-4 | #622 | pyspec: an instanced module's `Constant` default replaces the root's constant of the same name. || PR #720 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-5 | #623 | pyspec: `instance()` puts the module's invariants and fairness in the root's cfg, so a valid spec is refused. || PR #707 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-6 | #629 | pyspec: a chain of 1200 operators ends in a Python RecursionError traceback. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-6 | #629 | pyspec: a chain of 1200 operators ends in a Python RecursionError traceback. | PR #713 | v0.36.4 | `.specular/specs/changes-0.36.0/` |
 | S4-D-7 | #624 | `CONSTANT P <- TRUE` is refused where P takes parameters. || PR #685 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-8 | #625 | A constant replaced by an operator and named as an invariant is "not defined". || PR #687 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-9 | #630 | `C <- TRUE` hides that C was replaced, so a cfg TLC refuses is checked. || PR #683 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-10 | #626 | A NUL in a cfg string constant is read as byte 0x01, so two different strings compare equal. || PR #680 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-11 | #631 | An invariant replaced by a Boolean constant keeps the replaced definition's level and is refused. || PR #688 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-12 | #632 | `ALIAS` naming a constant prints another error than TLC. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-12 | #632 | `ALIAS` naming a constant prints another error than TLC. | PR #712 | v0.36.4 | `.specular/specs/changes-0.36.0/` |
 | S4-D-13 | #627 | A failing Assert in an unfingerprintable value of a liveness property gives the wrong exit status. || PR #689 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-14 | #633 | A tlasm.json rewrite changes 2^53+1 to 2^53. || PR #702 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-15 | #634 | A tlasm.json rewrite writes `1e400` as `inf`, which is not JSON. || PR #702 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
@@ -185,7 +185,7 @@ Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 an
 | S4-D-19 | #637 | `-backend` with a positional `{config}` and no cfg runs the checker with no module and exits 0. || PR #677 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-20 | #638 | A backend release name with a quote makes installed.json invalid, and every install repeats. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
 | S4-D-21 | #639 | `manyan_error_at()` keeps the previous check's location after a refused check. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
-| S4-D-22 | #640 | pyspec: a second `model()` of one name silently replaces the first. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-22 | #640 | pyspec: a second `model()` of one name silently replaces the first. | PR #710 | v0.36.4 | `.specular/specs/changes-0.36.0/` |
 | S4-D-24 | #669 | A removal stopped part-way leaves a half install that counts as installed. || PR #695 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 
 ## Not reproduced, not a bug, or folded
