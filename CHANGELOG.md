@@ -1,17 +1,5 @@
 Unreleased:
 
-- `make lint` and `make test-again` fail on a global that is neither reset between checks nor listed as kept (#502).
-- A failing spec test now shows how its output differs, without `--verbose` (#300).
-- With `-dfid -continue`, an action property that fails to evaluate exits 255, as TLC does, not 13 (#779).
-- Liveness under a `VIEW` that hides no state is searched as TLC searches
-  it, and prints TLC's counterexample, such as with a `CONSTRAINT` (#356).
-- After an error with no call stack, such as a non-Boolean constraint or a set past `-maxSetSize`, say so as TLC does (#771).
-- With `-dfid`, after an error computing a state's successors, print the nested expression positions as TLC does (#772).
-- `make manyan` failed with Apple clang 11 (macOS 10.15) (#790).
-- With `-view`, the initial state an error was met with prints as the view's
-  value, as TLC (#796).
-- `-metadir` failed on a macOS volume under 256 GiB with `cannot map
-  .../store` (#791).
 - A constant past 64 bits without -strict printed TLC's crash; it now says the
   number is past TLC's integers and -strict reads it (#296).
 - After an incompletely specified successor, a later action's Assert or Print
@@ -28,8 +16,39 @@ Unreleased:
   (#629).
 - pyspec: a second model() of a name in models.py silently replaced the first
   (#640).
-2026-12-26 0.36.1:
+- Under a `VIEW` that hides states, liveness is searched on TLC's graph, and
+  fails only on a successor's predicate the property uses (#356, #798); a
+  liveness error there is reported as TLC reports it (#841).
+- Liveness under `SYMMETRY` is checked on TLC's graph (#839).
+- A merged `[]<>` stays at action level, so the counterexample cycle takes
+  a step, as TLC's does (#468).
+- `SUBSET` of a product too large to count ran out of memory; it fails as
+  TLC, counting the product first.
+- `RandomElement` of an empty interval fails as TLC does.
+- A value the configuration gives a definition is a constant, as TLC; given
+  both `K = v` and `K <- D`, the replacement wins (#823, #848).
+- With an initial predicate that has no states, `NEXT` is no longer asked
+  for, as TLC (#834).
+- `[{} -> R]` is one function even where `R` is too wide to count (#833).
+- An instanced constant `I!D` whose evaluation sets a register with
+  `TLCSet` was kept as a constant, so later uses missed the register; it is
+  evaluated at each use, as TLC (#842).
+- A `StackOverflowError` is reported as TLC reports it (#226, #857).
 
+2026-12-26 0.36.2:
+
+- `make lint` and `make test-again` fail on a global that is neither reset between checks nor listed as kept (#502).
+- A failing spec test now shows how its output differs, without `--verbose` (#300).
+- With `-dfid -continue`, an action property that fails to evaluate exits 255, as TLC does, not 13 (#779).
+- Liveness under a `VIEW` that hides no state is searched as TLC searches
+  it, and prints TLC's counterexample, such as with a `CONSTRAINT` (#356).
+- After an error with no call stack, such as a non-Boolean constraint or a set past `-maxSetSize`, say so as TLC does (#771).
+- With `-dfid`, after an error computing a state's successors, print the nested expression positions as TLC does (#772).
+- `make manyan` failed with Apple clang 11 (macOS 10.15) (#790).
+- With `-view`, the initial state an error was met with prints as the view's
+  value, as TLC (#796).
+- `-metadir` failed on a macOS volume under 256 GiB with `cannot map
+  .../store` (#791).
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
   could not determine whether it contains all state variables (#417).
 - An error under UNCHANGED of an instance's operator listed the call's and the
@@ -48,10 +67,6 @@ Unreleased:
   widened its permissions (#347).
 - `manyan-sem` read the first of a constant given twice in a configuration,
   where TLC and Manyan take the last (#747).
-- The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
-  backslash inside a string (#628).
-- A -join worker read past a coordinator's message cut short of the lengths it
-  gave (#666).
 - A TLCSet counter in an action ended lower than TLC's under WF, SF or a
   <>[] of ENABLED, which TLC evaluates twice in a state (#440).
 - TLCGet("config") lacked the install and the fingerprint, which TLC has (#439).
@@ -85,8 +100,6 @@ Unreleased:
   ran the checker without the module and exited 0 (#637).
 - A SPECIFICATION with a LAMBDA or LET operator naming a parameter of the
   operator around it had no initial state predicate (#571).
-- A SPECIFICATION built through an operator argument had no initial state
-  predicate (#382).
 - An invariant replaced by a Boolean constant was "not a state predicate" where
   the definition it replaced was temporal (#631).
 - A constant replaced by an operator and named in the configuration, as an
@@ -103,9 +116,6 @@ Unreleased:
 - Two tlasm commands at once could fail with "cannot write" (#635).
 - tlasm rewrote a number of tlasm.json it could not hold, as 9007199254740993,
   or 1e400 as inf (#633, #634).
-- SYMMETRY naming a declared constant whose value is {} crashed (#618).
-- A -join worker removed any file a coordinator named after a NUL byte in a
-  file name, without -allow-io (#621).
 - -lint refused `[]` or `<>` over a LET with an action, where SANY accepts it
   (#442).
 - -lint refused the name of a DEFINE step in a DEF list, where SANY accepts it
@@ -137,6 +147,92 @@ Unreleased:
   Permutations(T) of 6 and 4 model values, ran out of memory (#411).
 - RandomSubset of an empty function set, record set or product with a part
   such as Int was an error (#412).
+- `ToString` and `Assert` showed the pairs of a function made by `@@`, and the
+  fields of a record in `Assert`, in the order of the names, where TLC shows
+  them as written (#558).
+- Under a VIEW, a property was reported violated by a fair step to a state
+  of the same view that breaks a `[]` under `<>`, as a `~>` negated has;
+  TLC takes no such step (#619).
+- A FALSE conjunct of the SPECIFICATION that reads a variable an instance
+  replaces by a constant was taken into the initial predicate, and no state
+  was checked; it is TLC's "trivially false" error (#553).
+- A set with `Any` in it was empty or not as Manyan chose, where TLC refuses
+  "Shouldn't call isEmpty() on value ANY"; `-strict` keeps the answer where
+  an empty factor decides (#555).
+- `Cardinality` and `ToString` of a record set, product or set of functions
+  with a field TLC cannot count gave a value where TLC refuses; `-strict`
+  keeps `0` for `Cardinality` of an empty one (#556).
+- An initial or next state from a set too large to hold, as SUBSET (1..60)
+  or 0..800000000, exited 75 or ran out of memory (#406, #407).
+- `TLCEval` of a constant set of values that do not compare, as `{1, "a"}`,
+  gave the set where TLC refuses; `-strict` keeps it (#557).
+- `-workers AUTO` was refused unless written in capitals; it is read in any
+  case, as TLC (#424).
+- `-config NAME` without `.cfg` was not found; it is read as `NAME.cfg`, in
+  the working directory or beside the module, as TLC (#420).
+- A missing configuration file is reported with TLC's message (#243).
+- A configuration cut off at its end, and an empty argument list in one, are
+  reported as TLC reports them (#421, #422, #441).
+- An error raised while reading the configuration has TLC's
+  unexpected-exception header (#427).
+- `-backend` reports the signal that killed the checker, and exits 255
+  (#327).
+- SIGTERM and SIGHUP are passed on to the `-backend` checker, and SIGTERM or
+  SIGINT removes the scratch directories of tlasm, `-backend` and `-join`
+  (#343, #582).
+- A `POSTCONDITION` or `ALIAS` that is a numeral or a string is taken as TLC
+  takes it (#358).
+- `-difftrace` diffs a state whose `ALIAS` is not a record against the state
+  before it, as TLC (#415).
+- An `ALIAS` record chosen by `IF` or `CASE` is printed in the order of the
+  record it chose, as TLC (#414).
+- `-vacuity` counted the steps and parts that `ENABLED` tries (#344), told
+  of an action with arguments once rather than of each call and binding
+  (#353), and looked for an implication's antecedent outside `[]` and `<>`
+  beyond the initial states (#352).
+- The states left on the queue after an error in a `CONSTRAINT` are
+  reported, as TLC (#413).
+- The nested positions of an error in a temporal `PROPERTY` were lost past
+  a probe of an `IF` or a quantifier (#360).
+- An error in the `VIEW` is reported as TLC does: its evaluator's message,
+  with the state's call stack and no fingerprint stack (#357, #425, #463).
+- With `-nowarning`, the conjuncts left after every variable is assigned are
+  generated as actions, as TLC (#403).
+- A bare variable as a specification is refused, and a state that `Init`
+  leaves incomplete is reported, as TLC (#419, #423).
+- The IR refuses to check a builder whose nested module is not ended (#346),
+  and gives `-.` of a numeral as a negative constant, as `int` does (#295).
+- A comparison error of a difference with an unsorted set is worded, and an
+  interval's elements printed, as TLC (#426).
+- An unassigned subscript of `<<A>>_v`, each tuple nested in it (#359), and
+  a call replaced through an unnamed `INSTANCE` (#258) were listed more than
+  once in an error's nested positions.
+- `S \cup T` of sets TLC keeps as written is enumerated with S's elements,
+  then T's, as TLC (#402).
+- The errors of `SelectSeq`, `SortSeq`, `\div`, `SUBSET`, `<>`,
+  `RandomElement`, function sets and `SYMMETRY` are printed as TLC prints
+  them (#429).
+- `-lint` gives SANY's outcome on 11 of the 14 modules of #450.
+- Constant definitions are evaluated before the configured names are
+  looked up, as TLC.
+- examples/pyspec builds a spec into one static executable (#493), and has
+  ports of all 157 tlaplus/Examples models it covers.
+- `manyan-sem prove` reads operator symbols in `DEF`, a module of theorems
+  without the `LOCAL INSTANCE`s it does not export, and one that reaches a
+  module twice; it leaves a step open where it times out, where an `INV1`
+  invariant fails, or where a theorem's proof fails, so the file builds
+  (#177, #263, #265, #267).
+- The manual lists the TLC bugs Manyan does not copy (#859).
+
+2026-12-26 0.36.1:
+
+- The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
+  backslash inside a string (#628).
+- A -join worker read past a coordinator's message cut short of the lengths it
+  gave (#666).
+- SYMMETRY naming a declared constant whose value is {} crashed (#618).
+- A -join worker removed any file a coordinator named after a NUL byte in a
+  file name, without -allow-io (#621).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
@@ -182,25 +278,6 @@ Unreleased:
   counts of the _POSSIBLE predicates (#405).
 - A product or record set with an empty factor, beside values TLC cannot
   compare, raised a comparison error on =, Cardinality or \A (#398).
-- `ToString` and `Assert` showed the pairs of a function made by `@@`, and the
-  fields of a record in `Assert`, in the order of the names, where TLC shows
-  them as written (#558).
-- Under a VIEW, a property was reported violated by a fair step to a state
-  of the same view that breaks a `[]` under `<>`, as a `~>` negated has;
-  TLC takes no such step (#619).
-- A FALSE conjunct of the SPECIFICATION that reads a variable an instance
-  replaces by a constant was taken into the initial predicate, and no state
-  was checked; it is TLC's "trivially false" error (#553).
-- A set with `Any` in it was empty or not as Manyan chose, where TLC refuses
-  "Shouldn't call isEmpty() on value ANY"; `-strict` keeps the answer where
-  an empty factor decides (#555).
-- `Cardinality` and `ToString` of a record set, product or set of functions
-  with a field TLC cannot count gave a value where TLC refuses; `-strict`
-  keeps `0` for `Cardinality` of an empty one (#556).
-- An initial or next state from a set too large to hold, as SUBSET (1..60)
-  or 0..800000000, exited 75 or ran out of memory (#406, #407).
-- `TLCEval` of a constant set of values that do not compare, as `{1, "a"}`,
-  gave the set where TLC refuses; `-strict` keeps it (#557).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
