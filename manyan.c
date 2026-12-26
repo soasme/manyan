@@ -54047,7 +54047,10 @@ static int bk_command(int argc, char **argv) {
     if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "-all")))) {
         BkList l = argc == 3 ? bk_index(NULL) : bk_installed(NULL);
         for (int i = 0; i < l.n; i++) {
-            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, bk_installed(l.v[i].name).n ? " (installed)" : "");
+            BkList have = argc == 3 ? bk_installed(l.v[i].name) : (BkList){0};
+            int installed = 0;
+            for (int j = 0; j < have.n; j++) installed |= !strcmp(have.v[j].version, l.v[i].version);
+            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, installed ? " (installed)" : "");
             else printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
         }
         return 0;
