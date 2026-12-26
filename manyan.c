@@ -14791,6 +14791,8 @@ static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     Bound *b = &e->bounds[0];
     if (e->ksubset) {   /* TLC's kSubset(k, S) checks its arguments at once */
         Value *k = eval(e->args[0]->args[1], c), *S = eval(b->set->args[0], c);
+        /* TLC's kSubset is Java's: its errors are at no position of the body */
+        if ((k->kind != V_INT || !is_set(S)) && nframes && frames[nframes - 1] == e) nframes--;
         if (k->kind != V_INT) fail_module("The first argument of kSubset should be a natural number, but instead it is:\n%s", pretty(k));
         /* <<>> too: SUBSET <<>> is {{}} */
         if (!is_set(S)) fail_module("The second argument of kSubset should be a set, but instead it is:\n%s", pretty(S));
