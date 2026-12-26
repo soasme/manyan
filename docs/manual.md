@@ -377,6 +377,9 @@ tests = model.sample("2 \\in got", n=3)          # the shortest behaviors to suc
 runs = model.simulate(n=10, depth=20, seed=1)     # random ones
 ```
 
+`sample` searches no further than a state where the test holds, so one reached
+only through another is not found, and it may give fewer than `n`.
+
 A test is a behavior, a list of Steps. Offline, `mbt.replay(test, driver)`
 runs one on the system: the driver's method named as each step's action
 does it, given its parameters (`\E v \in S : Send(v)` gives `Send(v=...)`),
