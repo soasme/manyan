@@ -1933,7 +1933,13 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
     let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name
     let named := assumes.filterMap fun | Expr.name x => some (x, x) | _ => none
-    let known := named ++ earlier.map fun (x, top, _) => (x, top)
+    -- of Sets.tla's axiom, the facts its theorems state (`Spec/CardAxiom.lean`): by a name, as an assumption is
+    let axiomAt := assumes.findIdx? (sameE · (.name "CardinalityAxiom"))
+    let libs : List (String × String) := if axiomAt.isSome && arities.contains ("Cardinality", 1) &&
+        ["IsFiniteSet", "IsBijection"].all (fun x => D.any (·.1 == x)) then
+      [("CardinalityZero", "card_zero"), ("CardinalityOne", "card_one")].filter fun (x, _) => !earlier.any (·.1 == x)
+      else []
+    let known := named ++ earlier.map (fun (x, top, _) => (x, top)) ++ libs.map fun (x, _) => (x, x)
     let mut unfolded : List String := []
     for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       -- the late facts, of an earlier theorem or a step of no label: no step
@@ -1947,7 +1953,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       unfolded := unfolded ++ g.defs.filter (!unfolded.contains ·)
       -- a cited step: of its statement, a temporal one's too
       -- the steps cited; an assumption is of `hA`, no hypothesis of its own
-      let cites := g.facts.filter fun f => !named.any (·.1 == f)
+      let cites := g.facts.filter fun f => !named.any (·.1 == f) && !libs.any (·.1 == f)
       -- the goal, `SEM` each expression's meaning; and the expressions
       let box (n v : Expr) := s!"(.op \"[A]_\" [{exprLit n}, {exprLit v}])"
       -- and the theorem's statement, of `Ltl.Sat` as the checker reads a temporal formula
@@ -2061,8 +2067,17 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
             assumes[i]? |>.any fun | Expr.name x => base_facts.contains x && D.any (fun (d : String × List String × Expr) => d.1 == x) | _ => false
           let inst := inst ++ String.join (cited.map fun i =>
             s!"have := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; ")
+          -- and of each cited fact of the axiom, the axiom unfolded: its fact, and the goal's, are of the unfolded operators
+          let hcs := libs.filter (base_facts.contains ·.1)
+          let libLookups := if hcs.isEmpty then [] else
+            (["CardinalityAxiom", "IsFiniteSet", "IsBijection"].map lookupName)
+          let inst := if hcs.isEmpty then inst else
+            let i := axiomAt.getD 0
+            inst ++ s!"have hc := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; " ++
+              s!"unfold_defs [{", ".intercalate (libLookups)}] at hc; " ++
+              (String.join (hcs.map fun (_, l) => s!"have := Spec.Model.{l} h (K := fun x => c.op \"Cardinality\" [x]) hc; ")) ++ "clear hc; "
           let lookups := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++
-            cited.filterMap fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none)
+            cited.filterMap (fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none) ++ libLookups)
           -- a cited theorem's fact of an operator applies to an expression
           -- only with the operator unfolded, as its proof had it
           let lates := String.join (late.filterMap fun f =>
@@ -2296,7 +2311,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     ({base}_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
 "
   -- what the definitions and claims read that is not defined: a constant, else a variable or an operator of TLAPS
-  let defined := D.map (·.1) ++ Spec.prelude.map (·.1)
+  let defined := D.map (·.1) ++ (Spec.prelude.map (·.1)).filter fun x => !allc.contains x && !arities.any (·.1 == x)
   let free := (reads.filter (!defined.contains ·)).eraseDups
   let consts := free.filter allc.contains
   let opcs := free.filter fun x => arities.any (·.1 == x)

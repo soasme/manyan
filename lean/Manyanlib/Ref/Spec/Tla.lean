@@ -3,6 +3,7 @@ import Manyanlib.Ref.Spec.Laws
 import Manyanlib.Ref.Spec.TlaArith
 import Manyanlib.Ref.Spec.TlaSeq
 import Manyanlib.Ref.Spec.Lazy
+import Manyanlib.Ref.Spec.CardAxiom
 
 /-! # `tla`: a goal of TLAPS's model as a goal of Lean's own
 
@@ -644,7 +645,7 @@ macro_rules
       Bool.or_false, Bool.false_or, Bool.not_false, Bool.not_true, Bool.or_true, Bool.true_or, Option.getD_some,
       List.forall_mem_cons, List.forall_mem_nil, forall_const, ite_true, ite_false,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, inter, setminus,
-      holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h] at *
+      holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h, isFin_fold] at *
     intros
     try and_intros
     all_goals try tla_witness
