@@ -73,6 +73,8 @@ Unreleased:
 - A -backend-remove stopped part-way left an install that counted as installed
   and could not run (#669).
 - Two tlasm commands at once could fail with "cannot write" (#635).
+- tlasm rewrote a number of tlasm.json it could not hold, as 9007199254740993,
+  or 1e400 as inf (#633, #634).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
