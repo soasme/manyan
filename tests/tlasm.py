@@ -317,7 +317,7 @@ def unreadable(manyan, base):
 
     # a string that a backslash ends: refused without reading past it (make sanitize sees that)
     (p.dir / "tlasm.json").write_text('{"tlasm":1,"x":"abc\\')
-    p.run("-lock", status=255, says=["tlasm.json is not a JSON object"])
+    p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
 def undeletable(manyan, base):
@@ -453,6 +453,20 @@ def pinned_order(manyan, base):
     check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.1", f"with a range, the lock depends on the order: {locks}")
 
 
+def malformed(manyan, base):
+    """A manifest that is not JSON is refused, not repaired."""
+    base.mkdir()
+    p = Project(manyan, base, "p")
+    texts = ['{"tlasm": 1 "dependencies": {}}', '{"tlasm": 1, "dependencies": {},}', '{"tlasm": 1,, "dependencies": {}}',
+             '{"tlasm": 1, "x": [1 2]}', '{"tlasm": 0x1}', '{"tlasm": 1, "x": nan}', '{"tlasm": 1, "x": 01}',
+             '{"tlasm": 1, "x": "a\\q"}']
+    for text in texts:
+        (p.dir / "tlasm.json").write_text(text)
+        p.fails("-lock", says=["tlasm.json is not valid JSON"])
+    (p.dir / "tlasm.json").write_bytes(b'\xef\xbb\xbf{"tlasm": 1}')
+    p.fails("-lock", says=["byte order mark"])
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -568,7 +582,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:

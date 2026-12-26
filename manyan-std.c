@@ -184,13 +184,33 @@ static ManyanValue *io_env(ManyanCall *call, ManyanValue **a) {
     return r;
 }
 
+/* The digit 0 to 9 that the UTF-8 at *s is, moving *s past it, or -1: as
+   Java's parseInt, any decimal digit of the Basic Multilingual Plane. */
+static int decimal_digit(const char **s) {
+    static const unsigned short zeros[] = {   /* each the first of ten */
+        0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
+        0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620,
+        0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10};
+    const unsigned char *u = (const unsigned char *)*s;
+    int n = *u < 0x80 ? 1 : *u < 0xE0 ? 2 : *u < 0xF0 ? 3 : 0;
+    if (!n) return -1;
+    unsigned c = n == 1 ? *u : *u & (0xFFu >> (n + 1));
+    for (int i = 1; i < n; i++) {
+        if ((u[i] & 0xC0) != 0x80) return -1;
+        c = c << 6 | (u[i] & 0x3F);
+    }
+    for (size_t i = 0; i < sizeof zeros / sizeof *zeros; i++)
+        if (c >= zeros[i] && c <= zeros[i] + 9u) return *s += n, (int)(c - zeros[i]);
+    return -1;
+}
+
 static ManyanValue *atoi_(ManyanCall *call, ManyanValue **a) {
     if (manyan_kind(a[0]) == MANYAN_STRING) {   /* Java's Integer.parseInt */
         const char *t = manyan_string_value(a[0], NULL), *d = t + (*t == '-' || *t == '+');
-        char *end;
-        errno = 0;
-        long long i = *d >= '0' && *d <= '9' ? strtoll(t, &end, 10) : 0;
-        if (*d >= '0' && *d <= '9' && !*end && !errno && i >= INT32_MIN && i <= INT32_MAX) return manyan_int(i);
+        long long i = 0, limit = *t == '-' ? -(long long)INT32_MIN : INT32_MAX;
+        int digits = 0;
+        for (int v; *d && (v = decimal_digit(&d)) >= 0 && i <= limit; digits++) i = 10 * i + v;
+        if (digits && !*d && i <= limit) return manyan_int(*t == '-' ? -i : i);
     }
     manyan_fail(call, "The argument of atoi should be a string, but instead it is:\n%s", manyan_print(a[0]));
 }
@@ -896,8 +916,8 @@ static ManyanValue *fold_right_domain(ManyanCall *call, ManyanValue **a) { retur
    Of other values, the definition's. */
 static ManyanValue *replace_sub_seq(ManyanCall *call, int all) {
     ManyanValue *v[3];
-    for (int i = 0; i < 3; i++) v[i] = manyan_arg(call, i);
-    for (int i = 0; i < 3; i++) if (manyan_kind(v[i]) != MANYAN_STRING) return NULL;
+    /* r last, and only for strings: the definition may give it back with its entries unevaluated */
+    for (int i = 1; i < 4; i++) if (manyan_kind(v[i % 3] = manyan_arg(call, i % 3)) != MANYAN_STRING) return NULL;
     size_t nr, ns, nt, i = 0;
     const char *r = manyan_string_value(v[0], &nr), *s = manyan_string_value(v[1], &ns), *t = manyan_string_value(v[2], &nt);
     char *out = manyan_alloc(nr * (nt + 1) + nt + 1), *o = out;
@@ -1152,6 +1172,8 @@ static ManyanValue *dyadic_reduce(ManyanCall *call, ManyanValue **a) {
         g = r, r = next;
     }
     if (g == 1) return a[0];
+    if (g == INT64_C(1) << 31)   /* n and d are each -2^31 or 0 */
+        manyan_throw(call, "overflow: gcd(%s, %s) is 2^31", n ? "-2,147,483,648" : "0", d ? "-2,147,483,648" : "0");
     if (!g) manyan_throw(call, "/ by zero");
     ManyanValue *names[] = {str("den"), str("num")}, *values[] = {manyan_int(d / g), manyan_int(n / g)};
     return manyan_record(2, names, values);

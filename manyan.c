@@ -5411,6 +5411,7 @@ static Def *parse_instance(Tok *start, int name) {
             if ((at->kind == T_OP || at->kind == T_KW) &&
                 (op_info(at, INFIX) || op_info(at, PREFIX) || op_info(at, POSTFIX)) &&
                 (is_op(peek_at(1), ",") || peek_at(1)->line != at->line ||
+                 (is_kw(peek_at(1), "IN") && op_info(at, INFIX) && !op_info(at, PREFIX)) ||   /* as SANY: not -, SUBSET */
                  peek_at(1)->kind == T_SEP || peek_at(1)->kind == T_END)) {
                 Expr *r = mk_expr(X_OPREF, at);
                 r->op = canonical(at->id);
@@ -12542,6 +12543,7 @@ static Def *level_probe;
 /* Levels as TLC bounds them to decide what to evaluate once: every
    argument of a call counts, used or not. */
 static int every_argument;
+static int is_oparg(Expr *e);
 static Value *n_tlcget(Expr *call, Value **a, Ctx c);
 static Value *n_counterexample(Expr *call, Value **a, Ctx c);
 
@@ -12557,6 +12559,8 @@ static int def_level(Def *d) {
     int l = 0;
     if (d->kind == D_VAR || (every_argument && (d->native == n_tlcget || d->native == n_counterexample)))
         l = 1;   /* the minLevel of TLCGet and CounterExample */
+    else if (every_argument && d->replacement && d->replacement != d)
+        l = def_level(d->replacement);   /* D <- R: TLC looks R up */
     else if ((d->kind == D_OP || d->kind == D_FCN) && !(every_argument && d->native)) {   /* TLC's Java override has no body */
         int subbag = every_argument && !strict && d->body && d->mod->standard && !strcmp(S(d->name), "SubBag");
         tlc_subbag += subbag;
@@ -12565,7 +12569,9 @@ static int def_level(Def *d) {
         for (int i = 0; i < d->nb; i++) if (d->bounds[i].set) { int b = expr_level(d->bounds[i].set); if (b > l) l = b; }
     } else if (d->kind == D_INST) {
         for (int i = 0; i < d->nsubst; i++) {
-            int b = expr_level(d->subst_expr[i]);
+            Expr *x = d->subst_expr[i];
+            int b = expr_level(x);
+            if (every_argument && is_oparg(x) && x->def) b = def_level(x->def);   /* an operator, as applied */
             if (b > l) l = b;
         }
     }
@@ -12615,6 +12621,7 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
                 Expr *x = in->subst_expr[i];
                 substituted = 1;
                 k = n == 1 ? expr_level(x) : subst_level(x, chain, n - 1, ++level_walks);
+                if (every_argument && e->kind == K_PARAMCALL && is_oparg(x) && x->def && (k = def_level(x->def)) > l) l = k;   /* applied: the operator's */
                 if (k > l) l = k;
             }
         if (subst_reads && !substituted && e->def->kind == D_VAR) l = 1;
@@ -12623,15 +12630,21 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
        CounterExample and a name that is also a variable's */
     if (subst_reads && (e->kind == K_ENABLED || (every_argument && (variable_named(e) ||
         (e->def && (e->def->native == n_tlcget || e->def->native == n_counterexample)))))) l = 1;
-    if ((e->kind == K_CALL || e->kind == K_INSTCALL || e->kind == X_OPREF) && e->def->level_walk != walk) {
+    if ((e->kind == K_CALL || e->kind == X_OPREF) && e->def->level_walk != walk) {
         Def *d = e->def;
         d->level_walk = walk;
         if ((k = subst_level(d->body, chain, n, walk)) > l) l = k;
         for (int i = 0; i < d->nb; i++) if ((k = subst_level(d->bounds[i].set, chain, n, walk)) > l) l = k;
     }
-    if (e->kind == K_INSTCALL)
-        for (int j = 0; j < e->ndefs; j++)
-            for (int i = 0; i < e->defs[j]->nsubst; i++) if ((k = subst_level(e->defs[j]->subst_expr[i], chain, n, walk)) > l) l = k;
+    if (e->kind == K_INSTCALL) {   /* seen through its instances too: only what it uses of theirs */
+        Def *d = e->def, **through = xmalloc((size_t)(n + e->ndefs) * sizeof *through);
+        memcpy(through, chain, n * sizeof *chain);
+        memcpy(through + n, e->defs, e->ndefs * sizeof *chain);
+        unsigned inner = d->level_walk = ++level_walks;
+        if ((k = subst_level(d->body, through, n + e->ndefs, inner)) > l) l = k;
+        for (int i = 0; i < d->nb; i++) if ((k = subst_level(d->bounds[i].set, through, n + e->ndefs, inner)) > l) l = k;
+        xfree(through);
+    }
     for (int i = 0; i < e->n; i++) if ((k = subst_level(e->args[i], chain, n, walk)) > l) l = k;
     for (int i = 0; i < e->nb; i++) if ((k = subst_level(e->bounds[i].set, chain, n, walk)) > l) l = k;
     if (e->kind == X_EXCEPT)
@@ -12741,6 +12754,7 @@ static int substitutes_variable(Expr *e) {
 /* Whether what e calls still reads a state once substituted. */
 static int substituted_reads(Expr *e) {
     Def *def = e->def;
+    if (def->native == n_tlcget || def->native == n_counterexample) return 1;   /* itself, whatever its body */
     unsigned walk = def->level_walk = ++level_walks;
     int outer = subst_reads;
     subst_reads = 1;
@@ -12752,7 +12766,7 @@ static int substituted_reads(Expr *e) {
 
 static int expr_level(Expr *e) {
     if ((e->kind == K_BOUND || e->kind == K_PARAMCALL || e->kind == X_OPREF) && level_probe && e->def == level_probe) return 4;
-    if (every_argument && is_oparg(e)) return 0;
+    if (every_argument && !strict && is_oparg(e)) return 0;
     int l = e->kind == K_CALL || e->kind == K_INSTCALL ? args_level(e->def, e->args, e->n) : max_level(e->args, e->n);
     if (every_argument && !l && variable_named(e)) l = 1;
     for (int i = 0; i < e->nb; i++) if (e->bounds[i].set) { int b = expr_level(e->bounds[i].set); if (b > l) l = b; }
@@ -12779,7 +12793,7 @@ static int expr_level(Expr *e) {
             for (int i = 0; i < def->nb; i++) { int b = subst_level(def->bounds[i].set, e->defs, e->ndefs, walk); if (b > p) p = b; }
             if (p > d) d = p;
         }
-        if (d == 1 && substitutes_variable(e) && !substituted_reads(e)) d = 0;
+        if (every_argument && d == 1 && substitutes_variable(e) && !substituted_reads(e)) d = 0;
         for (int i = 0; i < e->nseg; i++) { int a = max_level(e->segs[i].args, e->segs[i].n); if (a > d) d = a; }
         return d > l ? d : l;
     }
@@ -13208,7 +13222,7 @@ static int level_in(Expr *e, Ctx c) {
 
 static int level_walk(Expr *e, Ctx c) {
     if (e->kind == K_ENABLED) return 1;
-    if (every_argument && is_oparg(e)) return 0;
+    if (every_argument && !strict && is_oparg(e)) return 0;
     int l = expr_level(e);
     if (every_argument && l < 3 && e->kind == K_CALL && e->n) {
         /* TLC bounds the level of a call by its body's with the arguments,
@@ -16118,7 +16132,7 @@ static int tlc_finite(Value *s) {
         if (range && !user_set(b) && finite_size(b) == 0) return 1;   /* TLC asks before whether S -> T is finite */
         return range && (dom || set_size(union_cache(b)) <= 1);
     }
-    case L_SEQ: return tlc_finite(a) && set_size(union_cache(a)) == 0;
+    case L_SEQ: return tlc_finite(a) && tlc_empty(a);   /* asked, not counted: Seq({}) is not (#836) */
     case L_UNION:
         union_sets(s);
         for (int i = 0; i < s->u.l.a->n; i++) if (!tlc_finite(s->u.l.a->u.set.elems[i])) return 0;
@@ -21014,6 +21028,7 @@ static int64_t replay_nexts;   /* the successors of the action replayed */
 static Value ***replay_steps;  /* if replay_keeping, the successors up to the one sought */
 static int nreplay_steps, replay_keeping;
 static int replay_last;        /* the last action replayed, of a successor not completely specified; 0 for all */
+static int replay_too_many;      /* a rebuild had too many successors */
 static int replay_emit(void) {
     int complete = 1;
     for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
@@ -21024,7 +21039,7 @@ static int replay_emit(void) {
         replay_steps[nreplay_steps++] = to;
     }
     /* TLC keeps them all, in a vector of at most -maxSetSize */
-    if (complete && !gen_init && ++replay_nexts > set_bound) fail("Too many possible next states for the last state in the trace.");
+    if (complete && !gen_init && ++replay_nexts > set_bound) replay_too_many = 1, fail("Too many possible next states for the last state in the trace.");
     if (!replay_found) {
         replay_found = complete && replay_target && fingerprint(gen_target, cur_level + 1) == replay_fp && (!replay_key || state_key(gen_target) == replay_key);
         if (replay_found) {   /* normalized, as a state TLC keeps */
@@ -32775,7 +32790,10 @@ static int search(void) {
                 eprintf("Evaluating invariant %s failed.\n", S(error_check->name));
                 print_error_text();
                 end_message(2111);
+                replay_too_many = 0;
                 failed = print_trace(expanding, error_state, cur_action);
+                /* a rebuild with too many successors: the step again, for where */
+                if (failed && replay_too_many && nfrozen <= 0 && dfid_max < 0) nfrozen = -1, replay_error(decode_state(expanding), error_state);
                 if (keep_going) print_next_failure(expanding, error_state, cur_action, status);
                 if (k || (failed && !keep_going) || dfid_max >= 0) continue;
                 replay_counting = 1;
@@ -36229,7 +36247,8 @@ static void evaluate_constant(Def *d) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (d->kind == D_FCN && !d->self && d->local != 2 && def_level(d) == 0 && !sigsetjmp(here, 0)) {
+    if (d->kind == D_FCN && !d->self && d->local != 2 && def_level(d) == 0 &&
+        (constant_def(d) || !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS))) && !sigsetjmp(here, 0)) {   /* not one that reads TLCGet (#1088) */
         d->cache = def_value(d, (Ctx){NULL, NULL});   /* TLC keeps a function definition computed in full, if it can be */
     }
     if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && !d->uncached && constant_def(d)) {
@@ -36284,7 +36303,7 @@ static void evaluate_instance(Module *m, Unit *u) {
         if (!d || d->replacement || d->value || d->native || d->nparams || !npath) continue;   /* D = [M] v: v */
         Expr call = {0};
         call.kind = K_INSTCALL, call.def = d, call.defs = path, call.ndefs = call.nseg = npath, call.segs = (Seg[32]){{0}};
-        if (expr_level(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && d->self)) continue;
+        if (expr_level(&call) || level_bound(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && (d->self || (level_bound(&call) && def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS))))) continue;
         EvalState s = eval_save();
         sigjmp_buf here;
         handler = &here;
@@ -36313,6 +36332,8 @@ static void evaluate_constants(Module *m) {
     if (m->instantiated && m->ndecls) return;
     Arena *saved = arena;
     arena = &perm_arena;
+    int64_t level = cur_level;
+    cur_level = 1;   /* as TLC, a constant definition is computed at level 1 (#1086) */
     for (int i = 0; i < m->ndecls; i++) {
         Def *c = m->decls[i];
         if (c->kind != D_CONST || !c->replacement || c->replacement->nparams) continue;
@@ -36344,6 +36365,7 @@ static void evaluate_constants(Module *m) {
         else if (u->kind == 0) evaluate_constant(u->def);
     }
     arena = saved;
+    cur_level = level;
     for (int i = 0; i < m->nnested; i++) evaluate_constants(m->nested[i]);
 }
 
@@ -51011,7 +51033,7 @@ static void reset_check(void) {
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval); Z(replay_too_many);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; metadir_small = -1; live_error_at = -1; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
@@ -52843,7 +52865,62 @@ static void tl_write(Buf *b, Json *j, int depth) {
 }
 
 /* A manifest or lock from text, checked for the standard's version. */
+/* The end of the JSON value at p, after its blanks, as RFC 8259 has it, or
+   NULL: json_parse reads more, which a file rewritten would not keep. */
+static const char *json_valid(const char *p, int depth) {
+    p += strspn(p, " \t\r\n");
+    char c = *p;
+    if (depth > 64) return NULL;
+    if (c == '{' || c == '[') {
+        char close = c == '{' ? '}' : ']';
+        p++, p += strspn(p, " \t\r\n");
+        if (*p == close) return p + 1;
+        for (;;) {
+            if (c == '{') {
+                p += strspn(p, " \t\r\n");
+                if (*p != '"' || !(p = json_valid(p, depth + 1))) return NULL;
+                p += strspn(p, " \t\r\n");
+                if (*p++ != ':') return NULL;
+            }
+            if (!(p = json_valid(p, depth + 1))) return NULL;
+            p += strspn(p, " \t\r\n");
+            if (*p == close) return p + 1;
+            if (*p++ != ',') return NULL;
+        }
+    }
+    if (c == '"') {
+        for (p++; *p != '"'; p++) {
+            if ((unsigned char)*p < 0x20) return NULL;
+            if (*p != '\\') continue;
+            if (*++p == 'u') {
+                if (json_hex4(p + 1) < 0) return NULL;
+                p += 4;
+            } else if (!*p || !strchr("\"\\/bfnrt", *p)) return NULL;
+        }
+        return p + 1;
+    }
+    if (!strncmp(p, "true", 4) || !strncmp(p, "null", 4)) return p + 4;
+    if (!strncmp(p, "false", 5)) return p + 5;
+    p += c == '-';
+    size_t n = strspn(p, "0123456789");
+    if (!n || (n > 1 && *p == '0')) return NULL;
+    p += n;
+    if (*p == '.') {
+        if (!(n = strspn(++p, "0123456789"))) return NULL;
+        p += n;
+    }
+    if (*p == 'e' || *p == 'E') {
+        p++, p += *p == '+' || *p == '-';
+        if (!(n = strspn(p, "0123456789"))) return NULL;
+        p += n;
+    }
+    return p;
+}
+
 static Json *tl_parse(const char *text, const char *what) {
+    if (!strncmp(text, "\xef\xbb\xbf", 3)) tl_die("%s starts with a byte order mark", what);
+    const char *end = json_valid(text, 0);
+    if (!end || end[strspn(end, " \t\r\n")]) tl_die("%s is not valid JSON", what);
     const char *p = text;
     Json *j = json_parse(&p, 0);
     if (j) p += strspn(p, " \t\r\n");
