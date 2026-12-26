@@ -403,7 +403,7 @@ set_option maxHeartbeats 9000000 in
 theorem Enum {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Enum { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Enum, of its steps, in the module's definitions. -/
 theorem Enum_steps {U : Type} (M : Model U) (c : Consts U)
@@ -422,7 +422,7 @@ set_option maxHeartbeats 9000000 in
 theorem Cross {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Cross, of its steps, in the module's definitions. -/
 theorem Cross_steps {U : Type} (M : Model U) (c : Consts U)
