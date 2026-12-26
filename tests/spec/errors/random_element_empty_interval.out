@@ -1,0 +1,28 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLC.RandomElement(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to retrieve out-of-bounds element from the interval value {}.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+turn = 10
+
+State 2: <Next line 7, col 9 to line 7, col 67 of module random_element_empty_interval>
+turn = 11
+
+State 3: <Next line 7, col 9 to line 7, col 67 of module random_element_empty_interval>
+turn = 12
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 7, column 9 to line 7, column 67 in random_element_empty_interval
+1. Line 7, column 17 to line 7, column 67 in random_element_empty_interval
+2. Line 7, column 49 to line 7, column 67 in random_element_empty_interval
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 75
