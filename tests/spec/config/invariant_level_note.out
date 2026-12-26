@@ -1,4 +1,5 @@
 Error: The invariant Inv is not a state predicate (one with no primes or temporal operators).
+To check a temporal formula, use PROPERTY Inv instead.
 Note that a bug can cause TLC to incorrectly report this error.
 If you believe your TLA+ or PlusCal specification to be correct,
 please check if this bug described in LevelNode.java starting at line 590ff affects you.

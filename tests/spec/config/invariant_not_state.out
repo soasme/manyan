@@ -1,2 +1,3 @@
 Error: The invariant AlwaysPositive is not a state predicate (one with no primes or temporal operators).
+To check a temporal formula, use PROPERTY AlwaysPositive instead.
 exit 76
