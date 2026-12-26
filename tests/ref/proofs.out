@@ -696,7 +696,7 @@ SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
 SetVal
 invariant UnionDef proved as written
-invariant UnionSubset not proved: UNION SUBSET {n} is not of the fragment
+invariant UnionSubset proved as written
 invariant UnionName proved as written
 invariant Tuple proved as written
 invariant TupleSubset not proved: <<SUBSET {n}>> is not of the fragment
@@ -753,3 +753,8 @@ RecLocal
 assumption 1 not proved: Sum(3) is not of the fragment
 RecLocalInst
 assumption 1 not proved: I!Sum(3) is not of the fragment
+FragUnion
+invariant OfSubset proved as written
+invariant OfDef proved as written
+invariant OfUnion proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment

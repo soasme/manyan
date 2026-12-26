@@ -385,7 +385,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         (rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg)
     | ite => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | recordSet | filter => simp [Gen.var] at hg
-    | unionMap | unionEnum | domMap => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
+    | unionMap | unionEnum | unionSet _ | domMap => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | prime => rw [viaOp (by simp [reserved]) (by decide) (by decide)] at hg; cases hg
     | letIn | letSet | letOp => simp [Gen.var] at hg
     | @call _ _ f args _ hargs hlam hka hfR =>
@@ -539,6 +539,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
     | recordSet | filter => simp [Gen.target] at hg
     | unionMap h1 h2 c1 c2 => unfold Gen.target at hg; exact viaVar (.unionMap h1 h2 c1 c2) hg
     | unionEnum cbs => unfold Gen.target at hg; exact viaVar (.unionEnum cbs) hg
+    | unionSet ca => unfold Gen.target at hg; exact viaVar (.unionSet ca) hg
     | domMap h1 h2 c1 c2 => unfold Gen.target at hg; exact viaVar (.domMap h1 h2 c1 c2) hg
     | letIn hx hR cd cb =>
       simp only [Gen.target, List.isEmpty_nil, ↓reduceIte] at hg

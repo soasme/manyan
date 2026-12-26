@@ -436,7 +436,8 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
 /-- The set expressions ref may keep unevaluated, of leaves `Core`: `Nat`,
 `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, and
 names, of definitions of set expressions too, primed or not, `LET`
-of a set expression, `UNION` and `DOMAIN [x \in S |-> e]`. -/
+of a set expression, `UNION` of a set expression (`SUBSET S`, `a \cup b`, a definition's set,
+where ref enumerates it) and `DOMAIN [x \in S |-> e]`. -/
 inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
   | core {O R e} : Core θ O R e → SetE θ O R e
   | name {O R x} : x ∉ reserved → x ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] → x ∉ R → SetE θ O R (.name x)
@@ -458,6 +459,7 @@ inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | unionMap {O R x s b} : x ∉ reserved → x ∉ R → SetE θ O R s → SetE θ O R b →
       SetE θ O R (.op "UNION" [.bind .map x s b])
   | unionEnum {O R} {bs : List Expr} : (∀ b ∈ bs, SetE θ O R b) → SetE θ O R (.op "UNION" [.op "{}" bs])
+  | unionSet {O R a} : SetE θ O R a → SetE θ O R (.op "UNION" [a])
   | domMap {O R} {x : _root_.String} {s body : Expr} : x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R body →
       SetE θ O R (.op "DOMAIN" [.bind .fcn x s body])
   | prime {O R e} : SetE θ O R e → SetE θ O R (.op "'" [e])
@@ -1444,6 +1446,7 @@ theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) 
   | .unionEnum cbs =>
     refine den_pred_op1 a hp (fun h' => ?_) nofun
     exact den_pred_op a h' (fun hps e he => den_pred_set (cbs e he) (hps e he) a) fun e he => (cbs e he).not_lambda
+  | .unionSet ca => exact den_pred_op1 a hp (fun h' => den_pred_set ca h' a) ca.not_lambda
   | @SetE.call _ O _ o args _ hargs hlam hk _ =>
     cases hp with
     | pred => exact den_pred_app a
@@ -2085,6 +2088,9 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
     | 0, hd' => simp [Ctx.constLevel] at hd'
     | n + 1, hd' => exact const_set_args hw hr (show "{}" ∈ setOps by decide) hd' fun d hd hd'' =>
         const_den_set n hr (cbs d hd) hd'' m₁ m₂
+  | n + 1, hk, .unionSet ca =>
+    refine const_set_args hw hr (show "UNION" ∈ setOps by decide) hk fun d hd hd' => ?_
+    simp only [List.mem_singleton] at hd; subst hd; exact const_den_set n hr ca hd' m₁ m₂
   | n + 1, hk, .call ho hargs hlam hka hoR =>
     rcases hr.lookup (hr.ops _ ho) with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
       ⟨ps, d, ρ₀, G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
@@ -3796,6 +3802,17 @@ theorem finSet_pinned : ∀ (n : _root_.Nat), SoundBelow M ι θ Δ w (n + 1) �
         · rw [e]; exact ihP N (by omega) σ m hs _ _ d v₀ r1 (cd.fin hso hrc) e1
         · exact staged_pinned h hw ihP (by omega) hs (cd.fin hso hrc) e1 hG hf hv
 
+omit hw hv in
+/-- `UNION` of a value standing for a set of sets, as a definition, `SUBSET S`
+or `a \cup b` gives one: ref answers only where it is enumerated, and then
+every model agrees. -/
+theorem union_setE_rep {k : _root_.Nat} {va r : Val} {A : U}
+    (ra : SetRep M ι w K va A) (e : (tie Oracle.exec w k).strict1 "UNION" va = .ok r) :
+    SetRep M ι w (K + 1) r (M.UNION A) := by
+  rcases ra with ⟨ga, wa, rfl⟩ | ⟨⟨L, rfl⟩, -⟩
+  · exact .inl (union_rep h hι rfl ⟨ga, wa, rfl⟩ e)
+  · simp [strict1_union, asSet, bind, Except.bind, unknown, throw, throwThe, MonadExceptOf.throw] at e
+
 /-- A set expression's value, enumerated or not, stands for the set. -/
 theorem eval_set_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
@@ -4104,6 +4121,13 @@ theorem eval_set_rep {n N : _root_.Nat}
     obtain ⟨out, rfl, rs⟩ := harg va ea
     rw [den_setOp (show "UNION" ∈ setOps by decide) l2]
     exact union_setRep h hι rs (by rw [← e3]; unfold Ctx.strict; rfl)
+  | @unionSet _ _ a ca =>
+    obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "UNION" ∈ setOps by decide) ev fun d hd va ea => by
+      simp only [List.mem_singleton] at hd; subst hd
+      exact (ihS' σ m hs ρ ρ' d va hr ca ea).force _
+    obtain ⟨va, ea, rfl⟩ := mapM_one e2
+    rw [den_setOp (show "UNION" ∈ setOps by decide) l2]
+    exact union_setE_rep h hι (ihS' σ m hs ρ ρ' a va hr ca ea) (by rw [← e3]; unfold Ctx.strict; rfl)
   | @call _ _ o args ho hargs hlam hka hoR =>
     generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev
