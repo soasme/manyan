@@ -20878,20 +20878,26 @@ static void fprint_state(FILE *f, Value **st) {
 static void print_state(Value **st) { fprint_state(stdout, st); }
 
 /* Whether state st prints; if not, the error printing it is the error. */
+static int view_trace;   /* -view */
+
 static int prints(Value **st) {
     EvalState s = eval_save();
+    Value **saved = cur_state;
     sigjmp_buf here;
     volatile int ok = 0;
     handler = &here;
     if (!sigsetjmp(here, 0)) {
         for (int i = 0; i < nvars; i++) if (st[i]) pretty(st[i]);
+        if (view_trace && view_expr) {   /* with -view, a state is printed as its view's value */
+            cur_state = st;
+            pretty(eval(view_expr, root_ctx));
+        }
         ok = 1;
     }
+    cur_state = saved;
     eval_restore(s);
     return ok;
 }
-
-static int view_trace;   /* -view */
 
 static Expr *unfold(Expr *e);
 
