@@ -1,0 +1,5 @@
+Warning: TLC could not determine if the subscript of the next-state relation contains
+all state variables. Proceed with fingers crossed.
+(Use the -nowarning option to disable this warning.)
+Error: The spec is trivially false because No is false.
+exit 151
