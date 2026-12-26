@@ -105,7 +105,10 @@ theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
-theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined_core : Spec.Model.inlinesCore? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined_tw : Spec.Model.inlinesTw? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true :=
+  Spec.Model.inlines?_parts _ _ _ _ inlined_core inlined_tw
 
 /-- The modules as written, or pruned: `mods` is them with each of those
 `twinned` names, which has `ENABLED`, replaced by its twin (§17.8). -/

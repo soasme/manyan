@@ -186,7 +186,10 @@ theorem m_eq : Spec.Model.inline mods0 mods0.length (Spec.Model.splice mods0 m0)
 
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
-theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) (Spec.Model.splice mods0 m0) = true := by decide +kernel
+theorem inlined_core : Spec.Model.inlinesCore? mods0 mods0.length (mods.length + 1) (Spec.Model.splice mods0 m0) = true := by decide +kernel
+theorem inlined_tw : Spec.Model.inlinesTw? mods0 mods0.length (mods.length + 1) (Spec.Model.splice mods0 m0) = true := by decide +kernel
+theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) (Spec.Model.splice mods0 m0) = true :=
+  Spec.Model.inlines?_parts _ _ _ _ inlined_core inlined_tw
 
 theorem spliced : Spec.Model.splices? mods0 (mods0.length - 1) m0 = true := by decide +kernel
 

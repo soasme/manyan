@@ -68,6 +68,58 @@ theorem find?_inline (mods : List Module) (k : _root_.Nat) (x : _root_.String) :
     (mods.map (inline mods k)).find? (·.name == x) = (mods.find? (·.name == x)).map (inline mods k) := by
   rw [List.find?_map]; rfl
 
+/-! ## `inlines?` from its parts
+
+One kernel check of `inlines?` holds what `untwinned?` needed while it
+checks the rest: a generated file checks each part alone. -/
+
+/-- `inlines?` without its `untwinned?`s. -/
+def inlinesCore? (mods : List Module) (k : _root_.Nat) : _root_.Nat → Module → Bool
+  | 0, _ => false
+  | n + 1, m =>
+    let mods' := mods.map (inline mods k)
+    let m' := inline mods k m
+    let E := extDefs mods k m
+    let flat := m.extends_.flatMap fun x => match mods.find? (·.name == x) with
+      | some e => (flatPlain mods n e).map (·.1)
+      | none => []
+    m.locals.isEmpty && laterUses? E && decide (E.map (·.1)).Nodup &&
+    E.all (fun q => flat.contains q.1) &&
+    m.extends_.all (fun x => match mods.find? (·.name == x) with
+      | some e => plain? mods n e && once? mods E n e
+      | none => true) &&
+    m.instances.all (fun i => match mods.find? (·.name == i.module) with
+      | none => true
+      | some N => !i.isLocal && inlinesCore? mods k n N &&
+          (declared mods n N).all (declared mods' n (inline mods k N)).contains &&
+          (declared mods' n (inline mods k N)).all (declared mods n N).contains &&
+          (declared mods n N).all fun c => declaredArity mods n N c == declaredArity mods' n (inline mods k N) c) &&
+    unitsLater? mods n (units m) && laterUses? m.defs &&
+    unitsLater? mods' n (units m') && laterUses? m'.defs
+
+/-- The `untwinned?`s of `inlines?`. -/
+def inlinesTw? (mods : List Module) (k : _root_.Nat) : _root_.Nat → Module → Bool
+  | 0, _ => true
+  | n + 1, m => m.instances.all (fun i => match mods.find? (·.name == i.module) with
+      | none => true
+      | some N => untwinned? mods n N && untwinned? (mods.map (inline mods k)) n (inline mods k N) && inlinesTw? mods k n N)
+
+theorem inlines?_parts (mods : List Module) (k : _root_.Nat) :
+    ∀ n m, inlinesCore? mods k n m = true → inlinesTw? mods k n m = true → inlines? mods k n m = true
+  | 0, _, h, _ => by cases h
+  | n + 1, m, h, ht => by
+    simp only [inlines?, inlinesCore?, inlinesTw?, Bool.and_eq_true, List.all_eq_true, and_assoc] at h ht ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+    refine ⟨h1, h2, h3, h4, h5, fun i hi => ?_, h7⟩
+    have hc := h6 i hi
+    have hw := ht i hi
+    split at hc
+    · rfl
+    · rename_i N hN
+      simp only [hN, Bool.and_eq_true, List.all_eq_true, and_assoc] at hc hw ⊢
+      obtain ⟨a, b, c⟩ := hc
+      exact ⟨a, hw.1, hw.2.1, inlines?_parts mods k n N b hw.2.2, c⟩
+
 /-- The units of an inlined module: what it extends, then its own. -/
 theorem units_inline (mods : List Module) (k : _root_.Nat) (m : Module) :
     units (inline mods k m) = (extDefs mods k m).map .inl ++

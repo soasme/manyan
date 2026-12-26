@@ -146,7 +146,10 @@ theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
-theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined_core : Spec.Model.inlinesCore? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined_tw : Spec.Model.inlinesTw? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true :=
+  Spec.Model.inlines?_parts _ _ _ _ inlined_core inlined_tw
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := []

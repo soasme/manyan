@@ -1613,7 +1613,10 @@ theorem m_eq : Spec.Model.inline mods0 mods0.length {m1} = m := by kernel_rfl
 
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
-theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) {m1} = true := by decide +kernel
+theorem inlined_core : Spec.Model.inlinesCore? mods0 mods0.length (mods.length + 1) {m1} = true := by decide +kernel
+theorem inlined_tw : Spec.Model.inlinesTw? mods0 mods0.length (mods.length + 1) {m1} = true := by decide +kernel
+theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) {m1} = true :=
+  Spec.Model.inlines?_parts _ _ _ _ inlined_core inlined_tw
 {if spliced then "\ntheorem spliced : Spec.Model.splices? mods0 (mods0.length - 1) m0 = true := by decide +kernel\n" else ""}" else ""}{if spliced && !twice then s!"
 /-- The module as written: `m` is it with the module it extends first written
 in its place, as flattening takes no module with instances extended. -/
