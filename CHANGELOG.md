@@ -22,6 +22,8 @@ Unreleased:
   twice (#464).
 - An ALIAS or POSTCONDITION naming a constant was "not defined", where TLC says
   it cannot be a constant (#632).
+- With `-continue`, an `Assert` that fails in the `VIEW` lacked the
+  `EvalException` line TLC prints between its two reports.
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
