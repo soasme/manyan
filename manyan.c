@@ -32329,8 +32329,10 @@ static int dfid_next(int s, int pos) {
     /* expanding the state again, TLC reports where the property failed */
     if (prop && dfid_again == -2 && st) nfrozen = -1, replay_check(c, expanding_state, st), print_evaluating(), dfid_located = 1;
     if (inv || prop) {
-        if (dfid_err(inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, 1)) {
-            printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
+        int overflowed = stackless == 2;   /* a Java Error: not wrapped, nor met again */
+        if (dfid_err(overflowed ? MANYAN_ERROR : inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, !overflowed)) {
+            if (overflowed) message(1005, M_ERROR, "%s\n", stack_overflow);
+            else printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
             dfid_trace(0, s, dfid_succ);
             /* TLC replays the step to the state outside the model: the invariant's positions */
             if (inv && dfid_outside && st) nfrozen = -1, replay_check(c, NULL, st), print_evaluating(), dfid_located = 1;
