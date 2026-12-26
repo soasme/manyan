@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specular Findings — Manyan</title>
+<meta name="description" content="Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.">
+<link rel="canonical" href="https://manyan.julin.ai/reference/specular/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Specular Findings — Manyan">
+<meta property="og:description" content="Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.">
+<meta property="og:url" content="https://manyan.julin.ai/reference/specular/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Specular Findings — Manyan">
+<meta name="twitter:description" content="Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Specular Findings", "description": "Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.", "url": "https://manyan.julin.ai/reference/specular/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Internals"}, {"@type": "ListItem", "position": 3, "name": "Specular Findings", "item": "https://manyan.julin.ai/reference/specular/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html">Python</a><a href="../../reference/standard/index.html" class="active">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html" class="active">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Internals</div>
+      
+      <h1>Specular Findings</h1>
+      <p><a href="https://github.com/specular-org/Specular">Specular</a> reads Manyan's code with an AI agent, writes TLA⁺ models of the parts that carry state, checks the models with Manyan, and tries to reproduce what the models find. This page lists every bug it has found in Manyan, so that nobody has to piece the history together from issues and commits. For how to run it, see "Specular analysis" in <code>AGENTS.md</code>. For what the agent is told, see <code>docs/specular-guidance.md</code> (the distributed search), <code>docs/specular-guidance-semantics.md</code> (what a specification means) and <code>docs/specular-guidance-features.md</code> (the features of 0.33 to 0.35) and <code>docs/specular-guidance-changes.md</code> (what changed for 0.36.0).</p>
+<p>A finding is a lead until someone reproduces it. A row below is a finding that was reproduced by hand with Manyan, and, where TLC or manyan-sem is the oracle, with it too. The last section lists what was not.</p>
+<h2 id="scans">Scans<a class="anchor" href="#scans" aria-label="Link to Scans">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Scan</th>
+<th>Date</th>
+<th>Manyan</th>
+<th>What it looked at</th>
+<th>Models</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>2026-12-17</td>
+<td>0.29.3</td>
+<td>Workers, <code>-coordinator</code>, <code>-join</code>, <code>-metadir</code>, checkpoints, <code>-jit</code>, liveness with workers</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+<td>about $170, 9 hours</td>
+</tr>
+<tr>
+<td>2</td>
+<td>2026-12-21</td>
+<td>0.32.3</td>
+<td>What a specification means: parser, levels, evaluator, modules, configuration, liveness, <code>-strict</code></td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+<td>about $142, 13.5 hours</td>
+</tr>
+<tr>
+<td>3</td>
+<td>2026-12-24</td>
+<td>next-0.36 at 1567f70a</td>
+<td>tlasm, <code>-backend</code>, the IR, <code>-vacuity</code>, <code>-strict</code> temporal forms, workers and checkpoints after 0.32.3, liveness under VIEW and SYMMETRY</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+<td>about $51, 5 hours</td>
+</tr>
+<tr>
+<td>4</td>
+<td>2026-12-25</td>
+<td>0.36.0 (6a7b2c25)</td>
+<td>What changed since scan 3: pyspec's lowering, liveness under VIEW and after a violation, the configuration reader, workers and checkpoints, the fixes to tlasm and <code>-backend</code>, the IR. <code>-mcp</code> had not changed</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+<td>about $28, 6 hours; no confirmation or classification phase</td>
+</tr>
+</tbody>
+</table>
+<p>Scans 1 and 2 ran before this page existed. Their rows come from the CHANGELOG, the git log and the scans' own reports. A row says "none" in the Issue column where the fix was made with no issue.</p>
+<h2 id="scan-1-2026-12-17-manyan-0293">Scan 1: 2026-12-17, Manyan 0.29.3<a class="anchor" href="#scan-1-2026-12-17-manyan-0293" aria-label="Link to Scan 1: 2026-12-17, Manyan 0.29.3">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Issue</th>
+<th>What was wrong</th>
+<th>Fix</th>
+<th>Release</th>
+<th>Spec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1-MC-1 (D-22)</td>
+<td>none</td>
+<td>Recovering a workers' checkpoint in one process with -metadir zeroed states not yet expanded; the report was wrong.</td>
+<td><code>7357598ad</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-2 (D-1)</td>
+<td>none</td>
+<td>A worker that died while it held a batch made the search wait forever.</td>
+<td><code>5840fa3d9</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-3 (D-2)</td>
+<td>none</td>
+<td>A worker that died while idle killed the search by SIGPIPE (exit 141), with no message.</td>
+<td><code>5840fa3d9</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-4 (D-3)</td>
+<td>none</td>
+<td>After a level of wide states, a part of no state woke the workers forever with -workers.</td>
+<td><code>b327348e9</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-5 (D-28)</td>
+<td>none</td>
+<td>A check that ended on an error deleted its last good checkpoint.</td>
+<td><code>7357598ad</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-6 (D-29 to D-32)</td>
+<td>none</td>
+<td>A recovered check lost TLCSet registers, _POSSIBLE counts, -coverage counts and the expanded count, so its report differed.</td>
+<td><code>0d20b4ef1</code>, <code>874f6f931</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-7 (D-11)</td>
+<td>none</td>
+<td>A -join worker that joined after all others left was never given states.</td>
+<td><code>745271eca</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-8 (D-12)</td>
+<td>none</td>
+<td>A joined worker that stayed silent while it held a batch stopped the level forever.</td>
+<td><code>80ed24e45</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-9 (D-7 variant)</td>
+<td>none</td>
+<td>TLCSet in an invariant counted twice when the search expanded a given-back state again.</td>
+<td><code>1c1f28e17</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-MC-10 (D-4)</td>
+<td>none</td>
+<td>An error found while the search helped at a level left the workers expanding the rest of the part.</td>
+<td><code>3fa40ace0</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-5</td>
+<td>none</td>
+<td>Init slice headers were written past a worker's full results area; the check stopped.</td>
+<td><code>ee815eafe</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-6</td>
+<td>none</td>
+<td>With -coverage, a worker with full results exited; the check ended with "a worker stopped".</td>
+<td><code>ee815eafe</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-7</td>
+<td>none</td>
+<td>TLCSet in an invariant was lost or done twice when a worker gave a state back; totals changed with -workers.</td>
+<td><code>1c1f28e17</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-9</td>
+<td>none</td>
+<td>The claim table was sized by the last level's successors; one state with many successors took up to 4 GiB.</td>
+<td><code>ee815eafe</code> (later <code>8e8200d06</code>)</td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-10</td>
+<td>none</td>
+<td>A joined worker read TLCGet("config").worker as 1, so the coordinator merged a different state space.</td>
+<td><code>4c28731ae</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-13</td>
+<td>none</td>
+<td>Model IO in a joined worker ran in the worker's temp folder; values and files were wrong.</td>
+<td><code>3114f4ded</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-14</td>
+<td>none</td>
+<td>The coordinator's merge ignored states that PickSuccessor marked explored; it counted one state too many.</td>
+<td><code>13fe8499f</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-15</td>
+<td>none</td>
+<td>TLCGet("duration") in a joined worker counted from the worker's own start.</td>
+<td><code>d0deb18bb</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-16</td>
+<td>none</td>
+<td>A recovered coordinator found the level counts again mid-level; workers read wrong counts and lost states.</td>
+<td><code>dccea06de</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-18</td>
+<td>none</td>
+<td>A -join worker of the other byte order made the coordinator wait forever; it was not refused.</td>
+<td><code>4704ee3a6</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-19</td>
+<td>none</td>
+<td>A joined worker exited 0 with its normal message when the coordinator was gone.</td>
+<td><code>4704ee3a6</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-20</td>
+<td>none</td>
+<td>The coordinator used 100% CPU when accept() ran out of files.</td>
+<td><code>4704ee3a6</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-23</td>
+<td>none</td>
+<td>A state that replay cannot rebuild gave a different trace in memory and with -metadir.</td>
+<td><code>2d9bb2e3e</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-24</td>
+<td>none</td>
+<td>A full disk under -metadir killed the check with SIGBUS (exit 135) and no message.</td>
+<td><code>aefc72381</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-25</td>
+<td>none</td>
+<td>-fpmem was not kept with -workers on levels of fewer than 256 states.</td>
+<td><code>a7ff13de0</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-33</td>
+<td>none</td>
+<td>-checkpoint -gzip died of SIGPIPE (exit 141) when gzip stopped early.</td>
+<td><code>942ceef41</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-35</td>
+<td>none</td>
+<td>A damaged checkpoint header with negative counts made -recover read past a buffer (crash or heap overflow).</td>
+<td><code>aefc72381</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-38</td>
+<td>none</td>
+<td>-simulate ignored -recover and exited 0 when the checkpoint was missing.</td>
+<td><code>d0deb18bb</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-39</td>
+<td>none</td>
+<td>-metadir checkpoints wrote the freed (zero) part of the store.</td>
+<td><code>d8e8c48e4</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-40</td>
+<td>none</td>
+<td>-jit kept elements that do not fit a tuple pattern in CHOOSE and filters.</td>
+<td><code>8180321f4</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-41</td>
+<td>none</td>
+<td>The -jit compiler inherited the worker pipes; the check waited for the compiler to end.</td>
+<td><code>87a162c16</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-42</td>
+<td>none</td>
+<td>SIGINT or SIGTERM during a -jit build left workers, cc and temp files.</td>
+<td><code>d0deb18bb</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-44</td>
+<td>none</td>
+<td>jit_abandon killed only the cc driver; its child processes and temp files stayed.</td>
+<td><code>d0deb18bb</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-45</td>
+<td>none</td>
+<td>A failed flush of the -jit source file closed it twice and aborted the check.</td>
+<td><code>aefc72381</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-47</td>
+<td>none</td>
+<td>Exit status 1 was missing from the documented exit status table.</td>
+<td><code>4704ee3a6</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-48</td>
+<td>none</td>
+<td>-simulate -depth 0 ran 100 steps and a negative depth had no bound; TLC differs.</td>
+<td><code>d0b20b620</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-49</td>
+<td>none</td>
+<td>-simulate num=0 or num=abc never ended, and num=-2 ran no behavior.</td>
+<td><code>d0b20b620</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-50</td>
+<td>none</td>
+<td>With -depth -1 the error report printed the whole behavior; TLC prints the error state only.</td>
+<td><code>d0b20b620</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-CR-1 (same cause as D-9)</td>
+<td>none</td>
+<td>The claim table sized by the last level's successors made -workers use far more memory than one process.</td>
+<td><code>ee815eafe</code> (later <code>8e8200d06</code>)</td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-CR-7 (D-41 family)</td>
+<td>none</td>
+<td>A -jit build still running held the worker pipes; a re-fork stalled the check and the exit waited for the compiler.</td>
+<td><code>87a162c16</code>, <code>d0deb18bb</code></td>
+<td>v0.30.0</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="scan-2-2026-12-21-manyan-0323">Scan 2: 2026-12-21, Manyan 0.32.3<a class="anchor" href="#scan-2-2026-12-21-manyan-0323" aria-label="Link to Scan 2: 2026-12-21, Manyan 0.32.3">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Issue</th>
+<th>What was wrong</th>
+<th>Fix</th>
+<th>Release</th>
+<th>Spec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S2-D-1</td>
+<td>none</td>
+<td>A lazy function or filter kept in a LET or parameter was computed in the state where it was first read.</td>
+<td><code>937019e3c</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-2</td>
+<td>none</td>
+<td>With -strict, 0^n was 1 when n was past 64 bits.</td>
+<td><code>18be98dbd</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-3</td>
+<td>none</td>
+<td>With -strict, a loop over an interval ending at 2^63-1 stepped past the end.</td>
+<td><code>0b5409156</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-4</td>
+<td>none</td>
+<td>The size of an interval of more than 2^63 integers overflowed and counted as small.</td>
+<td><code>0b5409156</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-5</td>
+<td>none</td>
+<td>With -strict, a configuration numeral past 64 bits was refused.</td>
+<td><code>0b5409156</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-6</td>
+<td>none</td>
+<td>A path I!J that names an INSTANCE definition crashed the evaluator.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-7</td>
+<td>none</td>
+<td>A fairness operator defined in a LET inside Spec crashed the check of a PROPERTY.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-8</td>
+<td>none</td>
+<td>WF or SF in an instance with a substituted variable and a LET: ENABLED was wrong, so a verdict was wrong.</td>
+<td><code>937019e3c</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-9</td>
+<td>none</td>
+<td>WF or SF in an instance with a substituted variable stopped with "identifier is undefined" when the action used a LET.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-10</td>
+<td>none</td>
+<td>A configuration value for a built-in definition, such as Nat, was ignored.</td>
+<td><code>fa41c4073</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-11</td>
+<td>none</td>
+<td>D(1) = 5 in the configuration made every call of D the whole table.</td>
+<td><code>fa41c4073</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-12</td>
+<td>none</td>
+<td>A configuration value was ignored for recursive, instanced and operator-argument calls.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-13</td>
+<td>none</td>
+<td>AXIOM was evaluated as an ASSUME.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-14</td>
+<td>none</td>
+<td>Len, Tail and SubSeq of a non-ASCII string counted UTF-8 bytes, not characters.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-15</td>
+<td>none</td>
+<td>A SPECIFICATION conjunct I!Sp(1) was not followed; no initial predicate or no states.</td>
+<td><code>14efc57fd</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-16</td>
+<td>none</td>
+<td>A SPECIFICATION with an operator replaced in the configuration (Sp &lt;- Sp2) was refused.</td>
+<td><code>14efc57fd</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-17</td>
+<td>none</td>
+<td>A SPECIFICATION whose conjuncts came from an operator parameter was refused.</td>
+<td><code>14efc57fd</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-18</td>
+<td>none</td>
+<td>A fairness conjunct written with \/, =&gt;, ~ or \E stopped the check (exit 75).</td>
+<td><code>96bd80c22</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-19</td>
+<td>none</td>
+<td>A subexpression name into a function defined in an operator's LET gave an error or the wrong set.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-20</td>
+<td>none</td>
+<td>A subexpression name A!2 of f[3, 1] selected the wrong operand.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-21</td>
+<td>none</td>
+<td>Typed model values of different types compared as unequal where TLC raises an error.</td>
+<td><code>10f295fe8</code>; first listed as a known gap in c82844077</td>
+<td>v0.35.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-22</td>
+<td>none</td>
+<td>A variable passed to a constant through a parameterized INSTANCE was accepted.</td>
+<td><code>501599cda</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-23</td>
+<td>none</td>
+<td>A RECURSIVE operator that primes its parameter by UNCHANGED, a subscript or a call was accepted.</td>
+<td><code>07fddff8d</code>; manyan-sem: aedc9c675</td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-24</td>
+<td>none</td>
+<td>A long chain of infix operators overflowed the C stack in the resolver.</td>
+<td><code>236e8350c</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-25</td>
+<td>none</td>
+<td>A SYMMETRY set that TLC drops with a warning was applied; states and violations were lost.</td>
+<td><code>3de73bae9</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-26</td>
+<td>none</td>
+<td>A counterexample under SYMMETRY or VIEW named an action that did not take the step.</td>
+<td><code>ad3c5fbec</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-27</td>
+<td>none</td>
+<td>ToString of a record in an ASSUME printed the fields in sorted order.</td>
+<td><code>b3a367d53</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-29</td>
+<td>none</td>
+<td>JsonDeserialize read integers past 64 bits as 0; TLC keeps the low 32 bits.</td>
+<td><code>dac19e2cb</code>, <code>755f85c0b</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-30</td>
+<td>none</td>
+<td>IOExecTemplate, IOEnvExecTemplate, IOSerialize and IODeserialize had no implementation.</td>
+<td><code>4c283a19c</code>, <code>d66fb4ffd</code></td>
+<td>v0.35.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-31</td>
+<td>none</td>
+<td>With -strict and fairness, a constraint or -simulate hid a safety violation.</td>
+<td><code>e4b5313f7</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-32</td>
+<td>none</td>
+<td>With -strict, a non-ASCII string was compared with a tuple by its length in bytes.</td>
+<td><code>3de73bae9</code>; by the diff of strict_unequal, not named in its message</td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-33</td>
+<td>none</td>
+<td>With -strict, Init == TRUE in a module without variables was refused under INIT/NEXT.</td>
+<td><code>6ada9f779</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-34</td>
+<td>none</td>
+<td>IOExec of a command that cannot start returned exit value 127 instead of failing.</td>
+<td><code>e45c67753</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-36</td>
+<td>none</td>
+<td>Some readable jars in -DTLA-Library were not read, or read differently from Java.</td>
+<td><code>f4c7426e5</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-37</td>
+<td>none</td>
+<td>The configuration reader accepted or refused some CONSTANT forms unlike TLC.</td>
+<td><code>cee61c69c</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-CR-1</td>
+<td>none</td>
+<td>A LET name or argument computed in the next state (compiled code, TLCGet("level")) was reused in the current state.</td>
+<td><code>05f9629dc</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-CR-2</td>
+<td>none</td>
+<td>A LET definition computed from another one kept its current-state value when primed.</td>
+<td><code>05f9629dc</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-CR-3</td>
+<td>none</td>
+<td>SYMMETRY over a set that mixes model values and integers dropped states.</td>
+<td><code>05f9629dc</code></td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-CR-4</td>
+<td>none</td>
+<td>An override D &lt;- [M] E was ignored where SPECIFICATION or PROPERTY names I!D.</td>
+<td><code>05f9629dc</code>; regression repaired in 4add3d56b</td>
+<td>v0.33.0</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-CR-5</td>
+<td>none</td>
+<td>A configuration value or override was ignored for an action, fairness or property, or through an unnamed INSTANCE.</td>
+<td><code>05f9629dc</code>, <code>15354dd3e</code>; see also PR #224</td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-CR-6</td>
+<td>none</td>
+<td>LongestCommonPrefix and ReplaceAllSubSeqs cut non-ASCII characters in two.</td>
+<td><code>669dc6a1b</code>, <code>348b1bbb1</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-MC-4</td>
+<td>none</td>
+<td>With SYMMETRY, a liveness violation was missed: a regenerated successor got a stale fingerprint.</td>
+<td><code>5946026ac</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-MC-5</td>
+<td>none</td>
+<td>An error in a primed part of compiled code left the next state's kept value read as the current one.</td>
+<td><code>bb282368c</code>, <code>669dc6a1b</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-MC-9</td>
+<td>none</td>
+<td>A state-level definition kept by compiled code was read stale under a prime.</td>
+<td><code>669dc6a1b</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-MC-10</td>
+<td>none</td>
+<td>A value kept for one choice of Init was read for the next; initial states were lost.</td>
+<td><code>669dc6a1b</code></td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-28</td>
+<td>none</td>
+<td>A record read from JSON or CSV with a field name that is not an identifier printed as a function.</td>
+<td>open (printed_as_record is the same as in 0.32.3)</td>
+<td>n/a</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+</tbody>
+</table>
+<p>Scan 2 also found MC-1, MC-6, MC-7, MC-8, MC-11, MC-12 and MC-13; each repeats a D or CR finding above (MC-1 is D-1, MC-11 is CR-2, MC-12 is CR-1, MC-6 is D-25, MC-7 is D-26, MC-8 is D-31, MC-13 is CR-3), so they have no row.</p>
+<h2 id="scan-3-2026-12-24-next-036">Scan 3: 2026-12-24, next-0.36<a class="anchor" href="#scan-3-2026-12-24-next-036" aria-label="Link to Scan 3: 2026-12-24, next-0.36">#</a></h2>
+<p>Found in the features added after 0.32.3. Each was reproduced again by hand on a build of main (0.35.1) or, for <code>-backend</code>, which is not on main, of next-0.36. Where TLC is the oracle (#337, #357, #358, #359), TLC was run on the same specs. A row's Release is "unreleased" once its fix is merged, "PR open" while the fix waits, and "not fixed" where nobody has started.</p>
+<table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Issue</th>
+<th>What was wrong</th>
+<th>Fix</th>
+<th>Release</th>
+<th>Spec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S3-MC-6</td>
+<td>#318</td>
+<td><code>-backend-pin</code> fails for a version that has left the latest index.</td>
+<td>PR #333</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-7</td>
+<td>#319</td>
+<td><code>-backend-pin</code> mixes another system's older-release hash into a newer release's pin.</td>
+<td>PR #334</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-8</td>
+<td>#320</td>
+<td>Two simultaneous installs of the same checker version can make one fail with exit 255.</td>
+<td>PR #335</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-9</td>
+<td>#321</td>
+<td>A failed checker removal is reported as success and blocks all later installs.</td>
+<td>PR #335</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-16</td>
+<td>#322</td>
+<td><code>-backend-pin</code> on an unreadable manifest replaces it, losing dependencies and other fields.</td>
+<td>PR #329</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-16</td>
+<td>#323</td>
+<td>A backend checker description with no usable <code>run</code> gives a false exit 0 and drops <code>-config</code>.</td>
+<td>PR #330</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-17</td>
+<td>#324</td>
+<td><code>-backend tlc -config MDP.cfg</code> is refused as a Java option.</td>
+<td>PR #331</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-18</td>
+<td>#325</td>
+<td><code>-backend-list -all</code> marks a version installed when only another version is.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-19</td>
+<td>#326</td>
+<td><code>-backend tlc -- -metadir X</code> runs TLC with Manyan's scratch directory instead of <code>X</code>.</td>
+<td>PR #332</td>
+<td>v0.36.0</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-20</td>
+<td>#327</td>
+<td>A checker killed by a signal gives exit 255 with no explanatory message.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-21</td>
+<td>#328</td>
+<td>Backend install fails when URLs contain brackets or braces, or a relative home contains a colon.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-2</td>
+<td>#336</td>
+<td>An unreadable manifest or lock is treated as absent, wiping dependencies with exit 0.</td>
+<td>PR #362</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-11</td>
+<td>#337</td>
+<td>A temporal conjunct in the specification that TLC refuses passes with exit 0.</td>
+<td>PR #370</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-13</td>
+<td>#338</td>
+<td>Declaring a module name twice in the C IR builder aborts the host process.</td>
+<td>PR #365</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-24</td>
+<td>#339</td>
+<td>A join worker overwrites and deletes any file path a coordinator names, even without <code>-allow-io</code>.</td>
+<td>PR #361</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-1</td>
+<td>#340</td>
+<td>A failed <code>-sync</code> write leaves some new module files beside the old lock.</td>
+<td>PR #368</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-3</td>
+<td>#341</td>
+<td><code>-remove</code> and <code>-sync</code> report success when a module file cannot be deleted.</td>
+<td>PR #363</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-5</td>
+<td>#342</td>
+<td>The lock file differs when only the order of dependency keys changes.</td>
+<td>PR #757</td>
+<td>v0.36.6</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-10</td>
+<td>#343</td>
+<td>Killing Manyan by SIGTERM or SIGINT leaves scratch directories behind.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-12</td>
+<td>#344</td>
+<td>The vacuity lint misses a dead action that uses <code>ENABLED</code> and flags parts only <code>ENABLED</code> reads.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-14</td>
+<td>#345</td>
+<td>The C IR check leaves the caller's result struct unwritten when it returns an error.</td>
+<td>PR #367</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-MC-15</td>
+<td>#346</td>
+<td>An IR builder with an unclosed nested module is accepted and later fails with a misleading error.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-4</td>
+<td>#347</td>
+<td><code>-add</code> replaces a symlinked manifest with a regular file and widens its permissions.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-7</td>
+<td>#348</td>
+<td>Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields.</td>
+<td>PR #371</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-8</td>
+<td>#349</td>
+<td>Malformed manifest JSON is accepted, and <code>-add</code> can write back invalid JSON.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-23</td>
+<td>#350</td>
+<td><code>-workers 2</code> or <code>-workers 4</code> can be dozens of times slower on a narrow-then-wide state graph.</td>
+<td>PR #364</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-25</td>
+<td>#351</td>
+<td>One flipped bit in a checkpoint file can crash <code>-recover</code> or silently change counts.</td>
+<td>PR #366</td>
+<td>v0.35.2</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-33</td>
+<td>#352</td>
+<td>The vacuity lint gives no warning for a top-level implication property whose antecedent is false initially.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-34</td>
+<td>#353</td>
+<td>The vacuity lint misses a dead call of a parametrised action when other calls fire.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-35</td>
+<td>#354</td>
+<td><code>-strict</code> refuses <code>\\AA</code> properties although the release notes say they are checked.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-36</td>
+<td>#355</td>
+<td>Under <code>-strict</code>, a violated <code>\\EE</code> property reached through an operator call is reported under the wrong name.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-39</td>
+<td>#356</td>
+<td>With VIEW and CONSTRAINT together, the printed liveness counterexample differs from TLC's.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-40</td>
+<td>#357</td>
+<td>A VIEW that fails on the initial state lists one more nested position than TLC.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-41</td>
+<td>#358</td>
+<td>A POSTCONDITION or ALIAS defined as a literal is refused or mis-printed, unlike TLC.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-42</td>
+<td>#359</td>
+<td>An unassigned primed variable in a fairness or <code>ENABLED</code> subscript gives a wrong nested-position list.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-6</td>
+<td>#360</td>
+<td>A temporal property with <code>IF</code> or a state-dependent quantifier lists the wrong nested positions on an error.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="scan-4-2026-12-25-manyan-0360">Scan 4: 2026-12-25, Manyan 0.36.0<a class="anchor" href="#scan-4-2026-12-25-manyan-0360" aria-label="Link to Scan 4: 2026-12-25, Manyan 0.36.0">#</a></h2>
+<p>Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 and on main at af61ccc4, with TLC a121004 where it is the oracle. #667 needed gdb to force the interleaving and #669 a stand-in for <code>rm</code>. pyspec, the configuration reader, exit statuses and state between two checks were read and tested, not model-checked.</p>
+<table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Issue</th>
+<th>What was wrong</th>
+<th>Fix</th>
+<th>Release</th>
+<th>Spec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S4-MC-2</td>
+<td>#666</td>
+<td>A <code>-join</code> worker reads past the coordinator's message and can write a file named from heap bytes.</td>
+<td>PR #676</td>
+<td>v0.36.1</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-MC-6</td>
+<td>#667</td>
+<td><code>-backend-install</code> segfaults when the install is removed between its two checks.</td>
+<td></td>
+<td>PR #678</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-1</td>
+<td>#621</td>
+<td>A <code>-join</code> worker removes any file named after a NUL in a file name, past #339's check.</td>
+<td>PR #653</td>
+<td>v0.36.1</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-2</td>
+<td>#618</td>
+<td><code>SYMMETRY C</code> with <code>CONSTANT C = {}</code> segfaults.</td>
+<td>PR #648</td>
+<td>v0.36.1</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-3</td>
+<td>#619</td>
+<td>With a VIEW, a <code>~&gt;</code> property under WF is reported violated; no behavior violates it.</td>
+<td></td>
+<td>PR #684</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-4</td>
+<td>#622</td>
+<td>pyspec: an instanced module's <code>Constant</code> default replaces the root's constant of the same name.</td>
+<td></td>
+<td>PR #720</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-5</td>
+<td>#623</td>
+<td>pyspec: <code>instance()</code> puts the module's invariants and fairness in the root's cfg, so a valid spec is refused.</td>
+<td></td>
+<td>PR #707</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-6</td>
+<td>#629</td>
+<td>pyspec: a chain of 1200 operators ends in a Python RecursionError traceback.</td>
+<td>PR #713</td>
+<td>v0.36.4</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-7</td>
+<td>#624</td>
+<td><code>CONSTANT P &lt;- TRUE</code> is refused where P takes parameters.</td>
+<td></td>
+<td>PR #685</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-8</td>
+<td>#625</td>
+<td>A constant replaced by an operator and named as an invariant is "not defined".</td>
+<td></td>
+<td>PR #687</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-9</td>
+<td>#630</td>
+<td><code>C &lt;- TRUE</code> hides that C was replaced, so a cfg TLC refuses is checked.</td>
+<td></td>
+<td>PR #683</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-10</td>
+<td>#626</td>
+<td>A NUL in a cfg string constant is read as byte 0x01, so two different strings compare equal.</td>
+<td></td>
+<td>PR #680</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-11</td>
+<td>#631</td>
+<td>An invariant replaced by a Boolean constant keeps the replaced definition's level and is refused.</td>
+<td></td>
+<td>PR #688</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-12</td>
+<td>#632</td>
+<td><code>ALIAS</code> naming a constant prints another error than TLC.</td>
+<td>PR #712</td>
+<td>v0.36.4</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-13</td>
+<td>#627</td>
+<td>A failing Assert in an unfingerprintable value of a liveness property gives the wrong exit status.</td>
+<td></td>
+<td>PR #689</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-14</td>
+<td>#633</td>
+<td>A tlasm.json rewrite changes 2^53+1 to 2^53.</td>
+<td></td>
+<td>PR #702</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-15</td>
+<td>#634</td>
+<td>A tlasm.json rewrite writes <code>1e400</code> as <code>inf</code>, which is not JSON.</td>
+<td></td>
+<td>PR #702</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-16</td>
+<td>#628</td>
+<td>tlasm's JSON parser reads past a text that ends in a backslash inside a string.</td>
+<td>PR #668</td>
+<td>v0.36.1</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-17</td>
+<td>#635</td>
+<td>Two <code>-sync</code> at once share <code>PATH.tmp</code> and one can fail "cannot write".</td>
+<td></td>
+<td>PR #696</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-18</td>
+<td>#636</td>
+<td>A module <code>-add</code> cannot remove leaves the new modules installed with no lock.</td>
+<td></td>
+<td>PR #691</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-19</td>
+<td>#637</td>
+<td><code>-backend</code> with a positional <code>{config}</code> and no cfg runs the checker with no module and exits 0.</td>
+<td></td>
+<td>PR #677</td>
+<td>v0.36.2</td>
+</tr>
+<tr>
+<td>S4-D-20</td>
+<td>#638</td>
+<td>A backend release name with a quote makes installed.json invalid, and every install repeats.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-21</td>
+<td>#639</td>
+<td><code>manyan_error_at()</code> keeps the previous check's location after a refused check.</td>
+<td>not started</td>
+<td>not fixed</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-22</td>
+<td>#640</td>
+<td>pyspec: a second <code>model()</code> of one name silently replaces the first.</td>
+<td>PR #710</td>
+<td>v0.36.4</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-24</td>
+<td>#669</td>
+<td>A removal stopped part-way leaves a half install that counts as installed.</td>
+<td></td>
+<td>PR #695</td>
+<td>v0.36.2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="not-reproduced-not-a-bug-or-folded">Not reproduced, not a bug, or folded<a class="anchor" href="#not-reproduced-not-a-bug-or-folded" aria-label="Link to Not reproduced, not a bug, or folded">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Issue</th>
+<th>Reason</th>
+<th>Fix</th>
+<th>Release</th>
+<th>Spec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1-D-8</td>
+<td>none</td>
+<td>ENV_LIMITED: a stale read of the shared fingerprint table needs arm64 and a rare timing; not reproduced here.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-26</td>
+<td>none</td>
+<td>ENV_LIMITED: an int overflow near 2^31 states; not reproduced here.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-34</td>
+<td>none</td>
+<td>ENV_LIMITED: checkpoints lack fsync and a checksum; harm needs a power loss, not reproduced here.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-27</td>
+<td>none</td>
+<td>MASKED: a liveness batch moves data to anonymous memory under -metadir; no harm seen.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-46</td>
+<td>none</td>
+<td>MASKED: jit_on stays set after reset_check; every check runs in a fresh process.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-17</td>
+<td>none</td>
+<td>False positive: real workers never send the short or huge frames.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-21</td>
+<td>none</td>
+<td>False positive: no code that runs while the handler dangles can jump through it.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-36</td>
+<td>none</td>
+<td>False positive: recovering under a changed model or -fp is a documented precondition. Not a bug.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-37</td>
+<td>none</td>
+<td>False positive: TLC 1.8.0 also dumps only the states after the checkpoint. Not a bug.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-D-43</td>
+<td>none</td>
+<td>False positive: a -join worker never starts a JIT build.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-CR-6</td>
+<td>none</td>
+<td>False positive: worker lookups against on-disk fingerprint runs are consistent.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S1-CR-8</td>
+<td>none</td>
+<td>False positive: the three liveness-job hazards cannot be reached or change no report.</td>
+<td>none; no fix in the sources</td>
+<td>not a bug / unknown</td>
+<td><code>.specular/specs/distributed-0.29.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-35</td>
+<td>#20 (closed; covers unpaired surrogates, per the scan)</td>
+<td>A lone UTF-16 surrogate in JSON becomes invalid UTF-8 (ED A0 80); TLC prints ?. No confirmation record in persistent-findings.</td>
+<td>unknown</td>
+<td>unknown</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S2-D-38</td>
+<td>none</td>
+<td>Masked: memcpy from a NULL pointer with size 0 aborts only the sanitizer build.</td>
+<td><code>0fbed16a9</code> (also <code>ecc3e9c5b</code>)</td>
+<td>v0.33.2</td>
+<td><code>.specular/specs/semantics-0.32.3/</code></td>
+</tr>
+<tr>
+<td>S3-MC-0 (Apalache repeated <code>-inv</code>)</td>
+<td>none</td>
+<td>A repeated <code>-inv</code> under the Apalache backend made Apalache reject the command. Not reproduced: with my fake index every variant exited 1 the same way.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-D-30</td>
+<td>none</td>
+<td>A library check with <code>.metadir</code> on a full disk killed the host process (<code>_exit(255)</code> from the SIGBUS handler). Not reproduced on main or next-0.36: <code>manyan_check</code> returned 255 and the host lived.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3-CR-9</td>
+<td>folded</td>
+<td>A bundle of tlasm, backend, worker and checkpoint defects. Each part has its own row above (#336, #348, #349, #339, #351, #323, #324).</td>
+<td>see those rows</td>
+<td>see those rows</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S3 <code>-C</code> runaway (not a Manyan bug)</td>
+<td>none</td>
+<td>A hunt with <code>-C</code> whose invariant fails in most states wrote two 6.7 GB logs in 10 minutes. TLC's <code>-continue</code> prints every violation too, at the same size per violation (53 KB against 55 KB). Cap the output of such a hunt.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/features-0.35.0/</code></td>
+</tr>
+<tr>
+<td>S4-D-23</td>
+<td>folded</td>
+<td>Two modules with <code>WF_vars</code> give "SPECIFICATION twice": a consequence of S4-D-5, in #623.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-MC-1, MC-3, MC-4, MC-5, MC-7</td>
+<td>folded</td>
+<td>The models' names for S4-D-1, D-3, D-17, D-18 and D-24.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4 CheckpointAtomic</td>
+<td>none</td>
+<td>A power loss after the rename leaves a bad checkpoint: S1-D-34 again. <code>-recover</code> checks the sums (#351).</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-CR-3</td>
+<td>none</td>
+<td>Level parts and checkpoint sums: nothing found by reading or by ten damaged checkpoints; the checkpoint models were not exhaustive.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4-CR-5 to CR-8</td>
+<td>none</td>
+<td>Groups for the configuration, pyspec, exit status and state between two checks. Not explored beyond the rows above: the confirmation phase was stopped. Look again.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+<tr>
+<td>S4 bounded searches</td>
+<td>none</td>
+<td>Not exhaustive: that a VIEW misses no violation (<code>ViewVerdictComplete</code>), and the larger <code>-join</code> and checkpoint searches. No violation seen.</td>
+<td>none</td>
+<td>none</td>
+<td><code>.specular/specs/changes-0.36.0/</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="how-to-add-a-row">How to add a row<a class="anchor" href="#how-to-add-a-row" aria-label="Link to How to add a row">#</a></h2>
+<p>After each scan, add its findings here in the same change that adds its models. A scan that ran gets one section, with a row for each bug and nothing else.</p>
+<ol>
+<li>Put the models in <code>.specular/specs/&lt;name&gt;-&lt;version&gt;/</code>, where <code>&lt;name&gt;</code> says what the scan looked at and <code>&lt;version&gt;</code> is the Manyan it ran on. Keep the hand-made <code>.tla</code> and <code>.cfg</code> files; leave out <code>MC_TTrace_*</code> files and the run's <code>output/</code>. Specular writes into <code>.specular/specs/&lt;project&gt;/</code> by default, so after each scan move that folder to <code>.specular/specs/&lt;name&gt;-&lt;version&gt;/</code>; the next scan then cannot overwrite it. Add a line to the Scans table.</li>
+<li>Reproduce each finding yourself before it gets a row: with Manyan, and with TLC or manyan-sem where one is the oracle. File one issue for each real bug, with the smallest reproducer, in the milestone of the release that should carry the fix (<code>GIT.md</code>).</li>
+<li>Add one row per bug: the scan's own id with the scan's number in front (<code>S4-MC-3</code>), the issue as <code>#N</code>, what was wrong in one line, the fix as <code>PR #N</code> (or a commit hash, when there was no PR), the first release that has it or "unreleased", and the folder of the models.</li>
+<li>A finding that did not reproduce, is a choice, or repeats another row goes in the last section with the reason. Do not leave it out: the next scan should not find it again and spend an hour on it.</li>
+<li>When a fix lands, change its row: the PR, then the release at the release.</li>
+</ol>
+<p>If a row has no fix after two releases, say why in its issue.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../internals/pairs/index.html">&larr; Pair Coverage</a>
+        <a class="pager-link" href="../../users/index.html">Who Uses Manyan &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#scans">Scans</a></li><li><a href="#scan-1-2026-12-17-manyan-0293">Scan 1: 2026-12-17, Manyan 0.29.3</a></li><li><a href="#scan-2-2026-12-21-manyan-0323">Scan 2: 2026-12-21, Manyan 0.32.3</a></li><li><a href="#scan-3-2026-12-24-next-036">Scan 3: 2026-12-24, next-0.36</a></li><li><a href="#scan-4-2026-12-25-manyan-0360">Scan 4: 2026-12-25, Manyan 0.36.0</a></li><li><a href="#not-reproduced-not-a-bug-or-folded">Not reproduced, not a bug, or folded</a></li><li><a href="#how-to-add-a-row">How to add a row</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

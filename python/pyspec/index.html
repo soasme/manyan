@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pyspec: Specs in Python Syntax — Manyan</title>
+<meta name="description" content="Experimental: a spec language with Python&#x27;s syntax and TLA+&#x27;s meaning, run from a checkout.">
+<link rel="canonical" href="https://manyan.julin.ai/python/pyspec/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="pyspec: Specs in Python Syntax — Manyan">
+<meta property="og:description" content="Experimental: a spec language with Python&#x27;s syntax and TLA+&#x27;s meaning, run from a checkout.">
+<meta property="og:url" content="https://manyan.julin.ai/python/pyspec/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="pyspec: Specs in Python Syntax — Manyan">
+<meta name="twitter:description" content="Experimental: a spec language with Python&#x27;s syntax and TLA+&#x27;s meaning, run from a checkout.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "pyspec: Specs in Python Syntax", "description": "Experimental: a spec language with Python's syntax and TLA+'s meaning, run from a checkout.", "url": "https://manyan.julin.ai/python/pyspec/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Python and embedding"}, {"@type": "ListItem", "position": 3, "name": "pyspec: Specs in Python Syntax", "item": "https://manyan.julin.ai/python/pyspec/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html" class="active">Python</a><a href="../../reference/standard/index.html">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html" class="active">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Python and embedding</div>
+      
+      <h1>pyspec: Specs in Python Syntax</h1>
+      <p><strong>EXPERIMENTAL.</strong> This is a demo of how to use Manyan's Intermediate Representation (IR) feature.</p>
+<p>manyan-pyspec is a spec language that has Python's syntax and TLA+'s meaning.
+It parses a spec with Python's <code>ast</code> module, translates it to the IR of the
+<a href="https://github.com/soasme/manyan">Manyan</a> model checker, and checks it. It
+never runs the spec as Python. See
+<a href="../../reference/frontend/">Writing a frontend for Manyan</a>
+for the IR.</p>
+<h2 id="example">Example<a class="anchor" href="#example" aria-label="Link to Example">#</a></h2>
+<p><a href="https://github.com/soasme/manyan/blob/main/examples/pyspec/specs/diehard.py"><code>specs/diehard.py</code></a> asks how to measure 4 gallons with
+a 3 gallon jug and a 5 gallon jug. Part of it:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">python</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-kw">from</span> Integers <span class="tok-kw">import</span> *
+
+big = Variable()
+small = Variable()
+
+
+<span class="tok-kw">def</span> <span class="tok-tt">Init</span>():
+    <span class="tok-kw">return</span> big == <span class="tok-num">0</span> <span class="tok-kw">and</span> small == <span class="tok-num">0</span>
+
+
+<span class="tok-kw">def</span> FillBig():
+    <span class="tok-kw">return</span> big_next == <span class="tok-num">5</span> <span class="tok-kw">and</span> <span class="tok-tt">unchanged</span>(small)
+
+<span class="tok-cmt"># ... five more actions</span>
+
+
+<span class="tok-kw">def</span> Next():
+    <span class="tok-kw">return</span> (FillBig() <span class="tok-kw">or</span> FillSmall() <span class="tok-kw">or</span> EmptyBig() <span class="tok-kw">or</span> EmptySmall()
+            <span class="tok-kw">or</span> BigToSmall() <span class="tok-kw">or</span> SmallToBig())
+
+
+<span class="tok-dec">@invariant</span>
+<span class="tok-kw">def</span> NotSolved():
+    <span class="tok-kw">return</span> big != <span class="tok-num">4</span>
+</code></pre></div>
+<p>The invariant says the jugs never hold 4 gallons. Manyan finds that they can,
+and the trace is the answer:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-prompt">$ </span>make lib
+<span class="tok-prompt">$ </span>MANYAN_LIB=$PWD/libmanyan.so PYTHONPATH=python:examples/pyspec \
+    python3 -m manyan_pyspec examples/pyspec/specs/diehard.py
+Invariant NotSolved is violated.
+
+State 1: Init
+  big = 0
+  small = 0
+
+State 2: FillBig, line 15
+  big = 5
+  small = 0
+
+State 3: BigToSmall, line 32
+  big = 2
+  small = 3
+
+State 4: EmptySmall, line 27
+  big = 2
+  small = 0
+
+State 5: BigToSmall, line 31
+  big = 0
+  small = 2
+
+State 6: FillBig, line 15
+  big = 5
+  small = 2
+
+State 7: BigToSmall, line 32
+  big = 4
+  small = 3
+
+66 states generated, 13 distinct, depth 7.
+</code></pre></div>
+<p>On macOS the library is <code>libmanyan.dylib</code>.</p>
+<p>The other examples are <a href="https://github.com/soasme/manyan/blob/main/examples/pyspec/specs/counter.py"><code>counter.py</code></a>, with a liveness
+property under weak fairness, and <a href="https://github.com/soasme/manyan/blob/main/examples/pyspec/specs/mutex.py"><code>mutex.py</code></a>, two
+processes and a lock.</p>
+<p>The command exits with TLC's status: 0 for no error, 12 for a violated
+invariant, 13 for a violated temporal property. It exits with 1 when it rejects
+the spec. On macOS the library is <code>libmanyan.dylib</code>. The in-process check does
+not run on Windows.</p>
+<h2 id="what-is-supported">What is supported<a class="anchor" href="#what-is-supported" aria-label="Link to What is supported">#</a></h2>
+<p>A spec is one module or several. Each definition ends in one <code>return</code>, and a
+name is defined before it is used, as in TLA+. Two things differ from Python:
+tuples count from 1, and a <code>for</code> binds a name over a TLA+ set, not over a
+Python iterable.</p>
+<h3 id="modules">Modules<a class="anchor" href="#modules" aria-label="Link to Modules">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Spec</th>
+<th>TLA+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>from Naturals import *</code>, <code>from Sequences import Len</code></td>
+<td><code>EXTENDS</code>: Naturals, Integers, Sequences, FiniteSets, TLC, Bags; and the few names a port uses of CommunityModules' SequencesExt and SVG, found under <code>properties=["TLA-Library=DIR"]</code></td>
+</tr>
+<tr>
+<td><code>from M import *</code>, <code>from M import Op, x</code></td>
+<td><code>EXTENDS M</code>, the module <code>M.py</code> beside this one; only what is imported can be named</td>
+</tr>
+<tr>
+<td><code>import M as L</code></td>
+<td><code>L == INSTANCE M</code></td>
+</tr>
+<tr>
+<td><code>L = instance("M", c=e, v=w)</code></td>
+<td><code>L == INSTANCE M WITH c &lt;- e, v &lt;- w</code></td>
+</tr>
+<tr>
+<td><code>instance("M", c=e)</code> alone</td>
+<td><code>INSTANCE M WITH c &lt;- e</code></td>
+</tr>
+<tr>
+<td><code>def L(x): return instance("M", c=x)</code></td>
+<td><code>L(x) == INSTANCE M WITH c &lt;- x</code></td>
+</tr>
+<tr>
+<td><code>L.Op(a)</code>, <code>L(x).Op(a)</code></td>
+<td><code>L!Op(a)</code>, <code>L(x)!Op(a)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Numbers need <code>from Naturals import *</code> or <code>Integers</code>, and unary minus needs
+<code>Integers</code>.</p>
+<p>An instanced module's <code>@invariant</code>, <code>@temporal</code> and <code>WF_vars</code> are not the
+model's: only the checked module's are, and those of what it <code>EXTENDS</code>.</p>
+<h3 id="statements">Statements<a class="anchor" href="#statements" aria-label="Link to Statements">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Spec</th>
+<th>TLA+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x = Variable()</code></td>
+<td><code>VARIABLE x</code></td>
+</tr>
+<tr>
+<td><code>N = Constant()</code>, <code>N = Constant(3)</code></td>
+<td><code>CONSTANT N</code>, assigned by the model or here</td>
+</tr>
+<tr>
+<td><code>Send = Constant(arity=2)</code></td>
+<td><code>CONSTANT Send(_, _)</code>, which the model replaces</td>
+</tr>
+<tr>
+<td><code>Name = e</code></td>
+<td><code>Name == e</code></td>
+</tr>
+<tr>
+<td><code>f = {x: ... f[x - 1] ... for x in S}</code></td>
+<td><code>f[x \in S] == ...</code></td>
+</tr>
+<tr>
+<td><code>def Op(p, q): return e</code></td>
+<td><code>Op(p, q) == e</code>; a parameter the body calls is an operator; <code>Op</code> may call itself</td>
+</tr>
+<tr>
+<td><code>name = e</code> or <code>def</code> before <code>return</code></td>
+<td><code>LET ... IN</code></td>
+</tr>
+<tr>
+<td><code>assume(P)</code></td>
+<td><code>ASSUME P</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="expressions">Expressions<a class="anchor" href="#expressions" aria-label="Link to Expressions">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Spec</th>
+<th>TLA+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x_next</code>, <code>prime(e)</code>, <code>unchanged(x, y)</code></td>
+<td><code>x'</code>, <code>e'</code>, <code>UNCHANGED &lt;&lt;x, y&gt;&gt;</code></td>
+</tr>
+<tr>
+<td><code>and</code>, <code>or</code>, <code>not</code>, <code>implies(a, b)</code>, <code>equiv(a, b)</code></td>
+<td><code>/\</code>, <code>\/</code>, <code>~</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code></td>
+</tr>
+<tr>
+<td><code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>in</code>, <code>not in</code></td>
+<td><code>=</code>, <code>#</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>\in</code>, <code>\notin</code></td>
+</tr>
+<tr>
+<td><code>+</code>, <code>-</code>, <code>*</code>, <code>//</code>, <code>%</code>, <code>**</code></td>
+<td><code>+</code>, <code>-</code>, <code>*</code>, <code>\div</code>, <code>%</code>, <code>^</code></td>
+</tr>
+<tr>
+<td><code>range(a, b + 1)</code></td>
+<td><code>a..b</code></td>
+</tr>
+<tr>
+<td>integers, <code>True</code>, <code>False</code>, strings, <code>BOOLEAN</code>, <code>STRING</code></td>
+<td>the same values</td>
+</tr>
+<tr>
+<td><code>{1, 2}</code>, <code>set()</code></td>
+<td><code>{1, 2}</code>, <code>{}</code></td>
+</tr>
+<tr>
+<td><code>S \| T</code>, <code>S &amp; T</code>, <code>S.difference(T)</code>, <code>S.issubset(T)</code></td>
+<td><code>\cup</code>, <code>\cap</code>, <code>\</code>, <code>\subseteq</code></td>
+</tr>
+<tr>
+<td><code>union(S)</code>, <code>subsets(S)</code>, <code>product(S, T)</code></td>
+<td><code>UNION S</code>, <code>SUBSET S</code>, <code>S \X T</code></td>
+</tr>
+<tr>
+<td><code>{x for x in S if P}</code>, <code>{f(x) for x in S}</code></td>
+<td><code>{x \in S : P}</code>, <code>{f(x) : x \in S}</code></td>
+</tr>
+<tr>
+<td><code>all(P for x in S if Q)</code>, <code>any(P for x in S if Q)</code></td>
+<td><code>\A x \in S : Q =&gt; P</code>, <code>\E x \in S : Q /\ P</code></td>
+</tr>
+<tr>
+<td><code>any(P for x in S for y in T)</code>, <code>any(any(P for y in T) for x in S)</code></td>
+<td><code>\E x \in S, y \in T : P</code>, <code>\E x \in S : \E y \in T : P</code>, which TLC enumerates in another order</td>
+</tr>
+<tr>
+<td><code>for a, b in S</code></td>
+<td><code>&lt;&lt;a, b&gt;&gt; \in S</code></td>
+</tr>
+<tr>
+<td><code>choose(x for x in S if P)</code>, <code>choose(lambda v: P)</code></td>
+<td><code>CHOOSE x \in S : P</code>, <code>CHOOSE v : P</code></td>
+</tr>
+<tr>
+<td><code>{x: e for x in S}</code>, <code>{(x, y): e for x in S for y in T}</code></td>
+<td><code>[x \in S \|-&gt; e]</code>, <code>[x \in S, y \in T \|-&gt; e]</code></td>
+</tr>
+<tr>
+<td><code>f[a]</code>, <code>f[a, b]</code>, <code>domain(f)</code>, <code>functions(S, T)</code></td>
+<td><code>f[a]</code>, <code>f[a, b]</code>, <code>DOMAIN f</code>, <code>[S -&gt; T]</code></td>
+</tr>
+<tr>
+<td><code>{**f, k: v, j: w}</code></td>
+<td><code>[f EXCEPT ![k] = v, ![j] = w]</code></td>
+</tr>
+<tr>
+<td><code>prior</code>, <code>{**f, k: {**prior, j: v}}</code></td>
+<td><code>@</code>, <code>[f EXCEPT ![k][j] = v]</code></td>
+</tr>
+<tr>
+<td><code>{"a": 1}</code>, <code>r.a</code>, <code>records(a=S)</code></td>
+<td><code>[a \|-&gt; 1]</code>, <code>r.a</code>, <code>[a : S]</code></td>
+</tr>
+<tr>
+<td><code>(a, b)</code>, <code>t[1]</code></td>
+<td><code>&lt;&lt;a, b&gt;&gt;</code>, <code>t[1]</code>, the first element</td>
+</tr>
+<tr>
+<td><code>a if c else b</code>, <code>case((c, a), (d, b), other=e)</code></td>
+<td><code>IF c THEN a ELSE b</code>, <code>CASE c -&gt; a [] d -&gt; b [] OTHER -&gt; e</code></td>
+</tr>
+<tr>
+<td><code>lambda x: e</code></td>
+<td><code>LAMBDA x : e</code></td>
+</tr>
+<tr>
+<td><code>concat(s, t)</code>, <code>maps_to(k, v)</code>, <code>override(f, g)</code></td>
+<td><code>s \o t</code>, <code>k :&gt; v</code>, <code>f @@ g</code></td>
+</tr>
+<tr>
+<td><code>bag_add(B, C)</code>, <code>bag_remove(B, C)</code>, <code>bag_within(B, C)</code></td>
+<td><code>B (+) C</code>, <code>B (-) C</code>, <code>B \sqsubseteq C</code></td>
+</tr>
+</tbody>
+</table>
+<p>The <code>for</code>s of one set or function are bound together, as TLA⁺ binds them: the set of one cannot use what
+another binds. Write <code>union({{f(a, b) for b in T(a)} for a in S})</code>.</p>
+<h3 id="temporal-formulas">Temporal formulas<a class="anchor" href="#temporal-formulas" aria-label="Link to Temporal formulas">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Spec</th>
+<th>TLA+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>always(P)</code>, <code>eventually(P)</code>, <code>leads_to(P, Q)</code></td>
+<td><code>[]P</code>, <code>&lt;&gt;P</code>, <code>P ~&gt; Q</code></td>
+</tr>
+<tr>
+<td><code>step(A, v)</code>, <code>angle(A, v)</code>, <code>enabled(A)</code></td>
+<td><code>[A]_v</code>, <code>&lt;&lt;A&gt;&gt;_v</code>, <code>ENABLED A</code></td>
+</tr>
+<tr>
+<td><code>WF(v, A)</code>, <code>SF(v, A)</code></td>
+<td><code>WF_v(A)</code>, <code>SF_v(A)</code></td>
+</tr>
+</tbody>
+</table>
+<p>A name that Python or this language keeps for itself takes one <code>_</code>: <code>in_</code> is
+TLA+'s <code>in</code>, and <code>from_</code> is <code>from</code>.</p>
+<h3 id="the-model">The model<a class="anchor" href="#the-model" aria-label="Link to The model">#</a></h3>
+<p>A spec of one model can say it itself: <code>def Init():</code>, <code>def Next():</code>,
+<code>@invariant</code>, <code>@temporal</code>, and <code>WF_vars(Next())</code> for the spec
+<code>Init /\ [][Next]_vars /\ WF_vars(Next)</code>, where <code>vars</code> is every variable.</p>
+<p>A <code>models.py</code> beside the modules states one model or more, as a <code>.cfg</code> does:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">python</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>model(<span class="tok-str">&quot;MCInnerFIFO&quot;</span>, module=<span class="tok-str">&quot;MCInnerFIFO&quot;</span>, specification=<span class="tok-str">&quot;Spec&quot;</span>, invariants=[<span class="tok-str">&quot;TypeInvariant&quot;</span>],
+      constraints=[<span class="tok-str">&quot;qConstraint&quot;</span>], constants={<span class="tok-str">&quot;Message&quot;</span>: {<span class="tok-tt">ModelValue</span>(<span class="tok-str">&quot;m1&quot;</span>)}, <span class="tok-str">&quot;qLen&quot;</span>: <span class="tok-num">3</span>})
+</code></pre></div>
+<p>Its arguments are <code>module</code>, <code>init</code>, <code>next</code>, <code>specification</code>, <code>invariants</code>,
+<code>properties</code>, <code>constraints</code>, <code>action_constraints</code>, <code>postconditions</code>,
+<code>symmetry</code>, <code>view</code>, <code>alias</code>, <code>check_deadlock</code>, <code>constants</code> and <code>replace</code>
+(<code>CONSTANT Jug &lt;- MCJug</code>; <code>replace={"Voting": {"Ballot": "MCBallot"}}</code> is
+<code>Ballot &lt;-[Voting] MCBallot</code>, in that module only).</p>
+<h2 id="one-executable">One executable<a class="anchor" href="#one-executable" aria-label="Link to One executable">#</a></h2>
+<p>A spec can be built into one program that checks it. Copy that program to a
+machine that has no Python and no Manyan, and run it there.</p>
+<h3 id="build">Build<a class="anchor" href="#build" aria-label="Link to Build">#</a></h3>
+<p>You need what a check needs (Python and <code>libmanyan</code>), a C compiler (<code>CC</code>, by
+default <code>cc</code>) and Manyan's sources (<code>MANYAN_SRC</code>, by default this repository).
+From the root of this repository:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>make lib
+export MANYAN_LIB=$PWD/libmanyan.so PYTHONPATH=python:examples/pyspec
+python3 -m manyan_pyspec build examples/pyspec/specs/diehard.py -o diehard
+</code></pre></div>
+<p>A spec states its model with <code>@invariant</code> and the like. For a model that a
+<code>models.py</code> beside the spec states, give the directory and the model's name:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>python3 -m manyan_pyspec build examples/pyspec/specs/DieHard DieHard -o diehard
+</code></pre></div>
+<p>The build writes out, in C, the calls that make the spec's IR, and compiles
+them with <code>manyan.c</code>. The first build takes a minute or so, mostly on
+<code>manyan.c</code>; later builds reuse the object, kept in <code>~/.cache/manyan-pyspec</code>
+(or <code>$XDG_CACHE_HOME</code>). Away from Manyan's sources, a build links the
+<code>libmanyan.a</code> that the Linux and macOS wheels of <code>manyan</code> carry, and needs
+only a C compiler; <code>MANYAN_SRC</code> names sources to compile instead. A spec that is rejected is rejected here, with its
+file, line and column.</p>
+<h3 id="run">Run<a class="anchor" href="#run" aria-label="Link to Run">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-prompt">$ </span>./diehard -workers 4
+manyan version 0.35.1
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant NotSolved is violated.
+Error: The behavior up to this point is:
+State 1: &lt;Initial predicate&gt;
+/\ big = 0
+/\ small = 0
+...
+66 states generated, 13 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 7.
+</code></pre></div>
+<p>It takes Manyan's flags and exits with Manyan's status, 12 here. The line
+numbers in a trace are the Python spec's.</p>
+<h3 id="what-it-gives-up">What it gives up<a class="anchor" href="#what-it-gives-up" aria-label="Link to What it gives up">#</a></h3>
+<ul>
+<li>The spec and its model are fixed when it is built. To change a constant,
+  edit the model and build again.</li>
+<li>The report is the one <code>manyan</code> prints on a TLA+ spec: values are written as
+  in TLA+, such as <code>/\ big = 0</code>. <code>python3 -m manyan_pyspec SPEC.py</code> prints
+  a shorter report.</li>
+<li><code>-mcp</code>, <code>-join</code>, <code>-add</code>, <code>-remove</code>, <code>-lock</code> and <code>-sync</code> are not there.</li>
+<li>It runs on the system and processor it was built for.</li>
+</ul>
+<h3 id="linux-and-macos">Linux and macOS<a class="anchor" href="#linux-and-macos" aria-label="Link to Linux and macOS">#</a></h3>
+<p>On Linux the program is linked statically and loads nothing. The linker warns
+about <code>dlopen</code> and <code>getaddrinfo</code>: <code>-jit</code> and <code>-coordinator</code> need, when they
+run, the shared libraries of the glibc version used to build. A check without
+those two flags needs nothing.</p>
+<p>macOS has no static system library, so the program loads <code>libSystem</code>, which
+every Mac has, and nothing else.</p>
+<h2 id="what-is-not-supported">What is not supported<a class="anchor" href="#what-is-not-supported" aria-label="Link to What is not supported">#</a></h2>
+<p>manyan-pyspec rejects these with the file, line and column:</p>
+<ul>
+<li>statements other than the ones above: <code>if</code>, <code>for</code>, <code>while</code>, <code>class</code> and the rest</li>
+<li><code>is</code>, chained comparisons such as <code>0 &lt;= x &lt; 3</code>, <code>/</code></li>
+<li>lists and list comprehensions, slices, <code>:=</code>, floats, <code>None</code></li>
+<li>default and <code>*</code> arguments, and keywords other than those of <code>records</code>, <code>case</code>, <code>instance</code> and <code>Constant</code></li>
+<li>mutual recursion, <code>LOCAL</code>, and theorems</li>
+</ul>
+<p>Where the IR falls short of what this front end needs, there is an issue:</p>
+<ul>
+<li>A constant below -2^63 cannot be given at all
+  (<a href="https://github.com/soasme/manyan/issues/295">#295</a>), and one past 64 bits
+  crashes without <code>-strict</code>
+  (<a href="https://github.com/soasme/manyan/issues/296">#296</a>).</li>
+<li>An error that names no line: an invariant that is not a state predicate, a
+  parameterized <code>Init</code>, <code>Next</code>, invariant or property, and a deadlock
+  (<a href="https://github.com/soasme/manyan/issues/297">#297</a>).</li>
+</ul>
+<h2 id="ports-of-tlaplusexamples">Ports of tlaplus/Examples<a class="anchor" href="#ports-of-tlaplusexamples" aria-label="Link to Ports of tlaplus/Examples">#</a></h2>
+<p><a href="https://github.com/soasme/manyan/blob/main/examples/pyspec/specs"><code>specs/</code></a> holds ports of
+<a href="https://github.com/tlaplus/Examples">tlaplus/Examples</a> models, written by
+hand from the TLA+, under its <a href="https://github.com/soasme/manyan/blob/main/examples/pyspec/specs/LICENSE.md">licence</a>. Each is checked
+against its original in Manyan's text front end: the same verdict, violated
+property, state counts, depth, trace and, up to 100,000 states, the same state
+graph with its actions. The counts must also be those the Examples manifest
+records, and <code>models.py</code> must state what the <code>.cfg</code> states.</p>
+<h2 id="develop">Develop<a class="anchor" href="#develop" aria-label="Link to Develop">#</a></h2>
+<p>From the root of this repository:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>make test-pyspec
+</code></pre></div>
+<p>It runs the tests with pytest on this repository's own Python package and
+library, then <code>ty check</code>. Both come from <code>uv</code>. <code>make test-pyspec-ports</code> fetches
+tlaplus/Examples and checks every port; CI runs it on a push to <code>main</code>, and weekly
+with <code>PYSPEC_BINARIES=1</code>, which also builds every port as a binary, split over
+four jobs by <code>PYSPEC_SHARD=1/4</code> to <code>4/4</code>. A shard fails if it runs fewer tests
+than it is given, as by a skip.</p>
+<p>Each demo spec has a twin in TLA+ text under <a href="https://github.com/soasme/manyan/blob/main/examples/pyspec/tests/tla"><code>tests/tla</code></a>, and
+<a href="https://github.com/soasme/manyan/blob/main/examples/pyspec/tests/forms"><code>tests/forms</code></a> has specs that use every form above, each with a
+twin that must give the same state graph.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../python/index.html">&larr; Python</a>
+        <a class="pager-link" href="../../javascript/index.html">JavaScript &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#example">Example</a></li><li><a href="#what-is-supported">What is supported</a></li><li class="toc-h3"><a href="#modules">Modules</a></li><li class="toc-h3"><a href="#statements">Statements</a></li><li class="toc-h3"><a href="#expressions">Expressions</a></li><li class="toc-h3"><a href="#temporal-formulas">Temporal formulas</a></li><li class="toc-h3"><a href="#the-model">The model</a></li><li><a href="#one-executable">One executable</a></li><li class="toc-h3"><a href="#build">Build</a></li><li class="toc-h3"><a href="#run">Run</a></li><li class="toc-h3"><a href="#what-it-gives-up">What it gives up</a></li><li class="toc-h3"><a href="#linux-and-macos">Linux and macOS</a></li><li><a href="#what-is-not-supported">What is not supported</a></li><li><a href="#ports-of-tlaplusexamples">Ports of tlaplus/Examples</a></li><li><a href="#develop">Develop</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

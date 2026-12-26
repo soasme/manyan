@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The tlasm Standard — Manyan</title>
+<meta name="description" content="tlasm, the TLA⁺ spec manager: tlasm.json, tlasm.lock, how versions resolve, and the tlasm_modules directory, for any tool to implement.">
+<link rel="canonical" href="https://manyan.julin.ai/reference/tlasm/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="The tlasm Standard — Manyan">
+<meta property="og:description" content="tlasm, the TLA⁺ spec manager: tlasm.json, tlasm.lock, how versions resolve, and the tlasm_modules directory, for any tool to implement.">
+<meta property="og:url" content="https://manyan.julin.ai/reference/tlasm/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The tlasm Standard — Manyan">
+<meta name="twitter:description" content="tlasm, the TLA⁺ spec manager: tlasm.json, tlasm.lock, how versions resolve, and the tlasm_modules directory, for any tool to implement.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "The tlasm Standard", "description": "tlasm, the TLA⁺ spec manager: tlasm.json, tlasm.lock, how versions resolve, and the tlasm_modules directory, for any tool to implement.", "url": "https://manyan.julin.ai/reference/tlasm/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Checkers and packages"}, {"@type": "ListItem", "position": 3, "name": "The tlasm Standard", "item": "https://manyan.julin.ai/reference/tlasm/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html" class="active">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html">Python</a><a href="../../reference/standard/index.html">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html" class="active">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Checkers and packages</div>
+      
+      <h1>The tlasm Standard</h1>
+      <p>tlasm declares which TLA+ modules a project takes from git repositories and
+puts them in one directory that TLA+ tools can search. This document is the
+standard. Any tool may implement it. Manyan is one client.</p>
+<p>There is no registry. A package is a git repository, and its versions are
+its tags.</p>
+<h2 id="files">Files<a class="anchor" href="#files" aria-label="Link to Files">#</a></h2>
+<p>A project has, in one directory, its root:</p>
+<table>
+<thead>
+<tr>
+<th>file</th>
+<th>written by</th>
+<th>commit it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tlasm.json</code></td>
+<td>you, or a client</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>tlasm.lock</code></td>
+<td>a client</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>tlasm_modules/</code></td>
+<td>a client</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>Both files are UTF-8 JSON. A client finds the project of a directory or
+file in the nearest directory at or above it that has a <code>tlasm.json</code>.</p>
+<h2 id="the-manifest-tlasmjson">The manifest: tlasm.json<a class="anchor" href="#the-manifest-tlasmjson" aria-label="Link to The manifest: tlasm.json">#</a></h2>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;tlasm&quot;: 1,
+  &quot;name&quot;: &quot;paxos&quot;,
+  &quot;version&quot;: &quot;1.2.0&quot;,
+  &quot;modules&quot;: [&quot;spec/Paxos.tla&quot;, &quot;spec/Quorums.tla&quot;],
+  &quot;dependencies&quot;: {
+    &quot;CommunityModules&quot;: {&quot;git&quot;: &quot;https://github.com/tlaplus/CommunityModules&quot;, &quot;version&quot;: &quot;&gt;=202612160103&quot;},
+    &quot;raft&quot;: {&quot;git&quot;: &quot;git@github.com:someone/raft-tla.git&quot;, &quot;tag&quot;: &quot;paper-2024&quot;},
+    &quot;bits&quot;: {&quot;git&quot;: &quot;https://example.org/bits.git&quot;, &quot;commit&quot;: &quot;0123456789abcdef0123456789abcdef01234567&quot;,
+             &quot;modules&quot;: [&quot;src/Bits.tla&quot;]}
+  },
+  &quot;models&quot;: [{&quot;spec&quot;: &quot;spec/MCPaxos.tla&quot;, &quot;config&quot;: &quot;spec/MCPaxos.cfg&quot;}]
+}
+</code></pre></div>
+<p>Only <code>tlasm</code> is required.</p>
+<p><code>backends</code>, which no package needs, maps the id of a model checker to the
+version a client that runs checkers uses for this project, and the release
+of tlaplus-mc-standalone that has it:
+<code>"backends": {"tlc": {"version": "1.8.0", "release": "20261223", "sha256": {"macos-arm64": "..."}}}</code>,
+where <code>sha256</code> has the hash of the archive for each system.
+Manyan's <code>-backend</code> reads it
+(<a href="../../manual/backends/">backends.md</a>); other clients ignore it, as they do any field
+they do not know.</p>
+<ul>
+<li><code>tlasm</code> is the version of this standard, the integer 1.</li>
+<li><code>name</code> is the package's name. It matches <code>[A-Za-z0-9][A-Za-z0-9_.-]*</code>.</li>
+<li><code>version</code> is the package's version, for people to read. The git tag, not
+  this field, is what a client resolves.</li>
+<li><code>modules</code> lists the files a user of the package gets. List every module
+  the package's modules need that is neither a standard module nor a
+  dependency's, helper modules too.</li>
+<li><code>dependencies</code> maps a package name to where it comes from. A name must
+  equal the <code>name</code> of the package's own manifest, if it has one.</li>
+<li><code>models</code> lists the package's own tests: a root module and its
+  configuration file. <code>config</code> defaults to the module's path with <code>.cfg</code>.
+  It is information for people and tools. Version 1 gives it no command.</li>
+</ul>
+<p>A path is relative to the package's root, uses <code>/</code>, has no empty, <code>.</code> or
+<code>..</code> component, and names a regular file (not a symbolic link). A module
+path ends in <code>.tla</code>, and the module's name, its file name without <code>.tla</code>,
+matches <code>[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*</code>.</p>
+<h3 id="a-dependency">A dependency<a class="anchor" href="#a-dependency" aria-label="Link to A dependency">#</a></h3>
+<p><code>git</code> is required, with exactly one of <code>version</code>, <code>tag</code> and <code>commit</code>.</p>
+<ul>
+<li><code>git</code> is an <code>https://</code> or <code>ssh://</code> URL, or <code>user@host:path</code>. A <code>file://</code>
+  URL is allowed in the root manifest, and in the manifest of a package
+  that was itself fetched from a <code>file://</code> URL. A client refuses anything
+  else, so a manifest cannot make git run a program. No part of it, split
+  at <code>/</code>, <code>:</code> and <code>@</code>, starts with <code>-</code>, and neither does a tag or a part
+  of a module path: git and ssh would take it as an option. A client also
+  puts <code>--</code> before the arguments of each git command it runs, and lets git
+  use no transport but <code>file</code>, <code>https</code> and <code>ssh</code>
+  (<code>GIT_ALLOW_PROTOCOL=file:https:ssh</code>).</li>
+<li><code>version</code> is a version range.</li>
+<li><code>tag</code> is the name of a git tag, taken exactly, without white space or <code>:</code>.</li>
+<li><code>commit</code> is a commit's full hexadecimal object name.</li>
+<li><code>modules</code>, optional, lists the files to take from the package, replacing
+  what the package says. The root manifest's list wins. Other lists for the
+  same name must be equal.</li>
+</ul>
+<h3 id="which-files-a-package-gives">Which files a package gives<a class="anchor" href="#which-files-a-package-gives" aria-label="Link to Which files a package gives">#</a></h3>
+<p>The first of:</p>
+<ol>
+<li><code>modules</code> in the dependency;</li>
+<li><code>modules</code> in the package's <code>tlasm.json</code>;</li>
+<li>every <code>*.tla</code> file directly in the package's <code>modules/</code> directory, if it
+   has one;</li>
+<li>every <code>*.tla</code> file directly in the package's root.</li>
+</ol>
+<p>A repository therefore needs no <code>tlasm.json</code> to be a package. If it has
+neither a manifest nor any such file, that is an error.</p>
+<h3 id="versions-and-ranges">Versions and ranges<a class="anchor" href="#versions-and-ranges" aria-label="Link to Versions and ranges">#</a></h3>
+<p>A tag is a version tag if it is one to three decimal numbers separated by
+<code>.</code>, after an optional <code>v</code>: <code>v1.4.2</code>, <code>2.0</code>, <code>202612160103</code>. Missing numbers
+are 0, and versions compare number by number. Other tags, pre-releases
+such as <code>v2.0.0-rc1</code> among them, are reachable only through <code>tag</code>. If two
+tags of a repository are the same version, the one that starts with <code>v</code>
+is that version, and after that the first in byte order.</p>
+<p>A range is one or more comparators separated by spaces, all of which must
+hold:</p>
+<table>
+<thead>
+<tr>
+<th>comparator</th>
+<th>holds for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1.4.2</code></td>
+<td>that version</td>
+</tr>
+<tr>
+<td><code>&gt;=1.4.2</code>, <code>&lt;2.0.0</code></td>
+<td>as written</td>
+</tr>
+<tr>
+<td><code>^1.4.2</code></td>
+<td><code>&gt;=1.4.2 &lt;2.0.0</code></td>
+</tr>
+<tr>
+<td><code>^0.4.2</code></td>
+<td><code>&gt;=0.4.2 &lt;0.5.0</code></td>
+</tr>
+</tbody>
+</table>
+<p>A range must have a lower bound: a <code>^</code>, <code>&gt;=</code> or exact comparator.</p>
+<h2 id="resolution">Resolution<a class="anchor" href="#resolution" aria-label="Link to Resolution">#</a></h2>
+<p>A project gets at most one version of each package, because TLA+ module
+names are global.</p>
+<ol>
+<li>Start with the root manifest's dependencies as the requirements.</li>
+<li>Take each requirement to a commit, once:</li>
+<li>a range: the lowest version tag of its repository that satisfies it;</li>
+<li>a tag: the commit the tag points to (an annotated tag is peeled);</li>
+<li>a commit: itself.</li>
+</ol>
+<p>Read the manifest at that commit, if any, and add its dependencies to
+   the requirements. Repeat until every requirement has been taken.
+3. For each name, over all the requirements reached, including those of
+   versions not selected:
+   - all requirements must name the same source (see below);
+   - if any requirement is a <code>tag</code> or a <code>commit</code>, all of those must be the
+     same commit, which is selected. If any requirement of the name is a
+     range, that commit must have a version tag that satisfies every range,
+     the requirement's tag if it is one;
+   - otherwise the highest of the commits' versions is selected, and it
+     must satisfy every range.
+4. The selected commits are the project's packages. Their files must not
+   include two modules of the same name, or of names that differ only in
+   case, which many file systems cannot hold side by side.</p>
+<p>A range is therefore a minimum: resolution never takes a newer version than
+some manifest asks for, and the result does not depend on the order of the
+requirements or on the day, as long as tags do not move. To upgrade a
+dependency, raise its range.</p>
+<p>TLA+ has one namespace of modules, so two packages that give a module of the
+same name cannot be used together. A client fails and names both packages:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>tlasm: graphs and nets both give module file Utils.tla
+</code></pre></div>
+<p>Take fewer files from one of them with the dependency's <code>modules</code>.</p>
+<p>Two URLs are the same source if they are equal after removing a trailing
+<code>/</code> and <code>.git</code>, and writing <code>https://host/path</code>, <code>ssh://user@host/path</code> and
+<code>user@host:path</code> as <code>host/path</code>.</p>
+<p>A client reports a conflict with the name, and every requirement of that
+name with who required it:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>tlasm: conflicting requirements for seqs:
+  the project requires version ^2.0.0 of https://example.org/seqs
+  graphs 1.1.0 requires version ^1.0.0 of https://example.org/seqs
+</code></pre></div>
+<p>It also fails, naming the culprit, on a range no tag satisfies, a tag or
+commit the repository does not have, two packages that give the same
+module name, and a manifest it cannot read.</p>
+<h2 id="the-lock-file-tlasmlock">The lock file: tlasm.lock<a class="anchor" href="#the-lock-file-tlasmlock" aria-label="Link to The lock file: tlasm.lock">#</a></h2>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;tlasm&quot;: 1,
+  &quot;requires&quot;: {&quot;seqs&quot;: {&quot;git&quot;: &quot;https://example.org/seqs&quot;, &quot;version&quot;: &quot;^1.0.0&quot;}},
+  &quot;packages&quot;: {
+    &quot;seqs&quot;: {
+      &quot;git&quot;: &quot;https://example.org/seqs&quot;,
+      &quot;commit&quot;: &quot;0123456789abcdef0123456789abcdef01234567&quot;,
+      &quot;tag&quot;: &quot;v1.0.0&quot;,
+      &quot;files&quot;: [&quot;modules/A.tla&quot;, &quot;modules/B.tla&quot;],
+      &quot;hash&quot;: &quot;sha256:038895c4e99cbe51dda51b326dc7b0177d35e2f62b776b0f60601c9afa04a1f1&quot;
+    }
+  }
+}
+</code></pre></div>
+<p><code>requires</code> is a copy of the root manifest's <code>dependencies</code> as they were when
+the lock was written. <code>packages</code> has one entry per package: its source, the
+commit, the tag if one was used, the module files as paths in its
+repository, and the hash of those files.</p>
+<h3 id="the-hash">The hash<a class="anchor" href="#the-hash" aria-label="Link to The hash">#</a></h3>
+<p>Take each file's bytes as git stores them (<code>git cat-file blob
+COMMIT:PATH</code>), not as a checkout writes them, which may change line
+endings. For each file, in the byte order of the file names without
+directories, write one line: the SHA-256 of its bytes in lowercase
+hexadecimal, two spaces, the file name, a newline. The hash is <code>sha256:</code>
+and the SHA-256 of those lines. It is what
+<code>sha256sum A.tla B.tla | sha256sum</code> prints for <code>tlasm_modules</code>.</p>
+<p>The hash above is that of two files, <code>A.tla</code> holding
+<code>---- MODULE A ----</code>, newline, <code>====</code>, newline, and <code>B.tla</code> likewise.</p>
+<h2 id="commands">Commands<a class="anchor" href="#commands" aria-label="Link to Commands">#</a></h2>
+<p>A client has four commands. Their names and meanings follow <a href="https://github.com/astral-sh/uv">uv</a>'s
+<code>add</code>, <code>remove</code>, <code>lock</code> and <code>sync</code>.</p>
+<table>
+<thead>
+<tr>
+<th>command</th>
+<th>manyan</th>
+<th>does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>add</td>
+<td><code>manyan -add URL[@TAG]</code></td>
+<td>write the dependency into <code>tlasm.json</code>, lock, sync</td>
+</tr>
+<tr>
+<td>remove</td>
+<td><code>manyan -remove NAME</code></td>
+<td>delete the dependency from <code>tlasm.json</code>, lock, sync</td>
+</tr>
+<tr>
+<td>lock</td>
+<td><code>manyan -lock</code></td>
+<td>write <code>tlasm.lock</code> from <code>tlasm.json</code>, install nothing</td>
+</tr>
+<tr>
+<td>sync</td>
+<td><code>manyan -sync</code></td>
+<td>lock, then make <code>tlasm_modules/</code> match the lock</td>
+</tr>
+</tbody>
+</table>
+<p><code>--locked</code> and <code>--frozen</code> are uv's, written <code>-locked</code> and <code>-frozen</code>:</p>
+<ul>
+<li><code>-sync -locked</code> and <code>-lock -locked</code> fail, changing nothing, if the lock is
+  missing or out of date. A continuous integration run uses this.</li>
+<li><code>-sync -frozen</code> installs the lock as it is, without comparing it with the
+  manifest. It fails if there is no lock.</li>
+</ul>
+<p>A lock is <strong>out of date</strong> when its <code>requires</code> differs from the manifest's
+<code>dependencies</code>. A client rewrites a lock only then. A moved tag or a new
+release therefore changes nothing until the manifest changes.</p>
+<p><code>add</code> without a tag takes the highest version tag, or the head commit if
+there is none. It writes <code>^X.Y.Z</code> for a three-number tag, <code>&gt;=</code> for a
+shorter one, <code>tag</code> for another tag and <code>commit</code> for a commit. Running it
+again for a dependency replaces it, which is how to upgrade.</p>
+<h3 id="lock">Lock<a class="anchor" href="#lock" aria-label="Link to Lock">#</a></h3>
+<p>Locking resolves, fetches the files and records their hash. A tag that the
+old lock had at another commit, from the same source, is an error: a tag
+moved. Deleting <code>tlasm.lock</code> and syncing accepts the move.</p>
+<h3 id="sync">Sync<a class="anchor" href="#sync" aria-label="Link to Sync">#</a></h3>
+<p>A sync leaves <code>tlasm_modules/</code> holding exactly the lock's files.</p>
+<ol>
+<li>If every file is there with the lock's hash and there is no other <code>.tla</code>
+   file, do nothing. This needs no network, and works offline.</li>
+<li>Otherwise fetch each locked commit and check its files against the
+   lock's hash. Only when all match, write the files that differ and delete
+   every other <code>.tla</code> file. The client names each file it restores that the
+   lock already pinned, and each file it deletes that no lock had.</li>
+</ol>
+<p>A failed command changes nothing. <code>tlasm_modules/</code> is generated: an edit in
+it is lost at the next sync. To change a dependency, change its repository
+and depend on the change.</p>
+<p>A locked commit is fetched by its name, so a tag that moves or is deleted
+does not affect a sync. A commit that its repository no longer has is an
+error. A project that must survive that can commit <code>tlasm_modules/</code>.</p>
+<h2 id="the-directory">The directory<a class="anchor" href="#the-directory" aria-label="Link to The directory">#</a></h2>
+<p><code>tlasm_modules/</code> holds every package's module files, side by side, each
+under its file name. A tool finds module <code>M</code> as <code>tlasm_modules/M.tla</code>.</p>
+<p>A client that checks a module looks for a module it names in this order:
+beside the module, then in the library directories the user gives it, then
+in <code>tlasm_modules/</code> of the module's project, then among its standard
+modules.</p>
+<p>Tools that know nothing of tlasm take the directory as a library path:</p>
+<table>
+<thead>
+<tr>
+<th>tool</th>
+<th>how</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TLC, SANY</td>
+<td><code>java -DTLA-Library=tlasm_modules -cp tla2tools.jar tlc2.TLC Spec</code></td>
+</tr>
+<tr>
+<td>Manyan</td>
+<td>finds it itself; <code>-DTLA-Library=</code> also works</td>
+</tr>
+<tr>
+<td>TLAPS</td>
+<td><code>tlapm -I tlasm_modules Spec.tla</code></td>
+</tr>
+<tr>
+<td>TLA+ Toolbox</td>
+<td>File &gt; Preferences &gt; TLA+ Preferences &gt; TLA+ library path locations</td>
+</tr>
+<tr>
+<td>VS Code TLA+ extension</td>
+<td>the <code>tlaplus.moduleSearchPaths</code> setting</td>
+</tr>
+</tbody>
+</table>
+<p>Apalache 0.63.0 has no option for a library directory: it looks beside the
+spec and among its own modules. Copy the files beside the spec.</p>
+<h2 id="communitymodules">CommunityModules<a class="anchor" href="#communitymodules" aria-label="Link to CommunityModules">#</a></h2>
+<p><a href="https://github.com/tlaplus/CommunityModules">CommunityModules</a> is a tlasm
+package as it is. Its modules are in <code>modules/</code>, and its release tags, like
+<code>202612160103</code>, are versions:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>&quot;CommunityModules&quot;: {&quot;git&quot;: &quot;https://github.com/tlaplus/CommunityModules&quot;, &quot;version&quot;: &quot;&gt;=202612160103&quot;}
+</code></pre></div>
+<p>Its releases promise no compatibility, so a range is <code>&gt;=</code> and not <code>^</code>.</p>
+<p>A tlasm package is TLA+ source. Some CommunityModules operators are
+overridden in Java, and TLC uses the overrides only with
+<code>CommunityModules-deps.jar</code> on its class path. Manyan computes most of them
+itself (<a href="../../reference/std/#communitymodules">std.md</a> lists which), <code>IOUtils</code>' with
+<code>-allow-io</code>. Of the rest, <code>CBOR</code>'s four operators fail under Manyan, whose
+<code>CBOR</code> has only their definitions, and <code>GraphViz</code>'s <code>DotDiGraph</code> is <code>TRUE</code>
+there and not the graph's text. The others work from their definitions,
+which may be slow
+(<code>VectorClocks</code>' <code>CausalOrder</code>, whose order of concurrent entries is
+<a href="../../reference/std/#communitymodules">unspecified</a>). The modules ending
+in <code>Theorems</code> and <code>_proofs</code> extend modules of the TLAPS library, which must
+be on the search path to load them.</p>
+<p>Jars remain the way to ship Java overrides. tlasm does not fetch or build
+them.</p>
+<h2 id="where-this-follows-other-package-managers-and-where-it-differs">Where this follows other package managers, and where it differs<a class="anchor" href="#where-this-follows-other-package-managers-and-where-it-differs" aria-label="Link to Where this follows other package managers, and where it differs">#</a></h2>
+<p>Sam Boyer's <a href="https://medium.com/@sdboyer/so-you-want-to-write-a-package-manager-4ae9c17d9527">So you want to write a package
+manager</a>
+describes a project's code, its manifest, its lock and the dependency code,
+with commands that each keep some of them in step. tlasm follows it here:</p>
+<ul>
+<li>The lock is computed from the manifests, and <code>tlasm_modules/</code> holds the
+  code the lock names.</li>
+<li>Each command has a narrow job: <code>lock</code> leaves the directory alone, and
+  <code>sync -frozen</code> leaves the manifest and the lock alone.</li>
+<li>Commit the manifest and the lock, not <code>tlasm_modules/</code>.</li>
+</ul>
+<p>Choices of tlasm's own along the same lines: the lock records what it was
+made from (<code>requires</code>), dependencies' lock files are ignored, and the lock
+pins commits and hashes because tags can move.</p>
+<p>It differs here:</p>
+<ul>
+<li>There is no solver. A range is a minimum and the highest minimum wins, as
+  in Go. The result is the same without a lock, conflicts are explained by
+  listing the requirements, and another client is short to write. The cost:
+  you do not get new releases until you ask.</li>
+<li>Nothing is derived from the project's code. tlasm does not read <code>EXTENDS</code>
+  to find or check dependencies: a missing module is the checker's error.</li>
+<li>There is no registry, cache or mirror. A package that disappears from its
+  host cannot be fetched.</li>
+<li>A project has one version of each package, because TLA+ module names are
+  global. Renaming modules to allow two would change what a spec means.</li>
+</ul>
+<p>The commands are uv's, fewer: there is no <code>upgrade</code>, since adding again
+upgrades, and no <code>run</code>, since a checker reads <code>tlasm_modules/</code> itself and
+does not sync it first.</p>
+<h2 id="versioning-of-this-standard">Versioning of this standard<a class="anchor" href="#versioning-of-this-standard" aria-label="Link to Versioning of this standard">#</a></h2>
+<p><code>tlasm</code> in both files is an integer. A client refuses a file whose number is
+greater than it knows. It ignores fields it does not know, and keeps them
+when it rewrites a manifest. A change that an older client would get wrong
+by ignoring it raises the number.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/packages/index.html">&larr; Packages: tlasm</a>
+        <a class="pager-link" href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#files">Files</a></li><li><a href="#the-manifest-tlasmjson">The manifest: tlasm.json</a></li><li class="toc-h3"><a href="#a-dependency">A dependency</a></li><li class="toc-h3"><a href="#which-files-a-package-gives">Which files a package gives</a></li><li class="toc-h3"><a href="#versions-and-ranges">Versions and ranges</a></li><li><a href="#resolution">Resolution</a></li><li><a href="#the-lock-file-tlasmlock">The lock file: tlasm.lock</a></li><li class="toc-h3"><a href="#the-hash">The hash</a></li><li><a href="#commands">Commands</a></li><li class="toc-h3"><a href="#lock">Lock</a></li><li class="toc-h3"><a href="#sync">Sync</a></li><li><a href="#the-directory">The directory</a></li><li><a href="#communitymodules">CommunityModules</a></li><li><a href="#where-this-follows-other-package-managers-and-where-it-differs">Where this follows other package managers, and where it differs</a></li><li><a href="#versioning-of-this-standard">Versioning of this standard</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

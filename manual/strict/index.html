@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLA⁺ or TLC: -strict — Manyan</title>
+<meta name="description" content="By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do: what it is, how it works, and a table of each difference.">
+<link rel="canonical" href="https://manyan.julin.ai/manual/strict/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="TLA⁺ or TLC: -strict — Manyan">
+<meta property="og:description" content="By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do: what it is, how it works, and a table of each difference.">
+<meta property="og:url" content="https://manyan.julin.ai/manual/strict/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TLA⁺ or TLC: -strict — Manyan">
+<meta name="twitter:description" content="By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do: what it is, how it works, and a table of each difference.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "TLA⁺ or TLC: -strict", "description": "By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do: what it is, how it works, and a table of each difference.", "url": "https://manyan.julin.ai/manual/strict/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Check specs"}, {"@type": "ListItem", "position": 3, "name": "TLA⁺ or TLC: -strict", "item": "https://manyan.julin.ai/manual/strict/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html" class="active">Check specs</a><a href="../../manual/backends/index.html">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html">Python</a><a href="../../reference/standard/index.html">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html" class="active">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Check specs</div>
+      
+      <h1>TLA⁺ or TLC: -strict</h1>
+      <p>This page is the record of what <code>-strict</code>
+changes: the table below has one row for each difference, and the details
+follow it. A new difference adds its row here, and its details.</p>
+<h2 id="what-it-is">What it is<a class="anchor" href="#what-it-is" aria-label="Link to What it is">#</a></h2>
+<p>By default Manyan answers as TLC does, error messages and exit codes
+included. That holds even where TLC departs from what TLA⁺ means: TLC
+refuses some formulas the logic defines, reads some expressions another way
+than the book does, and stops at errors where the book gives a value.</p>
+<p><code>-strict</code> gives TLA⁺'s meaning instead, as <em>Specifying Systems</em> (the book)
+and <code>manyan-sem</code> define it. <code>manyan-sem</code> is the Lean 4 reference semantics
+in <code>lean/</code> (<a href="../../reference/manyanlib/">Manyanlib</a>). Where neither the book nor
+<code>manyan-sem</code> gives an answer, <code>-strict</code> keeps TLC's. It never guesses.</p>
+<h2 id="how-it-works">How it works<a class="anchor" href="#how-it-works" aria-label="Link to How it works">#</a></h2>
+<p><code>-strict</code> is one flag, <code>manyan -strict ...</code>. The Rust API has it as
+<code>Options::strict</code>. It changes six places.</p>
+<ul>
+<li><strong>Parser.</strong> It reads a few forms as TLA⁺'s grammar does, where SANY does
+  not: <code>{a, e \in S}</code>, <code>f[x \in S]</code> with a Boolean <code>x \in S</code>, and <code>&lt;=</code> as
+  <code>\leq</code> in a substitution.</li>
+<li><strong>Modules.</strong> <code>LOCAL</code> hides a <code>RECURSIVE</code> operator, and a module the user
+  supplies under a standard module's name means what it defines.</li>
+<li><strong>Evaluator.</strong> Operators follow the book where TLC's differ: <code>/\</code>, <code>\/</code>
+  and <code>=&gt;</code> decide on a later operand, the bounds of a quantifier stop at an
+  empty set, a string is a sequence, and integers go past 64 bits.</li>
+<li><strong>Checks.</strong> Temporal formulas that TLC's tableau cannot take are checked:
+  actions anywhere in them, <code>-+-&gt;</code>, <code>&lt;=&gt;</code>, and <code>\EE</code> over a safety formula.
+  A safety property of a specification with fairness is checked on the fair
+  behaviors.</li>
+<li><strong>Counterexamples.</strong> A lasso is printed as the behavior it is, where TLC
+  stutters in the last state of a cycle that returns to its start.</li>
+<li><strong>Exit codes.</strong> Most errors keep TLC's codes. A configuration <code>-strict</code>
+  cannot check is a configuration error, exit 151.</li>
+</ul>
+<p>Each difference is pinned by two tests in <code>tests/spec</code>. <code>NAME.tla</code> has the
+lines <code>\* options: -strict</code> and <code>\* semantics: WHY</code>, and its golden output
+is Manyan's under <code>-strict</code>. Its twin <code>NAME_tlc.tla</code> runs without the flag,
+and its golden must match TLC's. The oracle runs on both, with <code>-strict</code>
+stripped from the first. It must differ from the first's golden, and the
+runner fails the test if TLC agrees with it, so a difference that TLC later
+closes shows up as a stale test. (<code>spec_runner.py --strict</code> in the Makefile is a
+different flag: it makes the runner exit nonzero on a failure.)</p>
+<p><code>manyan-sem</code> is the referee. <code>tests/ref_model_spec.py</code> runs it on every
+model in <code>tests/spec</code>, <code>-strict</code> ones included, and compares its verdict
+with the golden's. <code>make fuzz-grid</code> compares each standard operator on each
+kind of value, with <code>-strict</code> against <code>manyan-sem</code>. Where the two disagree,
+neither wins by default: the one that is wrong against TLA⁺ gets fixed, and
+a test pins it (<a href="https://github.com/soasme/manyan/blob/main/AGENTS.md">AGENTS.md</a>). <code>\EE</code> is the exception:
+<code>manyan-sem</code> does not decide it yet, so its tests are derived by hand.</p>
+<h2 id="examples">Examples<a class="anchor" href="#examples" aria-label="Link to Examples">#</a></h2>
+<p>Each runs on the 0.35.0 source built with <code>cc</code>, under a 2 GB cap that
+stops the run past 2 GB resident (none came near 4 MB). The output is
+trimmed to its verdict, and exit codes are given. The files are tiny, so
+all of them finish at once.</p>
+<h3 id="a-bound-after-an-empty-one">A bound after an empty one<a class="anchor" href="#a-bound-after-an-empty-one" aria-label="Link to A bound after an empty one">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>---- <span class="tok-kw">MODULE</span> Empty ----
+<span class="tok-kw">EXTENDS</span> Naturals
+<span class="tok-kw">VARIABLE</span> x
+Init == x = <span class="tok-num">0</span>
+Next == x&#x27; = x
+Inv == (\A a \in {}, b \in {<span class="tok-num">1</span> \div <span class="tok-num">0</span>} : a = b) /\ x = <span class="tok-num">0</span>
+====
+</code></pre></div>
+<p>With <code>INIT Init</code>, <code>NEXT Next</code> and <code>INVARIANT Inv</code>:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>$ manyan -config Empty.cfg Empty
+Error: The second argument of \div is 0.                      (exit 75)
+
+$ manyan -strict -config Empty.cfg Empty
+Model checking completed. No error has been found.            (exit 0)
+</code></pre></div>
+<p><code>\A</code> over an empty set is <code>TRUE</code> whatever the next bound is. TLC computes
+every bound's set first and reports the error. <code>-strict</code> stops at the
+empty set.</p>
+<h3 id="an-action-in-a-temporal-formula-151">An action in a temporal formula (#151)<a class="anchor" href="#an-action-in-a-temporal-formula-151" aria-label="Link to An action in a temporal formula (151)">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>---- <span class="tok-kw">MODULE</span> Act ----
+<span class="tok-kw">EXTENDS</span> Naturals
+<span class="tok-kw">VARIABLE</span> x
+Init == x = <span class="tok-num">0</span>
+Next == x&#x27; = (x + <span class="tok-num">1</span>) % <span class="tok-num">3</span>
+Spec == Init /\ [][Next]_x /\ WF_x(Next)
+Good == [](x = <span class="tok-num">0</span> =&gt; &lt;&gt;&lt;&lt;x&#x27; = <span class="tok-num">1</span>&gt;&gt;_x)
+Bad == [](x = <span class="tok-num">0</span> =&gt; &lt;&gt;&lt;&lt;x&#x27; = <span class="tok-num">5</span>&gt;&gt;_x)
+====
+</code></pre></div>
+<p>Checking <code>Spec</code> with <code>PROPERTY Good</code>:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>$ manyan -config Act.cfg Act
+Error: Temporal formulas containing actions must be of forms &lt;&gt;[]A or []&lt;&gt;A.   (exit 255)
+
+$ manyan -strict -config Act.cfg Act
+Model checking completed. No error has been found.                              (exit 0)
+</code></pre></div>
+<p>With <code>PROPERTY Bad</code>, <code>-strict</code> answers with a lasso, exit 13:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>$ manyan -strict -config Act2.cfg Act
+Error: Temporal property Bad was violated.
+State 1: &lt;Initial predicate&gt;      x = 0
+State 2: &lt;Next ...&gt;               x = 1
+State 3: &lt;Next ...&gt;               x = 2
+Back to state 1: &lt;Next ...&gt;
+</code></pre></div>
+<h3 id="assumptionguarantee----152">Assumption/guarantee, <code>-+-&gt;</code> (#152)<a class="anchor" href="#assumptionguarantee----152" aria-label="Link to Assumption/guarantee, -+-&gt; (152)">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>---- <span class="tok-kw">MODULE</span> Aguar ----
+<span class="tok-kw">EXTENDS</span> Naturals
+<span class="tok-kw">VARIABLE</span> x
+Spec == x = <span class="tok-num">0</span> /\ [][x&#x27; = (x + <span class="tok-num">1</span>) % <span class="tok-num">3</span>]_x
+F == [](x \in <span class="tok-num">0</span>..<span class="tok-num">1</span>)
+Holds == F -+-&gt; [](x \in <span class="tok-num">0</span>..<span class="tok-num">2</span>)
+Fails == F -+-&gt; [](x # <span class="tok-num">1</span>)
+====
+</code></pre></div>
+<p><code>F -+-&gt; G</code> holds when <code>G</code> holds of each prefix one state longer than <code>F</code>
+does (§10.7). <code>Holds</code> passes under <code>-strict</code>. <code>Fails</code> is violated by the
+finite behavior <code>x = 0, x = 1</code>, exit 12. Without <code>-strict</code>, both give
+<code>TLC cannot handle the temporal formula ...</code> (exit 255).</p>
+<h3 id="enabled-inside-an-instance-178"><code>ENABLED</code> inside an instance (§17.8)<a class="anchor" href="#enabled-inside-an-instance-178" aria-label="Link to ENABLED inside an instance (§17.8)">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>---- <span class="tok-kw">MODULE</span> Inst ----
+<span class="tok-kw">VARIABLE</span> x
+I == <span class="tok-kw">INSTANCE</span> N <span class="tok-kw">WITH</span> v &lt;- x
+F(y) == x&#x27; = <span class="tok-num">0</span> /\ y&#x27; = <span class="tok-num">1</span>
+Init == x = <span class="tok-num">0</span>
+Next == x&#x27; = x
+Inv == ~I!Try(F)
+====
+---- <span class="tok-kw">MODULE</span> N ----
+<span class="tok-kw">VARIABLE</span> v
+Try(A(_)) == <span class="tok-kw">ENABLED</span> A(v)
+====
+</code></pre></div>
+<p>TLC binds <code>N</code>'s <code>v</code> by name wherever it is primed, so <code>I!Try(F)</code> is <code>TRUE</code>
+and <code>Inv</code> fails in the initial state (exit 12). With <code>-strict</code>, <code>F</code> is
+passed in from outside, so the prime in <code>y'</code> is <code>x'</code>'s own: <code>I!Try(F)</code> is
+<code>ENABLED (x' = 0 /\ x' = 1)</code>, <code>FALSE</code>, and <code>Inv</code> holds (exit 0). The
+<code>-strict</code> rule is §17.8's. It is checked here for this case and the one in
+the manual. <a href="https://github.com/soasme/manyan/issues/170">#170</a>, which
+makes <code>manyan-sem</code> follow §17.8 too, is open, and <code>manyan-sem</code> does not
+yet decide every <code>ENABLED</code> in an instance.</p>
+<h3 id="hidden-variables-ee-154">Hidden variables, <code>\EE</code> (#154)<a class="anchor" href="#hidden-variables-ee-154" aria-label="Link to Hidden variables, \EE (154)">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>---- <span class="tok-kw">MODULE</span> Hid ----
+<span class="tok-kw">EXTENDS</span> Naturals
+<span class="tok-kw">VARIABLE</span> x
+Spec == x = <span class="tok-num">0</span> /\ [][x&#x27; = <span class="tok-num">1</span> - x]_x
+Good == \EE h : h = <span class="tok-num">0</span> /\ [][h&#x27; = <span class="tok-num">1</span> - h /\ x&#x27; = <span class="tok-num">1</span> - h]_&lt;&lt;x, h&gt;&gt;
+Bad == \EE h : h = <span class="tok-num">0</span> /\ [][h&#x27; = h /\ x&#x27; = h]_&lt;&lt;x, h&gt;&gt;
+====
+</code></pre></div>
+<p>TLC cannot check either (<code>TLC cannot handle the temporal formula</code>, exit
+255). With <code>-strict</code>, <code>Good</code> passes and <code>Bad</code> fails, exit 13:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Error: Temporal properties were violated: Bad. No values of what its \EE
+hides satisfy it on this behavior.
+State 1: &lt;Initial predicate&gt;   x = 0
+State 2: &lt;Action ...&gt;          x = 1
+</code></pre></div>
+<h3 id="a-variable-left-out-of-v-and-a-fairness-that-adds-safety">A variable left out of <code>v</code>, and a fairness that adds safety<a class="anchor" href="#a-variable-left-out-of-v-and-a-fairness-that-adds-safety" aria-label="Link to A variable left out of v, and a fairness that adds safety">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>---- <span class="tok-kw">MODULE</span> Mc ----
+<span class="tok-kw">EXTENDS</span> Naturals
+<span class="tok-kw">VARIABLES</span> x, y
+Init == x = <span class="tok-num">0</span> /\ y = <span class="tok-num">0</span>
+Next == x&#x27; = <span class="tok-num">1</span> - x /\ y&#x27; = y
+Spec == Init /\ [][Next]_x /\ WF_x(x&#x27; = <span class="tok-num">5</span>)
+====
+</code></pre></div>
+<p><code>manyan -config Mc.cfg Mc</code> finds no error, as TLC does, though <code>[][Next]_x</code>
+lets <code>y</code> change in a step that leaves <code>x</code> alone. <code>manyan -strict</code> stops with
+exit 151 and "make v a tuple of all the variables". Separately,
+<code>manyan -strict -lint Mc</code> warns that the <code>WF_x(x' = 5)</code> action is not a
+subaction of <code>Next</code>, so <code>Spec</code> may not be machine closed (#153); <code>-lint</code>
+alone gives no warning.</p>
+<h3 id="integers-strings-and-no-variables">Integers, strings and no variables<a class="anchor" href="#integers-strings-and-no-variables" aria-label="Link to Integers, strings and no variables">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Init == x = <span class="tok-num">2147483647</span> + <span class="tok-num">2</span>      <span class="tok-cmt">\* default: Overflow when computing 2147483647+2 (exit 75)</span>
+                                <span class="tok-cmt">\* -strict: 2147483649, no error</span>
+<span class="tok-kw">ASSUME</span> <span class="tok-str">&quot;a&quot;</span> # &lt;&lt;&gt;&gt;               <span class="tok-cmt">\* default: &quot;Attempted to check equality of string &quot;a&quot; with non-string&quot; (exit 10)</span>
+                                <span class="tok-cmt">\* -strict: TRUE, as a string is a sequence (§16.1.10)</span>
+</code></pre></div>
+<p>A specification of no variables with <code>Init == TRUE</code> and
+<code>Spec == Init /\ [][Next]_&lt;&lt;&gt;&gt;</code> has 0 initial states by default and 1 under
+<code>-strict</code>; both report no error.</p>
+<h2 id="every-difference">Every difference<a class="anchor" href="#every-difference" aria-label="Link to Every difference">#</a></h2>
+<p>The columns are the construct, what TLC does, what Manyan does by default,
+what <code>-strict</code> does, and why. "As TLC" means the default copies TLC,
+messages and exit codes. The <em>TLC</em> column rests on the manual and on each
+row's <code>_tlc</code> twin test, which the oracle compares with TLC 1.8.0 (commit
+<code>7c00e6c</code>). TLC was not rerun for this page, as no Java was at hand. A
+† marks a row whose two <code>manyan</code> columns were run for this page. A row
+the manual cites is cited here. Where it cites nothing, the reason is
+TLA⁺'s definition of the construct, and no citation is made up.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Construct</th>
+<th>TLC</th>
+<th>Default</th>
+<th><code>-strict</code></th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>\EE h : F</code>, <code>F</code> safety †</td>
+<td>cannot check</td>
+<td>as TLC</td>
+<td>checked, over a small finite domain of <code>h</code></td>
+<td>Lamport, <em>The Temporal Logic of Actions</em> (49); #154</td>
+</tr>
+<tr>
+<td>2</td>
+<td>A function not yet computed, compared with itself</td>
+<td>computes it, fails where its body does</td>
+<td>as TLC</td>
+<td>a value equals itself</td>
+<td>equality is reflexive</td>
+</tr>
+<tr>
+<td>3</td>
+<td>An error in a bound's set after an empty one †</td>
+<td>reports the error</td>
+<td>as TLC</td>
+<td>stops at the empty set: <code>\A</code> is <code>TRUE</code>, <code>\E</code> <code>FALSE</code></td>
+<td>definitions of <code>\A</code>, <code>\E</code> and set maps</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>@'</code> in <code>[f EXCEPT ![d] = e]</code></td>
+<td><code>@</code></td>
+<td>as TLC</td>
+<td><code>(f[d])'</code></td>
+<td>tlaplus#1521</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>ENABLED</code> in an instance †</td>
+<td>binds the instance's variable by name; an argument or <code>LET</code> that reads it primed keeps its first value</td>
+<td>as TLC</td>
+<td>§17.8's expansion</td>
+<td>§17.8; #170</td>
+</tr>
+<tr>
+<td>6</td>
+<td>A typed model value, <code>p_1</code></td>
+<td>type by its letter; error on other types</td>
+<td>as TLC</td>
+<td>unequal to every other value</td>
+<td>every model value is</td>
+</tr>
+<tr>
+<td>7</td>
+<td>A user module named as a standard one</td>
+<td>TLC's Java operators</td>
+<td>as TLC</td>
+<td>the module's own definitions</td>
+<td>the module is what it says</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>[][Next]_v</code> with a variable missing from <code>v</code> †</td>
+<td>warns, explores <code>Next</code> alone</td>
+<td>as TLC</td>
+<td>exit 151</td>
+<td>exploring <code>Next</code> alone can miss a violation</td>
+</tr>
+<tr>
+<td>9</td>
+<td>A simulation's counterexample to a temporal property</td>
+<td>the first states, stuttering at the end</td>
+<td>as TLC</td>
+<td>the lasso</td>
+<td>a behavior with the cycle</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Constant parts of a temporal formula</td>
+<td>evaluates each, fails if one fails</td>
+<td>as TLC</td>
+<td>as <code>/\</code> and <code>IF</code> define them</td>
+<td><code>&lt;&gt;(FALSE /\ Head(&lt;&lt;&gt;&gt;) = 1)</code> is violated, not an error</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Actions in a temporal formula, or in a conjunct of the specification †</td>
+<td>"must be of forms <code>&lt;&gt;[]A</code> or <code>[]&lt;&gt;A</code>"</td>
+<td>as TLC</td>
+<td><code>&lt;&gt;&lt;&lt;A&gt;&gt;_v</code> and <code>[][A]_v</code> anywhere</td>
+<td>#151</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>F -+-&gt; G</code> †</td>
+<td>cannot handle</td>
+<td>as TLC</td>
+<td>checked, <code>F</code> and <code>G</code> safety in canonical form</td>
+<td>§10.7; #152</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>CASE</code>, <code>RECURSIVE</code> and labels in a temporal formula</td>
+<td>"cannot handle"</td>
+<td>as TLC</td>
+<td>decided where the guards are constants</td>
+<td>tlaplus#1389; #131</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>{y \in S /\ P}</code>, no colon</td>
+<td><code>{y \in (S /\ P)}</code></td>
+<td>as TLC</td>
+<td><code>{(y \in S) /\ P}</code></td>
+<td>TLA⁺'s precedence</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>{&lt;&lt;..&gt;&gt;_v ..}</code> with <code>\in</code> after a later <code>&gt;&gt;</code></td>
+<td>SANY rejects</td>
+<td>as TLC</td>
+<td>accepted</td>
+<td>TLA⁺'s grammar</td>
+</tr>
+<tr>
+<td>17</td>
+<td><code>f[x \in S]</code>, <code>f</code> applied to a Boolean</td>
+<td>SANY rejects</td>
+<td>as TLC</td>
+<td><code>f</code> is applied</td>
+<td>TLA⁺'s grammar</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>UNCHANGED e</code> in <code>ENABLED</code>, <code>e</code> not a variable</td>
+<td>fails</td>
+<td>as TLC</td>
+<td><code>ENABLED UNCHANGED (x + 1)</code> is <code>TRUE</code></td>
+<td>the rest of the action is taken first</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>&lt;&lt;a, b&gt;&gt; \in S</code> binding</td>
+<td>binds a tuple of as many parts, else fails</td>
+<td>as TLC</td>
+<td>ranges over the pairs of <code>S</code></td>
+<td>Specifying Systems 16.1</td>
+</tr>
+<tr>
+<td>20</td>
+<td><code>&lt;=&gt;</code> between temporal formulas</td>
+<td>cannot handle</td>
+<td>as TLC</td>
+<td>checked</td>
+<td>§14.2.4</td>
+</tr>
+<tr>
+<td>21</td>
+<td><code>BagOfAll</code>, <code>SortSeq</code> given <code>LAMBDA x : 0</code></td>
+<td>"should be an operator"</td>
+<td>as TLC</td>
+<td>the operator</td>
+<td>the body is the operator's value</td>
+</tr>
+<tr>
+<td>22</td>
+<td>A label inside <code>EXCEPT</code></td>
+<td>SANY rejects</td>
+<td>as TLC</td>
+<td>accepted</td>
+<td>#131</td>
+</tr>
+<tr>
+<td>23</td>
+<td><code>{e : x \in S}</code> with a membership <code>e</code></td>
+<td>SANY rejects</td>
+<td>as TLC</td>
+<td>the set of all <code>e</code></td>
+<td>TLA⁺'s grammar</td>
+</tr>
+<tr>
+<td>24</td>
+<td><code>{a, e \in S}</code>, <code>{&lt;&lt;1, 2&gt;&gt; \in S}</code></td>
+<td>SANY reads a binder, rejects</td>
+<td>as TLC</td>
+<td>set enumerations</td>
+<td>TLA⁺'s grammar</td>
+</tr>
+<tr>
+<td>25</td>
+<td>A <code>LET</code> in a function definition's bound</td>
+<td>SANY rejects</td>
+<td>as TLC</td>
+<td>defines <code>f</code></td>
+<td>TLA⁺'s grammar</td>
+</tr>
+<tr>
+<td>26</td>
+<td><code>INSTANCE M WITH &lt;= &lt;- G</code> for <code>\leq</code></td>
+<td>"not a legal target"</td>
+<td>as TLC</td>
+<td><code>&lt;=</code> and <code>\leq</code> are one operator</td>
+<td>the operators are the same</td>
+</tr>
+<tr>
+<td>27</td>
+<td><code>RECURSIVE F(_)</code> then <code>LOCAL F(x) == ...</code></td>
+<td>exports <code>F</code></td>
+<td>as TLC</td>
+<td><code>LOCAL</code> hides it</td>
+<td><code>LOCAL</code> says so</td>
+</tr>
+<tr>
+<td>28</td>
+<td>No variables, <code>Init == TRUE</code>, or a constant <code>INIT</code> or <code>NEXT</code> †</td>
+<td>no initial state; refuses a constant <code>INIT</code> or <code>NEXT</code></td>
+<td>as TLC</td>
+<td>the one state of no variables; a constant is a predicate</td>
+<td><code>TRUE</code> holds of that state</td>
+</tr>
+<tr>
+<td>29</td>
+<td>An instance's constant as a conjunct of <code>SPECIFICATION</code> or <code>PROPERTY</code></td>
+<td>stops, "cannot be used as a spec"</td>
+<td>as TLC</td>
+<td>the conjunct is the substitute</td>
+<td>substitution replaces the constant</td>
+</tr>
+<tr>
+<td>30</td>
+<td><code>DOMAIN "ab"</code>, <code>Seq({})</code></td>
+<td>fails</td>
+<td>as TLC</td>
+<td><code>1..2</code>, <code>{&lt;&lt;&gt;&gt;}</code></td>
+<td>§16.1.10</td>
+</tr>
+<tr>
+<td>31</td>
+<td><code>a \div b</code>, <code>b &lt;= 0</code></td>
+<td>floors</td>
+<td>as TLC</td>
+<td>stops, as at <code>b = 0</code></td>
+<td>Integers defines it by <code>CHOOSE</code>; the value is unknown</td>
+</tr>
+<tr>
+<td>33</td>
+<td>A string compared with a function or record †</td>
+<td>fails</td>
+<td>as TLC</td>
+<td><code>FALSE</code></td>
+<td>a string is a sequence, §16.1.10</td>
+</tr>
+<tr>
+<td>34</td>
+<td>A non-Boolean operand of <code>/\</code>, <code>\/</code>, <code>=&gt;</code></td>
+<td>fails</td>
+<td>as TLC</td>
+<td>a later <code>FALSE</code> or <code>TRUE</code> decides</td>
+<td>TLAPS defines <code>A /\ B</code> by <code>IF</code></td>
+</tr>
+<tr>
+<td>35</td>
+<td>A finite set compared with an infinite one</td>
+<td>fails</td>
+<td>as TLC</td>
+<td>unequal</td>
+<td>they have different members</td>
+</tr>
+<tr>
+<td>36</td>
+<td>An integer past 2^31 - 1 †</td>
+<td>overflow</td>
+<td>as TLC</td>
+<td>goes on, to 480 bits</td>
+<td>the integers are unbounded</td>
+</tr>
+<tr>
+<td>37</td>
+<td>A safety property of a specification with fairness</td>
+<td>checked without the fairness</td>
+<td>as TLC</td>
+<td>on the fair graph</td>
+<td>§14.1</td>
+</tr>
+<tr>
+<td>38</td>
+<td>A fairness condition that adds safety (<code>-lint</code>)</td>
+<td>no warning</td>
+<td>as TLC</td>
+<td><code>-strict -lint</code> warns</td>
+<td>§8.9; #153</td>
+</tr>
+<tr>
+<td>39</td>
+<td><code>ENABLED &lt;&lt;A&gt;&gt;_&lt;&lt;x, y&gt;&gt;</code>, <code>A</code> leaving <code>y'</code> unassigned</td>
+<td>makes <code>&lt;&lt;x, y&gt;&gt;'</code> whole, fails at <code>y'</code></td>
+<td>as TLC</td>
+<td><code>y'</code> is free: enabled where <code>A</code> changes <code>x</code></td>
+<td>§16.1.4; #253</td>
+</tr>
+<tr>
+<td>40</td>
+<td>An invariant, POSTCONDITION or property with <code>TLCSet</code> or <code>SubBag</code> and no variable †</td>
+<td>not a constant: no worker to set a register for, and the names <code>SubBag</code> binds are taken for variables</td>
+<td>as TLC</td>
+<td>a constant</td>
+<td>it has no variable; #310</td>
+</tr>
+<tr>
+<td>41</td>
+<td><code>PrintT</code> of a function with <code>SUBSET Int</code> as a key †</td>
+<td>cannot count <code>Int</code> to print the key</td>
+<td>as TLC</td>
+<td>prints <code>(SUBSET Int :&gt; 1)</code></td>
+<td>printing is no part of a value's meaning; #519</td>
+</tr>
+<tr>
+<td>42</td>
+<td>A finite counterexample, where a property fails to evaluate in a state found before it is reported †</td>
+<td>the evaluation error</td>
+<td>as TLC</td>
+<td>the violation</td>
+<td>no later state changes it; #248</td>
+</tr>
+<tr>
+<td>43</td>
+<td>A property no behavior can violate: a valid one, <code>\A</code> over <code>{}</code>, or a <code>Spec</code> with a <code>FALSE</code> conjunct †</td>
+<td>"Temporal formula is a tautology", exit 77</td>
+<td>as TLC</td>
+<td>holds</td>
+<td>every behavior satisfies it; #375</td>
+</tr>
+<tr>
+<td>44</td>
+<td>A Boolean operator of constants, with an action or <code>[]</code> in a branch an <code>IF</code> leaves, as <code>~(IF FALSE THEN []FALSE ELSE FALSE)</code> †</td>
+<td>"Temporal formulas containing actions..."</td>
+<td>as TLC</td>
+<td>checked: its value</td>
+<td>it has no action; #222</td>
+</tr>
+<tr>
+<td>45</td>
+<td><code>SYMMETRY</code> with a temporal property</td>
+<td>judges fairness and the property on one state of each orbit</td>
+<td>as TLC</td>
+<td>checks every state, <code>SYMMETRY</code> left out</td>
+<td>a permutation changes what <code>WF_v(A(p))</code> says of <code>p</code></td>
+</tr>
+<tr>
+<td>46</td>
+<td>A fair step back to a state, under a <code>VIEW</code>, after another such step</td>
+<td>missed: the property holds</td>
+<td>as TLC</td>
+<td>violated</td>
+<td>the fair behavior exists</td>
+</tr>
+<tr>
+<td>47</td>
+<td>An invariant or property that reads a variable only through an operator argument, as <code>Once(LAMBDA h : h \/ x = 0, TRUE)</code> †</td>
+<td>as a constant: warns, or reports it <code>FALSE</code></td>
+<td>as TLC</td>
+<td>state-level, as it reads</td>
+<td>it names a variable; #216</td>
+</tr>
+<tr>
+<td>48</td>
+<td>A product or record set with <code>Any</code> and an empty factor, compared</td>
+<td>refuses: <code>Shouldn't call isEmpty() on value ANY</code></td>
+<td>as TLC</td>
+<td>empty, as any set with an empty factor</td>
+<td>definitions of <code>\X</code> and record sets; #555</td>
+</tr>
+<tr>
+<td>49</td>
+<td><code>Cardinality</code> of a record set or product with a field TLC cannot enumerate, before an empty one</td>
+<td>refuses: <code>Attempted to enumerate S \ T</code></td>
+<td>as TLC</td>
+<td><code>0</code></td>
+<td>a set with an empty factor is empty; #556</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Equality of an interval of 2^31 or more elements †</td>
+<td><code>Size of interval value exceeds...</code> where it is on the left, as in <code>H = H</code></td>
+<td>as TLC</td>
+<td>compares the bounds</td>
+<td>intervals are equal where their elements are; #854</td>
+</tr>
+<tr>
+<td>50</td>
+<td><code>TLCEval</code> of a constant set of values that do not compare, as <code>{1, "a"}</code></td>
+<td>refuses: <code>Attempted to compare string "a" with non-string</code></td>
+<td>as TLC</td>
+<td>the set</td>
+<td>TLC.tla defines <code>TLCEval(v) == v</code>; #557</td>
+</tr>
+<tr>
+<td>51</td>
+<td>An operator whose body is a numeral or a string, given to a CommunityModules override such as <code>FoldLeft</code> †</td>
+<td><code>Cannot cast ... to tlc2.value.impl.OpValue</code></td>
+<td>as TLC</td>
+<td>applied</td>
+<td>it is an operator; #824</td>
+</tr>
+<tr>
+<td>52</td>
+<td><code>TLCGet("level")</code> in a <code>VIEW</code> under <code>SYMMETRY</code> †</td>
+<td>1 for a state a permutation changes</td>
+<td>as TLC</td>
+<td>the state's level</td>
+<td>it is the state's level, whichever state stands for its orbit; #840</td>
+</tr>
+<tr>
+<td>54</td>
+<td>A variable an <code>INSTANCE</code> keeps, under the instance's <code>ENABLED</code>, primed by an argument †</td>
+<td>the module's own <code>v'</code></td>
+<td>as TLC</td>
+<td>a variable of its own: renamed as with <code>v &lt;- v</code></td>
+<td>§17.8; #899</td>
+</tr>
+<tr>
+<td>55</td>
+<td>A definition reading <code>TLCGet("level")</code> through an operator argument, as <code>Ap(TLCGet)</code> or a <code>LAMBDA</code> †</td>
+<td>a constant, computed once at level 1: a violated invariant passes</td>
+<td>as TLC</td>
+<td>evaluated in each state</td>
+<td>the level is the state's, however it is read; #1086</td>
+</tr>
+</tbody>
+</table>
+<p>Rows 1 to 37 are the list that was in the manual, split where one item
+covers two constructs. Row 38 is <code>-strict -lint</code>, described in the manual's
+<a href="../../manual/machine-closure/">Machine closure</a>. The rule is that
+each difference has a test pair (the tree has 90 <code>_tlc</code> twins). I did not
+check that every row has one, so that is unconfirmed.
+Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840. Row 10, a cycle back into its first state, went
+with TLC 8650790 (tlaplus#1559), which prints it as <code>-strict</code> did.
+Row 1's tests are derived by hand, as <code>manyan-sem</code> does not decide <code>\EE</code>.
+Row 38's TLC column, that TLC does not warn, is unconfirmed too.</p>
+<p>Where <code>-strict</code> does not yet give <code>manyan-sem</code>'s value, it gives TLC's
+error. An integer past 480 bits, or one past 64 bits given to an operator
+that is not arithmetic or a comparison, is such a case.</p>
+<h3 id="details-of-each-difference">Details of each difference<a class="anchor" href="#details-of-each-difference" aria-label="Link to Details of each difference">#</a></h3>
+<p>The list below is the manual's, moved here as it was. It is not in the
+table's order. Where it says "Manyan" alone, it means the default.</p>
+<ul>
+<li><code>\EE</code>: TLC cannot check it; <code>-strict</code> does (<a href="../../manual/hidden-variables/">Hidden variables</a>),
+  by hand-derived expectations, as <code>manyan-sem</code> does not decide it yet.</li>
+<li>a function not yet computed, compared with itself: TLC computes it to
+  compare it, so <code>LET S == {{F}} IN (IF S = S THEN &lt;&lt;TRUE&gt;&gt; ELSE
+  &lt;&lt;FALSE&gt;&gt;)[1]</code> fails where <code>F</code>'s body does, and so does Manyan; with
+  <code>-strict</code> a value equals itself.</li>
+<li>an error in a bound's set after an empty one: <code>\A a \in {}, b \in S : P</code>
+  is <code>TRUE</code>, <code>\E</code> <code>FALSE</code> and <code>{e : a \in {}, b \in S}</code> empty whatever <code>S</code>
+  is, as their definitions say. TLC evaluates <code>S</code> first and reports its
+  error, and so does Manyan; with <code>-strict</code> it stops at the empty set.</li>
+<li><code>@'</code> in <code>[f EXCEPT ![d] = e]</code>: <code>@</code> is <code>f[d]</code>, so <code>@'</code> is <code>(f[d])'</code>. TLC
+  takes it as <code>@</code>, <code>f[d]</code> in the current state
+  (<a href="https://github.com/tlaplus/tlaplus/issues/1521">tlaplus#1521</a>), and
+  so does Manyan but with <code>-strict</code>.</li>
+<li><code>ENABLED</code> in an instance <code>I == INSTANCE N WITH v &lt;- e</code>: TLC binds <code>N</code>'s
+  variable <code>v</code> by name wherever it is primed, and so does Manyan. With
+  <code>-strict</code> it follows <em>Specifying Systems</em> §17.8: with <code>N</code>'s definitions
+  expanded, only a prime written in <code>N</code> makes <code>v'</code> the <code>ENABLED</code>'s own;
+  one an operator passed in from outside adds primes <code>e</code>. With
+  <code>Try(A(_)) == ENABLED A(v)</code> and <code>F(y) == x' = 0 /\ y' = 1</code>, <code>I!Try(F)</code>
+  is <code>ENABLED (x' = 0 /\ x' = 1)</code>, FALSE (TLC: TRUE), and the book's own
+  <code>I!C</code>, <code>C == B(A)</code> with <code>B(d) == ENABLED d</code>, is TRUE (TLC: FALSE).
+  A variable the instance keeps is <code>v &lt;- v</code>, renamed the same way, of an
+  instance with or without a name (#899).</li>
+<li><code>ENABLED &lt;&lt;A&gt;&gt;_&lt;&lt;x, y&gt;&gt;</code> where <code>A</code> leaves <code>y'</code> unassigned, as a
+  fairness condition makes it: <code>y'</code> is free, so with <code>A</code> changing <code>x</code> the
+  step changes the subscript. TLC makes the tuple <code>&lt;&lt;x, y&gt;&gt;'</code> whole and
+  stops at <code>y'</code>'s error, and so does Manyan; with <code>-strict</code> it is enabled.</li>
+<li>a typed model value: TLC types a model value named with a letter, <code>_</code>
+  and more by its letter, <code>p_1</code> of type <code>p</code>, and stops at an error
+  comparing it with a model value of another type or with a value that
+  is not a model value, as <code>p_1 = 1</code> or <code>p_1 \in {l_1}</code>; so does Manyan.
+  With <code>-strict</code> it is unequal to any other value, as every model value.
+  Where TLC holds a set unsorted, its error may name another pair, or
+  say "check equality" where Manyan says "compare".</li>
+<li>a module the user supplies with a standard module's name, as their
+  own <code>FiniteSets.tla</code>: TLC loads its Java operators by the name, so
+  <code>Cardinality</code> is TLC's whatever the module defines, and so it is in
+  Manyan. With <code>-strict</code> the module's own definitions are its meaning.</li>
+<li>a <code>[][Next]_v</code> whose <code>v</code> leaves out a variable: with <code>-strict</code> Manyan
+  stops (exit 151), as exploring <code>Next</code> alone may miss a violation
+  (<a href="../../manual/checks/">What is checked</a>).</li>
+<li>a simulation's counterexample to a temporal property: TLC prints the
+  behavior's first states, as many as the lasso its search finds has,
+  stuttering at the last if the lasso's cycle starts in its state, else
+  back to the cycle's position by the behavior's next step; it names the
+  properties those states violate, or none ("Temporal properties were
+  violated."). So does Manyan; with <code>-strict</code> it prints the lasso.</li>
+<li>constant parts of a temporal formula: TLC evaluates each, under <code>/\</code>,
+  <code>\/</code>, <code>~</code>, <code>=&gt;</code>, <code>&lt;=&gt;</code> and an <code>IF</code> whose guard needs a state, as it
+  builds its tableau, and fails if one does, as Manyan does: <code>&lt;&gt;(FALSE /\
+  Head(&lt;&lt;&gt;&gt;) = 1)</code> fails. With <code>-strict</code> they are evaluated as TLA⁺
+  defines <code>/\</code> and <code>IF</code>: that property is violated, and <code>&lt;&gt;(IF x &gt; 5 THEN
+  Head(&lt;&lt;&gt;&gt;) = 1 ELSE x = 3)</code> holds where <code>x</code> reaches 3.</li>
+<li>a property TLC rejects because its tableau cannot take an action
+  ("Temporal formulas containing actions must be of forms &lt;&gt;[]A or
+  []&lt;&gt;A"): with <code>-strict</code> it is checked, <code>&lt;&gt;&lt;&lt;A&gt;&gt;_v</code> and <code>[][A]_v</code> anywhere
+  in the formula, under <code>/\</code>, <code>\/</code>, <code>~</code>, <code>=&gt;</code>, <code>[]</code>, <code>&lt;&gt;</code> and <code>~&gt;</code>, as
+  <code>P =&gt; [][x' &gt; x]_x</code> or <code>[](x = 0 =&gt; &lt;&gt;&lt;&lt;x' = 2&gt;&gt;_x)</code>. A counterexample is
+  a lasso as any other's. Under a <code>VIEW</code>, and where the
+  formula's disjunctive normal form, with the fairness, has more than 4096
+  disjuncts, the check keeps TLC's error.</li>
+<li><code>F -+-&gt; G</code>, the assumption/guarantee formula: TLC cannot handle it, as
+  Manyan; with <code>-strict</code> a property checks it where <code>F</code> and <code>G</code> are safety
+  formulas in canonical form, conjunctions of state predicates, <code>[]P</code> and
+  <code>[][A]_v</code> (through definitions). It holds where <code>F =&gt; G</code> does and <code>G</code>
+  holds of each prefix one state longer than <code>F</code> does (<em>Specifying
+  Systems</em> §10.7); a violation is a finite behavior, or with fairness a
+  lasso. The empty prefix satisfies <code>F</code> where some behavior does: where
+  <code>G</code> fails in an initial state, a state found that satisfies <code>F</code>'s state
+  predicates shows it, and with none the check stops, as whether <code>F</code> is
+  satisfiable is not known. TLC's error stays where <code>-+-&gt;</code> is negated (under
+  a <code>~</code>, or an assumption of <code>=&gt;</code>) or under a temporal operator, as <code>[](F
+  -+-&gt; G)</code>, with <code>-symbolic</code>, and under a <code>VIEW</code>.</li>
+<li>a <code>CASE</code> in a temporal formula ("TLC cannot handle the temporal
+  formula"): with <code>-strict</code> it is checked when deciding its <code>IF</code>s and
+  <code>CASE</code>s whose guards are constants, expanding its <code>RECURSIVE</code> calls,
+  seeing through its labels and splitting <code>[](A /\ B)</code> into <code>[]A /\ []B</code>
+  leaves parts it can check: <code>IF FALSE THEN []TRUE ELSE [][x']_v</code> is the
+  action property <code>[][x']_v</code>, as are <code>R(FALSE)</code> with <code>R(d) == IF d THEN
+  [][x']_v ELSE R(~d)</code> and <code>l :: [][x']_v</code>, and <code>[](WF_v(A) /\ WF_v(B))</code>
+  is the two fairness properties
+  (<a href="https://github.com/tlaplus/tlaplus/issues/1389">tlaplus#1389</a>,
+  <a href="https://github.com/soasme/manyan/issues/131">#131</a>). A <code>CASE</code> is
+  decided only where one guard is true, or none and it has an <code>OTHER</code>: of
+  two true guards TLA⁺ chooses an arm no one knows. A <code>RECURSIVE</code> call in
+  a temporal formula has its arguments' level, an operator argument its
+  body's, where TLC takes it to be constant and fails on its variables.</li>
+<li><code>{y \in E}</code>, with no colon: SANY reads all of <code>E</code> as the right side of
+  <code>\in</code>, unchecked for precedence, so <code>{y \in S /\ P}</code> is <code>{y \in (S /\
+  P)}</code> and <code>{y \in S = T}</code> parses, and so does Manyan. With <code>-strict</code> it
+  follows TLA⁺'s precedence: the first is <code>{(y \in S) /\ P}</code>, the second
+  a conflict.</li>
+<li><code>{&lt;&lt; ... &gt;&gt; ...}</code> and <code>[&lt;&lt; ... &gt;&gt; ...]</code> whose tuple holds <code>&lt;&lt;A&gt;&gt;_v</code>
+  when <code>\in</code> follows a later <code>&gt;&gt;</code>: SANY's lookahead for a bound tuple
+  does not count <code>&gt;&gt;_</code> as a closer, and it rejects it, as Manyan does;
+  with <code>-strict</code> Manyan accepts it.</li>
+<li><code>f[x \in S]</code> and <code>f[&lt;&lt;x&gt;&gt; \in S]</code>, <code>f</code> applied to a Boolean: SANY takes
+  <code>x \in S</code> after <code>[</code> for a function constructor's bound and rejects
+  them, as Manyan does; with <code>-strict</code> Manyan applies <code>f</code>.</li>
+<li><code>UNCHANGED e</code> in <code>ENABLED</code>, <code>e</code> neither a variable nor a tuple of them,
+  as <code>x + 1</code>: TLC reads a variable not yet primed and fails, with the
+  message of a <code>WF_v(A)</code> whose <code>A</code> does not prime <code>v</code>, and so does
+  Manyan. With <code>-strict</code> it takes the rest of the action first, then
+  keeps what is still unassigned: <code>ENABLED UNCHANGED (x + 1)</code> is TRUE,
+  and so is <code>ENABLED (UNCHANGED (x % 2) /\ x' = x + 2)</code>. Neither chooses
+  a value for a variable no conjunct assigns, as <code>ENABLED &lt;&lt;x &lt;= 1&gt;&gt;_y</code>
+  needs: Manyan's message there is that <code>y</code> is undefined, TLC's own for
+  <code>ENABLED (x &lt;= 1 /\ y' # y)</code>.</li>
+<li>a tuple of names, <code>&lt;&lt;a, b&gt;&gt; \in S</code>: TLC binds only a tuple of as many
+  parts and fails on any other element ("Argument mismatch in operator
+  application"), but a filter it computes at once binds a longer tuple's
+  first parts, and <code>CHOOSE</code> and a function's argument take a function on
+  <code>1..n</code> for the tuple it equals; so does Manyan. With <code>-strict</code>, <code>\A</code>, <code>\E</code>, <code>CHOOSE</code>
+  and a filter range over the pairs of <code>S</code> (Specifying Systems 16.1): a
+  function on <code>1..n</code> binds its values, as the tuple it equals; a tuple of
+  another length or a record of other than two fields is left out. In
+  <code>{e : &lt;&lt;a, b&gt;&gt; \in S}</code> and <code>[&lt;&lt;a, b&gt;&gt; \in S |-&gt; e]</code> such an element
+  leaves <code>a</code> and <code>b</code> unspecified, and an <code>e</code> that names neither has its
+  value. An element that is no function (a number, a string, a set), or
+  a record of two fields, stays TLC's error, as TLA⁺ does not say whether
+  it is a pair (whether a string is a number).</li>
+<li><code>&lt;=&gt;</code> between temporal formulas: TLC cannot handle it, as Manyan;
+  with <code>-strict</code> it is checked, as §14.2.4 lists <code>≡</code> among the Boolean
+  operators of a temporal formula.</li>
+<li>an operator whose body is a number or a string, as <code>LAMBDA x : 0</code>,
+  passed to <code>BagOfAll</code> or <code>SortSeq</code>: TLC's Java gets that value and
+  rejects it ("should be an operator"), as Manyan does; with <code>-strict</code>
+  it is the operator.</li>
+<li>a label inside an <code>EXCEPT</code>: SANY rejects it ("Labels inside EXCEPT
+  clauses are not yet implemented"), as Manyan does; with <code>-strict</code>
+  Manyan takes it, as TLA⁺ does
+  (<a href="https://github.com/soasme/manyan/issues/131">#131</a>).</li>
+<li><code>{e : x \in S}</code> whose <code>e</code> is a membership, as <code>{1 \in T : x \in S}</code>:
+  the set of all <code>e</code>, <code>{TRUE}</code> there. SANY does not allow the form ("Form
+  {a \in b : c \in d }") unless <code>e</code> is parenthesized, and nor does Manyan
+  but with <code>-strict</code>.</li>
+<li><code>{a, e \in S}</code> and <code>{&lt;&lt;1, 2&gt;&gt; \in S}</code>, with no colon: SANY takes them
+  for binders and rejects them, as Manyan does; with <code>-strict</code> they are
+  set enumerations whose last element is a membership, as is <code>{&lt;&lt;a, e&gt;&gt;
+  \in S}</code> of names already defined.</li>
+<li>a <code>LET</code> in a function definition's bound, <code>f[x \in LET y == 1 IN {y}] ==
+  e</code>: SANY takes the <code>LET</code>'s <code>==</code> for the definition's and rejects it, as
+  Manyan does; with <code>-strict</code> it defines <code>f</code>.</li>
+<li><code>INSTANCE M WITH &lt;= &lt;- G</code> for <code>CONSTANT _ &lt;= _</code>: SANY looks the target
+  up as it is spelled, misses <code>\leq</code>, and rejects it ("not a legal target
+  of a substitution"), as Manyan does; with <code>-strict</code> <code>&lt;=</code> and <code>\leq</code> are
+  one operator.</li>
+<li><code>RECURSIVE F(_)</code> then <code>LOCAL F(x) == ...</code>: SANY exports <code>F</code> to a
+  module that extends or instantiates this one, the <code>LOCAL</code> ignored, and
+  so does Manyan (CommunityModules' Bitwise defines <code>And</code> so). With
+  <code>-strict</code> <code>LOCAL</code> hides it, as for any other definition. SANY rejects
+  <code>LOCAL RECURSIVE F(_)</code>, as TLA⁺'s grammar does, with or without
+  <code>-strict</code>.</li>
+<li>a specification of no variables whose initial predicate is <code>TRUE</code>,
+  as <code>Init == TRUE</code> in <code>Spec == Init /\ [][Next]_&lt;&lt;&gt;&gt;</code>, or which has
+  none: TLC drops the <code>TRUE</code> and finds no initial state, and so does
+  Manyan; with <code>-strict</code> there is one, the state of no variables, which
+  <code>TRUE</code> holds of, and <code>Next</code> and the invariants are checked from it.</li>
+<li>an instance's constant named as a conjunct of the specification or a
+  property, as <code>I!D</code> with <code>D == c</code> in <code>I == INSTANCE M WITH c &lt;-
+  WF_x(Next)</code>: TLC looks <code>c</code> up without its substitute and stops ("The
+  operator c ... cannot be used as a spec", or "as a property"), and so
+  does Manyan where the substitute is more than a constant. With
+  <code>-strict</code> the conjunct is the substitute: a fairness condition, a
+  property, or a state predicate checked in the initial states.</li>
+<li>values <em>Specifying Systems</em> defines and TLC does not: a string is a
+  sequence of characters (§16.1.10), so <code>DOMAIN "ab"</code> is <code>1..2</code>, and
+  <code>Seq({})</code> is <code>{&lt;&lt;&gt;&gt;}</code>, so <code>Seq({}) = {&lt;&lt;&gt;&gt;}</code>; TLC fails on both, as
+  Manyan does but with <code>-strict</code>. Integers defines <code>a \div b</code> by a
+  <code>CHOOSE</code> with no value for <code>b &lt;= 0</code>, so every such quotient is one
+  value no one knows; TLC floors it, <code>7 \div (-2) = -4</code>, and so does
+  Manyan, but with <code>-strict</code> it stops there, as it does at <code>b = 0</code>.</li>
+<li>a string and a function: TLC fails on any comparison of the two, as
+  Manyan does. A string is a sequence (§16.1.10), so with <code>-strict</code> it
+  differs from a function whose domain is not <code>1..Len</code>, a record too:
+  <code>"a" = &lt;&lt;&gt;&gt;</code>, <code>"" = &lt;&lt;1, 2&gt;&gt;</code> and <code>"a" = [a |-&gt; 1, b |-&gt; 2]</code> are
+  <code>FALSE</code>, and <code>{"a", &lt;&lt;&gt;&gt;}</code> is a set of two, the string first. Whether <code>"a"</code> equals <code>&lt;&lt;"a"&gt;&gt;</code>, or <code>""</code> equals <code>&lt;&lt;&gt;&gt;</code>,
+  TLA⁺ leaves open, and that stays TLC's error.</li>
+<li>a non-Boolean operand of <code>/\</code>, <code>\/</code> or <code>=&gt;</code>: TLC fails, as Manyan does.
+  TLAPS defines <code>A /\ B</code> as <code>IF A THEN (IF B THEN TRUE ELSE FALSE) ELSE
+  FALSE</code>, so with <code>-strict</code> a later <code>FALSE</code> decides <code>/\</code> whatever comes
+  before it, a value of another kind or an error, and a later <code>TRUE</code>
+  decides <code>\/</code> and <code>=&gt;</code>: <code>0 /\ FALSE</code>, <code>(0 /\ 1) /\ FALSE</code> and
+  <code>(1 \div 0 = 1) /\ FALSE</code> are <code>FALSE</code>, <code>0 \/ TRUE</code> and <code>0 =&gt; TRUE</code> are
+  <code>TRUE</code>. <code>TRUE /\ 0</code> and <code>0 &lt;=&gt; TRUE</code> TLA⁺ leaves open, and stay TLC's
+  error, as does an error nothing later decides.</li>
+<li>a finite set and an infinite one: TLC fails comparing them, as Manyan
+  does. With <code>-strict</code> they are unequal, the finite one first: <code>{} = Nat</code>
+  is <code>FALSE</code> and <code>{{}, Nat}</code> a set of two. The infinite ones it knows are
+  <code>Nat</code>, <code>Int</code>, <code>STRING</code> and <code>Seq(S)</code> of <code>S</code> not empty.</li>
+<li>
+<p>integers past 2^31 - 1: TLC reports an overflow, as Manyan does; with
+  <code>-strict</code> they go on as TLA⁺'s do, so <code>2147483647 + 2</code> is <code>2147483649</code>
+  and <code>2^64 - 1</code> is <code>18446744073709551615</code>, written so too. Past 64 bits
+  <code>+</code>, <code>-</code>, <code>*</code>, <code>\div</code>, <code>%</code>, <code>^</code>, the comparisons, <code>Nat</code>, <code>Int</code> and the
+  sets, functions and states that hold them take them, and so does a
+  trace's <code>#bigint</code>; another operator, as <code>..</code> or <code>Len</code>, stops there. Past
+  480 bits (<code>2^480 - 1</code> is the largest) <code>-strict</code> gives TLC's overflow
+  error, never a wrong value. <code>-strict -integers 32</code> keeps TLC's 32.</p>
+</li>
+<li>
+<p>a property's safety parts, <code>[]P</code>, <code>[][A]_v</code> and a state predicate, of
+  a specification with fairness: TLC checks them of <code>Init /\
+  [][Next]_v</code>, the fairness left out, and so does Manyan, which reports
+  a violation even where the fairness leaves no behavior to violate it,
+  as of a specification that is not machine closed (<em>Specifying Systems</em>
+  §14.1). With <code>-strict</code> they are checked on the state graph with the
+  fairness, as the property's other parts are: <code>Spec == x = 0 /\
+  [][x' = 1 - x]_x /\ WF_x(x' = 5)</code> has no behavior, so it satisfies
+  <code>[](x = 0)</code>, and a violation is printed as a temporal property's, its
+  cycle one the fairness allows. With a constraint, or <code>-simulate</code>, which
+  cut the graph and may leave no fair behavior in it, <code>-strict</code> checks
+  them as TLC does: on each state and step found, the fairness left out.</p>
+</li>
+<li>a temporal property with <code>SYMMETRY</code>: TLC keeps one state of each orbit,
+  and judges fairness and the property's parts there, so what names a
+  permuted value moves from one value to another along a cycle. With <code>\A p
+  \in P : WF_f(Up(p))</code> it reports a lasso that is not fair, which raises and
+  lowers one <code>p</code> for ever while another could be raised; with other specs it
+  misses a violation. TLC warns that this is dangerous. With <code>-strict</code> such
+  a model is checked without the symmetry, on every state, which takes as
+  much more time and memory as the orbits are large. A warning says so, in
+  place of TLC's.
+  Invariants and action properties alone keep the symmetry.</li>
+<li>under a <code>VIEW</code>, several steps lead from a state back to itself: the
+  stuttering one and those that change only what the view hides. Where the
+  property has a temporal formula to track, TLC keeps one edge for them,
+  and reads the fairness actions from the first such successor. A later one
+  that is the fair step goes unseen (under a few of its fingerprint
+  polynomials, <code>-fp</code>, TLC does see it), so <code>&lt;&gt;(x = 1)</code> holds of <code>x' = x /\ y'
+  \in {0, 1}</code> with <code>WF</code> and <code>VIEW x</code>, though the behavior that flips <code>y</code>
+  forever is fair and leaves <code>x</code> at 0. With <code>-strict</code> each of the steps
+  counts, and the property is violated.</li>
+<li>a product or a record set with <code>Any</code> in it and an empty factor, as
+  <code>Any \X {}</code> or <code>[n1 : Any, n2 : {}]</code>: TLC asks the factors in order
+  whether each is empty, and refuses at <code>Any</code> ("Shouldn't call isEmpty() on
+  value ANY"), as Manyan does. A set with an empty factor is empty whatever
+  <code>Any</code> is, so with <code>-strict</code> <code>({"ref"} \X {}) = (Any \X {})</code> is <code>TRUE</code>.
+  Whether <code>Any</code> itself is empty, which <code>[Any -&gt; {}]</code> and <code>Any \X {1}</code> depend
+  on, TLA⁺ leaves open (<code>Any</code> is <code>CHOOSE x : TRUE</code>), and that stays TLC's
+  error.</li>
+<li><code>Cardinality</code> of a record set or a product with an empty field after one
+  TLC cannot enumerate, as <code>[n1 : Nat \ {0}, n2 : {}]</code>: TLC asks the fields
+  in order whether each is empty, and fails at <code>Nat \ {0}</code>, as Manyan does.
+  With <code>-strict</code> the set is empty, whatever its other fields are, and its
+  cardinality is <code>0</code>. <code>ToString</code> of such a set, and of a set of functions
+  with a domain TLC cannot count, fails in both modes: TLA⁺ has no
+  <code>ToString</code>.</li>
+<li><code>TLCEval</code> of a constant set of values that do not compare, as <code>{1, "a"}</code>:
+  TLC normalizes the value of a constant argument outside any binding, to
+  keep it, and refuses ("Attempted to compare string "a" with non-string"),
+  as Manyan does. <code>TLC.tla</code> defines <code>TLCEval(v) == v</code>, so with <code>-strict</code>
+  <code>1 \in TLCEval({1, "a"})</code> is <code>TRUE</code>. In an operator's parameter, a <code>LET</code>
+  definition or a bound name TLC does not normalize, and neither does Manyan.</li>
+</ul>
+<h3 id="an-open-difference-that-is-not-in--strict">An open difference that is not in <code>-strict</code><a class="anchor" href="#an-open-difference-that-is-not-in--strict" aria-label="Link to An open difference that is not in -strict">#</a></h3>
+<p><a href="https://github.com/soasme/manyan/issues/222">#222</a>, open, reports a
+property that TLC refuses ("Temporal formulas containing actions must be of
+forms...") where Manyan gives a verdict, with or without <code>-strict</code>: a
+formula with an action that the constants remove, such as
+<code>~(IF FALSE THEN []FALSE ELSE FALSE)</code> beside a property that otherwise
+passes. Whether Manyan refuses as TLC does, or the case joins the list
+above, is not decided. It is not counted in the table.</p>
+<h2 id="when-to-use-it">When to use it<a class="anchor" href="#when-to-use-it" aria-label="Link to When to use it">#</a></h2>
+<p>Use <code>-strict</code> when the question is what the specification means: a
+property TLC refuses, a refinement through <code>\EE</code>, an error you suspect is
+TLC's and not yours, or a specification you also hand to the prover or to
+<code>manyan-sem</code>, where the two should agree. Use the default when the question
+is what TLC would say: you compare a run with TLC's, or a team's CI is
+TLC's.</p>
+<p>A specification that TLC accepts and means the same by is unaffected. Most
+of the rows are cases where TLC fails or refuses, so a specification that
+runs on TLC mostly gives the same result under <code>-strict</code>. The exceptions
+are the rows where TLC answers and TLA⁺ answers otherwise, such as rows
+4, 5, 10, 15, 28, 31, 32 and 37, and <code>-strict -lint</code> adds warnings.</p>
+<h2 id="what-it-costs">What it costs<a class="anchor" href="#what-it-costs" aria-label="Link to What it costs">#</a></h2>
+<p>On a model with no construct above, nothing measurable. A counter of 1
+million states, 3 variables, took 0.44 s by default and 0.42 s under
+<code>-strict</code> on one machine, one run each. That is not a benchmark.</p>
+<p>Where it costs:</p>
+<ul>
+<li>Integers keep going past 64 bits, so arithmetic that overflows takes the
+  big-integer path. A specification that stays within 64 bits does not. It
+  is off with <code>-strict -integers 32</code>.</li>
+<li><code>\EE</code> searches pairs of a state and the set of values <code>h</code> may have. It is
+  an error past 1024 values of <code>h</code> after a behavior and past 2^24 pairs
+  (<a href="../../reference/ee-design/#cost">cost</a>).</li>
+<li>A safety property of a specification with fairness is checked on the
+  state graph with the fairness, as a liveness property is, where TLC
+  checks it state by state. I did not measure what that costs.</li>
+<li>A temporal formula with actions is checked in a tableau. Past 4096
+  disjuncts in its normal form, or under a <code>VIEW</code>, the check
+  keeps TLC's error.</li>
+<li><code>-strict</code> does not check <code>\EE</code> under <code>SYMMETRY</code>, a <code>VIEW</code>, <code>-simulate</code>,
+  <code>-dfid</code> or <code>-symbolic</code>.</li>
+</ul>
+<p><code>-workers</code> and <code>-strict</code> combine: the junction example in
+<code>tests/spec/values/book_junction</code> gives the same output with <code>-workers 4</code>.
+That is the one run made for this page. Whether every row holds under
+every option is unconfirmed.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/exit-statuses/index.html">&larr; Exit Statuses</a>
+        <a class="pager-link" href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#what-it-is">What it is</a></li><li><a href="#how-it-works">How it works</a></li><li><a href="#examples">Examples</a></li><li class="toc-h3"><a href="#a-bound-after-an-empty-one">A bound after an empty one</a></li><li class="toc-h3"><a href="#an-action-in-a-temporal-formula-151">An action in a temporal formula (151)</a></li><li class="toc-h3"><a href="#assumptionguarantee----152">Assumption/guarantee, -+-&gt; (152)</a></li><li class="toc-h3"><a href="#enabled-inside-an-instance-178">ENABLED inside an instance (§17.8)</a></li><li class="toc-h3"><a href="#hidden-variables-ee-154">Hidden variables, \EE (154)</a></li><li class="toc-h3"><a href="#a-variable-left-out-of-v-and-a-fairness-that-adds-safety">A variable left out of v, and a fairness that adds safety</a></li><li class="toc-h3"><a href="#integers-strings-and-no-variables">Integers, strings and no variables</a></li><li><a href="#every-difference">Every difference</a></li><li class="toc-h3"><a href="#details-of-each-difference">Details of each difference</a></li><li class="toc-h3"><a href="#an-open-difference-that-is-not-in--strict">An open difference that is not in -strict</a></li><li><a href="#when-to-use-it">When to use it</a></li><li><a href="#what-it-costs">What it costs</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

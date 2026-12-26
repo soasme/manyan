@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing a Frontend for Manyan — Manyan</title>
+<meta name="description" content="Build a model in memory through manyan.h&#x27;s IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.">
+<link rel="canonical" href="https://manyan.julin.ai/reference/frontend/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Writing a Frontend for Manyan — Manyan">
+<meta property="og:description" content="Build a model in memory through manyan.h&#x27;s IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.">
+<meta property="og:url" content="https://manyan.julin.ai/reference/frontend/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Writing a Frontend for Manyan — Manyan">
+<meta name="twitter:description" content="Build a model in memory through manyan.h&#x27;s IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Writing a Frontend for Manyan", "description": "Build a model in memory through manyan.h's IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.", "url": "https://manyan.julin.ai/reference/frontend/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Python and embedding"}, {"@type": "ListItem", "position": 3, "name": "Writing a Frontend for Manyan", "item": "https://manyan.julin.ai/reference/frontend/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html" class="active">Python</a><a href="../../reference/standard/index.html">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html" class="active">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Python and embedding</div>
+      
+      <h1>Writing a Frontend for Manyan</h1>
+      <p>A frontend is a tool with a language of its own (Quint, a DSL, a
+translator from code) that checks its models with Manyan. It builds the
+model in memory through the IR in <code>manyan.h</code> and checks it in process,
+with no TLA⁺ text, no <code>.cfg</code> file and no <code>manyan</code> executable. Rust, Python
+and JavaScript have the IR too.</p>
+<p>The IR builds what Manyan's parser builds from text. Everything after the
+parser is shared: the resolver, the level checker, the configuration's
+setup, the search and the report. A model gets the same verdicts, counts,
+traces and messages through the IR as through its text.
+<code>make test-ir</code> holds Manyan to that. It makes every test of <code>tests/spec</code>
+again through the IR, from the parser's own output, and expects the same
+output.</p>
+<h2 id="a-first-model">A first model<a class="anchor" href="#a-first-model" aria-label="Link to A first model">#</a></h2>
+<p><a href="https://github.com/soasme/manyan/blob/main/examples/ir/counter.c"><code>examples/ir/counter.c</code></a> builds this module and
+its configuration, and checks them:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">tla</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>---- <span class="tok-kw">MODULE</span> Counter ----
+<span class="tok-kw">EXTENDS</span> Naturals
+<span class="tok-kw">VARIABLE</span> x
+Init == x = <span class="tok-num">0</span>
+Next == x&#x27; = x + <span class="tok-num">1</span>
+Inv == x &lt; <span class="tok-num">3</span>
+====
+</code></pre></div>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>ManyanIR *ir = manyan_ir_new(MANYAN_IR_VERSION);
+manyan_ir_module(ir, &quot;Counter&quot;);
+manyan_ir_extends(ir, &quot;Naturals&quot;);
+manyan_ir_add(ir, manyan_ir_variable(ir, &quot;x&quot;), 0);
+
+manyan_ir_locate(ir, 4, 1, 4, 13);
+ManyanNode init[] = {manyan_ir_name(ir, &quot;x&quot;), manyan_ir_int(ir, 0)};
+manyan_ir_add(ir, manyan_ir_define(ir, &quot;Init&quot;, 0, NULL, manyan_ir_op(ir, MANYAN_OP_EQ, 2, init)), 0);
+
+manyan_ir_locate(ir, 5, 1, 5, 18);
+ManyanNode x = manyan_ir_name(ir, &quot;x&quot;), sum[] = {manyan_ir_name(ir, &quot;x&quot;), manyan_ir_int(ir, 1)};
+ManyanNode next[] = {manyan_ir_op(ir, MANYAN_OP_PRIME, 1, &amp;x), manyan_ir_call(ir, &quot;+&quot;, 2, sum)};
+manyan_ir_add(ir, manyan_ir_define(ir, &quot;Next&quot;, 0, NULL, manyan_ir_op(ir, MANYAN_OP_EQ, 2, next)), 0);
+
+manyan_ir_locate(ir, 6, 1, 6, 12);
+ManyanNode less[] = {manyan_ir_name(ir, &quot;x&quot;), manyan_ir_int(ir, 3)};
+manyan_ir_add(ir, manyan_ir_define(ir, &quot;Inv&quot;, 0, NULL, manyan_ir_call(ir, &quot;&lt;&quot;, 2, less)), 0);
+
+manyan_ir_model(ir, MANYAN_MODEL_INIT, &quot;Init&quot;);
+manyan_ir_model(ir, MANYAN_MODEL_NEXT, &quot;Next&quot;);
+manyan_ir_model(ir, MANYAN_MODEL_INVARIANT, &quot;Inv&quot;);
+
+manyan_std_init();
+ManyanResult r;
+ManyanOptions o = {.check_deadlock = 1, .result = &amp;r};
+int status = manyan_check_ir(ir, &amp;o);   /* 12: Inv is violated, at x = 3 */
+manyan_ir_free(ir);
+</code></pre></div>
+<p>It prints TLC's report, with the frontend's locations:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: &lt;Initial predicate&gt;
+x = 0
+
+State 2: &lt;Next line 5, col 1 to line 5, col 18 of module Counter&gt;
+x = 1
+...
+</code></pre></div>
+<h2 id="a-whole-frontend">A whole frontend<a class="anchor" href="#a-whole-frontend" aria-label="Link to A whole frontend">#</a></h2>
+<p><a href="https://github.com/soasme/manyan/blob/main/examples/ir/guards.py"><code>examples/ir/guards.py</code></a> is a frontend in 89
+lines of Python: Guards, a made-up language of guarded rules. It reads a
+source, builds its model, checks it, and prints the trace in the
+source's own lines:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>var small = 0
+var big = 0
+rule fill: small &lt; 3 -&gt; small := 3
+rule pour: small &gt; 0 and big &lt; 5 -&gt; small := small - 1, big := big + 1
+rule empty: big == 5 -&gt; big := 0
+check big != 4
+</code></pre></div>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>start                                                                  {&#x27;small&#x27;: 0, &#x27;big&#x27;: 0}
+rule fill: small &lt; 3 -&gt; small := 3                                     {&#x27;small&#x27;: 3, &#x27;big&#x27;: 0}
+rule pour: small &gt; 0 and big &lt; 5 -&gt; small := small - 1, big := big + 1 {&#x27;small&#x27;: 2, &#x27;big&#x27;: 1}
+...
+fails: check big != 4
+</code></pre></div>
+<p>Each rule is a definition, located at its line; <code>Next</code> is their
+disjunction. A trace's actions name those definitions and their places,
+so each step maps back to its rule.</p>
+<p><a href="../../python/pyspec/"><code>examples/pyspec</code></a> is a larger one, and
+experimental: a spec language with Python's syntax and TLA⁺'s meaning. It
+reads a spec with Python's <code>ast</code>, builds the IR through the Python package,
+and prints the trace in the spec's own names and lines. It holds ports of
+<a href="https://github.com/tlaplus/Examples">tlaplus/Examples</a> models, each checked
+against its TLA⁺ original: the same verdict, counts, trace and state graph.</p>
+<h2 id="the-builder">The builder<a class="anchor" href="#the-builder" aria-label="Link to The builder">#</a></h2>
+<p>Each <code>manyan_ir_</code> call makes a node and returns its handle, a
+<code>ManyanNode</code>; 0 means none. The builder owns every node and copies every
+string it is given. <code>manyan_ir_free</code> frees it, and its handles with it.</p>
+<p><strong>Parts.</strong> A node is a part of at most one other, and is made before it,
+so the IR is a tree and cannot hold a cycle. To use <code>x</code> twice, make the
+name twice, as the example does.</p>
+<p><strong>Sorts.</strong> Handles are of five sorts, and a call takes each part of the
+sort it expects:</p>
+<table>
+<thead>
+<tr>
+<th>Sort</th>
+<th>Made by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>expression</td>
+<td><code>bool</code>, <code>int</code>, <code>numeral</code>, <code>string</code>, <code>name</code>, <code>call</code>, <code>through</code>, <code>op</code>, <code>lambda</code>, <code>bind</code>, <code>let</code>, <code>if</code>, <code>case</code>, <code>record</code>, <code>record_set</code>, <code>field</code>, <code>except</code>, <code>at</code>, <code>label</code>, <code>fairness</code>, <code>assume_prove</code>, <code>model_value</code></td>
+</tr>
+<tr>
+<td>parameter</td>
+<td><code>param</code>: a definition's or lambda's parameter, of arity 0 or more</td>
+</tr>
+<tr>
+<td>bound</td>
+<td><code>bounds</code>: <code>x, y \in S</code>, <code>&lt;&lt;x, y&gt;&gt; \in S</code>, or unbounded names</td>
+</tr>
+<tr>
+<td>path</td>
+<td><code>path</code>: the <code>!.a[k]</code> of an EXCEPT</td>
+</tr>
+<tr>
+<td>unit</td>
+<td><code>constant</code>, <code>variable</code>, <code>define</code>, <code>function_def</code>, <code>recursive</code>, <code>instance</code>, <code>assume</code>, <code>axiom</code>, <code>theorem</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Modules.</strong> <code>manyan_ir_module</code> begins a module. The first one begun is
+the root, the one checked, and messages name modules by their names.
+<code>manyan_ir_extends</code> and <code>manyan_ir_add</code> apply to the module begun last.
+<code>manyan_ir_add(ir, unit, local)</code> adds a unit, LOCAL where <code>local</code> is 1.
+<code>manyan_ir_nested(ir, name)</code> begins a module nested in the module begun
+last, after what that holds; what is added next is the nested module's,
+until <code>manyan_ir_end(ir)</code>. As in text, what is made after it ends sees it.
+A module can extend or instantiate another IR module, or a standard
+module (Naturals, Sequences, FiniteSets, TLC, Apalache and the
+CommunityModules). Their operators, natives included, work as they do
+for text.</p>
+<p><strong>Names.</strong> Names follow TLA⁺'s scoping, and the resolver checks them as
+it checks text, with SANY's messages. A frontend whose language allows
+shadowing renames. The operators of modules are definitions, called by
+name with <code>manyan_ir_call</code> from a module the IR module extends, as TLA⁺
+has them: <code>+</code>, <code>-</code>, <code>-.</code> (prefix minus), <code>\div</code>, <code>..</code>, <code>Append</code>,
+<code>Cardinality</code>, <code>@@</code>, <code>:&gt;</code>. TLA⁺'s own operators are <code>manyan_ir_op</code>'s.</p>
+<table>
+<thead>
+<tr>
+<th>TLA⁺</th>
+<th>Call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TRUE</code>, <code>42</code>, <code>"s"</code></td>
+<td><code>bool(1)</code>, <code>int(42)</code> (or <code>numeral("42")</code>, of any size), <code>string("s", 1)</code></td>
+</tr>
+<tr>
+<td><code>\h2A</code>, <code>1.5</code></td>
+<td><code>numeral("\\h2A")</code>, <code>numeral("1.5")</code>: any numeral as TLA⁺ writes it</td>
+</tr>
+<tr>
+<td><code>-1</code></td>
+<td><code>int(-1)</code>, or <code>call("-.", 1, &amp;one)</code> of <code>numeral("1")</code> (a numeral has no sign), also as a constant's value in <code>assign</code></td>
+</tr>
+<tr>
+<td><code>x</code>, <code>F(a, b)</code>, <code>I!F(a)</code></td>
+<td><code>name("x")</code>, <code>call("F", 2, args)</code>, <code>through(name("I"), "F", 1, args)</code></td>
+</tr>
+<tr>
+<td><code>\in(a, S)</code>, by its name</td>
+<td><code>call("\\in", 2, args)</code>; <code>op(MANYAN_OP_IN, …)</code> is <code>a \in S</code></td>
+</tr>
+<tr>
+<td><code>F(x)!2!&lt;&lt;</code>, <code>F!(a)</code></td>
+<td><code>through(through(call("F", …), "2", 0, NULL), "&lt;&lt;", 0, NULL)</code>; <code>1</code>…, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>, <code>:</code>, <code>@</code>, and <code>()</code> with its arguments</td>
+</tr>
+<tr>
+<td><code>lab(x) :: e</code></td>
+<td><code>label("lab", 1, {"x"}, e)</code></td>
+</tr>
+<tr>
+<td><code>a = b</code>, <code>x'</code>, <code>{a, b}</code>, <code>&lt;&lt;a, b&gt;&gt;</code>, <code>f[a]</code>, <code>[S -&gt; T]</code></td>
+<td><code>op(MANYAN_OP_EQ, …)</code>, <code>PRIME</code>, <code>SET_ENUM</code>, <code>TUPLE</code>, <code>APPLY</code>, <code>FUNCTION_SET</code></td>
+</tr>
+<tr>
+<td><code>/\</code> and <code>\/</code> as bulleted lists</td>
+<td><code>op(MANYAN_OP_AND_LIST, n, …)</code>, <code>OR_LIST</code></td>
+</tr>
+<tr>
+<td><code>[A]_v</code>, <code>&lt;&lt;A&gt;&gt;_v</code>, <code>WF_v(A)</code></td>
+<td><code>op(MANYAN_OP_SQ_ACTION, 2, {A, v})</code>, <code>ANGLE_ACTION</code>, <code>fairness(0, v, A)</code></td>
+</tr>
+<tr>
+<td><code>\A x \in S : p</code></td>
+<td><code>bind(MANYAN_BIND_FORALL, 1, &amp;b, p)</code>, <code>b = bounds(1, {"x"}, 0, S)</code></td>
+</tr>
+<tr>
+<td><code>{x \in S : p}</code>, <code>{e : x \in S}</code>, <code>[x \in S \|-&gt; e]</code>, <code>CHOOSE</code></td>
+<td><code>MANYAN_BIND_FILTER</code>, <code>MAP</code>, <code>FUNCTION</code>, <code>CHOOSE</code></td>
+</tr>
+<tr>
+<td><code>LAMBDA x : e</code></td>
+<td><code>lambda(1, {param("x", 0)}, e)</code></td>
+</tr>
+<tr>
+<td><code>LET D == … IN e</code></td>
+<td><code>let(1, {define(…)}, e)</code></td>
+</tr>
+<tr>
+<td><code>IF</code>, <code>CASE … [] OTHER -&gt; o</code></td>
+<td><code>if(c, t, e)</code>, <code>case(n, guards, arms, o)</code></td>
+</tr>
+<tr>
+<td><code>[a \|-&gt; 1]</code>, <code>[a : S]</code>, <code>r.a</code></td>
+<td><code>record</code>, <code>record_set</code>, <code>field(r, "a")</code></td>
+</tr>
+<tr>
+<td><code>[f EXCEPT ![k].a = @ + 1]</code></td>
+<td><code>except(f, 1, {path(2, {k, 0}, {NULL, "a"})}, {… at() …})</code></td>
+</tr>
+<tr>
+<td><code>F(x) == e</code>, <code>f[x \in S] == e</code></td>
+<td><code>define("F", 1, {param("x", 0)}, e)</code>, <code>function_def("f", 1, {bounds(…)}, e)</code></td>
+</tr>
+<tr>
+<td><code>I == INSTANCE M WITH c &lt;- e</code></td>
+<td><code>instance("I", 0, NULL, "M", 1, {"c"}, {e})</code></td>
+</tr>
+<tr>
+<td><code>ASSUME p</code>, <code>AXIOM p</code>, <code>THEOREM T == p</code></td>
+<td><code>assume(NULL, p)</code>, <code>axiom(NULL, p)</code>, <code>theorem("T", p)</code></td>
+</tr>
+<tr>
+<td><code>THEOREM ASSUME a PROVE g</code></td>
+<td><code>theorem(NULL, assume_prove(1, {a}, g))</code>, an assumption of one too</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Locations.</strong> <code>manyan_ir_locate(ir, line, col, end_line, end_col)</code> gives
+the frontend's location of the nodes made after it, until the next call.
+<code>manyan_ir_locate_part</code> locates a name within a node: a record's field, a
+bound name, an instance's target. Lines and columns count from 1, and an
+unlocated node is at line 0.</p>
+<p><strong>Misuse.</strong> A call that cannot be right makes no node and returns 0: a bad
+handle, a part used twice or of the wrong sort, a wrong count, a NULL or
+empty name. Examples are an operator with the wrong number of parts, or a
+statement given twice. <code>manyan_ir_error</code> gives the first such error and
+keeps it, and every call after it returns 0. A check refuses a builder
+that has one, with status <code>MANYAN_ERROR</code>, and <code>manyan_error</code> gives it.
+These limits also apply: a name of at most 64 KiB, 2²⁴ parts to a node,
+2²⁶ nodes, and 32 steps to a path. A string may hold NUL; a name may not.</p>
+<h2 id="the-model">The model<a class="anchor" href="#the-model" aria-label="Link to The model">#</a></h2>
+<p>What a <code>.cfg</code> file says, on the builder:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>manyan_ir_model(ir, MANYAN_MODEL_SPECIFICATION, &quot;Spec&quot;);
+manyan_ir_model(ir, MANYAN_MODEL_PROPERTY, &quot;Liveness&quot;);   /* INVARIANT, PROPERTY, CONSTRAINT, ...: any number */
+manyan_ir_model(ir, MANYAN_MODEL_CHECK_DEADLOCK, &quot;FALSE&quot;);
+manyan_ir_assign(ir, &quot;N&quot;, manyan_ir_int(ir, 3));          /* CONSTANT N = 3 */
+manyan_ir_assign(ir, &quot;Procs&quot;, set_of_model_values);       /* model values: manyan_ir_model_value */
+manyan_ir_replace(ir, &quot;Max&quot;, &quot;MaxImpl&quot;);                  /* CONSTANT Max &lt;- MaxImpl */
+manyan_ir_assign_in(ir, NULL, &quot;D&quot;, 1, args, value);       /* CONSTANT D(0) = 5: a row of D */
+manyan_ir_replace_in(ir, &quot;Lib&quot;, &quot;Limit&quot;, &quot;Small&quot;);        /* CONSTANT Limit &lt;- [Lib] Small */
+</code></pre></div>
+<p>INIT, NEXT, SPECIFICATION, SYMMETRY, VIEW, ALIAS and CHECK_DEADLOCK come
+at most once each, as Manyan's own <code>_PERIODIC</code> and <code>_RL_REWARD</code>
+(<code>MANYAN_MODEL_PERIODIC</code>, <code>MANYAN_MODEL_RL_REWARD</code>); <code>_POSSIBLE</code>
+(<code>MANYAN_MODEL_POSSIBLE</code>) is a list. An assigned value, and an argument
+of <code>assign_in</code>, is made of numbers, strings, Booleans, model values and
+sets of them; a numeral past 64 bits is <code>-strict</code>'s integer, as in a
+<code>.cfg</code> file.</p>
+<h2 id="checking">Checking<a class="anchor" href="#checking" aria-label="Link to Checking">#</a></h2>
+<p><code>manyan_check_ir(ir, &amp;options)</code> checks the model as <code>manyan_check</code> checks
+a file, and <code>manyan_explore_ir</code> loads it to step with <code>manyan_initial</code>,
+<code>manyan_next</code> and <code>manyan_eval</code>. Every option applies except <code>spec</code> and
+<code>config</code>, which the IR gives: workers, simulation, <code>-strict</code>, limits,
+<code>result</code>, <code>dump_trace</code> and the rest. <code>ManyanResult</code> gives the
+counterexample as values. What only TLA⁺ text has, an IR check leaves
+out: it writes no trace exploration spec, and refuses <code>-fmt</code>, <code>-lint</code>,
+<code>-typecheck</code> and <code>-symbolic</code>.</p>
+<p>A check copies what it needs out of the builder. One builder can be
+checked any number of times, and grown between checks.</p>
+<p>A module the IR extends or instantiates and does not build is a standard
+module, or one of TLC's <code>-DTLA-Library</code>, given as a Java property in
+<code>properties</code> (<code>"TLA-Library=dir"</code>; directories, jars and zips separated
+by <code>:</code>, <code>;</code> on Windows). A frontend that mixes its own nodes with a
+hand-written <code>PyLib.tla</code>:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">python</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>ir.extends(<span class="tok-str">&quot;PyLib&quot;</span>)   <span class="tok-cmt"># PyLib.tla in ./lib</span>
+run = ir.check(properties=[<span class="tok-str">&quot;TLA-Library=lib&quot;</span>])
+</code></pre></div>
+<p>An IR run has no spec file, so it reads no module beside one, and no
+<code>tlasm_modules/</code> on its own: give that directory in <code>TLA-Library</code> too.</p>
+<h2 id="errors-and-traces-in-the-frontends-terms">Errors and traces in the frontend's terms<a class="anchor" href="#errors-and-traces-in-the-frontends-terms" aria-label="Link to Errors and traces in the frontend&#x27;s terms">#</a></h2>
+<p>Every message that names a location names the frontend's, as the trace
+above does, in TLC's form: <code>line 5, col 1 to line 5, col 18 of module
+Counter</code>. A frontend need not parse the report:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>const char *manyan_error(void);        /* the last check&#x27;s first error message, as printed, or NULL */
+ManyanLocation manyan_error_at(void);  /* where: {module, line, col, end_line, end_col}; module NULL for nowhere */
+</code></pre></div>
+<p>An error evaluating the model whose message names no place, as <code>The
+second argument of \div is 0.</code>, is still located: at the innermost
+expression TLC was evaluating, the last of the nested expressions TLC
+prints (which Manyan's report leaves out). Through the IR that is the
+innermost node the frontend located, so a frontend points at the rule
+or line of its own source that failed, as
+<a href="https://github.com/soasme/manyan/blob/main/examples/ir/guards.py"><code>examples/ir/guards.py</code></a> does.</p>
+<p>They live until the next check. In a trace, each action is a record with a
+<code>location</code> field (<code>r.actions[i]</code>), so each step maps back to the
+frontend's source.</p>
+<h2 id="rust-python-and-javascript">Rust, Python and JavaScript<a class="anchor" href="#rust-python-and-javascript" aria-label="Link to Rust, Python and JavaScript">#</a></h2>
+<p>Each binding has the same calls, as methods, with a slice, list or array
+in place of each count and its array. Each comes with the counter as an
+example, and its tests check it as its text is checked.</p>
+<ul>
+<li><strong>Rust</strong>: <code>manyan::Ir</code>, with <code>Node</code>, <code>Op</code>, <code>Binder</code> and <code>Statement</code>
+  typed, and <code>Ir::check(&amp;Options)</code>, whose <code>Outcome</code> has <code>error</code> and <code>at</code>
+  (<a href="https://github.com/soasme/manyan/blob/main/crates/manyan/examples/ir_counter.rs"><code>crates/manyan/examples/ir_counter.rs</code></a>).
+  <code>let_</code> and <code>if_</code> stand for Rust's keywords.</li>
+<li><strong>Python</strong>: <code>manyan.IR()</code>, with <code>ir.EQ</code>, <code>ir.FORALL</code> and <code>ir.INIT</code>, and
+  <code>ir.check(**options)</code>, whose <code>Run</code> has <code>error</code> and <code>at</code>
+  (<a href="https://github.com/soasme/manyan/blob/main/examples/ir/counter.py"><code>examples/ir/counter.py</code></a>). <code>if_</code>,
+  <code>lambda_</code> and <code>except_</code> stand for Python's keywords.</li>
+<li><strong>JavaScript</strong> (npm <code>@soasme/manyan</code>): <code>new IR()</code>, and <code>await
+  ir.check(args)</code>, with the command line's options, giving <code>error</code> and
+  <code>at</code> beside run's result
+  (<a href="https://github.com/soasme/manyan/blob/main/examples/ir/counter.mjs"><code>examples/ir/counter.mjs</code></a>). It keeps the
+  calls, and makes them again in a Worker of its own, so a misuse shows in
+  the check's <code>error</code>.</li>
+</ul>
+<p>In all three, <code>path</code> takes one list of steps, each a node or a field's
+name.</p>
+<p>The JavaScript package is WebAssembly, and has its limits:</p>
+<ul>
+<li>One worker. WebAssembly cannot fork, so <code>-workers N</code> gives the same
+  answer, no faster.</li>
+<li>No <code>-jit</code>, which needs a C compiler when it runs.</li>
+<li>At most 4 GB of memory, and <code>-memory</code> counts what the heap grows by.</li>
+<li>Recursion holds about a thousand calls in a browser, against 5000
+  natively. Node's 64 MB stack holds more.</li>
+<li>No <code>IOExec</code>. <code>-metadir</code>, checkpoints and <code>-recover</code> work only on files
+  in memory.</li>
+</ul>
+<p>A native Node addon over the C library would lift these. It is not built
+yet.</p>
+<h2 id="what-ir-version-1-leaves-out">What IR version 1 leaves out<a class="anchor" href="#what-ir-version-1-leaves-out" aria-label="Link to What IR version 1 leaves out">#</a></h2>
+<ul>
+<li>Proofs, <code>USE</code> and <code>HIDE</code>, which only TLAPS reads. A theorem is its
+  statement only, and an <code>ASSUME … PROVE</code> declares nothing with <code>NEW</code>.</li>
+<li>A JSON form of the IR. The builder is the one interface.</li>
+</ul>
+<p><code>make test-ir</code> counts the tests of <code>tests/spec</code> that use these, by reason,
+apart from the rest.</p>
+<h2 id="stability">Stability<a class="anchor" href="#stability" aria-label="Link to Stability">#</a></h2>
+<ul>
+<li><code>MANYAN_IR_VERSION</code> is 1. <code>manyan_ir_new(v)</code> refuses a version newer
+  than the library's, and reads every version it has shipped.</li>
+<li>Within a version, calls and enum values are only added: none is
+  renamed, renumbered or given a new meaning. An addition comes in a
+  minor release. A change makes a new version, and the old one stays
+  readable for at least two minor releases.</li>
+<li>What a model means is TLA⁺'s, as Manyan checks it. Where Manyan follows
+  TLC's answer, an IR model gets it too, as text does.</li>
+<li>The IR adds no field to <code>ManyanOptions</code> or <code>ManyanResult</code>, and
+  <code>tests/abi.c</code> holds their layouts, so a change to them is a deliberate
+  one.</li>
+<li>Not promised: the text of messages, which follows TLC's.</li>
+</ul>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/library/index.html">&larr; C Library</a>
+        <a class="pager-link" href="../../manual/mcp/index.html">MCP Server &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#a-first-model">A first model</a></li><li><a href="#a-whole-frontend">A whole frontend</a></li><li><a href="#the-builder">The builder</a></li><li><a href="#the-model">The model</a></li><li><a href="#checking">Checking</a></li><li><a href="#errors-and-traces-in-the-frontends-terms">Errors and traces in the frontend&#x27;s terms</a></li><li><a href="#rust-python-and-javascript">Rust, Python and JavaScript</a></li><li><a href="#what-ir-version-1-leaves-out">What IR version 1 leaves out</a></li><li><a href="#stability">Stability</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manyanlib: the Lean Library — Manyan</title>
+<meta name="description" content="TLA⁺&#x27;s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.">
+<link rel="canonical" href="https://manyan.julin.ai/reference/manyanlib/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Manyanlib: the Lean Library — Manyan">
+<meta property="og:description" content="TLA⁺&#x27;s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.">
+<meta property="og:url" content="https://manyan.julin.ai/reference/manyanlib/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Manyanlib: the Lean Library — Manyan">
+<meta name="twitter:description" content="TLA⁺&#x27;s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Manyanlib: the Lean Library", "description": "TLA⁺'s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.", "url": "https://manyan.julin.ai/reference/manyanlib/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Semantics and proofs"}, {"@type": "ListItem", "position": 3, "name": "Manyanlib: the Lean Library", "item": "https://manyan.julin.ai/reference/manyanlib/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html">Tools</a><a href="../../reference/manyan-sem/index.html" class="active">Proofs</a><a href="../../python/index.html">Python</a><a href="../../reference/standard/index.html">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html" class="active">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Semantics and proofs</div>
+      
+      <h1>Manyanlib: the Lean Library</h1>
+      <p>Manyanlib is the reference semantics of TLA⁺ that Manyan's <code>-strict</code> and
+<code>manyan-sem</code> follow, as a Lean 4 library. It reads TLA⁺ modules and TLC
+configurations, evaluates expressions, and checks models as TLC does.
+Where its answer falls in the fragment its proofs cover, it comes with
+a theorem: the value is TLA⁺'s in every model of TLAPS's axioms.</p>
+<p>Use it to:</p>
+<ul>
+<li>evaluate or check TLA⁺ from a Lean program;</li>
+<li>test another tool's answers against a definition of TLA⁺ that does not
+  depend on TLC;</li>
+<li>prove things about what a TLA⁺ expression or module means.</li>
+</ul>
+<p>The library is the repository's root package (<code>lakefile.toml</code>, sources
+in <code>lean/</code>). Its version is Manyan's.</p>
+<h2 id="adding-it-to-a-project">Adding it to a project<a class="anchor" href="#adding-it-to-a-project" aria-label="Link to Adding it to a project">#</a></h2>
+<p>A project uses the Lean toolchain of the release it requires. For 0.36.6
+that is <code>leanprover/lean4:v4.34.0</code>, in the release's <code>lean-toolchain</code>:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>echo leanprover/lean4:v4.34.0 &gt; lean-toolchain
+</code></pre></div>
+<p>Then require Manyanlib at the release's tag, in <code>lakefile.toml</code>:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>[[require]]
+name = &quot;manyanlib&quot;
+git = &quot;https://github.com/soasme/manyan&quot;
+rev = &quot;v0.36.6&quot;
+</code></pre></div>
+<p>or in <code>lakefile.lean</code>:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>require manyanlib from git &quot;https://github.com/soasme/manyan&quot; @ &quot;v0.36.6&quot;
+</code></pre></div>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>lake update    <span class="tok-cmt"># clones the repository at v0.36.6</span>
+lake build
+</code></pre></div>
+<p>Each release ships Manyanlib's build for Linux (x86-64) and macOS (arm64)
+as <code>manyanlib-&lt;target&gt;.tar.gz</code>. On those platforms <code>lake build</code> downloads
+it and does not check the proofs again: a first build takes seconds. On
+other platforms it builds them, which takes longer. The build prints the
+library's own warnings again as it replays them; they need no action.</p>
+<h2 id="evaluating-an-expression">Evaluating an expression<a class="anchor" href="#evaluating-an-expression" aria-label="Link to Evaluating an expression">#</a></h2>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>import Manyanlib
+open Manyanlib
+
+def shown (s : String) : String :=
+  match evalString s with
+  | .ok (.value v) =&gt; v.show
+  | .ok (.undefined why) =&gt; s!&quot;undefined: {why}&quot;
+  | .ok (.unknown why) =&gt; s!&quot;unknown: {why}&quot;
+  | .error e =&gt; s!&quot;parse error: {e}&quot;
+
+#eval shown &quot;{x \\in 1..5 : x % 2 = 1}&quot;   -- &quot;{1, 3, 5}&quot;
+#eval shown &quot;&lt;&lt;&gt;&gt;[1]&quot;                      -- &quot;undefined: a function applied outside its domain&quot;
+#eval shown &quot;\\A x \\in Nat : x &gt;= 0&quot;      -- &quot;unknown: a quantifier over a set not enumerated&quot;
+</code></pre></div>
+<p>An answer is an <code>Outcome</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.value v</code></td>
+<td>the expression's value</td>
+</tr>
+<tr>
+<td><code>.undefined why</code></td>
+<td>TLA⁺ leaves the value open, so any value is right: <code>&lt;&lt;&gt;&gt;[1]</code>, <code>1 + "a"</code></td>
+</tr>
+<tr>
+<td><code>.unknown why</code></td>
+<td>Manyanlib cannot compute it, and claims nothing: a quantifier over <code>Nat</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>Val.show</code> prints a value as TLC prints it.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parseExpr : String → Except String Expr</code></td>
+<td>an expression, as SANY reads one</td>
+</tr>
+<tr>
+<td><code>eval : Expr → Outcome Val</code></td>
+<td>the value of a constant expression</td>
+</tr>
+<tr>
+<td><code>evalString : String → Except String (Outcome Val)</code></td>
+<td><code>parseExpr</code>, then <code>eval</code></td>
+</tr>
+<tr>
+<td><code>equal : Val → Val → Outcome Bool</code></td>
+<td>whether two values are equal, as TLA⁺'s <code>=</code></td>
+</tr>
+<tr>
+<td><code>Val.show : Val → String</code></td>
+<td>a value as TLC prints it</td>
+</tr>
+</tbody>
+</table>
+<h2 id="checking-a-model">Checking a model<a class="anchor" href="#checking-a-model" aria-label="Link to Checking a model">#</a></h2>
+<p><code>load</code> reads a module from its file, with the modules it uses.
+<code>parseConfig</code> reads a TLC configuration, and <code>check</code> checks the model
+as TLC does: first the assumptions, then the states the specification
+reaches, its invariants, deadlock and properties.</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>import Manyanlib
+open Manyanlib
+
+def main (args : List String) : IO UInt32 := do
+  let path := args.headD &quot;DieHard.tla&quot;
+  let (m, mods) ← load path
+  let cfg ← IO.ofExcept (parseConfig (← IO.FS.readFile (System.FilePath.withExtension path &quot;cfg&quot;)))
+  match check mods m cfg with
+  | .value (.verdict v) =&gt;
+    IO.println s!&quot;{v.states} distinct states, depth {v.depth}&quot;
+    for (name, depth) in v.invariants do
+      IO.println s!&quot;invariant {name} violated, first at depth {depth}&quot;
+    pure 0
+  | .value (.cut depth invariants _) =&gt;
+    for (name, d) in invariants do
+      IO.println s!&quot;invariant {name} violated, first at depth {d} (search cut at {depth})&quot;
+    pure 0
+  | .value .assumeFalse =&gt; IO.println &quot;an assumption is FALSE&quot;; pure 1
+  | .value .assumptionsHold =&gt; IO.println &quot;the assumptions hold&quot;; pure 0
+  | .undefined why =&gt; IO.println s!&quot;undefined: {why}&quot;; pure 2
+  | .unknown why =&gt; IO.println s!&quot;unknown: {why}&quot;; pure 2
+</code></pre></div>
+<p>On Manyan's <code>examples/DieHard</code> this prints what TLC finds:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>16 distinct states, depth 8
+invariant NotSolved violated, first at depth 7
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>load (path) (library := [])</code></td>
+<td>the module in <code>path</code>, and the modules it uses: those in its file, then files beside it, then in <code>library</code> (as <code>-DTLA-Library</code>), else SANY's standard modules</td>
+</tr>
+<tr>
+<td><code>parseModules : String → Except String (List Module)</code></td>
+<td>the modules of a file's text: its main module first</td>
+</tr>
+<tr>
+<td><code>parseConfig : String → Except String Config</code></td>
+<td>a TLC configuration file</td>
+</tr>
+<tr>
+<td><code>check (mods) (m) (cfg) (univ := none) : Outcome Result</code></td>
+<td>the model's verdict</td>
+</tr>
+<tr>
+<td><code>proofReport (mods) (m) (cfg) : Outcome (List String)</code></td>
+<td>which of <code>check</code>'s verdicts are theorems</td>
+</tr>
+</tbody>
+</table>
+<p><code>check</code> returns a <code>Result</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>Result</code></th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.verdict v</code></td>
+<td>the whole search: <code>v.states</code>, <code>v.init</code>, <code>v.depth</code>, <code>v.invariants</code> (each violated invariant, and the least depth of a state that violates it), <code>v.deadlock</code>, and <code>v.properties</code> (each property, whether it holds)</td>
+</tr>
+<tr>
+<td><code>.cut depth invariants deadlock</code></td>
+<td>a search cut short at <code>depth</code>, with the errors found up to it. Without <code>univ</code>, the search deepens level by level and may stop early</td>
+</tr>
+<tr>
+<td><code>.assumeFalse</code></td>
+<td>an assumption is <code>FALSE</code></td>
+</tr>
+<tr>
+<td><code>.assumptionsHold</code></td>
+<td>the configuration names no behavior, and each assumption holds</td>
+</tr>
+</tbody>
+</table>
+<p><code>univ</code> is a set of records of the variables, such as <code>[x : 0..2]</code>: the
+states the search and <code>ENABLED</code> range over. Without it, states are
+enumerated as the actions give them, as TLC does.</p>
+<h2 id="what-is-proved">What is proved<a class="anchor" href="#what-is-proved" aria-label="Link to What is proved">#</a></h2>
+<p><code>proofReport</code> says which verdicts of a check are theorems of the module
+as written. <code>manyan-sem proof</code> prints the same lines:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>match proofReport mods m cfg with
+| .value lines =&gt; for l in lines do IO.println l
+| .undefined why | .unknown why =&gt; IO.println why
+</code></pre></div>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>invariant NotSolved proved as written
+deadlock proved as written
+</code></pre></div>
+<p>The theorems themselves are in <code>Manyanlib.Theorems</code>:</p>
+<ul>
+<li><code>eval_sound</code>: for an expression <code>e</code> with <code>inFragment e = true</code>, if
+  <code>eval e = .value v</code>, then in every model of TLAPS's axioms <code>e</code> means
+  <code>v</code>.</li>
+<li><code>equal_sound</code>: where <code>equal</code> decides that two such expressions'
+  values are equal or not, so does every model.</li>
+<li><code>written_invariant_holds</code>, <code>written_invariant_violated</code>,
+  <code>written_deadlock_reached</code>, <code>written_deadlock_free</code>,
+  <code>written_property_holds</code>, <code>written_property_holds_model</code>: the verdicts
+  of a module as written.</li>
+</ul>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>example {e : Expr} {v : Val} (hc : inFragment e = true) (h : eval e = .value v) :=
+  eval_sound hc h   -- v is e&#x27;s value in every model of TLAPS&#x27;s axioms
+</code></pre></div>
+<p>The models are those of <code>Manyanlib.Semantics</code>: <code>Model</code>, a type of values
+with TLA⁺'s operators; <code>Model.Axioms</code>, TLAPS's object logic ported line by
+line from Isabelle/TLA+ (<code>lean/SPEC.md</code>); and <code>consistent</code>, a model that
+satisfies them. That module is the specification to read and trust.
+Everything else is proved against it. <code>lean/Manyanlib/Ref/Audit.lean</code>
+fails the build if a headline theorem rests on an axiom beyond Lean's
+three (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>).</p>
+<h3 id="a-modules-own-theorems-experimental">A module's own theorems (experimental)<a class="anchor" href="#a-modules-own-theorems-experimental" aria-label="Link to A module&#x27;s own theorems (experimental)">#</a></h3>
+<p><code>manyan-sem prove M.tla</code> writes a Lean file with a goal for each step of
+<code>M</code>'s <code>THEOREM</code>s, proved where it can (INV1, WF1 and SF1, refinement,
+<code>ASSUME</code>/<code>PROVE</code> and its kin, <code>grind</code> on the rest) and left <code>sorry</code>
+where it cannot. A theorem none of whose steps is left open is proved of
+the module as written, and a temporal one of the formula the checker's
+verdicts read. Its input and output may change in any release;
+<code>lean/README.md</code> ("A module's own theorems") says what it reads.</p>
+<h3 id="types">Types<a class="anchor" href="#types" aria-label="Link to Types">#</a></h3>
+<p><code>Manyanlib.Types</code> says what a type annotation means and proves it of the
+rules that give types: <code>x : T</code> is <code>x \in T</code>.</p>
+<ul>
+<li><code>Ty</code>: the types of the <a href="../../reference/types/">Type Annotation Standard</a>
+  but <code>Real</code> and operator types. <code>Ty.den M ν T</code> is the set <code>T</code> is in the
+  model <code>M</code>, where <code>ν</code> gives each type variable and uninterpreted type a
+  set, and each row its fields.</li>
+<li><code>HasTy K Γ e T</code>: the rules by which <code>e</code> has the type <code>T</code>, its names of
+  the types in <code>Γ</code>. <code>K s C</code> holds where the string <code>s</code> is of the
+  uninterpreted type <code>C</code>.</li>
+<li><code>hasTy_sound</code>: if <code>HasTy K Γ e T</code>, <code>e</code>'s names have values in their
+  types, and <code>M.Need</code> holds of <code>e</code>, then <code>e</code>'s value is in <code>T</code>, in every
+  model of TLAPS's axioms. <code>M.Need</code> says each partial operator whose value
+  matters is applied where it is defined: <code>x \in DOMAIN f</code> for <code>f[x]</code>,
+  <code>s # &lt;&lt;&gt;&gt;</code> for <code>Head(s)</code>. It is <code>False</code> of a form no rule types.</li>
+<li><code>typedRows</code>: the rows of the standard's §6 the rules cover, by number,
+  and <code>typedRows_typed</code>, that each has its type.</li>
+</ul>
+<p>Not covered: operators with parameters, recursive functions,
+variants' and options' operators, <code>Real</code>, and temporal operators. Nothing is claimed of
+an expression that uses them.</p>
+<h2 id="modules">Modules<a class="anchor" href="#modules" aria-label="Link to Modules">#</a></h2>
+<p><code>import Manyanlib</code> imports all of these. <code>Manyanlib.Eval</code> alone builds
+no proofs.</p>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Manyanlib.Syntax</code></td>
+<td><code>parseExpr</code>, <code>parseModules</code>, <code>parseConfig</code>; <code>Expr</code>, <code>Module</code>, <code>Config</code>, <code>Val</code>; <code>Val.show</code></td>
+</tr>
+<tr>
+<td><code>Manyanlib.Eval</code></td>
+<td><code>eval</code>, <code>equal</code>, <code>evalString</code>; <code>Outcome</code></td>
+</tr>
+<tr>
+<td><code>Manyanlib.Load</code></td>
+<td><code>load</code></td>
+</tr>
+<tr>
+<td><code>Manyanlib.Check</code></td>
+<td><code>check</code>, <code>Result</code>, <code>Verdict</code>; <code>proofReport</code></td>
+</tr>
+<tr>
+<td><code>Manyanlib.Semantics</code></td>
+<td>the trusted specification: <code>Model</code>, <code>Moment</code>, <code>consistent</code></td>
+</tr>
+<tr>
+<td><code>Manyanlib.Theorems</code></td>
+<td><code>eval_sound</code>, <code>equal_sound</code>, <code>inFragment</code>; the <code>written_*</code> theorems</td>
+</tr>
+<tr>
+<td><code>Manyanlib.Types</code></td>
+<td><code>Ty</code>, <code>Assign</code>, <code>HasTy</code>, <code>hasTy_sound</code>; <code>typedRows</code>, <code>typedRows_typed</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="stability">Stability<a class="anchor" href="#stability" aria-label="Link to Stability">#</a></h2>
+<p>The names in the <code>Manyanlib</code> namespace are the API, kept from release to
+release. <code>Manyanlib.Ref.*</code> is the implementation behind them, which
+changes between releases: use only the names above.</p>
+<h2 id="building-from-source">Building from source<a class="anchor" href="#building-from-source" aria-label="Link to Building from source">#</a></h2>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>lake build     <span class="tok-cmt"># Manyanlib, the proofs, and .lake/build/bin/manyan-sem</span>
+lake test      <span class="tok-cmt"># ManyanlibTest, a client that uses only the API</span>
+make test-sem  <span class="tok-cmt"># manyan-sem&#x27;s tests (tests/ref), and the proofs</span>
+</code></pre></div>
+<h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to See also">#</a></h2>
+<ul>
+<li><a href="../../reference/manyan-sem/">Checking a model checker against TLA⁺</a>: <code>manyan-sem</code> as
+  a program, checking another checker's counterexamples.</li>
+<li><a href="../../manual/strict/">TLA⁺ or TLC: -strict</a>: where Manyan
+  gives Manyanlib's answer instead of TLC's.</li>
+<li><a href="https://github.com/soasme/manyan/blob/main/lean/README.md">lean/README.md</a>: the reference semantics in depth,
+  and what it does not cover yet.</li>
+</ul>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/manyan-sem/index.html">&larr; manyan-sem: Checking a Checker</a>
+        <a class="pager-link" href="../../proofs/prove/index.html">manyan-sem prove &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#adding-it-to-a-project">Adding it to a project</a></li><li><a href="#evaluating-an-expression">Evaluating an expression</a></li><li><a href="#checking-a-model">Checking a model</a></li><li><a href="#what-is-proved">What is proved</a></li><li class="toc-h3"><a href="#a-modules-own-theorems-experimental">A module&#x27;s own theorems (experimental)</a></li><li class="toc-h3"><a href="#types">Types</a></li><li><a href="#modules">Modules</a></li><li><a href="#stability">Stability</a></li><li><a href="#building-from-source">Building from source</a></li><li><a href="#see-also">See also</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

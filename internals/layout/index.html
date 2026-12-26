@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixed Layouts — Manyan</title>
+<meta name="description" content="A design for checking a spec on fixed-size, packed states, and where it stands.">
+<link rel="canonical" href="https://manyan.julin.ai/internals/layout/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Fixed Layouts — Manyan">
+<meta property="og:description" content="A design for checking a spec on fixed-size, packed states, and where it stands.">
+<meta property="og:url" content="https://manyan.julin.ai/internals/layout/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Fixed Layouts — Manyan">
+<meta name="twitter:description" content="A design for checking a spec on fixed-size, packed states, and where it stands.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Fixed Layouts", "description": "A design for checking a spec on fixed-size, packed states, and where it stands.", "url": "https://manyan.julin.ai/internals/layout/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Internals"}, {"@type": "ListItem", "position": 3, "name": "Fixed Layouts", "item": "https://manyan.julin.ai/internals/layout/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html">Python</a><a href="../../reference/standard/index.html" class="active">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html" class="active">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Internals</div>
+      
+      <h1>Fixed Layouts</h1>
+      <p>A design for checking a spec on fixed-size, packed states instead of
+boxed values, behind an opt-in option until it has earned the default.
+The rule it may not break: a check with it prints what a check without it
+prints, states, traces and all.</p>
+<h2 id="why">Why<a class="anchor" href="#why" aria-label="Link to Why">#</a></h2>
+<p>On the leaderboard the checkers far ahead of Manyan (WarpSpec 0.8 s on
+PaxosCommit to Manyan's 12 s) all do the same thing: they infer a
+fixed-width layout for each variable and compile the actions to code on
+it. Manyan's own profile of PaxosCommit says where that would pay:
+<code>vcmp</code> alone takes 12.6% of the samples, and with <code>fast_in</code>, <code>set_member</code>,
+<code>encode</code> and <code>elem_hash</code> about 35% goes to comparing, hashing and
+encoding boxed values. <code>msgs \in SUBSET Message</code> compares every message
+with the universe; <code>\E m \in msgs</code> walks boxed records; <code>msgs \cup {m}</code>
+copies a sorted array. On a bitset over <code>Message</code> those are a bit test,
+a loop over set bits and a bit set. <code>-jit</code> does not get there: its code
+still calls into the boxed values.</p>
+<h2 id="types-and-ranks">Types and ranks<a class="anchor" href="#types-and-ranks" aria-label="Link to Types and ranks">#</a></h2>
+<p>A layout gives each variable a finite type, inferred from the invariant's
+conjuncts of the form <code>x \in S</code> (TypeOK) where <code>S</code> is a finite set Manyan
+can enumerate, and from Init where the invariant says nothing:</p>
+<ul>
+<li>an atom: one of a finite set of values (<code>{"working", "prepared"}</code>,
+  <code>Ballot \cup {-1}</code>, model values);</li>
+<li>a function with a finite domain to a type: one slot per domain element,
+  in domain order;</li>
+<li>a record with fixed fields, each of a type;</li>
+<li>a set of elements of a type, as a subset of it: a bitset.</li>
+</ul>
+<p>Every type <code>T</code> has its universe enumerated once, sorted in Manyan's value
+order, and a value of <code>T</code> is its rank in it. Because ranks follow the
+value order, the bits of a subset taken from low to high are its elements
+in the order the boxed set holds them, so <code>\E</code>, <code>CHOOSE</code> and every other
+walk over a set visit elements in the order they do now. That is what
+keeps successor order, and with it state numbering and traces, the same.
+A union of record sets (<code>Message</code>) is one type, its universe their union.
+A type whose universe would pass a bound (2^16 elements for an atom; a
+bitset's words for a subset) has no layout.</p>
+<h2 id="the-packed-search">The packed search<a class="anchor" href="#the-packed-search" aria-label="Link to The packed search">#</a></h2>
+<p>A check runs on layouts only when every variable has one, every action of
+Next and every invariant lowers to code on them, and the check needs
+nothing the packed search does not do (temporal properties, symmetry,
+VIEW, constraints, simulation and <code>-workers</code> stay with the engine at
+first). Otherwise the check runs as now. There is no mixed mode: half
+packed, half boxed would pay to convert at every boundary.</p>
+<p>The search is the engine's breadth-first search with the state a
+fixed-size array of words: the store keeps the words, the fingerprint
+hashes them, the actions read and write them. A trace's states are
+unpacked to boxed values to print, so they print as now.</p>
+<p>The lowering is from the fast tier's trees, the same ones <code>-jit</code> compiles,
+to C on ranks, compiled with <code>cc</code> and loaded as <code>-jit</code> loads its code.
+An expression lowers when its type is known and its operator has a packed
+form: <code>=</code> and <code>#</code> on ranks, <code>\in</code> and <code>\cup {e}</code> on bitsets, <code>f[x]</code> and
+<code>EXCEPT</code> on slots, record construction as a table from field ranks to the
+record's rank, <code>\E</code>/<code>\A</code> over a set's bits or a domain's slots, <code>IF</code>,
+<code>LET</code>, the Boolean connectives, and integers in a known range. Anything
+else, in any action or invariant, and the check is not packed.</p>
+<h2 id="correctness">Correctness<a class="anchor" href="#correctness" aria-label="Link to Correctness">#</a></h2>
+<ul>
+<li><strong>Exact representation.</strong> Packing is a bijection on a type's universe:
+  each value of the universe has one rank, each rank unpacks to its value.
+  A value that falls outside its type's universe (a state that breaks
+  TypeOK, an integer past its range) has no rank: the packed search stops,
+  and the check starts again on the engine, which reports it as TLC does.
+  Nothing is truncated or wrapped.</li>
+<li><strong>Same order.</strong> Ranks follow value order, and the lowered code walks
+  sets and domains as the engine does, so successors come in the same
+  order.</li>
+<li><strong>Checked against the engine.</strong> A debug mode expands each state both
+  ways and compares the successors, unpacked, one for one. The gates run
+  with layouts forced on: tests/spec, the tlaplus/Examples diff, <code>make
+  fuzz-model</code>, and a FuzzTLA leg against TLC.</li>
+</ul>
+<h2 id="reach">Reach<a class="anchor" href="#reach" aria-label="Link to Reach">#</a></h2>
+<p><code>MANYAN_LAYOUT=print</code> prints each variable's layout from the invariants
+and stops. Of the 161 tlaplus/Examples models the leaderboard runs, 62
+have one for every variable (PaxosCommit's is 178 bits: <code>msgs</code> a subset
+of 144 messages, <code>rmState</code> two 2-bit slots, <code>aState</code> six 5-bit records;
+MCBoulanger, cf1s, MCPaxosSmall and MCKVSSafetySmall are among them), 49
+for some, 39 for none, and 11 gave no report in 20 s. The variables
+without one mostly have no conjunct <code>x \in S</code> in an invariant the
+configuration names (160: no TypeOK, PlusCal's <code>pc</code>, TypeOK written with
+<code>\A</code>); then an infinite set (20) and a set that is not a constant (16).</p>
+<p>Since a value outside its layout already stops the packed search, a
+layout need not be proved: one read off the values of the first states
+the engine expands is as safe, a wrong guess costing a restart and never
+a wrong answer. That reaches the variables TypeOK leaves out, as long as
+their values keep a fixed shape (not a sequence that grows).</p>
+<h2 id="representations">Representations<a class="anchor" href="#representations" aria-label="Link to Representations">#</a></h2>
+<p>A value is more than its TLA⁺ meaning: the store keeps how it is written
+(encode's tags: an interval or a set, a tuple, a function of an interval,
+another function, a record; a record's field order; an empty interval's
+bounds), and TLC's errors and Manyan's output follow it. So a layout packs
+the tag with the value (two bits a function, one a set), learns a
+function's keys and an empty interval's bounds from the first value it
+packs, and refuses a value written otherwise. <code>MANYAN_LAYOUT=check</code> packs
+every state the search stores, unpacks it, and compares the bytes with
+encode's: on the 64 of the 69 fully laid-out models that finish in 120 s
+and 1500 MB, 17,574,959 states and 251 variables, none refused and none
+unpacked wrong. MCBoulanger needed both the tags (its <code>unchecked</code> holds
+tuples and functions of <code>1..3</code>) and the empty interval (<code>1..0</code>).</p>
+<h2 id="lowering">Lowering<a class="anchor" href="#lowering" aria-label="Link to Lowering">#</a></h2>
+<p>A lowered action works on a state's packed words and writes its
+successors' words, with their fingerprints, without making a boxed value.</p>
+<ul>
+<li><strong>Values.</strong> A Boolean; an integer, with TLC's overflow checks; an id, a
+  value of the one finite universe of every atom's values and every
+  constant set an action binds over, each interned once, so that equality
+  is <code>==</code>, an atom's rank and a record's field are table lookups, and a
+  record built from ids is a table lookup too; a packed variable's slots,
+  read in place.</li>
+<li><strong>Fingerprints.</strong> fingerprint's hash is a sum over a set's elements and a
+  function's pairs, the same whatever a value's representation, so tables
+  of each rank's and each key's hash give a packed state's fingerprint;
+  <code>MANYAN_LAYOUT=check</code> compares it with the engine's for every state.</li>
+<li><strong>Order.</strong> It enumerates <code>\E</code>, disjunctions and <code>x' \in S</code> in the order
+  the engine does, so successors come in the same order.</li>
+<li><strong>All or nothing.</strong> An action lowers only if all of it does. For a state,
+  its successors are kept until it ends: if any step could go wrong (a key
+  outside a domain, a value with no rank), they are dropped, and the
+  engine expands that state's action, reporting what it reports now.</li>
+<li><strong>Checks.</strong> A conjunct <code>x \in S</code> a layout was taken from holds for every
+  state that packs. Other invariants, constraints and action properties
+  are lowered as actions are, or evaluated on the unpacked state.</li>
+</ul>
+<h2 id="the-lowering-as-built">The lowering as built<a class="anchor" href="#the-lowering-as-built" aria-label="Link to The lowering as built">#</a></h2>
+<p><code>MANYAN_LAYOUT=lower</code> runs it; <code>MANYAN_LAYOUT=compare</code> runs each lowered
+action and then the engine's generation of it from the same state, and
+compares their successors, in order, as encode writes them, and their
+fingerprints (a difference is printed); <code>MANYAN_LAYOUT_STATS</code> reports, for
+each action, whether it lowered, where it did not, and how often a state
+gave it back.</p>
+<ul>
+<li><strong>Statements</strong> follow gen_untracked's cases: conjunctions continue, a
+  disjunction and <code>\E</code> branch in the engine's order (for_bindings varies
+  the first name fastest), <code>x' = e</code> assigns an unassigned <code>x</code>, and once
+  every variable is assigned the rest are formulas, as gen_cont has them.
+  LET binds its definitions as let_env does, each call lowered in their
+  scope. <code>\A</code> over one name takes its bindings as
+  gen does, the first, then the others from the last, each a continuation
+  its body generates again (gn_forall: a body with <code>\E</code> continues once for
+  each witness, as TLC counts them); as a formula once all is assigned, in
+  for_bindings order. Anything else, and any case the
+  engine handles otherwise (<code>x' \in S</code>, an assigned <code>x' = e</code>, CASE,
+  instances), keeps the action the engine's.</li>
+<li><strong>Expressions</strong> are typed Boolean, integer, id or place. An expression
+  that reads no state is the engine's own <code>eval</code> over its inputs' ids,
+  cached by them; one that computes each argument (a record, a tuple, a
+  set, an application, a native operator without effects) is the same over
+  its arguments lowered. Any other that reads the state (a filter, <code>[x \in
+  S |-&gt; e]</code>) is <code>eval</code> over the variables it reads, whole, as a state of
+  their own, the engine's caches of the state (memo_epoch, fast_stamp)
+  moved on before and after; a lazy value it gives is refused, as it would
+  be computed later in a state that is gone. So every value an action
+  makes is made as the engine makes it, in its representation. <code>e'</code>
+  lowers <code>e</code> on the successor's variables; a parameter bound outside it is
+  its argument, primed. <code>%</code>, <code>\div</code>, <code>&lt;=&gt;</code> and <code>[A]_v</code>, <code>&lt;&lt;A&gt;&gt;_v</code> of
+  variables lower too.</li>
+<li><strong>Places.</strong> <code>f[k]</code> of a constant key, and a record's field, are an
+  offset from the variable's words, found as it lowers; <code>f[i]</code> of a bound
+  name finds the slot by the name's class. An integer written to an atom
+  of consecutive integers is its rank; a value of a word or less is packed
+  once and kept by id; <code>@ \cup {...}</code> sets bits in place.</li>
+<li><strong>First guards.</strong> An action whose first conjunct tests a slot of the
+  state at a fixed place by its rank is skipped, before anything else, on
+  a state whose rank it is known to fail.</li>
+<li><strong>Writing.</strong> An atom's rank is packed only if the id's encoding is the
+  rank's; any other value packs as ly_pack packs it. <code>[x EXCEPT ...]</code> and
+  <code>x \cup {...}</code> change the copied words in place.</li>
+<li><strong>Unpacking.</strong> A packed value is unpacked once for its bytes and kept,
+  as an interned one is: the search's until ids_arena is let go, liveness's
+  until its decoded states are. A variable whose values are seldom found
+  again (under one in five, past 1024) is unpacked each time instead.</li>
+<li><strong>Packing</strong> takes only values of the set a layout came from: a
+  function's keys must be that set's domain, in its order, a tuple's
+  <code>1..n</code>. So the conjunct <code>x \in S</code> a layout was taken from lowers to
+  TRUE.</li>
+<li><strong>Checks.</strong> Constraints, then invariants, lower as expressions do, a
+  definition without parameters shared and computed once a state, as
+  fr_kept does. An <code>=</code> or <code>\in</code> of an atom slot and a constant is decided
+  by the slot's rank, each rank's answer kept once found. <code>=</code> of values of
+  other kinds is veq's, kept by the pair.</li>
+<li><strong>Emitting</strong>, as next_emit does. Action properties hold of each step,
+  on the state's words and the successor's, or the successor is the
+  engine's. A successor whose fingerprint is known is only counted, with
+  its edge for temporal properties. A new one whose constraints and invariants hold on its
+  words is added as its words. One a constraint is false of is outside the
+  model: counted, its invariants checked the first time it is found (kept
+  by fingerprint and a hash of its words). Any other is unpacked and given
+  to next_emit. <code>MANYAN_LAYOUT_STATS</code> counts each kind.</li>
+<li><strong>Filters.</strong> <code>\E m \in S : P(m) /\ ...</code> over a subset, P reading only m,
+  remembers for each element of S's universe whether P holds, and skips
+  those where it does not: the engine finds P false there and goes on.</li>
+</ul>
+<h2 id="plan">Plan<a class="anchor" href="#plan" aria-label="Link to Plan">#</a></h2>
+<ol>
+<li><strong>Infer layouts</strong>, and print them with a diagnostic option; count how
+   many tlaplus/Examples models get a layout for every variable. This says
+   how far the packed search would reach before any of it is built.</li>
+<li><strong>Pack states</strong> with the inferred layouts, and check that packing and
+   unpacking every reached state gives it back (the debug mode's first
+   half).</li>
+<li><strong>Lower actions and invariants</strong> for PaxosCommit's operators, and run
+   the packed search with the debug comparison on.</li>
+<li><strong>Measure</strong>, then widen the operators to the next models the leaderboard
+   is slowest on (MCBoulanger, SlushMedium, KVS), and lift the first
+   limits (workers, constraints) in the order they cost models.</li>
+</ol>
+<h2 id="where-it-stands-0280">Where it stands (0.28.0)<a class="anchor" href="#where-it-stands-0280" aria-label="Link to Where it stands (0.28.0)">#</a></h2>
+<p><code>MANYAN_LAYOUT=lower</code> checks with one worker, not simulating; it is off by
+default. Every staged Examples model it finishes reports what the engine
+reports, and <code>compare</code> finds no successor that differs. Measured in G
+cycles, lower against the engine (<code>/usr/bin/time -l</code>, no PGO):
+PaxosCommit 38 against 40; MCBakery 5.4 against 4.6; MCBoulanger 90
+against 82; MCKVSSafetySmall 69 against 53; cf1s_folklore's search 16.5
+against 11.</p>
+<p>Left to address, in the order they cost:</p>
+<ol>
+<li><strong>Interpretation.</strong> What remains is walking many small Ln nodes: the
+   switch in ly_id and ly_b, places found again, continuations. Compiling
+   each lowered action and check (by node shape, or as C as <code>-jit</code> does)
+   is the next step; the cheap ones are taken.</li>
+<li><strong>Liveness after a lowered search.</strong> cf1s_folklore's temporal checks
+   take about 30G instructions more than the engine's, with the same edges
+   and decodes; fp_encoded unpacks a packed state each time it is printed
+   or hashed for TLC.</li>
+<li><strong>Initial states.</strong> Each is packed variable by variable, with a jump
+   point each; MCBakery's 655200 are a quarter of its run.</li>
+<li><strong>Reach.</strong> Workers, simulation, and a check's second run in one process
+   untested (layout_reset is checked by a driver, not by a test); PGO is
+   trained on the engine alone, so the layout code is built cold.</li>
+<li><strong>Models not compared to the end</strong>: CoffeeCan3000Beans,
+   MCKVSSafetyMedium, ElevatorSafetyLarge and Medium, PConProof run past
+   120 s in lower mode.</li>
+</ol>
+<h2 id="what-tiger-tla-shows-2026-12">What tiger-tla shows (2026-12)<a class="anchor" href="#what-tiger-tla-shows-2026-12" aria-label="Link to What tiger-tla shows (2026-12)">#</a></h2>
+<p>tiger-tla (Zig) checks PaxosCommit in 1.0 s to Manyan's 14.5 s in
+tlaplus-arena (one worker, same state counts); TLCSailfish1 1.2 s to 11.1,
+MCPaxosSmall 2.0 to 18.9, cf1s_folklore 2.3 to 18.9. Over all 157 models
+the geometric mean is 1.12x: the gap is a dozen evaluation-heavy models.
+What it does, and what Manyan would take from it:</p>
+<ol>
+<li><strong>Native code on packed states</strong>, the step above: it infers each
+   variable's finite domain (TypeOK, Init, <code>v' = e</code>), lowers actions to
+   bit operations, and emits x86-64. A value outside a domain, any TLC
+   error, any violation or deadlock discards the run and starts again on
+   its general engine, so the fast tier answers only what it is sure of.
+   Manyan's tier has the same rule; what it lacks is the compilation.</li>
+<li><strong>Reach.</strong> MCPaxosSmall, MCLamportMutex, MCbtree and TLCSailfish1 get
+   no layout here: tiger's general tier is a bytecode VM with a JIT
+   (packed 64-bit instructions, specialised ops such as <code>eq_cur_nxt_var</code>),
+   on by default, for what does not pack.</li>
+<li><strong>Memos across states</strong>, keyed by the values of the variables a pure
+   definition reads. Tiger takes a hit on a 128-bit hash alone; Manyan
+   would compare the key exactly.</li>
+<li><strong>Quantified invariants re-checked by element</strong>: of <code>\A i \in S : P(i)</code>
+   only the <code>i</code> whose state parts changed (MCBoulanger's IInv costs 29% of
+   its run; <code>check_same</code> skips only whole conjuncts).</li>
+</ol>
+<p>Not to take: tiger orders conjuncts cheapest first, which turns a TLC
+error into FALSE or the reverse; and its memo hits trust a hash.</p>
+<p>Measured so far: <code>\A</code> with a generating body lowers (Decide), and a whole
+variable is read once a state: PaxosCommit 17 of 19 actions, lower 37.6G
+cycles to the engine's 42.4 (plain -O2). Phase2a's filter given to the
+engine as eval cost 60G: a filter over a subset needs its own packed form
+(a bitset of the same universe) before it pays.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/ee-design/index.html">&larr; \EE under -strict: Design</a>
+        <a class="pager-link" href="../../internals/pairs/index.html">Pair Coverage &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#why">Why</a></li><li><a href="#types-and-ranks">Types and ranks</a></li><li><a href="#the-packed-search">The packed search</a></li><li><a href="#correctness">Correctness</a></li><li><a href="#reach">Reach</a></li><li><a href="#representations">Representations</a></li><li><a href="#lowering">Lowering</a></li><li><a href="#the-lowering-as-built">The lowering as built</a></li><li><a href="#plan">Plan</a></li><li><a href="#where-it-stands-0280">Where it stands (0.28.0)</a></li><li><a href="#what-tiger-tla-shows-2026-12">What tiger-tla shows (2026-12)</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

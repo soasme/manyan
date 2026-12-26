@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Manyan Type Annotation Standard — Manyan</title>
+<meta name="description" content="What @type and @typeAlias comments say, where they go, the type of every operator, and which modules -typecheck accepts.">
+<link rel="canonical" href="https://manyan.julin.ai/reference/types/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="The Manyan Type Annotation Standard — Manyan">
+<meta property="og:description" content="What @type and @typeAlias comments say, where they go, the type of every operator, and which modules -typecheck accepts.">
+<meta property="og:url" content="https://manyan.julin.ai/reference/types/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The Manyan Type Annotation Standard — Manyan">
+<meta name="twitter:description" content="What @type and @typeAlias comments say, where they go, the type of every operator, and which modules -typecheck accepts.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "The Manyan Type Annotation Standard", "description": "What @type and @typeAlias comments say, where they go, the type of every operator, and which modules -typecheck accepts.", "url": "https://manyan.julin.ai/reference/types/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Reference"}, {"@type": "ListItem", "position": 3, "name": "The Manyan Type Annotation Standard", "item": "https://manyan.julin.ai/reference/types/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.36.6</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html">Python</a><a href="../../reference/standard/index.html" class="active">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html" class="active">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Reference</div>
+      
+      <h1>The Manyan Type Annotation Standard</h1>
+      <p>Version 0.1, for Apalache's Type System 1.2. What a type annotation says,
+where it goes, and which modules are well typed.</p>
+<h2 id="contents">Contents<a class="anchor" href="#contents" aria-label="Link to Contents">#</a></h2>
+<ul>
+<li><a href="#1-scope">1 Scope</a></li>
+<li><a href="#2-conformance">2 Conformance</a></li>
+<li><a href="#3-annotations">3 Annotations</a></li>
+<li><a href="#4-types">4 Types</a></li>
+<li><a href="#5-meaning">5 Meaning</a></li>
+<li><a href="#6-types-of-the-operators">6 Types of the operators</a></li>
+<li><a href="#7-inference">7 Inference</a></li>
+<li><a href="#8-records-and-variants">8 Records and variants</a></li>
+<li><a href="#9-overloaded-expressions">9 Overloaded expressions</a></li>
+<li><a href="#10-definitions">10 Definitions</a></li>
+<li><a href="#11-modules-and-instances">11 Modules and instances</a></li>
+<li><a href="#12-order-of-errors">12 Order of errors</a></li>
+<li><a href="#13-annotations-are-comments">13 Annotations are comments</a></li>
+<li><a href="#14-differences">14 Differences</a></li>
+<li><a href="#15-versions">15 Versions</a></li>
+<li><a href="#16-exclusions">16 Exclusions</a></li>
+<li><a href="#annex-a-rules-tested-one-way">Annex A Rules tested one way</a></li>
+</ul>
+<h2 id="1-scope">1 Scope<a class="anchor" href="#1-scope" aria-label="Link to 1 Scope">#</a></h2>
+<p>This Standard defines the type annotations of a TLA⁺ module: the comments
+<code>@type: T;</code> and <code>@typeAlias: name = T;</code>, the types T they may write, the
+type each expression has, and the outcome of <code>-typecheck</code> on a module.</p>
+<p>What a module means is the <a href="../../reference/standard/">Standard</a>'s, and what is printed is
+the <a href="../../reference/output/">Output Specification</a>'s. Version 0.1 is Type System 1.2 as
+Apalache 0.63.0 checks it, with the differences of §14.</p>
+<h2 id="2-conformance">2 Conformance<a class="anchor" href="#2-conformance" aria-label="Link to 2 Conformance">#</a></h2>
+<p>A checker conforms when, for every module, it gives the outcome this
+Standard gives: the lines below, and the exit status.</p>
+<p><strong>R1.</strong> A module that is well typed must give <code>Type checker [OK]</code> and exit
+status 0.</p>
+<p><strong>R2.</strong> A module with a <em>type error</em> must give <code>[F.tla:l1:c1-l2:c2]: Error
+when computing the type of D</code>, where D is the definition, <code>ASSUME</code> or
+<code>LAMBDA</code> that has no type and l1:c1-l2:c2 its place in the file F.tla; then
+<code>Type checker [FAILED]</code>, and exit status 120. The line of D is absent where
+a <code>LET</code> or a <code>LAMBDA</code> comes after the error in D.</p>
+<p><strong>R3.</strong> A module with an <em>input error</em>, an annotation that cannot be read
+or one that is missing, must give <code>Typing input error:</code> and the message
+this Standard gives, and exit status 255.</p>
+<p><strong>R4.</strong> A module that does not parse, or that the Standard (tla2.md) does
+not accept, must give <code>Error: Parsing or semantic analysis failed.</code> and
+exit status 150. No annotation is read.</p>
+<p>The other lines a checker prints are not part of the outcome.</p>
+<p>A rule is a paragraph <code>Rn</code>, a row <code>Tn</code> of §6 a rule too. The tests of a
+rule are in <code>tests/typecheck/standard</code>, each with a line <code>\* covers: Rn</code>;
+a row is its own test, with each part of its type changed in turn.
+<code>make test-typecheck</code> runs them on Manyan, and fails unless each rule has a
+test that keeps it and one that breaks it, but for Annex A's. <code>make
+test-typecheck-oracle</code> runs the same on Apalache.</p>
+<h2 id="3-annotations">3 Annotations<a class="anchor" href="#3-annotations" aria-label="Link to 3 Annotations">#</a></h2>
+<h3 id="31-form">3.1 Form<a class="anchor" href="#31-form" aria-label="Link to 3.1 Form">#</a></h3>
+<p><strong>R5.</strong> <code>@type: T;</code> in a comment is an annotation of the type T: the text
+between the first <code>:</code> and the first <code>;</code> after it.</p>
+<p><strong>R6.</strong> <code>@type("T")</code> is the same annotation, with or without a <code>;</code>.</p>
+<p><strong>R7.</strong> An <code>@</code> begins an annotation only where it begins the comment's text
+or follows a space, a line's end or <code>*</code>. Other names than <code>type</code> and
+<code>typeAlias</code> are ignored, as is text that has no <code>@</code>.</p>
+<p><strong>R8.</strong> <code>@type</code> as a word, or with arguments that are not one string, must
+give the input error <code>Found 1 @type annotations in front of D</code>; and
+<code>@typeAlias</code> so, <code>Unexpected annotation alias in front of D:</code>.</p>
+<p><strong>R9.</strong> <code>@type:</code> with no <code>;</code> before the comments end, or with a <code>"</code> before
+the <code>;</code>, is ignored.</p>
+<p><strong>R10.</strong> The annotation may span lines. <code>\*</code>, <code>(*</code> and <code>*)</code> between them
+are not part of T.</p>
+<p><strong>R11.</strong> Two <code>@type</code> annotations of one definition must give the input
+error <code>Found 2 @type annotations in front of D</code>.</p>
+<p><strong>R12.</strong> Text T that §4.2 does not derive must give the input error <code>Parser
+error in type annotation of D:</code> and a reason.</p>
+<h3 id="32-place">3.2 Place<a class="anchor" href="#32-place" aria-label="Link to 3.2 Place">#</a></h3>
+<p><strong>R13.</strong> The annotation of an operator or a function is in the comments
+directly before its definition, before <code>LOCAL</code> where it has that. Between the comments and the definition there may be blank lines.</p>
+<p><strong>R14.</strong> The annotation of a constant or a variable is in the comments
+directly before its name, after <code>CONSTANT</code>, <code>VARIABLE</code> or a comma. Each
+name has its own.</p>
+<p><strong>R15.</strong> A constant or a variable without an annotation must give the input
+error <code>Expected a type annotation for CONSTANT N</code>, or <code>VARIABLE x</code>. A
+definition needs none.</p>
+<p><strong>R16.</strong> An annotation in another place has no effect: after the name or
+<code>==</code>, before <code>CONSTANT</code>, <code>VARIABLE</code>, <code>RECURSIVE</code>, <code>ASSUME</code> or <code>THEOREM</code>, or
+between <code>LOCAL</code> and the definition.</p>
+<p><strong>R17.</strong> A definition of a <code>LET</code> is annotated as one of a module.</p>
+<h3 id="33-aliases">3.3 Aliases<a class="anchor" href="#33-aliases" aria-label="Link to 3.3 Aliases">#</a></h3>
+<p><strong>R18.</strong> <code>@typeAlias: name = T;</code>, where a type annotation may be, before a
+definition, a constant or a variable of the module, makes <code>$name</code> stand for
+T in every annotation: of that module, and of the modules it extends or
+instantiates, before it or after it.</p>
+<p><strong>R19.</strong> Text that is not <code>name = T</code>, with name an aliasName or an
+identifier with no lower-case letter (§4.1), must give the input error
+<code>Parser error in type alias of D:</code> and a reason.</p>
+<p><strong>R20.</strong> <code>$name</code> with no alias of that name must give the input error
+<code>Missing @typeAlias: name = &lt;type&gt;;</code>.</p>
+<p><strong>R21.</strong> Of two aliases of one name, the last that is written counts.</p>
+<p><strong>R22.</strong> An alias may use others. One that uses itself, through others or
+not, must give the input error <code>Cyclic @typeAlias: name</code>.</p>
+<p><strong>R23.</strong> An alias whose name has no lower-case letter is used without the
+<code>$</code>: <code>$NAME</code> does not parse (R12).</p>
+<p><strong>R24.</strong> A type variable of an alias is the variable of that name where the
+alias is used.</p>
+<h2 id="4-types">4 Types<a class="anchor" href="#4-types" aria-label="Link to 4 Types">#</a></h2>
+<h3 id="41-tokens">4.1 Tokens<a class="anchor" href="#41-tokens" aria-label="Link to 4.1 Tokens">#</a></h3>
+<p>The text of a type is a sequence of tokens. Spaces, tabs, line feeds and
+comments separate tokens. A comment begins with <code>//</code> and ends at the line's
+end.</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>identifier  = (letter | &quot;_&quot;) { letter | digit | &quot;_&quot; } ;
+number      = digit { digit } ;
+reserved    = &quot;Int&quot; | &quot;Bool&quot; | &quot;Str&quot; | &quot;Real&quot; | &quot;Set&quot; | &quot;Seq&quot; | &quot;Rec&quot; | &quot;Variant&quot; ;
+typeVar     = lower | &quot;a&quot; digit { digit } ;
+typeConst   = (* an identifier with no lower-case letter *) ;
+aliasName   = lower { lower } { (upper | digit) { lower | digit } } ;
+field       = identifier ;
+tag         = identifier ;
+</code></pre></div>
+<p>A reserved word is not an identifier. The other tokens are <code>-&gt;</code> <code>=&gt;</code> <code>=</code>
+<code>(</code> <code>)</code> <code>{</code> <code>}</code> <code>[</code> <code>]</code> <code>&lt;&lt;</code> <code>&gt;&gt;</code> <code>(|</code> <code>|)</code> <code>&lt;|</code> <code>|&gt;</code> <code>|</code> <code>,</code> <code>:</code> <code>$</code>; the
+longest one that fits is read.</p>
+<h3 id="42-grammar">4.2 Grammar<a class="anchor" href="#42-grammar" aria-label="Link to 4.2 Grammar">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>type        = operator | function | simple ;
+operator    = (simple | &quot;(&quot; [ type { &quot;,&quot; type } ] &quot;)&quot;) &quot;=&gt;&quot; type ;
+function    = simple &quot;-&gt;&quot; type ;
+simple      = &quot;Int&quot; | &quot;Bool&quot; | &quot;Str&quot; | &quot;Real&quot;
+            | &quot;Set&quot; &quot;(&quot; type &quot;)&quot;
+            | &quot;Seq&quot; &quot;(&quot; type &quot;)&quot;
+            | &quot;&lt;&lt;&quot; type { &quot;,&quot; type } &quot;&gt;&gt;&quot;
+            | record | variant
+            | typeVar | typeConst | &quot;$&quot; aliasName
+            | &quot;(&quot; type &quot;)&quot; ;
+record      = &quot;{&quot; [ field &quot;:&quot; type { &quot;,&quot; field &quot;:&quot; type } ] [ &quot;,&quot; typeVar ] &quot;}&quot;
+            | &quot;{&quot; typeVar &quot;}&quot; ;
+variant     = option { &quot;|&quot; option } [ &quot;|&quot; typeVar ]
+            | &quot;Variant&quot; &quot;(&quot; [ typeVar ] &quot;)&quot; ;
+option      = tag &quot;(&quot; type &quot;)&quot; ;
+alias       = (aliasName | typeConst) &quot;=&quot; type ;
+</code></pre></div>
+<p><code>-&gt;</code> and <code>=&gt;</code> associate to the right, and neither binds tighter than the
+other: <code>A -&gt; B -&gt; C</code> is <code>A -&gt; (B -&gt; C)</code>, <code>(A, B) =&gt; C -&gt; D</code> is
+<code>(A, B) =&gt; (C -&gt; D)</code>, and <code>A -&gt; B =&gt; C</code> is <code>A -&gt; (B =&gt; C)</code>. <code>|</code> binds
+tighter than both: <code>A(Int) | B(Int) -&gt; Int</code> is a function from a variant.
+<code>(T) =&gt; U</code> and <code>T =&gt; U</code> are the same type.</p>
+<p>Two more forms name what the checker works with inside a record, a variant
+or a tuple. They are accepted, and no expression has a type of the first:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>row         = &quot;(|&quot; [ field &quot;:&quot; type { &quot;|&quot; field &quot;:&quot; type } ] [ &quot;|&quot; typeVar ] &quot;|)&quot;
+            | &quot;(|&quot; typeVar &quot;|)&quot; ;
+sparse      = &quot;&lt;|&quot; [ number &quot;:&quot; type { &quot;,&quot; number &quot;:&quot; type } ] &quot;|&gt;&quot; ;
+</code></pre></div>
+<h3 id="43-well-formed-types">4.3 Well-formed types<a class="anchor" href="#43-well-formed-types" aria-label="Link to 4.3 Well-formed types">#</a></h3>
+<p><strong>R25.</strong> The fields of a record must be distinct, and so must the tags of a
+variant: another type does not parse (R12).</p>
+<p><strong>R26.</strong> The order of fields, and of tags, does not matter: <code>{ a: Int, b:
+Str }</code> is <code>{ b: Str, a: Int }</code>.</p>
+<p><strong>R27.</strong> A record type <code>[a: Int]</code>, of Type System 1, must give the input
+error <code>Found imprecise record types, while Type System 1.2 is enabled.
+Either update the annotations, or use --features=no-rows.</code></p>
+<p><strong>R28.</strong> A type variable that ends a record or a variant stands for a
+<em>row</em>: fields, or tags, with their types, none of them one that is written.</p>
+<p><strong>R29.</strong> <code>(T) =&gt; U</code> is <code>T =&gt; U</code>, <code>A -&gt; B -&gt; C</code> is <code>A -&gt; (B -&gt; C)</code>, and <code>A -&gt;
+B =&gt; C</code> is <code>A -&gt; (B =&gt; C)</code>.</p>
+<p>An operator type belongs to an operator, or to a parameter that is one. The
+grammar accepts it elsewhere, where no expression has it.</p>
+<h2 id="5-meaning">5 Meaning<a class="anchor" href="#5-meaning" aria-label="Link to 5 Meaning">#</a></h2>
+<p>A type denotes a set of TLA⁺ values, and <code>x : T</code> says <code>x \in T</code>. The
+definitions are to be made, and what is proved about them, in Lean: see
+<code>Manyanlib.Types</code>. What that module does not prove is not proved.</p>
+<p>The set depends on an <em>assignment</em>: what each type variable and each
+uninterpreted type stands for.</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Bool</code></td>
+<td><code>BOOLEAN</code></td>
+</tr>
+<tr>
+<td><code>Int</code></td>
+<td><code>Int</code></td>
+</tr>
+<tr>
+<td><code>Str</code></td>
+<td><code>STRING</code></td>
+</tr>
+<tr>
+<td><code>Real</code></td>
+<td><code>Real</code></td>
+</tr>
+<tr>
+<td><code>C</code>, an uninterpreted type</td>
+<td>the set the assignment gives C: any set that has each string <code>x_OF_C</code> the module writes</td>
+</tr>
+<tr>
+<td><code>a</code>, a type variable not a row</td>
+<td>the set the assignment gives a: any set</td>
+</tr>
+<tr>
+<td><code>Set(T)</code></td>
+<td><code>SUBSET T</code>, infinite sets too</td>
+</tr>
+<tr>
+<td><code>Seq(T)</code></td>
+<td><code>Seq(T)</code></td>
+</tr>
+<tr>
+<td><code>T -&gt; U</code></td>
+<td><code>UNION { [S -&gt; U] : S \in SUBSET T }</code>: functions whose domain is a subset of T, any one</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;T1, ..., Tn&gt;&gt;</code></td>
+<td><code>T1 \X ... \X Tn</code>; for one component, the sequences of length 1 of an element of T1</td>
+</tr>
+<tr>
+<td><code>{ f1: T1, ..., fn: Tn }</code></td>
+<td><code>[f1 : T1, ..., fn : Tn]</code>: exactly those fields; <code>{}</code> has the function with an empty domain</td>
+</tr>
+<tr>
+<td><code>{ f1: T1, ..., fn: Tn, r }</code></td>
+<td><code>[f1 : T1, ..., fn : Tn, g1 : U1, ..., gm : Um]</code>, where the assignment gives r the fields g1: U1, ..., gm: Um</td>
+</tr>
+<tr>
+<td><code>A1(T1) \| ... \| An(Tn)</code></td>
+<td><code>UNION { [{"A1"} -&gt; T1], ..., [{"An"} -&gt; Tn] }</code></td>
+</tr>
+<tr>
+<td><code>A1(T1) \| ... \| An(Tn) \| r</code></td>
+<td>the same, with <code>[{"B"} -&gt; U]</code> for each tag B(U) the assignment gives r</td>
+</tr>
+<tr>
+<td><code>Variant(r)</code></td>
+<td><code>[{"B"} -&gt; U]</code> for each tag B(U) the assignment gives r; <code>Variant()</code> is empty</td>
+</tr>
+</tbody>
+</table>
+<p>A variant is what <code>Variants.tla</code> makes it: <code>Variant("A", v)</code> is
+<code>[t \in {"A"} |-&gt; v]</code>, a function whose domain has the tag alone, so it is
+the record <code>[A |-&gt; v]</code> too.</p>
+<p>An operator type is not a set, as an operator is not a value. An operator
+Op has the type <code>(T1, ..., Tn) =&gt; U</code> when, for all arguments e1, ..., en
+whose values are in T1, ..., Tn, in this state and in the next, the value
+of <code>Op(e1, ..., en)</code> is in U; a parameter that is an operator ranges over
+the operators that have its type.</p>
+<p>An operator of a type with variables has that type under every assignment.</p>
+<p>These sets overlap, so a value has no one type: <code>&lt;&lt;1, 2&gt;&gt;</code> is in
+<code>Seq(Int)</code>, in <code>&lt;&lt;Int, Int&gt;&gt;</code> and in <code>Int -&gt; Int</code>; <code>"a_OF_C"</code> is in <code>C</code> and
+in <code>Str</code>; an integer is in <code>Int</code> and in <code>Real</code>. The checker gives an
+expression one of them, and rejects <code>x = y</code> between two, which TLA⁺ gives
+a meaning.</p>
+<h3 id="51-soundness">5.1 Soundness<a class="anchor" href="#51-soundness" aria-label="Link to 5.1 Soundness">#</a></h3>
+<p>If <code>e : T</code>, its free names have values in their types, and every partial
+operator in e is applied where it is defined, then e's value is in T. A
+primed variable is a free name: its value in the next state is in its type.</p>
+<p>An operator is partial where §6's fourth column says so: there TLA⁺ does
+not say what the value is. So is a recursive definition, where its
+recursion does not end.</p>
+<p>This is the statement <code>Manyanlib.Types</code> is to prove, for the operators it
+covers. It does not hold for these, whose types promise what their
+definitions do not give, wherever they are applied:</p>
+<ul>
+<li><code>CHOOSE x : P</code>, unbounded: a value that satisfies P may be outside the
+  type P gives x, as in <code>CHOOSE x : x \notin S</code>. It holds if every value
+  that satisfies P is in that type.</li>
+<li><code>TLCGet(i)</code> and <code>Any</code>: a value of whatever type the context asks for.</li>
+<li><code>FoldBag(op, base, B)</code>: typed a function, where its value is op's.</li>
+<li><code>TupleOf(S, n)</code>: typed <code>Int -&gt; Set(a)</code>, where its value is the set
+  <code>[1..n -&gt; S]</code>.</li>
+<li><code>ReplaceAllSubSeqs(r, s, t)</code>: a value of any type the context asks for.</li>
+<li><code>Infinity</code>: of type <code>Real</code>, and not in <code>Real</code> by its definition.</li>
+<li><code>Gen(n)</code>: a value of any type the context asks for. Its definition in
+  <code>Apalache.tla</code> is <code>{}</code>; <code>-symbolic</code> and Apalache give it a value of the
+  type.</li>
+</ul>
+<p>Outside <code>Manyanlib.Types</code> in 0.1, and so not proved: the type <code>Real</code>, with
+T2, T72, T73 and T86, as its model has only the integers; T63 to T69, <code>\cdot</code>
+and the temporal operators; and T3 for a string with a character above code
+255. Which of the other rows are proved is that module's to list; none is
+claimed here.</p>
+<p>A string <code>x_OF_C</code> is why an uninterpreted type cannot be just any set: the
+checker gives the literal <code>"x_OF_C"</code> the type C.</p>
+<h2 id="6-types-of-the-operators">6 Types of the operators<a class="anchor" href="#6-types-of-the-operators" aria-label="Link to 6 Types of the operators">#</a></h2>
+<p>A row <code>Tn  (p1, ..., pk)  e  S  U</code> says that the definition
+<code>Op(p1, ..., pk) == e</code> has the type S, for every choice of S's variables;
+and that e's value is not specified, not given by the operator's
+definition, or not in S's result, where U holds. An empty U means that
+there is none.</p>
+<p>The checker gives the definition no type more general than S. That is a
+claim about the checker, which the tests make, and no part of §5.1.</p>
+<p>Where one expression has several rows it is <em>overloaded</em>: each use has the
+type of one of them (§9).</p>
+<p>An expression that takes any number of operands has its row for two;
+another number is alike. <code>[x \in S, y \in T |-&gt; e]</code> has the domain type
+<code>&lt;&lt;a, b&gt;&gt;</code>, as has <code>[&lt;&lt;x, y&gt;&gt; \in S |-&gt; e]</code>.</p>
+<h3 id="61-literals-and-logic">6.1 Literals and logic<a class="anchor" href="#61-literals-and-logic" aria-label="Link to 6.1 Literals and logic">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T1   ()            1                          Int
+T2   ()            1.5                        Real
+T3   ()            &quot;s&quot;                        Str
+T4   ()            &quot;x_OF_C&quot;                   C
+T5   ()            TRUE                       Bool
+T223  ()           FALSE                      Bool
+T6   ()            BOOLEAN                    Set(Bool)
+T7   ()            STRING                     Set(Str)
+T8   (p)           ~p                         Bool =&gt; Bool
+T9   (p, q)        p /\ q                     (Bool, Bool) =&gt; Bool
+T10  (p, q)        p \/ q                     (Bool, Bool) =&gt; Bool
+T11  (p, q)        p =&gt; q                     (Bool, Bool) =&gt; Bool
+T12  (p, q)        p &lt;=&gt; q                    (Bool, Bool) =&gt; Bool
+T13  (x, y)        x = y                      (a, a) =&gt; Bool
+T14  (x, y)        x /= y                     (a, a) =&gt; Bool
+T15  (S, P(_))     \A x \in S : P(x)          (Set(a), a =&gt; Bool) =&gt; Bool
+T16  (S, P(_))     \E x \in S : P(x)          (Set(a), a =&gt; Bool) =&gt; Bool
+T17  (P(_))        \A x : P(x)                (a =&gt; Bool) =&gt; Bool
+T18  (P(_))        \E x : P(x)                (a =&gt; Bool) =&gt; Bool
+T19  (S, P(_))     CHOOSE x \in S : P(x)      (Set(a), a =&gt; Bool) =&gt; a     no x in S satisfies P
+T20  (P(_))        CHOOSE x : P(x)            (a =&gt; Bool) =&gt; a             no x satisfies P, or one outside a does (§5.1)
+T21  (p, x, y)     IF p THEN x ELSE y         (Bool, a, a) =&gt; a
+T22  (p, x, q, y)  CASE p -&gt; x [] q -&gt; y      (Bool, a, Bool, a) =&gt; a      neither p nor q
+T23  (p, x, y)     CASE p -&gt; x [] OTHER -&gt; y  (Bool, a, a) =&gt; a
+</code></pre></div>
+<h3 id="62-sets">6.2 Sets<a class="anchor" href="#62-sets" aria-label="Link to 6.2 Sets">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T24  ()         {}                Set(a)
+T25  (x, y)     {x, y}            (a, a) =&gt; Set(a)
+T26  (x, S)     x \in S           (a, Set(a)) =&gt; Bool
+T27  (x, S)     x \notin S        (a, Set(a)) =&gt; Bool
+T28  (S, T)     S \subseteq T     (Set(a), Set(a)) =&gt; Bool
+T29  (S, T)     S \union T        (Set(a), Set(a)) =&gt; Set(a)
+T30  (S, T)     S \intersect T    (Set(a), Set(a)) =&gt; Set(a)
+T31  (S, T)     S \ T             (Set(a), Set(a)) =&gt; Set(a)
+T32  (S)        SUBSET S          Set(a) =&gt; Set(Set(a))
+T33  (S)        UNION S           Set(Set(a)) =&gt; Set(a)
+T34  (S, T)     S \X T            (Set(a), Set(b)) =&gt; Set(&lt;&lt;a, b&gt;&gt;)
+T35  (S, P(_))  {x \in S : P(x)}  (Set(a), a =&gt; Bool) =&gt; Set(a)
+T36  (S, F(_))  {F(x) : x \in S}  (Set(a), a =&gt; b) =&gt; Set(b)
+T37  (S, T)     [S -&gt; T]          (Set(a), Set(b)) =&gt; Set(a -&gt; b)
+T38  (S, T)     [f : S, g : T]    (Set(a), Set(b)) =&gt; Set({ f: a, g: b })
+</code></pre></div>
+<h3 id="63-functions-tuples-and-records">6.3 Functions, tuples and records<a class="anchor" href="#63-functions-tuples-and-records" aria-label="Link to 6.3 Functions, tuples and records">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T39  (S, F(_))        [x \in S |-&gt; F(x)]              (Set(a), a =&gt; b) =&gt; (a -&gt; b)
+T40  (S, T, F(_, _))  [x \in S, y \in T |-&gt; F(x, y)]  (Set(a), Set(b), (a, b) =&gt; c) =&gt; (&lt;&lt;a, b&gt;&gt; -&gt; c)
+T41  (x, y)           [f |-&gt; x, g |-&gt; y]              (a, b) =&gt; { f: a, g: b }
+T42  ()               &lt;&lt;&gt;&gt;                            Seq(a)
+T43  (x, y)           &lt;&lt;x, y&gt;&gt;                        (a, b) =&gt; &lt;&lt;a, b&gt;&gt;
+T44  (x, y)           &lt;&lt;x, y&gt;&gt;                        (a, a) =&gt; Seq(a)
+T45  (f, x)           f[x]                            (a -&gt; b, a) =&gt; b                                  x \notin DOMAIN f
+T46  (s, i)           s[i]                            (Seq(a), Int) =&gt; a                                i \notin 1..Len(s)
+T47  (t)              t[2]                            &lt;&lt;a, b&gt;&gt; =&gt; b
+T48  (r)              r.f                             { f: a, b } =&gt; a
+T49  (r)              r[&quot;f&quot;]                          { f: a, b } =&gt; a
+T50  (f)              DOMAIN f                        (a -&gt; b) =&gt; Set(a)
+T51  (s)              DOMAIN s                        Seq(a) =&gt; Set(Int)
+T52  (t)              DOMAIN t                        &lt;&lt;a, b&gt;&gt; =&gt; Set(Int)
+T53  (r)              DOMAIN r                        { a } =&gt; Set(Str)
+T54  (f, x, y)        [f EXCEPT ![x] = y]             (a -&gt; b, a, b) =&gt; (a -&gt; b)
+T55  (s, i, y)        [s EXCEPT ![i] = y]             (Seq(a), Int, a) =&gt; Seq(a)
+T56  (t, y)           [t EXCEPT ![2] = y]             (&lt;&lt;a, b&gt;&gt;, b) =&gt; &lt;&lt;a, b&gt;&gt;
+T57  (r, y)           [r EXCEPT !.f = y]              ({ f: a, b }, a) =&gt; { f: a, b }
+</code></pre></div>
+<h3 id="64-actions-and-temporal-formulas">6.4 Actions and temporal formulas<a class="anchor" href="#64-actions-and-temporal-formulas" aria-label="Link to 6.4 Actions and temporal formulas">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T58  (x)     x&#x27;           a =&gt; a
+T59  (x)     UNCHANGED x  a =&gt; Bool
+T60  (A)     ENABLED A    Bool =&gt; Bool
+T61  (A, x)  [A]_x        (Bool, a) =&gt; Bool
+T62  (A, x)  &lt;&lt;A&gt;&gt;_x      (Bool, a) =&gt; Bool
+T63  (A, B)  A \cdot B    (Bool, Bool) =&gt; Bool
+T64  (F)     []F          Bool =&gt; Bool
+T65  (F)     &lt;&gt;F          Bool =&gt; Bool
+T66  (F, G)  F ~&gt; G       (Bool, Bool) =&gt; Bool
+T67  (F, G)  F -+-&gt; G     (Bool, Bool) =&gt; Bool
+T68  (x, A)  WF_x(A)      (a, Bool) =&gt; Bool
+T69  (x, A)  SF_x(A)      (a, Bool) =&gt; Bool
+</code></pre></div>
+<h3 id="65-naturals-integers-reals">6.5 <code>Naturals</code>, <code>Integers</code>, <code>Reals</code><a class="anchor" href="#65-naturals-integers-reals" aria-label="Link to 6.5 Naturals, Integers, Reals">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T70  ()      Nat       Set(Int)
+T71  ()      Int       Set(Int)
+T72  ()      Real      Set(Real)
+T73  ()      Infinity  Real                    always (§5.1)
+T74  (i)     -i        Int =&gt; Int
+T75  (i, j)  i + j     (Int, Int) =&gt; Int
+T76  (i, j)  i - j     (Int, Int) =&gt; Int
+T77  (i, j)  i * j     (Int, Int) =&gt; Int
+T78  (i, j)  i \div j  (Int, Int) =&gt; Int       j &lt;= 0
+T79  (i, j)  i % j     (Int, Int) =&gt; Int       j &lt;= 0
+T80  (i, j)  i ^ j     (Int, Int) =&gt; Int       i = 0 and j &lt;= 0, or j &lt; 0 and i is not 1 or -1
+T81  (i, j)  i &lt; j     (Int, Int) =&gt; Bool
+T82  (i, j)  i &gt; j     (Int, Int) =&gt; Bool
+T83  (i, j)  i &lt;= j    (Int, Int) =&gt; Bool
+T84  (i, j)  i &gt;= j    (Int, Int) =&gt; Bool
+T85  (i, j)  i .. j    (Int, Int) =&gt; Set(Int)
+T86  (x, y)  x / y     (Real, Real) =&gt; Real    y = 0
+</code></pre></div>
+<h3 id="66-sequences-finitesets">6.6 <code>Sequences</code>, <code>FiniteSets</code><a class="anchor" href="#66-sequences-finitesets" aria-label="Link to 6.6 Sequences, FiniteSets">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T87  (S)        Seq(S)           Set(a) =&gt; Set(Seq(a))
+T88  (s)        Len(s)           Seq(a) =&gt; Int
+T89  (s, t)     s \o t           (Seq(a), Seq(a)) =&gt; Seq(a)
+T90  (s, x)     Append(s, x)     (Seq(a), a) =&gt; Seq(a)
+T91  (s)        Head(s)          Seq(a) =&gt; a                    s = &lt;&lt;&gt;&gt;
+T92  (s)        Tail(s)          Seq(a) =&gt; Seq(a)               s = &lt;&lt;&gt;&gt;
+T93  (s, i, j)  SubSeq(s, i, j)  (Seq(a), Int, Int) =&gt; Seq(a)   i &lt;= j, and i &lt; 1 or j &gt; Len(s)
+T94  (s, P(_))  SelectSeq(s, P)  (Seq(a), a =&gt; Bool) =&gt; Seq(a)
+T95  (S)        IsFiniteSet(S)   Set(a) =&gt; Bool
+T96  (S)        Cardinality(S)   Set(a) =&gt; Int                  S is infinite
+</code></pre></div>
+<h3 id="67-tlc">6.7 <code>TLC</code><a class="anchor" href="#67-tlc" aria-label="Link to 6.7 TLC">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T97   (x, y)        x :&gt; y            (a, b) =&gt; (a -&gt; b)
+T98   (f, g)        f @@ g            (a -&gt; b, a -&gt; b) =&gt; (a -&gt; b)
+T99   (x, y)        Print(x, y)       (a, b) =&gt; b
+T100  (x)           PrintT(x)         a =&gt; Bool
+T101  (p, m)        Assert(p, m)      (Bool, Str) =&gt; Bool                     p is FALSE
+T102  ()            JavaTime          Int
+T103  (i)           TLCGet(i)         b =&gt; a                                  always (§5.1)
+T104  (i, x)        TLCSet(i, x)      (b, a) =&gt; Bool
+T105  (S)           Permutations(S)   Set(a) =&gt; Set(a -&gt; a)
+T106  (s, L(_, _))  SortSeq(s, L)     (Seq(a), (a, a) =&gt; Bool) =&gt; (Int -&gt; a)  L does not order s
+T107  (S)           RandomElement(S)  Set(a) =&gt; a                             S = {}
+T108  ()            Any               a                                       always (§5.1)
+T109  (x)           ToString(x)       a =&gt; Str                                x is not a set with a member
+T110  (x)           TLCEval(x)        a =&gt; a
+</code></pre></div>
+<h3 id="68-apalache">6.8 <code>Apalache</code><a class="anchor" href="#68-apalache" aria-label="Link to 6.8 Apalache">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T111  (x, y)           x := y                   (a, a) =&gt; Bool
+T112  (n)              Gen(n)                   Int =&gt; a                                                        always (§5.1)
+T113  (p)              Skolem(p)                Bool =&gt; Bool
+T114  (S)              Guess(S)                 Set(a) =&gt; a                                                     S = {}
+T115  (x)              Expand(x)                a =&gt; a
+T116  (p)              ConstCardinality(p)      Bool =&gt; Bool
+T117  (n, F(_))        MkSeq(n, F)              (Int, Int =&gt; a) =&gt; Seq(a)
+T118  (S)              SetAsFun(S)              Set(&lt;&lt;a, b&gt;&gt;) =&gt; (a -&gt; b)
+T119  (f, n, m)        FunAsSeq(f, n, m)        (Int -&gt; a, Int, Int) =&gt; Seq(a)  n &gt; m, or 1..n is not in DOMAIN f
+T120  (F(_, _), v, S)  ApaFoldSet(F, v, S)      ((a, b) =&gt; a, a, Set(b)) =&gt; a                                   S is infinite
+T121  (F(_, _), v, s)  ApaFoldSeqLeft(F, v, s)  ((a, b) =&gt; a, a, Seq(b)) =&gt; a
+T122  (F(_, _), n, x)  Repeat(F, n, x)          ((a, Int) =&gt; a, Int, a) =&gt; a
+</code></pre></div>
+<h3 id="69-variants-option">6.9 <code>Variants</code>, <code>Option</code><a class="anchor" href="#69-variants-option" aria-label="Link to 6.9 Variants, Option">#</a></h3>
+<p>The first operand of <code>Variant</code>, <code>VariantFilter</code>, <code>VariantGetUnsafe</code> and
+<code>VariantGetOrElse</code> is a string literal, the tag. The type of each names
+that tag.</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T123  ()               UNIT                         UNIT
+T124  (x)              Variant(&quot;A&quot;, x)              a =&gt; A(a) | b
+T125  (v)              VariantTag(v)                Variant(a) =&gt; Str
+T126  (S)              VariantFilter(&quot;A&quot;, S)        Set(A(a) | b) =&gt; Set(a)
+T127  (v)              VariantGetUnsafe(&quot;A&quot;, v)     (A(a) | b) =&gt; a                                                 VariantTag(v) /= &quot;A&quot;
+T128  (v, x)           VariantGetOrElse(&quot;A&quot;, v, x)  (A(a) | b, a) =&gt; a
+T129  (x)              Some(x)                      a =&gt; Some(a) | None(UNIT)
+T130  ()               None                         Some(a) | None(UNIT)
+T131  (o)              IsSome(o)                    (Some(a) | None(UNIT)) =&gt; Bool
+T132  (o)              IsNone(o)                    (Some(a) | None(UNIT)) =&gt; Bool
+T133  (o, F(_), G(_))  OptionCase(o, F, G)          (Some(a) | None(UNIT), a =&gt; b, UNIT =&gt; b) =&gt; b
+T134  (F(_), o)        OptionMap(F, o)              (a =&gt; b, Some(a) | None(UNIT)) =&gt; Some(b) | None(UNIT)
+T135  (F(_), o)        OptionFlatMap(F, o)          (a =&gt; Some(b) | None(UNIT), Some(a) | None(UNIT)) =&gt; Some(b) | None(UNIT)
+T136  (o, x)           OptionGetOrElse(o, x)        (Some(a) | None(UNIT), a) =&gt; a
+T137  (o)              OptionToSeq(o)               (Some(a) | None(UNIT)) =&gt; Seq(a)
+T138  (o)              OptionToSet(o)               (Some(a) | None(UNIT)) =&gt; Set(a)
+T139  (S)              OptionGuess(S)               Set(a) =&gt; Some(a) | None(UNIT)                                   S is infinite
+T140  (f, o)           OptionFunApp(f, o)           (a -&gt; b, Some(a) | None(UNIT)) =&gt; Some(b) | None(UNIT)          o is Some(x) with x \notin DOMAIN f
+T141  (f, S)           OptionPartialFun(f, S)       (a -&gt; b, Set(a)) =&gt; (a -&gt; Some(b) | None(UNIT))
+</code></pre></div>
+<h3 id="610-bags">6.10 <code>Bags</code><a class="anchor" href="#610-bags" aria-label="Link to 6.10 Bags">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T142  (B)        IsABag(B)          (a -&gt; Int) =&gt; Bool
+T143  (B)        BagToSet(B)        (a -&gt; Int) =&gt; Set(a)
+T144  (S)        SetToBag(S)        Set(a) =&gt; (a -&gt; Int)
+T145  (e, B)     BagIn(e, B)        (a, a -&gt; Int) =&gt; Bool
+T146  ()         EmptyBag           a -&gt; Int
+T147  (B1, B2)   B1 (+) B2          (a -&gt; Int, a -&gt; Int) =&gt; (a -&gt; Int)
+T148  (B1, B2)   B1 (-) B2          (a -&gt; Int, a -&gt; Int) =&gt; (a -&gt; Int)
+T149  (S)        BagUnion(S)        Set(a -&gt; Int) =&gt; (a -&gt; Int)         S is infinite
+T150  (B1, B2)   B1 \sqsubseteq B2  (a -&gt; Int, a -&gt; Int) =&gt; Bool
+T151  (B)        SubBag(B)          (a -&gt; Int) =&gt; Set(a -&gt; Int)
+T152  (F(_), B)  BagOfAll(F, B)     (a =&gt; b, a -&gt; Int) =&gt; (b -&gt; Int)    DOMAIN B is infinite
+T153  (B)        BagCardinality(B)  (a -&gt; Int) =&gt; Int                   DOMAIN B is infinite
+T154  (e, B)     CopiesIn(e, B)     (a, a -&gt; Int) =&gt; Int
+</code></pre></div>
+<h3 id="611-bagsext">6.11 <code>BagsExt</code><a class="anchor" href="#611-bagsext" aria-label="Link to 6.11 BagsExt">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T155  (B, x)                          BagAdd(B, x)                        (a -&gt; Int, a) =&gt; (a -&gt; Int)
+T156  (B, x)                          BagRemove(B, x)                     (a -&gt; Int, a) =&gt; (a -&gt; Int)
+T157  (B, x)                          BagRemoveAll(B, x)                  (a -&gt; Int, a) =&gt; (a -&gt; Int)
+T158  (op(_, _), base, f(_), choose(_), B)  MapThenFoldBag(op, base, f, choose, B)  ((a, b) =&gt; b, b, a =&gt; b, Set(a) =&gt; a, a -&gt; Int) =&gt; b  DOMAIN B is infinite, or choose(s) \notin s
+T159  (op(_, _), base, B)             FoldBag(op, base, B)                ((a, b) =&gt; b, b, a -&gt; Int) =&gt; (a -&gt; Int)              always (§5.1)
+T160  (B)                             SumBag(B)                           (Int -&gt; Int) =&gt; Int                                   DOMAIN B is infinite
+T161  (B)                             ProductBag(B)                       (Int -&gt; Int) =&gt; Int                                   DOMAIN B is infinite
+</code></pre></div>
+<h3 id="612-functions">6.12 <code>Functions</code><a class="anchor" href="#612-functions" aria-label="Link to 6.12 Functions">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T162  (f, S)                          Restrict(f, S)                      (a -&gt; b, Set(a)) =&gt; (a -&gt; b)           S is not in DOMAIN f
+T163  (f)                             Range(f)                            (a -&gt; b) =&gt; Set(b)
+T164  (f, S, T)                       Inverse(f, S, T)                    (a -&gt; b, Set(a), Set(b)) =&gt; (b -&gt; a)   some t in T and in Range(f) is no f[s], s in S; or S = {} and T /= {}
+T165  (f)                             AntiFunction(f)                     (a -&gt; b) =&gt; (b -&gt; a)
+T166  (f)                             IsInjective(f)                      (a -&gt; b) =&gt; Bool
+T167  (S, T)                          Injection(S, T)                     (Set(a), Set(b)) =&gt; Set(a -&gt; b)
+T168  (S, T, f)                       IsSurjective(S, T, f)               (Set(a), Set(b), a -&gt; b) =&gt; Bool       S is not in DOMAIN f
+T169  (S, T)                          Surjection(S, T)                    (Set(a), Set(b)) =&gt; Set(a -&gt; b)
+T170  (S, T)                          Bijection(S, T)                     (Set(a), Set(b)) =&gt; Set(a -&gt; b)
+T171  (S, T)                          ExistsInjection(S, T)               (Set(a), Set(b)) =&gt; Bool
+T172  (S, T)                          ExistsSurjection(S, T)              (Set(a), Set(b)) =&gt; Bool
+T173  (S, T)                          ExistsBijection(S, T)               (Set(a), Set(b)) =&gt; Bool
+T174  (op(_, _), base, fun)           FoldFunction(op, base, fun)         ((b, c) =&gt; c, c, a -&gt; b) =&gt; c          DOMAIN fun is infinite
+T175  (op(_, _), base, fun, indices)  FoldFunctionOnSet(op, base, fun, indices)  ((b, c) =&gt; c, c, a -&gt; b, Set(a)) =&gt; c  indices is infinite, or not in DOMAIN fun
+</code></pre></div>
+<h3 id="613-finitesetsext">6.13 <code>FiniteSetsExt</code><a class="anchor" href="#613-finitesetsext" aria-label="Link to 6.13 FiniteSetsExt">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T176  (op(_, _), base, set)  FoldSet(op, base, set)   ((a, b) =&gt; b, b, Set(a)) =&gt; b  set is infinite
+T177  (set)                  SumSet(set)              Set(Int) =&gt; Int                set is infinite
+T178  (set)                  ProductSet(set)          Set(Int) =&gt; Int                set is infinite
+T179  (op(_, _), set, acc)   ReduceSet(op, set, acc)  ((a, b) =&gt; b, Set(a), b) =&gt; b  set is infinite
+T180  (S)                    FlattenSet(S)            Set(Set(a)) =&gt; Set(a)
+T181  (A, B)                 SymDiff(A, B)            (Set(a), Set(a)) =&gt; Set(a)
+T182  (S, P(_))              Quantify(S, P)           (Set(a), a =&gt; Bool) =&gt; Int     infinitely many x in S satisfy P
+T183  (k, S)                 kSubset(k, S)            (Int, Set(a)) =&gt; Set(Set(a))   S is infinite
+T184  (S)                    Max(S)                   Set(Int) =&gt; Int                S = {}, or has no greatest element
+T185  (S)                    Min(S)                   Set(Int) =&gt; Int                S = {}, or has no least element
+T186  (Sets)                 Choices(Sets)            Set(Set(a)) =&gt; Set(Set(a))
+T187  (S, P(_))              ChooseUnique(S, P)       (Set(a), a =&gt; Bool) =&gt; a       not exactly one x in S satisfies P
+</code></pre></div>
+<h3 id="614-sequencesext">6.14 <code>SequencesExt</code><a class="anchor" href="#614-sequencesext" aria-label="Link to 6.14 SequencesExt">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T188  (s)                    ToSet(s)                            Seq(a) =&gt; Set(a)
+T189  (S)                    SetToSeq(S)                         Set(a) =&gt; Seq(a)                         S is infinite
+T190  (S, LessThan(_, _))    SetToSortSeq(S, LessThan)           (Set(a), (a, a) =&gt; Bool) =&gt; Seq(a)       S is infinite, or LessThan does not order it
+T191  (set, n)               TupleOf(set, n)                     (Set(a), Int) =&gt; (Int -&gt; Set(a))         always (§5.1)
+T192  (set, n)               SeqOf(set, n)                       (Set(a), Int) =&gt; Set(Seq(a))
+T193  (S, n)                 BoundedSeq(S, n)                    (Set(a), Int) =&gt; Set(Seq(a))
+T194  (s, e)                 Contains(s, e)                      (Seq(a), a) =&gt; Bool
+T195  (s)                    Reverse(s)                          Seq(a) =&gt; Seq(a)
+T196  (seq, e)               Remove(seq, e)                      (Seq(a), a) =&gt; Seq(a)
+T197  (seq, old, new)        ReplaceAll(seq, old, new)           (Seq(a), a, a) =&gt; Seq(a)
+T198  (seq, k, e)            InsertAt(seq, k, e)                 (Seq(a), Int, a) =&gt; Seq(a)               k \notin 1..Len(seq) + 1
+T199  (s, i, e)              ReplaceAt(s, i, e)                  (Seq(a), Int, a) =&gt; Seq(a)
+T200  (s, i)                 RemoveAt(s, i)                      (Seq(a), Int) =&gt; Seq(a)                  i \notin 0..Len(s) + 1
+T201  (elt, seq)             Cons(elt, seq)                      (a, Seq(a)) =&gt; Seq(a)
+T202  (seq)                  Front(seq)                          Seq(a) =&gt; Seq(a)
+T203  (seq)                  Last(seq)                           Seq(a) =&gt; a                              seq = &lt;&lt;&gt;&gt;
+T204  (s, t)                 IsPrefix(s, t)                      (Seq(a), Seq(a)) =&gt; Bool
+T205  (s, t)                 IsStrictPrefix(s, t)                (Seq(a), Seq(a)) =&gt; Bool
+T206  (s, t)                 IsSuffix(s, t)                      (Seq(a), Seq(a)) =&gt; Bool
+T207  (s, t)                 IsStrictSuffix(s, t)                (Seq(a), Seq(a)) =&gt; Bool
+T208  (s)                    Prefixes(s)                         Seq(a) =&gt; Set(Seq(a))
+T209  (S)                    CommonPrefixes(S)                   Set(Seq(a)) =&gt; Set(Seq(a))
+T210  (S)                    LongestCommonPrefix(S)              Set(Seq(a)) =&gt; Seq(a)                    S = {}
+T211  (a, b)                 SeqMod(a, b)                        (Int, Int) =&gt; Int                        b &lt;= 0
+T212  (op(_, _), base, seq)  FoldSeq(op, base, seq)              ((a, b) =&gt; b, b, Seq(a)) =&gt; b
+T213  (op(_, _), base, seq)  FoldLeft(op, base, seq)             ((b, a) =&gt; b, b, Seq(a)) =&gt; b
+T214  (op(_, _), seq, base)  FoldRight(op, seq, base)            ((a, b) =&gt; b, Seq(a), b) =&gt; b
+T215  (seqs)                 FlattenSeq(seqs)                    Seq(Seq(a)) =&gt; Seq(a)
+T216  (s, t)                 Zip(s, t)                           (Seq(a), Seq(b)) =&gt; Seq(&lt;&lt;a, b&gt;&gt;)
+T217  (s)                    SubSeqs(s)                          Seq(a) =&gt; Set(Seq(a))
+T218  (needle, haystack)     IndexFirstSubSeq(needle, haystack)  (Seq(a), Seq(a)) =&gt; Int                  needle is not a subsequence of haystack
+T219  (i, r, s, t)           ReplaceSubSeqAt(i, r, s, t)         (Int, Seq(a), Seq(a), Seq(a)) =&gt; Seq(a)  i \notin 1..Len(t) + 1
+T220  (r, s, t)              ReplaceFirstSubSeq(r, s, t)         (Seq(a), Seq(a), Seq(a)) =&gt; Seq(a)
+T221  (r, s, t)              ReplaceAllSubSeqs(r, s, t)          (a, b, c) =&gt; d                           always (§5.1)
+</code></pre></div>
+<h3 id="615-folds">6.15 <code>Folds</code><a class="anchor" href="#615-folds" aria-label="Link to 6.15 Folds">#</a></h3>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>T222  (op(_, _), base, f(_), choose(_), S)  MapThenFoldSet(op, base, f, choose, S)  ((a, b) =&gt; b, b, c =&gt; a, Set(c) =&gt; c, Set(c)) =&gt; b  S is infinite, or choose(s) \notin s
+</code></pre></div>
+<h2 id="7-inference">7 Inference<a class="anchor" href="#7-inference" aria-label="Link to 7 Inference">#</a></h2>
+<p><strong>R30.</strong> A module is well typed when each definition and each assumption
+has a type: when there is a choice of the variables of the rows of §6, one
+for each use of an operator, by which every operand has the type its
+operator takes. An expression that has none is a type error.</p>
+<p><strong>R31.</strong> An annotation is not needed where the types follow from the rows
+and from one another.</p>
+<p><strong>R32.</strong> Two types are the same only if they are written the same, but for
+R26 and R29. So <code>Seq(T)</code>, <code>&lt;&lt;T&gt;&gt;</code>, <code>Int -&gt; T</code> and a record are four types,
+<code>Int</code> and <code>Real</code> two, <code>Str</code> and an uninterpreted type C two, and <code>C</code> and
+<code>D</code> two.</p>
+<p><strong>R33.</strong> An assumption must have the type <code>Bool</code>. A theorem has no type,
+and is not checked.</p>
+<p><strong>R34.</strong> In <code>x \in S</code>, bound by a quantifier, <code>CHOOSE</code>, a set or a
+function, S has a type <code>Set(T)</code> and x has T. In <code>&lt;&lt;x, y&gt;&gt; \in S</code>, S has
+<code>Set(&lt;&lt;T, U&gt;&gt;)</code>. In <code>x, y \in S</code> both have T.</p>
+<p><strong>R35.</strong> A name bound without a set has one type, its uses'.</p>
+<p><strong>R36.</strong> An operator given as an argument, by name or as a <code>LAMBDA</code>, must
+have the parameter's type.</p>
+<p><strong>R37.</strong> The string literal <code>"x_OF_C"</code>, where x is letters, digits and <code>_</code>
+and C is a letter in upper case, then letters in upper case, digits and
+<code>_</code>, has the uninterpreted type C. Any other has <code>Str</code>.</p>
+<h2 id="8-records-and-variants">8 Records and variants<a class="anchor" href="#8-records-and-variants" aria-label="Link to 8 Records and variants">#</a></h2>
+<p><strong>R38.</strong> <code>r.f</code> asks of r a record that has the field f. A record without it
+is a type error.</p>
+<p><strong>R39.</strong> A parameter of the type <code>{ f: T, r }</code> takes a record with the field
+f and any others. One of the type <code>{ f: T }</code> takes no others.</p>
+<p><strong>R40.</strong> Records with different fields have different types, and are not
+members of one set, nor the two sides of <code>=</code>.</p>
+<p><strong>R41.</strong> <code>Variant("A", e)</code>, with e in T, has the type <code>A(T) | r</code>: it is of
+any variant type with that option. Two variants of one tag must have one
+type under it.</p>
+<p><strong>R42.</strong> The first operand of <code>Variant</code>, <code>VariantFilter</code>,
+<code>VariantGetUnsafe</code> and <code>VariantGetOrElse</code> must be a string literal: another
+gives the input error <code>The first argument of Variant must be a string,
+found: e</code>.</p>
+<p><strong>R43.</strong> A tag that the variant's type does not have is a type error.</p>
+<h2 id="9-overloaded-expressions">9 Overloaded expressions<a class="anchor" href="#9-overloaded-expressions" aria-label="Link to 9 Overloaded expressions">#</a></h2>
+<p>An expression of several rows of §6 has the type of one of them, chosen by
+the types around it.</p>
+<p><strong>R44.</strong> <code>&lt;&lt;e1, ..., en&gt;&gt;</code> has the type <code>&lt;&lt;T1, ..., Tn&gt;&gt;</code>, and, where the
+elements have one type T, also <code>Seq(T)</code>. <code>&lt;&lt;&gt;&gt;</code> has <code>Seq(T)</code> alone.</p>
+<p><strong>R45.</strong> <code>f[e]</code> takes the row that f's type gives: a function's, with e in
+its argument; a sequence's, with e in <code>Int</code>; a tuple's; or a record's.</p>
+<p><strong>R46.</strong> The index of a tuple must be a numeral from 1 to its length, and
+that of a record a string literal, one of its fields. Another index is a
+type error.</p>
+<p><strong>R47.</strong> <code>f[e1, ..., en]</code> is <code>f[&lt;&lt;e1, ..., en&gt;&gt;]</code>, with a tuple.</p>
+<p><strong>R48.</strong> <code>DOMAIN f</code> has <code>Set(T)</code> for a function from T, <code>Set(Int)</code> for a
+sequence or a tuple, and <code>Set(Str)</code> for a record.</p>
+<p><strong>R49.</strong> <code>[f EXCEPT ![e] = v]</code> has f's type; e is as in R45 and R46, and v
+has the type of <code>f[e]</code>, as has <code>@</code>. So for each index of <code>![e1][e2]</code>.</p>
+<p><strong>R50.</strong> Where more than one row is left when the types of the whole
+definition have been used, the definition has a type error. So a definition
+that applies its parameter as a function or as a sequence needs an
+annotation, and so does <code>Op == &lt;&lt;1, 2&gt;&gt;</code>.</p>
+<h2 id="10-definitions">10 Definitions<a class="anchor" href="#10-definitions" aria-label="Link to 10 Definitions">#</a></h2>
+<p><strong>R51.</strong> A definition annotated with T must have the type T. Where T is
+less general than the type inferred, the definition has T.</p>
+<p><strong>R52.</strong> Where T is more general, the definition has the type inferred, and
+the checker warns: <code>D's type annotation T is too general, inferred: U</code>.</p>
+<p><strong>R53.</strong> The type of an operator with n parameters is <code>(T1, ..., Tn) =&gt; U</code>;
+of one with none, <code>() =&gt; U</code>, which may be written U; of a function
+<code>f[x \in S] == e</code>, a function type. An annotation of another form is a type
+error.</p>
+<p><strong>R54.</strong> The variables of a definition's type are its own: each use chooses
+them anew.</p>
+<p><strong>R55.</strong> So it is for a definition of a <code>LET</code>, but for the variables in the
+types of the names bound around it, which are the same at each use.</p>
+<p><strong>R56.</strong> A type variable in an annotation in a <code>LET</code> is not the one of that
+name in the annotation of the definition around it.</p>
+<p><strong>R57.</strong> A parameter has one type in the definition, so a parameter that is
+an operator is not used at two.</p>
+<p><strong>R58.</strong> A recursive operator, annotated, has its type in its own body. One
+without an annotation has there a type of its own at each use, so an
+annotation is needed to check that they agree.</p>
+<p><strong>R59.</strong> Operators that use one another in a cycle are a type error.</p>
+<p><strong>R60.</strong> A constant or variable whose type has variables has one type in
+each definition or assumption, chosen anew in the next. A constant operator
+<code>R(_)</code> is used as a definition is (R54).</p>
+<h2 id="11-modules-and-instances">11 Modules and instances<a class="anchor" href="#11-modules-and-instances" aria-label="Link to 11 Modules and instances">#</a></h2>
+<p><strong>R61.</strong> The definitions, constants and assumptions of a module that is
+extended are checked as if they were the module's own.</p>
+<p><strong>R62.</strong> In an instance, a constant or variable of the instantiated module
+has the type of the expression substituted for it. Its annotation there is
+not read, and it needs none.</p>
+<p><strong>R63.</strong> Each instance is checked on its own, whether it is used or not: a
+definition that has no type there is a type error.</p>
+<p><strong>R64.</strong> An instance with parameters, <code>I(x) == INSTANCE M</code>, of which a
+definition is used, must give the input error <code>Manyan does not type an
+instance with parameters: I</code>.</p>
+<p><strong>R65.</strong> What is <code>LOCAL</code> to a module that another extends or instantiates
+is checked only if it is used. Its annotations must be readable all the
+same.</p>
+<p><strong>R66.</strong> An operator of a module that a heading of §6 names has the type §6
+gives it, whatever its definition. One that §6 does not list is a type
+error where it is used. So is one of <code>Json</code> or <code>RealTime</code>; the operators of
+<code>TLCExt</code> and <code>Randomization</code> have the types of their definitions.</p>
+<h2 id="12-order-of-errors">12 Order of errors<a class="anchor" href="#12-order-of-errors" aria-label="Link to 12 Order of errors">#</a></h2>
+<p><strong>R67.</strong> One error is reported, the first of: the aliases that do not
+parse; the types that do not, and repeated annotations; a missing alias in
+a definition's annotation; a constant or variable without an annotation, or
+with a missing alias; type errors.</p>
+<p><strong>R68.</strong> The definitions that use no other are checked first, then those
+that use only these, and so on; among them each in the order they are
+written. The operators of §6 do not count as uses. The first that has a
+type error is reported, and no more.</p>
+<h2 id="13-annotations-are-comments">13 Annotations are comments<a class="anchor" href="#13-annotations-are-comments" aria-label="Link to 13 Annotations are comments">#</a></h2>
+<p><strong>R69.</strong> Annotations are comments. A check without <code>-typecheck</code> or
+<code>-symbolic</code> must give the same output whatever they say, be they wrong,
+repeated or unreadable, and whether or not the module is well typed.</p>
+<h2 id="14-differences">14 Differences<a class="anchor" href="#14-differences" aria-label="Link to 14 Differences">#</a></h2>
+<p>Where Manyan's outcome differs from Apalache 0.63.0's by decision. The tests
+named pin each, those of <code>tests/typecheck/standard</code> unless another place is
+given. They have a line <code>\* semantics: WHY</code>: the oracle's run requires
+Apalache to differ.</p>
+<p>Where Apalache ends in an exception, a stack overflow or another's message:</p>
+<ul>
+<li>An alias that uses itself is an input error (R22); Apalache overflows the
+  stack. <code>R22_cycle</code>, <code>R22_itself</code>.</li>
+<li>A decimal numeral has the type <code>Real</code> (T2); Apalache ends in an
+  exception. <code>T2</code>.</li>
+<li><code>VariantGetOrElse</code> with a tag that is not a string literal is an input
+  error (R42), as for the other three; Apalache ends in an exception.
+  <code>R42_get_or_else</code>.</li>
+<li>A definition of a <code>LET</code> may have the name of a later definition (R55);
+  Apalache ends in an exception. <code>R55_same_name</code>.</li>
+<li>A module that is not parsed or accepted exits with 150 (R4), as a check
+  of it does; Apalache with 255. <code>R4_not_parsed</code>, <code>R4_not_accepted</code>.</li>
+<li>Operators that use one another in a cycle are a type error (R59);
+  Apalache reports a parse error. <code>R59_mutual</code>.</li>
+<li>A repeated field or tag is named as one, and a character that is in no
+  token as one (R25, R12); Apalache's reason is about another token.
+  <code>R25_fields</code>, <code>R25_tags</code>, <code>R12_character</code>.</li>
+<li><code>Json</code> and <code>RealTime</code> may be extended, if nothing of them is used (R66);
+  Apalache finds a type error in the first and ends in an exception on the
+  second. <code>R66_json_not_used</code>, <code>R66_real_time_not_used</code>.</li>
+</ul>
+<p>Where Apalache accepts what it should not, or rejects what it should
+accept:</p>
+<ul>
+<li>A parameter has one type in a <code>LET</code> definition that uses it, whatever
+  that definition's own uses (R55); Apalache may give it several, and
+  accepts expressions that have no type.
+  <code>tests/typecheck/let_param_constraint</code>. So for a variable whose type has
+  variables (R60). <code>R60_variable_in_let</code>.</li>
+<li>An operator with variables in its type may be an argument at two types in
+  one definition (R36, R54); Apalache takes the first for both.
+  <code>R36_argument_twice</code>.</li>
+<li>A constant operator may be an argument (R36); Apalache stops.
+  <code>R36_argument_constant</code>.</li>
+<li>A <code>LAMBDA</code> may have another in it (R36); Apalache takes the inner one,
+  if its number of parameters is another, for a recursive use of the outer.
+  <code>R36_lambda_in_lambda</code>.</li>
+<li>A recursive operator may fold (R58); Apalache does not find <code>ApaFoldSet</code>
+  or <code>ApaFoldSeqLeft</code> there. <code>R58_recursive_fold</code>.</li>
+<li>A <code>LOCAL</code> definition of another module may have a <code>LAMBDA</code> (R65); Apalache
+  wants an annotation of it. <code>R65_local_lambda</code>.</li>
+<li>Of two aliases of one name in a module that is instantiated, the last
+  counts, as in any other (R21); Apalache takes them in an order of its own.
+  <code>R21_instance</code>.</li>
+<li><code>CHOOSE &lt;&lt;x, y&gt;&gt; : P</code> has the tuple's type (R34); Apalache rejects it
+  where x and y have one type that P gives. <code>R34_unbounded_tuple</code>.</li>
+<li>A record of Type System 1 is rejected inside a record or a variant too
+  (R27); Apalache does not look there. <code>R27_old_record_in_record</code>.</li>
+</ul>
+<p>Where Manyan does less:</p>
+<ul>
+<li>An instance with parameters is not typed (R64). <code>R64_parameters</code>.</li>
+<li>A module of the community's is typed only if its file is beside the
+  module, as a check needs it, and what that file adds has no type (R66);
+  Apalache has its own copy. <code>R66_not_listed</code>.</li>
+</ul>
+<p>Where the definition reported, its name or its place differs:</p>
+<ul>
+<li>Of two definitions with type errors, one that uses <code>Any</code> or another
+  operator that Apalache takes from a module's definition is as any other
+  (R68); Apalache checks it later. <code>R68_library</code>.</li>
+<li>A definition that has no type in an instance is named and placed where it
+  is written (R2, R63); Apalache names it <code>I!Q</code>, at the <code>INSTANCE</code>.
+  <code>R63_not_used</code>.</li>
+<li>A <code>LOCAL</code> definition of another module has its own name (R2, R65);
+  Apalache has <code>LOCAL1!R</code>, with a number of its own. <code>R65_local_used</code>.</li>
+</ul>
+<p>Two more, of names alone, are not compared:</p>
+<ul>
+<li>Apalache names an assumption with a number of its own, <code>ASSUME12</code>.</li>
+<li>For a definition, Apalache's input errors have at times <code>some
+  declaration</code> for its name.</li>
+</ul>
+<h2 id="15-versions">15 Versions<a class="anchor" href="#15-versions" aria-label="Link to 15 Versions">#</a></h2>
+<ul>
+<li>0.1: Apalache 0.63.0's Type System 1.2, with §14's differences.</li>
+</ul>
+<p>A change to a rule, to a row of §6 or to §14 is a new version of this
+Standard, listed here with what changed. A number is not used again.</p>
+<h2 id="16-exclusions">16 Exclusions<a class="anchor" href="#16-exclusions" aria-label="Link to 16 Exclusions">#</a></h2>
+<p>Not covered: Type System 1, and Apalache's <code>--features=no-rows</code>; the
+messages that explain a type error; how <code>-symbolic</code> uses the types; and
+modules of Apalache's or the community's that §6 has no heading for.</p>
+<h2 id="annex-a-rules-tested-one-way">Annex A Rules tested one way<a class="anchor" href="#annex-a-rules-tested-one-way" aria-label="Link to Annex A Rules tested one way">#</a></h2>
+<p>A rule is tested by a module it accepts and by one whose violation it
+reports. These have only one of the two:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R4</td>
+<td>A module that parses and is accepted is every other test.</td>
+</tr>
+<tr>
+<td>R59</td>
+<td>It rejects; operators in no cycle are every other test.</td>
+</tr>
+<tr>
+<td>R67</td>
+<td>It orders errors, so each of its tests has one.</td>
+</tr>
+<tr>
+<td>R69</td>
+<td>It says that no annotation is an error.</td>
+</tr>
+</tbody>
+</table>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/output/index.html">&larr; The Manyan Output Specification</a>
+        <a class="pager-link" href="../../reference/std/index.html">Standard Modules &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#contents">Contents</a></li><li><a href="#1-scope">1 Scope</a></li><li><a href="#2-conformance">2 Conformance</a></li><li><a href="#3-annotations">3 Annotations</a></li><li class="toc-h3"><a href="#31-form">3.1 Form</a></li><li class="toc-h3"><a href="#32-place">3.2 Place</a></li><li class="toc-h3"><a href="#33-aliases">3.3 Aliases</a></li><li><a href="#4-types">4 Types</a></li><li class="toc-h3"><a href="#41-tokens">4.1 Tokens</a></li><li class="toc-h3"><a href="#42-grammar">4.2 Grammar</a></li><li class="toc-h3"><a href="#43-well-formed-types">4.3 Well-formed types</a></li><li><a href="#5-meaning">5 Meaning</a></li><li class="toc-h3"><a href="#51-soundness">5.1 Soundness</a></li><li><a href="#6-types-of-the-operators">6 Types of the operators</a></li><li class="toc-h3"><a href="#61-literals-and-logic">6.1 Literals and logic</a></li><li class="toc-h3"><a href="#62-sets">6.2 Sets</a></li><li class="toc-h3"><a href="#63-functions-tuples-and-records">6.3 Functions, tuples and records</a></li><li class="toc-h3"><a href="#64-actions-and-temporal-formulas">6.4 Actions and temporal formulas</a></li><li class="toc-h3"><a href="#65-naturals-integers-reals">6.5 Naturals, Integers, Reals</a></li><li class="toc-h3"><a href="#66-sequences-finitesets">6.6 Sequences, FiniteSets</a></li><li class="toc-h3"><a href="#67-tlc">6.7 TLC</a></li><li class="toc-h3"><a href="#68-apalache">6.8 Apalache</a></li><li class="toc-h3"><a href="#69-variants-option">6.9 Variants, Option</a></li><li class="toc-h3"><a href="#610-bags">6.10 Bags</a></li><li class="toc-h3"><a href="#611-bagsext">6.11 BagsExt</a></li><li class="toc-h3"><a href="#612-functions">6.12 Functions</a></li><li class="toc-h3"><a href="#613-finitesetsext">6.13 FiniteSetsExt</a></li><li class="toc-h3"><a href="#614-sequencesext">6.14 SequencesExt</a></li><li class="toc-h3"><a href="#615-folds">6.15 Folds</a></li><li><a href="#7-inference">7 Inference</a></li><li><a href="#8-records-and-variants">8 Records and variants</a></li><li><a href="#9-overloaded-expressions">9 Overloaded expressions</a></li><li><a href="#10-definitions">10 Definitions</a></li><li><a href="#11-modules-and-instances">11 Modules and instances</a></li><li><a href="#12-order-of-errors">12 Order of errors</a></li><li><a href="#13-annotations-are-comments">13 Annotations are comments</a></li><li><a href="#14-differences">14 Differences</a></li><li><a href="#15-versions">15 Versions</a></li><li><a href="#16-exclusions">16 Exclusions</a></li><li><a href="#annex-a-rules-tested-one-way">Annex A Rules tested one way</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

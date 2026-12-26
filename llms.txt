@@ -1,0 +1,97 @@
+# Manyan
+
+> A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.
+
+Full single-file reference: [https://manyan.julin.ai/llms-full.txt](https://manyan.julin.ai/llms-full.txt)
+
+## Documentation
+- [Manyan](https://manyan.julin.ai/): A TLA⁺ toolchain: a model checker compatible with TLC and Apalache, a checker manager, packages, a semantics and prover in Lean, and Python.
+- [Why Manyan?](https://manyan.julin.ai/get-started/why/): Why an independent TLA⁺ model checker: TLC's answers and output, without a JVM, fast, deterministic in parallel, and embeddable.
+- [Installation](https://manyan.julin.ai/get-started/install/): Install Manyan from PyPI or npm, download a release for macOS, Linux or Windows, or build it with a C11 compiler.
+- [Quick Start](https://manyan.julin.ai/get-started/quickstart/): Check your first TLA⁺ spec with Manyan, read its counterexample, and run it with workers and simulation.
+- [Building](https://manyan.julin.ai/manual/building/): Build Manyan from source with a C11 compiler, profile-guided; install it, or use the PyPI and npm packages.
+- [Playground](https://manyan.julin.ai/playground/): Check a TLA⁺ spec in your browser with Manyan compiled to WebAssembly, as TLC would: nothing to install.
+- [Running](https://manyan.julin.ai/manual/running/): Manyan's command line: every option, the files it reads, and what it prints.
+- [Model Configuration](https://manyan.julin.ai/manual/configuration/): The model configuration file: CONSTANT, INIT and NEXT or SPECIFICATION, INVARIANT, PROPERTY, SYMMETRY, VIEW and the rest.
+- [What Is Checked](https://manyan.julin.ai/manual/checks/): Assumptions, invariants, action properties, deadlock and temporal properties under fairness, as TLC checks them.
+- [Vacuity](https://manyan.julin.ai/manual/vacuity/): -vacuity warns, after a check that finds no error, of what may have passed for want of anything to check.
+- [Simulation](https://manyan.julin.ai/manual/simulation/): Random simulation with -simulate and -generate, drawing the same behaviors as TLC for a seed.
+- [Trace Validation](https://manyan.julin.ai/manual/trace-validation/): -validateTrace checks that a spec has a behavior whose states are a trace's, as for the logs of MongoDB, Azure CCF and etcd/raft.
+- [Model-Based Testing](https://manyan.julin.ai/manual/mbt/): Generate tests of a system from its spec: Python's manyan.mbt steps a spec in the process.
+- [Workers](https://manyan.julin.ai/manual/workers/): Parallel checking with -workers: deterministic, with the same violation and trace for any number of workers.
+- [Workers on Other Machines](https://manyan.julin.ai/manual/distributed/): As TLC's distributed mode: -coordinator and -join expand a check's states on other machines.
+- [Limits](https://manyan.julin.ai/manual/limits/): -timeout and -memory end a check that would take more, with its counts so far and exit status 124 or 125.
+- [Exit Statuses](https://manyan.julin.ai/manual/exit-statuses/): Manyan's exit statuses, the same as TLC's, so scripts and CI written for TLC run it unchanged.
+- [TLA⁺ or TLC: -strict](https://manyan.julin.ai/manual/strict/): By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do: what it is, how it works, and a table of each difference.
+- [Machine Closure: -strict -lint](https://manyan.julin.ai/manual/machine-closure/): -strict -lint warns where a specification may not be machine closed: a fairness condition that adds safety.
+- [Hidden Variables: \EE](https://manyan.julin.ai/manual/hidden-variables/): -strict checks \EE h : F for a safety F over a small finite domain of the hidden variable.
+- [Linting and Formatting](https://manyan.julin.ai/manual/lint-fmt/): -lint checks a module as SANY does; -fmt writes it in one layout.
+- [Symbolic Checking](https://manyan.julin.ai/manual/symbolic/): Experimental: -symbolic checks bounded behaviors with a SAT solver, as Apalache does.
+- [Apalache Gaps](https://manyan.julin.ai/benchmarks/apalache-gaps/): What -symbolic does not yet do that Apalache 0.63.0 does, measured on Apalache's own tests.
+- [Type Checking](https://manyan.julin.ai/manual/typecheck/): Experimental: -typecheck checks types and @type annotations as Apalache's type checker does.
+- [Limitations](https://manyan.julin.ai/manual/limitations/): What Manyan leaves out of TLC by decision, and why.
+- [Other Checkers: -backend](https://manyan.julin.ai/manual/backends/): manyan -backend runs TLC, Apalache, tlc-rs and other checkers with Manyan's options, installed and pinned per project, as rustup and uv do.
+- [Packages: tlasm](https://manyan.julin.ai/manual/packages/): tlasm takes TLA⁺ modules from git repositories, at their tags, into a project's tlasm_modules/, with manyan -add, -remove, -lock and -sync.
+- [The tlasm Standard](https://manyan.julin.ai/reference/tlasm/): tlasm, the TLA⁺ spec manager: tlasm.json, tlasm.lock, how versions resolve, and the tlasm_modules directory, for any tool to implement.
+- [manyan-sem: Checking a Checker](https://manyan.julin.ai/reference/manyan-sem/): manyan-sem, the reference semantics as a program, checks any model checker's counterexamples against TLA⁺.
+- [Manyanlib: the Lean Library](https://manyan.julin.ai/reference/manyanlib/): TLA⁺'s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.
+- [manyan-sem prove](https://manyan.julin.ai/proofs/prove/): Experimental: write a TLA+ module's theorems and proofs as Lean, and check them.
+- [Python](https://manyan.julin.ai/python/): pip install manyan: run a check, check in Python's process, and test a system against its spec with manyan.mbt.
+- [pyspec: Specs in Python Syntax](https://manyan.julin.ai/python/pyspec/): Experimental: a spec language with Python's syntax and TLA+'s meaning, run from a checkout.
+- [JavaScript](https://manyan.julin.ai/javascript/): @soasme/manyan: Manyan compiled to WebAssembly, for a web page or Node.js.
+- [Rust](https://manyan.julin.ai/rust/): The manyan crate: check a specification in process and get what it found as Rust values.
+- [C Library](https://manyan.julin.ai/manual/library/): Embed Manyan with its C API: check a spec in process and define native operators.
+- [Writing a Frontend for Manyan](https://manyan.julin.ai/reference/frontend/): Build a model in memory through manyan.h's IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.
+- [MCP Server](https://manyan.julin.ai/manual/mcp/): manyan -mcp serves the Model Context Protocol, for an agent to check, simulate and explore specs.
+- [The Manyan TLA⁺ Standard](https://manyan.julin.ai/reference/standard/): The language Manyan accepts and the results it must produce: what a specification means, with manyan-sem deciding and TLC 1.8.0 a cross-check.
+- [The Manyan Output Specification](https://manyan.julin.ai/reference/output/): What Manyan prints for each outcome of each mode, and its exit statuses: TLC's output at first, changed only by a new version.
+- [The Manyan Type Annotation Standard](https://manyan.julin.ai/reference/types/): What @type and @typeAlias comments say, where they go, the type of every operator, and which modules -typecheck accepts.
+- [Standard Modules](https://manyan.julin.ai/reference/std/): The operators of TLC's standard modules and CommunityModules that Manyan computes in C, and how to write one.
+- [Testing](https://manyan.julin.ai/manual/testing/): How Manyan is tested against TLC and Apalache: conformance suites, fuzzing, and reference semantics.
+- [Benchmark](https://manyan.julin.ai/benchmarks/): Manyan against TLC on the bench specs, with 1 worker and with 4: wall-clock seconds and speedups.
+- [Full Benchmark](https://manyan.julin.ai/benchmarks/full/): Manyan against TLC on the models of tlaplus/Examples: does it print what TLC prints on specs it was not written for?
+- [Symbolic Benchmark](https://manyan.julin.ai/benchmarks/symbolic/): -symbolic against Apalache on the models of tlaplus/Examples that Apalache checks.
+- [etcd Trace Validation](https://manyan.julin.ai/benchmarks/etcd/): etcd's raft trace validation, run with Manyan and with TLC.
+- [Optimizations](https://manyan.julin.ai/benchmarks/optimizations/): What made Manyan fast, what was tried and gave nothing, and how to measure.
+- [\EE under -strict: Design](https://manyan.julin.ai/reference/ee-design/): How -strict checks \EE h : F: the search over a state and the set of values h may have, and its cost.
+- [Fixed Layouts](https://manyan.julin.ai/internals/layout/): A design for checking a spec on fixed-size, packed states, and where it stands.
+- [Pair Coverage](https://manyan.julin.ai/internals/pairs/): tests/pairs: small specifications that combine two features, run in TLC and in Manyan.
+- [Specular Findings](https://manyan.julin.ai/reference/specular/): Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.
+- [Who Uses Manyan](https://manyan.julin.ai/users/): Projects that run Manyan: Specular, tla-py and FuzzTLA, and how each uses it.
+- [Roadmap](https://manyan.julin.ai/roadmap/): Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.
+- [Changelog](https://manyan.julin.ai/changelog/): Release history for Manyan.
+
+## Raw Markdown Reference
+- [apalache-gaps.md](https://manyan.julin.ai/apalache-gaps.md)
+- [backends.md](https://manyan.julin.ai/backends.md)
+- [benchmark.md](https://manyan.julin.ai/benchmark.md)
+- [ee-design.md](https://manyan.julin.ai/ee-design.md)
+- [etcd.md](https://manyan.julin.ai/etcd.md)
+- [frontend.md](https://manyan.julin.ai/frontend.md)
+- [fullbench.md](https://manyan.julin.ai/fullbench.md)
+- [layout.md](https://manyan.julin.ai/layout.md)
+- [lint-fmt.md](https://manyan.julin.ai/lint-fmt.md)
+- [manual.md](https://manyan.julin.ai/manual.md)
+- [manyanlib.md](https://manyan.julin.ai/manyanlib.md)
+- [optimizations.md](https://manyan.julin.ai/optimizations.md)
+- [pairs.md](https://manyan.julin.ai/pairs.md)
+- [prove.md](https://manyan.julin.ai/prove.md)
+- [reference.md](https://manyan.julin.ai/reference.md)
+- [roadmap.md](https://manyan.julin.ai/roadmap.md)
+- [specular-guidance-changes.md](https://manyan.julin.ai/specular-guidance-changes.md)
+- [specular-guidance-features.md](https://manyan.julin.ai/specular-guidance-features.md)
+- [specular-guidance-semantics.md](https://manyan.julin.ai/specular-guidance-semantics.md)
+- [specular-guidance.md](https://manyan.julin.ai/specular-guidance.md)
+- [specular.md](https://manyan.julin.ai/specular.md)
+- [standards/output.md](https://manyan.julin.ai/standards/output.md)
+- [standards/tla2.md](https://manyan.julin.ai/standards/tla2.md)
+- [standards/types.md](https://manyan.julin.ai/standards/types.md)
+- [std.md](https://manyan.julin.ai/std.md)
+- [strict.md](https://manyan.julin.ai/strict.md)
+- [symbolic-bench.md](https://manyan.julin.ai/symbolic-bench.md)
+- [tlasm.md](https://manyan.julin.ai/tlasm.md)
+- [users.md](https://manyan.julin.ai/users.md)
+
+## Ecosystem
+- [Temporal Typing](https://temporal-typing.julin.ai/): Behavioural specifications for Python, written as type annotations.
+- [Tanny](https://tanny.julin.ai/): Model-check Temporal Typing specifications with Manyan.
