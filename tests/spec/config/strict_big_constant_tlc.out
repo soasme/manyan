@@ -1,6 +1,2 @@
-Error: TLC threw an unexpected exception.
-This was probably caused by an error in the spec or model.
-See the User Output or TLC Console for clues to what happened.
-The exception was a java.lang.NumberFormatException
-: For input string: "1180591620717411303424"
+Error: The number 1180591620717411303424 is past TLC's integers; -strict reads it.
 exit 255

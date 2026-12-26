@@ -12,6 +12,8 @@ Unreleased:
   value, as TLC (#796).
 - `-metadir` failed on a macOS volume under 256 GiB with `cannot map
   .../store` (#791).
+- A constant past 64 bits without -strict printed TLC's crash; it now says the
+  number is past TLC's integers and -strict reads it (#296).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
