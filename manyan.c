@@ -40260,6 +40260,11 @@ static void live_first(void) {
    TLC does, and a violation among the states expanded, their steps all
    known, is one of the whole graph. */
 static int live_watched, live_checked;   /* the states expanded at the last of each */
+/* Set while a variant's successors are generated: an error then is one of
+   the next-state action, which the search, keeping one state of each
+   symmetry class, did not meet. */
+static int variant_failing;
+
 static int live_error(void), open_prefix(void);
 static void collect_fairnesses(void);
 static int live_violated(void), cut_reported(int violated);
@@ -40313,6 +40318,14 @@ static void live_watch(int n) {
 }
 
 static int live_error(void) {
+    if (variant_failing) {   /* TLC: with the behavior to the last state it found */
+        int status = eval_failure_status();
+        reprinting = variant_failing = 0;
+        handler = NULL;
+        print_next_failure(nstates - 1, NULL, 0, status);
+        print_counts(0);
+        return check_failure_status(1);
+    }
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) return live_report(live_unfingerprinted());
@@ -40956,7 +40969,9 @@ static void variant_expand(Variant *v) {
     arena = &scratch_arena;
     Region *region = region_open();
     reprinting = 1;
+    variant_failing = 1;
     generate_again(variant_values(v), 0, nactions);
+    variant_failing = 0;
     reprinting = quiet;
     int n = real_found.n, *to = xmalloc(sizeof(int) * (size_t)(n + 1));
     Value ***st = xmalloc(sizeof(Value **) * (size_t)(n + 1));
@@ -50873,7 +50888,7 @@ static void reset_check(void) {
     Z(cov_at); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     /* raised and lowered around a walk, which an error can leave raised */
-    Z(printing_kept); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(xp_procedure);
+    Z(printing_kept); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
     scan_cut = INT_MAX;
     frame_floor = -1;
