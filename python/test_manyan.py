@@ -6,10 +6,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import warnings
 import zipfile
@@ -71,6 +73,27 @@ class TestResult(unittest.TestCase):
         self.assertEqual(r.actions[1]["location"],
                          {"beginLine": 9, "beginColumn": 12, "endLine": 9, "endColumn": 37, "module": "DieHard"})
         self.assertEqual((r.loop, r.generated, r.distinct, r.left, r.depth), (0, 73, 14, 1, 7))
+
+    @unittest.skipUnless("MANYAN_LIB" in os.environ and hasattr(signal, "SIGALRM"), "needs the library and SIGALRM")
+    def test_interrupt(self):
+        """Ctrl-C's KeyboardInterrupt cancels check, with workers too, and the next check runs (#1196)."""
+        wide = spec("W", "EXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y \\in 1..1000\n"
+                         "Next == x' = x + 1 /\\ y' = y", "INIT Init\nNEXT Next\n")
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in wide.items():
+                Path(d, name).write_text(text)
+            was = signal.signal(signal.SIGALRM, signal.default_int_handler)
+            try:
+                for workers in 1, 4:
+                    began = time.monotonic()
+                    signal.setitimer(signal.ITIMER_REAL, 1)
+                    with self.assertRaises(KeyboardInterrupt):
+                        manyan.check(Path(d, "W"), workers=workers, timeout=60, no_te_spec=1)
+                    self.assertLess(time.monotonic() - began, 30)
+            finally:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+                signal.signal(signal.SIGALRM, was)
+        self.assertEqual(manyan.check(ROOT / "examples" / "DieHard", no_te_spec=1).status, 12)
 
     def test_values(self):
         r = check(["V"], spec("V", """EXTENDS Naturals
@@ -170,7 +193,7 @@ Inv == m # M""", "CONSTANT M = M\nINIT Init\nNEXT Next\nINVARIANT Inv\n")).resul
                 os.chdir(here)
 
     def test_deep_expression_in_small_thread(self):
-        # Specular D-24: a chain of 3000 + in a 2 MB thread, a Rust thread's, is TLC's StackOverflowError, not a crash
+        # Specular D-24: a chain of 3000 + in a small thread, as a Rust thread's, is TLC's StackOverflowError, not a crash
         if "MANYAN_LIB" not in os.environ:
             return
         with tempfile.TemporaryDirectory() as d:
@@ -179,7 +202,7 @@ Inv == m # M""", "CONSTANT M = M\nINIT Init\nNEXT Next\nINVARIANT Inv\n")).resul
             here, out = os.getcwd(), []
             os.chdir(d)
             try:
-                size = threading.stack_size(2 << 20)
+                size = threading.stack_size(1 << 20)   # not 2 MB: glibc would reuse a finished 8 MB stack for it
                 thread = threading.Thread(target=lambda: out.append(manyan.check("M")))
                 thread.start(), thread.join()
                 threading.stack_size(size)
