@@ -20,6 +20,23 @@ theorem mem_Nat_iff (h : M.Axioms) {k : U} : M.holds (M.mem k M.Nat) ↔ ∃ z, 
   ⟨fun hk => let ⟨z, e⟩ := Int_ofInt h (Nat_sub_Int h hk); ⟨z, e, (ofInt_mem_Nat h).1 (e ▸ hk)⟩,
     fun ⟨_, e, hz⟩ => e ▸ (ofInt_mem_Nat h).2 hz⟩
 
+theorem subint_mem_Int (h : M.Axioms) {a b : U} (ha : M.holds (M.mem a M.Int)) (hb : M.holds (M.mem b M.Int)) :
+    M.holds (M.mem (M.subint a b) M.Int) := by
+  obtain ⟨x, rfl⟩ := Int_ofInt h ha; obtain ⟨y, rfl⟩ := Int_ofInt h hb
+  rw [subint_ofInt h]; exact ofInt_mem_Int h _
+
+/-- `a % b`, of `a \in Int`, `b \in Nat` and `b > 0`, is in `0..b-1`: the index of a ring. -/
+theorem mod_mem_intvl (h : M.Axioms) {a b : U} (ha : M.holds (M.mem a M.Int)) (hb : M.holds (M.mem b M.Nat))
+    (hp : M.holds (M.less (M.ofInt 0) b)) :
+    M.holds (M.mem (M.mod a b) (M.intvl (M.ofInt 0) (M.subint b (M.ofInt 1)))) := by
+  obtain ⟨x, rfl⟩ := Int_ofInt h ha
+  obtain ⟨n, rfl, -⟩ := (mem_Nat_iff h).1 hb
+  have hp' := holds_conj.1 hp
+  have h1 := (holds_leq_ofInt h).1 hp'.1
+  have h2 : (0 : _root_.Int) ≠ n := fun e => holds_not.1 hp'.2 (holds_eq.2 (by rw [e]))
+  rw [mod_ofInt h _ _ (by omega), subint_ofInt h, holds_mem_intvl h]
+  exact ⟨_, rfl, Int.emod_nonneg _ (by omega), by have := Int.emod_lt_of_pos x (show 0 < n by omega); omega⟩
+
 open Classical in
 theorem cond_ite (A t e : U) : M.cond A t e = if M.holds A then t else e := by
   split

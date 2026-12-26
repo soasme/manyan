@@ -48,6 +48,11 @@ theorem update_mem_FuncSet (h : M.Axioms) {f k S T : U} {e : U → U} :
   rw [holds_mem_FuncSet h, DOMAIN_update h]
   exact ⟨fun ⟨_, d, v⟩ => ⟨d, v⟩, fun ⟨d, v⟩ => ⟨h.fcnIsAFcn _ _, d, v⟩⟩
 
+/-- `\E x \in a..b : P(x)`, by its first value `a`. -/
+theorem exists_intvl_lo {a b : U} {P : U → Prop} (hm : M.holds (M.mem a (M.intvl a b)))
+    (hp : M.holds (M.mem a (M.intvl a b)) → P a) : ∃ x, M.holds (M.mem x (M.intvl a b)) ∧ P x :=
+  ⟨a, hm, hp hm⟩
+
 /-! ## Records -/
 
 /-- `[k1 |-> e1, ...]`, as `den` has it: a function on the fields. -/
@@ -510,15 +515,59 @@ elab "tla_opaque" : tactic => withMainContext do
         ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩
       simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
 
+open Lean Meta Elab Tactic in
+/-- `tla_rigid`: of each definition `X` a step has no `DEF` of, whose body reads no state variable
+(`ProcSet == 0..N-1`), `X` as one value at every moment, so that it is the same term at a step's
+two states. `X` is not unfolded: its value is unknown, as `DEF` has it. -/
+elab "tla_rigid" : tactic => withMainContext do
+  let mut seen : Array Lean.Expr := #[]
+  let mut todo : List Lean.Expr := [← instantiateMVars (← getMainTarget)]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do todo := (← instantiateMVars d.type) :: todo
+  while !todo.isEmpty do
+    let e : Lean.Expr := todo.head!
+    todo := todo.tail!
+    if e.isAppOfArity ``List.lookup 5 && e.getArg! 3 matches Lean.Expr.lit (.strVal _) && !e.hasLooseBVars && !seen.contains e then
+      seen := seen.push e
+    match e with
+    | .app f a => todo := f :: a :: todo
+    | .lam _ t b _ | .forallE _ t b _ => todo := t :: b :: todo
+    | .mdata _ b => todo := b :: todo
+    | _ => pure ()
+  for lk in seen do
+    let Lean.Expr.lit (.strVal x) := lk.getArg! 3 | continue
+    let some c ← observing? (realizeGlobalConstNoOverload (mkIdent (.mkSimple s!"lookup_{x}"))) | continue
+    let cst ← mkConstWithFreshMVarLevels c
+    let (args, _, ty) ← forallMetaTelescope (← inferType cst)
+    let some (_, lhs, rhs) := ty.eq? | continue
+    unless ← isDefEq lhs lk do continue
+    let pf ← instantiateMVars (mkAppN cst args)
+    let mean := (← instantiateMVars rhs).appArg!
+    let Md := mkIdent `M.default
+    -- `rfl` proves it only of a definition that reads no variable
+    try
+      evalTactic (← `(tactic| (
+        obtain ⟨e, hf⟩ : ∃ e, $(← Term.exprToSyntax lk) = some ($(← Term.exprToSyntax mean.appFn!) fun _ => e) :=
+          ⟨$(← Term.exprToSyntax mean.appArg!) { cur := fun _ => $Md, nxt := fun _ => $Md },
+            by rw [$(← Term.exprToSyntax pf):term]; exact congrArg (fun f => some ($(← Term.exprToSyntax mean.appFn!) f)) (funext fun _ => rfl)⟩
+        simp (config := { failIfUnchanged := false }) only [hf] at *)))
+    catch _ => pure ()
+
 /-- `tla_grind h`: `grind` with the facts of the model's functions, sets, records and sequences. -/
 syntax "tla_grind " term : tactic
+
+/-- `tla_lo h`: of a goal `\E x \in a..b : P(x)`, or a disjunction of one, the value `a`: the
+interval has it where `a <= b`, and `P(a)` is then a goal of `tla_finish`, `a..b` a set the
+context says. -/
+syntax "tla_lo " term : tactic
+
 macro_rules
   | `(tactic| tla_grind $h) => `(tactic|
     grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, addint_ofInt $h, subint_ofInt $h,
-      holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
+      holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, subint_mem_Int $h, mod_mem_intvl $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
 
@@ -551,8 +600,24 @@ macro_rules
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
          tla_grind $h)
       | tla_arith $h
+      | tla_lo $h
       | (tla_branch
          all_goals tla_grind $h)))
+
+macro_rules
+  | `(tactic| tla_lo $h) => `(tactic| (
+    first
+      | (refine exists_intvl_lo ?_ ?_
+         · simp (config := { failIfUnchanged := false }) only [holds_mem_intvl' $h, mem_Nat_iff $h, Model.less, holds_conj,
+             holds_leq_ofInt $h, ofInt_mem_Int $h, holds_not, holds_imp, holds_disj] at *
+           all_goals try and_intros
+           all_goals tla_cases
+           all_goals try tla_ints $h
+           all_goals omega
+         · intro _
+           tla_finish $h)
+      | (refine Or.inl ?_; tla_lo $h)
+      | (refine Or.inr ?_; tla_lo $h)))
 
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
