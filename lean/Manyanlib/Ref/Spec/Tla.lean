@@ -477,7 +477,7 @@ syntax "tla_finish " term : tactic
 macro_rules
   | `(tactic| tla_finish $h) => `(tactic| (
     first
-      | grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+      | grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, addint_ofInt $h, subint_ofInt $h,
@@ -486,7 +486,7 @@ macro_rules
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h]
       | (tla_diag $h
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
-         grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+         grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
          holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
          record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
          isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, addint_ofInt $h, subint_ofInt $h,
