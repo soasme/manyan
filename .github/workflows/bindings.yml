@@ -1,0 +1,36 @@
+# The language packages' own -backend commands against manyan's (#1013).
+name: bindings
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ["python/**", "manyan.c", "tests/backends.py", "tests/backends_parity.py", ".github/workflows/bindings.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: cc -O2 -w manyan.c manyan-std.c -lm -lpthread -o manyan
+      - name: Install the wheel
+        run: |
+          python3 python/wheel.py any "$RUNNER_TEMP/whl" manyan
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP"/venv/bin/pip install "$RUNNER_TEMP"/whl/*.whl
+          printf '#!/bin/sh\nexec %s -m manyan "$@"\n' "$RUNNER_TEMP/venv/bin/python" > "$RUNNER_TEMP/pym"
+          chmod +x "$RUNNER_TEMP/pym"
+      - run: cd "$RUNNER_TEMP" && python3 "$GITHUB_WORKSPACE/tests/backends.py" --binding "$RUNNER_TEMP/pym"
+      - run: cd "$RUNNER_TEMP" && python3 "$GITHUB_WORKSPACE/tests/backends_parity.py" "$GITHUB_WORKSPACE/manyan" "$RUNNER_TEMP/pym"

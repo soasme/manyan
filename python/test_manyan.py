@@ -2,12 +2,16 @@
 the same in this process. `make test-python` runs them on ./manyan and on
 the library MANYAN_LIB names, or on the executable MANYAN names."""
 import dataclasses
+import hashlib
+import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import unittest
@@ -575,6 +579,65 @@ class TestIR(unittest.TestCase):
         self.assertEqual((run.status, run.error), (255, ir.error))
         with self.assertRaises(ValueError):
             manyan.IR(2)
+
+
+@unittest.skipIf(sys.platform == "win32", "-backend needs fork")
+class TestBackend(unittest.TestCase):
+    """manyan.backend; tests/backends*.py compare it with manyan."""
+
+    def run_command(self, d, *args, **env):
+        code = ("import sys; from manyan import backend; sys.exit(backend.command(sys.argv[1:]) or 0)")
+        index = Path(d, "index.json").as_uri()
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "python"), "MANYAN_HOME": os.path.join(d, "h\u00e9"),
+               "MANYAN_BACKENDS_INDEX": index, **env}
+        return subprocess.run([sys.executable, "-c", code, *args], cwd=d, env=env, capture_output=True, text=True)
+
+    def index(self, d, links=()):
+        """An index of one fake checker, with a name past ASCII in it."""
+        archive = Path(d, "tlc.tar.gz")
+        with tarfile.open(archive, "w:gz") as t:
+            for name in ("tlc/bin/tlc", "tlc/lib/\u00e9"):
+                info = tarfile.TarInfo(name)
+                info.mode = 0o755
+                t.addfile(info, io.BytesIO())
+            for name, to in links:
+                info = tarfile.TarInfo(f"tlc/{name}")
+                info.type, info.linkname = tarfile.SYMTYPE, to
+                t.addfile(info)
+        system = {"Darwin": "macos", "Linux": "linux"}[platform.system()]
+        machine = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64"}[platform.machine()]
+        entry = {"checker": "tlc", "version": "1", "target": f"{system}-{machine}", "url": archive.as_uri(),
+                 "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}
+        Path(d, "index.json").write_text(json.dumps({"release": "1", "artifacts": [entry]}))
+        return entry["target"]
+
+    def test_install_past_ascii(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = self.index(d)
+            run = self.run_command(d, "-backend-install", "tlc", TMPDIR=d)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            tree = Path(d, "h\u00e9", "backends", "tlc", f"1-{target}", "tlc")
+            self.assertEqual(os.listdir(tree / "lib"), ["\u00e9"])
+            self.assertEqual(sorted(os.listdir(Path(d, "h\u00e9", "backends"))), ["tlc"])
+
+    def test_refuses_links_outside(self):
+        for links in ([("l", "/etc")], [("l", "../../..")], [("a", "c/../.."), ("c", ".")], [("l", "l")]):
+            with self.subTest(links), tempfile.TemporaryDirectory() as d:
+                self.index(d, links)
+                run = self.run_command(d, "-backend-install", "tlc")
+                self.assertEqual(run.returncode, 255, run.stderr)
+                self.assertIn("cannot unpack", run.stderr)
+
+    def test_warns_before_refusing_the_installed(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = self.index(d)
+            self.assertEqual(self.run_command(d, "-backend-install", "tlc").returncode, 0)
+            pin = {"tlasm": 1, "backends": {"tlc": {"version": "1", "sha256": {target: "abc"}}}}
+            Path(d, "tlasm.json").write_text(json.dumps(pin))
+            run = self.run_command(d, "-backend", "tlc", "Spec")
+            self.assertEqual(run.returncode, 255, run.stderr)
+            self.assertIn("pin has no release", run.stderr.split("\n")[0])
+            self.assertIn("is installed with SHA-256", run.stderr.split("\n")[1])
 
 
 @unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")

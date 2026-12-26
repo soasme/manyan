@@ -63,5 +63,20 @@ for test in model.sample("2 \\in got", n=3):
 model.walk(QueueDriver(), depth=20)        # online: the spec and the system step together
 ```
 
+`python -m manyan -backend ...` runs
+[another checker](https://github.com/soasme/manyan/blob/main/docs/backends.md)
+and needs no `curl` or `tar`: Python downloads and unpacks it. It is not
+`curl`, so:
+
+- Only an `http://` proxy is used. A SOCKS or `https://` proxy gives
+  `cannot download`.
+- A `no_proxy` entry is a host name, a domain or `*`, not an address range
+  such as `10.0.0.0/8`.
+- `.curlrc` is not read, so neither are its proxy, certificates or client
+  certificate.
+- On macOS a certificate added to the Keychain is not trusted; name it, with
+  the other roots, in a file `CURL_CA_BUNDLE` or `SSL_CERT_FILE` points to.
+- A download that gets nothing for 300 seconds fails.
+
 See [the manual](https://github.com/soasme/manyan/blob/main/docs/manual.md),
 and its [model-based testing](https://github.com/soasme/manyan/blob/main/docs/manual.md#model-based-testing).
