@@ -602,7 +602,7 @@ def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
       | d :: x :: _ =>   -- `I!x` of an instance: `x` a definition of its module
         if let some i := m.instances.find? (·.name == d) then
           let exported := exportsOf mods [m.name] i.module false
-          if !exported.isEmpty && ident x && !exported.any (fun p => p.1 == x) then
+          if !exported.isEmpty && ident x && !exported.any (fun p => p.1 == x) && !mods.any (·.locals.contains x) then
             undef s!"{o}, which {i.module} does not define"
       | [] => pure ()
 
