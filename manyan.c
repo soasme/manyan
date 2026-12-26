@@ -20093,7 +20093,9 @@ static void fp_overflow(void) {
 }
 
 static void fp_insert(int idx) {
-    if ((nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();   /* not while workers read the table at a level */
+    /* not while workers read the table at a level, but that -fpstop, which
+       moves nothing, ends the check at the first state past its budget */
+    if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
     if ((nstates - fp_spilled + 1) * 2 >= fp_size) {
         if (fp_size >= 1 << 30) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         int size = fp_size ? fp_size * 2 : 1 << 16;
