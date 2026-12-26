@@ -53437,7 +53437,7 @@ static int tlasm_command(int argc, char **argv) {
 
 /* A checker of the index (where: its URL) or an installed one (its directory). */
 typedef struct { char *name, *version, *release, *sha, *where; } BkChecker;
-typedef struct { BkChecker *v; int n; char *release; int local; } BkList;
+typedef struct { BkChecker *v; int n; char *release; int local; Json *all; } BkList;   /* all: an index's artifacts, every system's */
 
 static void bk_die(const char *fmt, ...) {
     va_list ap;
@@ -53527,11 +53527,14 @@ static char *bk_tmp(void) {
     return bk_scratch(t && *t ? t : "/tmp");
 }
 
-/* url's content in file. Only https; file:// too where the index came from one. */
-static void bk_fetch(const char *url, const char *file, int local) {
+/* url's content in file; whether it was had. Only https; file:// too where the index came from one. */
+static int bk_try_fetch(const char *url, const char *file, int local) {
     if (strncmp(url, "https://", 8) && !(local && !strncmp(url, "file://", 7))) bk_die("%s is not an https:// URL", url);
-    if (bk_call((char *[]){"curl", "-gfsSL", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, (char *)url, NULL}))
-        bk_die("cannot download %s", url);
+    return !bk_call((char *[]){"curl", "-gfsSL", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, (char *)url, NULL});
+}
+
+static void bk_fetch(const char *url, const char *file, int local) {
+    if (!bk_try_fetch(url, file, local)) bk_die("cannot download %s", url);
 }
 
 /* SHA-256 of the file. */
@@ -53546,20 +53549,34 @@ static void bk_sha_file(const char *path, char hex[65]) {
     close(fd);
 }
 
-/* The index of the target's checkers: the latest release's, or release's, which
-   a pin names for a version later releases no longer have. */
-static BkList bk_index(const char *release) {
+static const char *bk_index_url(const char *release) {
     const char *url = getenv("MANYAN_BACKENDS_INDEX"), *releases = getenv("MANYAN_BACKENDS_RELEASES");
-    if (!url || !*url) url = BK_INDEX;
-    if (release) url = tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
-    char *file = tl_cat("%s/index.json", bk_tmp());
+    if (release) return tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
+    return url && *url ? url : BK_INDEX;
+}
+
+/* The scratch directory of what is read of the releases, one of the few a run has. */
+static const char *bk_read_dir(void) {
+    static char *dir;
+    if (!dir) dir = bk_tmp();
+    return dir;
+}
+
+/* The index of the target's checkers: the latest release's, or release's, which
+   a pin names for a version later releases no longer have. With no release in
+   the list where need is 0 and it cannot be had. */
+static BkList bk_index_if(const char *release, int need) {
+    const char *url = bk_index_url(release);
+    char *file = tl_cat("%s/index.json", bk_read_dir());
     BkList l = {0};
     l.local = !strncmp(url, "file://", 7);
-    bk_fetch(url, file, l.local);
+    if (need) bk_fetch(url, file, l.local);
+    else if (!bk_try_fetch(url, file, l.local)) return l;
     const char *p = read_file(file);
     Json *j = p ? json_parse(&p, 0) : NULL, *a = json_get(j, "artifacts");
     if (!j || !a || a->kind != 'a' || !json_str(j, "release")) bk_die("%s is not a release index", url);
     l.release = xstrdup(json_str(j, "release"));
+    l.all = a;
     for (int i = 0; i < a->n; i++) {
         Json *e = a->v[i];
         const char *c = json_str(e, "checker"), *v = json_str(e, "version"), *t = json_str(e, "target"), *u = json_str(e, "url"), *s = json_str(e, "sha256");
@@ -53571,6 +53588,8 @@ static BkList bk_index(const char *release) {
     }
     return l;
 }
+
+static BkList bk_index(const char *release) { return bk_index_if(release, 1); }
 
 static BkChecker *bk_find(BkList *l, const char *name, const char *version) {
     for (int i = 0; i < l->n; i++) if (!strcmp(l->v[i].name, name) && (!version || !strcmp(l->v[i].version, version))) return &l->v[i];
@@ -53682,25 +53701,63 @@ static const char *bk_pin(const char *dir, const char *name, const char **releas
     return NULL;
 }
 
+/* The release that had name's version, by the latest release's versions.json,
+   which lists every one ever released, beside its index; the one whose archive
+   for this system has sha, if given. NULL, *unread its URL, where the file
+   cannot be had. */
+static const char *bk_release_of(const char *name, const char *version, const char *sha, const char **unread) {
+    const char *index = bk_index_url(NULL), *slash = strrchr(index, '/');
+    if (!slash) return NULL;
+    char *url = tl_cat("%.*sversions.json", (int)(slash + 1 - index), index), *file = tl_cat("%s/versions.json", bk_read_dir());
+    const char *p = bk_try_fetch(url, file, !strncmp(url, "file://", 7)) ? read_file(file) : NULL;
+    Json *j = p ? json_parse(&p, 0) : NULL, *c = json_get(j, "checkers");
+    if (!c || c->kind != 'o') { *unread = url; return NULL; }
+    Json *v = json_get(json_get(c, name), version);
+    for (int i = 0; v && v->kind == 'a' && i < v->n; i++) {   /* newest first */
+        const char *r = json_str(v->v[i], "release"), *h = json_str(json_get(v->v[i], "sha256"), bk_target());
+        if (r && bk_word(r) && h && (!sha || !strcmp(h, sha))) return xstrdup(r);
+    }
+    return NULL;
+}
+
+/* name's version (NULL: the latest) in release's index, or with no release in
+   the latest, else in the one versions.json names; index, the one it is of. */
+static BkChecker *bk_locate(BkList *index, const char *name, const char *version, const char *release, const char *sha) {
+    *index = bk_index(release);
+    BkChecker *c = bk_find(index, name, version);
+    const char *unread = NULL, *had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
+    if (had) {
+        BkList old = bk_index(had);
+        if ((c = bk_find(&old, name, version))) *index = old;
+    }
+    if (c) return c;
+    Buf has = {0};
+    for (int i = 0; i < index->n; i++) buf_printf(&has, " %s@%s", index->v[i].name, index->v[i].version);
+    BkChecker *other = bk_find(index, name, NULL);
+    bk_die("no %s%s%s for %s in release %s; it has:%s%s%s%s%s%s", name, version ? " " : "", version ? version : "", bk_target(), index->release, has.s ? has.s : "",
+           other ? "\nmanyan: to pin one: manyan -backend-pin " : "", other ? tl_cat("%s@%s", name, other->version) : "",
+           unread ? "\nmanyan: an older release may have it, but cannot read " : "", unread ? unread : "", "");
+    return NULL;
+}
+
 /* The checker NAME[@VERSION] names: the version given, else the project's pin,
-   else the newest installed, else the index's; installed first if need be. */
-static BkChecker bk_resolve(const char *dir, const char *name, const char *version) {
+   else the newest installed, else the index's; installed first if need be.
+   With warn, what the pin of that version leaves unchecked is said. */
+static BkChecker bk_resolve(const char *dir, const char *name, const char *version, int warn) {
     const char *release = NULL, *sha = NULL, *pinned = bk_pin(dir, name, &release, &sha);
     if (!version) version = pinned;
     if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
     if (release && !bk_word(release)) bk_die("not a release: %s", release);
+    if (warn && pinned && version && !strcmp(pinned, version) && (!release || !sha))
+        fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version,
+                release ? "hash for " : "release", release ? bk_target() : "", name, version);
     BkList have = bk_installed(name);
     for (int i = 0; i < have.n; i++) if (!version || !strcmp(have.v[i].version, version)) {
         if (sha && strcmp(have.v[i].sha, sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; run -backend-remove %s@%s", name, version, have.v[i].sha, sha, name, version);
         return have.v[i];
     }
-    BkList index = bk_index(release);
-    BkChecker *c = bk_find(&index, name, version);
-    if (!c) {
-        Buf has = {0};
-        for (int i = 0; i < index.n; i++) buf_printf(&has, " %s@%s", index.v[i].name, index.v[i].version);
-        bk_die("no %s%s%s for %s in release %s; it has:%s", name, version ? " " : "", version ? version : "", bk_target(), index.release, has.s ? has.s : "");
-    }
+    BkList index;
+    BkChecker *c = bk_locate(&index, name, version, release, sha);
     if (sha && strcmp(c->sha, sha)) bk_die("%s %s has SHA-256 %s in release %s, not the pin's %s; nothing installed", name, version, c->sha, index.release, sha);
     return bk_install(&index, c);
 }
@@ -53867,7 +53924,7 @@ static int bk_run(int argc, char **argv) {
     if (version) *version++ = 0;
     if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", argv[2]);
     char *spec = argv[argc - 1], *slash = strrchr(spec, '/'), *dir = slash ? xstrndup(spec, (size_t)(slash - spec) + 1) : xstrdup("");
-    BkChecker c = bk_resolve(dir, name, version);
+    BkChecker c = bk_resolve(dir, name, version, 1);
     char *json = tl_cat("%s/%s/checker.json", c.where, name), *text = read_file(json);
     const char *p = text;
     Json *meta = text ? json_parse(&p, 0) : NULL, *run = json_get(meta, "run");
@@ -53889,14 +53946,27 @@ static int bk_run(int argc, char **argv) {
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
     char *root = tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
-    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version);   /* @VERSION, from the pin's release if it is the pin's (#318) */
+    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version, 0);   /* @VERSION, from the pin's release if it is the pin's (#318) */
     Json *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     Json *old = json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
     const char *ov = old && old->kind == 'o' ? json_str(old, "version") : NULL, *orel = ov ? json_str(old, "release") : NULL;
-    Json *oh = ov && !strcmp(ov, c.version) && orel && !strcmp(orel, c.release) ? json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
+    Json *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
+    /* every system's hash in the release's index, so a pin made here protects
+       the others; none it has is changed */
+    BkList index = bk_index_if(NULL, 0);
+    if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
+    if (!index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
+    for (int i = 0; index.release && i < index.all->n; i++) {
+        Json *e = index.all->v[i];
+        const char *n = json_str(e, "checker"), *v = json_str(e, "version"), *t = json_str(e, "target"), *sum = json_str(e, "sha256"), *was;
+        if (strcmp(n, name) || strcmp(v, c.version) || !bk_word(t) || strlen(sum) != 64 || strspn(sum, "0123456789abcdef") != 64) continue;
+        was = strcmp(t, bk_target()) ? json_str(h, t) : c.sha;
+        if (was && strcmp(was, sum)) bk_die("%s %s for %s has SHA-256 %s in release %s, not %s; %s is left as it was", name, c.version, t, sum, c.release, was, path);
+        tl_set(h, t, tl_string(sum));
+    }
     tl_set(h, bk_target(), tl_string(c.sha));
     tl_set(p, "version", tl_string(c.version)), tl_set(p, "release", tl_string(c.release)), tl_set(p, "sha256", h);
     tl_set(b, name, p);
@@ -53919,9 +53989,8 @@ static int bk_command(int argc, char **argv) {
     }
     if (argc == 3 && name && bk_word(name) && (!version || bk_word(version))) {
         if (!strcmp(verb, "-install")) {
-            BkList index = bk_index(NULL);
-            BkChecker *c = bk_find(&index, name, version);
-            if (!c) bk_die("no %s%s%s for %s in release %s", name, version ? " " : "", version ? version : "", bk_target(), index.release);
+            BkList index;
+            BkChecker *c = bk_locate(&index, name, version, NULL, NULL);
             BkChecker i = bk_install(&index, c);
             printf("%s %s: %s\n", i.name, i.version, i.where);
             return 0;

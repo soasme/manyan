@@ -12,9 +12,24 @@ homepage.workspace = true
 authors.workspace = true
 keywords.workspace = true
 
+[features]
+# manyan::backend: other TLA+ checkers, downloaded and run as `manyan -backend` does.
+backend = ["dep:flate2", "dep:sha2", "dep:tar", "dep:ureq"]
+
 [dependencies]
 manyan-sys = { workspace = true }
 libc = { workspace = true }
+flate2 = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+tar = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
+
+[[example]]
+name = "backend"
+required-features = ["backend"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dev-dependencies]
 tempfile = { workspace = true }

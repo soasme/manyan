@@ -633,8 +633,8 @@ test-javascript: javascript/manyan.mjs
 test-rust:
 	@broken=$$(find -L crates -type l); if [ -n "$$broken" ]; then echo "links to nothing: $$broken"; exit 1; fi
 	cargo fmt --manifest-path crates/Cargo.toml --all --check
-	cargo clippy --manifest-path crates/Cargo.toml --workspace --all-targets -- -D warnings
-	cargo test --manifest-path crates/Cargo.toml --workspace
+	cargo clippy --manifest-path crates/Cargo.toml --workspace --all-targets --all-features -- -D warnings
+	cargo test --manifest-path crates/Cargo.toml --workspace --all-features
 	cargo package --manifest-path crates/Cargo.toml --workspace --allow-dirty
 
 # The site gh-pages serves at manyan.julin.ai: docs/ as HTML pages in
