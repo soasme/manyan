@@ -892,6 +892,7 @@ static const char *java_frames[64];
 static int java_fp[64];   /* the depth of the fingerprint trace each was entered at */
 static char java_applying[64];   /* each is applying an operator of TLA+'s */
 static int java_depth;
+static int level_nesting;      /* level_in's calls running */
 /* TLC has read Integers, a module of the spec, for the trace spec it
    writes, for -dumpTrace's modules or as it reports a behavior: it then
    takes Naturals' operators from Integers' class. */
@@ -1031,6 +1032,7 @@ static _Noreturn void vfail(Expr *e, int module, int status, const char *fmt, va
         fp_depth = java_fp[outer];
     }
     xfree(small);
+    level_nesting = 0;
     java_depth = 0;   /* errors are caught outside every standard operator */
     error_expr = e;
     error_module = module;
@@ -13046,7 +13048,33 @@ static int applied_level(Expr *op, Ctx oc, Expr **args, int n, Ctx c) {
 
 /* e's level in c, where a parameter has its argument's level: TLC levels
    a temporal formula in the context it expands it in (§10.5). */
+/* The levels of the LET definitions one walk has been in, each walked once:
+   a chain of them, each using the one before twice, is else exponential. */
+static struct { Def *def; Env *env; Inst *inst; int every, level; } *let_levels;
+static int nlet_levels, caplet_levels;
+static int level_walk(Expr *e, Ctx c);
+static int let_level(Def *d, Ctx in) {
+    for (int i = 0; i < nlet_levels; i++)
+        if (let_levels[i].def == d && let_levels[i].env == in.env && let_levels[i].inst == in.inst && let_levels[i].every == every_argument)
+            return let_levels[i].level;
+    int level = level_in(d->body, in);
+    if (nlet_levels == caplet_levels) {
+        caplet_levels = caplet_levels ? 2 * caplet_levels : 64;
+        let_levels = xrealloc(let_levels, sizeof *let_levels * (size_t)caplet_levels);
+    }
+    let_levels[nlet_levels].def = d, let_levels[nlet_levels].env = in.env, let_levels[nlet_levels].inst = in.inst;
+    let_levels[nlet_levels].every = every_argument, let_levels[nlet_levels++].level = level;
+    return level;
+}
+
 static int level_in(Expr *e, Ctx c) {
+    if (!level_nesting++) nlet_levels = 0;
+    int l = level_walk(e, c);
+    level_nesting--;
+    return l;
+}
+
+static int level_walk(Expr *e, Ctx c) {
     if (e->kind == K_ENABLED) return 1;
     if (every_argument && is_oparg(e)) return 0;
     int l = expr_level(e);
@@ -13076,7 +13104,7 @@ static int level_in(Expr *e, Ctx c) {
     }
     if (e->kind == K_CALL && e->def->local == 2 && e->def->kind == D_OP && e->def->body && !e->def->recursive) {   /* a LET's: its definition's, where it is */
         Env *b = env_find(c.env, e->def);
-        int a = level_in(e->def->body, b ? (Ctx){b->ctx_env, b->ctx_inst} : c);
+        int a = let_level(e->def, b ? (Ctx){b->ctx_env, b->ctx_inst} : c);
         if (a > l) l = a;
     }
     if (is_oparg(e) && e->def && e->def->local == 2 && e->def->body) {
@@ -50739,7 +50767,7 @@ static void reset_check(void) {
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; metadir_small = -1; live_error_at = -1; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
