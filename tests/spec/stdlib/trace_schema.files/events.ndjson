@@ -1,0 +1,5 @@
+{"tag":"trace-header","schema":"0.1"}
+{"level":"debug","ts":1712329729.6,"msg":"not an event"}
+{"level":"debug","tag":"trace","event":{"name":"InitState","nid":"1","clock":1,"state":{"term":0,"vote":"0"},"role":"StateFollower"}}
+{"tag":"trace","event":{"name":"Timeout","nid":"2","clock":3,"state":{"term":2}}}
+{"tag":"trace","event":{"name":"Send","nid":"1","clock":2,"state":{},"x":{"span":"a1"}}}

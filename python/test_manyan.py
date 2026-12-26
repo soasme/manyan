@@ -577,6 +577,72 @@ class TestIR(unittest.TestCase):
             manyan.IR(2)
 
 
+class TestOtel(unittest.TestCase):
+    """manyan.otel: spans to the events of docs/standards/trace.md."""
+    EXAMPLE = ROOT / "examples/trace"
+
+    def span(self, i, name, start, parent=None, **attributes):
+        s = {"spanId": i, "name": name, "startTimeUnixNano": str(start),
+             "attributes": [{"key": k, "value": v} for k, v in attributes.items()]}
+        return {**s, "parentSpanId": parent} if parent else s
+
+    def export(self, node, *spans):
+        return json.dumps({"resourceSpans": [{"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": node}}]},
+                                              "scopeSpans": [{"spans": list(spans)}]}]})
+
+    def events(self, *exports, **rule):
+        from manyan import otel
+        return otel.events(exports, {"node": "service.name", "events": {"e": {"name": "E", **rule}}})
+
+    def test_clocks_follow_nodes_and_parents(self):
+        # b's parent is on node 1, through a span that is no event; node 2's clock is far behind
+        made, dropped = self.events(self.export("1", self.span("a", "e", 900), self.span("x", "other", 950, "a")),
+                                    self.export("2", self.span("b", "e", 5, "x"), self.span("c", "e", 6)))
+        self.assertEqual(([(e["nid"], e["clock"]) for e in made], dropped), ([("1", 1), ("2", 2), ("2", 3)], 1))
+
+    def test_values_and_partial_states(self):
+        made, _ = self.events(self.export("1", self.span("a", "e", 1, n={"intValue": "7"}, l={"arrayValue": {"values": [{"boolValue": True}]}},
+                                                             unused={"doubleValue": 0.5})),
+                              state={"n": "n", "l": "l", "gone": "gone"}, fields={"who": "n"})
+        self.assertEqual((made[0]["state"], made[0]["who"]), ({"n": 7, "l": [True]}, 7))
+
+    def test_refused(self):
+        from manyan import otel
+        for exports, rule, says in [
+                ([self.export("1", self.span("a", "e", 1), self.span("b", "e", 1))], {}, "start at the same time"),
+                ([self.export("1", self.span("a", "e", 2), self.span("b", "e", 1, "a"))], {}, "disagree"),
+                ([self.export("1", self.span("a", "e", 1, n={"doubleValue": 0.5}))], {"state": {"n": "n"}}, "none for"),
+                ([self.export("1", self.span("a", "e", 1, n={"intValue": "1"}))], {"fields": {"_n": "n"}}, "not a name")]:
+            with self.subTest(says=says), self.assertRaisesRegex(otel.TraceError, says):
+                self.events(*exports, **rule)
+
+    def test_command(self):
+        """examples/trace's spans, as the command writes them."""
+        run = subprocess.run([sys.executable, "-m", "manyan.otel", str(self.EXAMPLE / "mapping.json"), str(self.EXAMPLE / "spans.json")],
+                             capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(ROOT / "python")})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("4 events, 1 spans no rule matched", run.stderr)
+        lines = [json.loads(x) for x in run.stdout.splitlines()]
+        self.assertEqual([x["event"]["name"] for x in lines[1:]], ["Lock", "Unlock", "Lock", "Unlock"])
+        self.trace = run.stdout
+
+    @unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
+    def test_validates(self):
+        """The trace made of the spans is a behaviour of examples/trace's lock."""
+        self.test_command()
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("LockTrace.tla", "LockTrace.cfg", "TraceSpec.tla"):
+                shutil.copy(self.EXAMPLE / name, d)
+            for name in ("Json.tla", "IOUtils.tla"):
+                shutil.copy(ROOT / "tests/spec/stdlib/trace_spec.files" / name, d)
+            Path(d, "trace.ndjson").write_text(self.trace)
+            run = subprocess.run([sys.executable, "-c", "import sys, manyan; lib = sys.argv[1]; manyan.find_manyan_lib = lambda: lib; "
+                                  "run = manyan.check('LockTrace', allow_io=True); print(run.output); sys.exit(run.status)",
+                                  os.environ["MANYAN_LIB"]], cwd=d, capture_output=True, text=True,
+                                 env={**os.environ, "PYTHONPATH": str(ROOT / "python")})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+
 @unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
 class TestMBT(unittest.TestCase):
     def setUp(self):
