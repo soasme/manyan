@@ -20060,22 +20060,33 @@ static Value *permutation_group(Value *generators) {
     size_t size = 64;
     int *table = xcalloc(size, sizeof(int));   /* indices into g, plus one, by hash */
     Value *identity = mk_fcn_from(&(List){0}, &(List){0});
-    for (int i = -1; i < g.n; i++) {
-        for (int j = 0; j < generators->n; j++) {
-            Value *c = perm_compose(generators->u.set.elems[j], i < 0 ? identity : g.v[i]);
-            size_t h = (size_t)value_hash(c) & (size - 1);
-            while (table[h] && !veq(g.v[table[h] - 1], c)) h = (h + 1) & (size - 1);
-            if (table[h]) continue;
-            list_add(&g, c);
-            table[h] = g.n;
-            if ((size_t)g.n * 2 > size) {   /* grow, rehashing */
-                xfree(table);
-                size *= 2;
-                table = xcalloc(size, sizeof(int));
-                for (int k = 0; k < g.n; k++) {
-                    size_t t = (size_t)value_hash(g.v[k]) & (size - 1);
-                    while (table[t]) t = (t + 1) & (size - 1);
-                    table[t] = k + 1;
+    /* One of the permutations generates only what the group so far lacks, so
+       those in it are left out: a few generate a group of thousands. */
+    List used = {0};
+    for (int next = 0; next < generators->n; next++) {
+        Value *s = perm_compose(generators->u.set.elems[next], identity);
+        size_t at = (size_t)value_hash(s) & (size - 1);
+        while (table[at] && !veq(g.v[table[at] - 1], s)) at = (at + 1) & (size - 1);
+        if (table[at]) continue;
+        list_add(&used, generators->u.set.elems[next]);
+        /* Those found so far by the new generator, those it adds by all. */
+        for (int i = -1, old = g.n; i < g.n; i++) {
+            for (int j = i < old ? used.n - 1 : 0; j < used.n; j++) {
+                Value *c = perm_compose(used.v[j], i < 0 ? identity : g.v[i]);
+                size_t h = (size_t)value_hash(c) & (size - 1);
+                while (table[h] && !veq(g.v[table[h] - 1], c)) h = (h + 1) & (size - 1);
+                if (table[h]) continue;
+                list_add(&g, c);
+                table[h] = g.n;
+                if ((size_t)g.n * 2 > size) {   /* grow, rehashing */
+                    xfree(table);
+                    size *= 2;
+                    table = xcalloc(size, sizeof(int));
+                    for (int k = 0; k < g.n; k++) {
+                        size_t t = (size_t)value_hash(g.v[k]) & (size - 1);
+                        while (table[t]) t = (t + 1) & (size - 1);
+                        table[t] = k + 1;
+                    }
                 }
             }
         }
