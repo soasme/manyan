@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 31 of module non_set_operand_tlceval failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLCEval.tlcEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel),
+but it produced the following error:
+Shouldn't call isEmpty() on value 2
+exit 10
