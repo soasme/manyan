@@ -1489,7 +1489,7 @@ def namesFact (body f : String) : Bool :=
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
-def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
+def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat := 0) : Except String String := do
   let (m0, mods0) := (m, mods)
   -- an instance twins the `ENABLED`s of its module's own definitions (`twinOf`):
   -- one reached only through its `EXTENDS` would be read as substituted, not as §17.8 has it
@@ -1564,6 +1564,8 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let bad := m.instances.flatMap (Spec.Model.instSubsts mods mods.length) ++ Spec.Model.hidExt mods mods.length m
   -- a module reached twice lists its definitions twice: `D` keeps each once
   let once := plain && (D.map (·.1)).eraseDups.length != D.length
+  -- a big module has its plain and scoped checks as theorems of their own
+  let bigPlain := plain && !twice && !spliced && !once && D.length > 100
   let D := if once then (D.foldl (fun (seen, out) q =>
       if seen.contains q.1 then (seen, out) else (seen.insert q.1, q :: out)) (({} : Std.HashSet String), [])).2.reverse
     else D
@@ -1703,12 +1705,17 @@ theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide 
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-{if once then onceLean mods m else ""}{if split then flatOkLean m else ""}
+{if once then onceLean mods m else ""}{if split then flatOkLean m else ""}{if bigPlain then "
+-- each check a theorem of its own, so the kernel's cache of one is not the next's
+theorem plain_ok : plain? mods (mods.length + 1) m = true := by kdecide
+
+theorem scoped_ok : scopedFast? mods ((flatPlain mods (mods.length + 1) m).map (·.1)) (mods.length + 1) m = true := by kdecide
+" else ""}
 set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
+  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound " ++ (if bigPlain then "plain_ok" else "(by kdecide)") ++ ") D_nodup (scoped?_sound (by rw [scoped?_fast]; " ++ (if bigPlain then "exact scoped_ok" else "kdecide") ++ "))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, " ++ unpruned ++ "M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
@@ -1963,12 +1970,19 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
-    let base := t.name.getD s!"thm{k}"
+    -- the first `nExt` theorems are an extended module's: the module's own are numbered from 1
+    let base := t.name.getD s!"thm{k - nExt}"
     let mut stmts := tops
     let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name
     let named := assumes.filterMap fun | Expr.name x => some (x, x) | _ => none
-    let known := named ++ earlier.map fun (x, top, _) => (x, top)
+    -- of Sets.tla's axiom, the facts its theorems state (`Spec/CardAxiom.lean`): by a name, as an assumption is
+    let axiomAt := assumes.findIdx? (sameE · (.name "CardinalityAxiom"))
+    let libs : List (String × String) := if axiomAt.isSome && arities.contains ("Cardinality", 1) &&
+        ["IsFiniteSet", "IsBijection"].all (fun x => D.any (·.1 == x)) then
+      [("CardinalityZero", "card_zero"), ("CardinalityOne", "card_one")].filter fun (x, _) => !earlier.any (·.1 == x)
+      else []
+    let known := named ++ earlier.map (fun (x, top, _) => (x, top)) ++ libs.map fun (x, _) => (x, x)
     let mut unfolded : List String := []
     for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       -- the late facts, of an earlier theorem or a step of no label: no step
@@ -1982,7 +1996,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       unfolded := unfolded ++ g.defs.filter (!unfolded.contains ·)
       -- a cited step: of its statement, a temporal one's too
       -- the steps cited; an assumption is of `hA`, no hypothesis of its own
-      let cites := g.facts.filter fun f => !named.any (·.1 == f)
+      let cites := g.facts.filter fun f => !named.any (·.1 == f) && !libs.any (·.1 == f)
       -- the goal, `SEM` each expression's meaning; and the expressions
       let box (n v : Expr) := s!"(.op \"[A]_\" [{exprLit n}, {exprLit v}])"
       -- and the theorem's statement, of `Ltl.Sat` as the checker reads a temporal formula
@@ -2096,8 +2110,17 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
             assumes[i]? |>.any fun | Expr.name x => base_facts.contains x && D.any (fun (d : String × List String × Expr) => d.1 == x) | _ => false
           let inst := inst ++ String.join (cited.map fun i =>
             s!"have := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; ")
+          -- and of each cited fact of the axiom, the axiom unfolded: its fact, and the goal's, are of the unfolded operators
+          let hcs := libs.filter (base_facts.contains ·.1)
+          let libLookups := if hcs.isEmpty then [] else
+            (["CardinalityAxiom", "IsFiniteSet", "IsBijection"].map lookupName ++ ["opc_Cardinality", "Model.opConst"])
+          let inst := if hcs.isEmpty then inst else
+            let i := axiomAt.getD 0
+            inst ++ s!"have hc := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; " ++
+              s!"unfold_defs [{", ".intercalate (libLookups)}] at hc; " ++
+              (String.join (hcs.map fun (_, l) => s!"have := Spec.Model.{l} h (K := fun x => c.op \"Cardinality\" [x]) hc; ")) ++ "clear hc; "
           let lookups := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++
-            cited.filterMap fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none)
+            cited.filterMap (fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none) ++ libLookups)
           -- a cited theorem's fact of an operator applies to an expression
           -- only with the operator unfolded, as its proof had it
           let lates := String.join (late.filterMap fun f =>
@@ -2331,7 +2354,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     ({base}_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
 "
   -- what the definitions and claims read that is not defined: a constant, else a variable or an operator of TLAPS
-  let defined := D.map (·.1) ++ Spec.prelude.map (·.1)
+  let defined := D.map (·.1) ++ (Spec.prelude.map (·.1)).filter fun x => !allc.contains x && !arities.any (·.1 == x)
   let free := (reads.filter (!defined.contains ·)).eraseDups
   let consts := free.filter allc.contains
   let opcs := free.filter fun x => arities.any (·.1 == x)
@@ -2360,6 +2383,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   lookup_prelude_op (k := {((Spec.Model.preOps.lookup x).getD 0)}) (by decide) (by decide +kernel)
     (by simp [κ, Model.constsScope, cnames, onames, Function.comp_def])\n"
   out := out ++ claims
+  let opcs' := opcs.filter fun x => !(Spec.prelude.map (·.1)).contains x
   let lemmas := ["Valid", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
     "String.reduceBEq", "ite_true", "ite_false", "prim_other", "actOps", "free_var", "free_Nat", "free_Int", "free_BOOLEAN", "free_STRING", "prim_prime", "prim_unchanged", "prim_box", "prim_angle", "prim_enabled", "prime_step",
     "Model.bindParams", "List.zip", "List.zipWith_cons_cons", "List.zipWith_nil_left", "List.zipWith_nil_right",
@@ -2367,7 +2391,8 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     "List.map_cons", "List.map_nil", "Nat.reduceAdd", "Nat.reduceSub", "Model.Arg.toExp",
     "Model.denUpdates", "List.foldl_cons", "List.foldl_nil"] ++ claimNames ++
     (consts.map (s!"const_{leanName ·}")) ++
-    (opcs.map (s!"opc_{leanName ·}")) ++ (if opcs.isEmpty then [] else ["Model.opConst"]) ++
+    -- not that of a prelude operator it names: a step unfolds it where it cites the axiom's facts
+    (opcs'.map (s!"opc_{leanName ·}")) ++ (if opcs'.isEmpty then [] else ["Model.opConst"]) ++
     ((List.range j).map (s!"none_{· + 1}")) ++ ((List.range np).map (s!"pre_{· + 1}")) ++
     (if np == 0 then [] else ["preFun_head", "preFun_tail", "preFun_concat", "preFun_append", "preFun_subseq"]) ++
     ["tla_enum", "tla_tuple", "tla_product", "tla_if", "tla_not", "tla_conj", "tla_disj", "tla_imp", "tla_iff", "tla_eq", "tla_neq", "tla_mem", "tla_notin", "tla_subseteq", "tla_subset", "tla_supseteq", "tla_supset", "tla_cup", "tla_cap", "tla_setminus", "tla_SUBSET", "tla_UNION", "tla_DOMAIN", "tla_app", "tla_funcSet", "tla_oneArg", "tla_extend", "tla_Seq", "tla_Len", "tla_add", "tla_sub", "tla_mul", "tla_div", "tla_mod", "tla_neg", "tla_le", "tla_ge", "tla_lt", "tla_gt", "tla_intvl"]

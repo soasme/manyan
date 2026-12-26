@@ -206,3 +206,14 @@ OpenUnfair
 OpenCycle
 Spliced
 SpecEnabled
+SetVal
+OpenHolds
+OpenConstraint
+OverrideOp
+OverrideOpInst
+FcnLazyOps
+InstLocal
+InstLocalHidden
+InstLocalNest
+InstLocalNestHidden
+OpArgHigher

@@ -10,10 +10,10 @@ name: lean
 on:
   push:
     branches: [main]
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
   workflow_dispatch:
 
 # Not on a draft, nor on a bug fix's pull request (a fix-* branch): its session runs
@@ -29,7 +29,9 @@ jobs:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-'))
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # A pull request into lean-fast runs on Linux alone (fast mode); lean-fast's own
+        # pushes, main and its pull requests run on both.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'lean-fast' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -39,7 +41,8 @@ jobs:
       # Reservoir can list the package.
       - uses: leanprover/lean-action@v1
         with:
-          check-reservoir-eligibility: true
+          # its curl of the SPDX list fails a job when rate-limited: not on pull requests
+          check-reservoir-eligibility: ${{ github.event_name != 'pull_request' }}
       - run: make test-sem
       - name: Does the change reach what manyan-sem answers?
         id: answers
