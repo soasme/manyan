@@ -35714,9 +35714,12 @@ static void evaluate_instance(Module *m, Unit *u) {
         sigjmp_buf here;
         handler = &here;
         if (!sigsetjmp(here, 0)) {
+            unsigned long sets = tlcsets;
             Value *v = def_value(d, (Ctx){NULL, instance_chain(&call, (Ctx){NULL, NULL})});
-            inst_consts = xrealloc(inst_consts, sizeof(InstConst) * (size_t)(ninst_consts + 1));
-            inst_consts[ninst_consts++] = (InstConst){d, memcpy(xmalloc(sizeof(Def *) * (size_t)npath), path, sizeof(Def *) * (size_t)npath), npath, v};
+            if (tlcsets == sets) {   /* TLC keeps no value whose evaluation sets a register, but sets it at each use */
+                inst_consts = xrealloc(inst_consts, sizeof(InstConst) * (size_t)(ninst_consts + 1));
+                inst_consts[ninst_consts++] = (InstConst){d, memcpy(xmalloc(sizeof(Def *) * (size_t)npath), path, sizeof(Def *) * (size_t)npath), npath, v};
+            }
         }
         eval_restore(s);
         error_reset();
