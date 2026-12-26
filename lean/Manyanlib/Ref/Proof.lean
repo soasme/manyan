@@ -1183,11 +1183,12 @@ def rigidUses (D : List (String × List String × Expr)) (vars : List String) (g
     | .op ".." _ => if ps.isEmpty && !unfolds g x && reached.contains x && rigidIn D vars e then some x else none
     | _ => none
 
-/-- Whether `x` is unfolded in a step of a module with instances `D`: what an
-instance substitutes (`I!$c`), or a name that one of them mentions, as the step's
+/-- The names a step of a module with instances `D` unfolds for its substitutions: what an
+instance substitutes (`I!$c`), and a name that one of them mentions, as the step's
 `I!c` and its cited facts' `c` are then one. -/
-def substituted (D : List (String × List String × Expr)) (x : String) : Bool :=
-  x.contains '$' || D.any fun (y, _, d) => y.contains '$' && mentions? x d
+def substitutedNames (D : List (String × List String × Expr)) : List String :=
+  let subs := D.filter fun (y, _, _) => y.contains '$'
+  (D.map (·.1)).filter fun x => x.contains '$' || subs.any fun (_, _, d) => mentions? x d
 
 /-- The constants of `m` and of the modules it extends, as `flatPlain`
 orders their definitions; their operator constants; their assumptions. -/
@@ -1546,6 +1547,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat 
   let D := if once then (D.foldl (fun (seen, out) q =>
       if seen.contains q.1 then (seen, out) else (seen.insert q.1, q :: out)) (({} : Std.HashSet String), [])).2.reverse
     else D
+  let substituted := substitutedNames D
   -- which SANY's checks must still pass: they refuse a parameter named as a
   -- definition in scope, though not one defined later or out of sight
   if once && !pruned then
@@ -1996,7 +1998,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         (reach (Spec.Model.allNames g.claim).eraseDups (unfolds g)).filter fun x =>
           !unfolds g x && D.any (fun q => q.1 == x && q.2.1.isEmpty) &&
           (reach [x] fun _ => true).all fun y => !vars.contains y && y != "'"
-      let lookups := ", ".intercalate ((D.map (·.1)).filter (fun x => unfolds g x || substituted D x || rigids.contains x) |>.map lookupName)
+      let lookups := ", ".intercalate ((D.map (·.1)).filter (fun x => unfolds g x || substituted.contains x || rigids.contains x) |>.map lookupName)
       let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
         | some (i, n, v, p) => match inv1Of (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
           | some (inv, h1, h2, h3) =>
@@ -2171,7 +2173,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           specProof γ T closed { l with keys := inPlace } s!"{base}_steps M c h hA"
             (if inv.isNone && (liveShape fm t.stmt).isNone then ref else none) (inlineSubsts fm)
             -- the substitutions, and the definitions they name
-            (", ".intercalate ((D.map (·.1)).filter (substituted D) |>.map lookupName)) 64 t.stmt
+            (", ".intercalate (substituted.map lookupName)) 64 t.stmt
         -- INV1 has a `<Thm>_spec` of `specSys` too
         let named := if inv.isSome then s!"{base}_toLtl" else s!"{base}_spec"
         if let some (w, pf) := live then
