@@ -33543,7 +33543,7 @@ static int sim_run(const ManyanOptions *o) {
     }
     sim_reporting = 1;
     arena = &perm_arena;
-    collect_fairnesses();
+    if (ntemporal_props) collect_fairnesses();
     arena = &scratch_arena;
     drawing = &draw_behaviors;   /* TLC's worker thread */
     for (long t = 0; !o->traces || t < o->traces; t++) {
@@ -39261,6 +39261,7 @@ static int fair_on_lasso(Value ***ls, int n, int cyc) {
 }
 
 static void collect_fairness(Expr *e, Ctx c);
+static int fair_depth;
 
 static int fairness_bound_fn(Ctx c, void *body) {
     collect_fairness(body, c);
@@ -39296,7 +39297,14 @@ static void collect_fairness(Expr *e, Ctx c) {
     if (e->kind == K_CALL && e->def->kind == D_OP && !e->def->native) {
         Env *env = e->def->local == 2 ? env_find(c.env, e->def)->ctx_env : NULL;
         for (int i = 0; i < e->n; i++) env = mk_thunk(e->def->params[i], e->args[i], c, env);
+        if (fair_depth == 5000) {   /* a recursion with no end: TLC's stack overflows */
+            fair_depth = 0;
+            message(1005, M_ERROR, "%s\n", stack_overflow);
+            stop(MANYAN_ERROR);
+        }
+        fair_depth++;
         collect_fairness(e->def->body, (Ctx){env, c.inst});
+        fair_depth--;
         return;
     }
     if (e->kind == X_LET) { collect_fairness(e->args[0], temporal_let(e, c)); return; }
@@ -40534,7 +40542,7 @@ static int live_error(void) {
 }
 
 static void collect_fairnesses(void) {
-    nfairs = nfair_rest = 0;
+    nfairs = nfair_rest = fair_depth = 0;
     for (int i = 0; i < nfairness; i++) collect_fairness(fairness[i], root_ctx);
 }
 
