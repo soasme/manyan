@@ -282,6 +282,30 @@ def refused_downloads(m):
     m.run("-backend-install", "tlc", status=255, says=["not a release index"])
 
 
+def unsafe_links(m):
+    """A package writes nothing outside, and keeps no link that leads out: what
+    it refuses, a system's tar may not (#1013)."""
+    entry = archive(m.base, "tlc", "1.0.0")
+    path = Path(entry["url"][len("file://"):])
+    for what, members in [("an absolute link", [("tlc/a", tarfile.SYMTYPE, "/etc")]),
+                          ("a link up", [("tlc/a", tarfile.SYMTYPE, "../../..")]),
+                          ("a chain of links", [("tlc/c", tarfile.SYMTYPE, "."), ("tlc/a", tarfile.SYMTYPE, "c/../..")]),
+                          ("a dangling chain", [("tlc/c", tarfile.SYMTYPE, "."), ("tlc/a", tarfile.SYMTYPE, "c/../../none")]),
+                          ("a hard link out", [("tlc/a", tarfile.LNKTYPE, "tlc/../../x")]),
+                          ("a FIFO", [("tlc/a", tarfile.FIFOTYPE, "")])]:
+        with tarfile.open(path, "w:gz") as t:
+            info = tarfile.TarInfo("tlc/bin/tlc")
+            info.size, info.mode = len(FAKE), 0o755
+            t.addfile(info, io.BytesIO(FAKE.encode()))
+            for name, type, link in members:
+                info = tarfile.TarInfo(name)
+                info.type, info.linkname = type, link
+                t.addfile(info)
+        m.index(dict(entry, sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+        m.run("-backend-install", "tlc", status=255, says=["cannot unpack"])
+        check(not (m.home / "backends/tlc").exists() and m.leftovers() == [], f"{what}: {list(m.home.rglob('*'))}")
+
+
 def offline_and_remove(m):
     m.index(archive(m.base, "tlc", "1.0.0"))
     m.run("-backend-install", "tlc@1.0.0")
@@ -567,7 +591,7 @@ def main():
         tmp = Path(tmp).resolve()
         if args.binding:
             os.environ["PATH"] = f"{no_curl_no_tar(tmp)}{os.pathsep}{os.environ['PATH']}"
-        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, *([] if args.binding else [removal_stopped]), races_and_removal, removed_between_checks]:
+        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, unsafe_links if args.binding else removal_stopped, races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__, args.binding)
             test(m)

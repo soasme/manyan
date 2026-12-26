@@ -251,8 +251,10 @@ def refused(w):
 
 
 def links(w):
+    w.home = w.base / "h\u00f4me dir"
     w.index(w.archive("tlc", "1.0.0", extra=[("tlc/lib/a", tarfile.REGTYPE, b"a"), ("tlc/lib/b", tarfile.SYMTYPE, "a"),
-                                              ("tlc/lib/c", tarfile.LNKTYPE, "tlc/lib/a"), ("tlc/" + "n" * 150, tarfile.REGTYPE, b"long")]))
+                                              ("tlc/lib/c", tarfile.LNKTYPE, "tlc/lib/a"), ("tlc/" + "n" * 150, tarfile.REGTYPE, b"long"),
+                                              ("tlc/lib/\u00e9t\u00e9", tarfile.REGTYPE, b"accent")]))
     w.run("-backend-install", "tlc")
 
 
