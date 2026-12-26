@@ -16464,6 +16464,15 @@ NATIVE(n_tlcset) {
         }
         return TRUEV;
     }
+    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "pause")) {   /* TRUE waits for Enter, in breadth-first search */
+        if (a[1]->kind == V_BOOL && a[1]->u.i && !starting && !simulating) {
+            if (in_worker) worker_cannot();
+            puts("Press enter to resume model checking.");
+            fflush(stdout);
+            getchar();
+        }
+        return TRUEV;
+    }
     int *p = a[0]->kind == V_STR ? prop(S(a[0]->u.i)) : NULL;
     if (p) {
         *p = intern(pretty(a[1]));
