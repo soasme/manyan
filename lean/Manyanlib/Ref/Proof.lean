@@ -1467,6 +1467,12 @@ def namesFact (body f : String) : Bool :=
 modules it uses, as `modSem` reads them. -/
 def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
   let (m0, mods0) := (m, mods)
+  -- an instance twins the `ENABLED`s of its module's own definitions (`twinOf`):
+  -- one reached only through its `EXTENDS` would be read as substituted, not as §17.8 has it
+  if let some i := (m.instances ++ mods.flatMap (·.instances)).find? fun i =>
+      (mods.find? (·.name == i.module)).any fun N => Spec.Model.noEnabled? N &&
+        !Spec.Model.noEnabled? { N with defs := flatPlain mods mods.length N } then
+    throw s!"{m.name}: INSTANCE {i.module}, which extends a module with ENABLED: not yet"
   -- where it leaves the module plain, the modules it extends drop the `LOCAL
   -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
   -- are of them as written

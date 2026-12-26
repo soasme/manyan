@@ -230,7 +230,11 @@ occurrence is `e`. An argument written in `N` is expanded into the
 takes `v` by name instead: it finds §17.8's `I!C` FALSE. A recursive
 operator or LET the expansion reaches is `unknown`. Over a universe,
 whose states give no such values, it is `unknown`; where `INSTANCE N`
-gives `v` itself, `v'` is the instancing module's. The configuration's
+gives `v` itself, `v'` is the instancing module's. `modSem`, which
+`manyan-sem prove` proves theorems of, renames only for the `ENABLED`s of
+`N`'s own definitions: `prove` refuses an instance of a module with one
+only in a module it `EXTENDS`, and leaves open what rests on one where a
+substitution is not the variable itself or `N`'s own definitions have one. The configuration's
 `D <- E` and `D = e`, where `D` is a definition the specification has
 from a module it extends (or instantiates without a name, that module
 having no constant or variable), reach every use of that definition, those

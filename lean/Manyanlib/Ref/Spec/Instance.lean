@@ -16,7 +16,10 @@ are as Specifying Systems §17.8 has them. An `ENABLED A` written in `N`
 is read as §17.8 has `I!(ENABLED A)`: `N`'s definitions `A` uses written
 out, each primed variable of `N` in it first renamed apart (`twinOf`:
 `x'` is `x^j'`, a name of the next state alone, which `ENABLED` binds as
-the book's `$x`). So the book's `ENABLED (x' = 0 /\ y' = 1)` with `x <- z,
+the book's `$x`). Only `N`'s own definitions are
+read so: an `ENABLED` in a module `N` extends, or reached through a name
+`N` takes from one or from a nested instance, keeps the substituted
+reading (`prove` refuses the first and leaves the others open). So the book's `ENABLED (x' = 0 /\ y' = 1)` with `x <- z,
 y <- z` is `TRUE`; and `C == B(A)`, `B(d) == ENABLED d`, is `I!C`, not
 `I!B(I!A)`. A `LOCAL` definition or instance is not exported. A module not in
 `mods` is a standard one, whose operators are the prelude's.
