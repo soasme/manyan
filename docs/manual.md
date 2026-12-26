@@ -728,8 +728,8 @@ was started with `-allow-io` itself.
 ### Partitions
 
 `-coordinator` spreads the expansion of states, not their memory: the
-coordinator keeps every state. With `-partitions N` it keeps none but the
-initial ones. Each of N workers owns a range of fingerprints and keeps, for
+coordinator keeps every state. With `-partitions N` it keeps the initial
+states, and, while it expands a state a worker could not, the behavior to it. Each of N workers owns a range of fingerprints and keeps, for
 the states in it, their fingerprints, each with its parent's, and the states
 of the level being expanded and of the next. So more machines hold a larger
 model. Manyan waits for N workers; `-join -workers 3` is three of them.
@@ -742,9 +742,12 @@ manyan -join that-machine:9000 -workers 2          # on each of two others
 A search that completes gives the states generated, distinct states and depth
 of a run on one machine. An error is reported with one process's exit status
 and a shortest trace, which may be another of that length, and the counts are
-of the levels expanded. Where one level holds errors of two kinds, which is
+of the levels expanded. A state whose step only the coordinator can expand,
+as one that reads `TLCGet("duration")` or `TLCSet`, costs it the whole behavior
+to that state again: a model with many such is slow. Where one level holds errors of two kinds, which is
 reported may differ too. `PrintT` output of a level comes partition by
-partition.
+partition, and what `TLCGet` reads of the counts and registers is each
+worker's.
 
 `-fpmem` gives each worker's budget for its set of fingerprints and parents,
 16 bytes a slot, three slots in four used: a fraction of its machine's
@@ -754,7 +757,8 @@ kept beside it.
 
 For now `-partitions` checks safety: it refuses temporal properties,
 `SYMMETRY`, `VIEW`, `-checkpoint`, `-recover`, `-continue`, `-coverage`,
-`-dump`, `-dfid`, `-validateTrace`, `_POSSIBLE` and postconditions. A lost
+`-dump`, `-dfid`, `-validateTrace`, `-metadir`, `-vacuity`, `_POSSIBLE`,
+postconditions, `PickSuccessor` and a spec with no variables. A lost
 worker takes its states with it, so the check ends, exit 255. The states
 pass through the coordinator, over the same trusted connections as above.
 
