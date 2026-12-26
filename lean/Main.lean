@@ -455,7 +455,7 @@ partial def extendedFiles (dirs : List System.FilePath) (x : String)
     return (st.1, st.2 ++ [x])
   | _ => return st
 
-/-- The named theorems of the modules `m` extends that are files in `dirs` (the
+/-- The named theorems with a proof of the modules `m` extends that are files in `dirs` (the
 module's own directory: not the library's, whose theorems would be every
 module's), in EXTENDS order: facts a proof of `m` cites. -/
 def extendedTheorems (dirs : List System.FilePath) (m : Module) : IO (List Theorem) := do
@@ -464,7 +464,7 @@ def extendedTheorems (dirs : List System.FilePath) (m : Module) : IO (List Theor
   for x in order do
     if let some d ← dirs.findM? fun d => (d / (x ++ ".tla")).pathExists then
       if let .ok ts := theoremsOf (← IO.FS.readFile (d / (x ++ ".tla"))) then
-        ext := ext ++ ts.filter (·.name.isSome)
+        ext := ext ++ ts.filter fun t => t.name.isSome && !(match t.pf with | .omitted => true | _ => false)
   pure ext
 
 /-- `manyan-sem prove M.tla`: a Lean file of the goals of the module's
