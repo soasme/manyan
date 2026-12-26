@@ -12,10 +12,13 @@ variable `c` of `N` means what `e` means here (by default, what `c`
 does), `p` what `I` is given, and the prelude's operators theirs.
 Substitution is of meanings, not of text, so the primes and `ENABLED`
 inside `D` read `e` at the moment they make: `(I!A)'` and `ENABLED I!A`
-are as Specifying Systems §17.8 has them. But an `ENABLED A` inside `D`
-is not: it means `ENABLED I!A` here, where §17.8's `I!(ENABLED A)` first
-renames `N`'s primed variables in `A` apart (the book's `ENABLED (x' = 0
-/\ y' = 1)` with `x <- z, y <- z` is `TRUE`, `FALSE` here). A `LOCAL` definition or instance is not exported. A module not in
+are as Specifying Systems §17.8 has them. An `ENABLED A` written in `N`
+is read as §17.8 has `I!(ENABLED A)`: `N`'s definitions `A` uses written
+out, each primed variable of `N` in it first renamed apart (`twinOf`:
+`x'` is `x^j'`, a name of the next state alone, which `ENABLED` binds as
+the book's `$x`). So the book's `ENABLED (x' = 0 /\ y' = 1)` with `x <- z,
+y <- z` is `TRUE`; and `C == B(A)`, `B(d) == ENABLED d`, is `I!C`, not
+`I!B(I!A)`. A `LOCAL` definition or instance is not exported. A module not in
 `mods` is a standard one, whose operators are the prelude's.
 -/
 
@@ -35,6 +38,143 @@ def declared (mods : List Module) : _root_.Nat → Module → List _root_.String
   | n + 1, m => m.extends_.flatMap (fun x => match mods.find? (·.name == x) with
       | some e => declared mods n e
       | none => []) ++ m.consts ++ m.vars
+
+/-- The variables module `m` declares, and those the modules it extends do. -/
+def declaredVars (mods : List Module) : _root_.Nat → Module → List _root_.String
+  | 0, _ => []
+  | n + 1, m => m.extends_.flatMap (fun x => match mods.find? (·.name == x) with
+      | some e => declaredVars mods n e
+      | none => []) ++ m.vars
+
+omit M in
+/-- `e` with each `ENABLED A` in it, innermost first, as its twin:
+`UNCHANGED` and subscripts as the primes they are (`Expr.primesOut`),
+then each variable of `xs` under a prime renamed `x^j` (`Expr.primedTo`),
+`j` new for each `ENABLED`. -/
+def twinIn (xs : List _root_.String) : Expr → StateM _root_.Nat Expr
+  | .op "ENABLED" [a] => do
+    let a ← twinIn xs a
+    let j ← modifyGet fun k => (k, k + 1)
+    pure (.op "ENABLED" [a.primesOut.primedTo xs (toString j) false])
+  | .op o args => .op o <$> args.attach.mapM fun ⟨a, _⟩ => twinIn xs a
+  | .bind b x s body => do pure (.bind b x (← twinIn xs s) (← twinIn xs body))
+  | .lambda ps body => .lambda ps <$> twinIn xs body
+  | .record fs => .record <$> fs.attach.mapM fun ⟨fe, _⟩ => do pure (fe.1, ← twinIn xs fe.2)
+  | .recordSet fs => .recordSet <$> fs.attach.mapM fun ⟨fe, _⟩ => do pure (fe.1, ← twinIn xs fe.2)
+  | .except f us => do
+    pure (.except (← twinIn xs f) (← us.attach.mapM fun ⟨q, _⟩ => do
+      pure (← q.1.attach.mapM fun ⟨k, _⟩ => twinIn xs k, ← twinIn xs q.2)))
+  | .letIn x ps d body => do pure (.letIn x ps (← twinIn xs d) (← twinIn xs body))
+  | .case arms other => do
+    pure (.case (← arms.attach.mapM fun ⟨a, _⟩ => do pure (← twinIn xs a.1, ← twinIn xs a.2))
+      (← match other with | some o => some <$> twinIn xs o | none => pure none))
+  | e => pure e
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›; cases q;
+       simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
+
+omit M in
+/-- `e` with each `ENABLED A`, as Specifying Systems §17.8 (with its
+correction to pages 337–338) instantiates it: in `A` each definition of
+`defs` written out (`Expr.expand`; a recursive one, which cannot be, as
+it is), then `A`'s twin (`twinIn`). -/
+def twinAt (xs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) :
+    Expr → StateM _root_.Nat Expr
+  | .op "ENABLED" [a] => do
+    let recs := defs.filterMap fun (x, _, _) => if (reaching defs fun _ e => e.uses.contains x).contains x then some x else none
+    let a ← a.expand defs (fun x _ => !recs.contains x) (fun _ _ _ => true) (defs.length + 2)
+    twinIn xs (.op "ENABLED" [a])
+  | .op o args => .op o <$> args.attach.mapM fun ⟨a, _⟩ => twinAt xs defs a
+  | .bind b x s body => do pure (.bind b x (← twinAt xs defs s) (← twinAt xs defs body))
+  | .lambda ps body => .lambda ps <$> twinAt xs defs body
+  | .record fs => .record <$> fs.attach.mapM fun ⟨fe, _⟩ => do pure (fe.1, ← twinAt xs defs fe.2)
+  | .recordSet fs => .recordSet <$> fs.attach.mapM fun ⟨fe, _⟩ => do pure (fe.1, ← twinAt xs defs fe.2)
+  | .except f us => do
+    pure (.except (← twinAt xs defs f) (← us.attach.mapM fun ⟨q, _⟩ => do
+      pure (← q.1.attach.mapM fun ⟨k, _⟩ => twinAt xs defs k, ← twinAt xs defs q.2)))
+  | .letIn x ps d body => do pure (.letIn x ps (← twinAt xs defs d) (← twinAt xs defs body))
+  | .case arms other => do
+    pure (.case (← arms.attach.mapM fun ⟨a, _⟩ => do pure (← twinAt xs defs a.1, ← twinAt xs defs a.2))
+      (← match other with | some o => some <$> twinAt xs defs o | none => pure none))
+  | e => pure e
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›; cases q;
+       simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
+
+/-- Module `N` as an instance reads it, `xs` its variables: in each
+definition, the calls of those that reach an `ENABLED` written out (not a
+recursive one), then its `ENABLED`s as `twinAt` has them; `N` itself
+where none reaches one (`twinOf_none`). -/
+def twinOf (xs : List _root_.String) (N : Module) : Module :=
+  let en := reaching N.defs fun _ e => !e.enabledActs.isEmpty
+  let recs := N.defs.filterMap fun (x, _, _) =>
+    if (reaching N.defs fun _ e => e.uses.contains x).contains x then some x else none
+  if en.isEmpty then N else
+  { N with defs := N.defs.map fun (x, ps, d) => (x, ps, (do
+      let d ← d.expand N.defs (fun y _ => en.contains y && !recs.contains y) (fun _ _ _ => false) (N.defs.length + 2)
+      twinAt xs N.defs d).run' 0) }
+
+omit M in
+theorem reaching_none {defs : List (_root_.String × List _root_.String × Expr)} {pick : List _root_.String → Expr → Bool}
+    (h : ∀ q ∈ defs, pick q.2.1 q.2.2 = false) : reaching defs pick = [] := by
+  unfold reaching
+  generalize List.range (defs.length + 1) = l
+  induction l with
+  | nil => rfl
+  | cons _ l ih =>
+    rw [List.foldl_cons]
+    have : (defs.filterMap fun (d, ps, e) => if pick ps e || e.uses.any ([] : List _root_.String).contains then some d else none) = [] := by
+      rw [List.filterMap_eq_nil_iff]
+      intro q hq
+      simp [h q hq]
+    rw [this]; exact ih
+
+omit M in
+/-- A module none of whose definitions has an `ENABLED` is read as it is. -/
+theorem twinOf_none {xs : List _root_.String} {N : Module} (h : ∀ q ∈ N.defs, q.2.2.enabledActs = []) :
+    twinOf xs N = N := by
+  unfold twinOf
+  rw [reaching_none (fun q hq => by simp [h q hq])]
+  rfl
+
+omit M in
+/-- Module `N` as an instance of it reads it. -/
+abbrev twinMod (mods : List Module) (n : _root_.Nat) (N : Module) : Module := twinOf (declaredVars mods n N) N
+
+omit M in
+/-- Whether no definition of `N` has an `ENABLED`: then an instance reads
+`N` as it is (`noEnabled?_twin`). -/
+def noEnabled? (N : Module) : Bool := N.defs.all fun q => q.2.2.enabledActs.isEmpty
+
+omit M in
+theorem noEnabled?_twin {mods : List Module} {n : _root_.Nat} {N : Module} (h : noEnabled? N = true) :
+    twinMod mods n N = N :=
+  twinOf_none fun q hq => by simpa using List.all_eq_true.1 h q hq
+
+omit M in
+/-- `twinOf` changes no more than the definitions' bodies. -/
+theorem twinOf_fields (xs : List _root_.String) (N : Module) :
+    (twinOf xs N).name = N.name ∧ (twinOf xs N).extends_ = N.extends_ ∧ (twinOf xs N).consts = N.consts ∧
+    (twinOf xs N).vars = N.vars ∧ (twinOf xs N).arities = N.arities ∧ (twinOf xs N).instances = N.instances ∧
+    (twinOf xs N).locals = N.locals ∧ (twinOf xs N).defs.map (·.1) = N.defs.map (·.1) ∧
+    (twinOf xs N).defs.map (·.2.1) = N.defs.map (·.2.1) ∧ (twinOf xs N).defs.length = N.defs.length := by
+  dsimp only [twinOf]; split <;> simp [Function.comp_def]
 
 /-- What a name, or an operator argument, means where `ρ` is in scope. -/
 noncomputable def argMeaning (ρ : Scope U) (e : Expr) : Meaning U :=
@@ -117,6 +257,7 @@ noncomputable def defined (mods : List Module) : _root_.Nat → Module → Scope
           | some N =>
             let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
               (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
+            let N := twinMod mods n N
             let pre := if i.name.isEmpty then "" else i.name ++ "!"
             let names := (((defined mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
             (names.reverse.filter fun x => !seen.contains (pre ++ x)).map (fun x => (!i.isLocal, pre ++ x, M.withParams i.params ρ fun ρ' =>

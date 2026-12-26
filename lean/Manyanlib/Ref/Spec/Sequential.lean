@@ -30,12 +30,32 @@ noncomputable def definedSeq (mods : List Module) : _root_.Nat → Module → Sc
         | some N =>
           let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
             (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
+          let N := twinMod mods n N
           let pre := if i.name.isEmpty then "" else i.name ++ "!"
           let names := (((definedSeq mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
           let seen := out.map (·.2.1) ++ ext.map (·.1)
           (names.reverse.filter fun x => !seen.contains (pre ++ x)).map (fun x => (!i.isLocal, pre ++ x, M.withParams i.params ρ fun ρ' =>
             (((definedSeq mods n N (σN ρ')).filter (·.1)).map (·.2)).lookup x |>.getD (.exp fun _ => M.default))) ++ out)
       [] ++ ext.map ((true, ·))
+
+omit M in
+/-- What a unit makes, as `namesSeq` reads it: a definition's name, or the instance. -/
+def unitKey : (_root_.String × List _root_.String × Expr) ⊕ Instance → _root_.String ⊕ Instance
+  | .inl q => .inl q.1
+  | .inr i => .inr i
+
+omit M in
+theorem units_twinOf (xs : List _root_.String) (N : Module) :
+    (units (twinOf xs N)).map unitKey = (units N).map unitKey := by
+  obtain ⟨-, -, -, -, -, hi, -, hn, -, hl⟩ := twinOf_fields xs N
+  unfold units
+  rw [hi, hl, List.map_flatMap, List.map_flatMap]
+  congr 1; funext k
+  simp only [List.map_append]
+  congr 1
+  have : ((twinOf xs N).defs[k]?).map (·.1) = (N.defs[k]?).map (·.1) := by
+    rw [← List.getElem?_map, ← List.getElem?_map, hn]
+  cases h1 : (twinOf xs N).defs[k]? <;> cases h2 : N.defs[k]? <;> simp_all [unitKey]
 
 omit M in
 /-- The names `definedSeq` gives, each with whether the module exports
@@ -46,11 +66,12 @@ def namesSeq (mods : List Module) : _root_.Nat → Module → List (Bool × _roo
     let ext : List _root_.String := m.extends_.foldl (fun l x => match mods.find? (·.name == x) with
       | some e => l ++ ((namesSeq mods n e).filter (·.1)).map (·.2)
       | none => l) []
-    (units m).foldl (fun out u => match u with
-      | .inl (x, _, _) => (!m.locals.contains x, x) :: out
+    ((units m).map unitKey).foldl (fun out u => match u with
+      | .inl x => (!m.locals.contains x, x) :: out
       | .inr i => match mods.find? (·.name == i.module) with
         | none => out
         | some N =>
+          let N := twinMod mods n N
           let pre := if i.name.isEmpty then "" else i.name ++ "!"
           let names := (((namesSeq mods n N).filter (·.1)).map (·.2)).eraseDups
           let seen := out.map (·.2) ++ ext
@@ -83,22 +104,38 @@ theorem namesSeq_eq {mods : List Module} : ∀ (n : _root_.Nat) (m : Module) (σ
       · next he => simp only [he]; exact r
     unfold definedSeq namesSeq
     simp only []
-    rw [List.map_append, List.map_map, ← hext]
+    rw [List.map_append, List.map_map, ← hext, List.foldl_map]
     congr 1
     · refine foldl_rel (fun (out : List (Bool × _root_.String × Meaning U)) (out' : List (Bool × _root_.String)) =>
         out.map (fun p => (p.1, p.2.1)) = out') (fun a b u r => ?_) (units m) (by rfl)
       match u with
-      | .inl (x, ps, d) => simp only [List.map_cons, r]
+      | .inl (x, ps, d) => simp only [List.map_cons, r, unitKey]
       | .inr i =>
-        dsimp only
+        dsimp only [unitKey]
         cases he : mods.find? (·.name == i.module) with
         | none => exact r
         | some N =>
           dsimp only
           have hseen : a.map (·.2.1) = b.map (·.2) := by rw [← r, List.map_map]; rfl
-          rw [List.map_append, r, List.map_map, ih N, hseen]
+          rw [List.map_append, r, List.map_map, ih, hseen]
           congr 1
     · simp only [List.map_map]; rfl
+
+omit M in
+/-- `namesSeq` reads of each unit no more than `unitKey` does. -/
+theorem namesSeq_units {mods : List Module} {n : _root_.Nat} {m m' : Module} (he : m.extends_ = m'.extends_)
+    (hloc : m.locals = m'.locals) (hu : (units m).map unitKey = (units m').map unitKey) :
+    namesSeq mods (n + 1) m = namesSeq mods (n + 1) m' := by
+  unfold namesSeq
+  rw [he, hloc, hu]
+
+omit M in
+theorem namesSeq_twinOf {mods : List Module} {xs : List _root_.String} :
+    ∀ {n : _root_.Nat} (N : Module), namesSeq mods n (twinOf xs N) = namesSeq mods n N
+  | 0, _ => rfl
+  | _ + 1, N => by
+    obtain ⟨-, he, -, -, -, -, hloc, -⟩ := twinOf_fields xs N
+    exact namesSeq_units he hloc (units_twinOf xs N)
 
 omit M in
 /-- Each definition mentions none made after it, nor itself unless an operator. -/
@@ -130,7 +167,8 @@ def UnitsFlat (mods : List Module) : _root_.Nat → Module → Prop
     (∀ pre u post, units m = pre ++ u :: post → ∀ y ∈ post.flatMap unitNames, ¬ unitMentions mods n y u) ∧
     (∀ q, .inl q ∈ units m → q.2.1 = [] → ¬ Mentions q.1 q.2.2) ∧
     (∀ x ∈ m.extends_, ∀ e, mods.find? (·.name == x) = some e → UnitsFlat mods n e) ∧
-    (∀ i, .inr i ∈ units m → ∀ N, mods.find? (·.name == i.module) = some N → UnitsFlat mods n N)
+    (∀ i, .inr i ∈ units m → ∀ N, mods.find? (·.name == i.module) = some N →
+      UnitsFlat mods n (twinMod mods n N))
 
 /-- Units none of which mentions a definition after it run one by one. -/
 theorem runFold_seq {τ : Type v} {d : τ → List _root_.String} {m : _root_.String → τ → Prop}

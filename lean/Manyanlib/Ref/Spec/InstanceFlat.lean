@@ -483,6 +483,7 @@ variable (M) in
 noncomputable def instEntries (mods : List Module) (n : _root_.Nat) (i : Instance) (N : Module) (ρ : Scope U) : Scope U :=
   let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
     (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
+  let N := twinMod mods n N
   let pre := if i.name.isEmpty then "" else i.name ++ "!"
   let names := (((M.definedSeq mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
   names.reverse.map (fun x => (pre ++ x, M.withParams i.params ρ fun ρ' =>
@@ -519,16 +520,16 @@ noncomputable def σN (mods : List Module) (n : _root_.Nat) (i : Instance) (N : 
 variable (M) in
 /-- What an instance's proof takes of the module `N` it instantiates,
 `n'` its flattening, `H` the names `n'` defines that `N` does not
-export: `N` runs as a sequence, declares what `n'` does, exports the
+export: `N`, as an instance reads it (`twinMod`), runs as a sequence, declares what `n'` does, exports the
 other names `n'` defines, and each means in `N`, wherever the instance
 is, what `n'`'s definitions make it. -/
 structure FlatAt (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : Module) (H : List _root_.String) : Prop where
-  units : UnitsFlat mods n N
+  units : UnitsFlat mods n (twinMod mods n N)
   decl : ∀ c, c ∈ declared mods n N ↔ c ∈ n'.vars ++ n'.consts
-  names : ∀ (σ : Scope U) x, x ∈ ((M.definedSeq mods n N σ).filter (·.1)).map (·.2.1) ↔
+  names : ∀ (σ : Scope U) x, x ∈ ((M.definedSeq mods n (twinMod mods n N) σ).filter (·.1)).map (·.2.1) ↔
     x ∈ n'.defs.map (·.1) ∧ x ∉ H
   agree : ∀ ρ : Scope U, ∀ x ∈ n'.defs.map (·.1), x ∉ H →
-    (((M.definedSeq mods n N (M.σN mods n i N ρ)).filter (·.1)).map (·.2)).lookup x =
+    (((M.definedSeq mods n (twinMod mods n N) (M.σN mods n i N ρ)).filter (·.1)).map (·.2)).lookup x =
       (M.scopeOf (M.σN mods n i N ρ) n'.defs).lookup x
 
 /-- What a named instance adds: `I!x` for each `x` its module exports,
@@ -538,7 +539,7 @@ theorem instEntries_lookup {mods : List Module} {n : _root_.Nat} {i : Instance} 
     (hH : x ∉ H) :
     (M.instEntries mods n i N ρ).lookup (instPre i ++ x) = some (M.withParams i.params ρ fun ρ' =>
       ((M.scopeOf (M.σN mods n i N ρ') n'.defs).lookup x).getD (.exp fun _ => M.default)) := by
-  have hmem : x ∈ ((((M.definedSeq mods n N (M.σN mods n i N [])).filter (·.1)).map (·.2.1)).eraseDups).reverse := by
+  have hmem : x ∈ ((((M.definedSeq mods n (twinMod mods n N) (M.σN mods n i N [])).filter (·.1)).map (·.2.1)).eraseDups).reverse := by
     rw [List.mem_reverse, List.mem_eraseDups]; exact (h.names _ x).2 ⟨hx, hH⟩
   unfold instEntries instPre
   simp only [σN] at hmem
