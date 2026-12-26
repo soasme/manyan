@@ -70,10 +70,10 @@ listed here shipped in them: what is still open is in the
    ([#178](https://github.com/soasme/manyan/issues/178)).
 5. **Semantics without joints.** The defects FuzzTLA found most recently sit
    where two features meet: an error in `Next` with a fairness condition as
-   the property ([hardening #673](https://github.com/tlaplus/model-checker-hardening/issues/673)), a `VIEW` under liveness ([#167](https://github.com/soasme/manyan/issues/167)), a
+   the property ([hardening #673](https://github.com/tlaplus/fuzztla/issues/673)), a `VIEW` under liveness ([#167](https://github.com/soasme/manyan/issues/167)), a
    configuration replacement `D <- E` together with `INSTANCE`
    ([#224](https://github.com/soasme/manyan/issues/224)), and the other findings of
-   [hardening #673](https://github.com/tlaplus/model-checker-hardening/issues/673) to [hardening #677](https://github.com/tlaplus/model-checker-hardening/issues/677). Manyan's tests mostly cover one feature each, so
+   [hardening #673](https://github.com/tlaplus/fuzztla/issues/673) to [hardening #677](https://github.com/tlaplus/fuzztla/issues/677). Manyan's tests mostly cover one feature each, so
    they pass while a pair fails. The goal has four parts:
    1. **Combinatorial specs.** A spec for every pair of features across the
       groups (language, errors, properties, configuration, engine modes),
@@ -99,7 +99,7 @@ until the output specification, then against that.
   against TLC (`make full-bench`) and publish how many give identical
   output ([full benchmark](fullbench.md)). Each spec that differs becomes
   a test in `tests/spec`, then a fix. The goal is all of them.
-- Keep passing [tlaplus/model-checker-hardening](https://github.com/tlaplus/model-checker-hardening):
+- Keep passing [tlaplus/fuzztla](https://github.com/tlaplus/fuzztla):
   since 0.18.0 Manyan agrees with TLC on all 2000 entries of its pbt
   campaign. A campaign on a local build is a regular check before each
   release, and each entry that differs becomes a test, then a fix.
