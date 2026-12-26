@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals
+.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals lint-reset
 
 all: manyan
 
@@ -157,7 +157,7 @@ $(OBJDIR)/manyan-again: tests/again.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/again.c manyan-std.c $(LDLIBS) -o $@
 
-test-again: $(OBJDIR)/manyan-again
+test-again: lint-reset $(OBJDIR)/manyan-again
 	python3 tests/spec_runner.py $(OBJDIR)/manyan-again --strict
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-again -workers 4" --strict
 	python3 tests/symbolic_runner.py $(OBJDIR)/manyan-again --strict
@@ -655,8 +655,14 @@ install: manyan
 clean:
 	rm -f manyan libmanyan.so libmanyan.dylib javascript/manyan.mjs javascript/manyan.wasm
 
-lint:
+lint: lint-reset
 	clang-tidy --config-file=.clang-tidy $(SRC) -- $(CFLAGS)
+
+# Every mutable global is reset between checks, or listed as kept (#502).
+lint-reset:
+	@mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) -O0 -fno-pic -fno-lto -w -c manyan.c -o $(OBJDIR)/reset.o
+	python3 tests/reset_lint.py $(OBJDIR)/reset.o
 
 # Run make lint first, then name the checks whose fixes to apply.
 lint-fix:
