@@ -1,0 +1,30 @@
+Finished computing initial states: 1 states generated, with 1 of them distinct.
+Starting level 2: 1 states generated, 1 distinct states found.
+Starting level 3: 4 states generated, 4 distinct states found.
+Starting level 4: 16 states generated, 10 distinct states found.
+Starting level 5: 46 states generated, 20 distinct states found.
+Starting level 6: 106 states generated, 35 distinct states found.
+Starting level 7: 211 states generated, 56 distinct states found.
+Starting level 8: 379 states generated, 84 distinct states found.
+Starting level 9: 631 states generated, 120 distinct states found.
+Starting level 10: 988 states generated, 162 distinct states found.
+Starting level 11: 1465 states generated, 208 distinct states found.
+Starting level 12: 2071 states generated, 256 distinct states found.
+Starting level 13: 2809 states generated, 304 distinct states found.
+Starting level 14: 3676 states generated, 350 distinct states found.
+Starting level 15: 4663 states generated, 392 distinct states found.
+Starting level 16: 5755 states generated, 428 distinct states found.
+Starting level 17: 6931 states generated, 456 distinct states found.
+Starting level 18: 8170 states generated, 477 distinct states found.
+Starting level 19: 9454 states generated, 492 distinct states found.
+Starting level 20: 10768 states generated, 502 distinct states found.
+Starting level 21: 12100 states generated, 508 distinct states found.
+Starting level 22: 13441 states generated, 511 distinct states found.
+Starting level 23: 14785 states generated, 512 distinct states found.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 4.3E-13
+  based on the actual fingerprints:  val = *
+16129 states generated, 512 distinct states found.
+exit 0
