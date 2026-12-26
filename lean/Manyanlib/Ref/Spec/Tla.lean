@@ -495,11 +495,12 @@ theorem cond_eq {U : Type _} (M : Model U) (a b x y : U) :
   · exact (M.condI _ x y).2 fun h => by exact absurd ((Model.holds_eq ..).1 h) (by assumption)
 
 open Lean Elab Tactic in
-/-- `tla_capped t`: `t` within Lean's default heartbeats, running out of
-them a failure `first` passes over, as running out of the theorem's is not. -/
+/-- `tla_capped t`: `t` within twice Lean's default heartbeats (`GCD3_1_qed` needs more than
+the default), running out of them a failure `first` passes over, as running out of the
+theorem's is not. -/
 elab "tla_capped " t:tactic : tactic =>
   tryCatchRuntimeEx
-    (withCurrHeartbeats <| withTheReader Core.Context ({ · with maxHeartbeats := 200000 * 1000 }) <| evalTactic t)
+    (withCurrHeartbeats <| withTheReader Core.Context ({ · with maxHeartbeats := 400000 * 1000 }) <| evalTactic t)
     fun _ => throwError "tla_capped: out of heartbeats, or failed"
 
 /-- An operator's argument that is the same at every moment. -/
@@ -645,9 +646,22 @@ macro_rules
       | (refine Or.inl ?_; tla_lo $h)
       | (refine Or.inr ?_; tla_lo $h)))
 
+/-- `tla_choose h`, `h : M.Axioms`: a goal `CHOOSE x \in S : P(x) = a`, closed by showing `a`
+is the one value of `S` that `P` holds of, or `= CHOOSE x \in S' : P(x)`, `SetMax` of a set
+with the members of `S`. -/
+syntax "tla_choose " term : tactic
+
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic
+macro_rules
+  | `(tactic| tla_choose $h) => `(tactic| (
+    have hanti := Model.leq_antisymm $h
+    have hnotnat := Model.leq_of_not_Nat $h
+    have hnatint := Model.mem_Int_of_Nat $h
+    first
+      | (refine Model.bChoose_max_congr $h ?_; tla_close $h)
+      | (refine Model.bChoose_eq $h ?_ ?_ ?_ <;> tla_close $h)))
 macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
     tla_opaque
@@ -674,6 +688,9 @@ macro_rules
       -- field of a record set's member, and again.
       | (simp only [forall_eq_or_imp, forall_eq] at *
          tla_close $h)
+      -- A `CHOOSE` of a set: `SetMax` of sets alike, or the one value it is (`bChoose_eq`),
+      -- with the order of `Int` at hand.
+      | tla_choose $h
       -- Last, each `IF a = b` as Lean's `if`, and one `grind` of few splits: all of
       -- `tla_close` again runs out of memory on a goal that does not close.
       | tla_bounded 200000 (

@@ -739,6 +739,9 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
+OpArgHigher
+invariant Inv proved as written
+property Moves proved as written (tsem, spec)
 UndefInstName
 undefined: K!Nope, which UndefN does not define
 UndefName
