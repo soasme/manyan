@@ -16568,6 +16568,8 @@ static Value *random_element(Value *s) {
         return product_element(s, vals);
     }
     Value *e = indexed(s);
+    /* TLC draws an index of an interval without asking whether it has one */
+    if (!e->n && e->kind == V_INTERVAL) fail("Attempted to retrieve out-of-bounds element from the interval value {}.");
     if (!e->n) fail_module("Attempted to compute RandomElement of the empty set.");
     return element_at(e, (int)(jr_double(draws()) * e->n));
 }
