@@ -1,4 +1,6 @@
 ---- MODULE recursive_deep ----
+\* TLC needs more stack than Linux's Java thread gets by default.
+\* oracle options: -Xss8m
 \* Recursion hundreds of calls deep.
 EXTENDS Naturals, TLC
 RECURSIVE Sum(_)

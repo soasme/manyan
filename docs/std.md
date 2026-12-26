@@ -46,6 +46,12 @@ gives, error messages included.
 | SVG | `SVGElemToString`, `NodeOfRingNetwork`, `PointOnLine` |
 | UndirectedGraphs | `SimplePath`, `AreConnectedIn`, `ConnectedComponents` |
 
+`VectorClocks`' `CausalOrder` leaves the order of concurrent entries
+unspecified. TLC sorts them in Java by their fingerprints' hash, so its order
+changes with `-fp`, which it picks at random unless given; Manyan's, from the
+definition, may differ from it. A spec must not depend on that order: what
+holds of every causal order, and the number of states, do not.
+
 Those that run a program, read the environment, or read or write a file
 work only with `-allow-io` (`ManyanOptions.allow_io`), as the
 [manual](manual.md#running) says.

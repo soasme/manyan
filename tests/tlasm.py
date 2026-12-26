@@ -317,7 +317,7 @@ def unreadable(manyan, base):
 
     # a string that a backslash ends: refused without reading past it (make sanitize sees that)
     (p.dir / "tlasm.json").write_text('{"tlasm":1,"x":"abc\\')
-    p.run("-lock", status=255, says=["tlasm.json is not a JSON object"])
+    p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
 def undeletable(manyan, base):
@@ -426,6 +426,45 @@ def kept_link_and_mode(manyan, base):
     check((p.dir / "tlasm.json").is_symlink(), "the manifest's symlink was replaced")
     check(json.loads(shared.read_text())["dependencies"], "the shared manifest was not written")
     check(shared.stat().st_mode & 0o7777 == 0o600, f"the manifest's mode: {oct(shared.stat().st_mode)}")
+
+
+def pinned_order(manyan, base):
+    """A commit pinned by tag and by hash locks the same in either order."""
+    base.mkdir()
+    util = Repo(base, "util")
+    commit = util.commit({"Util.tla": module("Util")}, "v1.0.0")
+    for name, pin in [("viatag", {"tag": "v1.0.0"}), ("viacommit", {"commit": commit})]:
+        Repo(base, name).commit({f"{name.title()}.tla": module(name.title())}, "v1.0.0", deps={"util": {"git": util.url, **pin}}, name=name)
+    locks = []
+    for i, order in enumerate([["viatag", "viacommit"], ["viacommit", "viatag"]]):
+        p = Project(manyan, base, f"p{i}", {n: {"git": f"file://{base}/{n}.git", "tag": "v1.0.0"} for n in order})
+        p.run("-lock")
+        locks.append(p.read("tlasm.lock")["packages"]["util"])
+    check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.0", f"the lock depends on the order: {locks}")
+    util.git("tag", "v1.0.1")   # two tags on the commit, a range and both pins
+    util.git("push", "-qf", str(util.bare), "--tags")
+    Repo(base, "viarange").commit({"Viarange.tla": module("Viarange")}, "v1.0.0", deps={"util": {"git": util.url, "version": "^1.0.0"}}, name="viarange")
+    Repo(base, "viatag1").commit({"Viatag1.tla": module("Viatag1")}, "v1.0.0", deps={"util": {"git": util.url, "tag": "v1.0.1"}}, name="viatag1")
+    locks = []
+    for i, order in enumerate([["viacommit", "viatag1", "viarange"], ["viatag1", "viacommit", "viarange"]]):
+        p = Project(manyan, base, f"q{i}", {n: {"git": f"file://{base}/{n}.git", "tag": "v1.0.0"} for n in order})
+        p.run("-lock")
+        locks.append(p.read("tlasm.lock")["packages"]["util"])
+    check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.1", f"with a range, the lock depends on the order: {locks}")
+
+
+def malformed(manyan, base):
+    """A manifest that is not JSON is refused, not repaired."""
+    base.mkdir()
+    p = Project(manyan, base, "p")
+    texts = ['{"tlasm": 1 "dependencies": {}}', '{"tlasm": 1, "dependencies": {},}', '{"tlasm": 1,, "dependencies": {}}',
+             '{"tlasm": 1, "x": [1 2]}', '{"tlasm": 0x1}', '{"tlasm": 1, "x": nan}', '{"tlasm": 1, "x": 01}',
+             '{"tlasm": 1, "x": "a\\q"}']
+    for text in texts:
+        (p.dir / "tlasm.json").write_text(text)
+        p.fails("-lock", says=["tlasm.json is not valid JSON"])
+    (p.dir / "tlasm.json").write_bytes(b'\xef\xbb\xbf{"tlasm": 1}')
+    p.fails("-lock", says=["byte order mark"])
 
 
 def refused(manyan, base):
@@ -543,7 +582,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, kept_link_and_mode, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
