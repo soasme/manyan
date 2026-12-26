@@ -73,6 +73,8 @@ def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
             if "cannot listen" not in err:
                 for w in ws:
                     w.wait(timeout=60)
+                if c.returncode == 0:   # none takes another's leaving for a loss
+                    check([w.returncode for w in ws] == [0] * len(ws), f"{name}: the workers' exits {[w.returncode for w in ws]}")
                 break
         finally:
             for p in [c, *ws]:

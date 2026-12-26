@@ -31425,7 +31425,7 @@ static uint64_t part_turn(void) {
     static PartOrder *order;
     static size_t cap;
     size_t n = 0;
-    for (const char *p = part_next.s, *end = p + part_next.n; p && p < end;) {
+    for (const char *p = part_next.s, *end = p ? p + part_next.n : p; p < end;) {
         if (n == cap) order = xrealloc(order, sizeof *order * (cap = cap ? 2 * cap : 1024));
         order[n].at = (size_t)(p - part_next.s);
         order[n++].fp = dist_get64(&p);
@@ -31454,12 +31454,26 @@ static int nlinks, self_part, part_direct, part_listener = -1;
 #define PART_LINK_WAIT 20   /* seconds to link to the others */
 #define PART_QUEUE (16u << 20)
 
+/* A link its other end closed, as a partition does that the search has
+   ended, or one that is lost: an error only if it is still needed. */
+static void link_dead(PartLink *l) {
+    close(l->fd);
+    l->fd = -1;
+    l->out.n = l->out_at = l->in.n = 0;
+}
+
 static void link_flush(PartLink *l) {
-    while (l->out_at < l->out.n) {
+    while (l->fd >= 0 && l->out_at < l->out.n) {
         ssize_t k = write(l->fd, l->out.s + l->out_at, l->out.n - l->out_at);
         if (k < 0 && errno == EINTR) continue;
-        if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
-        if (k <= 0) { fputs("manyan: a link to another partition is lost\n", stderr); stop(MANYAN_ERROR); }
+        if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (l->out_at > l->out.n / 2) {   /* what is sent is not kept */
+                memmove(l->out.s, l->out.s + l->out_at, l->out.n -= l->out_at);
+                l->out_at = 0;
+            }
+            return;
+        }
+        if (k <= 0) { link_dead(l); return; }
         l->out_at += (size_t)k;
     }
     l->out.n = l->out_at = 0;
@@ -31504,8 +31518,8 @@ static int link_poll(int coordinator, int ms) {
         ssize_t got = read(l->fd, l->in.s + l->in.n, 1 << 16);
         if (got <= 0) {
             if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) continue;
-            fputs("manyan: a link to another partition is lost\n", stderr);
-            stop(MANYAN_ERROR);
+            link_dead(l);
+            continue;
         }
         l->in.n += (size_t)got;
         size_t at = 0;
@@ -31533,9 +31547,19 @@ static void link_close(void) {
         link_flush(&links[k]);
     }
     for (;;) {
-        int waiting = 0;
-        for (int k = 0; k < nlinks; k++) waiting |= k != self_part && (!links[k].marked || links[k].out.n);
+        int waiting = 0, lost = 0;
+        for (int k = 0; k < nlinks; k++) {
+            if (k == self_part) continue;
+            waiting |= !links[k].marked || links[k].out.n;
+            lost |= !links[k].marked && links[k].fd < 0;
+        }
         if (!waiting) break;
+        if (lost) {   /* the search ends, or has lost that partition too */
+            struct pollfd f = {.fd = dist_fd, .events = POLLIN};
+            if (poll(&f, 1, 5000) > 0) break;
+            fputs("manyan: a link to another partition is lost\n", stderr);
+            stop(MANYAN_ERROR);
+        }
         link_poll(0, 200);
         part_alive();
     }
