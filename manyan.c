@@ -33814,7 +33814,10 @@ static void read_config(const char *text, int scanning) {
         } else if (key < CFG_LISTS) {
             for (; kind && cfg_keyword(kind) < 0; kind = cfg_token(&L)) cfg_add(k, cfg_name(&L, kind), 0, NULL, 0, 0, NULL);
         } else {
-            if (!kind) cfg_fail(&L, "The keyword %s was not followed by an identifier.", k);
+            if (!kind) {   /* TLC names the keyword's line, whatever follows it */
+                L.tline = kwline;
+                cfg_fail(&L, "The keyword %s was not followed by an identifier.", k);
+            }
             if (seen[key]++) cfg_fail(&L, "The keyword %s appeared twice.", k);
             if (strcmp(k, "CHECK_DEADLOCK") == 0) {
                 if (!cfg_is(kind, "TRUE") && !cfg_is(kind, "FALSE")) cfg_fail(&L, "It was expecting TRUE or FALSE, but did not find it.");
