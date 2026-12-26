@@ -23540,7 +23540,7 @@ static Fast *fast_guards_of(Expr *e) {
     return g;
 }
 
-static int next_emit(void), worker_emit(void), dist_emit(void);
+static int next_emit(void), worker_emit(void), dist_emit(void), dfid_emit(void);
 /* The search's successors, or a worker's: the fast forms find them. */
 static int fast_emitting(void) { return gen_emit == next_emit || gen_emit == worker_emit || gen_emit == dist_emit; }
 
@@ -29254,7 +29254,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
         ncov_lets--;
         return stop;
     }
-    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit) ? actions[cur_action].cov : NULL;
+    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : NULL;
     if (!p) return gen_untracked(e, c, k);
     Cov *n = cov_find(p, e);
     if (!n) n = p;
@@ -32090,8 +32090,12 @@ static void dfid_trace(int inv, int s1, Value **s2) {
     sigjmp_buf here;
     handler = &here;
     reprinting++;
+    const EvalFn *fns = eval_fns;
+    int was = tracking;
+    eval_fns = eval_kind, tracking = 0;   /* TLC prints its stack, evaluating nothing -coverage counts */
     if (!sigsetjmp(here, 0))
         for (int i = 0; i < n; i++) replay(i ? st[i - 1] : NULL, st[i], i), st[i] = replay_match;
+    eval_fns = fns, tracking = was;
     eval_restore(es);
     error_restore(&e);
     if (s2) st[n++] = s2;
@@ -32305,6 +32309,7 @@ static int dfid(void) {
             break;
         }
     }
+    if (coverage >= 0) cov_report();
     print_counts(0);
     return ran ? dfid_error : MANYAN_ERROR;
 }
