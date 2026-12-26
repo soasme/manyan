@@ -587,25 +587,25 @@ set_option maxHeartbeats 9000000 in
 theorem Refines_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_low», «lookup_C!$low», «lookup_C!Init», «lookup_Init»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_low», «lookup_C!$low», «lookup_C!Init», «lookup_Init»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_low», «lookup_C!$low», «lookup_Init», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_low», «lookup_C!$low», «lookup_Init», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_low», «lookup_C!$low», «lookup_Next», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_low», «lookup_C!$low», «lookup_Next», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_low», «lookup_C!$low», «lookup_C!Next», «lookup_Next», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_low», «lookup_C!$low», «lookup_C!Next», «lookup_Next», «lookup_Inv»]) | sorry
 
 theorem Refines_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

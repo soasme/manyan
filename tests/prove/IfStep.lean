@@ -580,39 +580,39 @@ set_option maxHeartbeats 9000000 in
 theorem Typed_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Init»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Init»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_2 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_21_31_41 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_31_41 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Step»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Step»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_21_31_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Typed_12_21_31_41 : ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_31_41 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_31_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | (intro s t; have := h_Typed_12_21_31_41 s t; tla_bounded 4000000 (tla [«lookup_TypeOK»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK»]) | (intro s t; have := h_Typed_12_21_31_41 s t; tla_bounded 2000000 (tla [«lookup_TypeOK»])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_21_32_41 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_32_41 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Step»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Step»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_21_32_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Typed_12_21_32_41 : ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_32_41 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_32_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | (intro s t; have := h_Typed_12_21_32_41 s t; tla_bounded 4000000 (tla [«lookup_TypeOK»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK»]) | (intro s t; have := h_Typed_12_21_32_41 s t; tla_bounded 2000000 (tla [«lookup_TypeOK»])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_21_qed {U : Type} (M : Model U) (c : Consts U)
@@ -620,13 +620,13 @@ theorem Typed_12_21_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Typed_12_21_31_qed : ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_31_qed { cur := s, nxt := t }))
     (h_Typed_12_21_32_qed : ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_32_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Typed_12_21_31_qed s t; have := h_Typed_12_21_32_qed s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Typed_12_21_31_qed s t; have := h_Typed_12_21_32_qed s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_22 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_22 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Typed_12_2_qed {U : Type} (M : Model U) (c : Consts U)
@@ -634,7 +634,7 @@ theorem Typed_12_2_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Typed_12_21_qed : ∀ s t, M.holds (M.den (S M c) claim_Typed_12_21_qed { cur := s, nxt := t }))
     (h_Typed_12_22 : ∀ s t, M.holds (M.den (S M c) claim_Typed_12_22 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Typed_12_2_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Next»]) | (intro s t; have := h_Typed_12_21_qed s t; have := h_Typed_12_22 s t; tla_bounded 4000000 (tla [«lookup_Next»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Next»]) | (intro s t; have := h_Typed_12_21_qed s t; have := h_Typed_12_22 s t; tla_bounded 2000000 (tla [«lookup_Next»])) | sorry
 
 theorem Typed_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

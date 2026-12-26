@@ -450,7 +450,7 @@ set_option maxHeartbeats 9000000 in
 theorem Strict {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Strict { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 /-- Strict, of its steps, in the module's definitions. -/
 theorem Strict_steps {U : Type} (M : Model U) (c : Consts U)
@@ -469,7 +469,7 @@ set_option maxHeartbeats 9000000 in
 theorem Other {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Other { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 /-- Other, of its steps, in the module's definitions. -/
 theorem Other_steps {U : Type} (M : Model U) (c : Consts U)

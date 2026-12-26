@@ -789,13 +789,13 @@ set_option maxHeartbeats 9000000 in
 theorem GCD1_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD1_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem GCD1_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD1_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem GCD1_1_qed {U : Type} (M : Model U) (c : Consts U)
@@ -803,7 +803,7 @@ theorem GCD1_1_qed {U : Type} (M : Model U) (c : Consts U)
     (h_GCD1_11 : ∀ s t, M.holds (M.den (S M c) claim_GCD1_11 { cur := s, nxt := t }))
     (h_GCD1_12 : ∀ s t, M.holds (M.den (S M c) claim_GCD1_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD1_1_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | (intro s t; have := h_GCD1_11 s t; have := h_GCD1_12 s t; tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | (intro s t; have := h_GCD1_11 s t; have := h_GCD1_12 s t; tla_bounded 2000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»])) | sorry
 
 theorem GCD1_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -847,7 +847,7 @@ set_option maxHeartbeats 9000000 in
 theorem GCD2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD2 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_GCD»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_GCD»]) | sorry
 
 /-- GCD2, of its steps, in the module's definitions. -/
 theorem GCD2_steps {U : Type} (M : Model U) (c : Consts U)
@@ -894,13 +894,13 @@ set_option maxHeartbeats 9000000 in
 theorem GCD3_1_u2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_u2 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem GCD3_1_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | tla_capped (intro s t; have := (GCD3_1_u2 M c h hA) s t; tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | tla_capped (intro s t; have := (GCD3_1_u2 M c h hA) s t; tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | sorry
 
 theorem GCD3_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

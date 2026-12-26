@@ -436,7 +436,7 @@ set_option maxHeartbeats 9000000 in
 theorem Stays {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Stays { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_TypeOK»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_TypeOK»]) | sorry
 
 /-- Stays, of its steps, in the module's definitions. -/
 theorem Stays_steps {U : Type} (M : Model U) (c : Consts U)

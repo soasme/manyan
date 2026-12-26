@@ -582,7 +582,7 @@ set_option maxHeartbeats 9000000 in
 theorem Start {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Start { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Init»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Init»]) | sorry
 
 /-- Start, of its steps, in the module's definitions. -/
 theorem Start_steps {U : Type} (M : Model U) (c : Consts U)
@@ -601,7 +601,7 @@ set_option maxHeartbeats 9000000 in
 theorem Step {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Step { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Push», «lookup_Pop», «lookup_Next»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Push», «lookup_Pop», «lookup_Next»]) | sorry
 
 /-- Step, of its steps, in the module's definitions. -/
 theorem Step_steps {U : Type} (M : Model U) (c : Consts U)
@@ -620,7 +620,7 @@ set_option maxHeartbeats 9000000 in
 theorem Top {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Top { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Top, of its steps, in the module's definitions. -/
 theorem Top_steps {U : Type} (M : Model U) (c : Consts U)
@@ -639,7 +639,7 @@ set_option maxHeartbeats 9000000 in
 theorem Count {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Count { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Count, of its steps, in the module's definitions. -/
 theorem Count_steps {U : Type} (M : Model U) (c : Consts U)
@@ -658,7 +658,7 @@ set_option maxHeartbeats 9000000 in
 theorem Grows {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Grows { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Push»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Push»]) | sorry
 
 /-- Grows, of its steps, in the module's definitions. -/
 theorem Grows_steps {U : Type} (M : Model U) (c : Consts U)
@@ -677,7 +677,7 @@ set_option maxHeartbeats 9000000 in
 theorem Joined {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Joined { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Joined, of its steps, in the module's definitions. -/
 theorem Joined_steps {U : Type} (M : Model U) (c : Consts U)

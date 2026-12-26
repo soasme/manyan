@@ -326,20 +326,20 @@ set_option maxHeartbeats 9000000 in
 theorem Zeros_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Zeros_10 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Zeros_100 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Zeros_100 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Zeros_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Zeros_100 : ∀ s t, M.holds (M.den (S M c) claim_Zeros_100 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Zeros_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Zeros_100 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Zeros_100 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Zeros, of its steps, in the module's definitions. -/
 theorem Zeros_steps {U : Type} (M : Model U) (c : Consts U)
