@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Den
+import Manyanlib.Ref.Spec.Tuples
 
 /-!
 # Recursive operators
@@ -10,7 +11,7 @@ there (`opOf_fixed`).
 -/
 
 namespace Manyanlib.Ref.Spec
-universe u
+universe u v
 namespace Model
 variable {α β : Type u} {T : (α → β) → α → β}
 
@@ -145,4 +146,125 @@ theorem opOf_fixed {ρ : Scope U} {x : _root_.String} {ps : List _root_.String} 
   | succ n => exact fixedAt_spec h (fun a => M.opOf ρ x ps d a.1 a.2) fun _ _ hw => val hw
 
 end Model
+/-! ## Functions over `Nat` that apply each other
+
+`f_i[n \in Nat] == B_i(F, n)`, the functions a run defines, each applying
+the others (`fact1[n] == fact[n]`, `fact[n] == ... fact1[n - 1]`). No
+finite expansion fixes a whole function, only its applications, yet
+every model has one solution of the run (`mutualNat_exists`), and any two
+solutions are one (`mutualNat_unique`), where each application is of
+applications below it: at a smaller `n`, or the same `n` and an earlier
+position, `r` well-founded. -/
+
+namespace Model
+variable {U : Type u} {M : Model U} (h : M.Axioms)
+
+/-- `f_j[m]` is below `f_i[n]`: `m < n`, or `m = n` and `r j i`. -/
+def Calls {κ : Type v} (r : κ → κ → Prop) (j : κ) (m : _root_.Nat) (i : κ) (n : _root_.Nat) : Prop :=
+  m < n ∨ (m = n ∧ r j i)
+
+/-- The body `B i F` of `f_i`, `F j` standing for `f_j`, reads `F` only through
+applications `F j [m]` below the one it gives (`Calls`). -/
+def BodyBelow (M : Model U) {κ : Type v} (r : κ → κ → Prop) (B : κ → (κ → U) → U → U) : Prop :=
+  ∀ i F F' n, (∀ j m, Calls r j m i n → M.fapply (F j) (M.numeral m) = M.fapply (F' j) (M.numeral m)) →
+    B i F (M.numeral n) = B i F' (M.numeral n)
+
+/-- `F` solves the run: each `f_i` is the function over `Nat` whose value at `n` is `B i F n`. -/
+def SolvesNat (M : Model U) {κ : Type v} (B : κ → (κ → U) → U → U) (F : κ → U) : Prop :=
+  ∀ i, F i = M.Fcn M.Nat (B i F)
+
+theorem calls_wf {κ : Type v} {r : κ → κ → Prop} (hr : WellFounded r) :
+    WellFounded fun p q : κ × _root_.Nat => Calls r p.1 p.2 q.1 q.2 := by
+  refine Subrelation.wf (r := InvImage (Prod.Lex (· < ·) r) fun p : κ × _root_.Nat => (p.2, p.1)) ?_
+    (InvImage.wf _ (Prod.lex (⟨(· < ·), _root_.Nat.lt_wfRel.wf⟩ : WellFoundedRelation _root_.Nat) ⟨r, hr⟩).wf)
+  intro p q hpq
+  rcases hpq with hlt | ⟨he, hr'⟩
+  · exact Prod.Lex.left _ _ hlt
+  · show Prod.Lex _ _ (p.2, p.1) (q.2, q.1)
+    rw [he]; exact Prod.Lex.right _ hr'
+
+include h in
+/-- Every model has a solution of the run, by recursion on `(n, position)`. -/
+theorem mutualNat_exists {κ : Type v} {r : κ → κ → Prop} (hr : WellFounded r) {B : κ → (κ → U) → U → U}
+    (hB : BodyBelow M r B) : ∃ F, SolvesNat M B F := by
+  classical
+  let idx : U → _root_.Nat := fun n => if hn : ∃ j, n = M.numeral j then Classical.choose hn else 0
+  have hidx : ∀ j, idx (M.numeral j) = j := fun j => by
+    have hn : ∃ i, M.numeral j = M.numeral i := ⟨j, rfl⟩
+    simp only [idx, hn, dite_true]
+    exact (numeral_inj h (Classical.choose_spec hn)).symm
+  have hR := calls_wf hr
+  let V : κ × _root_.Nat → U := hR.fix fun q ih =>
+    B q.1 (fun j => M.Fcn M.Nat fun x => if hc : Calls r j (idx x) q.1 q.2 then ih (j, idx x) hc else M.emptyset)
+      (M.numeral q.2)
+  have hV : ∀ q, V q = B q.1 (fun j => M.Fcn M.Nat fun x => if hc : Calls r j (idx x) q.1 q.2 then V (j, idx x) else M.emptyset)
+      (M.numeral q.2) := fun q => hR.fix_eq _ q
+  let F : κ → U := fun j => M.Fcn M.Nat fun x => V (j, idx x)
+  have app : ∀ j m, M.fapply (F j) (M.numeral m) = V (j, m) := fun j m => by
+    show M.fapply (M.Fcn M.Nat _) _ = _
+    rw [Fcn_apply h (numeral_mem_Nat h m), hidx]
+  refine ⟨F, fun i => Fcn_congr h fun x hx => ?_⟩
+  obtain ⟨n, rfl⟩ := Nat_numeral h hx
+  show V (i, idx (M.numeral n)) = _
+  rw [hidx, hV]
+  refine hB i _ F n fun j m hc => ?_
+  rw [app, Fcn_apply h (numeral_mem_Nat h m), hidx]
+  exact (dif_pos hc).symm ▸ rfl
+
+include h in
+/-- Any two solutions of the run are one, by induction on `(n, position)`: they agree on each application, so as functions. -/
+theorem mutualNat_unique {κ : Type v} {r : κ → κ → Prop} (hr : WellFounded r) {B : κ → (κ → U) → U → U}
+    (hB : BodyBelow M r B) {F F' : κ → U} (hF : SolvesNat M B F) (hF' : SolvesNat M B F') : F = F' := by
+  have key : ∀ q : κ × _root_.Nat, M.fapply (F q.1) (M.numeral q.2) = M.fapply (F' q.1) (M.numeral q.2) := by
+    intro q
+    induction q using (calls_wf hr).induction with
+    | _ q ih =>
+      rw [hF q.1, hF' q.1, Fcn_apply h (numeral_mem_Nat h q.2), Fcn_apply h (numeral_mem_Nat h q.2)]
+      exact hB q.1 F F' q.2 fun j m hc => ih (j, m) hc
+  funext i
+  rw [hF i, hF' i]
+  refine Fcn_congr h fun x hx => ?_
+  obtain ⟨n, rfl⟩ := Nat_numeral h hx
+  exact hB i F F' n fun j m _ => key (j, m)
+
+/-- Definitions that are nullary functions over `Nat` (`fact[n \in Nat] == B i F n`, the others
+standing as `F`), at each moment their own run: `knotBody` reads each position's value off the
+functions at its moment. -/
+def NatKnot (M : Model U) (mean : Scope U → Scope U) (B : _root_.Nat → (_root_.Nat → U) → U → U) : Prop :=
+  ∀ G a, M.knotBody mean G a = M.Fcn M.Nat (B a.1 fun j => G (j, [], a.2.2))
+
+include h in
+/-- Where a run's definitions are such functions, `G` solves the knot only if `G` is one: at each moment the run's
+solution (`mutualNat_unique`). -/
+theorem knot_unique {mean : Scope U → Scope U} {r : _root_.Nat → _root_.Nat → Prop} (hr : WellFounded r)
+    {B : _root_.Nat → (_root_.Nat → U) → U → U} (hB : BodyBelow M r B) (hK : NatKnot M mean B)
+    {G G' : _root_.Nat × List (Arg U) × Moment U → U}
+    (hG : ∀ a, G a = M.knotBody mean G a) (hG' : ∀ a, G' a = M.knotBody mean G' a) : G = G' := by
+  have fns : ∀ m, (fun j => G (j, [], m)) = fun j => G' (j, [], m) := fun m =>
+    mutualNat_unique h hr hB (fun i => by rw [hG (i, [], m), hK]) (fun i => by rw [hG' (i, [], m), hK])
+  funext a
+  rw [hG a, hG' a, hK, hK, fns]
+
+include h in
+/-- Where a run's definitions are such functions, the knot has a solution (`mutualNat_exists`), which
+`knotFn` is: no finite expansion fixes a whole function, yet they mean what the run's one solution gives. -/
+theorem knotFn_solves {mean : Scope U → Scope U} {r : _root_.Nat → _root_.Nat → Prop} (hr : WellFounded r)
+    {B : _root_.Nat → (_root_.Nat → U) → U → U} (hB : BodyBelow M r B) (hK : NatKnot M mean B) :
+    (∀ a, M.knotFn mean a = M.knotBody mean (M.knotFn mean) a) ∧
+      ∀ G, (∀ a, G a = M.knotBody mean G a) → G = M.knotFn mean := by
+  classical
+  have ex : ∃ G, ∀ a, G a = M.knotBody mean G a := by
+    have e : ∀ _ : Moment U, ∃ F, SolvesNat M B F := fun _ => mutualNat_exists h hr hB
+    let F : Moment U → _root_.Nat → U := fun m => Classical.choose (e m)
+    have hF : ∀ m, SolvesNat M B (F m) := fun m => Classical.choose_spec (e m)
+    refine ⟨fun a => M.Fcn M.Nat (B a.1 (F a.2.2)), fun a => ?_⟩
+    rw [hK]
+    have : (fun j => M.Fcn M.Nat (B j (F a.2.2))) = F a.2.2 := funext fun j => (hF a.2.2 j).symm
+    simp only [this]
+  have sol : ∀ a, M.knotFn mean a = M.knotBody mean (M.knotFn mean) a := by
+    unfold knotFn; rw [dif_pos ex]; exact Classical.choose_spec ex
+  exact ⟨sol, fun G hG => knot_unique h hr hB hK hG sol⟩
+
+end Model
+
 end Manyanlib.Ref.Spec
