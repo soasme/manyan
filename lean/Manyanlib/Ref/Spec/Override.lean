@@ -558,7 +558,7 @@ omit M in
 the definitions `D` with each parameter `ref` named apart named back. -/
 def writtenOk? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
     (Γ : List _root_.String) (O : List (_root_.String × _root_.String)) (e : Expr) : Bool :=
-  D.all (fun q => apartOk? (unapart fm.defs q) q) && flatOk? mods mods.length m fm (D.map (unapart fm.defs)) Γ e &&
+  D.all (fun q => apartOk? (unapart fm.defs q) q) && flatOk? mods mods.length m fm (D.map (unapart fm.defs)) Γ [] e &&
     avoids? (O.map (·.1)) e
 
 end Manyanlib.Ref.Spec.Model
