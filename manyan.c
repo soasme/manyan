@@ -21060,7 +21060,7 @@ static int unchanged(Value *p, Value *v) {
 /* State number of a trace, reached by action. With -difftrace, only the
    variables that changed from prev, unless prev is NULL. */
 /* Whether d is a numeral or a string, which TLC does not compute before the configuration. */
-static int literal_body(Def *d) { return d->body && (d->body->kind == X_NUM || d->body->kind == X_STR); }
+static int literal_body(Def *d) { return d->body && !d->value && !d->body->label && (d->body->kind == X_NUM || d->body->kind == X_STR); }
 
 /* The definition the configuration names as role, which TLC resolves
    only as it uses it: a POSTCONDITION or the ALIAS. NULL if TLC fails to,
@@ -35467,6 +35467,13 @@ static Expr *spec_call;   /* its call, through the instances the configuration r
 
 static int literal_def(Expr *e);
 
+/* v as TLC's toString writes it, in a configuration error. */
+static const char *one_line(Value *v) {
+    Buf b = {0};
+    print_value(&b, v);
+    return buf_take(&b);
+}
+
 static void use_specification(Expr *spec) {
     if (spec->def->replacement) {   /* Spec <- Other, or the operator Spec names */
         Expr *to = NEW(Expr);
@@ -35477,7 +35484,7 @@ static void use_specification(Expr *spec) {
     spec_def = spec->def;
     spec_call = spec;
     Value *v = symbolic_mode || literal_def(spec) ? NULL : constant_value(spec);   /* as TLC, a constant one is its value */
-    if (v) config_error("The value of %s is equal to %s", S(spec->def->name), pretty(v));
+    if (v) config_error("The value of %s is equal to %s", S(spec->def->name), one_line(v));
     Expr **parts = NULL, **init = NULL;
     int n = 0, ninit = 0, nnext = 0;
     conjuncts(spec->def->body, spec->kind == K_INSTCALL ? spec : NULL, &parts, &n, 1);
@@ -36449,7 +36456,7 @@ static int config_check(Expr *e, const char *what) {
         }
         return 0;
     }
-    config_error("The %s of %s is equal to %s", what, S(e->def->name), pretty(v));
+    config_error("The %s of %s is equal to %s", what, S(e->def->name), one_line(v));
 }
 
 /* The root module's constants in the order TLC takes them: SANY keeps the
