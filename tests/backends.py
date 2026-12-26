@@ -406,6 +406,57 @@ def old_release(m):
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not a release"])
 
 
+def pin_every_system(m):
+    """-backend-pin writes each system's hash, keeps those it has, and a run
+    says what a pin leaves unchecked (#951)."""
+    here = archive(m.base, "tlc", "1.0.0")
+    linux = {**here, "target": "other-os", "sha256": "a" * 64}
+    m.index(here, linux)
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    pinned = lambda: json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": "1.0.0"}}))
+    out = m.run("-backend", "tlc", "Spec", cwd=proj, says=["tlc 1.0.0 pin has no release; run `manyan -backend-pin tlc@1.0.0` to complete it"])
+    check(out.count("to complete it") == 1 and pinned() == "1.0.0", "a run warns once, and writes nothing")
+    m.run("-backend-pin", "tlc@1.0.0", cwd=proj)
+    check(pinned() == {"version": "1.0.0", "release": "20261223", "sha256": {TARGET: here["sha256"], "other-os": "a" * 64}}, pinned())
+    check("to complete it" not in m.run("-backend", "tlc", "Spec", cwd=proj), "a complete pin warns")
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {**pinned(), "sha256": {"other-os": "a" * 64}}}}))
+    m.run("-backend", "tlc", "Spec", cwd=proj, says=[f"tlc 1.0.0 pin has no hash for {TARGET}"])
+    # another system's archive changed in the release: the pin stays as it was
+    m.index(here, {**linux, "sha256": "b" * 64})
+    kept = (proj / "tlasm.json").read_text()
+    m.run("-backend-pin", "tlc", cwd=proj, status=255, says=["tlc 1.0.0 for other-os has SHA-256 " + "b" * 64, "left as it was"])
+    check((proj / "tlasm.json").read_text() == kept, "a hash was changed")
+    # with no index, an installed checker is still pinned, for this system
+    (proj / "tlasm.json").unlink()
+    m.run("-backend-pin", "tlc@1.0.0", cwd=proj, says=["only " + TARGET], MANYAN_BACKENDS_INDEX=f"file://{m.base}/none.json",
+          MANYAN_BACKENDS_RELEASES=f"file://{m.base}/none")
+    check(pinned()["sha256"] == {TARGET: here["sha256"]}, pinned())
+
+
+def versions_file(m):
+    """A version the latest release no longer has is found by versions.json (#951)."""
+    old = archive(m.base, "tlc", "0.9.0")
+    m.index(old, release="20261201", path="releases/20261201/index.json")
+    m.index(archive(m.base, "tlc", "1.0.0"))
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": "0.9.0"}}))
+    m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["no tlc 0.9.0", "manyan -backend-pin tlc@1.0.0", "cannot read file://", "versions.json"])
+    listed = {"release": "20261201", "sha256": {TARGET: old["sha256"]}}
+    (m.base / "versions.json").write_text(json.dumps({"format": 1, "checkers": {"tlc": {"0.9.0": [listed]}}}))
+    m.run("-backend", "tlc", "Spec", cwd=proj, says=["installing tlc 0.9.0", "running tlc 0.9.0"])
+    m.run("-backend-remove", "tlc")
+    m.run("-backend-install", "tlc@0.9.0", says=["installing tlc 0.9.0"])
+    m.run("-backend-remove", "tlc")
+    m.run("-backend-install", "tlc@0.8.0", status=255, says=["no tlc 0.8.0"])
+    (m.base / "versions.json").write_text("{")
+    m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["no tlc 0.9.0", "cannot read file://"])
+
+
 def net(manyan, base):
     """The real release: TLC, Apalache, tlc-rs and bbcvc-tla-rs, each on a
     good spec, a violated invariant and a deadlock, with the statuses
@@ -497,7 +548,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
+        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
