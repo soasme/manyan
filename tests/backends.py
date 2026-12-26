@@ -242,14 +242,29 @@ def signalled(m):
                 break
             time.sleep(0.1)
         checker = int(pidfile.read_text())
+        sent = time.time()
         p.send_signal(sig)
         check(p.wait(timeout=30) == -sig, f"{name}: not ended by {sig}")
+        check(time.time() - sent < 8, f"{name}: the checker did not take {sig}, and was killed")
         try:
             os.kill(checker, signal.SIGKILL)
             check(False, f"{name}'s checker outlived Manyan")
         except ProcessLookupError:
             pass
         check(not list(tmp.iterdir()), f"{name}: scratch left")
+    # Ctrl-C reaches both: the checker ends by it, and Manyan says so and goes on to clean up
+    for name in "dive", "apalache":
+        pidfile.unlink(missing_ok=True)
+        p = subprocess.Popen([*m.manyan, "-backend", name, "Spec"], cwd=m.base, env={**m.env, "TMPDIR": str(tmp), "FAKE_SLEEP": "60"},
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        for _ in range(300):
+            if pidfile.exists() and pidfile.read_text().endswith("\n"):
+                break
+            time.sleep(0.1)
+        os.killpg(p.pid, signal.SIGINT)
+        err = p.communicate(timeout=30)[1]
+        check(p.returncode == 255 and f"{name} killed by signal 2; reporting 255" in err, f"{name}, SIGINT: exit {p.returncode}:\n{err}")
+        check(not list(tmp.iterdir()), f"{name}, SIGINT: scratch left")
 
 
 def refused_downloads(m):
