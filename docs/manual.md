@@ -131,6 +131,7 @@ those given, read and written in memory).
 | `-recover DIR` | go on from the checkpoint in a run's directory, as TLC prints `Starting recovery from checkpoint DIR/` and `Recovery completed. N states examined. M states on queue.`, instead of computing the initial states: then the check prints what one not stopped prints, its counts too, but what the spec printed before the checkpoint. The model and its configuration must be those checkpointed, with any number of workers. The checkpoint is Manyan's, its version's; TLC's is its JVM's. Not with `-simulate`, which writes no checkpoint (`-checkpoint` is then ignored, with a warning) |
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
+| `-fpstop` | on the command line only: with `-metadir`, keep every fingerprint in memory: where the set, of `-fpmem`'s size, would go to its file, stop, with the counts so far and exit status 123, and no verdict. The states still go to `-metadir`'s files. The set holds at most 2^29 states. TLC has no such option |
 | `-fpwidth N` | tell the states found apart by N bits of fingerprint, 64 (without it), 96 or 128, for models of so many states that two may have one fingerprint of 64 bits, the second then taken for found: among n states about n²/2⁶⁵ pairs do, some 24 among 30 billion. 96 and 128 add 4 and 8 bytes a state, and the time to fingerprint it a second time, by TLC's function. What TLC's fingerprints order or seed (`-fp`, `-dump`) is as without it. One process checks, whatever `-workers` says; not with `-coordinator`, `-join`, `-dfid`, `-checkpoint` or `-recover`. TLC has no such option, and the libraries have not this one |
 | `-timeout SECONDS` | stop the check once it has run so long, a fraction too, with its counts so far and exit status 124 ([limits](#limits)) |
 | `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125 ([limits](#limits)) |
@@ -549,6 +550,7 @@ SANY's table of the root module's names.
 | 76 | an invariant is not a state predicate, or cannot be evaluated in a state the search reached |
 | 77 | a temporal property is a tautology |
 | 120 | `-typecheck`, `-symbolic`: a type error |
+| 123 | `-fpstop`'s fingerprint set is full: no verdict |
 | 124 | `-timeout`'s time ran out: no verdict |
 | 125 | `-memory`'s memory ran out: no verdict |
 | 150 | the spec does not parse or fails semantic checks |

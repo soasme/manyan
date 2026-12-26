@@ -783,6 +783,7 @@ static int as_worker;   /* expanding a state, as a worker of TLC: the search is 
 static int exit_requested;   /* TLCSet("exit", TRUE) */
 static const char *dist_port;   /* -coordinator PORT: workers on other machines may join the search */
 static int fp_width;            /* -fpwidth, which only the executable has: ManyanOptions takes no more fields (tests/abi.c) */
+static int fp_stop;             /* -fpstop, likewise */
 static int dist_remote;         /* this process is such a worker (-join) */
 static int dist_workers;        /* there, the coordinator's -workers, which TLCGet("config").worker gives */
 static int dist_frozen;         /* and expands states: a string it has not is the search's to make */
@@ -20052,8 +20053,19 @@ static void fp_spill(void) {
 /* Whether the table is full, so its states go to the file. */
 static int fp_full(void) { return fp_cap && (nstates - fp_spilled + 1) * 2 >= fp_cap; }
 
+static void print_counts(int queued);
+
+/* A full table goes to the file, or with -fpstop ends the check. */
+static void fp_overflow(void) {
+    if (!fp_stop) { fp_spill(); return; }
+    double bytes = (double)fp_size * sizeof(FpSlot) + (double)nstates * (double)(sizeof *fp_recent + sizeof *fp_wide * (size_t)fp_more);
+    message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %d states, at %.1f bytes a state.\n", nstates, bytes / (nstates ? nstates : 1));
+    print_counts(nstates - expanded);
+    stop(MANYAN_FPSET_FULL);
+}
+
 static void fp_insert(int idx) {
-    if ((nworkers == 1 || !intern_frozen) && fp_full()) fp_spill();   /* not while workers read the table at a level */
+    if ((nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();   /* not while workers read the table at a level */
     if ((nstates - fp_spilled + 1) * 2 >= fp_size) {
         if (fp_size >= 1 << 30) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         int size = fp_size ? fp_size * 2 : 1 << 16;
@@ -30667,7 +30679,7 @@ static int worker_said(int i, char *c) {
 static int run_level(int lo, int hi, int per, size_t n, int job) {
     int nbatches = (hi - lo + per - 1) / per;
     int want = job == EXPAND || job == INIT || nbatches >= nworkers ? nworkers - 1 : nbatches - 1;
-    if (job == EXPAND && fp_full()) fp_spill();
+    if (job == EXPAND && fp_full()) fp_overflow();
     if (jit_on && job == EXPAND) jit_expanding(lo);
     if (workers_running && (fp_gen != forked_fp_gen || nforked < want || forked_jit != jit_loads)) stop_workers();
     if (!workers_running) start_workers(want);
@@ -51129,6 +51141,11 @@ static int check_model(const ManyanOptions *o) {
 #endif
     checkpoint_minutes = o->checkpoint, checkpoint_gzip = o->gzip, recover_from = o->recover;
     fp_more = fp_width > 64 ? (fp_width - 64) / 32 : 0;
+
+    if (fp_stop && !o->metadir) {
+        fputs("manyan: -fpstop takes -metadir, where the states go\n", stderr);
+        return MANYAN_ERROR;
+    }
     for (const char *const *p = o->properties; p && *p; p++) {
         const char *eq = strchr(*p, '=');
         if (!eq) { fprintf(stderr, "manyan: property %s needs =\n", *p); return MANYAN_ERROR; }
@@ -51802,7 +51819,7 @@ int manyan_check(const ManyanOptions *o) {
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();
-    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY);
+    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_FPSET_FULL);
     tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
     return status;
@@ -52232,7 +52249,7 @@ static int mcp_serve(const char *self) {
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
 static int command_options(int argc, char **argv, ManyanOptions *o) {
-    vacuity = fp_width = 0;
+    vacuity = fp_width = fp_stop = 0;
     *o = (ManyanOptions){.result = &main_result};
     o->check_deadlock = 1;
     const char **properties = xcalloc((size_t)argc, sizeof(char *));
@@ -52362,6 +52379,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             if (strcmp(n, "64") && strcmp(n, "96") && strcmp(n, "128")) { fprintf(stderr, "manyan: -fpwidth takes 64, 96 or 128, not %s\n", n); return MANYAN_ERROR; }
             fp_width = atoi(n);
         }
+        else if (!strcmp(argv[i], "-fpstop")) fp_stop = 1;
         else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o->fpmem = strtod(n, &end);
@@ -53519,7 +53537,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 
 /* Manyan's own: no other checker has them. */
 static const char *const bk_own[] = {"-coordinator", "-join", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
-    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", NULL};
+    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
    passes nothing, as -symbolic, which Apalache always is. */

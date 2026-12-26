@@ -20,6 +20,7 @@ enum {
     MANYAN_FAILURE_SAFETY_EVAL = 76,
     MANYAN_FAILURE_LIVENESS_EVAL = 77,
     MANYAN_TIMEOUT = 124,   /* out of the time ManyanOptions.timeout gave: no verdict. Not TLC's; timeout(1)'s */
+    MANYAN_FPSET_FULL = 123,   /* the fingerprint set is full, with ManyanOptions.fpstop: no verdict. Not TLC's */
     MANYAN_MEMORY = 125,    /* out of the memory ManyanOptions.memory gave: no verdict. Not TLC's */
     MANYAN_ERROR_PARSE = 150,
     MANYAN_ERROR_CONFIG = 151,
