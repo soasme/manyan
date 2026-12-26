@@ -2,7 +2,7 @@
 EXTENDS Naturals
 \* With -dfid, TLC gives both estimates, however small.
 \* estimates
-\* options: -dfid 30
+\* options: -dfid 30 -workers 1
 VARIABLES a, b, c
 Init == a = 0 /\ b = 0 /\ c = 0
 Next == \/ a < 7 /\ a' = a + 1 /\ UNCHANGED <<b, c>>
