@@ -36214,7 +36214,8 @@ static void evaluate_constant(Def *d) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (d->kind == D_FCN && !d->self && d->local != 2 && constant_def(d) && !sigsetjmp(here, 0)) {
+    if (d->kind == D_FCN && !d->self && d->local != 2 && def_level(d) == 0 &&
+        (constant_def(d) || !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS))) && !sigsetjmp(here, 0)) {   /* not one that reads TLCGet (#1088) */
         d->cache = def_value(d, (Ctx){NULL, NULL});   /* TLC keeps a function definition computed in full, if it can be */
     }
     if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && !d->uncached && constant_def(d)) {
@@ -36269,7 +36270,7 @@ static void evaluate_instance(Module *m, Unit *u) {
         if (!d || d->replacement || d->value || d->native || d->nparams || !npath) continue;   /* D = [M] v: v */
         Expr call = {0};
         call.kind = K_INSTCALL, call.def = d, call.defs = path, call.ndefs = call.nseg = npath, call.segs = (Seg[32]){{0}};
-        if (expr_level(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && (d->self || level_bound(&call)))) continue;
+        if (expr_level(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && (d->self || (level_bound(&call) && def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS))))) continue;
         EvalState s = eval_save();
         sigjmp_buf here;
         handler = &here;
