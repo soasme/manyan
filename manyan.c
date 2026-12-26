@@ -40260,6 +40260,11 @@ static void live_first(void) {
    TLC does, and a violation among the states expanded, their steps all
    known, is one of the whole graph. */
 static int live_watched, live_checked;   /* the states expanded at the last of each */
+/* Set while a variant's successors are generated: an error then is one of
+   the next-state action, which the search, keeping one state of each
+   symmetry class, did not meet. */
+static int variant_failing;
+
 static int live_error(void), open_prefix(void);
 static void collect_fairnesses(void);
 static int live_violated(void), cut_reported(int violated);
@@ -40313,6 +40318,14 @@ static void live_watch(int n) {
 }
 
 static int live_error(void) {
+    if (variant_failing) {   /* TLC: with the behavior to the last state it found */
+        int status = eval_failure_status();
+        reprinting = variant_failing = 0;
+        handler = NULL;
+        print_next_failure(nstates - 1, NULL, 0, status);
+        print_counts(0);
+        return check_failure_status(1);
+    }
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) return live_report(live_unfingerprinted());
@@ -40956,7 +40969,9 @@ static void variant_expand(Variant *v) {
     arena = &scratch_arena;
     Region *region = region_open();
     reprinting = 1;
+    variant_failing = 1;
     generate_again(variant_values(v), 0, nactions);
+    variant_failing = 0;
     reprinting = quiet;
     int n = real_found.n, *to = xmalloc(sizeof(int) * (size_t)(n + 1));
     Value ***st = xmalloc(sizeof(Value **) * (size_t)(n + 1));
