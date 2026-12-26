@@ -36434,6 +36434,46 @@ static Def **tlc_constants(int *n) {
     return c;
 }
 
+/* Every use of from in e made one of to. */
+static void repoint(Expr *e, Def *from, Def *to) {
+    if (!e) return;
+    if (e->def == from) e->def = to;
+    for (int i = 0; i < e->n; i++) repoint(e->args[i], from, to);
+    for (int i = 0; i < e->nb; i++) repoint(e->bounds[i].set, from, to);
+    for (int i = 0; e->kind == X_LET && i < e->ndefs; i++) {
+        repoint(e->defs[i]->body, from, to);
+        for (int j = 0; j < e->defs[i]->nb; j++) repoint(e->defs[i]->bounds[j].set, from, to);
+        for (int j = 0; j < e->defs[i]->nsubst; j++) repoint(e->defs[i]->subst_expr[j], from, to);
+    }
+    if (e->kind == X_LAMBDA) repoint(e->def->body, from, to);
+    for (int i = 0; e->kind == X_EXCEPT && i < e->n - 1; i++)
+        for (int k = 0; k < e->paths[i].n; k++) repoint(e->paths[i].keys[k], from, to);
+    for (int i = 0; e->kind == K_INSTCALL && i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) repoint(e->segs[i].args[k], from, to);
+}
+
+/* The configuration's value or replacement of s, a name the root has from an
+   unnamed INSTANCE that makes its own definitions, is the root's alone, as
+   TLC: the instanced modules go on using it as written. */
+static void keep_in_instances(const Sym *s) {
+    int copied = 0;   /* a LOCAL one, or of a module with parameters: else it shares its definitions, as an EXTENDS */
+    for (int i = 0; i < s->npath; i++) copied |= s->path[i]->local || (s->path[i]->target && s->path[i]->target->ndecls);
+    if (!copied) return;
+    Def *d = s->def, *own = NEW(Def);
+    *own = *d;
+    for (int i = 0; i < nfinished; i++) {
+        Module *m = finished[i];
+        if (!m->instantiated) continue;
+        for (int k = 0; k < m->nsyms; k++) {
+            Def *u = m->syms[k].def;
+            if (u->mod != m) continue;
+            repoint(u->body, d, own);
+            for (int j = 0; j < u->nb; j++) repoint(u->bounds[j].set, d, own);
+            for (int j = 0; j < u->nsubst; j++) repoint(u->subst_expr[j], d, own);
+        }
+    }
+}
+
 /* Whether the configuration substitutes for name, in module (0: the root). */
 static int substituted(int name, int module) {
     for (int i = 0; i < ncfg; i++)
@@ -36570,6 +36610,7 @@ static int setup_model(void) {
                 while (j < ncfg && !(cfg[j].op == '<' && cfg[j].name == it->name && cfg[j].module == it->module)) j++;
                 if (j < ncfg) continue;
             }
+            if (s->npath && !it->module && d->kind == D_OP && !d->native) keep_in_instances(s);
             const char *to = it->op == '<' ? S(it->target) : "";
             Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
             if (built && !d->nparams) it->op = '=', it->value = built;   /* as TLC, C <- TRUE is C = TRUE */
