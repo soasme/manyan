@@ -383,5 +383,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
+#assert_axioms Spec.Model.rowsAsDefs_rows
 
 end Manyanlib.Ref
