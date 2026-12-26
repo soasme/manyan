@@ -72,6 +72,15 @@ class TestResult(unittest.TestCase):
                          {"beginLine": 9, "beginColumn": 12, "endLine": 9, "endColumn": 37, "module": "DieHard"})
         self.assertEqual((r.loop, r.generated, r.distinct, r.left, r.depth), (0, 73, 14, 1, 7))
 
+    def test_nul(self):
+        """C would end a path or an option at a NUL byte (#1197)."""
+        with self.assertRaisesRegex(ValueError, "null byte"):
+            manyan.check("Spec\0x")
+        with self.assertRaisesRegex(ValueError, "null byte"):
+            manyan.check("Spec", config="M\0x.cfg")
+        with self.assertRaisesRegex(ValueError, "null byte"):
+            manyan.check("Spec", invariants=["x\0"])
+
     def test_values(self):
         r = check(["V"], spec("V", """EXTENDS Naturals
 CONSTANT M
