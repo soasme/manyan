@@ -60,7 +60,12 @@ they do not know.
   equal the `name` of the package's own manifest, if it has one.
 - `models` lists the package's own tests: a root module and its
   configuration file. `config` defaults to the module's path with `.cfg`.
-  It is information for people and tools. Version 1 gives it no command.
+  [`manyan -test`](#test) checks them. `result` is what the check must give:
+  `success` (the default), `assumption failure`, `deadlock failure`,
+  `safety failure` or `liveness failure`, as in the
+  [tlaplus/Examples manifest](https://github.com/tlaplus/Examples/blob/master/manifest-schema.json).
+  `options` is a list of checker options, of `-deadlock`, `-workers N`,
+  `-simulate num=N` and `-depth N`, each word an element.
 
 A path is relative to the package's root, uses `/`, has no empty, `.` or
 `..` component, and names a regular file (not a symbolic link). A module
@@ -216,7 +221,7 @@ The hash above is that of two files, `A.tla` holding
 
 ## Commands
 
-A client has four commands. Their names and meanings follow [uv](https://github.com/astral-sh/uv)'s
+A client has four commands, and manyan has `-test` besides. Their names and meanings follow [uv](https://github.com/astral-sh/uv)'s
 `add`, `remove`, `lock` and `sync`.
 
 | command | manyan | does |
@@ -266,6 +271,15 @@ and depend on the change.
 A locked commit is fetched by its name, so a tag that moves or is deleted
 does not affect a sync. A commit that its repository no longer has is an
 error. A project that must survive that can commit `tlasm_modules/`.
+
+### Test
+
+`manyan -test` checks each of the root package's `models` in order, prints
+a line for each, with the report of one that did not give its `result`, and
+fails if any did not. A dependency's models are not run. It writes nothing.
+No `models`, an entry it cannot run, or a `tlasm.lock` or `tlasm_modules/`
+that does not match `tlasm.json` is an error before any model runs; a
+project with no dependencies needs no lock.
 
 ## The directory
 
