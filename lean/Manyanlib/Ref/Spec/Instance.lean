@@ -19,7 +19,9 @@ out, each primed variable of `N` in it first renamed apart (`twinOf`:
 the book's `$x`). Only `N`'s own definitions are
 read so: an `ENABLED` in a module `N` extends, or reached through a name
 `N` takes from one or from a nested instance, keeps the substituted
-reading (`prove` refuses the first and leaves the others open). So the book's `ENABLED (x' = 0 /\ y' = 1)` with `x <- z,
+reading (`prove` refuses the first and leaves the others open), as the
+`ENABLED` inside a `WF_v` or `SF_v` of `N` does (`prove` does not refuse
+that). So the book's `ENABLED (x' = 0 /\ y' = 1)` with `x <- z,
 y <- z` is `TRUE`; and `C == B(A)`, `B(d) == ENABLED d`, is `I!C`, not
 `I!B(I!A)`. A `LOCAL` definition or instance is not exported. A module not in
 `mods` is a standard one, whose operators are the prelude's.
