@@ -2482,7 +2482,17 @@ static Value *enum_set(List *l, Expr *src);
 /* Whether set s is empty, as TLC's isEmpty: by its parts for [S -> T] and
    a product, never for SUBSET S, Nat, Int, STRING, Seq(S) or a set held
    unsorted, otherwise by its elements, enumerated. */
+static int empty_by(Value *s);
+
 static int tlc_empty(Value *s) {
+    if (!ill_formed(s)) return empty_by(s);
+    fp_enter(s->u.l.expr);   /* a part that is no set fails through the set's source, as TLC's */
+    int empty = empty_by(s);
+    fp_leave(s->u.l.expr);
+    return empty;
+}
+
+static int empty_by(Value *s) {
     if (!is_set(s)) fail("Shouldn't call isEmpty() on value %s", pretty(s));
     if (s->kind != V_LAZY) return set_size(s) == 0;
     if (s->lazy == L_ANY) fail("Shouldn't call isEmpty() on value ANY");   /* TLA+ leaves Any, CHOOSE x : TRUE, unspecified */
@@ -3139,7 +3149,18 @@ static _Noreturn void typed_member(Value *v, Value *s) {
     fail("Attempted to check if the typed model value %s is an element of\n%s", pretty(v), pretty(s));
 }
 
+static int element_of(Value *v, Value *s);
+
 static int set_member(Value *v, Value *s) {
+    if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
+        return element_of(v, s);
+    fp_enter(s->u.l.expr);   /* a failing test goes through the set's source, as TLC's */
+    int in = element_of(v, s);
+    fp_leave(s->u.l.expr);
+    return in;
+}
+
+static int element_of(Value *v, Value *s) {
     if (!is_set(s)) not_a_set(v, s);
     v = realize(v);
     switch (s->kind) {
