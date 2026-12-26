@@ -362,5 +362,6 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
 #assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
 #assert_axioms Spec.Model.eq_eq_FALSE
+#assert_axioms Spec.Model.law_cdot Spec.Model.law_enabled_cdot
 
 end Manyanlib.Ref

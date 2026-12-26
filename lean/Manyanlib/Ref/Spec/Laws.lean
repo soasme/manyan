@@ -159,7 +159,7 @@ theorem law_prime_twice (e : Exp U) (m : Moment U) (hm : m.primed = false) :
 
 omit h in
 /-- A prime of an operator of TLAPS's is the operator of its operands primed. -/
-theorem law_prime_op {o : _root_.String} (ho : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"]) (es : List (Exp U))
+theorem law_prime_op {o : _root_.String} (ho : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED", "\\cdot"]) (es : List (Exp U))
     (s t : _root_.String → U) : M.prim "'" [M.prim o es] { cur := s, nxt := t } =
       M.prim o (es.map fun e => M.prim "'" [e]) { cur := s, nxt := t } := by
   have k : ∀ (es : List (Exp U)) m, M.prim o es m = M.op o (es.map (· m)) := fun es m => by
@@ -202,6 +202,34 @@ omit h in
 /-- A step of `A` is one `ENABLED A` allows. -/
 theorem law_step_enabled {A : Exp U} {s t : _root_.String → U} (hA : M.holds (A { cur := s, nxt := t })) :
     M.holds (M.prim "ENABLED" [A] { cur := s, nxt := t }) := (law_enabled A _).2 ⟨t, hA⟩
+
+omit h in
+/-- `A \cdot B` is true of a step from `s` to `u` where some state `t` makes
+an `A` step from `s` and a `B` step to `u`: `A`'s primes are `t`'s values,
+`B`'s unprimed names are `t`'s, its primes `u`'s (*Specifying Systems* §16.2.3, the
+composition of actions). -/
+theorem law_cdot (A B : Exp U) (s u : _root_.String → U) :
+    M.holds (M.prim "\\cdot" [A, B] { cur := s, nxt := u }) ↔
+      ∃ t, M.holds (A { cur := s, nxt := t }) ∧ M.holds (B { cur := t, nxt := u }) := by
+  show M.holds (M.ofProp _) ↔ _
+  unfold ofProp; split
+  · exact ⟨fun _ => ‹_›, fun _ => rfl⟩
+  · exact ⟨fun e => absurd e not_holds_false, fun e => absurd e ‹_›⟩
+
+omit h in
+/-- `ENABLED (A \cdot B)` is true of `s` where some `t` makes an `A` step from `s`
+and `B` is enabled in `t`: the primes inside `ENABLED` are of the one step. -/
+theorem law_enabled_cdot (A B : Exp U) (m : Moment U) :
+    M.holds (M.prim "ENABLED" [M.prim "\\cdot" [A, B]] m) ↔
+      ∃ t, M.holds (A { cur := m.cur, nxt := t }) ∧
+        ∃ u, M.holds (B { cur := t, nxt := u }) := by
+  rw [law_enabled]
+  constructor
+  · rintro ⟨u, hu⟩
+    obtain ⟨t, hA, hB⟩ := (law_cdot A B _ _).1 hu
+    exact ⟨t, hA, u, hB⟩
+  · rintro ⟨t, hA, u, hB⟩
+    exact ⟨u, (law_cdot A B _ _).2 ⟨t, hA, hB⟩⟩
 
 /-! ## Operators (§16.1.5, §17.3): an argument means what it does where it is used -/
 
