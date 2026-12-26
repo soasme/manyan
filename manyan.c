@@ -18995,6 +18995,8 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         int qualified = instance_name(e, &in);
         if (e->def->part) qualified = name;
         if (in) {
+            /* no definition, so no argument of the instance labels it */
+            if (e->def->part) { add_action(e, c, qualified, in->where, NULL); return; }
             Ctx at = c;
             Def *op = instance_label(e, &at);
             if (op) add_action(e, at, qualified, in->where, op);
