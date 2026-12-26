@@ -12623,15 +12623,21 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
        CounterExample and a name that is also a variable's */
     if (subst_reads && (e->kind == K_ENABLED || (every_argument && (variable_named(e) ||
         (e->def && (e->def->native == n_tlcget || e->def->native == n_counterexample)))))) l = 1;
-    if ((e->kind == K_CALL || e->kind == K_INSTCALL || e->kind == X_OPREF) && e->def->level_walk != walk) {
+    if ((e->kind == K_CALL || e->kind == X_OPREF) && e->def->level_walk != walk) {
         Def *d = e->def;
         d->level_walk = walk;
         if ((k = subst_level(d->body, chain, n, walk)) > l) l = k;
         for (int i = 0; i < d->nb; i++) if ((k = subst_level(d->bounds[i].set, chain, n, walk)) > l) l = k;
     }
-    if (e->kind == K_INSTCALL)
-        for (int j = 0; j < e->ndefs; j++)
-            for (int i = 0; i < e->defs[j]->nsubst; i++) if ((k = subst_level(e->defs[j]->subst_expr[i], chain, n, walk)) > l) l = k;
+    if (e->kind == K_INSTCALL) {   /* seen through its instances too: only what it uses of theirs */
+        Def *d = e->def, **through = xmalloc((size_t)(n + e->ndefs) * sizeof *through);
+        memcpy(through, chain, n * sizeof *chain);
+        memcpy(through + n, e->defs, e->ndefs * sizeof *chain);
+        unsigned inner = d->level_walk = ++level_walks;
+        if ((k = subst_level(d->body, through, n + e->ndefs, inner)) > l) l = k;
+        for (int i = 0; i < d->nb; i++) if ((k = subst_level(d->bounds[i].set, through, n + e->ndefs, inner)) > l) l = k;
+        xfree(through);
+    }
     for (int i = 0; i < e->n; i++) if ((k = subst_level(e->args[i], chain, n, walk)) > l) l = k;
     for (int i = 0; i < e->nb; i++) if ((k = subst_level(e->bounds[i].set, chain, n, walk)) > l) l = k;
     if (e->kind == X_EXCEPT)
@@ -12779,7 +12785,7 @@ static int expr_level(Expr *e) {
             for (int i = 0; i < def->nb; i++) { int b = subst_level(def->bounds[i].set, e->defs, e->ndefs, walk); if (b > p) p = b; }
             if (p > d) d = p;
         }
-        if (d == 1 && substitutes_variable(e) && !substituted_reads(e)) d = 0;
+        if (every_argument && d == 1 && substitutes_variable(e) && !substituted_reads(e)) d = 0;
         for (int i = 0; i < e->nseg; i++) { int a = max_level(e->segs[i].args, e->segs[i].n); if (a > d) d = a; }
         return d > l ? d : l;
     }
