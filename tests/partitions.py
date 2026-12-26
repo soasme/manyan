@@ -173,6 +173,28 @@ Inv == {inv}
         r, q, f = partitioned(d, name, 4, env=relay)
         check("linked to each other" in e and "coordinator passes" in f, e + f)
         check((s, counts(o), trace(o)) == (r, counts(q), trace(q)), f"{name}: linked {s} {counts(o)}, relayed {r} {counts(q)}")
+    # under SYMMETRY, the counts of one process, and the same trace each run, linked or relayed
+    for name, inv in ("Sym", "TRUE"), ("SymBad", "~ \\E p, q \\in P : p # q /\\ pc[p] = 4 /\\ pc[q] = 4 /\\ last = p"):
+        with open(os.path.join(d, name + ".tla"), "w") as f:
+            f.write(f"""---- MODULE {name} ----
+EXTENDS Naturals, TLC
+CONSTANTS P, none
+VARIABLES pc, last
+Init == pc = [p \\in P |-> 0] /\\ last = none
+Next == \\E p \\in P : pc[p] < 4 /\\ pc' = [pc EXCEPT ![p] = @ + 1] /\\ last' = p
+Sym == Permutations(P)
+Inv == {inv}
+====
+""")
+        with open(os.path.join(d, name + ".cfg"), "w") as f:
+            f.write("CONSTANTS P = {p1, p2, p3, p4}\n none = none\nINIT Init\nNEXT Next\nSYMMETRY Sym\n"
+                    "INVARIANT Inv\nCHECK_DEADLOCK FALSE\n")
+        status, out = alone(d, name)
+        runs = [partitioned(d, name, 4, env=env) for env in (None, None, None, relay, relay)]
+        for s, o, e in runs:
+            check(s == status and trace(o) == trace(out), f"{name}: {s}, a trace of {trace(o)}, not {trace(out)}\n{o}{e}")
+            check(status or counts(o) == counts(out), f"{name}: {counts(o)}, not {counts(out)}")
+        check(len({o for s, o, e in runs}) == 1, f"{name}: runs differ\n" + "".join(sorted({o for s, o, e in runs})))
     # a lost partition takes its states with it
     model(d, "Big", "a + b + c < 1000000", top=200)
     s, o, e = partitioned(d, "Big", 2, kill=True)

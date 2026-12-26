@@ -31402,6 +31402,10 @@ static void part_insert(uint64_t fp, uint64_t parent, uint32_t made, const char 
         if (parent < s->parent && fpset_has(&part_next_fps, fp)) {
             s->parent = parent;
             if (made) part_keep(fp, parent, made, bytes, len);
+            if (nsymmetry) {   /* the lesser parent's representative is the one expanded */
+                dist_u64(&part_next, fp);
+                dist_bytes(&part_next, bytes, len);
+            }
         }
         return;
     }
@@ -31415,8 +31419,9 @@ static void part_insert(uint64_t fp, uint64_t parent, uint32_t made, const char 
 
 typedef struct { uint64_t fp; size_t at; } PartOrder;
 static int part_order_cmp(const void *a, const void *b) {
-    uint64_t x = ((const PartOrder *)a)->fp, y = ((const PartOrder *)b)->fp;
-    return (x > y) - (x < y);
+    const PartOrder *m = a, *n = b;
+    if (m->fp != n->fp) return (m->fp > n->fp) - (m->fp < n->fp);
+    return (m->at > n->at) - (m->at < n->at);
 }
 
 /* The next level becomes the one expanded, in the order of the
@@ -31434,15 +31439,18 @@ static uint64_t part_turn(void) {
     }
     if (n) qsort(order, n, sizeof *order, part_order_cmp);
     part_now.n = part_at = 0;
+    size_t kept = 0;
     for (size_t i = 0; i < n; i++) {
         if (i % 4096 == 0) part_alive();
+        if (i + 1 < n && order[i + 1].fp == order[i].fp) continue;   /* the last of a state is its */
+        kept++;
         const char *p = part_next.s + order[i].at + 8;
         uint32_t len = dist_get32(&p);
         buf_add(&part_now, part_next.s + order[i].at, 12 + (size_t)len);
     }
     part_next.n = 0;
     fpset_clear(&part_next_fps);
-    return n;
+    return kept;
 }
 
 /* The links to the other partitions: none where the search passes the
@@ -33217,7 +33225,7 @@ static int search(void) {
     if (partitions && !dist_remote) {
         const char *why = !dist_port ? "without -coordinator" : ntemporal_props || nhidden_props ? "with temporal properties" : vacuity ? "with -vacuity" : coverage >= 0 ? "with -coverage"
                         : dump_file ? "with -dump" : dfid_max >= 0 ? "with -dfid" : validating ? "with -validateTrace"
-                        : npossibles ? "with _POSSIBLE predicates" : nposts ? "with a postcondition" : nsymmetry ? "with SYMMETRY"
+                        : npossibles ? "with _POSSIBLE predicates" : nposts ? "with a postcondition"
                         : view_expr ? "with VIEW" : checkpoint_minutes || recover_from ? "with -checkpoint or -recover"
                         : keep_going ? "with -continue" : layout_store || layout_lowering ? "with MANYAN_LAYOUT"
                         : metadir ? "with -metadir" : dist_clash ? "with two files of one name" : NULL;
