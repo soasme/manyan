@@ -38,6 +38,11 @@ With the `backend` feature, `manyan::backend` installs, pins, removes and runs T
 
 It is not in a release yet.
 
+Limits:
+
+- A proxy from `https_proxy` or `all_proxy` must be an HTTP proxy. A SOCKS proxy, or an `https://` proxy URL, is an error.
+- macOS is tested only in CI.
+
 ```rust,ignore
 let tlc = manyan::backend::install("tlc", None)?;
 let status = manyan::backend::run("tlc", None, &["DieHard"])?;
