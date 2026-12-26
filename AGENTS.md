@@ -104,6 +104,8 @@ reaches: workers, `-coordinator`/`-join`, `-metadir`, checkpoints,
 * Commit as often as you can when you made progress.
 * Docs, TLA+ Models, Tests, Examples should not break and benchmarks has no degradation before push or release or releasing a new version unless user accepts.
 * Commit message should come with a brief of test or bench results.
+* A pull request does not edit CHANGELOG.md. Before a release, the agent that
+  releases writes the release's entries at once, from what was merged.
 * Before tagging and pushing a release, re-measure `docs/benchmark.md` at the
   release commit on CI (`gh workflow run bench.yml --ref <release branch>`,
   which runs `make bench`) and commit the report it gives.
