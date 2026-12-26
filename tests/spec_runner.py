@@ -24,6 +24,8 @@ command running TLC) must produce NAME.out too, but for a test with a line
 where) and it must differ. The oracle does not run a test with an option
 in ORACLE_SKIPS.
 With --strict the exit status is nonzero when the engine fails any test.
+A failing test is followed by how what it printed differs from NAME.out,
+or with --verbose by all it printed.
 With --ir, each module of a test read from a file, and its configuration,
 is built again through the IR's public calls (-ir-roundtrip) and checked
 in its place: the output must be the same. A test using what the IR has
@@ -36,6 +38,7 @@ oracle), pages its processes share counted once, and only as many run at once as
 """
 import argparse
 import atexit
+import difflib
 import os
 import re
 import shlex
@@ -103,6 +106,7 @@ PARSE_FAILED = re.compile(r"(Error: |@!@!@STARTMSG \d+:1 @!@!@\n)Parsing or sema
 
 OUTPUT_LIMIT = 64 << 20
 DISK_FLOOR = 4 << 30   # a run is killed once the disk it writes to has less free
+DIFF_LINES = 40        # of a failing test's difference, without --verbose
 
 # Options a test may give that the oracle cannot run: TLC reads a
 # configuration only from a file whose name ends in .cfg, and has no -stack.
@@ -433,21 +437,25 @@ def main():
             notes.append("output differs")
         if args.oracle and not ORACLE_SKIPS & set(options(path)):
             notes += cross_check(run(oracle_command(args.oracle), path, memory), expected, path)
-        return path, not notes, notes, actual if actual != expected else ""
+        shown = actual if actual != expected else ""
+        if shown and not args.verbose:   # kept where the run's log is all there is: a failure may not happen again
+            diff = list(difflib.unified_diff(expected.splitlines(), actual.splitlines(), expected_path.name, "printed", lineterm=""))
+            shown = "\n".join(diff[:DIFF_LINES] + ["..."] * (len(diff) > DIFF_LINES))
+        return path, not notes, notes, shown
 
     failed = 0
     chapters = {}
     # TLC unpacks its standard modules into one shared directory, so it runs alone.
     with ThreadPoolExecutor(max_workers=1 if args.oracle else workers(memory)) as pool:
-        for path, ok, notes, actual in pool.map(check, tests):
+        for path, ok, notes, shown in pool.map(check, tests):
             chapter = path.parent.relative_to(SPEC).as_posix()
             passed, total = chapters.get(chapter, (0, 0))
             chapters[chapter] = (passed + ok, total + 1)
             if not ok:
                 failed += 1
                 print("FAIL", path.relative_to(ROOT), "-", "; ".join(notes))
-                if args.verbose and actual:
-                    print(actual)
+                if shown:
+                    print(shown)
     for chapter, (passed, total) in sorted(chapters.items()):
         print(f"{chapter:24} {passed:4}/{total}")
     print(f"{'total':24} {len(tests) - failed:4}/{len(tests)}")
