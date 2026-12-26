@@ -12685,6 +12685,7 @@ static inline void read_state(void) {
 static Value *at_value;         /* @ in an EXCEPT */
 static int keep_lazy;           /* TLC's KeepLazy: evaluating a function to apply it (§6.6) */
 static int64_t cur_level;       /* TLCGet("level") */
+static int alias_stutters;      /* evaluating the ALIAS of a state followed by itself */
 static int eval_depth;
 
 /* A definition's body is entered: only calls nest without bound. Past
@@ -15160,6 +15161,14 @@ static Value *apply_oper(Value *op, Value **args, int n, Expr *where) {
     return call_values(d, args, n, c, where);
 }
 
+/* TLC's normalize of a function: a lambda is made a function, and a record's
+   fields are put in order, where they were as written. */
+static const int in_order[1];   /* kept of a record so put */
+static void normalize(Value *v) {
+    if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;
+    else if (v->kind == V_FCN && v->made == MADE_RECORD) v->u.fcn.kept = (int *)in_order;
+}
+
 /* TLC normalizes the value of a constant definition, as a state's. */
 static void materialize(Value *v) {
     if (v->kind == V_LAZY) switch (v->lazy) {   /* a set TLC keeps: its parts */
@@ -15170,7 +15179,7 @@ static void materialize(Value *v) {
     }
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) materialize(v->u.set.elems[i]);
     if (!is_fcn(v)) return;
-    if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;
+    normalize(v);
     for (int i = 0; i < v->n; i++) materialize(v->u.fcn.vals[i]);
 }
 
@@ -15191,7 +15200,7 @@ static Value *copy_value(Value *v, long *budget) {
         if (v->u.set.product && !(c->u.set.product = copy_value(v->u.set.product, budget))) return NULL;
         return c;
     case V_TUPLE: case V_FCN:
-        if (v->kind == V_FCN) c->u.fcn.kept = NULL;   /* a state is normalized */
+        if (v->kind == V_FCN && c->u.fcn.kept != in_order) c->u.fcn.kept = NULL;   /* a state is normalized */
         if (v->kind == V_FCN && !(c->u.fcn.keys = copy_values(v->u.fcn.keys, v->n, budget))) return NULL;
         return (c->u.fcn.vals = copy_values(v->u.fcn.vals, v->n, budget)) ? c : NULL;
     case V_LAZY:
@@ -15483,12 +15492,12 @@ static char format_msg[64];
    index or in turn. Any other conversion of a string is Java's exception,
    whose message it gives, its class in cls; NULL if none. */
 static const char *java_format(Buf *b, const char *f, int n, const char *const *args, const char **cls) {
-    int next = 0;
+    int next = 0, last = -1;   /* last: the argument before, for %< */
     for (const char *p = f; *p; p++) {
         if (*p != '%') { buf_add(b, p, 1); continue; }
         const char *spec = p++;
         int64_t index = 0;
-        int left = 0;
+        int left = 0, again = 0;
         int64_t width = 0, prec = -1;
         const char *q = p;
         for (; isdigit((unsigned char)*q); q++) if (index <= INT32_MAX) index = index * 10 + (*q - '0');
@@ -15500,7 +15509,7 @@ static const char *java_format(Buf *b, const char *f, int n, const char *const *
             p = q + 1;
         }
         else index = 0;
-        for (; *p && strchr("-#+ 0,(<", *p); p++) left |= *p == '-';
+        for (; *p && strchr("-#+ 0,(<", *p); p++) left |= *p == '-', again |= *p == '<';
         while (isdigit((unsigned char)*p)) { if (width <= INT32_MAX) width = width * 10 + (*p - '0'); p++; }
         if (*p == '.') for (prec = 0, p++; isdigit((unsigned char)*p); p++) { if (prec <= INT32_MAX) prec = prec * 10 + (*p - '0'); }
         char c = *p;
@@ -15510,8 +15519,9 @@ static const char *java_format(Buf *b, const char *f, int n, const char *const *
             *cls = "java.util.UnknownFormatConversionException";
             return format_msg;
         }
-        int i = index ? (int)index - 1 : next++;
-        if (i >= n) {
+        int i = again ? last : index ? (int)index - 1 : next++;
+        last = i;
+        if (i < 0 || i >= n) {
             snprintf(format_msg, sizeof format_msg, "Format specifier '%.*s'", (int)(p - spec + 1), spec);
             *cls = "java.util.MissingFormatArgumentException";
             return format_msg;
@@ -15559,7 +15569,7 @@ const char *manyan_class(Value *v) { return java_class(v); }
    variables, after _action if it has one. Stored in a state, it is
    normalized: in order. */
 size_t manyan_kept(Value *v, size_t i) {
-    if (v->kind == V_FCN && v->u.fcn.kept) return (size_t)v->u.fcn.kept[i];
+    if (v->kind == V_FCN && v->u.fcn.kept) return v->u.fcn.kept == in_order ? i : (size_t)v->u.fcn.kept[i];
     if (v->kind != V_FCN || v->made != MADE_RECORD) return i;
     Expr *e = v->u.fcn.source;
     size_t a = v->range && v->n > nvars;   /* _action first, as TLC */
@@ -16206,7 +16216,8 @@ NATIVE(n_tlcget) {
         const char *key = S(k->u.i);
         int *p = prop(key);
         if (p) return mk_str(*p);
-        if (!strcmp(key, "level")) return mk_int(cur_level);
+        /* at a behavior's last state, TLC's next state is that one, of its level */
+        if (!strcmp(key, "level")) return mk_int(cur_level - (alias_stutters ? shifted : 0));
         if (!strcmp(key, "config") && !starting) return search_config();
         if (!strcmp(key, "revision")) return tlc_revision();
         if (!strcmp(key, "stats") && !starting) return simulating ? sim_stats() : search_stats();
@@ -18650,8 +18661,8 @@ static Def *instance_label(Expr *e, Ctx *c) {
         int n = i < e->ndefs ? e->segs[i].n : e->n;
         for (int k = 0; k < d->nparams && k < n; k++) {
             if (expr_level(args[k]) > 0) return NULL;
-            if (d->params[k]->arity) continue;
-            c->env = mk_thunk(d->params[k], args[k], *c, c->env);
+            c->env = d->params[k]->arity ? mk_binding(d->params[k], eval_operator_arg(args[k], *c), c->env)
+                                         : mk_thunk(d->params[k], args[k], *c, c->env);
             op->params[op->nparams++] = d->params[k];
         }
     }
@@ -18745,6 +18756,8 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
            constant or fails. */
         int whole = d->native != NULL;
         for (int i = 0; i < e->n; i++) whole |= expr_level(e->args[i]) > 0;
+        /* as TLC, which has a constant definition's value already */
+        whole |= !d->nparams && d->local != 2 && !d->scoped && def_level(d) == 0 && d->body->kind != X_NUM && d->body->kind != X_STR;
         if (whole) { add_action(e, c, e->def->name, e, NULL); return; }
         Env *volatile env = d->local == 2 || d->scoped ? c.env : NULL;   /* a LET definition sees the LET */
         EvalState es = eval_save();
@@ -19362,7 +19375,7 @@ static uint64_t value_hash(Value *v) {
     }
     case V_LAMBDA: return hash_lambda(v);
     case V_TUPLE: case V_FCN:
-        if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;   /* TLC normalizes what it fingerprints */
+        normalize(v);   /* as TLC, what it fingerprints */
         if (!(sum = v->u.fcn.hash)) {
             fp_enter(value_source(v));
             for (int i = 0; i < v->n; i++) sum += pair_hash(v, i, v->u.fcn.vals[i]);
@@ -20736,8 +20749,8 @@ static void action_text(Buf *b, int action, const char *unnamed) {
     Expr *l = a ? a->loc : init_where;
     buf_printf(b, "<%s", a ? S(a->name) : init_name ? S(init_name) : unnamed);
     const char *sep = "(";
-    for (int i = 0; a && a->op && i < a->op->nparams; i++)
-        if (!a->op->params[i]->arity) { buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""); sep = ","; }   /* unwrapped */
+    for (int i = 0; a && a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
+        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
     if (*sep == ',') buf_puts(b, ")");
     buf_printf(b, " line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(l->mod->name));
 }
@@ -21117,6 +21130,7 @@ static void state_text(Buf *b, Value **st) {
 static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **made) {
     Buf t = {0};
     Def *d = late_def(alias_name, "alias", &t);
+    if (d && d->replacement) d = d->replacement;   /* as TLC, what the configuration substitutes for it */
     Value *v = NULL;
     if (!d) {
         exception_text(why, t.s);
@@ -21132,6 +21146,7 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
         cur_state = st;
         next_state = next;
         cur_level = level;
+        alias_stutters = next == st;
         v = realize(eval(d->body, root_ctx));
         if (made) *made = made_by(d->body);
     } else {
@@ -21140,6 +21155,7 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
     eval_restore(saved);
     error_restore(&error);
     cur_level = saved_level;
+    alias_stutters = 0;
     return v;
 }
 
@@ -21173,9 +21189,11 @@ static void trace_state_text(Buf *b, Value **st, Value **next, int level, int di
 static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int diff) {
     Value *was_record = shown_record;
     Value **was_state = shown_state;
-    shown_record = v && fcn_is_record(v) ? v : NULL;
+    /* TLC takes a function with no argument it has made so, as one a variable holds, as a record of no field */
+    int record = v && (fcn_is_record(v) || (v->kind == V_FCN && !v->n && v->made == MADE_PLAIN));
+    shown_record = record ? v : NULL;
     shown_state = st;
-    if (v && fcn_is_record(v)) {
+    if (record) {
         int fmt = intern("_format");
         const char *format = NULL;
         for (int i = 0; i < v->n; i++) {
@@ -21189,7 +21207,9 @@ static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int di
                 if (v->u.fcn.keys[j]->u.i == made->segs[i].name) k = j;
             if (v->u.fcn.keys[k]->u.i == fmt) continue;
             if (diff && shown_was(was_record, was_state, v->u.fcn.keys[k]->u.i, v->u.fcn.vals[k])) continue;
+            printing_kept++;   /* as TLC, the records it holds as written */
             const char *key = S(v->u.fcn.keys[k]->u.i), *val = pretty(v->u.fcn.vals[k]);
+            printing_kept--;
             if (!format) { buf_printf(b, "%s%s = %s\n", v->n == 1 ? "" : "/\\ ", key, val); continue; }
             const char *cls, *args[] = {key, val}, *why = java_format(b, format, 2, args, &cls);
             if (why) fail_java(cls, why);
@@ -50825,7 +50845,7 @@ static void reset_check(void) {
     Z(cov_at); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     /* raised and lowered around a walk, which an error can leave raised */
-    Z(printing_kept); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(xp_procedure);
+    Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
     scan_cut = INT_MAX;
     frame_floor = -1;
