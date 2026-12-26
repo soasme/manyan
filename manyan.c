@@ -16123,7 +16123,7 @@ static int tlc_finite(Value *s) {
         if (range && !user_set(b) && finite_size(b) == 0) return 1;   /* TLC asks before whether S -> T is finite */
         return range && (dom || set_size(union_cache(b)) <= 1);
     }
-    case L_SEQ: return tlc_finite(a) && set_size(union_cache(a)) == 0;
+    case L_SEQ: return tlc_finite(a) && tlc_empty(a);   /* asked, not counted: Seq({}) is not (#836) */
     case L_UNION:
         union_sets(s);
         for (int i = 0; i < s->u.l.a->n; i++) if (!tlc_finite(s->u.l.a->u.set.elems[i])) return 0;
