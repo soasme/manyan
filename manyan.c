@@ -20977,6 +20977,7 @@ static Value **replay_match;   /* the state found */
 static int replay_checks;     /* also evaluate the properties and invariants, as TLC does replaying Init */
 static int check_list(Check *list, int n, Value **st);
 static int check_actions(Check *list, int n, Value **from, Value **to);
+static void print_mapping(const Check *p, Value **st, Value **next);
 /* TLC's worker, after an invariant fails to evaluate, does the state's
    step again: a new successor is found, kept and, its invariants holding,
    queued; one seen is skipped; an error is the run's; a violation ends it. */
@@ -28448,12 +28449,13 @@ static void dump_close(void) {
 
 /* The check an initial state violated last, as TLC reports it, again
    after failing to resolve a postcondition. */
-static struct { int code, name; } initial_bad;
+static struct { int code, name; const Check *property; } initial_bad;
 static void report_initial(Value **st) {
     begin_message(initial_bad.code, M_ERROR);
     printf("%s %s is violated by the initial state:\n", initial_bad.code == 2107 ? "Invariant" : "Property", S(initial_bad.name));
     if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
     end_message(initial_bad.code);
+    print_mapping(initial_bad.property, st, NULL);
 }
 
 static int check_initial(Value **st) {
@@ -28461,7 +28463,7 @@ static int check_initial(Value **st) {
        successor, only the first) */
     for (int from = 0, bad; from < ninvariants && (bad = check_list(invariants + from, ninvariants - from, st)) >= 0; from = bad + 1) {
         bad += from;
-        initial_bad.code = 2107, initial_bad.name = invariants[bad].name;
+        initial_bad.code = 2107, initial_bad.name = invariants[bad].name, initial_bad.property = NULL;
         report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;   /* TLC's simulator stops */
@@ -28470,7 +28472,7 @@ static int check_initial(Value **st) {
     }
     int bad = check_list(implied_inits, nimplied_inits, st);
     if (bad >= 0) {
-        initial_bad.code = 2108, initial_bad.name = implied_inits[bad].name;
+        initial_bad.code = 2108, initial_bad.name = implied_inits[bad].name, initial_bad.property = &implied_inits[bad];
         report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;
@@ -28664,6 +28666,42 @@ static StepHeld *step_held(uint64_t fp) {
     return &steps_held[j];
 }
 
+/* -strict: under a refinement that fails, what the INSTANCE's mapping gives
+   the module's variables in the state st, and after it in next (#155). */
+static Value *mapped_value(Inst *in, int i, Value **st) {
+    Value **saved = cur_state, *v = NULL;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    cur_state = st;
+    fast_stamp++;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset(), v = NULL;
+    else v = substituted_value(in->def->subst_decl[i], (Ctx){NULL, in}, in->def->subst_expr[i]), eval_restore(es);
+    cur_state = saved;
+    fast_stamp++;
+    return v;
+}
+
+static void print_mapping(const Check *p, Value **st, Value **next) {
+    if (!strict || !p || p->expr->kind != K_INSTCALL) return;
+    Inst *in = instance_chain(p->expr, p->ctx);
+    int any = 0;
+    for (int i = 0; in && i < in->def->nsubst; i++) {
+        Def *d = in->def->subst_decl[i];
+        if (d->kind != D_VAR) continue;
+        Value *a = mapped_value(in, i, st), *b = next ? mapped_value(in, i, next) : NULL;
+        if (!a || (next && !b)) continue;
+        if (!any++)
+            printf("Manyan: the variables of module %s, as the INSTANCE's mapping gives them %s:\n",
+                   S(in->def->target->name), next ? "before and after the step that fails" : "in that state");
+        printf("  %s = %s", S(d->name), value_str(a));
+        if (next && !veq(a, b)) printf(", then %s", value_str(b));
+        else if (next) printf(", unchanged");
+        printf("\n");
+    }
+    if (any) printf("\n");
+}
+
 static int action_violated(Value **st) {
     if (!naction_props) return 0;
     if (!steps_pure) {
@@ -28690,6 +28728,7 @@ static int action_violated(Value **st) {
         return 1;
     }
     reported_trace(expanding, st, cur_action);
+    print_mapping(&action_props[bad], cur_state, st);
     violation = MANYAN_VIOLATION_LIVENESS;
     return 1;
 }
