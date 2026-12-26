@@ -161,8 +161,9 @@ Inv == {inv}
     status, out = alone(d, "Own")
     s, o, e = partitioned(d, "Own", 2)
     check(s == status == 12 and trace(o) == trace(out) == 7, f"Own: {s}, {trace(o)}, {trace(out)}\n{e}")
-    s, o, e = partitioned(d, "Full", 2, "-vacuity")
-    check(s == 255 and "with -vacuity" in e, e)
+    r = subprocess.run([manyan, "-coordinator", str(free_port()), "-partitions", "2", "-vacuity", "Full"],
+                       cwd=d, capture_output=True, text=True, timeout=60)
+    check(r.returncode == 255 and "with -vacuity" in r.stderr, r.stderr)
     # a lost partition takes its states with it
     model(d, "Big", "a + b + c < 1000000", top=200)
     s, o, e = partitioned(d, "Big", 2, kill=True)
