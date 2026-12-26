@@ -1520,7 +1520,8 @@ one where `X` also lists a definition twice (`PaxosCommit_proof`); one with
 instances of its own beside (`BlockingQueueFair_proofs`); and an instance of a
 module with `ENABLED` whose variables it substitutes (`EWD998_proof`,
 `BlockingQueueFair`). Their files do not build (`D_nodup` or `flat_ok` is
-false).
+false); those of the last kind are not measured since such a module is
+twinned first.
 
 A `<Thm>_spec` over a constant set assumes (`h_v_s`) that ref gives it back
 in the order of `vs`, as it does where `vs` is canonical: not yet proved of
@@ -1584,9 +1585,10 @@ What the proofs rest on but do not cover, each checked another way:
   `I == INSTANCE N WITH c <- e` or `INSTANCE N WITH c <- e`
   (`flatten_instances`,
   `Manyanlib/Ref/Spec/Instances.lean`), where each `N`, with each module it
-  extends, is such a module, `N` has no
-  `ENABLED` unless the instance keeps each of its variables (`WF_v(A)`
-  of `INSTANCE N`, `tests/ref/InstEn`), no recursive definition, each
+  extends, is such a module, flattening marks no `ENABLED`, `WF_` or
+  `SF_` of `N` (`N` has none, keeps each of its variables as `WF_v(A)`
+  of `INSTANCE N` does, `tests/ref/InstEn`, or is a twin already,
+  `modSem_twin`), no recursive definition, each
   `e` for a constant that takes arguments, `Op(_)`, is a `LAMBDA` of
   as many parameters, a name bound there or an operator of the prelude
   (`Cardinality`; flattening defines `I!$Op(#p0, ..)`, its arguments read as values,
@@ -1657,7 +1659,8 @@ What the proofs rest on but do not cover, each checked another way:
   substitution may name a definition before it (`tests/ref/OpNest`).
   Flattening other instances (an instance with parameters of a module
   that itself instantiates, of a module with `LOCAL` definitions,
-  `ENABLED` where a variable is substituted) and a module that extends one
+  a substituted variable's `ENABLED` in a module the instantiated one
+  extends) and a module that extends one
   with an instance of a module of its own are not yet proved to keep it:
   `tests/ref` and the specs of `tests/spec` check it, and mutants of it
   are caught.
