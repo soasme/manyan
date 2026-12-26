@@ -1368,6 +1368,24 @@ static Value *atom_of(Value **at, int kind, int id) {
 static Value **str_atom(int id, int model) { return &str_atoms[2 * id + model]; }
 static Value *mk_str(int id) { return atom_of(str_atom(id, 0), V_STR, id); }
 static int strict;   /* TLA+'s answer where TLC's or SANY's is not (-strict) */
+
+/* -strict's second line under a refusal of TLA+: what the construct is, and
+   what to do with it (#165). */
+typedef enum { R_UNBOUNDED, R_NOT_ENUMERABLE, R_REAL, R_EE, R_AA, R_WHILEPLUS } Refused;
+static const char *what_instead(Refused r) {
+    static const char *const notes[] = {
+        [R_UNBOUNDED] = "an unbounded quantifier or CHOOSE, legal TLA+ that only a proof decides: manyan-sem prove (docs/prove.md).",
+        [R_NOT_ENUMERABLE] = "a quantifier or CHOOSE over a set that cannot be enumerated, legal TLA+ that only a proof decides: manyan-sem prove (docs/prove.md).",
+        [R_REAL] = "a real number, legal TLA+ that neither the check nor manyan-sem computes with: model it with integers.",
+        [R_EE] = "temporal quantification: check a refinement mapping instead, the property of an INSTANCE that gives the hidden variables WITH state functions.",
+        [R_AA] = "temporal universal quantification: check F with v a variable that takes any value of a finite set in every step.",
+        [R_WHILEPLUS] = "an assumption/guarantee formula -+-> of a form -strict does not check (docs/strict.md).",
+    };
+    static char note[256];
+    if (!strict) return "";
+    snprintf(note, sizeof note, "\nManyan: this is %s", notes[r]);
+    return note;
+}
 static int minimize;   /* a shortest liveness counterexample (-minimize) */
 
 /* TLC's typed model values: a name of three or more characters whose
@@ -2894,7 +2912,7 @@ static Value *enumerate_lazy(Value *s) {
         return set;
     }
     default:
-        fail("TLC encountered a non-enumerable quantifier bound\n%s.", pretty(s));
+        fail("TLC encountered a non-enumerable quantifier bound\n%s.%s", pretty(s), what_instead(R_NOT_ENUMERABLE));
     }
 }
 
@@ -12755,7 +12773,7 @@ static int *params_order(Value **keys, int n) {
 static Value *bounds_domain(Bound *bs, int nb, Ctx c) {
     int total = 0, k = 0;
     for (int i = 0; i < nb; i++) {
-        if (!bs[i].set) fail("TLC cannot handle the unbounded quantifier or CHOOSE over %s.", S(bs[i].names[0]));
+        if (!bs[i].set) fail("TLC cannot handle the unbounded quantifier or CHOOSE over %s.%s", S(bs[i].names[0]), what_instead(R_UNBOUNDED));
         total += bs[i].tuple ? 1 : bs[i].n;
     }
     Value *dom = mk_lazy(L_TIMES);
@@ -13535,7 +13553,7 @@ typedef int (*BindFn)(Ctx c, void *data);
 static _Noreturn void non_enumerable_bound(Value *s, Expr *bound) {
     const char *infinite = s->kind != V_LAZY ? NULL : s->lazy == L_NAT ? "Nat" : s->lazy == L_INT ? "Int" : NULL;
     if (!infinite && !(s->kind == V_LAZY && s->lazy == L_SEQ))
-        fail_at(bound, "TLC encountered a non-enumerable quantifier bound\n%s.", pretty(s));
+        fail_at(bound, "TLC encountered a non-enumerable quantifier bound\n%s.%s", pretty(s), what_instead(R_NOT_ENUMERABLE));
     Buf b = {0};
     const char *v = pretty(s);
     buf_printf(&b, "TLC encountered the non-enumerable quantifier bound\n%s", v);
@@ -13552,12 +13570,13 @@ static _Noreturn void non_enumerable_bound(Value *s, Expr *bound) {
                    "universally (\\A) or existentially (\\E) quantify over %s, because this would require checking an\n"
                    "infinite number of cases. Note that for a finite set of sequences s, TLC handles s \\subseteq Seq(S).\n"
                    "See https://explain.tlapl.us/seq-unenumerable for additional details.", v);
+    buf_puts(&b, what_instead(R_NOT_ENUMERABLE));
     fail("%s", buf_take(&b));
 }
 
 /* The set a bound ranges over, enumerated. */
 static Value *bound_value(Bound *b, Ctx c) {
-    if (!b->set) fail("TLC cannot handle the unbounded quantifier or CHOOSE over %s.", S(b->names[0]));
+    if (!b->set) fail("TLC cannot handle the unbounded quantifier or CHOOSE over %s.%s", S(b->names[0]), what_instead(R_UNBOUNDED));
     Value *s = eval(b->set, c);
     if (!is_set(s) || user_set(s)) non_enumerable_bound(s, b->set);
     return s;
@@ -14845,7 +14864,8 @@ static __attribute__((noinline)) Value *ev_forall(Expr *e, Ctx c) {
     const char *op = e->kind == X_FORALL ? "\\A" : "\\E";
     for (int i = 0; i < e->nb; i++)
         if (!e->bounds[i].set)
-            fail_at(e, "TLC attempted to evaluate an unbounded %s.\nMake sure that the expression is of form %s x \\in S: P(x).", op, op);
+            fail_at(e, "TLC attempted to evaluate an unbounded %s.\nMake sure that the expression is of form %s x \\in S: P(x).%s",
+                    op, op, what_instead(R_UNBOUNDED));
     if (nwitnesses && witnessed(e, c, e->kind == X_EXISTS)) return BOOLV(e->kind == X_EXISTS);
     for_bindings(e->bounds, e->nb, c, NULL, e->kind == X_FORALL ? forall_fn : exists_fn, &q);
     return BOOLV(q.value);
@@ -14868,10 +14888,12 @@ static int choose_subset_fn(Value *sub, void *data) {
 
 static __attribute__((noinline)) Value *ev_choose(Expr *e, Ctx c) {
     Bound *b = &e->bounds[0];
-    if (!b->set) fail_at(e, "TLC attempted to evaluate an unbounded CHOOSE.\nMake sure that the expression is of form CHOOSE x \\in S: P(x).");
+    if (!b->set) fail_at(e, "TLC attempted to evaluate an unbounded CHOOSE.\nMake sure that the expression is of form CHOOSE x \\in S: P(x).%s",
+                         what_instead(R_UNBOUNDED));
     Value *s = eval(b->set, c);
     if (!is_set(s) || user_set(s))
-        fail_at(e, "Attempted to compute the value of an expression of\nform CHOOSE x \\in S: P, but S was not enumerable.");
+        fail_at(e, "Attempted to compute the value of an expression of\nform CHOOSE x \\in S: P, but S was not enumerable.%s",
+                what_instead(R_NOT_ENUMERABLE));
     Value *base = b->tuple ? NULL : subset_streamed(s);
     ChooseSubset large = {e, c, NULL};
     if (base && each_subset(base, choose_subset_fn, &large)) return large.found;
@@ -35854,7 +35876,8 @@ static void use_hidden(Def *d, Hidden *x, Expr *e, Expr *call, Ctx c, int name) 
             Expr *body = f->kind == K_ALWAYS ? unfold(f->args[0]) : NULL;
             if (body && level_in_bound(in_instance(in, body), fc) <= 1) add_check(&x->invs, &x->ninvs, d, in_instance(in, f->args[0]), fc, name);
             else if (body && body->kind == X_SQACT) add_check(&x->boxes, &x->nboxes, d, in_instance(in, body), fc, name);
-            else config_error("-strict checks \\EE h : F for F of initial predicates, []P and [][A]_v only, not\n%s", loc_str(f));
+            else config_error("-strict checks \\EE h : F for F of initial predicates, []P and [][A]_v only, not\n%s%s",
+                              loc_str(f), what_instead(R_EE));
         }
     }
     xfree(parts);
@@ -37033,6 +37056,9 @@ static _Noreturn void cannot_handle(Expr *e, const char *why) {
     buf_puts(&b, "TLC cannot handle the temporal formula ");
     loc_text(&b, e);
     if (why) buf_printf(&b, ":\n%s", why);
+    if (e->kind == X_TEXISTS) buf_puts(&b, what_instead(R_EE));
+    if (e->kind == X_TFORALL) buf_puts(&b, what_instead(R_AA));
+    if (e->kind == K_WHILE) buf_puts(&b, what_instead(R_WHILEPLUS));
     error_reset();
     buf_puts(&error_message, b.s);
     xfree(b.s);
@@ -51149,7 +51175,7 @@ static int check_model(const ManyanOptions *o) {
     }
     for (int i = 0; i < nfinished; i++) {
         Expr *e = finished[i]->outer ? NULL : odd_literal(finished[i]);
-        if (e && e->num == NUM_REAL) config_error("TLC can't handle real numbers.\n%s", S(e->op));
+        if (e && e->num == NUM_REAL) config_error("TLC can't handle real numbers.\n%s%s", S(e->op), what_instead(R_REAL));
         if (e) {
             message(2265, M_ERROR, "TLC can't handle a number this big.\n%s\n", S(e->op));
             return MANYAN_ERROR;

@@ -284,6 +284,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}` | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
 | 51 | An operator whose body is a numeral or a string, given to a CommunityModules override such as `FoldLeft` † | `Cannot cast ... to tlc2.value.impl.OpValue` | as TLC | applied | it is an operator; #824 |
 | 52 | `TLCGet("level")` in a `VIEW` under `SYMMETRY` † | 1 for a state a permutation changes | as TLC | the state's level | it is the state's level, whichever state stands for its orbit; #840 |
+| 55 | A refusal of TLA+: an unbounded quantifier or `CHOOSE`, one over `Nat`, a real, `\EE`, `\AA`, `-+->` † | its error | as TLC | TLC's error and a line saying what the construct is and what to do | the construct is TLA⁺; #165 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -554,6 +555,11 @@ table's order. Where it says "Manyan" alone, it means the default.
   as Manyan does. `TLC.tla` defines `TLCEval(v) == v`, so with `-strict`
   `1 \in TLCEval({1, "a"})` is `TRUE`. In an operator's parameter, a `LET`
   definition or a bound name TLC does not normalize, and neither does Manyan.
+- a refusal of TLA⁺: TLC names what it cannot do, not what the user can.
+  With `-strict` the error has a second line, `Manyan: this is ...`, under
+  an unbounded quantifier or `CHOOSE`, one over a set that cannot be
+  enumerated, a real number, and an `\EE`, `\AA` or `-+->` that is not
+  checked. The exit status is TLC's.
 
 ### An open difference that is not in `-strict`
 

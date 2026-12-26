@@ -1,0 +1,4 @@
+Error: -strict checks \EE h : F for F of initial predicates, []P and [][A]_v only, not
+line 9, col 27 to line 9, col 35 of module refusal_hidden
+Manyan: this is temporal quantification: check a refinement mapping instead, the property of an INSTANCE that gives the hidden variables WITH state functions.
+exit 151
