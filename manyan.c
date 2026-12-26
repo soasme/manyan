@@ -18902,6 +18902,11 @@ static int bindings_many(Expr *e, Ctx c, int64_t limit) {
 
 /* The actions of e, as TLC splits them: each named by the definition it
    is in, op, and labeled with the values of op's constant arguments. */
+/* TLC fails to split a call of a constant operator the configuration
+   replaces (a ClassCastException), where it expands a definition: that
+   definition's call is then one action (#846). */
+static int split_failed;
+
 static void split_action(Expr *e, Ctx c, int name, Def *op) {
     switch (e->kind) {
     case K_OR:
@@ -18935,6 +18940,12 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
     }
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
+        /* A constant TLC keeps a value of is that value where it is named:
+           one action, there. */
+        if (d->kind == D_OP && !e->n && !d->nparams && !d->part && d->local != 2 && !d->scoped && constant_def(d) && !d->uncached) {
+            add_action(e, c, e->def->name, e, NULL);
+            return;
+        }
         if (d->kind != D_OP || d->nparams != e->n) break;
         if (d->part) {   /* a part of the specification in its operator's scope (rescope): no call of TLC's */
             Env *env = c.env;
@@ -18965,9 +18976,11 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         deeper();
         Expr *outer = split_call;
         split_call = e;
+        int n = nactions;
         split_action(d->body, (Ctx){env, c.inst}, d->name, d);
         split_call = outer;
         eval_depth--;
+        if (split_failed) split_failed = 0, nactions = n, add_action(e, c, e->def->name, e, NULL);
         return;
     }
     case K_INSTCALL: {
@@ -18987,9 +19000,14 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
             else add_action(e, c, qualified, e, NULL);
             return;
         }
+        for (int i = 0; i < e->n; i++)
+            if (expr_level(e->args[i]) > 0) { add_action(e, c, qualified, e, NULL); return; }   /* as a call's */
         split_action(e->def->body, instance_ctx(e, c), qualified, NULL);
         return;
     }
+    case K_PARAMCALL:
+        if (split_call && e->def->kind == D_CONST && e->def->replacement) { split_failed = 1; return; }
+        break;
     case X_NUM: case X_STR:
         not_relation(e);
     default:
@@ -51023,7 +51041,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(split_failed); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
