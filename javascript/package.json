@@ -23,6 +23,7 @@
     "mbt.js",
     "ir.js",
     "cli.js",
+    "backend.js",
     "manyan.mjs",
     "manyan.wasm",
     "README.md",

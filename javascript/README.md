@@ -77,6 +77,18 @@ parameters (`\E v \in S : Send(v)` calls `Send({ v })`), or else its
 variables, and each must be the spec's. `model.simulate({ n, depth, seed })`
 gives random behaviors, and `fromItf` reads a test back.
 
+## Other checkers: -backend
+
+`manyan-wasm -backend tlc Spec.tla` runs another TLA+ checker, and
+`-backend-install`, `-backend-pin`, `-backend-remove` and `-backend-list`
+manage them, as the executable's do
+([docs/backends.md](https://github.com/soasme/manyan/blob/main/docs/backends.md)):
+the same cache, pin, messages and exit statuses. `-backend` runs outside
+WebAssembly: Node.js downloads, checks and unpacks the checker, and runs it as
+a native program. It needs no `curl` or `tar`, and Linux or macOS.
+Proxies are taken from `https_proxy`, `all_proxy` and `no_proxy`; SOCKS
+proxies do not work.
+
 ## Differences from the executable
 
 - One worker: WebAssembly cannot fork. `-workers` is accepted and the
