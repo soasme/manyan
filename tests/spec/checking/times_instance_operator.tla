@@ -6,7 +6,7 @@ VARIABLE n
 I == INSTANCE Inner WITH C <- n * 1
 Init == n = 0
 Next == n < 3 /\ n' = n + 1
-Small == I!Below(1)
+Small == I!Small
 ====
 INIT Init
 NEXT Next
