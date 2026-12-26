@@ -40146,9 +40146,12 @@ static void live_replay(void) {
    leaves its call stack in place of the step's (#852). */
 static int live_stack(int idx) {
     int saved = expanding;
+    ErrorState step = error_save();
+    const char *java = error_java;
     expanding = idx + 1;
-    int failed = ntemporal_props && live_fails_from(idx, 0) == 1;
-    if (failed) live_replay(), print_evaluating();
+    int failed = ntemporal_props && live_fails_from(idx, 0) == 1 && stackless != 2;   /* a stack overflow there TLC drops */
+    if (failed) xfree(step.msg.s), live_replay(), print_evaluating();
+    else error_restore(&step), error_java = java;
     expanding = saved;
     return failed;
 }
