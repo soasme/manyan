@@ -207,18 +207,28 @@ function proxyOf(url) {
     no = no.trim().toLowerCase().replace(/^\./, "");
     if (no === "*" || (no && (host === no || host.endsWith("." + no)))) return null;
   }
-  const p = new URL(proxy.includes("://") ? proxy : `http://${proxy}`);
+  const given = proxy.includes("://") ? proxy : `http://${proxy}`, p = new URL(given);
   if (p.protocol !== "http:") throw new Error(`no ${p.protocol} proxies`);
-  return p;
+  // URL drops a port of 80, which is not curl's 1080 for a proxy that names none
+  const port = /:(\d+)$/.exec(given.slice("http://".length).split("/")[0])?.[1];
+  return { host: p.hostname, port: port ?? 1080, user: decodeURIComponent(p.username), password: decodeURIComponent(p.password) };
+}
+
+/** The roots curl would trust: the file the environment names, else the
+    system's, where Node.js can read them (22.15), with its own. */
+function roots() {
+  const file = env("CURL_CA_BUNDLE", "SSL_CERT_FILE");
+  if (file) return fs.readFileSync(file);
+  const system = tls.getCACertificates?.("system");
+  return system?.length ? [...tls.getCACertificates("default"), ...system] : undefined;
 }
 
 /** A TLS socket to url through proxy's CONNECT. */
 function tunnel(proxy, url, ca) {
   const to = `${url.hostname}:${url.port || 443}`, headers = { Host: to };
-  if (proxy.username)
-    headers["Proxy-Authorization"] = "Basic " + Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString("base64");
+  if (proxy.user) headers["Proxy-Authorization"] = "Basic " + Buffer.from(`${proxy.user}:${proxy.password}`).toString("base64");
   return new Promise((done, fail) => {
-    http.request({ host: proxy.hostname, port: proxy.port || 1080, method: "CONNECT", path: to, headers })
+    http.request({ host: proxy.host, port: proxy.port, method: "CONNECT", path: to, headers })
       .on("connect", (res, socket) => {
         if (res.statusCode !== 200) return socket.destroy(), fail(new Error(`CONNECT: ${res.statusCode}`));
         const secure = tls.connect({ socket, servername: url.hostname, ca }, () => done(secure));
@@ -246,7 +256,7 @@ async function tryFetch(url, file, local) {
       fs.copyFileSync(fileURLToPath(url), file);
       return true;
     }
-    const caFile = env("CURL_CA_BUNDLE", "SSL_CERT_FILE"), ca = caFile ? fs.readFileSync(caFile) : undefined;
+    const ca = roots();
     for (let at = new URL(url), hops = 0; hops <= 50; hops++) {
       const res = await response(at, ca);
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
@@ -769,6 +779,7 @@ function statusOf(name, family, code, signal, deadlock) {
 }
 
 let child;   // the checker while it runs
+let ran;   // whether one was started: from then on SIGINT is its own, as in manyan.c
 
 /** exe run, its output going on as it comes; with scan, its last bytes are kept. */
 function execute(exe, args, scan) {
@@ -776,6 +787,7 @@ function execute(exe, args, scan) {
     let tail = Buffer.alloc(0);
     const failed = () => { child = undefined; say(`manyan: cannot run ${exe}`); done({ code: ERROR, tail }); };
     try { child = spawn(exe, args, { stdio: ["inherit", scan ? "pipe" : "inherit", "inherit"] }); } catch { return failed(); }
+    ran = true;
     child.on("error", failed);
     child.stdout?.on("data", (chunk) => {
       if (!process.stdout.write(chunk)) {
@@ -853,8 +865,8 @@ async function command(args) {
 function catchEnds() {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     const end = async () => {
+      if (signal === "SIGINT" && ran) return;   // the checker is interrupted; this goes on to clean up
       if (child) {
-        if (signal === "SIGINT") return;   // the checker is interrupted; this goes on to clean up
         const checker = child;
         if (checker.exitCode === null && checker.signalCode === null) {
           checker.kill(signal);

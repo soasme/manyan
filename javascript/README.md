@@ -87,7 +87,9 @@ the same cache, pin, messages and exit statuses. `-backend` runs outside
 WebAssembly: Node.js downloads, checks and unpacks the checker, and runs it as
 a native program. It needs no `curl` or `tar`, and Linux or macOS.
 Proxies are taken from `https_proxy`, `all_proxy` and `no_proxy`; SOCKS
-proxies do not work.
+proxies do not work. `CURL_CA_BUNDLE` or `SSL_CERT_FILE` names the trusted
+roots; without one, they are Node.js's, and from Node.js 22.15 the system's
+too. On an older Node.js, add a company's CA with `NODE_EXTRA_CA_CERTS`.
 
 ## Differences from the executable
 
