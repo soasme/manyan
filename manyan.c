@@ -3677,6 +3677,7 @@ struct Def {
     Value *value;         /* the configured value of a constant or definition */
     Def *replacement;     /* D_CONST or D_OP replaced by an operator of the configuration */
     Def *unset;           /* a definition the configuration gives a value (D = v), as its module has it */
+    Def *own;             /* a definition a [M] line replaces, as its module has it: the one the configuration names */
     int replaced_in;      /* D <- [M] E's M: I!D is E too, as TLC; with D <- E, I!D is D but through unnamed INSTANCEs (replaces) */
     int bad_target;       /* the undefined name the configuration replaces it by */
     int level;            /* 0 constant, 1 state, 2 action, 3 temporal; -1 unknown */
@@ -21300,6 +21301,7 @@ static int literal_body(Def *d) { return d->body && (d->body->kind == X_NUM || d
 static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
+    if (d && d->own) d = d->own;   /* nor does a [M] line change it */
     if (s && s->def->kind == D_CONST && s->def->value && !s->def->nparams) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));
     else if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
     else if (!literal_body(d) && (d->value || (d->cache && !level_bound(d->body)))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
@@ -35300,6 +35302,10 @@ static Def *constant_replacement(Sym *s) {
 
 /* The call of the definition s of name, as the configuration names it for what. */
 static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
+    if (s && !s->npath && s->def->own) {   /* as TLC, no [M] line changes what the configuration names */
+        Sym *t = NEW(Sym);
+        *t = *s, t->def = s->def->own, s = t;
+    }
     /* As TLC, a theorem's or an assumption's name is none, but a theorem's as a property or an invariant */
     int checkable = s && s->def->thm == 2 && (strcmp(what, "property") == 0 || strcmp(what, "invariant") == 0);
     int constant = s && s->def->kind == D_CONST && s->def->value && !s->def->nparams;   /* a declared one, checked as its value */
@@ -36932,6 +36938,16 @@ static int setup_model(void) {
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
+            Sym *named = it->module && !o ? root_sym(it->name) : NULL;
+            if (named && named->def == d) {   /* [M]'s line, of a definition the root module can name */
+                int j = 0;
+                while (j < ncfg && !(!cfg[j].module && cfg[j].name == it->name && !strncmp(cfg[j].keyword, "CONSTANT", 8))) j++;
+                if (j < ncfg) continue;   /* as TLC, an unscoped line wins, in either order */
+                if (!d->own) {
+                    d->own = NEW(Def);
+                    *d->own = *d;
+                }
+            }
             if (it->op == '=' && !it->args) {   /* as TLC, C <- R wins over C = v, in either order */
                 int j = 0;
                 while (j < ncfg && !(cfg[j].op == '<' && cfg[j].name == it->name && cfg[j].module == it->module)) j++;
