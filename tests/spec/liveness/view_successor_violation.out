@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ lamp = "off"
+/\ face = "f"
+
+State 2: Stuttering
+Warning: The stuttering counterexample above may be caused by the absence of a fairness constraint in the behavior specification Run defined at line 9, col 1 to line 9, col 39 of module view_successor_violation. To rule out such counterexamples, conjoin a suitable fairness constraint to Run (compare Chapter 8, page 87ff of Specifying Systems at https://lamport.azurewebsites.net/tla/book.html).
+(Use the -nowarning option to disable this warning.)
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 13
