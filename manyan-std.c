@@ -184,13 +184,33 @@ static ManyanValue *io_env(ManyanCall *call, ManyanValue **a) {
     return r;
 }
 
+/* The digit 0 to 9 that the UTF-8 at *s is, moving *s past it, or -1: as
+   Java's parseInt, any decimal digit of the Basic Multilingual Plane. */
+static int decimal_digit(const char **s) {
+    static const unsigned short zeros[] = {   /* each the first of ten */
+        0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
+        0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620,
+        0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10};
+    const unsigned char *u = (const unsigned char *)*s;
+    int n = *u < 0x80 ? 1 : *u < 0xE0 ? 2 : *u < 0xF0 ? 3 : 0;
+    if (!n) return -1;
+    unsigned c = n == 1 ? *u : *u & (0xFFu >> (n + 1));
+    for (int i = 1; i < n; i++) {
+        if ((u[i] & 0xC0) != 0x80) return -1;
+        c = c << 6 | (u[i] & 0x3F);
+    }
+    for (size_t i = 0; i < sizeof zeros / sizeof *zeros; i++)
+        if (c >= zeros[i] && c <= zeros[i] + 9u) return *s += n, (int)(c - zeros[i]);
+    return -1;
+}
+
 static ManyanValue *atoi_(ManyanCall *call, ManyanValue **a) {
     if (manyan_kind(a[0]) == MANYAN_STRING) {   /* Java's Integer.parseInt */
         const char *t = manyan_string_value(a[0], NULL), *d = t + (*t == '-' || *t == '+');
-        char *end;
-        errno = 0;
-        long long i = *d >= '0' && *d <= '9' ? strtoll(t, &end, 10) : 0;
-        if (*d >= '0' && *d <= '9' && !*end && !errno && i >= INT32_MIN && i <= INT32_MAX) return manyan_int(i);
+        long long i = 0, limit = *t == '-' ? -(long long)INT32_MIN : INT32_MAX;
+        int digits = 0;
+        for (int v; *d && (v = decimal_digit(&d)) >= 0 && i <= limit; digits++) i = 10 * i + v;
+        if (digits && !*d && i <= limit) return manyan_int(*t == '-' ? -i : i);
     }
     manyan_fail(call, "The argument of atoi should be a string, but instead it is:\n%s", manyan_print(a[0]));
 }
