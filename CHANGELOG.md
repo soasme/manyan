@@ -1,5 +1,7 @@
 Unreleased:
 
+- manyan-sem prove: read a `PICK` of a tuple, `PICK <<a, b>> \in S : p`, which
+  left its step open (#180).
 - manyan-sem prove: a module of some 300 definitions, as ZooKeeper_LowLevel/ZkV3_7_0,
   builds: its `sem_eq` has 4,000,000 heartbeats and leaves open a fact the
   kernel cannot compute (#376).

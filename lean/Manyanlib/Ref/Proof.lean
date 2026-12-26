@@ -62,7 +62,8 @@ inductive ProofStep where
   /-- `SUFFICES ASSUME hs PROVE e` (`SUFFICES e`, `hs` none): what the steps
   after it prove, of its context, in place of the goal. -/
   | suffices (label : String) (hs : List Hyp) (e : Expr) (pf : Proof)
-  /-- `PICK x \in s, y \in t : p`: the steps after it of such an `x` and `y`. -/
+  /-- `PICK x \in s, y \in t : p`: the steps after it of such an `x` and `y`. A
+  tuple `<<y, z>>` is one name `#y,z`, which `p` takes apart. -/
   | pick (label : String) (xs : List (String × Expr)) (p : Expr) (pf : Proof)
   /-- `TAKE x1 \in s1, ...`, of a goal `\A x1 \in s1 : ...`. -/
   | take (label : String) (xs : List (String × Expr))
@@ -332,7 +333,15 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
         let f := σ
         σ := fun e => f (e.unfoldDef x ps d)
       lost := l
-    | some (st, l) => out := out ++ [st.mapE σ]; lost := l
+    | some (st, l) =>
+      out := out ++ [st.mapE σ]; lost := l
+      -- the names of a tuple a `PICK` takes are its parts in the steps after it
+      if let .pick _ xs .. := st then
+        for (t, _) in xs do
+          if t.startsWith "#" then
+            for (x, i) in ((t.drop 1).toString.splitOn ",").zipIdx do
+              let f := σ
+              σ := fun e => f (e.unfoldDef x [] (.op "app" [.name t, .int (i + 1)]))
     | none =>
       repeat
         let u ← peek
@@ -407,10 +416,20 @@ partial def stepP (label : String) (k : Nat) (lost : Bool) : P (ProofStep × Boo
     pure (.define label ds, lost)
   | .id "PICK" =>
     let _ ← next
-    let xs ← boundsP
-    if !(← isSym ":") then throw "PICK of a tuple"
-    let _ ← next
-    let p := lower (← expr)
+    let gs ← bounds true
+    expect ":"
+    let mut p ← expr
+    let mut xs := []
+    for (ps, s) in gs do
+      for q in ps do
+        match q with
+        | .name x => xs := xs ++ [(x, lower s)]
+        | .op _ ys =>
+          let t := "#" ++ ",".intercalate (ys.filterMap fun | .name y => some y | _ => none)
+          xs := xs ++ [(t, lower s)]
+          p := bindPat .ex q (.name t) p
+        | _ => pure ()
+    p := lower p
     let pf ← proofP k
     pure (if lost then .other label "PICK" else .pick label xs p pf, lost)
   | .id w =>
