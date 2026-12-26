@@ -36793,6 +36793,13 @@ static int setup_model(void) {
                 if (j < ncfg) continue;
             }
             if (s->npath && !it->module && d->kind == D_OP && !d->native) keep_in_instances(s);
+            /* TLC ignores D = [M]v where the configuration also puts D in place of
+               another name: both then mean D's definition. */
+            if (it->op == '=' && it->module && d->kind == D_OP) {
+                int j = 0;
+                while (j < ncfg && !(cfg[j].op == '<' && cfg[j].target == it->name)) j++;
+                if (j < ncfg) continue;
+            }
             const char *to = it->op == '<' ? S(it->target) : "";
             Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
             if (built && !d->nparams) it->op = '=', it->value = built;   /* as TLC, C <- TRUE is C = TRUE */
