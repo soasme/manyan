@@ -67,8 +67,8 @@ def archive(base, name, version, evil=False):
 
 
 class Manyan:
-    def __init__(self, manyan, base):
-        self.manyan, self.base = manyan, base   # manyan: the command, a list
+    def __init__(self, manyan, base, binding=False):
+        self.manyan, self.base, self.binding = manyan, base, binding   # manyan: the command, a list
         self.home, self.log = base / "home", base / "fake.log"
         self.env = dict(os.environ, MANYAN_HOME=str(self.home), TMPDIR=str(base), FAKE_LOG=str(self.log),
                         MANYAN_BACKENDS_INDEX=f"file://{base}/index.json", MANYAN_BACKENDS_RELEASES=f"file://{base}/releases")
@@ -323,8 +323,9 @@ def pin(m):
     (repo / "Util.tla").write_text("---- MODULE Util ----\n====\n")
     for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "c"], ["tag", "v1.0.0"]):
         subprocess.run(["git", *args], cwd=repo, env=git, check=True, capture_output=True)
-    m.run("-add", f"file://{repo}", cwd=proj, says=["util"])
-    check(json.loads((proj / "tlasm.json").read_text())["backends"] == pinned, "-add dropped backends")
+    if not m.binding:   # -add is the manyan executable's own
+        m.run("-add", f"file://{repo}", cwd=proj, says=["util"])
+        check(json.loads((proj / "tlasm.json").read_text())["backends"] == pinned, "-add dropped backends")
     # another system's hash is kept only for the same release's archive (#319)
     other = {"tlc": {"version": "2.0.0", "release": "20261201", "sha256": {"other-os": "ab" * 32}}}
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": other}))
@@ -567,7 +568,7 @@ def main():
             os.environ["PATH"] = f"{no_curl_no_tar(tmp)}{os.pathsep}{os.environ['PATH']}"
         for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, *([] if args.binding else [removal_stopped]), races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
-            m = Manyan(manyan, tmp / test.__name__)
+            m = Manyan(manyan, tmp / test.__name__, args.binding)
             test(m)
         if args.net:
             net(manyan, tmp / "net")
