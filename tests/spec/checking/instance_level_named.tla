@@ -3,6 +3,8 @@
 EXTENDS Naturals
 VARIABLE x
 I == INSTANCE instance_level_named_base
+Init == x = 0
+Next == x < 5 /\ x' = x + 1
 C == I!TLCGet("level") < 3
 ====
 INIT Init
