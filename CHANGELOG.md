@@ -1,5 +1,30 @@
 Unreleased:
 
+2026-12-26 0.36.4:
+
+- A FALSE or non-Boolean conjunct of a `SPECIFICATION`, reached through a
+  `LET` or an operator argument, was taken as part of Init; it is followed as
+  TLC follows it (#815).
+- Unbounded recursion through a temporal formula passed; it ends as in TLC,
+  with an error (#850).
+- `TLCGet("level")` in a `VIEW` under liveness was the permuted state's
+  level, so a violation TLC reports was missed; it is 1, as TLC (#840).
+- A `WF` subscript with a component that cannot be compared stopped with a
+  comparison error where TLC finds the violation: the subscript is compared
+  up to its first difference, as TLC (#858).
+- `LET` values and lazy arguments that print were kept where TLC evaluates
+  them again, and once the other way round; they are evaluated as often as
+  TLC evaluates them (#843).
+- An action operator's unused argument was evaluated once at startup to
+  label the action; a `TLCSet` there fails as the actions are split, as TLC
+  (#844).
+- `f[x]` and `EXCEPT` paths were evaluated in another order than TLC's, so
+  errors differed or were lost (#851).
+- An operator or `LAMBDA` with a constant body given to `FoldFunction`,
+  `Quantify` and like overrides is refused, as TLC refuses it (#824).
+- manyan-sem: given both `C = v` and `C <- D` in a configuration, `<-` wins
+  in either order, as TLC (#803).
+
 2026-12-26 0.36.3:
 
 - A constant past 64 bits without -strict printed TLC's crash; it now says the
