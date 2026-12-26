@@ -21012,7 +21012,10 @@ static int replay_emit(void) {
         replay_steps[nreplay_steps++] = to;
     }
     /* TLC keeps them all, in a vector of at most -maxSetSize */
-    if (complete && !gen_init && ++replay_nexts > set_bound) fail("Too many possible next states for the last state in the trace.");
+    if (complete && !gen_init && ++replay_nexts > set_bound) {
+        if (!strict) fail("Too many possible next states for the last state in the trace.");
+        if (replay_found) return 1;   /* the step sought is met: no other is needed */
+    }
     if (!replay_found) {
         replay_found = complete && replay_target && fingerprint(gen_target, cur_level + 1) == replay_fp && (!replay_key || state_key(gen_target) == replay_key);
         if (replay_found) {   /* normalized, as a state TLC keeps */

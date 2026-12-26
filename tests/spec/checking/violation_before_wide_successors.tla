@@ -1,4 +1,7 @@
 ---- MODULE violation_before_wide_successors ----
+\* options: -strict
+\* semantics: the behavior to the violation has two states; TLC cannot
+\* rebuild it, its crash on the successors of the first.
 \* The first successor violates the invariant: the search stops there, before
 \* the state's other successors, too many to hold, are made. (#962)
 EXTENDS Naturals
