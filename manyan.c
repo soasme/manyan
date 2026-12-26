@@ -33439,20 +33439,52 @@ static char *read_config_file(const char *path) {
     return text;
 }
 
+/* TLC's lexer, SANY's, takes no token from s, the character after `after`:
+   Java's UTF-16 unit of it, at its column, tabs to each eighth. */
+static _Noreturn void cfg_lex_error(CfgLexer *L, const char *s, const char *after) {
+    const char *start = s;
+    while (start > L->s && start[-1] != '\n') start--;
+    int col = 1;
+    for (const char *p = start; p < s; p++)
+        col = *p == '\t' ? ((col - 1) / 8 + 1) * 8 + 1 : col + ((*p & 0xC0) == 0x80 ? 0 : (unsigned char)*p >= 0xF0 ? 2 : 1);
+    if (*s == '\t') col = ((col - 1) / 8 + 1) * 8;   /* JavaCC: a tab's column is its last */
+    const unsigned char *u = (const unsigned char *)s;
+    int more = *u >= 0xF0 ? 3 : *u >= 0xE0 ? 2 : *u >= 0xC0 ? 1 : 0;
+    long c = *u & (more ? 0x3F >> more : 0xFF);
+    for (int i = 1; i <= more && (u[i] & 0xC0) == 0x80; i++) c = c << 6 | (u[i] & 0x3F);
+    if (c > 0xFFFF) c = 0xD800 + ((c - 0x10000) >> 10);
+    if (cfg_nul && *s == cfg_nul) c = 0;
+    Buf b = {0};
+    char one = (char)c;
+    if (c && c < 0x80) java_escaped(&b, &one, 1);
+    else if (c) buf_printf(&b, "\\u%04lx", c);
+    message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column %d.  "
+            "Encountered: \"%s\" (%ld), after : \"%s\"\n", L->line, col, b.s ? b.s : "", c, after);
+    stop(MANYAN_ERROR_CONFIG);
+}
+
+/* The bytes of the Unicode symbol of SANY's at s, 0 if none is there. */
+static int cfg_symbol(const char *s) {
+    static const char *sets[] = {"ℕ", "ℤ", "ℝ"};
+    for (int i = 0; i < 3; i++) if (!strncmp(s, sets[i], strlen(sets[i]))) return (int)strlen(sets[i]);
+    for (int i = 0; unicode_symbols[i][0]; i++)
+        if (!strncmp(s, unicode_symbols[i][0], strlen(unicode_symbols[i][0]))) return (int)strlen(unicode_symbols[i][0]);
+    return 0;
+}
+
 static int cfg_lex(CfgLexer *L) {
     cfg_space(L);
     const char *s = L->s + L->pos;
     L->tline = L->line;
     if (!*s) return 0;
     cfg_text = s;
-    if (cfg_nul && *s == cfg_nul) {   /* TLC's lexer takes none between two tokens */
-        const char *start = s;
-        while (start > L->s && start[-1] != '\n') start--;
-        int col = 0;
-        for (const char *p = start; p <= s; p++) col = *p == '\t' ? (col / 8 + 1) * 8 : col + 1;
-        message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column %d.  "
-                "Encountered: \"\" (0), after : \"\"\n", L->line, col);
-        stop(MANYAN_ERROR_CONFIG);
+    unsigned char first = (unsigned char)*s;
+    if (first < 0x20 || first == 0x7f || first == ';' || first == '`' || (first >= 0x80 && !cfg_symbol(s)))
+        cfg_lex_error(L, s, "");   /* a NUL too, which it takes between no tokens */
+    if (first == '?') {   /* only as ?? */
+        if (s[1] != '?') cfg_lex_error(L, s + 1, "?");
+        L->pos += cfg_len = 2;
+        return 'p';
     }
     if (id_char(*s)) {
         int n = 0, digits = 1;
@@ -33483,7 +33515,7 @@ static int cfg_lex(CfgLexer *L) {
         xfree(b.s);
         return 's';
     }
-    L->pos += cfg_len = s[0] == '<' && s[1] == '-' ? 2 : 1;
+    L->pos += cfg_len = first >= 0x80 ? cfg_symbol(s) : s[0] == '<' && s[1] == '-' ? 2 : 1;
     return 'p';
 }
 
@@ -35163,12 +35195,18 @@ static Expr *scoped_like(Expr *e, Expr *x) {
     return x;
 }
 
+/* TLC's warnings of the subscript sub of a specification's [][Next]_sub. */
+static void subscript_warning(Expr *sub);
+/* Those of the parts, each with its call, before one that is the run's
+   error: TLC warns of each as it takes the specification apart. */
+static void warn_subscripts(Expr **parts, int n);
+
 /* Whether e, a conjunct of a specification or property (as), is one TLC
    has the value of before it takes it apart: a constant definition or
    constant, through an instance without parameters too, not a LET's or one
    the configuration substitutes for. TRUE is then dropped; any other
    value is TLC's error. */
-static int constant_conjunct(Expr *e, Expr *call, const char *as) {
+static int constant_conjunct(Expr *e, Expr *call, const char *as, Expr **before, int nbefore) {
     int definition = (e->kind == K_CALL && e->def->local != 2) ||
                      (e->kind == K_INSTCALL && e->def->kind == D_OP && !e->def->native);
     if (e->n || !(definition || (e->kind == K_DECL && e->def->kind == D_CONST && !call)) || e->def->replacement) return 0;
@@ -35177,6 +35215,7 @@ static int constant_conjunct(Expr *e, Expr *call, const char *as) {
     if (!v) return 0;
     Def *in;
     const char *name = S(e->kind == K_INSTCALL ? instance_name(e, &in) : e->def->name);
+    if (v->kind != V_BOOL || !v->u.i) warn_subscripts(before, nbefore);
     if (v->kind != V_BOOL) config_error("The operator %s, which equals %s,\ncannot be used as a %s", name, pretty(v), as);
     if (!v->u.i) config_error("The spec is trivially false because %s is false.", name);
     return 1;
@@ -35202,10 +35241,13 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
     Expr *own = e->n ? NULL : replaced_call(e);
     if (own) { conjuncts(own, NULL, out, n, spec); return; }
     if (spec && e->kind == X_BOOL) {
-        if (!e->num) config_error("The spec is trivially false because FALSE is false.");
+        if (!e->num) {
+            warn_subscripts(*out, *n);
+            config_error("The spec is trivially false because FALSE is false.");
+        }
         return;
     }
-    if (spec && constant_conjunct(e, call, "spec")) return;
+    if (spec && constant_conjunct(e, call, "spec", *out, *n)) return;
     if (spec && e->kind == K_DECL && e->def->kind == D_VAR)
         config_error("The operator %s, which equals %s,\ncannot be used as a spec", S(e->def->name), loc_str(e->def->where));
     Def *d = named_def(e);
@@ -35363,6 +35405,32 @@ static void name_init(Expr *e) {
     }
 }
 
+static void subscript_warning(Expr *sub) {
+    char *in = xcalloc((size_t)nvars + 1, 1);
+    subscript_vars(sub, NULL, NULL, NULL, 0, 0, in, 0, 0);
+    if (in[nvars])
+        warning(2139, "TLC could not determine if the subscript of the next-state relation contains\n"
+                "all state variables. Proceed with fingers crossed.");
+    else if (warns(2140)) {
+        for (int v = 0; v < nvars; v++)
+            if (!in[v]) {
+                char text[256];
+                snprintf(text, sizeof text, "The subscript of the next-state relation specified by the specification\n"
+                         "does not seem to contain the state variable %s", S(vars[v]->name));
+                warning(2140, text);
+            }
+    }
+    xfree(in);
+}
+
+static void warn_subscripts(Expr **parts, int n) {
+    for (int i = 0; i < n; i += 2) {
+        Expr *e = parts[i], *call = parts[i + 1];
+        if (expr_level(e) > 1 && unscoped(e)->kind == K_ALWAYS && unfold(unscoped(e)->args[0])->kind == X_SQACT)
+            subscript_warning(in_instance(call, scoped_like(e, unfold(unscoped(e)->args[0])->args[1])));
+    }
+}
+
 /* SPECIFICATION Init /\ [][Next]_v /\ fairness (§9.1). */
 static Def *spec_def;   /* the SPECIFICATION, NULL for INIT and NEXT */
 static Expr *spec_call;   /* its call, through the instances the configuration reaches it by */
@@ -35399,25 +35467,12 @@ static void use_specification(Expr *spec) {
             Expr *sq = unfold(unscoped(e)->args[0]);
             next_expr = in_instance(call, scoped_like(e, sq->args[0]));
             Expr *sub = in_instance(call, scoped_like(e, sq->args[1]));
+            subscript_warning(sub);
             char *in = xcalloc((size_t)nvars + 1, 1);
-            subscript_vars(sub, NULL, NULL, NULL, 0, 0, in, 0, 0);
-            if (in[nvars])
-                warning(2139, "TLC could not determine if the subscript of the next-state relation contains\n"
-                        "all state variables. Proceed with fingers crossed.");
-            else if (warns(2140)) {
-                for (int v = 0; v < nvars; v++)
-                    if (!in[v]) {
-                        char text[256];
-                        snprintf(text, sizeof text, "The subscript of the next-state relation specified by the specification\n"
-                                 "does not seem to contain the state variable %s", S(vars[v]->name));
-                        warning(2140, text);
-                    }
-            }
             /* [N]_v allows any step that keeps v: one that misses a variable
                lets it change as it likes, which TLC, warning, does not explore,
                nor does Manyan; with -strict it stops. Only a tuple of every
                variable makes those steps stuttering. */
-            memset(in, 0, (size_t)nvars);
             subscript_vars(sub, NULL, NULL, NULL, 0, 0, in, 1, 0);
             for (int v = 0; v < nvars && strict; v++)
                 if (!in[v])
@@ -35543,7 +35598,7 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         e = u;
         decided++;
     }
-    if (!deep && !e->label && constant_conjunct(e, call, "property")) return;
+    if (!deep && !e->label && constant_conjunct(e, call, "property", NULL, 0)) return;
     switch (deep || e->label ? -1 : e->kind) {   /* TLC's split sees through no label */
     case X_BOOL:   /* as TLC, a part it finds TRUE is dropped, FALSE an error */
         if (!e->num) config_error("The spec is trivially false because FALSE is false.");
