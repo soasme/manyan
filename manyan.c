@@ -30315,12 +30315,15 @@ static _Noreturn void worker_main(int id) {
 static int forked_jit;   /* jit_loads when they were forked: they run the code loaded before */
 
 #if FORKS
+static void (*scratch_clean)(void);   /* removes the scratch directories of the command; set by scratch_on_signal */
+
 /* SIGINT, SIGTERM or SIGHUP ends the check as it would, but first stops
    what would outlive it: the workers, a build of -jit, the run's files
-   but the last checkpoint. Taken only from the default: a program that
-   loads Manyan keeps its own. */
+   but the last checkpoint, the command's scratch directories. Taken only
+   from the default: a program that loads Manyan keeps its own. */
 static void ended_by(int sig) {
     if (!forked) {
+        if (scratch_clean) scratch_clean();
         for (int i = 0; i < nforked; i++) kill(worker_pids[i], SIGKILL);
         JitBuild *p = jit_pending;
         if (p && p->owner == getpid()) {
@@ -30341,6 +30344,14 @@ static void catch_ends(void) {
     }
 }
 #endif
+
+/* clean is also run when a signal ends the command, as atexit's do not. */
+static void scratch_on_signal(void (*clean)(void)) {
+    scratch_clean = clean;
+#if FORKS
+    catch_ends();
+#endif
+}
 
 static void start_workers(int n) {
 #if FORKS
@@ -31191,6 +31202,13 @@ static int dist_serve(void) {
 /* manyan -join HOST:PORT [-workers N]: N workers for the coordinator
    there, which may not be up yet. */
 static int command_options(int argc, char **argv, ManyanOptions *o);
+static int run_program(char **argv, Buf *out, int errors);
+static char join_dir[4096];   /* the model the coordinator sent, here */
+static void join_clean(void) {
+    Buf out = {0};
+    run_program((char *[]){"rm", "-rf", "--", join_dir, NULL}, &out, -1);
+}
+
 static int dist_join(int argc, char **argv) {
     const char *addr = NULL;
     long n = 1;
@@ -31224,7 +31242,9 @@ static int dist_join(int argc, char **argv) {
         freeaddrinfo(ai);
     }
     int status = MANYAN_ERROR;
-    char dir[] = "/tmp/manyan-join-XXXXXX";
+    const char *tmpdir = getenv("TMPDIR");
+    snprintf(join_dir, sizeof join_dir, "%s/manyan-join-XXXXXX", tmpdir && *tmpdir ? tmpdir : "/tmp");
+    scratch_on_signal(join_clean);
     Buf msg = {0}, hello = {0};
     char type;
     if (dist_fd < 0) fprintf(stderr, "manyan: cannot reach %s\n", addr);
@@ -31245,7 +31265,7 @@ static int dist_join(int argc, char **argv) {
         buf_puts(&hello, "manyan " MANYAN_VERSION);
         dist_end(&hello, at);
     }
-    if (dist_fd >= 0 && dist_write(hello.s, hello.n) && dist_recv(&type, &msg) && type == DIST_SPEC && mkdtemp(dir)) {
+    if (dist_fd >= 0 && dist_write(hello.s, hello.n) && dist_recv(&type, &msg) && type == DIST_SPEC && mkdtemp(join_dir)) {
         const char *p = msg.s, *end = msg.s + msg.n;
         int whole = 1;   /* no length of the coordinator's reaches past the message's end */
         inv_first = dist_fits(&p, end, 8) ? (long long)dist_get64(&p) : 0;
@@ -31268,7 +31288,7 @@ static int dist_join(int argc, char **argv) {
             args[m++] = a;
         }
         Buf names = {0};
-        int ok = whole && chdir(dir) == 0;
+        int ok = whole && chdir(join_dir) == 0;
         while (ok && p < end) {
             uint32_t len = dist_length(&p, end, &whole);
             if (!whole || !dist_fits(&p, end, len)) { ok = whole = 0; break; }
@@ -31302,7 +31322,7 @@ static int dist_join(int argc, char **argv) {
         }
         if (!dist_frozen) fputs("manyan: this worker cannot load the model\n", stderr);
         for (const char *q = names.s; q && q < names.s + names.n; q += strlen(q) + 1) remove(q);
-        if (chdir("/") == 0) rmdir(dir);
+        if (chdir("/") == 0) rmdir(join_dir);
     }
     else if (dist_fd >= 0) fputs("manyan: the coordinator sent no model\n", stderr);
     if (parent)
@@ -51910,6 +51930,7 @@ static TlRepo *tl_repo(const char *url) {
         tl_tmp = tl_cat("%s/tlasm-XXXXXX", t && *t ? t : "/tmp");
         if (!mkdtemp(tl_tmp)) tl_die("cannot make a temporary directory %s", tl_tmp);
         atexit(tl_clean);
+        scratch_on_signal(tl_clean);
     }
     TlRepo *r = xcalloc(1, sizeof *r);
     r->url = url, r->dir = tl_cat("%s/%d", tl_tmp, n++);
@@ -52684,7 +52705,7 @@ static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) bk_rm(bk_made[i]
 
 /* A new directory in where, removed as this process exits. */
 static char *bk_scratch(const char *where) {
-    if (!bk_nmade) atexit(bk_sweep);
+    if (!bk_nmade) atexit(bk_sweep), scratch_on_signal(bk_sweep);
     if (bk_nmade == 4) bk_die("too many scratch directories");
     char *d = tl_cat("%s/.tmp-XXXXXX", where);
     if (!mkdtemp(d)) bk_die("cannot make a directory in %s", where);
