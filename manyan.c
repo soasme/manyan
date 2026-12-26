@@ -51240,7 +51240,8 @@ static int check_model(const ManyanOptions *o) {
             message(2118, M_ERROR, "There is no state satisfying the initial state predicate.\n");
             return MANYAN_ERROR;
         }
-        message(2190, M_INFO, "Finished computing initial states: 0 distinct states generated%s.\n", tool_at());
+        if (dfid_max >= 0) printf("Finished computing initial states: 0 states generated, with 0 of them distinct.\n");
+        else message(2190, M_INFO, "Finished computing initial states: 0 distinct states generated%s.\n", tool_at());
         report_success(0, 0);
         print_counts(0);
         FILE *dump = o->dump && !o->dump_text ? fopen(o->dump, "ab") : NULL;   /* the graph begun, empty */
