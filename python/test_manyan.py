@@ -592,7 +592,7 @@ class TestBackend(unittest.TestCase):
                "MANYAN_BACKENDS_INDEX": index, **env}
         return subprocess.run([sys.executable, "-c", code, *args], cwd=d, env=env, capture_output=True, text=True)
 
-    def index(self, d):
+    def index(self, d, links=()):
         """An index of one fake checker, with a name past ASCII in it."""
         archive = Path(d, "tlc.tar.gz")
         with tarfile.open(archive, "w:gz") as t:
@@ -600,6 +600,10 @@ class TestBackend(unittest.TestCase):
                 info = tarfile.TarInfo(name)
                 info.mode = 0o755
                 t.addfile(info, io.BytesIO())
+            for name, to in links:
+                info = tarfile.TarInfo(f"tlc/{name}")
+                info.type, info.linkname = tarfile.SYMTYPE, to
+                t.addfile(info)
         system = {"Darwin": "macos", "Linux": "linux"}[platform.system()]
         machine = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64"}[platform.machine()]
         entry = {"checker": "tlc", "version": "1", "target": f"{system}-{machine}", "url": archive.as_uri(),
@@ -615,6 +619,14 @@ class TestBackend(unittest.TestCase):
             tree = Path(d, "h\u00e9", "backends", "tlc", f"1-{target}", "tlc")
             self.assertEqual(os.listdir(tree / "lib"), ["\u00e9"])
             self.assertEqual(sorted(os.listdir(Path(d, "h\u00e9", "backends"))), ["tlc"])
+
+    def test_refuses_links_outside(self):
+        for links in ([("l", "/etc")], [("l", "../../..")], [("a", "c/../.."), ("c", ".")], [("l", "l")]):
+            with self.subTest(links), tempfile.TemporaryDirectory() as d:
+                self.index(d, links)
+                run = self.run_command(d, "-backend-install", "tlc")
+                self.assertEqual(run.returncode, 255, run.stderr)
+                self.assertIn("cannot unpack", run.stderr)
 
     def test_warns_before_refusing_the_installed(self):
         with tempfile.TemporaryDirectory() as d:

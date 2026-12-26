@@ -538,32 +538,66 @@ def _check_entries(archive, name):
             raise Die(f"the archive of {name} has {line} outside of {name}/; nothing installed")
 
 
+def _follow(root, at, target, left):
+    """Where target leads from at, a list of the names under root, links on the
+    way followed, left[0] of them at most; None where that leaves root. What does
+    not exist is followed by name (manyan.c's bk_follow)."""
+    if target.startswith("/"):
+        return None
+    for name in target.split("/"):
+        if name in ("", "."):
+            continue
+        if name == "..":
+            if not at:
+                return None
+            at = at[:-1]
+            continue
+        try:
+            to = os.readlink(os.path.join(root, *at, name))
+        except OSError:
+            at = at + [name]
+            continue
+        left[0] -= 1
+        at = _follow(root, at, to, left) if left[0] else None
+        if at is None:
+            return None
+    return at
+
+
+def _safe(root, under=()):
+    """Whether what was unpacked is directories, files and links that lead to
+    somewhere under root."""
+    for name in os.listdir(os.path.join(root, *under)):
+        path = os.path.join(root, *under, name)
+        mode = os.lstat(path).st_mode
+        if stat.S_ISDIR(mode):
+            ok = _safe(root, (*under, name))
+        elif stat.S_ISLNK(mode):
+            ok = _follow(root, list(under), os.readlink(path), [40]) is not None
+        else:
+            ok = stat.S_ISREG(mode)
+        if not ok:
+            return False
+    return True
+
+
 def _unpack(archive, x):
     """archive's tree in the new directory x, nothing written outside it."""
     root = os.path.realpath(_native(x))
-    links = []
-
-    def inside(path):
-        return os.path.commonpath([root, os.path.realpath(path)]) == root
 
     def plain(name):
         """name under root, reached through no symlink."""
         path = os.path.join(root, os.path.normpath(name))
-        if os.path.realpath(path) != path:
-            raise OSError("through a symlink")
+        if os.path.commonpath([root, path]) != root or os.path.realpath(path) != path:
+            raise OSError("outside, or through a symlink")
         return path
 
     def checked(members):
         for m in members:
-            path = plain(m.name)
-            if m.issym():
-                if os.path.isabs(m.linkname) or not inside(os.path.join(os.path.dirname(path), m.linkname)):
-                    raise OSError("a link outside")
-                links.append(path)
-            elif m.islnk():
-                if os.path.isabs(m.linkname) or not inside(plain(m.linkname)):
-                    raise OSError("a link outside")
-            elif not (m.isreg() or m.isdir()):
+            plain(m.name)
+            if m.islnk():
+                plain(m.linkname)
+            elif not (m.issym() or m.isreg() or m.isdir()):
                 raise OSError("a device or FIFO")
             yield m
 
@@ -572,8 +606,7 @@ def _unpack(archive, x):
         options["filter"] = lambda m, dest: tarfile.data_filter(m, dest).replace(linkname=m.linkname, deep=False)
     with _tar(archive, errorlevel=2) as t:
         t.extractall(root, members=checked(t), **options)
-    # a later link may have changed where an earlier one leads
-    if not all(inside(p) for p in links):
+    if not _safe(root):
         raise OSError("a link outside")
 
 
