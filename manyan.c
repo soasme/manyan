@@ -32522,6 +32522,8 @@ static int search(void) {
                 print_error_text();
                 end_message(2111);
                 failed = print_trace(expanding, error_state, cur_action);
+                /* a rebuild that failed: the step again, for where */
+                if (failed && nfrozen <= 0 && dfid_max < 0) nfrozen = -1, replay_error(decode_state(expanding), error_state);
                 if (keep_going) print_next_failure(expanding, error_state, cur_action, status);
                 if (k || (failed && !keep_going) || dfid_max >= 0) continue;
                 replay_counting = 1;
