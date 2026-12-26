@@ -236,7 +236,10 @@ gives `v` itself, `v'` is the instancing module's. `modSem`, which
 only in a module it `EXTENDS`, and leaves open what rests on one where a
 substitution is not the variable itself or `N`'s own definitions have one.
 The `ENABLED` inside a `WF_v` or `SF_v` of `N` is not renamed there, and
-`prove` accepts it. The configuration's
+`prove` accepts it.
+`modSem` renames also where the instance keeps `v`, where `manyan-sem` does
+not: `Try(q' = 2)`, `Try(A) == ENABLED (q' = 1 /\ A)` of `INSTANCE N`, is
+TRUE of the one and FALSE of the other. The configuration's
 `D <- E` and `D = e`, where `D` is a definition the specification has
 from a module it extends (or instantiates without a name, that module
 having no constant or variable), reach every use of that definition, those
