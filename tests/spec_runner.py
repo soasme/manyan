@@ -22,7 +22,7 @@ it is a change to the output specification. With --oracle, the oracle (a
 command running TLC) must produce NAME.out too, but for a test with a line
 `\\* semantics: WHY`, where TLC's verdict is wrong (docs/manual.md says
 where) and it must differ. The oracle does not run a test with an option
-in ORACLE_SKIPS.
+in ORACLE_SKIPS, nor one in ORACLE_RANDOM.
 With --strict the exit status is nonzero when the engine fails any test.
 A failing test is followed by how what it printed differs from NAME.out,
 or with --verbose by all it printed.
@@ -111,6 +111,8 @@ DIFF_LINES = 40        # of a failing test's difference, without --verbose
 # Options a test may give that the oracle cannot run: TLC reads a
 # configuration only from a file whose name ends in .cfg, and has no -stack.
 ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
+# Tests whose output TLC gives only at times, picking states at random.
+ORACLE_RANDOM = {"checking/dfid_second_initial.tla"}
 
 
 def guarded(command, directory, timeout, memory, input=None):
@@ -435,7 +437,7 @@ def main():
             return path, True, [], ""
         if actual != expected and not (args.ir and path.relative_to(SPEC).as_posix() in IR_KNOWN):
             notes.append("output differs")
-        if args.oracle and not ORACLE_SKIPS & set(options(path)):
+        if args.oracle and not ORACLE_SKIPS & set(options(path)) and path.relative_to(SPEC).as_posix() not in ORACLE_RANDOM:
             notes += cross_check(run(oracle_command(args.oracle), path, memory), expected, path)
         shown = actual if actual != expected else ""
         if shown and not args.verbose:   # kept where the run's log is all there is: a failure may not happen again
