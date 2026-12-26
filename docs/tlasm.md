@@ -58,6 +58,12 @@ they do not know.
   dependency's, helper modules too.
 - `dependencies` maps a package name to where it comes from. A name must
   equal the `name` of the package's own manifest, if it has one.
+- `files` lists what else a user of the package gets, as a jar of Java
+  overrides: paths of files not named `.tla`. They come with the package
+  whatever a dependency's `modules` says, into `tlasm_modules/` by their file
+  names, unique there as modules' are, and the lock lists and hashes them
+  with the modules. A sync removes one only as the old lock listed it.
+  [`-backend tlc`](backends.md) puts the `.jar` files on TLC's class path.
 - `devDependencies` are dependencies of the project's own work alone, as
   what only a model-checking module needs: the same entries, read from the
   root manifest only. They are resolved, locked and installed with

@@ -502,6 +502,34 @@ def dev_dependencies(manyan, base):
     p.fails("-remove", "inner", says=["no dependency inner"])
 
 
+def package_files(manyan, base):
+    """A package's "files" come with it, hashed and locked as its modules are."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    def manifest(files, **more):
+        return {"tlasm.json": json.dumps({"tlasm": 1, "files": files, **more})}
+
+    lib.commit({"Lib.tla": module("Lib"), "Other.tla": module("Other"), "data/table.csv": "1\n",
+                **manifest(["data/table.csv"], name="lib")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "1", "modules": ["Lib.tla"]}})
+    p.run("-sync")
+    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir())
+    check(got == ["Lib.tla", "table.csv"], f"installed {got}")
+    entry = p.read("tlasm.lock")["packages"]["lib"]
+    check(entry["files"] == ["Lib.tla", "data/table.csv"] and entry["hash"] == sha(p.dir / "tlasm_modules", got), entry)
+    (p.dir / "tlasm_modules" / "table.csv").write_text("2\n")
+    p.run("-sync", says=["restored", "table.csv"])
+    (p.dir / "tlasm_modules" / "mine.txt").write_text("kept")
+    p.run("-remove", "lib")
+    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir())
+    check(got == ["mine.txt"], f"after -remove: {got}")
+    for i, files in enumerate([["Other.tla"], ["../x"], ["nothing.csv"], "data/table.csv"]):
+        bad = Repo(base, f"bad{i}")
+        bad.commit({"Lib.tla": module("Lib"), "Other.tla": module("Other"), **manifest(files)}, "v1.0.0")
+        q = Project(manyan, base, f"q{i}", {"bad": {"git": bad.url, "version": "1"}})
+        q.fails("-sync", says=["bad"])
+
+
 def kept_link_and_mode(manyan, base):
     """A rewritten manifest keeps its symlink and its permissions."""
     base.mkdir()
@@ -658,7 +686,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name, models, dev_dependencies]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name, models, dev_dependencies, package_files]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
