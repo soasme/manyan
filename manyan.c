@@ -29623,8 +29623,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1798139891), mk_str(intern("2026-12-24T19:18:11.646Z")), mk_int(9130),
-                     mk_str(intern("a121004")), mk_str(intern("2026.12.24.191811"))};
+    Value *vals[] = {mk_int(1798143094), mk_str(intern("2026-12-24T20:11:34.242Z")), mk_int(9131),
+                     mk_str(intern("cc8aa01")), mk_str(intern("2026.12.24.201134"))};
     return mk_record(5, names, vals);
 }
 
@@ -36714,7 +36714,8 @@ static int setup_model(void) {
             if (e->def->thm == 2) theorem_error("invariant", it->name);
             if (expr_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
                 begin_message(2146, M_ERROR);
-                eprintf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n", S(it->name));
+                eprintf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n"
+                        "To check a temporal formula, use PROPERTY %s instead.\n", S(it->name), S(it->name));
                 if (level_params(e))
                     eprintf("Note that a bug can cause TLC to incorrectly report this error.\n"
                            "If you believe your TLA+ or PlusCal specification to be correct,\n"
