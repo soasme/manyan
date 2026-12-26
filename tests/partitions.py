@@ -51,13 +51,13 @@ def alone(d, name, *options):
     return r.returncode, r.stdout
 
 
-def partitioned(d, name, n, *options, joins=None, kill=False):
+def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
     for tries in range(5):
         port = free_port()   # which another may take before the coordinator does
         c = subprocess.Popen([manyan, "-coordinator", str(port), "-partitions", str(n), *options, name], cwd=d,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         join = [manyan, "-join", f"127.0.0.1:{port}"]
-        ws = [subprocess.Popen(join + extra, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ws = [subprocess.Popen(join + extra, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
               for extra in (joins or [[]] * n)]
         try:
             said = ""
@@ -73,6 +73,8 @@ def partitioned(d, name, n, *options, joins=None, kill=False):
             if "cannot listen" not in err:
                 for w in ws:
                     w.wait(timeout=60)
+                if c.returncode == 0:   # none takes another's leaving for a loss
+                    check([w.returncode for w in ws] == [0] * len(ws), f"{name}: the workers' exits {[w.returncode for w in ws]}")
                 break
         finally:
             for p in [c, *ws]:
@@ -164,6 +166,13 @@ Inv == {inv}
     r = subprocess.run([manyan, "-coordinator", str(free_port()), "-partitions", "2", "-vacuity", "Full"],
                        cwd=d, capture_output=True, text=True, timeout=60)
     check(r.returncode == 255 and "with -vacuity" in r.stderr, r.stderr)
+    # the partitions link to each other; MANYAN_PARTITION_RELAY has the coordinator pass the successors on
+    relay = dict(os.environ, MANYAN_PARTITION_RELAY="1")
+    for name in ("Full", "Invariant"):
+        s, o, e = partitioned(d, name, 4)
+        r, q, f = partitioned(d, name, 4, env=relay)
+        check("linked to each other" in e and "coordinator passes" in f, e + f)
+        check((s, counts(o), trace(o)) == (r, counts(q), trace(q)), f"{name}: linked {s} {counts(o)}, relayed {r} {counts(q)}")
     # a lost partition takes its states with it
     model(d, "Big", "a + b + c < 1000000", top=200)
     s, o, e = partitioned(d, "Big", 2, kill=True)

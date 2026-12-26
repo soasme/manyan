@@ -729,10 +729,17 @@ was started with `-allow-io` itself.
 
 `-coordinator` spreads the expansion of states, not their memory: the
 coordinator keeps every state. With `-partitions N` it keeps the initial
-states, and, while it expands a state a worker could not, the behavior to it. Each of N workers owns a range of fingerprints and keeps, for
-the states in it, their fingerprints, each with its parent's, and the states
+states, and, while it expands a state a worker could not, the behavior to
+it. Each of N workers owns a range of fingerprints and keeps, for the states
+in it, their fingerprints, each with its parent's, and the states
 of the level being expanded and of the next. So more machines hold a larger
 model. Manyan waits for N workers; `-join -workers 3` is three of them.
+
+The workers send successors straight to each other, each listening on a port
+the system picks, and accepting only a worker of the same check. Where any
+two cannot reach each other (a firewall, or a tunnel that leads only to the
+coordinator), the coordinator passes the successors on instead, as it does with
+`MANYAN_PARTITION_RELAY` set in its environment; standard error says which.
 
 ```sh
 manyan -coordinator 9000 -partitions 4 Spec        # one machine
@@ -759,8 +766,9 @@ For now `-partitions` checks safety: it refuses temporal properties,
 `SYMMETRY`, `VIEW`, `-checkpoint`, `-recover`, `-continue`, `-coverage`,
 `-dump`, `-dfid`, `-validateTrace`, `-metadir`, `-vacuity`, `_POSSIBLE`,
 postconditions, `PickSuccessor` and a spec with no variables. A lost
-worker takes its states with it, so the check ends, exit 255. The states
-pass through the coordinator, over the same trusted connections as above.
+worker takes its states with it, so the check ends, exit 255. The states go
+between the workers, or through the coordinator, unencrypted: keep them on the
+same trusted network as above.
 
 ## Library
 
