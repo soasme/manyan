@@ -1,0 +1,15 @@
+Finished computing initial states: 1 states generated, with 1 of them distinct.
+Starting level 2: 1 states generated, 1 distinct states found.
+Starting level 3: 2 states generated, 2 distinct states found.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 5, col 10 to line 5, col 10 of module dfid_coverage>: 0
+<Init line 6, col 1 to line 6, col 4 of module dfid_coverage>: 1:1
+  line 6, col 9 to line 6, col 13 of module dfid_coverage: 1
+<Next line 7, col 1 to line 7, col 4 of module dfid_coverage>: 0:3
+  line 7, col 9 to line 7, col 27 of module dfid_coverage: 3
+<C line 8, col 1 to line 8, col 1 of module dfid_coverage>: 3:4
+  line 8, col 6 to line 8, col 10 of module dfid_coverage: 4
+End of statistics.
+4 states generated, 2 distinct states found.
+exit 0

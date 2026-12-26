@@ -21589,7 +21589,12 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
         print_numbered(i + 1, state_action(path[i]), st[i], i ? st[i - 1] : NULL, st[i + 1]);
     int bug = print != 1 ? 0 : n > 1 ? 4 : 3;
     if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug);
-    else reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug), reprinting--;   /* as TLC made it, quietly */
+    else {   /* as TLC made it, quietly */
+        const EvalFn *fns = eval_fns;
+        if (s2) eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
+        reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug), reprinting--;
+        eval_fns = fns;
+    }
     int saved_alias = alias_name;
     if (n == 1 && !s2) alias_name = 0;   /* TLC prints an initial state alone as it is, not by the ALIAS */
     if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : st[n - 1]);
@@ -21627,6 +21632,8 @@ static int trace_states(int s1, Value **s2, int action, int print) {
     int failed = 0;
     sigjmp_buf here;
     handler = &here;
+    cov_at = NULL;   /* an evaluation error left -coverage inside its expression */
+    const EvalFn *fns = eval_fns;
     if (!sigsetjmp(here, 0)) print_trace_states(s1, s2, action, print);
     else {
         failed = eval_failure_status();
@@ -21639,6 +21646,7 @@ static int trace_states(int s1, Value **s2, int action, int print) {
             print_exception(trace_failure_java, ": ", trace_failure.s);
         }
     }
+    eval_fns = fns;
     eval_restore(s);
     error_restore(&e);
     return failed;
@@ -23711,7 +23719,7 @@ static Fast *fast_guards_of(Expr *e) {
     return g;
 }
 
-static int next_emit(void), worker_emit(void), dist_emit(void);
+static int next_emit(void), worker_emit(void), dist_emit(void), dfid_emit(void);
 /* The search's successors, or a worker's: the fast forms find them. */
 static int fast_emitting(void) { return gen_emit == next_emit || gen_emit == worker_emit || gen_emit == dist_emit; }
 
@@ -29357,6 +29365,9 @@ static int cov_emit(Cov *leaf) {
     cov_at = NULL;
     int stop = gen_emit();
     cov_at = at;
+    /* TLC counts the step's last conjunct once its state is taken, which an
+       error found in the state ends the search before. */
+    if (stop && !gen_init && (gen_emit == next_emit || gen_emit == worker_emit)) cov_inc(&leaf->count, -1);
     if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit) {
         cov_inc(&r->count, 1);
         if (simulating) r->cost++;
@@ -29426,7 +29437,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
         ncov_lets--;
         return stop;
     }
-    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit) ? actions[cur_action].cov : NULL;
+    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : gen_emit == replay_emit ? actions[replay_action].cov : NULL;
     if (!p) return gen_untracked(e, c, k);
     Cov *n = cov_find(p, e);
     if (!n) n = p;
@@ -32286,8 +32297,12 @@ static void dfid_trace(int inv, int s1, Value **s2) {
     sigjmp_buf here;
     handler = &here;
     reprinting++;
+    const EvalFn *fns = eval_fns;
+    int was = tracking;
+    eval_fns = eval_kind, tracking = 0;   /* TLC prints its stack, evaluating nothing -coverage counts */
     if (!sigsetjmp(here, 0))
         for (int i = 0; i < n; i++) replay(i ? st[i - 1] : NULL, st[i], i), st[i] = replay_match;
+    eval_fns = fns, tracking = was;
     eval_restore(es);
     error_restore(&e);
     if (s2) st[n++] = s2;
@@ -32501,6 +32516,7 @@ static int dfid(void) {
             break;
         }
     }
+    if (coverage >= 0) cov_report();
     print_counts(0);
     return ran ? dfid_error : MANYAN_ERROR;
 }
