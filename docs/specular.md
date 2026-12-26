@@ -143,7 +143,7 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 | S3-MC-15 | #346 | An IR builder with an unclosed nested module is accepted and later fails with a misleading error. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-4 | #347 | `-add` replaces a symlinked manifest with a regular file and widens its permissions. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-7 | #348 | Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields. | PR #371 | v0.35.2 | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | PR #751 | v0.36.7 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-23 | #350 | `-workers 2` or `-workers 4` can be dozens of times slower on a narrow-then-wide state graph. | PR #364 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-25 | #351 | One flipped bit in a checkpoint file can crash `-recover` or silently change counts. | PR #366 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-33 | #352 | The vacuity lint gives no warning for a top-level implication property whose antecedent is false initially. | not started | not fixed | `.specular/specs/features-0.35.0/` |
