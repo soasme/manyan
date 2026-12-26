@@ -273,7 +273,7 @@ TLA⁺ that TLC does not check:
 - **Reals.** The prover gives `Reals` and `RealTime` their meaning, with proof rules where a
   lower and an upper bound on a step turn a liveness claim into a safety one;
   the checker keeps TLC's error and points to it ([#159](https://github.com/soasme/manyan/issues/159)).
-- **`\EE` and `\AA`.** Temporal quantification hides a variable. On a
+- **`\EE`.** Temporal quantification hides a variable. On a
   finite model `\EE x : F` is the projection of F's automaton, so a
   property with a hidden variable is checked without a refinement mapping
   to write. `-strict` does it for a safety `F` over a small finite domain
@@ -304,7 +304,7 @@ TLA⁺ that TLC does not check:
   exit status ([#165](https://github.com/soasme/manyan/issues/165)).
 - Done for 0.35.0, with `-strict`: temporal formulas past TLC's fragment,
   `<><<A>>_v` and `[][A]_v` nested anywhere ([#151](https://github.com/soasme/manyan/issues/151)), `F -+-> G` of safety
-  formulas ([#152](https://github.com/soasme/manyan/issues/152)), and `\EE` and `\AA` of a safety formula over a small
+  formulas ([#152](https://github.com/soasme/manyan/issues/152)), and `\EE` of a safety formula over a small
   finite hidden domain ([#154](https://github.com/soasme/manyan/issues/154)). Their oracle, `manyan-sem`,
   does not decide `\EE` yet ([#150](https://github.com/soasme/manyan/issues/150)).
 - Done for 0.35.0: `-strict -lint` warns where a specification may not be machine closed
