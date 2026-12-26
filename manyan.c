@@ -33562,7 +33562,7 @@ static int sim_run(const ManyanOptions *o) {
     }
     sim_reporting = 1;
     arena = &perm_arena;
-    collect_fairnesses();
+    if (ntemporal_props) collect_fairnesses();
     arena = &scratch_arena;
     drawing = &draw_behaviors;   /* TLC's worker thread */
     for (long t = 0; !o->traces || t < o->traces; t++) {
@@ -39288,6 +39288,7 @@ static int fair_on_lasso(Value ***ls, int n, int cyc) {
 }
 
 static void collect_fairness(Expr *e, Ctx c);
+static int fair_depth;
 
 static int fairness_bound_fn(Ctx c, void *body) {
     collect_fairness(body, c);
@@ -39323,7 +39324,14 @@ static void collect_fairness(Expr *e, Ctx c) {
     if (e->kind == K_CALL && e->def->kind == D_OP && !e->def->native) {
         Env *env = e->def->local == 2 ? env_find(c.env, e->def)->ctx_env : NULL;
         for (int i = 0; i < e->n; i++) env = mk_thunk(e->def->params[i], e->args[i], c, env);
+        if (fair_depth == 5000) {   /* a recursion with no end: TLC's stack overflows */
+            fair_depth = 0;
+            message(1005, M_ERROR, "%s\n", stack_overflow);
+            stop(MANYAN_ERROR);
+        }
+        fair_depth++;
         collect_fairness(e->def->body, (Ctx){env, c.inst});
+        fair_depth--;
         return;
     }
     if (e->kind == X_LET) { collect_fairness(e->args[0], temporal_let(e, c)); return; }
@@ -40561,7 +40569,7 @@ static int live_error(void) {
 }
 
 static void collect_fairnesses(void) {
-    nfairs = nfair_rest = 0;
+    nfairs = nfair_rest = fair_depth = 0;
     for (int i = 0; i < nfairness; i++) collect_fairness(fairness[i], root_ctx);
 }
 
@@ -51078,7 +51086,7 @@ static void reset_check(void) {
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern); Z(while_f0); Z(while_g0); Z(nwhiles); Z(temporal_depth);
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
-    Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
+    Z(nfairs); Z(fair_depth); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
