@@ -14,7 +14,8 @@ it in a cache.
 
 This is new in 0.36.0 and its commands can change. It needs `curl` and `tar`
 on the path, and a system with `fork`, so there is no Windows or WebAssembly
-build of it. The archives exist for `linux-x86_64`, `linux-arm64`,
+build of it. The npm package's `manyan-wasm -backend` is Node.js code outside
+WebAssembly, which needs no `curl` or `tar`. The archives exist for `linux-x86_64`, `linux-arm64`,
 `macos-arm64` and `macos-x86_64`.
 
 ## Use
@@ -65,11 +66,16 @@ The first that applies:
 4. the index's version, installed first.
 
 A version that is installed runs with no network. A version that is not is
-installed from the latest index, or refused with the versions that index has.
-The index holds one version of each checker per release, and a new release is
-made every week, so a version leaves the latest index. The pin therefore
-records the release that had it, and a version the latest index lacks is read
-from that release's index (see [the pin](#the-pin)).
+installed from the latest index. The index holds one version of each checker
+per release, and a new release is made every week, so a version leaves the
+latest index. The pin therefore records the release that had it, and a version
+the latest index lacks is read from that release's index (see
+[the pin](#the-pin)). With no release recorded, Manyan looks the version up in
+`versions.json`, which the latest release publishes beside its index and which
+lists every version ever released
+([tlaplus-mc-standalone#27](https://github.com/soasme/tlaplus-mc-standalone/issues/27):
+until a release has it, such a version is refused). A version found nowhere is
+refused with the versions the latest index has and the command that pins one.
 
 ### The pin
 
@@ -83,19 +89,26 @@ project, and makes one if there is none, as `-add` does:
     "tlc": {
       "version": "1.8.0",
       "release": "20261223",
-      "sha256": {"macos-arm64": "..."}
+      "sha256": {"linux-arm64": "...", "linux-x86_64": "...", "macos-arm64": "..."}
     }
   }
 }
 ```
 
 `-backend-pin` installs the checker if it is not installed, and writes the
-release it was installed from and the SHA-256 of its archive for this system.
-Pinning again on another system adds that system's hash. A run or install
-whose archive has another hash than the pin's is refused, so a re-uploaded
-asset or a changed index entry is noticed. A system with no hash in the pin is
-not checked. A version alone, `"tlc": "1.8.0"`, written by
-hand, is also a pin; then only the latest index can give it.
+release it was installed from and the SHA-256 of its archive for every system
+that release's index lists, so a pin made on a Mac protects a Linux CI runner.
+Pinning again from the same release fills in what is missing and never changes a
+hash the pin has: if the release's index disagrees with one, `tlasm.json` is left
+as it was. A pin from another release's archive is replaced whole. Where
+the index cannot be read, only this system's hash is written, and Manyan says
+so. A run or install whose archive has another hash than the pin's is refused,
+so a re-uploaded asset or a changed index entry is noticed.
+
+A version alone, `"tlc": "1.8.0"`, written by hand, is also a pin. A run by a
+pin with no release, or no hash for this system, goes on and prints one warning
+with the command that completes it. A system with no hash is not checked. Only
+`-backend-pin` writes `tlasm.json`.
 
 A `-backend` run finds the project from the module's directory upward, so
 `manyan -backend tlc spec/Spec` uses the pin from anywhere under the project.
@@ -123,7 +136,8 @@ the tests work.
 
 What this does not give you: the hash comes from the same release as the
 archive, so it guards against a bad download, not against a release that was
-published bad. Nothing checks an install again once it is made. Archives are not signed. A checker runs with your
+published bad. Without a pin, or for a system a pin has no hash for, an
+archive uploaded again with its index goes unnoticed. Nothing checks an install again once it is made. Archives are not signed. A checker runs with your
 privileges, as any program you download does.
 
 ## Where things are
