@@ -159,7 +159,7 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
 def reserved : List _root_.String :=
-  "$self" :: "$in" :: "'" :: "UNCHANGED" :: "[A]_" :: "<<A>>_" :: "ENABLED" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: coreOps ++ prelude.map (·.1)
+  "$self" :: "$in" :: "'" :: "UNCHANGED" :: "[A]_" :: "<<A>>_" :: "ENABLED" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: "\\EE" :: "\\AA" :: coreOps ++ prelude.map (·.1)
 
 omit h in
 theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
@@ -1823,7 +1823,7 @@ theorem EnvRep.callBound {O' w n N O R o} {args : List Expr} {ρ : Env} {ρ' : S
 
 omit h in
 theorem den_op {ρ' : Scope U} {o : _root_.String} {args : List Expr}
-    (ho : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"])
+    (ho : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED", "\\cdot"])
     (l2 : ρ'.lookup o = none) (m : Moment U) : M.den ρ' (.op o args) m = M.op o (args.map (M.den ρ' · m)) := by
   rw [den, l2]; simp only
   rw [prim_op ho _, denList_eq]
@@ -1834,14 +1834,14 @@ theorem den_coreOp {ρ' : Scope U} {o : _root_.String} {args : List Expr} (ho : 
     (l2 : ρ'.lookup o = none) (m : Moment U) : M.den ρ' (.op o args) m = M.op o (args.map (M.den ρ' · m)) :=
   den_op (fun hm => by
       simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho hm
-      rcases hm with rfl | rfl | rfl | rfl | rfl <;> simp at ho) l2 m
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ho) l2 m
 
 omit h in
 theorem den_setOp {ρ' : Scope U} {o : _root_.String} {args : List Expr} (ho : o ∈ setOps)
     (l2 : ρ'.lookup o = none) (m : Moment U) : M.den ρ' (.op o args) m = M.op o (args.map (M.den ρ' · m)) :=
   den_op (fun hm => by
       simp only [setOps, List.mem_cons, List.not_mem_nil, or_false] at ho hm
-      rcases hm with rfl | rfl | rfl | rfl | rfl <;> simp at ho) l2 m
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ho) l2 m
 
 omit h in
 theorem setBin_setOps {o : _root_.String} (ho : o ∈ ["\\cup", "\\cap", "\\"]) : o ∈ setOps := by

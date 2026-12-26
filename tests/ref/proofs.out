@@ -742,6 +742,31 @@ assumption 1 not proved: I!Helper(1) is not of the fragment
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
+ActCdot
+not proved: Inc \cdot Inc in the next-state action is not of the fragment
+InstEnabledAtom
+deadlock proved
+property Both not proved: I!E is not of the fragment
+property NotE not proved: I!E is not of the fragment
+property Impl not proved: I!E is not of the fragment
+property Iff not proved: I!E is not of the fragment
+CaseAgree
+deadlock proved as written
+property Agree proved as written (tsem)
+property AgreeBad proved as written (tsem)
+property AgreeOth proved as written (tsem)
+property Differ not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
+UndefInstName
+undefined: K!Nope, which UndefN does not define
+UndefName
+undefined: Nope, which UndefName does not define
+UnansweredAssume
+assumption 1 proved as written
+assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
+RecLocal
+assumption 1 not proved: Sum(3) is not of the fragment
+RecLocalInst
+assumption 1 not proved: I!Sum(3) is not of the fragment
 FragUnion
 invariant OfSubset proved as written
 invariant OfDef proved as written
@@ -765,14 +790,3 @@ invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
-UndefInstName
-undefined: K!Nope, which UndefN does not define
-UndefName
-undefined: Nope, which UndefName does not define
-UnansweredAssume
-assumption 1 proved as written
-assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
-RecLocal
-assumption 1 not proved: Sum(3) is not of the fragment
-RecLocalInst
-assumption 1 not proved: I!Sum(3) is not of the fragment
