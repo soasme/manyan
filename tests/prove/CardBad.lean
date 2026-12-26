@@ -481,6 +481,43 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- IsBijection reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_IsBijection» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["IsBijection"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_IsBijection» M c) (by kdecide)
+
+/-- IsBijection of arguments that mean the same at a moment means the same there. -/
+theorem «agree_IsBijection» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "IsBijection" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_IsBijection» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- IsBijection reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_IsBijection» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["IsBijection"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_IsBijection» M c) (by kdecide)
+
+/-- IsBijection of expressions means a function of their values, at any moment. -/
+theorem «val_IsBijection» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "IsBijection" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 e3 : Exp U) (m : Moment U), f [.exp e1, .exp e2, .exp e3] m = g [e1 m, e2 m, e3 m]) ∧
+      ∀ (ae1 ae2 ae3 : U) (m : Moment U), f [.const ae1, .const ae2, .const ae3] m = g [ae1, ae2, ae3] :=
+  fun f hf => (PwScope.val («rigid_IsBijection» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 e3 m => hg [e1, e2, e3] m, fun ae1 ae2 ae3 m => hg [fun _ => ae1, fun _ => ae2, fun _ => ae3] m⟩
+
+/-- IsFiniteSet reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_IsFiniteSet» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["IsFiniteSet", "IsBijection"] (S M c) :=
+  PwScope.op («pw_IsBijection» M c) («lookup_IsFiniteSet» M c) (by kdecide)
+
+/-- IsFiniteSet of arguments that mean the same at a moment means the same there. -/
+theorem «agree_IsFiniteSet» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "IsFiniteSet" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_IsFiniteSet» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- IsFiniteSet of expressions means that of their values. -/
+theorem «norm_IsFiniteSet» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "IsFiniteSet" = some (.op f) → ∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = f [.const (e1 m)] m :=
+  fun f hf e1 m => «agree_IsFiniteSet» M c f hf _ _ m ⟨rfl, trivial⟩
+
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })

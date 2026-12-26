@@ -4,6 +4,7 @@ import Manyanlib.Ref.Spec.TlaArith
 import Manyanlib.Ref.Spec.TlaSeq
 import Manyanlib.Ref.Spec.Lazy
 import Manyanlib.Ref.Spec.CardAxiom
+import Manyanlib.Ref.Spec.Pointwise
 
 /-! # `tla`: a goal of TLAPS's model as a goal of Lean's own
 
@@ -486,6 +487,13 @@ elab "tla_frame" : tactic => do
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
+/-- A conditional holds where its branch does. -/
+theorem holds_cond {U : Type _} {M : Model U} {p a b : U} :
+    M.holds (M.cond p a b) ↔ (M.holds p → M.holds a) ∧ (¬ M.holds p → M.holds b) := by
+  by_cases hp : M.holds p
+  · rw [cond_pos hp]; simp [hp]
+  · rw [cond_neg hp]; simp [hp]
+
 open Classical in
 /-- `IF a = b` as Lean's: `simp` leaves a `holds` alone inside an `if`'s condition. -/
 theorem cond_eq {U : Type _} (M : Model U) (a b x y : U) :
@@ -512,7 +520,10 @@ open Lean Meta Elab Tactic in
 /-- `tla_opaque`: of each operator `X` a step has no `DEF` of, the goal and hypotheses
 say `X(a)` as `f [a]`, `f` the operator as an unknown, and each argument the same at
 every moment as `Arg.const a`. `grind` takes `X(a)` for a term to instantiate a `∀` with;
-the `match` on `X`'s meaning, with `a` inside lambdas, gives it nothing to match. -/
+the `match` on `X`'s meaning, with `a` inside lambdas, gives it nothing to match. Where `X` reads its
+arguments only where it is applied (`Spec/Pointwise.lean`), `f [e1, e2]` at a moment is `f` of the constant
+arguments `e1 m` and `e2 m` (`norm_X`), or `g` of the values (`val_X`, `X` reading no variable): so
+`X(x, y)` of `x = M` and `y = N`, and the facts cited of `X(M, N)`, are of one term. -/
 elab "tla_opaque" : tactic => withMainContext do
   let mut seen : Array Lean.Expr := #[]
   let mut todo : List Lean.Expr := [← instantiateMVars (← getMainTarget)]
@@ -537,10 +548,32 @@ elab "tla_opaque" : tactic => withMainContext do
     unless ← isDefEq lhs lk do continue
     let pf ← instantiateMVars (mkAppN cst args)
     let mean := (← instantiateMVars rhs).appArg!
-    evalTactic (← `(tactic| (
-      obtain ⟨f, hf⟩ : ∃ f, $(← Term.exprToSyntax lk) = some ($(← Term.exprToSyntax mean.appFn!) f) :=
-        ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩
-      simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
+    -- an operator that reads its arguments where it is applied is kept as such: of expressions it is
+    -- that of their values at the moment, or a function of their values (`agree_`, `norm_`, `val_`)
+    let fact (pre : String) : TacticM (Option Name) := observing? (realizeGlobalConstNoOverload (mkIdent (.mkSimple s!"{pre}_{x}")))
+    let lkS ← Term.exprToSyntax lk
+    let obt ← `(tactic| obtain ⟨f, hf⟩ : ∃ f, $lkS = some ($(← Term.exprToSyntax mean.appFn!) f) :=
+      ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩)
+    let app (c : Name) : TacticM Term := do
+      Term.exprToSyntax (← instantiateMVars (mkAppN (← mkConstWithFreshMVarLevels c) args))
+    if let some v ← fact "val" then
+      let v ← app v
+      evalTactic (← `(tactic| (
+        $obt
+        obtain ⟨g, hg, hg'⟩ := $v f hf
+        simp (config := { failIfUnchanged := false, decide := true }) only [hf, hg, hg', arg_const, free_var] at *
+        clear hg hg')))
+    else if let some n ← fact "norm" then
+      let n ← app n
+      evalTactic (← `(tactic| (
+        $obt
+        have hn := $n f hf
+        simp (config := { failIfUnchanged := false, decide := true }) only [hf, hn, arg_const, free_var] at *
+        clear hn)))
+    else
+      evalTactic (← `(tactic| (
+        $obt
+        simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
 
 open Lean Meta Elab Tactic in
 /-- `tla_rigid`: of each definition `X` a step has no `DEF` of, whose body reads no state variable
@@ -616,6 +649,47 @@ elab "tla_branch" : tactic => do
   if leaves.length < 2 then throwError "tla_branch: the step has one branch"
   replaceMainGoal leaves
 
+open Lean Meta Elab Tactic in
+/-- The facts of cited theorems (`late_i`) in the context. -/
+def lateFacts : TacticM (Array FVarId) := withMainContext do
+  let ds := (← getLCtx).foldl (init := #[]) fun acc d =>
+    if !d.isImplementationDetail && (d.userName.toString.startsWith "late_") then acc.push d.fvarId else acc
+  if ds.isEmpty then throwError "no cited theorem's fact"
+  pure ds
+
+open Lean Meta Elab Tactic in
+/-- `tla_drop_late`: the facts of cited theorems cleared: a goal that does not need them
+is closed more surely without, as they give `grind` terms to instantiate them with. -/
+elab "tla_drop_late" : tactic => do
+  let ds ← lateFacts
+  liftMetaTactic fun g => do pure [← g.tryClearMany ds]
+
+open Lean Meta Elab Tactic in
+/-- `tla_have_late`: fails where no fact of a cited theorem is in the context. -/
+elab "tla_have_late" : tactic => do let _ ← lateFacts
+
+namespace Manyanlib.Ref.Spec.Model
+/-- A value quantified over with the integer it is: the integer alone. -/
+theorem forall_ofInt_swap {U : Type _} {M : Model U} (Q : U → _root_.Int → Prop) :
+    (∀ (x : U) (z : _root_.Int), x = M.ofInt z → Q x z) ↔ ∀ z : _root_.Int, Q (M.ofInt z) z :=
+  ⟨fun H z => H _ z rfl, fun H _ z e => e ▸ H z⟩
+
+end Manyanlib.Ref.Spec.Model
+
+/-- `tla_arith h` with the facts of `tla_grind` for the rest: a goal of integers where an operator's value
+(`GCD(x, y) = GCD(M, N)`) and a conditional of the step are as well to be used. -/
+syntax "tla_arith_grind " term : tactic
+set_option hygiene false in
+macro_rules
+  | `(tactic| tla_arith_grind $h) => `(tactic| tla_bounded 400000 (
+    simp (config := { failIfUnchanged := false }) only [holds_mem_intvl $h, mem_Int_iff $h, mem_Nat_iff $h,
+      Model.less, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_not, holds_bAll, holds_bEx,
+      holds_All, holds_Ex, forall_exists_index, and_imp, forall_ofInt_swap, ofInt_eq_iff $h, holds_leq_ofInt $h,
+      addint_ofInt $h, subint_ofInt $h, multint_ofInt $h] at *
+    all_goals intros
+    all_goals try and_intros
+    all_goals tla_grind $h))
+
 /-- The goals of `tla_close` that frame does not close: `grind` with the facts above, else
 with the diagonal sets of the context, else the integers, else each branch of the step. -/
 syntax "tla_finish " term : tactic
@@ -627,6 +701,7 @@ macro_rules
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
          tla_grind $h)
       | tla_arith $h
+      | (tla_have_late; tla_arith_grind $h)
       | tla_lo $h
       | (tla_branch
          all_goals tla_grind $h)))
@@ -666,7 +741,7 @@ macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
     tla_opaque
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
-    disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin, not_holds_false, imp_false, not_exists,
+    disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_cond, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin, not_holds_false, imp_false, not_exists,
       holds_ofProp',
       holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, update_path, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
@@ -683,6 +758,7 @@ macro_rules
     all_goals try tla_witness
     all_goals first
       | tla_frame
+      | (tla_drop_late; tla_finish $h)
       | tla_finish $h
       -- Last, as doing it for every goal costs `TwoPhase` a step: a conjunct for each
       -- field of a record set's member, and again.
