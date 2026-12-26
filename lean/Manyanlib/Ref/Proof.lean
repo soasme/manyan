@@ -1487,7 +1487,7 @@ def namesFact (body f : String) : Bool :=
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
-def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
+def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat := 0) : Except String String := do
   let (m0, mods0) := (m, mods)
   -- where it leaves the module plain, the modules it extends drop the `LOCAL
   -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
@@ -1928,7 +1928,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
-    let base := t.name.getD s!"thm{k}"
+    -- the first `nExt` theorems are an extended module's: the module's own are numbered from 1
+    let base := t.name.getD s!"thm{k - nExt}"
     let mut stmts := tops
     let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name

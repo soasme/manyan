@@ -737,6 +737,32 @@ theorem none_18 {U : Type} (M : Model U) (c : Consts U) :
 theorem none_19 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "~" = none := S_none M c _ (by decide +kernel)
 
+/-- <1>1. Init => Inv -/
+def claim_Safety_11 : Expr :=
+  .op "=>" [.name "Init", .name "Inv"]
+
+/-- <1>2. Inv /\ [Next]_vars => Inv' -/
+def claim_Safety_12 : Expr :=
+  .op
+  "=>"
+  [.op
+     "/\\"
+     [.name "Inv",
+      .op
+        "[A]_"
+        [.name "Next", .name "vars"]],
+   .op "'" [.name "Inv"]]
+
+/-- <1>3. Inv => Mutex -/
+def claim_Safety_13 : Expr :=
+  .op "=>" [.name "Inv", .name "Mutex"]
+
+/-- <1> QED of THEOREM Spec => [] Mutex -/
+def claim_Safety_qed : Expr :=
+  .op
+  "=>"
+  [.name "Spec", .op "[]" [.name "Mutex"]]
+
 /-- <1>1. Init => LInit -/
 def claim_Refines_11 : Expr :=
   .op "=>" [.name "Init", .name "LInit"]
@@ -780,7 +806,7 @@ macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_Refines_11, `claim_Refines_12, `claim_Refines_13, `claim_Refines_14, `claim_Refines_qed, `const_N, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `none_9, `none_10, `none_11, `none_12, `none_13, `none_14, `none_15, `none_16, `none_17, `none_18, `none_19, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
+    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_Safety_11, `claim_Safety_12, `claim_Safety_13, `claim_Safety_qed, `claim_Refines_11, `claim_Refines_12, `claim_Refines_13, `claim_Refines_14, `claim_Refines_qed, `const_N, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `none_9, `none_10, `none_11, `none_12, `none_13, `none_14, `none_15, `none_16, `none_17, `none_18, `none_19, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
@@ -791,6 +817,135 @@ syntax "tla" " [" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
+
+set_option maxHeartbeats 9000000 in
+theorem Safety_11 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Procs», «lookup_Init», «lookup_TypeOK», «lookup_Inv»]) | sorry
+
+set_option maxHeartbeats 9000000 in
+theorem Safety_12 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Procs», «lookup_vars», «lookup_Enter», «lookup_Exit», «lookup_Next», «lookup_TypeOK», «lookup_Inv»]) | sorry
+
+set_option maxHeartbeats 9000000 in
+theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Safety_13 { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Procs», «lookup_Mutex», «lookup_Inv»]) | sorry
+
+theorem Safety_qed {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Safety_11 : ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }))
+    (h_Safety_12 : ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }))
+    (h_Safety_13 : ∀ s t, M.holds (M.den (S M c) claim_Safety_13 { cur := s, nxt := t })) :
+    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
+      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
+      ∀ k, M.holds (M.den (S M c) (.name "Mutex") (stepAt b k)) :=
+  inv1 M c (.name "Inv") (by decide +kernel) h_Safety_11 h_Safety_12 h_Safety_13
+
+/-- Safety, of its steps, in the module's definitions. -/
+theorem Safety_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
+      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
+      ∀ k, M.holds (M.den (S M c) (.name "Mutex") (stepAt b k)) :=
+  (Safety_qed M c h hA (Safety_11 M c h hA) (Safety_12 M c h hA) (Safety_13 M c h hA))
+
+/-- Safety, in the module as written. -/
+theorem Safety_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
+      (ltlBox (sem M c (.op "[A]_" [.name "Next", .name "vars"]))).Sat (stepI M) b →
+      (ltlBox (sem M c (.name "Mutex"))).Sat (stepI M) b := by
+  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "Mutex") (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Safety_steps M c h hA
+
+/-- The checker's context of the module's definitions, its constants
+given `Γ`'s values, evaluating `n` deep, `states` and `enabled` what it has
+found. -/
+def toLtlWorld (Γ : List (_root_.String × Val)) (n : _root_.Nat) (states : Option (List State))
+    (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) : Ctx :=
+  tie Oracle.exec { modWorld Γ D ["pc", "owner"] with states, enabled } n
+
+theorem toLtlWorld_w (Γ n states enabled) :
+    (toLtlWorld Γ n states enabled).w = { modWorld Γ D ["pc", "owner"] with states, enabled } := by
+  cases n <;> rfl
+
+/-- Its temporal definitions. -/
+def temporals : List _root_.String := ["Spec", "Safety", "LSpec", "Refines"]
+
+theorem calm_world (Γ n states enabled) : CalmWorld (toLtlWorld Γ n states enabled) temporals :=
+  calmWorld_of (D := D) (vars := ["pc", "owner"]) (by rw [toLtlWorld_w]) (by decide +kernel)
+
+/-- The scope `atomIn` reads an expression in, of this module, is `S`. -/
+theorem sem_D {U : Type} (M : Model U) (c : Consts U) (e : Expr) : M.sem (κ M c) D e = M.den (S M c) e := by
+  rw [Model.sem, scopeRec_flat D_later]
+  rfl
+
+set_option maxRecDepth 8192 in
+/-- Safety, of the formula `toLtl` writes of it in a context of the module's
+definitions, its constants of any values `v`: each behavior satisfies it,
+its atoms read as the checker's `atomIn` has them, the constants the same
+values' (`constScope`, as `specSys`'s). -/
+theorem Safety_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
+    (v0 : Val) (n : _root_.Nat) (states : Option (List State))
+    (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
+    ∃ f, toLtl (toLtlWorld [("N", v0)] n states enabled) [] true (.op
+  "=>"
+  [.name "Spec", .op "[]" [.name "Mutex"]]) 0 = .ok f ∧
+      ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("N", v0)]) D a.2 a.1)) b := by
+  let c : Consts U := ⟨cOf M ι [("N", v0)], fun _ _ => M.default⟩
+  have hκ : M.constScope ι [("N", v0)] = κ M c := by rw [constScope_eq (by simp)]; rfl
+  rw [hκ]
+  have calm_world := calm_world [("N", v0)] n states enabled
+  have hd : (toLtlWorld [("N", v0)] n states enabled).w.defs = (modWorld [("N", v0)] D ["pc", "owner"]).defs := by rw [toLtlWorld_w]
+  have lk : ∀ x v, (modWorld [("N", v0)] D ["pc", "owner"]).defs.lookup x = some v → (toLtlWorld [("N", v0)] n states enabled).lookup [] x = some v :=
+    fun x v h => by simp [Ctx.lookup, hd, h]
+  have lk_none : ∀ x, (modWorld [("N", v0)] D ["pc", "owner"]).defs.lookup x = none → (toLtlWorld [("N", v0)] n states enabled).lookup [] x = none :=
+    fun x h => by simp [Ctx.lookup, hd, h]
+  have nf : ∀ ρ e, (toLtlWorld [("N", v0)] 0 none none).constLevel 100 ρ e = false → constBool (toLtlWorld [("N", v0)] n states enabled) ρ e = none :=
+    fun ρ e h => constBool_none (by rw [toLtlWorld_w, toLtlWorld_w]) (by rw [toLtlWorld_w, toLtlWorld_w]) h
+  have hA : Assumed M c := trivial
+  have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
+    fun e he => (atomIn_reads e he).trans (sem_D M c e)
+  exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
+  "/\\"
+  [.name "Init",
+   .op
+     "[]"
+     [.op
+        "[A]_"
+        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
+  "/\\"
+  [.name "Init",
+   .op
+     "[]"
+     [.op
+        "[A]_"
+        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
+    (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safety_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
+
+set_option maxRecDepth 8192 in
+/-- Safety: `Mutex` holds at each state of each behavior of
+`specSys` where the constants have `Γ`'s values and the model `md` has
+`Init` as an atom of the first state and `[Next]_vars` as an action of each step. -/
+theorem Safety_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
+    (Γ : List (_root_.String × Val)) (hΓ : Γ.map (·.1) = cnames) (hA : Assumed M (⟨cOf M ι Γ, fun _ _ => M.default⟩)) (md : Manyanlib.Ref.Model)
+    (hi : Ltl.atom ((.name "Init" : Expr), ([] : Env)) true ∈ md.init)
+    (hb : ((.op "[A]_" [.name "Next", .name "vars"] : Expr), ([] : Env)) ∈ md.box) :
+    ∀ b, (specSys M ι Γ D md).Behaves b →
+      ∀ k, M.holds (M.sem (M.constScope ι Γ) D (.name "Mutex") (M.moment ι (b k) (b k))) :=
+  spec_of_steps (ρ := S M (⟨cOf M ι Γ, fun _ _ => M.default⟩))
+    (by rw [constScope_eq (by rw [hΓ]; decide +kernel), hΓ]; rfl)
+    D_later (S_none M _ _ (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (Safety_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_11 {U : Type} (M : Model U) (c : Consts U)
@@ -845,28 +1000,6 @@ theorem Refines_holds {U : Type} (M : Model U) (c : Consts U)
       (Ltl.and (.atom (sem M c (.name "LInit")) true) (ltlBox (sem M c (.op "[A]_" [.name "LNext", .name "Locked"])))).Sat (stepI M) b := by
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "LInit") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "LNext", .name "Locked"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Refines_steps M c h hA
-
-/-- The checker's context of the module's definitions, its constants
-given `Γ`'s values, evaluating `n` deep, `states` and `enabled` what it has
-found. -/
-def toLtlWorld (Γ : List (_root_.String × Val)) (n : _root_.Nat) (states : Option (List State))
-    (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) : Ctx :=
-  tie Oracle.exec { modWorld Γ D ["pc", "owner"] with states, enabled } n
-
-theorem toLtlWorld_w (Γ n states enabled) :
-    (toLtlWorld Γ n states enabled).w = { modWorld Γ D ["pc", "owner"] with states, enabled } := by
-  cases n <;> rfl
-
-/-- Its temporal definitions. -/
-def temporals : List _root_.String := ["Spec", "Safety", "LSpec", "Refines"]
-
-theorem calm_world (Γ n states enabled) : CalmWorld (toLtlWorld Γ n states enabled) temporals :=
-  calmWorld_of (D := D) (vars := ["pc", "owner"]) (by rw [toLtlWorld_w]) (by decide +kernel)
-
-/-- The scope `atomIn` reads an expression in, of this module, is `S`. -/
-theorem sem_D {U : Type} (M : Model U) (c : Consts U) (e : Expr) : M.sem (κ M c) D e = M.den (S M c) e := by
-  rw [Model.sem, scopeRec_flat D_later]
-  rfl
 
 set_option maxRecDepth 8192 in
 /-- Refines, of the formula `toLtl` writes of it in a context of the module's
