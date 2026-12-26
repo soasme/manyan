@@ -36343,6 +36343,11 @@ static int setup_model(void) {
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
+            if (it->op == '=' && !it->args) {   /* as TLC, C <- R wins over C = v, in either order */
+                int j = 0;
+                while (j < ncfg && !(cfg[j].op == '<' && cfg[j].name == it->name && cfg[j].module == it->module)) j++;
+                if (j < ncfg) continue;
+            }
             const char *to = it->op == '<' ? S(it->target) : "";
             Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
             if (built && !d->nparams) it->op = '=', it->value = built;   /* as TLC, C <- TRUE is C = TRUE */
