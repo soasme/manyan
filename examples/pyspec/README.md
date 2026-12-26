@@ -103,7 +103,7 @@ Python iterable.
 
 | Spec | TLA+ |
 |---|---|
-| `from Naturals import *`, `from Sequences import Len` | `EXTENDS`: Naturals, Integers, Sequences, FiniteSets, TLC, Bags |
+| `from Naturals import *`, `from Sequences import Len` | `EXTENDS`: Naturals, Integers, Sequences, FiniteSets, TLC, Bags; and the few names a port uses of CommunityModules' SequencesExt and SVG, found under `properties=["TLA-Library=DIR"]` |
 | `from M import *`, `from M import Op, x` | `EXTENDS M`, the module `M.py` beside this one; only what is imported can be named |
 | `import M as L` | `L == INSTANCE M` |
 | `L = instance("M", c=e, v=w)` | `L == INSTANCE M WITH c <- e, v <- w` |
