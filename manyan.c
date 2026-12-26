@@ -12766,7 +12766,7 @@ static int substituted_reads(Expr *e) {
 
 static int expr_level(Expr *e) {
     if ((e->kind == K_BOUND || e->kind == K_PARAMCALL || e->kind == X_OPREF) && level_probe && e->def == level_probe) return 4;
-    if (every_argument && is_oparg(e)) return 0;
+    if (every_argument && !strict && is_oparg(e)) return 0;
     int l = e->kind == K_CALL || e->kind == K_INSTCALL ? args_level(e->def, e->args, e->n) : max_level(e->args, e->n);
     if (every_argument && !l && variable_named(e)) l = 1;
     for (int i = 0; i < e->nb; i++) if (e->bounds[i].set) { int b = expr_level(e->bounds[i].set); if (b > l) l = b; }
@@ -13221,7 +13221,7 @@ static int level_in(Expr *e, Ctx c) {
 
 static int level_walk(Expr *e, Ctx c) {
     if (e->kind == K_ENABLED) return 1;
-    if (every_argument && is_oparg(e)) return 0;
+    if (every_argument && !strict && is_oparg(e)) return 0;
     int l = expr_level(e);
     if (every_argument && l < 3 && e->kind == K_CALL && e->n) {
         /* TLC bounds the level of a call by its body's with the arguments,
@@ -36317,6 +36317,8 @@ static void evaluate_constants(Module *m) {
     if (m->instantiated && m->ndecls) return;
     Arena *saved = arena;
     arena = &perm_arena;
+    int64_t level = cur_level;
+    cur_level = 1;   /* as TLC, a constant definition is computed at level 1 (#1086) */
     for (int i = 0; i < m->ndecls; i++) {
         Def *c = m->decls[i];
         if (c->kind != D_CONST || !c->replacement || c->replacement->nparams) continue;
@@ -36348,6 +36350,7 @@ static void evaluate_constants(Module *m) {
         else if (u->kind == 0) evaluate_constant(u->def);
     }
     arena = saved;
+    cur_level = level;
     for (int i = 0; i < m->nnested; i++) evaluate_constants(m->nested[i]);
 }
 
