@@ -1,0 +1,16 @@
+SEMANTIC ERROR
+line 5, col 1 to line 5, col 50 of module recursive_primed_argument
+Argument 1 of recursive operator Up is primed
+line 5, col 1 to line 5, col 50 of module recursive_primed_argument
+Argument 2 of recursive operator Up is primed
+line 6, col 1 to line 6, col 36 of module recursive_primed_argument
+Argument 1 of recursive operator Down is primed
+line 5, col 30 to line 5, col 38 of module recursive_primed_argument
+Level error in applying operator Up:
+The level of argument 2 exceeds the maximum level allowed by the operator.
+line 5, col 42 to line 5, col 50 of module recursive_primed_argument
+Level error in applying operator Up:
+The level of argument 1 exceeds the maximum level allowed by the operator.
+line 8, col 10 to line 8, col 18 of module recursive_primed_argument
+Level error in applying operator Down:
+The level of argument 1 exceeds the maximum level allowed by the operator.

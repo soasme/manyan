@@ -1,0 +1,11 @@
+SEMANTIC ERROR
+line 3, col 7 to line 3, col 12 of module assume_box_mismatch
+ASSUME matched by []PROVE instead of PROVE
+line 4, col 7 to line 4, col 14 of module assume_box_mismatch
+[]ASSUME matched by PROVE instead of []PROVE
+line 5, col 14 to line 5, col 21 of module assume_box_mismatch
+[]ASSUME matched by PROVE instead of []PROVE
+line 5, col 14 to line 5, col 21 of module assume_box_mismatch
+[]ASSUME used within the scope of an ordinary ASSUME's assumptions
+line 6, col 21 to line 6, col 26 of module assume_box_mismatch
+ASSUME matched by []PROVE instead of PROVE

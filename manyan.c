@@ -3689,7 +3689,8 @@ struct Def {
     int *arg_min;         /* a higher-order parameter's or declaration's: min level each param of its operator arg must allow */
     Coparam *coparams;    /* a higher-order parameter's or declaration's: params/decls passed into its arg j */
     int ncoparams;
-    int level_checked;
+    int level_checked;    /* 1 being checked, 2 done */
+    int level_failed;     /* a recursive operator's: a call inside it had a level error */
     int rec_section;   /* of a LET's definition, the recursive section it is in, from 1 */
     unsigned level_walk;  /* the walk of subst_level that last entered it */
     Value *cache;         /* a constant definition without parameters, once evaluated */
@@ -5568,7 +5569,8 @@ static void parse_use_body(Expr *e) {
     finish(defs);
 }
 
-static Expr *parse_assume_prove(Tok *t);
+static int boxed_ahead(int at, const char *kw);
+static Expr *parse_assume_prove(Tok *t, Tok *box, int ordinary);
 static int proof_ahead(int level);
 static Expr *parse_proof(int level);
 
@@ -5599,7 +5601,8 @@ static Expr *parse_step(int level) {
         do PUSH(e->args, e->n, parse_expr()); while (is_op(peek(), ",") && next());
     } else if (kind != S_QED) {
         Tok *a = peek();
-        PUSH(e->args, e->n, is_kw(a, "ASSUME") ? parse_assume_prove(next()) : parse_expr());
+        Tok *box = boxed_ahead(0, "ASSUME") ? next() : NULL;
+        PUSH(e->args, e->n, box || is_kw(a, "ASSUME") ? parse_assume_prove(next(), box, 0) : parse_expr());
     }
     finish(e);   /* what it asserts, without its proof */
     int proved = kind != S_USE && kind != S_HIDE && kind != S_DEFINE && kind != S_INSTANCE && kind != S_HAVE && kind != S_TAKE && kind != S_WITNESS;   /* as SANY, only the others have a proof */
@@ -5671,14 +5674,26 @@ static Expr *parse_proof(int level) {
 /* ASSUME items PROVE e, after ASSUME at t: each item a declaration, NEW c,
    NEW c \in S, NEW VARIABLE v, NEW F(_)..., an ASSUME ... PROVE, or an
    expression. */
-static Expr *parse_assume_prove(Tok *t) {
+/* Whether []kw, one token in SANY, is at offset at. */
+static int boxed_ahead(int at, const char *kw) {
+    Tok *b = peek_at(at);
+    if (!is_op(b, "[]")) return 0;
+    Tok *k = peek_at(at + 1);
+    return is_kw(k, kw) && k->line == b->line && k->col == b->ecol + 1;
+}
+
+/* box is the [] of []ASSUME, which []PROVE ends; ordinary, whether an
+   ASSUME without one holds this. SANY's errors of them are kept for
+   resolve_assume: e->op the bits, e->fcn the keyword they are at. */
+static Expr *parse_assume_prove(Tok *t, Tok *box, int ordinary) {
     Expr *e = mk_expr(X_ASSUMEPROVE, t);
     do {
         Tok *s = peek();
         int lab = label_ahead();
-        if (is_kw(s, "ASSUME") || (lab && is_kw(peek_at(lab), "ASSUME"))) {   /* lab :: ASSUME ... too */
+        if (is_kw(s, "ASSUME") || boxed_ahead(lab, "ASSUME") || (lab && is_kw(peek_at(lab), "ASSUME"))) {   /* lab :: ASSUME ... too */
             Label *l = lab ? parse_label() : NULL;
-            Expr *x = parse_assume_prove(next());
+            Tok *inner = boxed_ahead(0, "ASSUME") ? next() : NULL;
+            Expr *x = parse_assume_prove(next(), inner, ordinary || !box);
             x->label = l;
             x->pos = s->pos;
             PUSH(e->args, e->n, x);
@@ -5706,7 +5721,14 @@ static Expr *parse_assume_prove(Tok *t) {
         finish(x);
         PUSH(e->args, e->n, x);
     } while (is_op(peek(), ",") && next());
+    Tok *boxed = boxed_ahead(0, "PROVE") ? next() : NULL;
     expect_kw("PROVE");
+    e->op = (box && !boxed) | (!box && boxed ? 2 : 0) | (box && ordinary ? 4 : 0);
+    if (e->op) {
+        Expr *w = mk_expr(X_ASSUMEPROVE, box ? box : t);
+        w->l2 = t->eline, w->c2 = t->ecol, w->end = t->end;
+        e->fcn = w;
+    }
     PUSH(e->args, e->n, parse_expr());
     finish(e);
     return e;
@@ -5795,7 +5817,8 @@ static Module *parse_module(Module *outer) {
             /* A theorem's statement is kept for its subexpressions; ASSUME ... PROVE is
                only resolved. */
             Expr *body = NULL, *assume = NULL;
-            if (is_kw(peek(), "ASSUME")) assume = parse_assume_prove(next());
+            Tok *box = boxed_ahead(0, "ASSUME") ? next() : NULL;
+            if (box || is_kw(peek(), "ASSUME")) assume = parse_assume_prove(next(), box, 0);
             else body = parse_expr();
             if (d) d->body = assume ? assume : body;
             Tok *p = peek();   /* then its proof, if any */
@@ -11309,6 +11332,9 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
    declares in scope after them, but not out of an ASSUME ... PROVE item. */
 static Scope *resolve_assume(Expr *e, Scope *sc, int nested) {
     int saved_in_def = in_def_body;
+    if (e->op & 1) semantic_note(e->fcn, "[]ASSUME matched by PROVE instead of []PROVE");
+    if (e->op & 2) semantic_note(e->fcn, "ASSUME matched by []PROVE instead of PROVE");
+    if (e->op & 4) semantic_note(e->fcn, "[]ASSUME used within the scope of an ordinary ASSUME's assumptions");
     for (int i = 0; i < e->n - 1; i++) {
         Expr *x = e->args[i];
         if (x->kind == X_ASSUMEPROVE) {
@@ -12349,7 +12375,13 @@ static void check_levels_of(Expr *e, int max) {
         }
         for (int i = 0; i < e->n; i++) {   /* as SANY, a recursive operator's argument is at most an action */
             int cap = i < d->nparams ? level_max(d->params[i]) : 3;
+            /* one it primes, at most a state function, inside it too; of an
+               operator whose body failed so, SANY asks no more outside */
+            if (d->recursive && d->kind == D_OP && d->body && i < d->nparams && param_primed(d->body, d->params[i], 0))
+                cap = d->level_checked == 2 && d->level_failed ? 2 : 1;
+            int found = nsemantic_found;
             check_argument(e, name.s, at + i, e->args[i], d->recursive && cap > 2 ? 2 : cap, max);
+            if (d->recursive && d->level_checked == 1 && nsemantic_found > found) d->level_failed = 1;
         }
         /* The operator arguments, against all of I!D's parameters at once:
            what one given to the instance is applied to may be D's. */
@@ -12456,6 +12488,7 @@ static void check_def_levels(Def *d) {
     for (int i = 0; i < d->nb; i++) check_levels(d->bounds[i].set, 3);
     check_levels(d->body, 3);
     primed_args(d);
+    d->level_checked = 2;
 }
 
 /* What a theorem or step asserts, or a fact: ASSUME ... PROVE by its
