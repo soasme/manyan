@@ -581,7 +581,6 @@ class TestIR(unittest.TestCase):
             manyan.IR(2)
 
 
-@unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
 @unittest.skipIf(sys.platform == "win32", "-backend needs fork")
 class TestBackend(unittest.TestCase):
     """manyan.backend; tests/backends*.py compare it with manyan."""
@@ -629,6 +628,7 @@ class TestBackend(unittest.TestCase):
             self.assertIn("is installed with SHA-256", run.stderr.split("\n")[1])
 
 
+@unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
 class TestMBT(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
