@@ -1,0 +1,7 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 118 of module community_injective_record_set failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to compare overridden value Nat with non-overridden value:
+{}
+exit 10
