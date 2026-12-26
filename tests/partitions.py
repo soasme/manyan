@@ -198,7 +198,7 @@ Inv == {inv}
     # a step property that only a step back to a state already found violates
     with open(os.path.join(d, "Step.tla"), "w") as f:
         f.write("---- MODULE Step ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n"
-                "Next == x < 40 /\\ x' = x + 1 \\/ x = 30 /\\ x' = 5\nUp == [][x' > x]_x\nSmall == [](x < 100)\n====\n")
+                "Next == (x < 40 /\\ x' = x + 1) \\/ (x = 30 /\\ x' = 5)\nUp == [][x' > x]_x\nSmall == [](x < 100)\n====\n")
     with open(os.path.join(d, "Step.cfg"), "w") as f:
         f.write("INIT Init\nNEXT Next\nPROPERTIES Up Small\nCHECK_DEADLOCK FALSE\n")
     status, out = alone(d, "Step")
