@@ -1,0 +1,4 @@
+budget	finishes	rc	TypeCorrect_12_22_s	TypeCorrect_12_22_result	total_s	max_rss_kb	sorry_decls_at_cut_lines
+400000	yes	0	25.9	sorry	174.0	5188248	21960,21991,21998
+1000000	yes	0	54.9	sorry	233.6	5188232	21960,21991,21998
+2000000	yes	0	51.4	sorry	216.0	5188020	21960,21991,21998
