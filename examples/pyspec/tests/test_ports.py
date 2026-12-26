@@ -34,6 +34,9 @@ DEEPER = {"EWD840", "PrisonerLightUnknown", "SpanTree", "kvstore", "ElevatorSafe
 # models whose manifest records other counts than TLC finds: VoteProof's are those of a SafeAt that
 # is an operator, and the original's is a function, which TLC finds 27727 generated and depth 14 of
 OTHERWISE = {name: {"depth"} for name in DEEPER} | {"VoteProof": {"generated", "depth"}}
+# models whose original fails an invariant, so that its ALIAS draws the trace: both sides drawing
+# nothing would agree too
+DRAWN = {"SlidingPuzzles_anim", "Hanoi_anim"}
 LIBRARIES = [Path(d).resolve() for d in os.environ.get("PYSPEC_LIBRARY", "").split(os.pathsep) if d]
 RECORDED = {"success": 0, "safety failure": 12, "liveness failure": 13}
 
@@ -92,6 +95,7 @@ def test_port(key, tmp_path):
     port = found("port", SPECS / directory, name, graph)
     assert port == original(directory, name, module, tmp_path, graph=graph)
     assert not graph or port["graph"]
+    assert name not in DRAWN or len(port["frames"]) == len(port["states"]) > 1, port["error"]
     assert port["status"] == RECORDED[recorded["result"]], port["error"]
     for field, count in (("distinctStates", "distinct"), ("totalStates", "generated"), ("stateDepth", "depth")):
         if field in recorded and recorded["result"] == "success" and count not in OTHERWISE.get(name, ()):
@@ -102,6 +106,23 @@ def test_port(key, tmp_path):
 def test_vendored_originals_are_upstreams():
     for copy in [*VENDORED.rglob("*.tla"), *VENDORED.rglob("*.cfg"), *VENDORED.rglob("*.json")]:
         assert copy.read_bytes() == (ORIGINALS / copy.relative_to(VENDORED)).read_bytes(), copy
+
+
+# DiningPhilosophers_anim states no invariant, so its ALIAS draws nothing: given one that
+# fails once a philosopher eats, both sides must draw the same frames.
+@pytest.mark.skipif(not EXAMPLES, reason="needs PYSPEC_EXAMPLES")
+def test_a_drawing_of_a_trace(tmp_path):
+    directory, name, model = PORTS["DiningPhilosophers/DiningPhilosophers_anim"]
+    shutil.copytree(SPECS / directory, tmp_path / "port")
+    replace(tmp_path / "port" / f"{name}.py", "def AnimAlias():",
+            "def NobodyEats():\n    return all(not IsEating(p) for p in P)\n\n\ndef AnimAlias():")
+    replace(tmp_path / "port" / "models.py", 'module="DiningPhilosophers_anim",',
+            'module="DiningPhilosophers_anim", invariants=["NobodyEats"],')
+    port = found("port", tmp_path / "port", name)
+    assert port["status"] == 12 and len(port["frames"]) == len(port["states"]) > 1, port["error"]
+    assert port == original(directory, name, ast.literal_eval(model["module"]), tmp_path, [
+        (f"{name}.tla", "AnimAlias ==", "NobodyEats == \\A p \\in P : ~IsEating(p)\n\nAnimAlias =="),
+        (f"{name}.cfg", "ALIAS", "INVARIANT NobodyEats\nALIAS")])
 
 
 # The same mistake made in a port and in its original: both must find it, the same way.

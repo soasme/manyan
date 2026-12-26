@@ -2,15 +2,17 @@
 down with: `found.py port DIR NAME DUMP`, `found.py binary DIR NAME DUMP`, which builds the port
 into an executable and runs that, or `found.py original TLA CFG DUMP`, DUMP a file for the
 state graph or "", and print as JSON all it found but where, as the locations are each
-source's own."""
+source's own. The SVG frames a trace's ALIAS writes are part of what it found."""
 
 import hashlib
 import json
+import os
 import re
 import resource
 import sys
 import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import conftest  # noqa: E402, F401  (this repository's manyan)
@@ -43,6 +45,8 @@ BOUNDS = {"MCDistributedReplicatedLog": [r"\A s \in Servers : Len(cLogs[s]) <= 3
 
 # Originals that read environment variables, through IOUtils, which -allow-io lets them
 READS_ENVIRONMENT = {"TestGraphs"}
+# Models whose ALIAS writes a trace's states as SVG files, which -allow-io lets both sides do
+DRAWS = {"SlidingPuzzles_anim", "DiningPhilosophers_anim", "Hanoi_anim"}
 
 
 def built(directory: Path, name: str, graph: str) -> manyan.Run:
@@ -53,7 +57,10 @@ def built(directory: Path, name: str, graph: str) -> manyan.Run:
         setattr(manyan, "find_manyan_bin", lambda: str(binary))
         dump = ["-dump", "dot,actionlabels", f"{graph}.dot"] if graph else []
         bounds = [a for bound in BOUNDS.get(name, []) for a in ("-inv", bound)]
-        run = manyan.run(["-noGenerateSpecTE", "-memory", f"{MEMORY >> 20}M", *bounds, *dump], cwd=scratch)
+        io = ["-allow-io"] if name in DRAWS else []
+        library = os.environ.get("PYSPEC_LIBRARY")
+        where = [f"-DTLA-Library={library}"] if library else []
+        run = manyan.run([*where, "-noGenerateSpecTE", "-memory", f"{MEMORY >> 20}M", *io, *bounds, *dump])
         if graph:
             Path(f"{graph}.dot").rename(graph)
         return run
@@ -70,14 +77,24 @@ def main(kind: str, first: str, second: str, graph: str) -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (LARGEST, LARGEST))
     dump = Path(graph) if graph else None
     options: dict = {"no_te_spec": 1, "memory": MEMORY} | ({"dump": graph, "dump_actions": 1} if graph else {})
+    name = second if kind != "original" else Path(second).stem
+    if name in DRAWS or (kind == "original" and name in READS_ENVIRONMENT):
+        options["allow_io"] = 1
+    first = str(Path(first).resolve())
+    library = os.environ.get("PYSPEC_LIBRARY")  # the modules a port EXTENDS, as CommunityModules' SVG
+    here = tempfile.TemporaryDirectory()  # where the check writes what it writes
+    os.chdir(here.name)
     if kind == "port":
-        run = check_model(Path(first), second, invariants=BOUNDS.get(second), **options)
+        properties = {"properties": [f"TLA-Library={library}"]} if library else {}
+        run = check_model(Path(first), second, invariants=BOUNDS.get(second), **options, **properties)
     elif kind == "binary":
-        run = built(Path(first).resolve(), second, graph)
+        run = built(Path(first), second, graph)
     else:
-        if Path(second).stem in READS_ENVIRONMENT:
-            options["allow_io"] = 1
         run = manyan.check(Path(first), config=second, **options)
+    # parsed, as the order of an element's attributes says nothing
+    frames = {f.name: ElementTree.canonicalize(f.read_text()) for f in sorted(Path().glob("*.svg"))}
+    os.chdir("/")
+    here.cleanup()
     r = run.result
     assert r is not None, run.output
     if dump:
@@ -85,6 +102,7 @@ def main(kind: str, first: str, second: str, graph: str) -> None:
     print(json.dumps({
         "graph": hashlib.sha256(graph_of(dump.read_text()).encode()).hexdigest() if dump else None,
         "status": run.status, "error": run.error if run.status not in (0, 12, 13) else None,
+        "frames": frames,
         "violated": [named(v) for v in r.violated],
         # PrintT's tuples and strings: all that a model of assumptions alone has to say
         "printed": [line for line in run.output.splitlines() if line.startswith(("<<", '"'))],
