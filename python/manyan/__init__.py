@@ -2,6 +2,7 @@
 itself onto the PATH; find_manyan_bin gives where, and run runs it, giving
 what the check found as values. check does the same in this process, with
 the library beside this file, through manyan.h."""
+import contextlib
 import ctypes
 import json
 import os
@@ -303,6 +304,18 @@ class IR:
         self._ir = self._lib.manyan_ir_new(version)
         if not self._ir:
             raise ValueError(f"IR version {version}: not this library's")
+        self._span = (0, 0, 0, 0)   # locate's last
+
+    @contextlib.contextmanager
+    def located(self, line, col, end_line, end_col):
+        """Locate the nodes made in a with block, then where it was before:
+        a parent made after its children keeps its own place."""
+        before = self._span
+        self.locate(line, col, end_line, end_col)
+        try:
+            yield
+        finally:
+            self.locate(*before)
 
     def __del__(self):
         if getattr(self, "_ir", None):
@@ -322,6 +335,8 @@ class IR:
         f = getattr(self._lib, "manyan_ir_" + name)
 
         def call(*args):
+            if name == "locate":
+                self._span = args
             if name == "int" and not -2**63 <= args[0] < 2**63:   # past int64: its numeral, of any size
                 n = self.numeral(str(abs(args[0])))
                 return n if args[0] > 0 else self.call("-.", [n])

@@ -33791,8 +33791,9 @@ static ManyanNode ir_fail(ManyanIR *ir, const char *fmt, ...) {
         char msg[256];
         va_list ap;
         va_start(ap, fmt);
-        vsnprintf(msg, sizeof msg, fmt, ap);
+        int n = vsnprintf(msg, sizeof msg, fmt, ap);
         va_end(ap);
+        if (ir->l1 && n >= 0 && n < (int)sizeof msg) snprintf(msg + n, sizeof msg - (size_t)n, " (at line %d, col %d)", ir->l1, ir->c1);
         ir->error = strdup(msg);
         if (!ir->error) ir->oom = 1, ir->error = (char *)"out of memory";
     }
@@ -35053,8 +35054,11 @@ static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
     }
     if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN && !constant) || (s->def->thm && !checkable))
         config_error("The %s %s specified in the configuration file\nis not defined in the specification.", what, S(name));
-    if (s->def->nparams && args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
-    if (s->def->nparams && args == 's') config_error("TLC requires %s not to take any argument.", S(name));
+    if (s->def->nparams && args) {
+        error_expr = s->def->body;   /* for manyan_error_at: TLC's text names no place */
+        if (args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
+        config_error("TLC requires %s not to take any argument.", S(name));
+    }
     if (s->def->nparams) return s->def->body;   /* its parameters undefined there */
     Def *d = s->def;
     Expr *e = NEW(Expr);
@@ -36713,6 +36717,7 @@ static int setup_model(void) {
             e = config_call(it->name, "invariant", 'r');
             if (e->def->thm == 2) theorem_error("invariant", it->name);
             if (expr_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
+                error_expr = e->def->body;   /* for manyan_error_at */
                 begin_message(2146, M_ERROR);
                 eprintf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n", S(it->name));
                 if (level_params(e))
@@ -51777,6 +51782,7 @@ ManyanLocation manyan_error_at(void) {
         }
     }
     Expr *e = first_error_expr ? first_error_expr : nfrozen > 0 ? frozen[nfrozen - 1] : NULL;   /* else the innermost of TLC's call stack */
+    if (!strncmp(first_error, "Deadlock reached", 16) && next_expr) e = next_named() ? next_expr->def->body : next_expr;
     if (!e || !e->mod) return (ManyanLocation){0};
     snprintf(module, sizeof module, "%s", S(e->mod->name));
     return (ManyanLocation){module, e->l1, e->c1, e->l2, e->c2};

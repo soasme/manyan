@@ -509,6 +509,27 @@ class TestIR(unittest.TestCase):
         self.assertEqual(run.at, ("Counter", 7, 8, 7, 14))
         self.assertIn("The second argument of \\div is 0.", run.error)
 
+    def test_located(self):
+        ir = manyan.IR()
+        ir.module("M")
+        with ir.located(2, 1, 2, 9):
+            with ir.located(2, 5, 2, 6):
+                one = ir.int(1)
+            self.assertEqual(ir.op(ir.EQ, [one]), 0)
+        self.assertTrue(ir.error.endswith(" (at line 2, col 1)"), ir.error)
+
+    def test_error_at_definition(self):
+        """Where TLC's message names no place, at is the definition's."""
+        head = "EXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x' = x + 1\n"
+        for body, config, status, line in (("Inv == x' = 0", "INVARIANT Inv", 76, 6),
+                                           ("Inv(a) == a = 0", "INVARIANT Inv", 151, 6),
+                                           ("Inv == TRUE", "INVARIANT Inv", 11, 5)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as d:
+                for name, text in spec("D", head + body, f"INIT Init\nNEXT Next\n{config}\n").items():
+                    Path(d, name).write_text(text)
+                run = manyan.check(os.path.join(d, "D.tla"))
+                self.assertEqual((run.status, run.at and run.at[:2]), (status, ("D", line)), run.output)
+
     def test_guards(self):
         """examples/ir/guards.py, a frontend of its own: its trace in its source's lines, and an error's line."""
         def guards(*source):
