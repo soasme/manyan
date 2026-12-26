@@ -1,4 +1,4 @@
-Error: Evaluating assumption line 5, col 8 to line 5, col 46 of module strict_injective_record_set failed.
+Error: Evaluating assumption line 7, col 8 to line 7, col 46 of module strict_injective_record_set failed.
 Attempted to apply the operator DOMAIN to a non-function
 (a set of the form [d1 : S1, ... , dN : SN])
 line 108, col 30 to line 108, col 37 of module Functions
