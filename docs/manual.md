@@ -1100,8 +1100,8 @@ action constant.
 `[i \in {} |-> 1]`, the same value; TLC fails on the tuple `<<>>`,
 which Manyan, holding both alike, does not yet tell apart.
 
-TLC's own bugs, which Manyan does not copy (#859), each with its module and
-a configuration of `INIT` and `NEXT`:
+Where Manyan does not answer as TLC on its bugs (#859), each with its module
+and a configuration of `INIT` and `NEXT`:
 
 - `LongestCommonPrefix` of two strings, one a prefix of the other, fails in
   TLC's Java method.
@@ -1135,8 +1135,9 @@ a configuration of `INIT` and `NEXT`:
 
   TLC: six semantic errors in `TLCExt`, ``Unknown operator: `PrintT'``,
   exit 150. Manyan: reads yours for your module only, no error, exit 0.
-- One `RECURSIVE` declaration for a state operator and an action operator
-  gives both the action's level in TLC.
+- With `-strict`: one `RECURSIVE` declaration for a state operator and an
+  action operator gives both the action's level in TLC. Manyan accepts it by
+  default too, until #867 makes the default refuse it as TLC does.
 
   ```tla
   EXTENDS Naturals, Sequences
