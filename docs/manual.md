@@ -1193,6 +1193,21 @@ and a configuration of `INIT` and `NEXT`:
   With `CONSTRAINT Near` and `INVARIANT Note NotFar`, Manyan reports `Failed to
   recover the initial state from its fingerprint.` with the state, and exits 1,
   as for any state it cannot find again.
+- An operator of a standard module named through a parameterised instance:
+  TLC hands the instance's arguments to the operator's Java method (#1099).
+
+  ```tla
+  VARIABLE y
+  I(v) == INSTANCE Base WITH x <- v   \* Base: EXTENDS TLC, Sequences; VARIABLE x
+  Start == y = 0
+  Step == UNCHANGED y
+  Short == I(5)!Len(<<1>>) = 1
+  ```
+
+  With `INVARIANT Short`, TLC: `Attempted to apply the operator overridden by
+  the Java method ... array is not of length 1`, exit 75. Manyan: no error,
+  exit 0, which is correct. With `I(5)!TLCEval(1) = 1` TLC gets the argument,
+  5, and reports the invariant false.
 
 Known gaps, not decisions, each to be closed:
 
