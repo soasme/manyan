@@ -2528,7 +2528,10 @@ static int function_keep(Value *f, void *out) { Value *o = out; o->u.set.elems[o
 
 /* The parts of the record set or product s, enumerated, and in *total
    how many elements it has. */
-static Value **product_sets(Value *s, int64_t *total) {
+static Value **product_sets(Value *s, int64_t *total) {   /* NULL: for one element at a time, of any number */
+    int64_t unused;
+    int bound = total != NULL;
+    if (!total) total = &unused;
     int n = s->n;
     Value **sets = NEWN(Value *, n);
     *total = 1;
@@ -2548,6 +2551,7 @@ static Value **product_sets(Value *s, int64_t *total) {
             fail("Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\n"
                  "but can't enumerate the value of the `%s' field:\n%s", S(s->u.l.names[i]->u.i), pretty(part));
         sets[i] = enumerate(part);
+        if (!bound) continue;
         *total *= sets[i]->n;
         if (*total > 100000000) fail("Attempted to enumerate a set with too many elements.");
     }
@@ -18116,6 +18120,56 @@ static Value *filter_drawn(Value *s) {
     return r;
 }
 
+/* Takes an element of a set too large to hold: an integer lo, or a copy of
+   v, which each_subset or each_product reuses; what taking it makes is
+   dropped unless it emitted a state. */
+static int gen_member_one(Value *v, int64_t lo, void *data) {
+    unsigned long emits = gen_emits;
+    Region *r = region_open();
+    int stop = gen_member_take(!v ? mk_int(lo) : v->kind == V_SET ? set_copy(v) : fcn_copy(v), data);
+    if (r && gen_emits != emits) r->kept = 1;
+    region_close(r);
+    return stop;
+}
+static int gen_member_reused(Value *v, void *data) { return gen_member_one(v, 0, data); }
+
+/* Whether s is too large to hold: an interval, a product or record set of
+   over 2^24 elements, or SUBSET of over 24. TLC takes such a set's elements
+   in turn, so reports the first state's error before the rest are made. */
+#define GEN_HELD ((int64_t)1 << 24)
+static int too_large(Value *s) {
+    if (s->kind == V_INTERVAL)
+        return s->u.range.hi >= s->u.range.lo && (uint64_t)s->u.range.hi - (uint64_t)s->u.range.lo >= GEN_HELD;
+    if (s->kind != V_LAZY) return 0;
+    Value **held = elements_slot(s);
+    if (held && *held) return 0;
+    if (s->lazy == L_SUBSET) return subset_streamed(s) != NULL;
+    if ((s->lazy != L_TIMES && s->lazy != L_RCDSET) || tlc_empty(s)) return 0;
+    double total = 1;
+    for (int i = 0; i < s->n; i++) {
+        Value *part = s->u.l.names[s->n + i];
+        if (set_is_infinite(part)) return 0;
+        int64_t n = set_size(part);
+        total *= n < 0 ? (double)GEN_HELD * 2 : (double)n;
+    }
+    return total > GEN_HELD;
+}
+
+/* Takes each element of s, too large to hold, in turn. */
+static int gen_member_large(int var, Value *s, Cont *k) {
+    GenMember g = {var, k};
+    if (s->kind == V_INTERVAL) {
+        int r = 0;
+        for (int64_t x = s->u.range.lo, more = 1; more && !r; more = x < s->u.range.hi, x += more) {
+            limit_poll();
+            r = gen_member_one(NULL, x, &g);
+        }
+        return r;
+    }
+    if (s->lazy == L_SUBSET) return each_subset(subset_streamed(s), gen_member_reused, &g);
+    return each_product(s, product_sets(s, NULL), gen_member_reused, &g);
+}
+
 static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     /* TLC enumerates any set it can, failing there for an infinite one. */
     if (!is_set(s) || user_set(s))
@@ -18130,6 +18184,9 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
         return 0;
     }
     int r = 0;
+    /* Sliced among workers, each would walk all of a large set before its
+       first state is checked: left to one process. */
+    if (slice_counting && too_large(s)) fail("A set this large is taken by one process.");
     if (slicing && !choice_begin()) return 0;
     Value *t = slicing && s->kind == V_LAZY && s->lazy == L_FILTER && !s->u.l.b ? filter_drawn(s) : NULL;
     if (t) {
@@ -18137,6 +18194,8 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     } else if (s->kind == V_LAZY && s->lazy == L_FILTER && !s->u.l.b) {   /* as TLC, one element at a time */
         GenMember g = {var, k};
         r = each_filtered(s, gen_member_take, &g);
+    } else if (too_large(s)) {
+        r = gen_member_large(var, s, k);
     } else {
         s = elements(s);
         for (int i = 0; i < s->n && !r; i++) if (!slicing || choice_take()) r = gen_assign(var, s->u.set.elems[i], k);
@@ -23526,7 +23585,7 @@ static int gn_assign(GNode *g, Value **s, GCont *k) {
 static int gn_member(GNode *g, Value **s, GCont *k) {
     if (succ[g->var]) return gn_formula(g, s, k);
     Value *t = fg_run(g->x, s);
-    if (!is_set(t) || user_set(t) || (t->kind == V_LAZY && t->lazy == L_FILTER && !t->u.l.b)) fg_bail();
+    if (!is_set(t) || user_set(t) || (t->kind == V_LAZY && t->lazy == L_FILTER && !t->u.l.b) || too_large(t)) fg_bail();
     t = elements(t);
     for (int i = 0; i < t->n; i++) {
         limit_poll();
@@ -24164,7 +24223,7 @@ static Value *jit_record(Fast *f) {
 
 /* gn_member's set, its elements. */
 static Value *jit_elements(Value *t) {
-    if (!is_set(t) || user_set(t) || (t->kind == V_LAZY && t->lazy == L_FILTER && !t->u.l.b)) fg_bail();
+    if (!is_set(t) || user_set(t) || (t->kind == V_LAZY && t->lazy == L_FILTER && !t->u.l.b) || too_large(t)) fg_bail();
     return elements(t);
 }
 

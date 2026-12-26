@@ -1,0 +1,5 @@
+Error: Invariant Never is violated by the initial state:
+/\ number = -2147483647
+/\ triple = <<1, 1, 1>>
+/\ pick = {}
+exit 12

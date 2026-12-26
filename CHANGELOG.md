@@ -155,6 +155,8 @@ Unreleased:
 - `Cardinality` and `ToString` of a record set, product or set of functions
   with a field TLC cannot count gave a value where TLC refuses; `-strict`
   keeps `0` for `Cardinality` of an empty one (#556).
+- An initial or next state from a set too large to hold, as SUBSET (1..60)
+  or 0..800000000, exited 75 or ran out of memory (#406, #407).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
