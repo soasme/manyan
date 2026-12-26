@@ -555,7 +555,8 @@ def Expr.markAt (xs : List String) (defs : List (String × List String × Expr))
         (fun ps d _ => primesHere xs ps d || d.uses.any impure.contains) 64
       let t ← t.markAt xs defs impure n
       let j ← modifyGet fun k => (k, k + 1)
-      let j := toString j
+      -- apart from the names an inner instance gave, which this one renames around
+      let j := if tup.isEmpty then toString j else s!"{j}.{tup.length}"
       let tup := tup.map (·.primedTo xs j false) ++ xs.map fun x => .op "<<>>" [.name (x ++ "^" ++ j), .name x]
       pure (.op "$in" [a, .op "<<>>" tup, t.primesOut.primedTo xs j false])
     match e with

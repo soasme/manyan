@@ -545,7 +545,7 @@ def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N 
   let own := decl ++ dn
   let rest := decl.filter (!instKept i ·)
   i.params.isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N && noEnabled? N || nt) &&
-  (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·)) && decide decl.Nodup &&
+  (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·) && !passesIn n') && decide decl.Nodup &&
   decide dn.Nodup &&
   decl.all (fun c => !dn.contains c) && decl.all (fun c => dn.all fun x => instInner i n' c != instPre i ++ x) &&
   decl.all (fun c => !instKept i c || (!(substNames i n').contains c &&
@@ -718,7 +718,7 @@ def instOkP? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N
   let specials := ["@", "$self", "$any", "SelectSeq"]
   !i.params.isEmpty && !(instPre i).isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N && noEnabled? N || nt) &&
   decl.all (subOkP? mods n N i n' D) &&
-  (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·)) && decide decl.Nodup &&
+  (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·) && !passesIn n') && decide decl.Nodup &&
   decide dn.Nodup &&
   decl.all (fun c => !dn.contains c) && decl.all (fun c => dn.all fun x => instInner i n' c != instPre i ++ x) &&
   decl.all (fun c => (substNames i n').all fun z => (instSub i n' c).1.contains z || !mentions? z (instSub i n' c).2) &&
@@ -1200,7 +1200,7 @@ theorem instOk?_parts {mods : List Module} {n : _root_.Nat} {nt : Bool} {i : Ins
     {D : List (_root_.String × List _root_.String × Expr)} {Γ : List _root_.String}
     (hi : i.params.isEmpty = true) (hp : plain? mods n N = true) (htw : noEnabled? N = true)
     (hs : scopedFast? mods ((flatPlain mods n N).map (·.1)) n N = true)
-    (hen : (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·)) = true)
+    (hen : (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·) && !passesIn n') = true)
     (hd : (n'.vars ++ n'.consts).Nodup) (hdn : (n'.defs.map (·.1)).Nodup)
     (h1 : ((n'.vars ++ n'.consts).all (fun c => !(n'.defs.map (·.1)).contains c) &&
       (n'.vars ++ n'.consts).all (fun c => (n'.defs.map (·.1)).all fun x => instInner i n' c != instPre i ++ x)) = true)

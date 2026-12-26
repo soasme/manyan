@@ -75,7 +75,7 @@ theorem isEmpty_bang (s : String) : (s ++ "!").isEmpty = false := by
   · have := congrArg String.length (String.isEmpty_iff.1 h); simp at this
 
 theorem instanceDefs_simple {i : Instance} {n : Module} (hp : i.params = [])
-    (he : (∀ q ∈ n.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n.vars, instKept i v) :
+    (he : (∀ q ∈ n.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n.vars, instKept i v) ∧ passesIn n = false) :
     instanceDefs i n = ((n.vars ++ n.consts).filter (!instKept i ·)).map
         (fun v => (instInner i n v, (instSub i n v).1, (instSub i n v).2)) ++
       n.defs.map fun q => (instPre i ++ q.1, q.2.1, q.2.2.rename (renamer (instR i n)) q.2.1) := by
@@ -104,9 +104,9 @@ theorem instanceDefs_simple {i : Instance} {n : Module} (hp : i.params = [])
     rcases he with he | he
     · exact absurd (by simp only [List.all_eq_true]; intro q hq; simp [he q hq]) hP
     · refine List.filterMap_eq_nil_iff.2 fun v hv => ?_
-      have := he v hv
+      have := he.1 v hv
       simp only [instKept, instPre, instEs] at this
-      exact if_pos this
+      exact if_pos (by rw [he.2, Bool.not_false, Bool.and_true]; exact this)
 
 end Manyanlib.Ref
 
@@ -616,7 +616,7 @@ module, nor a substitution's: neither the draft nor the flattening gives
 it, so both read it beneath. -/
 theorem inst_other {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module} {ρ : Scope U}
     {H : List _root_.String} (hp : i.params = []) (hf : M.FlatAt mods n i N n' H)
-    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n'.vars, instKept i v)
+    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n'.vars, instKept i v) ∧ passesIn n' = false)
     (y : _root_.String) (hy : y ∉ ((n'.vars ++ n'.consts).filter (!instKept i ·)).map (instInner i n'))
     (hx : ¬ ∃ x ∈ n'.defs.map (·.1), y = instPre i ++ x) :
     (M.instEntries mods n i N ρ ++ ρ).lookup y = (M.scopeOf ρ (instanceDefs i n')).lookup y := by
@@ -637,7 +637,7 @@ the draft defines and what the flattening does agree, but on the
 flattening's names of the substitutions. -/
 theorem inst_base {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module} {ρ : Scope U}
     {H : List _root_.String} (hp : i.params = []) (hf : M.FlatAt mods n i N n' H)
-    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n'.vars, instKept i v)
+    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n'.vars, instKept i v) ∧ passesIn n' = false)
     (hdn : (n'.vars ++ n'.consts).Nodup) (hnd : (n'.defs.map (·.1)).Nodup)
     (hdisj : ∀ c ∈ n'.vars ++ n'.consts, c ∉ n'.defs.map (·.1))
     (hcg : ∀ c ∈ n'.vars ++ n'.consts, ∀ x ∈ n'.defs.map (·.1), instInner i n' c ≠ instPre i ++ x)

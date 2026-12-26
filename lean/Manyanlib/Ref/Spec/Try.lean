@@ -32,13 +32,13 @@ def tryM : Module :=
 /-- `tryN` as its instance reads it: `q` is `q^2` under the `ENABLED`. -/
 def tryN' : Module :=
   { tryN with defs := [("Try", ["A"],
-      .op "ENABLED" [.op "/\\" [.op "=" [.op "'" [.name "q^2"], .int 1], .name "A"]])] }
+      .op "ENABLED" [.op "/\\" [.op "=" [.op "'" [.name "q^2.N"], .int 1], .name "A"]])] }
 
 theorem twin_tryN : twinMod [tryN] 1 tryN = tryN' := by with_unfolding_all rfl
 
 /-- `Try`'s body in the twin. -/
 def tryBody : Expr :=
-  .op "ENABLED" [.op "/\\" [.op "=" [.op "'" [.name "q^2"], .int 1], .name "A"]]
+  .op "ENABLED" [.op "/\\" [.op "=" [.op "'" [.name "q^2.N"], .int 1], .name "A"]]
 
 theorem seq_tryN' (σ : Scope U) : M.definedSeq [tryN] 1 tryN' σ =
     [(true, "Try", .op (M.opOf σ "Try" ["A"] tryBody))] := by
@@ -109,7 +109,7 @@ theorem modSem_try (m : Moment U) : M.holds (M.modSem [tryN] 2 tryM [] (.name "G
     have : mentions? "Try" tryBody = false := by with_unfolding_all rfl
     rw [mentions?_complete h] at this
     cases this
-  have p (o) (h : o ∈ ["Goal", "Try", "=", "'", "/\\", "q", "q^2", "A", "ENABLED"]) :
+  have p (o) (h : o ∈ ["Goal", "Try", "=", "'", "/\\", "q", "q^2.N", "A", "ENABLED"]) :
       M.preludeScope.lookup o = none := M.preludeScope_none (by
     revert o
     decide +kernel)
@@ -127,21 +127,21 @@ theorem modSem_try (m : Moment U) : M.holds (M.modSem [tryN] 2 tryM [] (.name "G
   show M.holds (M.den (M.bindParams ["A"] [_] ++ M.tryScope) tryBody m)
   rw [tryBody, den, l]
   simp only [prim, denList]
-  refine M.holds_ofProp.2 ⟨fun x => if x = "q^2" then M.ofInt 1 else M.ofInt 2, ?_⟩
+  refine M.holds_ofProp.2 ⟨fun x => if x = "q^2.N" then M.ofInt 1 else M.ofInt 2, ?_⟩
   generalize hA : M.den _ (.op "=" [.op "'" [.name "q"], .int 2]) = A
-  have l (o) (h : o ∈ ["=", "'", "/\\", "q^2"]) : (M.bindParams ["A"] [.exp A] ++ M.tryScope).lookup o = none := by
+  have l (o) (h : o ∈ ["=", "'", "/\\", "q^2.N"]) : (M.bindParams ["A"] [.exp A] ++ M.tryScope).lookup o = none := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl | rfl
     · exact p "=" (by simp)
     · exact p "'" (by simp)
     · exact p "/\\" (by simp)
-    · exact p "q^2" (by simp)
+    · exact p "q^2.N" (by simp)
   have la : (M.bindParams ["A"] [.exp A] ++ M.tryScope).lookup "A" = some (.exp A) := rfl
   rw [den, l "/\\" (by simp)]
   change M.holds (M.conj (M.den _ _ _) (M.den _ _ _))
   rw [holds_conj]
   refine ⟨?_, ?_⟩
-  · exact (M.holds_prime_eq_int _ (l "=" (by simp)) (l "'" (by simp)) (l "q^2" (by simp)) _ rfl).2 (by simp [free])
+  · exact (M.holds_prime_eq_int _ (l "=" (by simp)) (l "'" (by simp)) (l "q^2.N" (by simp)) _ rfl).2 (by simp [free])
   · rw [den, la]
     subst hA
     have ls (T : Meaning U) (o) (h : o ∈ ["=", "'", "q"]) : (("Try", T) :: M.preludeScope).lookup o = none := by

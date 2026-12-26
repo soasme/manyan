@@ -647,6 +647,12 @@ def substDef : Expr → Nat → List String × Expr
     (opParams k, .op y ((opParams k).map fun p => .letIn "#z" [] (.name p) (.name "#z")))
   | e, _ => ([], e)
 
+/-- Whether an argument can reach an `ENABLED`, `WF` or `SF` of `n`: some
+definition with parameters has one, or uses a definition that does. -/
+def passesIn (n : Module) : Bool :=
+  let en := reaching n.defs fun _ e => !e.enabledActs.isEmpty || e.uses.contains "$in"
+  n.defs.any fun (d, ps, _) => !ps.isEmpty && en.contains d
+
 /-- The definitions an instance `i` of module `n` (flattened) adds: for each
 definition `D(q)` of `n`, `I!D(p, q)`, `n`'s names in it renamed to the
 instance's; for each constant or variable `c` of `n`, one for what it
@@ -680,8 +686,10 @@ def instanceDefs (i : Instance) (n : Module) : List (String × List String × Ex
     some (inner v, i.params ++ ps, e)
   -- the names `N`'s variables stand for, whose primes its `ENABLED` binds
   -- (`Expr.instEnabled`)
+  -- a kept one of `INSTANCE N` matters only where an argument can bring in
+  -- the instantiating module's own prime
   let xs := if (n.defs.all fun (_, _, e) => e.enabledActs.isEmpty) then []
-    else n.vars.filterMap fun v => if p.isEmpty && trivial v then none else some (inner v)
+    else n.vars.filterMap fun v => if p.isEmpty && trivial v && !passesIn n then none else some (inner v)
   let defs := n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps)
   substs ++ instEnabledAll xs defs defs
 

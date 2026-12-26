@@ -241,7 +241,7 @@ takes it, where `ρ` is in scope. -/
 structure InstOk (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : Module) (ρ : Scope U) : Prop where
   params : i.params = []
   flat : M.FlatOf mods n i N n'
-  noEnabled : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n'.vars, instKept i v
+  noEnabled : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n'.vars, instKept i v) ∧ passesIn n' = false
   declNodup : (n'.vars ++ n'.consts).Nodup
   defsNodup : (n'.defs.map (·.1)).Nodup
   disjoint : ∀ c ∈ (n'.vars ++ n'.consts), c ∉ n'.defs.map (·.1)
@@ -360,7 +360,7 @@ structure InstOkP (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : M
   params : i.params ≠ []
   named : (instPre i).isEmpty = false
   flat : M.FlatOf mods n i N n'
-  noEnabled : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n'.vars, instKept i v
+  noEnabled : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n'.vars, instKept i v) ∧ passesIn n' = false
   declNodup : (n'.vars ++ n'.consts).Nodup
   defsNodup : (n'.defs.map (·.1)).Nodup
   disjoint : ∀ c ∈ (n'.vars ++ n'.consts), c ∉ n'.defs.map (·.1)

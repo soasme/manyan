@@ -229,17 +229,17 @@ occurrence is `e`. An argument written in `N` is expanded into the
 (`Expr.instEnabled`, `enabledAt`; `BookInstance`, `InstEnabled`). TLC
 takes `v` by name instead: it finds §17.8's `I!C` FALSE. A recursive
 operator or LET the expansion reaches is `unknown`. Over a universe,
-whose states give no such values, it is `unknown`; where `INSTANCE N`
-gives `v` itself, `v'` is the instancing module's. `modSem`, which
+whose states give no such values, it is `unknown`, as is an `ENABLED`
+around such a one. Where the instance keeps `v`, `INSTANCE N` renames it
+as `v <- v`: `Try(q' = 2)` of `Try(A) == ENABLED (q' = 1 /\ A)` is TRUE.
+(Unnamed and keeping `v`, only where a definition with parameters reaches
+an `ENABLED`: elsewhere no prime from outside can get in.) `modSem`, which
 `manyan-sem prove` proves theorems of, renames only for the `ENABLED`s of
 `N`'s own definitions: `prove` refuses an instance of a module with one
 only in a module it `EXTENDS`, and leaves open what rests on one where a
 substitution is not the variable itself or `N`'s own definitions have one.
 The `ENABLED` inside a `WF_v` or `SF_v` of `N` is not renamed there, and
-`prove` accepts it.
-`modSem` renames also where the instance keeps `v`, where `manyan-sem` does
-not: `Try(q' = 2)`, `Try(A) == ENABLED (q' = 1 /\ A)` of `INSTANCE N`, is
-TRUE of the one and FALSE of the other. The configuration's
+`prove` accepts it. The configuration's
 `D <- E` and `D = e`, where `D` is a definition the specification has
 from a module it extends (or instantiates without a name, that module
 having no constant or variable), reach every use of that definition, those

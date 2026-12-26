@@ -483,7 +483,7 @@ def instK (n : Module) (x : _root_.String) : _root_.Nat :=
   ((n.defs.find? (·.1 == x)).map (·.2.1.length)).getD ((n.arities.lookup x).getD 0)
 
 theorem instanceDefs_params {i : Instance} {n : Module} (hp : i.params ≠ [])
-    (he : (∀ q ∈ n.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n.vars, instKept i v) :
+    (he : (∀ q ∈ n.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n.vars, instKept i v) ∧ passesIn n = false) :
     instanceDefs i n = ((n.vars ++ n.consts).filter (!instKept i ·)).map
         (fun v => (instInner i n v, i.params ++ (instSub i n v).1, (instSub i n v).2)) ++
       n.defs.map fun q => (instPre i ++ q.1, instFresh i ++ q.2.1,
@@ -520,8 +520,8 @@ theorem instanceDefs_params {i : Instance} {n : Module} (hp : i.params ≠ [])
     rcases he with he | he
     · exact absurd (by simp only [List.all_eq_true]; intro q hq; simp [he q hq]) hP
     · refine List.filterMap_eq_nil_iff.2 fun v hv => ?_
-      have := he v hv
+      have := he.1 v hv
       simp only [instKept, instPre, instEs] at this
-      exact if_pos this
+      exact if_pos (by rw [he.2, Bool.not_false, Bool.and_true]; exact this)
 
 end Manyanlib.Ref.Spec.Model
