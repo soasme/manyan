@@ -362,5 +362,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
 #assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
 #assert_axioms Spec.Model.eq_eq_FALSE
+-- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
+#assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
 
 end Manyanlib.Ref
