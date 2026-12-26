@@ -38,7 +38,7 @@ which is built on Manyan.
 
 ## FuzzTLA
 
-[FuzzTLA](https://github.com/tlaplus/model-checker-hardening) fuzzes TLA⁺
+[FuzzTLA](https://github.com/tlaplus/fuzztla) fuzzes TLA⁺
 model checkers against TLC and keeps a record of what it finds in each one.
 Manyan is one of the checkers it runs, and its findings are in
-[findings/manyan](https://github.com/tlaplus/model-checker-hardening/tree/main/findings/manyan).
+[findings/manyan](https://github.com/tlaplus/fuzztla/tree/main/findings/manyan).

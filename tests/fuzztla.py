@@ -1,4 +1,4 @@
-"""FuzzTLA (tlaplus/model-checker-hardening) against Manyan, TLC the oracle.
+"""FuzzTLA (tlaplus/fuzztla) against Manyan, TLC the oracle.
 
   campaign HOW CORPUS --minutes M [--base DIR]  one FuzzTLA campaign; HOW is pbt, gbt, mt or mt-temporal
   find CORPUS --out FILE     what differs, reproduced from the command line and minimised

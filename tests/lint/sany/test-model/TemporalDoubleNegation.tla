@@ -1,7 +1,7 @@
 ---- MODULE TemporalDoubleNegation ----
 EXTENDS Integers
 
-\* Regression cases for https://github.com/tlaplus/model-checker-hardening/issues/183
+\* Regression cases for https://github.com/tlaplus/fuzztla/issues/183
 VARIABLE x
 
 Init == x = 0
