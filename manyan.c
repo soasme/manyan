@@ -37093,6 +37093,7 @@ typedef struct TF {
     Expr *atom;        /* TF_ATOM: a predicate, negated when neg */
     Ctx c;
     int neg, action;   /* action: the predicate relates a state to its successor */
+    int copy;          /* TF_ATOM: its tf_copy */
     int twice;         /* TF_ATOM, of its slot's first: TLC evaluates the ENABLED it is twice, as it sets TLCSet */
     int index;         /* TF_EVENTUALLY: its acceptance set; TF_ATOM: its cache slot */
     int id;            /* unique id for canonical tableau hashing */
@@ -37121,12 +37122,14 @@ static TF **atoms;
 static int natoms;
 static TF **tf_ht;
 static int tf_ht_size, tf_count, tf_no_intern;
+static int tf_copy;   /* the properties before the one being translated that are it: its atoms are its own */
 
 static void tf_reset(void) {
     neventualities = 0;
     natoms = 0;
     tf_count = 0;
     nwhiles = 0;
+    tf_copy = 0;   /* an error may have left it */
     if (tf_ht) memset(tf_ht, 0, sizeof(TF *) * (size_t)tf_ht_size);
 }
 
@@ -37216,14 +37219,14 @@ static int level_in_bound(Expr *e, Ctx c) {
 static TF *tf_atom(Expr *e, Ctx c, int neg) {
     int slot = natoms;
     for (int i = 0; i < natoms; i++) {   /* ~A has A's slot; reuse exact atom */
-        if (atoms[i]->atom == e && atoms[i]->c.env == c.env && atoms[i]->c.inst == c.inst) {
+        if (atoms[i]->atom == e && atoms[i]->c.env == c.env && atoms[i]->c.inst == c.inst && atoms[i]->copy == tf_copy) {
             if (!tf_no_intern && atoms[i]->neg == neg) return atoms[i];
             slot = atoms[i]->index;
             break;
         }
     }
     TF *t = tf_new(TF_ATOM, NULL, NULL);
-    t->atom = e; t->c = c; t->neg = neg;
+    t->atom = e; t->c = c; t->neg = neg; t->copy = tf_copy;
     int l = level_in(e, c);
     t->action = (l == 0 ? level_in_bound(e, c) : l) >= 2;
     t->index = slot;
@@ -37619,6 +37622,18 @@ static TF *to_tf_again(Expr *e, Ctx c, int neg) {
     temporal_depth = 0;   /* an error may have left it */
     TF *t = to_tf(e, c, neg);
     reprinting = quiet;
+    return t;
+}
+
+/* The formula of temporal property p, negated if neg. TLC checks one named
+   twice twice, evaluating each (#1052). */
+static TF *property_tf(int p, int neg) {
+    Check *k = &temporal_props[p];
+    Expr *body = unfold(k->expr);
+    for (int q = 0; q < p; q++)
+        tf_copy += unfold(temporal_props[q].expr) == body && temporal_props[q].ctx.env == k->ctx.env && temporal_props[q].ctx.inst == k->ctx.inst;
+    TF *t = to_tf_again(k->expr, k->ctx, neg);
+    tf_copy = 0;
     return t;
 }
 
@@ -40589,7 +40604,7 @@ static TF *live_setup(int p) {
     tf_reset();
     tnodes_reset();
     product_reset();
-    TF *neg = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
+    TF *neg = property_tf(p, 1);
     for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf_again(fair_rest[i], fair_rest_c[i], 0), neg);
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
@@ -40740,7 +40755,7 @@ static int live_groups(LiveGroup **out) {
         f = f ? tf_new(TF_AND, f, t) : t;
     }
     for (int p = 0; p < ntemporal_props; p++) {
-        TF *t = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
+        TF *t = property_tf(p, 1);
         neg = neg ? tf_new(TF_OR, neg, t) : t;
     }
     f = f ? tf_new(TF_AND, f, neg) : neg;
@@ -42178,7 +42193,7 @@ static int pem_violated(void) {
         f = f ? tf_new(TF_AND, f, t) : t;
     }
     for (int p = 0; p < ntemporal_props; p++) {
-        TF *t = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
+        TF *t = property_tf(p, 1);
         neg = neg ? tf_new(TF_OR, neg, t) : t;
     }
     f = f ? tf_new(TF_AND, f, neg) : neg;
@@ -42234,7 +42249,7 @@ static int pem_violated(void) {
 static int open_prefix(void) {
     if (!strict) return 0;
     tf_reset();
-    for (int p = 0; p < ntemporal_props; p++) to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
+    for (int p = 0; p < ntemporal_props; p++) property_tf(p, 1);
     for (int w = 0; w < nwhiles; w++) {
         int fails = 0, witness = 0;
         for (int s = 0; s < nstates && !fails; s++)
@@ -42593,7 +42608,7 @@ static int min_violated(void) {
         rest = rest ? tf_new(TF_AND, rest, t) : t;
     }
     for (int p = 0; p < ntemporal_props; p++) {
-        negated[p] = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
+        negated[p] = property_tf(p, 1);
         if (rest) negated[p] = tf_new(TF_AND, rest, negated[p]);
     }
     atom_cache_reset();
@@ -42701,7 +42716,7 @@ static double tf_dnf_size(TF *f) {
    -strict allows, is past what the product's search takes. */
 static void refuse_general(void) {
     for (int p = 0; p < ntemporal_props; p++)
-        if (!temporal_props[p].fair && (tf_wrong_form(to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1)) || nwhiles)) {
+        if (!temporal_props[p].fair && (tf_wrong_form(property_tf(p, 1)) || nwhiles)) {
             message(2213, M_ERROR, "TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.\n");
             stop(MANYAN_ERROR);
         }
@@ -51048,7 +51063,7 @@ static void reset_check(void) {
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern); Z(while_f0); Z(while_g0); Z(nwhiles); Z(temporal_depth);
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
-    Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
+    Z(nfairs); Z(tf_copy); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
