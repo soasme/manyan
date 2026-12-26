@@ -32303,16 +32303,11 @@ static int search(void) {
            a text dump its stuttering step */
         for (int i = 0, n = dump_nredo; dump_file && !checking_invariant() && i < n; i += 2) dump_edge(expanding, dump_redo[i], (int)dump_redo[i + 1]);
         if (dump_file && dump_text && ntemporal_props) dump_write(expanding_state);
-        if (over == 3) {   /* out of its search, TLC reports it with the behavior to the state */
+        if (over == 2 || over == 3) {   /* TLC reports it with the behavior to the state */
             message(1005, M_ERROR, "%s\n", stack_overflow);
             print_trace(expanding, NULL, 0);
-            print_counts(nstates - expanded);
+            print_counts(nstates - expanded - (over == 2 && checking_invariant()));
             return MANYAN_ERROR;
-        }
-        if (over == 2) {   /* TLC prints its Java stack */
-            print_exception("java.lang.StackOverflowError", "java.lang.StackOverflowError\n\n", "");
-            print_counts(nstates - expanded - checking_invariant());
-            return checking_invariant() ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
         int outside = fingerprinting, viewed = view_eval.failed;   /* a VIEW's error is its evaluator's, not a fingerprint's */
         fingerprinting = view_eval.failed = 0;
@@ -35965,6 +35960,8 @@ static void evaluate_constants(Module *m) {
         handler = &here;
         if (sigsetjmp(here, 0)) {
             eval_restore(es);
+            /* TLC's StackOverflowError escapes here, where it ignores other errors. */
+            if (stackless == 2) { message(1005, M_ERROR, "%s\n", stack_overflow); stop(MANYAN_ERROR); }
             /* A constant definition that fails is reported as the model is checked. */
             if (level_bound(c->replacement->body) == 0) { error_reset(); continue; }
             Buf why = {0};
@@ -36663,6 +36660,7 @@ static int setup_model(void) {
             if (sigsetjmp(here, 0)) {
                 handler = NULL;
                 if (error_status == MANYAN_ERROR_CONFIG) { print_error(); stop(MANYAN_ERROR_CONFIG); }
+                if (stackless == 2) { message(1005, M_ERROR, "%s\n", stack_overflow); stop(MANYAN_ERROR); }   /* a Java Error, not wrapped */
                 print_error_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
                 stop(MANYAN_ERROR);
             }
