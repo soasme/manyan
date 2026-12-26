@@ -21686,9 +21686,9 @@ static void sort_fps(uint64_t *a, size_t n, int shift) {
    fingerprints in order, so no state can be looked up after. */
 static uint64_t least_fp_distance(void) {
     int n = 0;
-    for (int j = 0; j < fp_size; j++) if (fp_table[j].state) fp_table[n++] = fp_table[j];
+    for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
     uint64_t *table = (uint64_t *)fp_table;
-    for (int j = n - 1; j >= 0; j--) table[j] = table_fp(FP_INDEX(fp_table[j].state));
+    for (int j = 0; j < n; j++) table[j] = table_fp(fp_spilled + j);   /* the states past those spilled, in order */
     fp_size = 0;
     sort_fps(table, (size_t)n, 56);
     sort_fps(picked_explored, (size_t)npicked_explored, 56);
