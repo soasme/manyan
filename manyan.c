@@ -788,12 +788,18 @@ static int dist_frozen;         /* and expands states: a string it has not is th
 static long long inv_first, inv_next;   /* the names of -inv's expressions: see inv_name */
 static _Noreturn void worker_cannot(void);
 
+/* Set while fast_fold computes a constant before the search: making a new
+   string then would order it before those TLC makes first, so it gives up. */
+static int new_strings_refused;
+static void refuse_string(void);
+
 /* A string interned with workers: the slot it takes is marked as being
    written until its number and characters are there. */
 static int intern_shared(const char *s, int len, uint64_t h) {
     _Atomic int *table = (_Atomic int *)str_table;
     for (int j = (int)(h & (uint64_t)(str_table_size - 1));; j = (j + 1) & (str_table_size - 1)) {
         int e = atomic_load_explicit(&table[j], memory_order_acquire);
+        if (!e && new_strings_refused) refuse_string();
         if (!e && atomic_compare_exchange_strong(&table[j], &e, -1)) {
             int id = atomic_fetch_add(shared_nstrs, 1);
             size_t at = atomic_fetch_add(str_chars_used, (size_t)len + 1);
@@ -840,6 +846,7 @@ static int intern_n(const char *s, int len) {
         j = (j + 1) & (str_table_size - 1);
     }
     if (dist_frozen) worker_cannot();
+    if (new_strings_refused) refuse_string();
     if (nstrs == capstrs) {
         capstrs = capstrs ? capstrs * 2 : 1024;
         strs = xrealloc(strs, sizeof(Str) * (size_t)capstrs);
@@ -860,17 +867,20 @@ static inline char *S(int id) { return strs[id].s; }
 
 /* Names TLC interns before it reads a module, in its order. */
 static const char *builtin_names[] = {
-    "'", "*", "-", "+", "=", "\\lnot", "~", "\\neg", "\\land", "/\\", "\\lor", "\\/", "~>", "=>",
-    "[]", "<>", "ENABLED", "UNCHANGED", "SUBSET", "UNION", "DOMAIN", "\\cdot", "\\equiv", "<=>",
-    "-+->", "/=", "#", "\\subseteq", "\\in", "\\notin", "\\times", "\\", "\\intersect", "\\cap",
-    "\\union", "\\cup", "...", "..", "$", "@@", ":>", "\\o", "\\circ", "STRING", "FALSE", "TRUE",
-    "BOOLEAN", "$AngleAct", "$BoundedChoose", "$BoundedExists", "$BoundedForall", "$CartesianProd",
-    "$Case", "$ConjList", "$DisjList", "$Except", "$FcnApply", "$FcnConstructor", "$IfThenElse",
+    "STRING", "FALSE", "TRUE", "BOOLEAN", "=", "/=", ".", "'", "\\lnot", "\\neg", "\\land", "\\lor",
+    "\\equiv", "=>", "SUBSET", "UNION", "DOMAIN", "\\subseteq", "\\in", "\\notin", "\\",
+    "\\intersect", "\\union", "\\times", "~>", "[]", "<>", "ENABLED", "UNCHANGED", "\\cdot", "-+->",
+    "$AngleAct", "$BoundedChoose", "$BoundedExists", "$BoundedForall", "$CartesianProd", "$Case",
+    "$ConjList", "$DisjList", "$Except", "$FcnApply", "$FcnConstructor", "$IfThenElse",
     "$NonRecursiveFcnSpec", "$Pair", "$RcdConstructor", "$RcdSelect", "$RecursiveFcnSpec", "$Seq",
     "$SetEnumerate", "$SetOfAll", "$SetOfFcns", "$SetOfRcds", "$SF", "$SquareAct", "$SubsetOf",
     "$TemporalExists", "$TemporalForall", "$TemporalWhile", "$Tuple", "$UnboundedChoose",
     "$UnboundedExists", "$UnboundedForall", "$WF", "$Nop", "$Qed", "$Pfcase", "$Have", "$Take",
-    "$Pick", "$Witness", "$Suffices", "@", "VARIABLE", "<<", "SF_", "WF_", "LAMBDA", NULL};
+    "$Pick", "$Witness", "$Suffices", "[", "^", "/", "*", "-", "-.", "+", "^+", "^*", "^#", "<",
+    "\\leq", ">", "\\geq", "...", "..", "|", "||", "&&", "&", "$$", "$", "??", "%%", "%", "++",
+    "--", "**", "//", "^^", "@@", "!!", "|-", "|=", "-|", "=|", "<:", ":>", ":=", "\\o", "\\prec",
+    "\\succ", "~", "/\\", "\\/", "<=>", "#", "<=", "=<", ">=", "\\cap", "\\cup", "\\circ", "(+)",
+    "(-)", "(.)", "(/)", "(\\X)", "@", "VARIABLE", "<<", "SF_", "WF_", "LAMBDA", NULL};
 
 /* ---------------------------------------------------------------- errors */
 
@@ -992,6 +1002,7 @@ static _Noreturn void raise_error(void) {
     }
     siglongjmp(*handler, 1);
 }
+static void refuse_string(void) { raise_error(); }
 
 static void loc_line(Buf *b, Expr *e);
 
@@ -22651,7 +22662,9 @@ static Value *fast_fold(Expr *e, FEnv *env) {
     handler = &here;
     silent_errors = 1;
     arena = &perm_arena;
+    new_strings_refused = 1;
     if (!sigsetjmp(here, 0)) v = eval(e, (Ctx){NULL, fast_inst});
+    new_strings_refused = 0;
     eval_restore(es);
     return v;
 }
