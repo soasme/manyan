@@ -53368,6 +53368,56 @@ static void bk_check_entries(const char *archive, const char *name) {
     }
 }
 
+/* Moves at, a path under root ("" is root itself), along target, following
+   the links on the way, *left of them at most; whether it stays under root.
+   What does not exist is followed by name. */
+static int bk_follow(const char *root, char at[PATH_MAX], const char *target, int *left) {
+    if (*target == '/') return 0;
+    for (const char *c = target, *next; *c; c = next) {
+        size_t n = strcspn(c, "/"), was = strlen(at);
+        next = c + n + (c[n] == '/');
+        if (!n || (n == 1 && *c == '.')) continue;
+        if (n == 2 && c[0] == '.' && c[1] == '.') {
+            if (!was) return 0;
+            char *up = strrchr(at, '/');
+            *(up ? up : at) = 0;
+            continue;
+        }
+        if (snprintf(at + was, PATH_MAX - was, "%s%.*s", was ? "/" : "", (int)n, c) >= (int)(PATH_MAX - was)) return 0;
+        char to[PATH_MAX];
+        ssize_t got = readlink(tl_cat("%s/%s", root, at), to, sizeof to - 1);
+        if (got < 0) continue;   /* no link */
+        to[got] = 0;
+        at[was] = 0;   /* a link leads from its own directory */
+        if (!--*left || !bk_follow(root, at, to, left)) return 0;
+    }
+    return 1;
+}
+
+/* Whether what was unpacked at dir, under root, is directories, files and
+   links that lead to somewhere under root (#1037). */
+static int bk_safe(const char *root, const char *dir) {
+    DIR *d = opendir(*dir ? tl_cat("%s/%s", root, dir) : root);
+    int ok = d != NULL;
+    for (struct dirent *e; ok && (e = readdir(d));) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char *name = *dir ? tl_cat("%s/%s", dir, e->d_name) : xstrdup(e->d_name), *path = tl_cat("%s/%s", root, name);
+        struct stat st;
+        if (lstat(path, &st)) ok = 0;
+        else if (S_ISDIR(st.st_mode)) ok = bk_safe(root, name);
+        else if (S_ISLNK(st.st_mode)) {
+            char at[PATH_MAX];
+            int left = 40;
+            snprintf(at, sizeof at, "%s", dir);
+            char to[PATH_MAX];
+            ssize_t got = readlink(path, to, sizeof to - 1);
+            ok = got >= 0 && (to[got] = 0, bk_follow(root, at, to, &left));
+        } else ok = S_ISREG(st.st_mode);
+    }
+    if (d) closedir(d);
+    return ok;
+}
+
 /* The installed copy of c, if there is one. */
 static BkChecker *bk_have(BkChecker *c) {
     BkList have = bk_installed(c->name);
@@ -53389,7 +53439,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_check_entries(archive, c->name);
     char *x = tl_cat("%s/x", tmp);
     bk_mkdirs(x);
-    if (bk_call((char *[]){"tar", "-xzf", archive, "-C", x, NULL})) bk_die("cannot unpack %s", archive);
+    if (bk_call((char *[]){"tar", "-xzf", archive, "-C", x, NULL}) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
     char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
     if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
     char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
