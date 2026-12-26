@@ -1651,10 +1651,12 @@ static int fcn_is_record(Value *f) {
     return 1;
 }
 
-/* TLC prints a function as a record if each key is a name: letters,
-   digits and _, a letter among them, and no WF_ or SF_ of more. */
+/* TLC prints a record as one, as JSON's and CSV's whatever their fields,
+   and a function as a record if each key is a name: letters, digits and _,
+   a letter among them, and no WF_ or SF_ of more. */
 static int printed_as_record(Value *f) {
     if (!fcn_is_record(f)) return 0;
+    if (f->made == MADE_RECORD) return 1;
     for (int i = 0; i < f->n; i++) {
         const char *k = S(f->u.fcn.keys[i]->u.i);
         int letter = 0;
@@ -3466,6 +3468,19 @@ static Value *mk_fcn_from(List *keys, List *vals) {
     if (n > 1) qsort(p, (size_t)n, sizeof(Pair), cmp_pair);
     Value *f = mk_fcn(n);
     for (int i = 0; i < n; i++) { f->u.fcn.keys[i] = p[i].k; f->u.fcn.vals[i] = p[i].v; }
+    return f;
+}
+
+/* mk_fcn_from, remembering the order of the pairs as written. */
+static Value *mk_fcn_kept(List *keys, List *vals) {
+    Value *f = mk_fcn_from(keys, vals);
+    int *kept = NEWN(int, f->n), sorted = 1;
+    for (int w = 0; w < f->n; w++) {   /* where written pair w went in the sorted keys */
+        int lo = 0, hi = f->n - 1;
+        while (lo < hi) { int mid = (lo + hi) / 2; if (vcmp(f->u.fcn.keys[mid], keys->v[w]) < 0) lo = mid + 1; else hi = mid; }
+        sorted &= (kept[w] = lo) == w;
+    }
+    if (!sorted) f->u.fcn.kept = kept;
     return f;
 }
 
@@ -15443,7 +15458,8 @@ Value *manyan_function(size_t n, Value *const *keys, Value *const *values) {
 }
 
 Value *manyan_record(size_t n, Value *const *names, Value *const *values) {
-    Value *r = manyan_function(n, names, values);
+    List k = {(Value **)names, (int)n, (int)n}, v = {(Value **)values, (int)n, (int)n};
+    Value *r = mk_fcn_kept(&k, &v);   /* TLC's Java keeps a record's fields as it makes them */
     r->made = MADE_RECORD;
     return r;
 }
@@ -16282,15 +16298,7 @@ NATIVE(n_merge) {
         if (!seen) { list_add(&keys, key); list_add(&vals, a[1]->u.fcn.vals[k]); }
     }
     bounded(keys.n);
-    Value *f = mk_fcn_from(&keys, &vals);
-    int *kept = NEWN(int, f->n), sorted = 1;
-    for (int w = 0; w < f->n; w++) {   /* where written pair w went in the sorted keys */
-        int lo = 0, hi = f->n - 1;
-        while (lo < hi) { int mid = (lo + hi) / 2; if (vcmp(f->u.fcn.keys[mid], keys.v[w]) < 0) lo = mid + 1; else hi = mid; }
-        sorted &= (kept[w] = lo) == w;
-    }
-    if (!sorted) f->u.fcn.kept = kept;
-    return f;
+    return mk_fcn_kept(&keys, &vals);
 }
 
 NATIVE(n_permutations) {
