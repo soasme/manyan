@@ -5343,6 +5343,7 @@ static Def *parse_instance(Tok *start, int name) {
             if ((at->kind == T_OP || at->kind == T_KW) &&
                 (op_info(at, INFIX) || op_info(at, PREFIX) || op_info(at, POSTFIX)) &&
                 (is_op(peek_at(1), ",") || peek_at(1)->line != at->line ||
+                 (is_kw(peek_at(1), "IN") && op_info(at, INFIX) && !op_info(at, PREFIX)) ||   /* as SANY: not -, SUBSET */
                  peek_at(1)->kind == T_SEP || peek_at(1)->kind == T_END)) {
                 Expr *r = mk_expr(X_OPREF, at);
                 r->op = canonical(at->id);
