@@ -1,0 +1,21 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: A non-function (an integer) was applied as a function.
+line 6, col 17 to line 6, col 39 of module apply_non_function
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+a = (4 :> 0)
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 6 to line 6, column 44 in apply_non_function
+1. Line 6, column 6 to line 6, column 11 in apply_non_function
+2. Line 6, column 17 to line 6, column 43 in apply_non_function
+3. Line 6, column 17 to line 6, column 39 in apply_non_function
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

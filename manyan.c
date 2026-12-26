@@ -13940,8 +13940,8 @@ static void warn_unchanged(Expr *e) {
 
 static Def at_def;   /* lexical binding key for @ in EXCEPT */
 
-static Value *except_update(Value *f, Path *p, int i, Expr *val, Ctx c, Expr *where) {
-    Value *key = p->fields[i] >= 0 ? mk_str(p->fields[i]) : eval(p->keys[i], c);
+static Value *except_along(Value *f, Path *p, int i, Value **keys, Expr *val, Ctx c, Expr *where) {
+    Value *key = keys[i];
     if (!is_fcn(f) && f->kind != V_LAMBDA)
         fail("Attempted to apply EXCEPT construct to the value %s.", pretty(f));
     /* <<>>, as TLC's empty function, has no key to compare with: the key is outside its domain */
@@ -13954,7 +13954,7 @@ static Value *except_update(Value *f, Path *p, int i, Expr *val, Ctx c, Expr *wh
     Value *old = k >= 0 ? f->u.fcn.vals[k] : fcn_apply(f, key, where);
     Value *nv;
     if (i + 1 < p->n) {
-        nv = except_update(old, p, i + 1, val, c, where);
+        nv = except_along(old, p, i + 1, keys, val, c, where);
     } else {
         Value *saved = at_value;
         at_value = old;
@@ -13967,6 +13967,14 @@ static Value *except_update(Value *f, Path *p, int i, Expr *val, Ctx c, Expr *wh
         at_value = saved;
     }
     return fcn_update(f, k, key, nv);
+}
+
+/* [f EXCEPT ![k1]...[kn] = val]: as TLC, every k is evaluated before the
+   first is looked up in f. */
+static Value *except_update(Value *f, Path *p, Expr *val, Ctx c, Expr *where) {
+    Value *few[4], **keys = p->n <= 4 ? few : NEWN(Value *, p->n);
+    for (int i = 0; i < p->n; i++) keys[i] = p->fields[i] >= 0 ? mk_str(p->fields[i]) : eval(p->keys[i], c);
+    return except_along(f, p, 0, keys, val, c, where);
 }
 
 static int eval_bool(Expr *e, Ctx c) {
@@ -14701,14 +14709,14 @@ static Value *apply_parts(Expr *e, Ctx c, int lazy, const char *in, Value **key,
         f = eval(fe, c);
         keep_lazy = keep;
     }
+    if (f && !is_fcn(f) && f->kind != V_LAMBDA) {   /* before the argument, as TLC */
+        if (in) fail_at(e, "In computing %s, a non-function (%s) was applied as a function.", in, kind_string(f));
+        fail_at(e, "A non-function (%s) was applied as a function.", kind_string(f));
+    }
     if (e->n == 2) *key = eval(e->args[1], c);
     else {
         *key = mk_tuple(e->n - 1);
         for (int i = 1; i < e->n; i++) (*key)->u.fcn.vals[i - 1] = eval(e->args[i], c);
-    }
-    if (f && !is_fcn(f) && f->kind != V_LAMBDA) {
-        if (in) fail_at(e, "In computing %s, a non-function (%s) was applied as a function.", in, kind_string(f));
-        fail_at(e, "A non-function (%s) was applied as a function.", kind_string(f));
     }
     return f;
 }
@@ -14737,7 +14745,7 @@ static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
 
 static __attribute__((noinline)) Value *ev_except(Expr *e, Ctx c) {
     Value *f = eval(e->args[0], c);
-    for (int i = 0; i < e->n - 1; i++) f = except_update(f, &e->paths[i], 0, e->args[i + 1], c, e);
+    for (int i = 0; i < e->n - 1; i++) f = except_update(f, &e->paths[i], e->args[i + 1], c, e);
     return f;
 }
 
