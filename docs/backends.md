@@ -165,8 +165,10 @@ option goes through as written, except:
   `states/` in the current directory;
 - `-Dk=v` is refused: TLC takes it before its class name, not after. Set
   `JAVA_TOOL_OPTIONS=-Dk=v` for a Java checker;
-- TLC gets on its class path the jars that the project's
-  [tlasm](tlasm.md#jars) dependencies give;
+- TLC searches the project's `tlasm_modules/` ([tlasm](tlasm.md)), unless
+  `JAVA_TOOL_OPTIONS` gives a `TLA-Library`, and gets on its class path the
+  jars that the project's dependencies give ([Jars](tlasm.md#jars)). tlc-rs
+  and bbcvc-tla-rs get neither;
 - these are Manyan's own and refused: `-coordinator`, `-join`, `-jit`,
   `-symbolic`, `-length`, `-cinit`, `-max-error`, `-run-dir`, `-typecheck`,
   `-lint`, `-fmt`, `-allow-io`, `-vacuity`, `-strict`, `-minimize`,

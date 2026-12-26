@@ -463,9 +463,9 @@ def other_files(manyan, base):
         (tlc / path).chmod(0o755)
     (tlc / "installed.json").write_text(json.dumps({"checker": "tlc", "version": "1.0.0", "target": target, "release": "1", "sha256": "0" * 64}))
 
-    def tlc_args(status=0, says=()):
+    def tlc_args(status=0, says=(), **env):
         log.unlink(missing_ok=True)
-        r = subprocess.run([manyan, "-backend", "tlc", "Spec"], cwd=p.dir, env={**ENV, "MANYAN_HOME": str(home)},
+        r = subprocess.run([manyan, "-backend", "tlc", "Spec"], cwd=p.dir, env={**ENV, "MANYAN_HOME": str(home), **env},
                            capture_output=True, text=True, timeout=120)
         check(r.returncode == status, f"-backend tlc: exit {r.returncode}:\n{r.stdout}{r.stderr}")
         for s in says:
@@ -473,15 +473,16 @@ def other_files(manyan, base):
         return log.read_text().split("\n")[:-1] if log.exists() else None
 
     got = tlc_args()
-    check(got[:3] == ["java", "-XX:+UseParallelGC", "-cp"] and got[4] == "tlc2.TLC" and got[-1] == "Spec", got)
-    cp = got[3].split(":")
+    library = "-DTLA-Library=tlasm_modules"
+    check(got[:4] == ["java", "-XX:+UseParallelGC", library, "-cp"] and got[5] == "tlc2.TLC" and got[-1] == "Spec", got)
+    cp = got[4].split(":")
     check(cp[0].endswith("tlc/lib/tla2tools.jar") and cp[1:] == ["tlasm_modules/a.jar", "tlasm_modules/z.jar"],
           f"the direct dependency's jars, in name order, and no other's: {cp}")
     # one named itself gets its jar too
     deps = p.read("tlasm.json")["dependencies"]
     p.manifest({**deps, "deep": {"git": deep.url, "version": "^1.0.0"}})
     p.run("-sync")
-    check(tlc_args()[3].split(":")[1:] == ["tlasm_modules/a.jar", "tlasm_modules/deep.jar", "tlasm_modules/z.jar"], "named directly")
+    check(tlc_args()[4].split(":")[1:] == ["tlasm_modules/a.jar", "tlasm_modules/deep.jar", "tlasm_modules/z.jar"], "named directly")
     (modules / "a.jar").write_text("edited")
     check(tlc_args(status=255, says=["run manyan -sync"]) is None, "an edited jar ran")
     p.run("-sync")
@@ -491,7 +492,12 @@ def other_files(manyan, base):
     p.manifest({"lib": {"git": lib.url, "version": "^2.0.0"}})
     p.run("-sync")
     check(sorted(f.name for f in modules.iterdir()) == ["Lib.tla"], f"stale: {list(modules.iterdir())}")
-    check(tlc_args()[0] == "bin", "no jar of a direct dependency: bin/tlc")
+    # no jar: TLC still searches tlasm_modules (#1014), unless the user gives it a library
+    got = tlc_args()
+    check(got[:3] == ["java", "-XX:+UseParallelGC", library] and got[4].endswith("tlc/lib/tla2tools.jar"), got)
+    check(tlc_args(JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0] == "bin", "the user's TLA-Library was replaced")
+    shutil.rmtree(modules)
+    check(tlc_args()[0] == "bin", "no tlasm_modules and no jar: bin/tlc")
 
     # refused: not a package's path, a module's name, one a class path cannot have, two of a name
     for i, (files, says) in enumerate([(["../x.jar"], "not a path of \"files\""), (["-x.jar"], "not a path of"),

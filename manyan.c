@@ -53144,6 +53144,15 @@ static char *tl_jars(const char *dir) {
     return b.s;
 }
 
+/* The project's tlasm_modules for a module in dir, which TLC is to search as
+   Manyan does, or NULL: none, or the user gives TLC a TLA-Library. */
+static char *tl_library(const char *dir) {
+    char *root = tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+    const char *given = getenv("JAVA_TOOL_OPTIONS");
+    struct stat st;
+    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
+}
+
 /* The dependency -add writes for url, at tag if given: a version tag's
    range, another tag, or a commit; and its name, the package's own or the
    URL's last part. */
@@ -53689,12 +53698,15 @@ static int bk_run(int argc, char **argv) {
     char *tmp = bk_tmp();
     int scan = 0;
     BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
-    char *args[a.n + 6], *jars = !strcmp(name, "tlc") ? tl_jars(dir) : "";
+    int tlc = !strcmp(name, "tlc");
+    char *args[a.n + 7], *jars = tlc ? tl_jars(dir) : "", *library = tlc ? tl_library(dir) : NULL;
     int n = 0;
-    if (*jars) {   /* bin/tlc takes no class path: its command, with the jars */
+    if (*jars || library) {   /* bin/tlc takes no class path or property: its command, with them */
         if (strchr(c.where, ':')) bk_die("%s: a class path cannot name a directory with a ':'", c.where);
+        if (library && strchr(library, ':')) bk_die("%s: TLA-Library cannot name a directory with a ':'", library);
         args[n++] = tl_cat("%s/tlc/jre/bin/java", c.where);
         args[n++] = "-XX:+UseParallelGC";
+        if (library) args[n++] = tl_cat("-DTLA-Library=%s", library);
         args[n++] = "-cp";
         args[n++] = tl_cat("%s/tlc/lib/tla2tools.jar%s", c.where, jars);
         args[n++] = "tlc2.TLC";
