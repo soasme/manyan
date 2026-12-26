@@ -3723,6 +3723,7 @@ struct Def {
 };
 
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c);
+static Value *native_left(Def *d, Expr **args, int n, Ctx c, Env *env, Inst *inst);
 
 /* A symbol of a module: a definition, reached through `npath` instances. */
 typedef struct { int name; Def *def; Def **path; int npath; int local; } Sym;
@@ -14258,6 +14259,7 @@ static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
     if (d->lazy) {
         Value *v = call_native(d, e, NULL, c);
         if (v) return v;   /* NULL: as TLC's evaluation methods, it leaves this call to the definition */
+        if (e->n && e->n == d->nparams) return native_left(d, e->args, e->n, c, NULL, inst);
     }
     if (e->n == 0) { Ctx bare = {NULL, inst}; return call_own(d, NULL, 0, bare, e); }
     /* The arguments are evaluated in the caller's context. */
@@ -15415,6 +15417,7 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     if (d->native && d->lazy) {
         Value *v = call_native(d, call, NULL, c);
         if (v) return v;   /* NULL: as TLC's evaluation methods, it leaves this call to the definition */
+        if (n && n == d->nparams) return native_left(d, args, n, c, d->scoped ? c.env : NULL, c.inst);
     } else if (d->native) {
         Value **vals = NEWN(Value *, n);
         for (int i = 0; i < n; i++)
@@ -15462,6 +15465,21 @@ static Value *call_def(Def *d, Expr **args, int n, Ctx c, Expr *call) {
 #define NATIVE(name) static Value *name(Expr *call, Value **a, Ctx c)
 
 static Value *api_call(Def *d, Expr *call, Value **args, Ctx c);
+
+/* The definition of d, whose evaluation method left this call to it: as
+   TLC's, evaluated inside the method, which an error then names. */
+static Value *native_left(Def *d, Expr **args, int n, Ctx c, Env *env, Inst *inst) {
+    for (int i = 0; i < n; i++) {
+        if (d->params[i]->arity) env = mk_binding(d->params[i], eval_operator_arg(args[i], c), env);
+        else env = mk_thunk(d->params[i], args[i], c, env);
+    }
+    if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth, java_applying[java_depth] = 0;
+    java_depth++;
+    Ctx body = {env, inst};
+    Value *v = eval_body(d->body, body);
+    java_depth--;
+    return v;
+}
 
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c) {
     if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth, java_applying[java_depth] = 0;
