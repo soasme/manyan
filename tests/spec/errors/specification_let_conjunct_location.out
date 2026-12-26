@@ -1,0 +1,10 @@
+Error: In computing initial states, TLC expected a boolean expression,
+but instead found 9.
+line 8, col 60 to line 8, col 65 of module specification_let_conjunct_location
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 9 to line 8, column 16 in specification_let_conjunct_location
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75
