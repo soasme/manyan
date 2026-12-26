@@ -385,5 +385,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
 -- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
 #assert_axioms Spec.Model.rowsAsDefs_rows
+-- A row that names a model value reads it as the constant `$row!a`; and the module as written, with the operator constants
+-- of the configuration, is a `ValScope` of them (so a module with an INSTANCE is proved as written: no `hio`).
+#assert_axioms Spec.Model.valScope_writtenScope
 
 end Manyanlib.Ref

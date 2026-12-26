@@ -555,10 +555,11 @@ theorem writtenConsts?_later {val : Expr → Option Val} {Γ Ns : List _root_.St
 
 omit M in
 /-- `flatOk?` of `e`, which names none of the overridden operators, in
-the definitions `D` with each parameter `ref` named apart named back. -/
+the definitions `D` with each parameter `ref` named apart named back,
+over the constants `Γ` and the operator constants `Θ`. -/
 def writtenOk? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
-    (Γ : List _root_.String) (O : List (_root_.String × _root_.String)) (e : Expr) : Bool :=
-  D.all (fun q => apartOk? (unapart fm.defs q) q) && flatOk? mods mods.length m fm (D.map (unapart fm.defs)) Γ [] e &&
+    (Γ Θ : List _root_.String) (O : List (_root_.String × _root_.String)) (e : Expr) : Bool :=
+  D.all (fun q => apartOk? (unapart fm.defs q) q) && flatOk? mods mods.length m fm (D.map (unapart fm.defs)) Γ Θ e &&
     avoids? (O.map (·.1)) e
 
 end Manyanlib.Ref.Spec.Model

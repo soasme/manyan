@@ -217,3 +217,5 @@ InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
 CfgRows
+OverrideOpInstSeq
+CfgNamesArg

@@ -1,7 +1,7 @@
 ---- MODULE OverrideOpInst ----
 \* As OverrideOp, in a module with an INSTANCE: the override is proved of
-\* the module ref checks, not as written (an operator constant takes a
-\* module with no instance).
+\* the module as written too (the operator constant `Seq` is in scope of the
+\* instance, whose module names none).
 EXTENDS Naturals, Sequences
 VARIABLE s
 INSTANCE OverrideOpInstN

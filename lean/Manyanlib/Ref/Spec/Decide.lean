@@ -1819,22 +1819,36 @@ def rowDefs (rows : List (_root_.String × List Expr × Expr)) :
       (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
     (f, ps, Expr.case (rs.map fun (_, args, e) => (guard args, e)) none)
 
-/-- Whether each of `defs` names only its parameters and the sets `Nat`,
-`Int`, `BOOLEAN` and `STRING`: a row that does is the same read as a
-definition and as `mkWorld` reads a configuration's, where every other
-name is a model value. -/
-def closedDefs? (defs : List (_root_.String × List _root_.String × Expr)) : Bool :=
-  defs.all fun (_, ps, e) => (e.names.filter fun n =>
-    !ps.contains n && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).isEmpty
+/-- The names of `ds`' bodies that nothing binds: not a parameter, not
+`Nat`, `Int`, `BOOLEAN` nor `STRING`. `mkWorld` reads each as a model value
+of its name, a definition's too, as TLC reads a configuration. -/
+def rowNames (ds : List (_root_.String × List _root_.String × Expr)) : List _root_.String :=
+  (ds.flatMap fun (_, ps, e) => e.names.filter fun n =>
+    !ps.contains n && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).eraseDups
+
+/-- The constant that is the model value `n`, as a row reads `n`. -/
+def rowConst (n : _root_.String) : _root_.String := s!"$row!{n}"
+
+/-- `ds` with each name `ns` of a body, free there and no parameter, written
+as the constant `rowConst` of it. -/
+def rowRenamed (ns : List _root_.String) (ds : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  ds.map fun (f, ps, e) => (f, ps, e.rename fun z =>
+    if ns.contains z && !ps.contains z then some fun | none => .name (rowConst z) | some args => .op z args else none)
 
 /-- `m` and `cfg` with the operators `cfg` gives by rows defined first, as
-`F(p) == CASE ...` (`rowDefs`), where each reads no other name and no
-substitution is of one's name: the operator `ref` checks, `mkWorld`'s,
-and what the theorems are of. -/
+`F(p) == CASE ...` (`rowDefs`), each model value a row names, `a`, read as
+the constant `$row!a` that `cfg` gives it, the model value `a`: the operator
+`ref` checks, `mkWorld`'s, and what the theorems are of. Where a
+substitution is of an operator's name, the rows are left. -/
 def rowsAsDefs (m : Module) (cfg : Config) : Module × Config :=
   let ds := rowDefs cfg.rows
-  if closedDefs? ds && ds.all (fun q => !cfg.allSubsts.any (·.1 == q.1)) then
-    ({ m with defs := ds ++ m.defs }, { cfg with rows := [] })
+  let ns := rowNames ds
+  let ds' := rowRenamed ns ds
+  let used := ns.filter fun n => ds'.any fun (_, _, e) => e.names.contains (rowConst n)
+  if ds.all (fun q => !cfg.allSubsts.any (·.1 == q.1)) then
+    ({ m with defs := ds' ++ m.defs },
+     { cfg with rows := [], consts := cfg.consts ++ used.map fun n => (rowConst n, .name n) })
   else (m, cfg)
 
 /-- What `rowsAsDefs` leaves of the rows: none, or all, where it left the
@@ -1843,8 +1857,7 @@ theorem rowsAsDefs_rows (m : Module) (cfg : Config) :
     (rowsAsDefs m cfg).2.rows = [] ∨ rowsAsDefs m cfg = (m, cfg) := by
   unfold rowsAsDefs
   dsimp only
-  by_cases h : (closedDefs? (rowDefs cfg.rows) && (rowDefs cfg.rows).all
-      (fun q => !cfg.allSubsts.any (·.1 == q.1))) = true
+  by_cases h : (rowDefs cfg.rows).all (fun q => !cfg.allSubsts.any (·.1 == q.1)) = true
   · rw [if_pos h]; exact .inl rfl
   · rw [if_neg h]; exact .inr rfl
 
