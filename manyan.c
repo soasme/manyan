@@ -50089,6 +50089,11 @@ static void reset_check(void) {
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
     Z(cov_at); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
+    /* raised and lowered around a walk, which an error can leave raised */
+    Z(printing_kept); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(xp_procedure);
+    Z(post_initial); Z(stutter_number);
+    scan_cut = INT_MAX;
+    frame_floor = -1;
     Z(dist_frozen); Z(inv_next); Z(time_limit); Z(memory_budget); Z(reporting); Z(counted_size); Z(limited_at); Z(memory_before);
 #if FORKS
     Z(limit_thread); Z(limit_wake);

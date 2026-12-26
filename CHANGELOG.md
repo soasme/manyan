@@ -1,5 +1,6 @@
 Unreleased:
 
+- `make lint` and `make test-again` fail on a global that is neither reset between checks nor listed as kept (#502).
 - With `-dfid -continue`, an action property that fails to evaluate exits 255, as TLC does, not 13 (#779).
 - Liveness under a `VIEW` that hides no state is searched as TLC searches
   it, and prints TLC's counterexample, such as with a `CONSTRAINT` (#356).
