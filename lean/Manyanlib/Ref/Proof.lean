@@ -1,3 +1,4 @@
+import Manyanlib.Ref.Spec.TwinMod
 import Manyanlib.Ref.Check
 import Manyanlib.Ref.Context
 import Manyanlib.Ref.Print
@@ -1385,9 +1386,9 @@ theorem F{j}_flat : flattenParts mods N{j} [] {k} false = .ok F{j} :=
 theorem I{j}_nodup : {decl}.Nodup := nodup_of_keys (by kdecide)
 theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
 " ++ part "plain" s!"plain? mods {k} N{j}"
-      ++ part "twin" s!"noEnabled? N{j}"
+      ++ part "twin" s!"untwinned? mods {k} N{j}"
       ++ part "scoped" s!"scopedFast? mods ((flatPlain mods {k} N{j}).map (·.1)) {k} N{j}"
-      ++ part "enabled" s!"({n'}.defs.all (fun q => q.2.2.enabledActs.isEmpty) || {n'}.vars.all (instKept {i} ·))"
+      ++ part "enabled" s!"sameDefs? (instEnabledAll {i}.module (instXs {i} {n'}) {n'}.defs {n'}.defs) {n'}.defs"
       ++ part "apart" s!"({decl}.all (fun c => !{dn}.contains c) && {decl}.all (fun c => {dn}.all fun x => instInner {i} {n'} c != instPre {i} ++ x))"
       ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} cnames c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
       ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D}))"
@@ -1507,8 +1508,16 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
       "show mods.length + 1 = mods0.length - 1 + 2 from rfl, M.modSem_splice spliced,\n    show mods0.length - 1 + 2 = mods.length + 1 from rfl, M.modSem_inline inlined, mods_eq, m_eq"
     else if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
-  let unpruned := if pruned then
-    "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else ""
+  -- an instantiated module with `ENABLED` is replaced by its twin (§17.8,
+  -- `modSem_twin`): the flattening then renames no prime under one
+  let twinning := ((mods.flatMap (·.instances) ++ m.instances).map (·.module)).eraseDups.filter fun x =>
+    (mods.find? (·.name == x)).any (!Spec.Model.noEnabled? ·)
+  let twinned := !twice && !spliced && !twinning.isEmpty && Spec.Model.twins? twinning mods (mods.length + 1) m
+  let mods1 := mods
+  let mods := if twinned then mods.map (Spec.Model.twinNamed twinning mods) else mods
+  let unpruned := (if pruned then
+      "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else "") ++
+    (if twinned then "← M.modSem_twin twinned mods1 (mods.length + 1) m twins_ok, tmods_eq, " else "")
   -- as written: a module written in another's place leaves its assumptions
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
@@ -1543,7 +1552,7 @@ import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
-{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if pruned then "import Manyanlib.Ref.Spec.Prune\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
+{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if pruned then "import Manyanlib.Ref.Spec.Prune\n" else ""}{if twinned then "import Manyanlib.Ref.Spec.TwinMod\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
@@ -1586,6 +1595,17 @@ def m0 : Module :=
 theorem m_eq : Spec.Model.splice mods m0 = m := by kernel_rfl
 
 theorem spliced : Spec.Model.splices? mods (mods.length - 1) m0 = true := by decide +kernel
+" else ""}{if twinned then s!"
+/-- The modules as written, or pruned: `mods` is them with each of those
+`twinned` names, which has `ENABLED`, replaced by its twin (§17.8). -/
+def mods1 : List Module := [
+  {",\n  ".intercalate (mods1.map moduleLit)}]
+
+def twinned : List _root_.String := {strsLit twinning}
+
+theorem tmods_eq : mods1.map (Spec.Model.twinNamed twinned mods1) = mods := by kernel_rfl
+
+theorem twins_ok : Spec.Model.twins? twinned mods1 (mods.length + 1) m = true := by decide +kernel
 " else ""}{if pruned then s!"
 /-- The modules as written: `mods` is them without the `LOCAL INSTANCE`s of
 those `dropped` names, which no definition of theirs uses. -/
@@ -1594,7 +1614,7 @@ def mods0 : List Module := [
 
 def dropped : List _root_.String := {strsLit dropped}
 
-theorem mods_eq : mods0.map (Spec.Model.prune dropped) = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.prune dropped) = {if twinned then "mods1" else "mods"} := by rfl
 
 theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true := by decide +kernel
 " else ""}
@@ -1610,7 +1630,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if twice || pruned then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if twice || pruned then "mods0" else if twinned then "mods1" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -1658,7 +1678,7 @@ set_option maxHeartbeats 4000000 in
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
   {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
-    D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
+    D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, " ++ unpruned ++ "M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
   rfl

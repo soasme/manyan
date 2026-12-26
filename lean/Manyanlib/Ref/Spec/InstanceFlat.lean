@@ -76,40 +76,29 @@ theorem isEmpty_bang (s : String) : (s ++ "!").isEmpty = false := by
   · have := congrArg String.length (String.isEmpty_iff.1 h); simp at this
 
 theorem instanceDefs_simple {i : Instance} {n : Module} (hp : i.params = [])
-    (he : (∀ q ∈ n.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n.vars, instKept i v) ∧ passesIn n = false) :
+    (he : instEnabledAll i.module (instXs i n) n.defs n.defs = n.defs) :
     instanceDefs i n = ((n.vars ++ n.consts).filter (!instKept i ·)).map
         (fun v => (instInner i n v, (instSub i n v).1, (instSub i n v).2)) ++
       n.defs.map fun q => (instPre i ++ q.1, q.2.1, q.2.2.rename (renamer (instR i n)) q.2.1) := by
   unfold instanceDefs
   simp only [hp, List.length_nil, List.range_zero, List.map_nil, List.nil_append]
-  -- the names `ENABLED` takes as its own: none, with no `ENABLED` or each variable kept
-  rw [show ∀ (P : Prop) [Decidable P] (b : List _root_.String), (¬ P → b = []) → (if P then [] else b) = [] from
-    fun P _ b h => ite_eq_left_iff.2 h]
-  · simp only [List.isEmpty_nil, ite_true, instEnabledAll, instEnabled_nil, List.map_map, List.append_nil, List.contains_nil, Bool.false_eq_true,
+  try dsimp only
+  rw [he]
+  try simp only [List.isEmpty_nil, ite_true, List.map_map, List.append_nil, List.contains_nil, Bool.false_eq_true,
       ite_false]
-    congr 1
-    · refine filterMap_ite fun v _ _ => ?_
-      rfl
-    · refine List.map_congr_left fun q _ => ?_
-      refine congrArg (fun f => (instPre i ++ q.1, q.2.1, Expr.rename f q.2.1 q.2.2)) (funext fun x => ?_)
-      unfold renamer instR
-      by_cases hown : (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x = true
-      · simp only [hown, Bool.not_true, Bool.false_eq_true, ite_false, ite_true, Option.map_some]
-        congr 1; funext a; cases a
-        · rfl
-        · rfl
-      · simp only [Bool.not_eq_true] at hown
-        simp only [hown, Bool.not_false, ite_true, Bool.false_eq_true, ite_false, Option.map_none]
-
-  · intro hP
-    rcases he with he | he
-    · exact absurd (by simp only [List.all_eq_true]; intro q hq; simp [he q hq]) hP
-    · refine List.filter_eq_nil_iff.2 fun v hv => ?_
-      have := he.1 v hv
-      simp only [instKept, instPre, instEs] at this
-      intro h
-      rw [he.2, Bool.or_false, Bool.not_eq_true'] at h
-      exact absurd (this.symm.trans h) (by decide)
+  congr 1
+  · refine filterMap_ite fun v _ _ => ?_
+    rfl
+  · refine List.map_congr_left fun q _ => ?_
+    refine congrArg (fun f => (instPre i ++ q.1, q.2.1, Expr.rename f q.2.1 q.2.2)) (funext fun x => ?_)
+    unfold renamer instR
+    by_cases hown : (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x = true
+    · simp only [hown, Bool.not_true, Bool.false_eq_true, ite_false, ite_true, Option.map_some]
+      congr 1; funext a; cases a
+      · rfl
+      · rfl
+    · simp only [Bool.not_eq_true] at hown
+      simp only [hown, Bool.not_false, ite_true, Bool.false_eq_true, ite_false, Option.map_none]
 
 end Manyanlib.Ref
 
@@ -619,7 +608,7 @@ module, nor a substitution's: neither the draft nor the flattening gives
 it, so both read it beneath. -/
 theorem inst_other {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module} {ρ : Scope U}
     {H : List _root_.String} (hp : i.params = []) (hf : M.FlatAt mods n i N n' H)
-    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n'.vars, instKept i v) ∧ passesIn n' = false)
+    (hen : instEnabledAll i.module (instXs i n') n'.defs n'.defs = n'.defs)
     (y : _root_.String) (hy : y ∉ ((n'.vars ++ n'.consts).filter (!instKept i ·)).map (instInner i n'))
     (hx : ¬ ∃ x ∈ n'.defs.map (·.1), y = instPre i ++ x) :
     (M.instEntries mods n i N ρ ++ ρ).lookup y = (M.scopeOf ρ (instanceDefs i n')).lookup y := by
@@ -640,7 +629,7 @@ the draft defines and what the flattening does agree, but on the
 flattening's names of the substitutions. -/
 theorem inst_base {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module} {ρ : Scope U}
     {H : List _root_.String} (hp : i.params = []) (hf : M.FlatAt mods n i N n' H)
-    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ (∀ v ∈ n'.vars, instKept i v) ∧ passesIn n' = false)
+    (hen : instEnabledAll i.module (instXs i n') n'.defs n'.defs = n'.defs)
     (hdn : (n'.vars ++ n'.consts).Nodup) (hnd : (n'.defs.map (·.1)).Nodup)
     (hdisj : ∀ c ∈ n'.vars ++ n'.consts, c ∉ n'.defs.map (·.1))
     (hcg : ∀ c ∈ n'.vars ++ n'.consts, ∀ x ∈ n'.defs.map (·.1), instInner i n' c ≠ instPre i ++ x)

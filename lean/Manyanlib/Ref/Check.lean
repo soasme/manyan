@@ -653,6 +653,14 @@ def passesIn (n : Module) : Bool :=
   let en := reaching n.defs fun _ e => !e.enabledActs.isEmpty || e.uses.contains "$in"
   n.defs.any fun (d, ps, _) => !ps.isEmpty && en.contains d
 
+/-- The names `n`'s variables stand for, whose primes its `ENABLED` binds
+(`Expr.instEnabled`): a kept one of `INSTANCE N` matters only where an
+argument can bring in the instantiating module's own prime. -/
+def instXs (i : Instance) (n : Module) : List String :=
+  if (n.defs.all fun (_, _, e) => e.enabledActs.isEmpty) then []
+  else n.vars.filter fun v => !(i.name.isEmpty && match (i.substs.lookup v).getD (.name v) with
+    | .name y => y == v | _ => false) || passesIn n
+
 /-- The definitions an instance `i` of module `n` (flattened) adds: for each
 definition `D(q)` of `n`, `I!D(p, q)`, `n`'s names in it renamed to the
 instance's; for each constant or variable `c` of `n`, one for what it
@@ -684,14 +692,8 @@ def instanceDefs (i : Instance) (n : Module) : List (String × List String × Ex
     if p.isEmpty && trivial v then none else
     let (ps, e) := substDef ((i.substs.lookup v).getD (.name v)) ((n.arities.lookup v).getD 0)
     some (inner v, i.params ++ ps, e)
-  -- the names `N`'s variables stand for, whose primes its `ENABLED` binds
-  -- (`Expr.instEnabled`)
-  -- a kept one of `INSTANCE N` matters only where an argument can bring in
-  -- the instantiating module's own prime
-  let xs := if (n.defs.all fun (_, _, e) => e.enabledActs.isEmpty) then []
-    else n.vars.filter fun v => !(p.isEmpty && trivial v) || passesIn n
   -- twinned in `N`'s own names, as the spec does (`twinOf`), then renamed
-  let defs := (instEnabledAll i.module xs n.defs n.defs).map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps)
+  let defs := (instEnabledAll i.module (instXs i n) n.defs n.defs).map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps)
   substs ++ defs
 
 /-- `xs` with each list of `adds` placed before the element at its index

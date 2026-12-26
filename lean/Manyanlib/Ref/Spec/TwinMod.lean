@@ -28,9 +28,6 @@ def twins? (T : List _root_.String) (mods : List Module) : _root_.Nat → Module
           twins? T mods n (twinMod mods n N)
       | none => true)
 
-theorem twinOf_eta (xs : List _root_.String) (N : Module) : twinOf xs N = { N with defs := (twinOf xs N).defs } := by
-  dsimp only [twinOf]; split <;> rfl
-
 theorem twinNamed_eta (T : List _root_.String) (mods : List Module) (k : Module) :
     twinNamed T mods k = { k with defs := (twinNamed T mods k).defs } := by
   unfold twinNamed
