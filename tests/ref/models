@@ -217,3 +217,9 @@ InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
 OpArgHigher
+UndefInstName
+UndefName
+UnansweredAssume
+RecLocal
+RecLocalInst
+FragUnion

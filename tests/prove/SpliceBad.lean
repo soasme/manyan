@@ -168,26 +168,26 @@ theorem I0_twin : untwinned? mods mods.length N0 = true := by kdecide
 theorem I0_scoped : scopedFast? mods ((flatPlain mods mods.length N0).map (·.1)) mods.length N0 = true := by kdecide
 theorem I0_enabled : sameDefs? (instEnabledAll I0.module (instXs I0 (hideLocals F0)) (hideLocals F0).defs (hideLocals F0).defs) (hideLocals F0).defs = true := by kdecide
 theorem I0_apart : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !((hideLocals F0).defs.map (·.1)).contains c) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => ((hideLocals F0).defs.map (·.1)).all fun x => instInner I0 (hideLocals F0) c != instPre I0 ++ x)) = true := by kdecide
-theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
-theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)))) = true := by kdecide
+theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
+theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) onames)) = true := by kdecide
 theorem I0_self : (hideLocals F0).defs.all (fun q => !mentions? q.1 q.2.2) = true := by kdecide
 theorem I0_later : laterUses? (hideLocals F0).defs = true := by kdecide
-theorem I0_free : freeAll (fun y => ((hideLocals F0).vars ++ (hideLocals F0).consts).contains y || (!(((hideLocals F0).vars ++ (hideLocals F0).consts).map (instInner I0 (hideLocals F0))).contains y && bare? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames y)) [] (hideLocals F0).defs = true := by kdecide
+theorem I0_free : freeAll (fun y => ((hideLocals F0).vars ++ (hideLocals F0).consts).contains y || (!(((hideLocals F0).vars ++ (hideLocals F0).consts).map (instInner I0 (hideLocals F0))).contains y && bare? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) y)) [] (hideLocals F0).defs = true := by kdecide
 theorem I0_untouched : untouched? I0 (hideLocals F0) ["@", "$self", "$any", "SelectSeq"] = true := by kdecide
 theorem I0_clash : ((hideLocals F0).defs.all fun q => untouched? I0 (hideLocals F0) q.2.2.binders && untouched? I0 (hideLocals F0) q.2.1 && (allNames q.2.2).all fun z => !mentions? z q.2.2 || (((hideLocals F0).vars ++ (hideLocals F0).consts) ++ ((hideLocals F0).defs.map (·.1))).contains z || (((hideLocals F0).vars ++ (hideLocals F0).consts) ++ ((hideLocals F0).defs.map (·.1))).all fun y => instInner I0 (hideLocals F0) y != z) = true := by kdecide
 theorem I0_inner : (instNames mods mods.length I0 N0 (hideLocals F0)).all bad.contains = true := by kdecide
 theorem I0_args : (declared mods mods.length N0).all (fun c => avoids? bad (instEs I0 c)) = true := by kdecide
 theorem I0_drop : dropOk? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) (earlier m I0) (instanceDefs I0 (hideLocals F0)) [] (instanceDefs I0 (hideLocals F0)) = true := by kdecide
-theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames (.inr I0) = true :=
+theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames onames (.inr I0) = true :=
   unitOk?_inst (N := N0) (by rfl) F0_flat
     (instOk?_parts (by kdecide) I0_plain I0_twin I0_scoped I0_enabled I0_nodup I0_names I0_apart
       I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
-theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames (extFlat mods mods.length m) (units m) = true := by
+theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames onames (extFlat mods mods.length m) (units m) = true := by
   rw [show units m = (((units m).drop 0).take 1) ++ .inr I0 :: (((units m).drop 2)) from by kernel_rfl]
   exact unitsOk?_split (by kdecide) I0_unit ((by kdecide))
 
-theorem flat_ok : flatOk? mods mods.length m fm D cnames (.name "TRUE") = true :=
+theorem flat_ok : flatOk? mods mods.length m fm D cnames onames (.name "TRUE") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by kdecide) units_ok D_nodup D_later_0 (by kdecide) (by kdecide)
 
 set_option maxHeartbeats 4000000 in
@@ -196,7 +196,7 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
     sem M c e = M.den (S M c) e := by
   rw [sem, show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,
     show mods.length - 1 + 2 = mods.length + 1 from rfl, M.modSem_flatOk (κ := κ M c) (D := D)
-    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
+    (valScope_constsScope cnames onames c) hfl
     (flatOk?_avoids (e := .name "TRUE") flat_ok (by rw [bad_eq]; exact he)), Model.sem, scopeRec_flat D_later]
   rfl
 
