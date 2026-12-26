@@ -18245,33 +18245,23 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         return r;
     }
     case K_PARAMCALL: {
-        if (e->def->kind == D_PARAM) {
-            Env *b = env_find(c.env, e->def);
-            if (!b) break;
-            Value *op = force(b);
+        /* A parameter's operator, or a constant operator's definition: a call of it. */
+        Ctx at = c;
+        Def *d = e->def;
+        if (d->kind == D_CONST) d = const_operator(d, c, &at);
+        if (!d || d->kind == D_PARAM) {   /* a constant one substitutes by a parameter of the instance, too */
+            Env *b = d ? env_find(at.env, d) : NULL;
+            if (d && !b) break;
+            Value *op = b ? force(b) : decl_value(e->def, c, e);
             if (op->kind != V_OPER || op->u.op.table) break;
-            Def *d = op->u.op.def;
+            d = op->u.op.def;
             if (d->replacement) d = d->replacement;
             if (d->kind != D_OP || d->native || d->value || d->nparams != e->n) break;
-            Env *env = op->u.op.env;
-            for (int i = 0; i < e->n; i++) {
-                if (d->params[i]->arity) env = mk_binding(d->params[i], eval_operator_arg(e->args[i], c), env);
-                else env = mk_arg(d->params[i], e->args[i], c, env);
-            }
+            at = (Ctx){op->u.op.env, op->u.op.inst};
             /* TLC's: in ENABLED, the body in the context of the call, so
                its variables are by name as the call's are. */
-            Inst *at = op->u.op.inst;
-            if (!strict && enabled_now && (!at || on_chain(at, c.inst))) at = c.inst;
-            deeper();
-            int r = gen(d->body, (Ctx){env, at}, k);
-            eval_depth--;
-            return r;
-        }
-        /* A constant operator that stands for a definition is a call of it. */
-        if (e->def->kind != D_CONST) break;
-        Ctx at = {NULL, NULL};
-        Def *d = const_operator(e->def, c, &at);
-        if (!d || d->kind != D_OP || d->native || d->local == 2 || d->nparams != e->n) break;
+            if (!strict && enabled_now && (!at.inst || on_chain(at.inst, c.inst))) at.inst = c.inst;
+        } else if (e->def->kind != D_CONST || d->kind != D_OP || d->native || d->local == 2 || d->nparams != e->n) break;
         Env *env = at.env;   /* a LAMBDA's, which sees the instance's context */
         for (int i = 0; i < e->n; i++) {
             if (d->params[i]->arity) env = mk_binding(d->params[i], eval_operator_arg(e->args[i], c), env);
