@@ -703,3 +703,11 @@ invariant TupleSubset not proved: <<SUBSET {n}>> is not of the fragment
 invariant Fun proved as written
 invariant FunSubset proved as written
 invariant Rec proved as written
+FcnLazyOps
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 6 not proved: [j \in Nat |-> i + j] is not of the fragment
+assumption 7 not proved: [i \in Nat |-> i] is not of the fragment
