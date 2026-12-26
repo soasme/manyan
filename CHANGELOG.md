@@ -6,6 +6,8 @@ Unreleased:
 - After an error with no call stack, such as a non-Boolean constraint or a set past `-maxSetSize`, say so as TLC does (#771).
 - With `-dfid`, after an error computing a state's successors, print the nested expression positions as TLC does (#772).
 - `make manyan` failed with Apple clang 11 (macOS 10.15) (#790).
+- With `-view`, the initial state an error was met with prints as the view's
+  value, as TLC (#796).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
