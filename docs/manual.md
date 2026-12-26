@@ -766,8 +766,9 @@ For now `-partitions` checks safety: it refuses temporal properties,
 `SYMMETRY`, `VIEW`, `-checkpoint`, `-recover`, `-continue`, `-coverage`,
 `-dump`, `-dfid`, `-validateTrace`, `-metadir`, `-vacuity`, `_POSSIBLE`,
 postconditions, `PickSuccessor` and a spec with no variables. A lost
-worker takes its states with it, so the check ends, exit 255. The states
-pass through the coordinator, over the same trusted connections as above.
+worker takes its states with it, so the check ends, exit 255. The states go
+between the workers, or through the coordinator, unencrypted: keep them on the
+same trusted network as above.
 
 ## Library
 
