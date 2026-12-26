@@ -18664,9 +18664,11 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         sigjmp_buf here;
         handler = &here;
         int failed = sigsetjmp(here, 0);
+        precomputing = 1;   /* TLC has no worker yet: an argument reaching a TLCSet fails (#844) */
         if (!failed)
             for (int i = 0; i < e->n; i++)
                 env = mk_binding(d->params[i], d->params[i]->arity ? eval_operator_arg(e->args[i], c) : eval(e->args[i], c), env);
+        precomputing = 0;
         eval_restore(es);
         error_restore(&er);
         if (failed) { add_action(e, c, e->def->name, e, NULL); return; }
