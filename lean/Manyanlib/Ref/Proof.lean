@@ -1954,7 +1954,19 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       claimNames := claimNames ++ [s!"claim_{g.name}"]
       claimOf := claimOf ++ [(g.name, g.claim)]
       -- INV1, of the cited steps that are its three premises; else `tla`
-      let lookups := ", ".intercalate ((D.map (·.1)).filter (unfolds g) |>.map lookupName)
+      -- under `UNCHANGED`, a constant the unfolded definitions mention (`ProcSet`) is
+      -- unfolded too: folded, it stands at the primed state as at the unprimed, two
+      -- terms, and the primed invariant is not the unprimed one
+      let rigids : List String :=
+        if !(Spec.Model.allNames g.claim).contains "UNCHANGED" then [] else
+        let reach := fun (seed : List String) (ok : String → Bool) =>
+          Spec.Model.fixpoint (fun (ns : List String) => (ns ++ ns.flatMap fun x =>
+            if ok x then ((D.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD [] else []).eraseDups)
+            (D.length + 1) seed
+        (reach (Spec.Model.allNames g.claim).eraseDups (unfolds g)).filter fun x =>
+          !unfolds g x && D.any (fun q => q.1 == x && q.2.1.isEmpty) &&
+          (reach [x] fun _ => true).all fun y => !vars.contains y && y != "'"
+      let lookups := ", ".intercalate ((D.map (·.1)).filter (fun x => unfolds g x || rigids.contains x) |>.map lookupName)
       let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
         | some (i, n, v, p) => match inv1Of (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
           | some (inv, h1, h2, h3) =>
