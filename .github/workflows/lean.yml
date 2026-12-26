@@ -39,8 +39,8 @@ jobs:
       # Reservoir can list the package.
       - uses: leanprover/lean-action@v1
         with:
-          # its curl of the SPDX list fails a job when rate-limited: not on pull requests
-          check-reservoir-eligibility: ${{ github.event_name != 'pull_request' }}
+          # its curl of the SPDX list fails a job when rate-limited: pushes only
+          check-reservoir-eligibility: ${{ github.event_name == 'push' }}
       - run: make test-sem
       - name: Does the change reach what manyan-sem answers?
         id: answers
