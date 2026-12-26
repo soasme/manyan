@@ -216,10 +216,13 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       | .error why => some why
       | .ok (.cut _ _ d) => if d.isSome then none else some cut
       | .ok (.whole _) => none
+    let verdicts := match answer with
+      | .ok (.whole v) => (While.verdict md v).properties
+      | _ => []
     let noProperty (x : _root_.String) : Option _root_.String := match answer with
       | .error why => some why
       | .ok (.cut ..) => some cut
-      | .ok (.whole v) => match (While.verdict md v).properties.lookup x with
+      | .ok (.whole _) => match verdicts.lookup x with
         | some (.error e) => some (says e)
         | _ => none
     (md.invariants.attach.map fun ⟨(x, e), hxe⟩ =>

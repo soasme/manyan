@@ -701,3 +701,5 @@ undefined: Nope, which UndefName does not define
 UnansweredAssume
 assumption 1 proved as written
 assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
+RecLocal
+assumption 1 not proved: Sum(3) is not of the fragment

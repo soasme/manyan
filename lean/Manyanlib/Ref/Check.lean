@@ -590,7 +590,9 @@ def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
   let ident (x : String) := x.all (fun c => c.isAlphanum || c == '_') && x.any Char.isAlpha
   let language := ["app", "IF", "ENABLED", "UNCHANGED", "SUBSET", "UNION", "DOMAIN", "BOOLEAN", "STRING",
     "TRUE", "FALSE", "WF_", "SF_", "SelectSeq"]
-  let defined (x : String) := known.contains x || language.contains x
+  -- a `LOCAL` definition of an operator declared `RECURSIVE` is the module's to see, as SANY has it, and
+  -- the parser keeps no such declaration: a name `LOCAL` in some module is left alone
+  let defined (x : String) := known.contains x || language.contains x || mods.any (·.locals.contains x)
   if names then for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
     let bound := ps ++ e.binds
     for o in e.uses do
