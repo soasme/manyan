@@ -36,9 +36,7 @@ fn main() -> Result<(), manyan::Error> {
 
 With the `backend` feature, `manyan::backend` installs, pins, removes and runs TLC, Apalache and other TLA⁺ checkers as `manyan -backend` does ([docs/backends.md](https://github.com/soasme/manyan/blob/main/docs/backends.md)): the same cache, `tlasm.json` pin, messages and exit statuses, with no `curl` or `tar`. Linux and macOS. It adds `ureq`, `tar`, `flate2` and `sha2`. The API can change before 1.0.
 
-```toml
-manyan = { version = "0.38", features = ["backend"] }
-```
+It is not in a release yet.
 
 ```rust,ignore
 let tlc = manyan::backend::install("tlc", None)?;

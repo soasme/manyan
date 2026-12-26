@@ -24,7 +24,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -1437,6 +1437,8 @@ fn translate(name: &str, family: Family, run: &[Json], args: &[String], tmp: &st
 /// The checker while it runs, and whether a signal is ending the command.
 static CHILD: AtomicI32 = AtomicI32::new(0);
 static ENDING: AtomicBool = AtomicBool::new(false);
+/// The signals [`command`] has blocked, for its thread to wait for.
+static BLOCKED: OnceLock<libc::sigset_t> = OnceLock::new();
 
 /// Runs exe, its output going on as it comes; with scan, its last bytes are
 /// kept. Its exit code, else the signal that killed it, negated.
@@ -1445,6 +1447,17 @@ fn execute(exe: &Path, args: &[String], scan: bool) -> (i32, Vec<u8>) {
     command.args(args);
     if scan {
         command.stdout(Stdio::piped());
+    }
+    if let Some(&set) = BLOCKED.get() {
+        // the checker takes them as ever: a child inherits the mask
+        // SAFETY: only async-signal-safe calls between fork and exec.
+        unsafe {
+            command.pre_exec(move || {
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+                libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut());
+                Ok(())
+            });
+        }
     }
     let mut tail = Vec::new();
     let _ = io::stdout().flush();
@@ -1528,10 +1541,9 @@ pub fn run<S: AsRef<str>>(name: &str, version: Option<&str>, args: &[S]) -> Resu
 /// started after, and one thread waits for them.
 fn catch_ends() {
     static ONCE: Once = Once::new();
-    static SET: OnceLock<libc::sigset_t> = OnceLock::new();
     ONCE.call_once(|| {
         // SAFETY: the set and actions are initialised before they are read.
-        let set = *SET.get_or_init(|| unsafe {
+        let set = *BLOCKED.get_or_init(|| unsafe {
             let mut set = std::mem::zeroed();
             libc::sigemptyset(&mut set);
             for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
