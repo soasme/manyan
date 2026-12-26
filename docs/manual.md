@@ -130,6 +130,7 @@ those given, read and written in memory).
 | `-checkpoint N` | every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of `-metadir`'s DIR or else `states`, printing TLC's `Checkpointing of run DIR/...` and `Checkpointing completed at (...)`. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search builds TLC's graphs of them, as it does where their conditions, the actions or the constraints print (`Print`), none is written. Not with `-continue`, whose state Manyan does not keep |
 | `-recover DIR` | go on from the checkpoint in a run's directory, as TLC prints `Starting recovery from checkpoint DIR/` and `Recovery completed. N states examined. M states on queue.`, instead of computing the initial states: then the check prints what one not stopped prints, its counts too, but what the spec printed before the checkpoint. The model and its configuration must be those checkpointed, with any number of workers. The checkpoint is Manyan's, its version's; TLC's is its JVM's. Not with `-simulate`, which writes no checkpoint (`-checkpoint` is then ignored, with a warning) |
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
+| `-partitions N` | with `-coordinator`, keep the states and their fingerprints on N workers that join, not on the coordinator ([Partitions](#partitions)) |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
 | `-timeout SECONDS` | stop the check once it has run so long, a fraction too, with its counts so far and exit status 124 ([limits](#limits)) |
 | `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125 ([limits](#limits)) |
@@ -549,6 +550,7 @@ SANY's table of the root module's names.
 | 77 | a temporal property is a tautology |
 | 120 | `-typecheck`, `-symbolic`: a type error |
 | 124 | `-timeout`'s time ran out: no verdict |
+| 123 | a partition of `-partitions` is full at its `-fpmem`: no verdict |
 | 125 | `-memory`'s memory ran out: no verdict |
 | 150 | the spec does not parse or fails semantic checks |
 | 151 | the configuration names what the spec does not have, or a constant invariant that is not `TRUE` |
@@ -722,6 +724,43 @@ The coordinator listens on every interface and sends the model to
 whatever connects, and trusts what a worker sends back: use it on a
 network you trust. A worker joins a check with `-allow-io` only if it
 was started with `-allow-io` itself.
+
+### Partitions
+
+`-coordinator` spreads the expansion of states, not their memory: the
+coordinator keeps every state. With `-partitions N` it keeps the initial
+states, and, while it expands a state a worker could not, the behavior to it. Each of N workers owns a range of fingerprints and keeps, for
+the states in it, their fingerprints, each with its parent's, and the states
+of the level being expanded and of the next. So more machines hold a larger
+model. Manyan waits for N workers; `-join -workers 3` is three of them.
+
+```sh
+manyan -coordinator 9000 -partitions 4 Spec        # one machine
+manyan -join that-machine:9000 -workers 2          # on each of two others
+```
+
+A search that completes gives the states generated, distinct states and depth
+of a run on one machine. An error is reported with one process's exit status
+and a shortest trace, which may be another of that length, and the counts are
+of the levels expanded. A state whose step only the coordinator can expand,
+as one that reads `TLCGet("duration")` or `TLCSet`, costs it the whole behavior
+to that state again: a model with many such is slow. Where one level holds errors of two kinds, which is
+reported may differ too. `PrintT` output of a level comes partition by
+partition, and what `TLCGet` reads of the counts and registers is each
+worker's.
+
+`-fpmem` gives each worker's budget for its set of fingerprints and parents,
+16 bytes a slot, three slots in four used: a fraction of its machine's
+memory, or bytes past 1. A partition that fills it stops the check with exit
+status 123. Without `-fpmem` there is no limit. The states of two levels are
+kept beside it.
+
+For now `-partitions` checks safety: it refuses temporal properties,
+`SYMMETRY`, `VIEW`, `-checkpoint`, `-recover`, `-continue`, `-coverage`,
+`-dump`, `-dfid`, `-validateTrace`, `-metadir`, `-vacuity`, `_POSSIBLE`,
+postconditions, `PickSuccessor` and a spec with no variables. A lost
+worker takes its states with it, so the check ends, exit 255. The states
+pass through the coordinator, over the same trusted connections as above.
 
 ## Library
 
