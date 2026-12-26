@@ -204,14 +204,20 @@ def jars(m):
     java, got = m.argv()
     root = java[:-len("/jre/bin/java")]
     check(java.endswith("tlc/jre/bin/java"), java)
-    check(got[:4] == ["-XX:+UseParallelGC", "-cp", f"{root}/lib/tla2tools.jar:tlasm_modules/a.jar:tlasm_modules/z.jar", "tlc2.TLC"], got)
-    check(got[4] == "-deadlock" and got[-1] == "Spec", got)
+    library = "-DTLA-Library=tlasm_modules"
+    check(got[:5] == ["-XX:+UseParallelGC", library, "-cp", f"{root}/lib/tla2tools.jar:tlasm_modules/a.jar:tlasm_modules/z.jar", "tlc2.TLC"], got)
+    check(got[5] == "-deadlock" and got[-1] == "Spec", got)
     (p / "tlasm_modules" / "a.jar").write_bytes(b"other")
     m.run("-backend", "tlc", "Spec", cwd=p, status=255, says=["does not match tlasm.lock"])
     check(not m.log.exists(), "TLC ran with a jar the lock does not pin")
     m.run("-sync", cwd=p)
     m.run("-remove", "Own", cwd=p)
     check(not (p / "tlasm_modules" / "a.jar").exists(), "-remove left its jar")
+    # no jar: TLC still searches tlasm_modules (#1014), unless the user gives it a library
+    m.run("-remove", "Outer", cwd=p)
+    m.run("-backend", "tlc", "Spec", cwd=p)
+    check(m.argv()[1][1:4] == [library, "-cp", f"{root}/lib/tla2tools.jar"], m.argv())
+    check(m.ran("-backend", "tlc", "Spec", cwd=p, JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0].endswith("tlc/bin/tlc"), "the user's TLA-Library was replaced")
 
 
 def apalache(m):

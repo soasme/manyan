@@ -54037,6 +54037,15 @@ static char *bk_jars(const char *dir) {
     return path.s;
 }
 
+/* The project's tlasm_modules, which TLC is to search as Manyan does, or
+   NULL: none, or the user gives TLC a TLA-Library. */
+static char *bk_library(const char *dir) {
+    char *root = tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+    const char *given = getenv("JAVA_TOOL_OPTIONS");
+    struct stat st;
+    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
+}
+
 static int bk_run(int argc, char **argv) {
     if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
     char *name = xstrdup(argv[2]), *version = strchr(name, '@');
@@ -54052,14 +54061,17 @@ static int bk_run(int argc, char **argv) {
     int scan = 0;
     BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
     char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
-    /* TLC's own script gives it its jar alone: with a project's jars, run its
-       Java as the script does */
-    const char *jars = strcmp(name, "tlc") ? "" : bk_jars(dir);
-    char *args[a.n + 6];
+    /* TLC's own script gives it its jar alone and no property: with a
+       project's jars or tlasm_modules, run its Java as the script does */
+    int tlc = !strcmp(name, "tlc");
+    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir) : NULL;
+    char *args[a.n + 7];
     int n = 0;
-    if (*jars) {
+    if (*jars || library) {
+        if (library && strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
         args[n++] = tl_cat("%s/%s/jre/bin/java", c.where, name);
         args[n++] = "-XX:+UseParallelGC";
+        if (library) args[n++] = tl_cat("-DTLA-Library=%s", library);
         args[n++] = "-cp";
         args[n++] = tl_cat("%s/%s/lib/tla2tools.jar%s", c.where, name, jars);
         args[n++] = "tlc2.TLC";
