@@ -53368,6 +53368,43 @@ static void bk_check_entries(const char *archive, const char *name) {
     }
 }
 
+/* Whether the link at path, depth directories below top, stays within top:
+   relative, never going above it, and ending in it. */
+static int bk_link_inside(const char *top, const char *path, int depth) {
+    char to[PATH_MAX], real[PATH_MAX], within[PATH_MAX];
+    ssize_t n = readlink(path, to, sizeof to - 1);
+    if (n < 0 || *to == '/') return 0;
+    to[n] = 0;
+    for (const char *c = to; *c;) {
+        size_t len = strcspn(c, "/");
+        if (len == 2 && !strncmp(c, "..", 2)) depth--;
+        else if (len && !(len == 1 && *c == '.')) depth++;
+        if (depth < 0) return 0;
+        c += len + (c[len] == '/');
+    }
+    if (!realpath(path, real) || !realpath(top, within)) return 0;
+    size_t len = strlen(within);
+    return !strncmp(real, within, len) && (!real[len] || real[len] == '/');
+}
+
+/* Refuses what tar unpacked in dir, depth directories below top, that is no
+   file, directory or link within top: tar checks no more than names (#1037). */
+static void bk_check_tree(const char *archive, const char *top, const char *dir, int depth) {
+    DIR *d = opendir(dir);
+    if (!d) bk_die("cannot unpack %s: %s is not a directory", archive, dir);
+    for (struct dirent *e; (e = readdir(d));) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char *path = tl_cat("%s/%s", dir, e->d_name);
+        struct stat st;
+        if (lstat(path, &st)) bk_die("cannot unpack %s: %s: %s", archive, path, strerror(errno));
+        if (S_ISDIR(st.st_mode)) bk_check_tree(archive, top, path, depth + 1);
+        else if (S_ISLNK(st.st_mode)) {
+            if (!bk_link_inside(top, path, depth)) bk_die("cannot unpack %s: the link %s leads outside it", archive, path + strlen(top) + 1);
+        } else if (!S_ISREG(st.st_mode)) bk_die("cannot unpack %s: %s is not a file, directory or link", archive, path + strlen(top) + 1);
+    }
+    closedir(d);
+}
+
 /* The installed copy of c, if there is one. */
 static BkChecker *bk_have(BkChecker *c) {
     BkList have = bk_installed(c->name);
@@ -53390,6 +53427,10 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     char *x = tl_cat("%s/x", tmp);
     bk_mkdirs(x);
     if (bk_call((char *[]){"tar", "-xzf", archive, "-C", x, NULL})) bk_die("cannot unpack %s", archive);
+    char *top = tl_cat("%s/%s", x, c->name);
+    struct stat st;
+    if (lstat(top, &st) || !S_ISDIR(st.st_mode)) bk_die("cannot unpack %s: %s is not a directory", archive, c->name);
+    bk_check_tree(archive, top, top, 0);
     char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
     if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
     char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);

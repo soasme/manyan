@@ -45,7 +45,7 @@ def check(cond, what):
         sys.exit(f"backends.py: FAILED: {what}")
 
 
-def archive(base, name, version, evil=False):
+def archive(base, name, version, evil=False, links=()):
     """name's fake as a .tar.gz at base, and its index entry."""
     path = base / f"{name}-{version}-{TARGET}.tar.gz"
     with tarfile.open(path, "w:gz") as t:
@@ -58,6 +58,10 @@ def archive(base, name, version, evil=False):
         add(f"{name}/checker.json", json.dumps({"checker": name, "version": version, **({"run": run} if run else {})}).encode())
         if evil:
             add(f"{name}/../escape", b"x")
+        for member, to in links:   # a symbolic link to `to`, a FIFO with none
+            info = tarfile.TarInfo(f"{name}/{member}")
+            info.type, info.linkname = (tarfile.SYMTYPE, to) if to else (tarfile.FIFOTYPE, "")
+            t.addfile(info)
     return {"checker": name, "version": version, "target": TARGET, "url": f"file://{path}",
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
@@ -489,6 +493,22 @@ def removed_between_checks(m):
     check(p.returncode == 0 and "tlc 1.0.0" in out, f"an install removed between two looks: exit {p.returncode}:\n{out}")
 
 
+def unsafe_entries(m):
+    """Nothing is installed from an archive with a FIFO or a link that leads
+    out of the checker's directory, though its names are all in it (#1037)."""
+    for i, links in enumerate([[("etc", "/etc")], [("up", "../..")], [("self", "/dev/null")],
+                               [("c", "."), ("a", "c/../..")], [("back", "../../x/bad/bin/bad")],
+                               [("gone", "nowhere")], [("pipe", None)]]):
+        (m.base / f"a{i}").mkdir()
+        m.index(archive(m.base / f"a{i}", "bad", "1.0.0", links=links))
+        m.run("-backend-install", "bad", status=255, says=["cannot unpack"])
+        check(m.run("-backend-list") == "" and m.leftovers() == [], f"{links} was installed")
+    # a link that stays inside is a checker's own affair
+    m.index(archive(m.base, "good", "1.0.0", links=[("legal", "bin"), ("bin/again", "../checker.json")]))
+    m.run("-backend-install", "good")
+    check(m.run("-backend-list").startswith("good 1.0.0"), "links within the checker")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
@@ -497,7 +517,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
+        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks, unsafe_entries]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
