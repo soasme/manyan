@@ -36603,6 +36603,57 @@ static int lacks_behavior(void) {
     return init ? !next && checks : nvars || checks;
 }
 
+/* The SYMMETRY of operator name, its permutations' group. */
+static void use_symmetry(int name) {
+    /* As TLC: an undefined name is reported, an error evaluating it is thrown, and
+       what it makes is no set of functions if it cannot be enumerated. */
+    if (root_sym(name) && root_sym(name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
+        Buf m = {0};
+        buf_printf(&m, "The symmetry function %s must specify a set of permutations.\n", S(name));
+        print_exception("java.lang.RuntimeException", ": ", m.s);
+        stop(MANYAN_ERROR);
+    }
+    sigjmp_buf here, then;
+    handler = &here;
+    if (sigsetjmp(here, 0)) {
+        handler = NULL;
+        if (error_status == MANYAN_ERROR_CONFIG) { print_error(); stop(MANYAN_ERROR_CONFIG); }
+        if (stackless == 2) { message(1005, M_ERROR, "%s\n", stack_overflow); stop(MANYAN_ERROR); }   /* a Java Error, not wrapped */
+        print_error_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
+        stop(MANYAN_ERROR);
+    }
+    Value *made = eval(config_call(name, "symmetry function", 0), root_ctx);
+    handler = &then;
+    if (sigsetjmp(then, 0)) {
+        handler = NULL;
+        print_exception("java.lang.RuntimeException", ": ", "The symmetry operator must specify a set of functions.\n");
+        stop(MANYAN_ERROR);
+    }
+    Value *g = enumerate(made);
+    handler = NULL;
+    for (int j = 0; j < g->n; j++)
+        if (realize(g->u.set.elems[j])->kind != V_FCN || realize(g->u.set.elems[j])->made == MADE_RECORD) {   /* to TLC a tuple or a record is none */
+            print_exception("java.lang.RuntimeException", ": ", "The symmetry values must be function records.\n");
+            stop(MANYAN_ERROR);
+        }
+    if (warns(2300)) warn_symmetry_sets(root_sym(name)->def->body, g);
+    /* TLC drops a set of no more functions than its definition's body has arguments (Tool.getSymmetryPerms). */
+    if (root_sym(name)->def->body->n < g->n) {
+        for (int j = 0; j < g->n; j++) {
+            Value *f = realize(g->u.set.elems[j]);
+            for (int i = 0; i < f->n; i++)
+                if (fcn_key(f, i)->kind != V_MODEL || f->u.fcn.vals[i]->kind != V_MODEL) {
+                    print_exception("java.lang.RuntimeException", ": ", "Symmetry function must have model values as domain and range.\n");
+                    stop(MANYAN_ERROR);
+                }
+        }
+        Value *s = permutation_group(g);
+        symmetry = s->u.set.elems;
+        nsymmetry = s->n;
+        symmetry_tables();
+    }
+}
+
 static int setup_model(void) {
     for (int i = 0; i < root->ndecls; i++)
         if (root->decls[i]->kind == D_VAR) {
@@ -36611,7 +36662,7 @@ static int setup_model(void) {
         }
     order_variables();
     Expr *spec = NULL, *init = NULL, *next = NULL, *e;
-    int stray = 0, module_stray = 0, no_module = 0;   /* a name substituted for, or a module, the spec does not have */
+    int symmetry_name = 0, stray = 0, module_stray = 0, no_module = 0;   /* a name substituted for, or a module, the spec does not have */
     /* TLC takes the constants, then the invariants, then the rest but the
        constraints, then the constraints, then the action constraints. */
     /* As TLC: the constants, the invariants, the specification, its
@@ -36764,56 +36815,8 @@ static int setup_model(void) {
         } else if (strcmp(k, "VIEW") == 0) {
             view_expr = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "view function", 'r');
         }
-        else if (strcmp(k, "SYMMETRY") == 0) {
-            if (lacks_behavior()) continue;   /* TLC says so before it evaluates this */
-            /* As TLC: an undefined name is reported, an error evaluating it is thrown, and
-               what it makes is no set of functions if it cannot be enumerated. */
-            if (root_sym(it->name) && root_sym(it->name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
-                Buf m = {0};
-                buf_printf(&m, "The symmetry function %s must specify a set of permutations.\n", S(it->name));
-                print_exception("java.lang.RuntimeException", ": ", m.s);
-                stop(MANYAN_ERROR);
-            }
-            sigjmp_buf here, then;
-            handler = &here;
-            if (sigsetjmp(here, 0)) {
-                handler = NULL;
-                if (error_status == MANYAN_ERROR_CONFIG) { print_error(); stop(MANYAN_ERROR_CONFIG); }
-                if (stackless == 2) { message(1005, M_ERROR, "%s\n", stack_overflow); stop(MANYAN_ERROR); }   /* a Java Error, not wrapped */
-                print_error_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
-                stop(MANYAN_ERROR);
-            }
-            Value *made = eval(config_call(it->name, "symmetry function", 0), root_ctx);
-            handler = &then;
-            if (sigsetjmp(then, 0)) {
-                handler = NULL;
-                print_exception("java.lang.RuntimeException", ": ", "The symmetry operator must specify a set of functions.\n");
-                stop(MANYAN_ERROR);
-            }
-            Value *g = enumerate(made);
-            handler = NULL;
-            for (int j = 0; j < g->n; j++)
-                if (realize(g->u.set.elems[j])->kind != V_FCN || realize(g->u.set.elems[j])->made == MADE_RECORD) {   /* to TLC a tuple or a record is none */
-                    print_exception("java.lang.RuntimeException", ": ", "The symmetry values must be function records.\n");
-                    stop(MANYAN_ERROR);
-                }
-            if (warns(2300)) warn_symmetry_sets(root_sym(it->name)->def->body, g);
-            /* TLC drops a set of no more functions than its definition's body has arguments (Tool.getSymmetryPerms). */
-            if (root_sym(it->name)->def->body->n < g->n) {
-                for (int j = 0; j < g->n; j++) {
-                    Value *f = realize(g->u.set.elems[j]);
-                    for (int i = 0; i < f->n; i++)
-                        if (fcn_key(f, i)->kind != V_MODEL || f->u.fcn.vals[i]->kind != V_MODEL) {
-                            print_exception("java.lang.RuntimeException", ": ", "Symmetry function must have model values as domain and range.\n");
-                            stop(MANYAN_ERROR);
-                        }
-                }
-                Value *s = permutation_group(g);
-                symmetry = s->u.set.elems;
-                nsymmetry = s->n;
-                symmetry_tables();
-            }
-        } else if (strcmp(k, "ALIAS") == 0) alias_name = it->name;
+        else if (strcmp(k, "SYMMETRY") == 0) symmetry_name = it->name;
+        else if (strcmp(k, "ALIAS") == 0) alias_name = it->name;
         else if (strncmp(k, "POSTCONDITION", 13) == 0) {   /* TLC checks the command line's, of a module, first */
             posts = xrealloc(posts, sizeof *posts * (size_t)(nposts + 1));
             int at = nposts++;
@@ -36845,6 +36848,9 @@ static int setup_model(void) {
         }
     }
     }
+    /* TLC evaluates it once it has read the rest of the configuration, unless
+       that lacks a behavior to check. */
+    if (symmetry_name && !lacks_behavior()) use_symmetry(symmetry_name);
     return 0;
 }
 
