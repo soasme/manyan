@@ -29875,6 +29875,11 @@ static Value *search_config(void) {
     ssize_t n = readlink("/proc/self/exe", install, sizeof install - 1);
     snprintf(install, sizeof install, "%.*s", n > 0 ? (int)n : 7, n > 0 ? install : "unknown");
 #endif
+    /* A record's fields come in the order their names were first met: TLC's, for those the spec has not used. */
+    if (!simulating) {
+        const char *order[] = {"install", "mode", "deadlock", "seed", "fingerprint", "worker"};
+        for (int i = 0; i < 6; i++) intern(order[i]);
+    }
     Value *mode = mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), *where = mk_str(intern(install));
     if (!simulating)
         return mk_record(6, (const char *[]){"mode", "deadlock", "worker", "seed", "fingerprint", "install"},
