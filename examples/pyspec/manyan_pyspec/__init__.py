@@ -890,6 +890,8 @@ def models(path: Path) -> dict[str, Model]:
                 pass
             case ast.Expr(value=ast.Call(func=ast.Name(id="model"), args=[ast.Constant(value=str(name))],
                                          keywords=keywords)) if all(k.arg in FIELDS for k in keywords):
+                if name in found:
+                    raise SpecError(s.lineno, s.col_offset + 1, f"the model {name} is declared twice", str(path))
                 found[name] = Model({k.arg: k.value for k in keywords if k.arg}, file)
             case _:
                 raise SpecError(s.lineno, s.col_offset + 1, 'a models.py has only model("Name", ...)', str(path))
