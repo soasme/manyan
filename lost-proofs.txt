@@ -1,0 +1,4 @@
+400000 modules 132 compile_s 981.6 lost 1 rc differs []
+  LOST TwoPhase Safety_12
+1000000 modules 132 compile_s 1042.3 lost 0 rc differs []
+2000000 modules 132 compile_s 1250.9 lost 0 rc differs []

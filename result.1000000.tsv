@@ -1,0 +1,133 @@
+module	gen_s	compile_s	rc	peak_kb	cap_mb	sorry_theorems
+Assume	0.1	5.59	0	1996076	2048	DefineBad_11,Wrong
+Builtin	0.0	3.63	0	1943960	2048	
+BuiltinBad	0.0	3.67	0	1911060	2048	Moves
+Card	0.0	11.82	0	2074196	2048	
+CardBad	0.0	11.60	0	2075312	2048	Invariance_12
+Chain	0.1	5.95	0	2012056	2048	
+ChainSplit	0.1	6.20	0	1998904	2048	
+ChainSplitBad	0.1	6.13	0	1996652	2048	Live_110,Live_qed
+ChainWeak	0.1	5.97	0	1996108	2048	Live_19
+Cites	0.0	4.11	0	1933096	2048	
+CitesAssume	0.0	4.28	0	1916436	2048	
+CitesAssumeBad	0.0	4.33	0	1908884	2048	Twice
+CitesBad	0.0	4.05	0	1914588	2048	Halved
+Diamond	0.1	3.57	0	1859104	2048	
+DiamondBad	0.0	3.56	0	1839304	2048	Sides
+DivSum	0.0	4.58	0	1913180	2048	
+DivSumBad	0.0	3.93	0	1890512	2048	Common
+Divides	0.0	3.55	0	1943564	2048	
+DividesBad	0.0	3.45	0	1901860	2048	Other,Strict
+ExceptPath	0.1	5.06	0	1950424	2048	
+ExceptPathBad	0.1	7.46	0	1950440	2048	Typed_12
+ExceptSplit	0.1	13.15	0	2074748	2048	
+ExceptSplitBad	0.1	13.12	0	2063684	2048	Safe_12_22
+ExtCite	0.0	3.42	0	1907536	2048	
+ExtCiteBad	0.0	3.32	0	1910712	2048	Halved
+FairAll	0.0	5.44	0	2005056	2048	
+FairAllBad	0.0	5.54	0	1997680	2048	Live_qed
+FairInline	0.1	20.43	0	2164780	8192	
+FairInlineBad	0.1	19.69	0	2179928	8192	Cross_qed,Cup_qed,Filt_qed,Range_qed
+FairOne	0.1	15.09	0	2102516	8192	
+FairOneBad	0.1	14.42	0	2107880	8192	Lit_qed,One_qed,Str_qed,Two_qed
+FairRange	0.0	6.16	0	2009636	2048	
+FairRangeBad	0.0	6.14	0	2019128	2048	Live_qed
+FairSet	0.1	26.89	0	2223312	8192	
+FairSetBad	0.1	25.71	0	2253212	8192	Cross_qed,Cup_qed,Filt_qed,Map_qed,Sub_qed
+Flip	0.0	3.81	0	1916368	2048	
+FlipBad	0.0	3.81	0	1894352	2048	Flips
+Frame	0.1	4.73	0	1954144	2048	
+FrameBad	0.1	5.13	0	1938788	2048	Stays_12
+GCD	0.0	38.91	0	2064212	2048	
+Grant	0.0	5.59	0	1996784	2048	
+GrantTrue	0.0	4.98	0	1980404	2048	
+GrantUnfair	0.0	5.43	0	2013444	2048	Live_13,Live_qed
+IfStep	0.0	7.00	0	2003180	2048	
+IfStepBad	0.1	6.84	0	2001112	2048	Typed_12_21_31_41
+Image	0.0	3.49	0	1906544	2048	
+ImageBad	0.0	3.41	0	1890708	2048	Diagonal,Opaque
+Inline	0.0	5.04	0	2001404	2048	
+InlineBad	0.0	5.92	0	2014248	2048	Sides
+InstDef	0.1	6.40	0	1998508	2048	
+InstDefBad	0.1	6.46	0	2003200	2048	Refines_14
+InstDefine	0.1	4.41	0	1951644	2048	
+InstDefineBad	0.0	5.75	0	1935700	2048	T_12
+InstPrim	0.0	3.73	0	1956152	2048	
+InstPrimBad	0.0	4.31	0	1932872	2048	Same
+InstRecord	0.1	12.81	0	2138132	8192	
+InstRecordBad	0.1	12.40	0	2120616	8192	Refines_14_22_31
+InterComm	0.1	2.82	0	1884064	2048	
+InterCommBad	0.0	2.93	0	1867668	2048	Comm
+InvOp	0.0	5.09	0	1953892	2048	
+InvOpBad	0.1	4.73	0	1947788	2048	Safe_12
+InvTwo	0.1	4.23	0	1932992	2048	
+InvTwoBad	0.1	4.56	0	1927668	2048	Stays_12
+Lock	0.0	2.14	0	1873576	2048	
+Mutex	0.1	8.87	0	2056652	2048	
+MutexHide	0.1	88.46	0	2038572	8192	Safety_11,Safety_12,Safety_13
+MutexLock	0.1	15.60	0	2137580	8192	
+MutexLockBad	0.1	15.15	0	2146584	8192	Refines_14
+MutexLockHeld	0.1	16.72	0	2175808	8192	
+MutexLockI	0.1	15.82	0	2160652	8192	
+MutexLockIBad	0.1	15.14	0	2163672	8192	Refines_11
+MutexType	0.1	8.83	0	2040296	2048	Safety_12
+MutexWrong	0.1	8.69	0	2051832	2048	Safety_13
+Nested	0.0	2.63	0	1885424	2048	
+NestedBad	0.0	2.36	0	1882424	2048	Same_11_rest
+NewVar	0.0	2.43	0	1879968	2048	
+NewVarBad	0.0	2.44	0	1860784	2048	Same_qed
+NoWitness	0.1	11.27	0	2122360	8192	Lit_qed
+OpConst	0.0	4.34	0	1964164	2048	Wrong
+OpSym	0.1	5.18	0	1969464	2048	
+OpSymBad	0.1	5.13	0	1967216	2048	Safe_12
+OpenOnError	0.1	5.44	0	1988624	2048	Refines_12,Refines_13,Refines_qed,Stays_11,Stays_12,Stays_qed
+Parity	0.0	5.41	0	2005896	2048	
+ParityBad	0.0	4.39	0	1918508	2048	Halves,Least,Odds,Truncates
+Pick	0.1	6.46	0	2018492	2048	
+PickBad	0.1	7.48	0	2001072	2048	Both_13,Each_11,Pair_13
+PruneStd	0.0	2.95	0	1851652	2048	
+Pruned	0.0	3.91	0	1864844	2048	
+PrunedBad	0.0	4.29	0	1859892	2048	Both
+Range	0.1	4.40	0	1946392	2048	
+RangeBad	0.0	3.60	0	1906792	2048	Counts,Wraps
+RecStep	0.1	5.28	0	1939440	2048	
+RecStepBad	0.1	5.55	0	1929976	2048	Typed_12
+Ring	0.1	11.41	0	2040180	2048	
+RingBad	0.1	10.27	0	2023916	2048	Started,Typed_12
+RingName	0.1	6.42	0	1962160	2048	
+RingNameBad	0.1	6.18	0	1947660	2048	PcTyped_12
+SameLaterUse	0.0	3.37	0	1855644	2048	
+SameName	0.0	3.57	0	1859704	2048	
+SameNameBad	0.0	3.94	0	1841448	2048	Both
+Send	0.1	5.88	0	1983084	2048	
+SendBad	0.1	5.21	0	1974156	2048	Live_11,Live_12
+SeqFacts	0.1	5.21	0	2002032	2048	
+SeqFactsBad	0.0	7.08	0	1955864	2048	Count,Grows,Joined,Start,Step,Top
+SetFacts	0.1	8.14	0	2042504	2048	
+SetFactsBad	0.1	7.27	0	1988368	2048	CantorIn,CantorNe,Image,Meet,NotAll,Pairs,Types,Union
+SfEv	0.1	9.44	0	2035784	2048	
+SfEvBad	0.1	9.00	0	2027436	2048	Live_qed,Never_11
+Splice	0.0	5.18	0	1963528	2048	
+SpliceBad	0.1	4.67	0	1955592	2048	Zeroed
+SpliceInline	0.0	6.09	0	2035240	2048	
+SpliceInlineBad	0.0	6.56	0	2020960	2048	Both
+StepForms	0.0	5.64	0	1950912	2048	
+StepFormsBad	0.0	5.27	0	1949808	2048	Safety_12
+Suffices	0.1	9.54	0	2044724	2048	Bad_11,Cases2_13,HaveBad_12,PickBad_12
+Tuple	0.1	5.00	0	1990764	2048	
+TupleBad	0.0	2.79	0	1875716	2048	Cross,Enum
+TwoPhase	0.1	62.37	0	2195036	8192	
+Unchanged	0.1	4.29	0	1963320	2048	
+UnchangedBad	0.0	5.58	0	1915028	2048	Keeps
+Unghost	0.1	6.09	0	1881796	2048	
+UnghostBad	0.1	5.78	0	1875796	2048	Safe_12
+Unnamed	0.0	3.17	0	1903964	2048	
+UnnamedBad	0.0	3.39	0	1909200	2048	Even_1,Free_1
+Unnumbered	0.0	2.87	0	1893524	2048	
+UnnumberedBad	0.1	3.61	0	1883436	2048	Two_1_u2
+UseTop	0.0	5.66	0	1953524	2048	
+UseTopBad	0.0	5.87	0	1947208	2048	Safety_12
+Witness	0.1	4.28	0	1928452	2048	
+WitnessBad	0.0	3.84	0	1890072	2048	Body_11_qed,Member_12
+Zeros	0.0	3.00	0	1898424	2048	
+ZerosBad	0.0	3.32	0	1870936	2048	Zeros_100
