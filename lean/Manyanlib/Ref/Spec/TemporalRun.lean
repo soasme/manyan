@@ -448,8 +448,9 @@ abbrev AtomSat {U : Type u} (M : Model U) (ι : _root_.String → U) (κ : Scope
     Prop :=
   M.holds (atomIn M ι κ defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true
 
-/-- The connectives `toLtl` reads, which no definition may be. -/
-def connectives : List _root_.String := ["~", "/\\", "\\/", "=>", "<=>", "[]", "<>", "~>", "WF_", "SF_", "IF"]
+/-- The connectives `toLtl` reads, and `-+->` (`tden` reads it, `F -+-> G` of `Spec/OpenRun.lean`), which no
+definition may be. -/
+def connectives : List _root_.String := ["~", "/\\", "\\/", "=>", "<=>", "[]", "<>", "~>", "WF_", "SF_", "IF", "-+->"]
 
 /-- A temporal scope of the module's definitions `defs` above `ρ0`: each
 name it gives a temporal formula is of `Mb`, no connective is in it, and

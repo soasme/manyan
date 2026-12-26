@@ -516,6 +516,52 @@ theorem law_tAA_EE {hs : List _root_.String} (hτ : (hs.map ((·, none)) ++ τ).
       M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) (.op "~" [F]) b := fun b => (law_tnot hτ hρ).symm
   exact not_congr ⟨hide_mono (fun b => (e b).1) hs, hide_mono (fun b => (e b).2) hs⟩
 
+/-! ### `F -+-> G` (§16.2.4)
+
+`tden` asks the behavior that extends a prefix to start with it, as the
+prefix's states are; `WhilePlus` (`Open.lean`) asks it also to be of the
+variables `vars`, every other name `default`. Dropping that lets an
+extension give a name outside `vars` another value, which changes nothing
+where `F` and `G` read none: a constant is in `ρ`, not in a state. A formula
+that reads a name of the state outside `vars` it may (`x = 1` of an `x` that
+is not in `vars`: true of an extension that sets `x`, of none that leaves it
+`default`), and then the two differ, so the law says of `F` and `G` that they
+do not (`OnlyVars`). -/
+
+/-- `F` reads no name of a behavior's states but `vars`. -/
+def OnlyVars (vars : List _root_.String) (ρ : Scope U) (τ : TScope U) (F : Expr) : Prop :=
+  ∀ t t' : Behavior U, (∀ k, ∀ x ∈ vars, t k x = t' k x) → (M.tden ρ τ F t ↔ M.tden ρ τ F t')
+
+/-- `F -+-> G` of `tden`: `F => G` of the behavior, and `G` of the first `n + 1` states of it where `F` is of the
+first `n`, each of some behavior that starts with them (§16.2.4). -/
+theorem law_tWhile_def (hτ : τ.lookup "-+->" = none) :
+    M.tden ρ τ (.op "-+->" [F, G]) b ↔ (M.tden ρ τ F b → M.tden ρ τ G b) ∧
+      ∀ n, (∃ t : Behavior U, (∀ i < n, t i = b i) ∧ M.tden ρ τ F t) →
+        ∃ t : Behavior U, (∀ i < n + 1, t i = b i) ∧ M.tden ρ τ G t := by
+  have h1 : tem τ (.op "-+->" [F, G]) = true := by simp [tem, temporalOps]
+  rw [M.tden_op (by decide)]
+  simp only [h1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hτ, tdenList, tprim]
+
+/-- Of a behavior of `vars`, `F -+-> G` is `WhilePlus` (`Open.lean`), where `F` and `G` read no other names. -/
+theorem law_tWhile {vars : List _root_.String} (hτ : τ.lookup "-+->" = none) (hb : ∀ k, M.StateOf vars (b k))
+    (hF : M.OnlyVars vars ρ τ F) (hG : M.OnlyVars vars ρ τ G) :
+    M.tden ρ τ (.op "-+->" [F, G]) b ↔ M.WhilePlus vars ρ τ F G b := by
+  rw [law_tWhile_def hτ]
+  simp only [WhilePlus, PrefixSat]
+  -- the states of `t` with every name outside `vars` made `default` are a behavior of `vars`
+  let cl : Behavior U → Behavior U := fun t k x => if x ∈ vars then t k x else M.default
+  have hcl : ∀ t, (∀ k, M.StateOf vars (cl t k)) := fun t k x hx => by simp [cl, hx]
+  have hag : ∀ t, ∀ k, ∀ x ∈ vars, t k x = cl t k x := fun t k x hx => by simp [cl, hx]
+  have hpre : ∀ t n, (∀ i < n, t i = b i) → ∀ i < n, cl t i = b i := fun t n h i hi => by
+    funext x; by_cases hx : x ∈ vars
+    · simp [cl, hx, h i hi]
+    · simp [cl, hx, hb i x hx]
+  refine and_congr Iff.rfl ⟨fun h n ⟨t, _, ht, ft⟩ => ?_, fun h n ⟨t, ht, ft⟩ => ?_⟩
+  · obtain ⟨u, hu, gu⟩ := h n ⟨t, ht, ft⟩
+    exact ⟨cl u, hcl u, hpre u _ hu, (hG _ _ (hag u)).1 gu⟩
+  · obtain ⟨u, _, hu, gu⟩ := h n ⟨cl t, hcl t, hpre t n ht, (hF _ _ (hag t)).1 ft⟩
+    exact ⟨u, hu, gu⟩
+
 end
 end Manyanlib.Ref.Spec.Model
 

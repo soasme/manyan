@@ -392,4 +392,13 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.law_atom_not Spec.Model.law_atom_and Spec.Model.law_atom_or Spec.Model.law_atom_imp
 #assert_axioms Spec.Model.law_atom_iff Spec.Model.law_tnot
 
+-- `F -+-> G` as `tden` reads it (`Manyanlib/Ref/Spec/Temporal.lean`): *Specifying Systems* §16.2.4, as `WhilePlus` (`Manyanlib/Ref/Open.lean`)
+-- has it but for the extension of a prefix being of `vars`; of a behavior of `vars` the two are one, where `F` and `G` read no other name.
+#assert_axioms Spec.Model.law_tWhile_def Spec.Model.law_tWhile
+-- Of `tden`, where `While.check` says `F -+-> G` holds, it holds of every behavior of the specification in every model; where
+-- violated, a fair behavior does not satisfy it; of a property, it holds (`Manyanlib/Ref/Spec/OpenRun.lean`).
+#assert_axioms Spec.Model.whileBy_holds_model Spec.Model.whileBy_violated_model Spec.Model.tdenWhile_iff Spec.Model.tscopeOf_while
+#assert_axioms Spec.Model.tWhile_holds_model Spec.Model.tWhile_violated_model
+#assert_axioms Spec.Model.model_tWhile_holds Spec.Model.model_tWhile_violated Spec.Model.model_tWhile_of_property
+
 end Manyanlib.Ref

@@ -6,9 +6,10 @@ import Manyanlib.Ref.Spec.Temporal
 Trusted: these definitions say what the two operators mean of a model's
 behaviors, their formulas read by `tden`, as the user approved them; a
 change to one needs a new approval. `tden` reads `\EE` as `Hidden` does
-and `\AA h : F` as `~\EE h : ~F` (`Spec/Temporal.lean`, `Spec/Laws.lean`),
-not `-+->`: `While.check` (`OpenCheck.lean`) decides that (`Spec/OpenRun.lean`),
-and `\EE` is not decided yet.
+and `\AA h : F` as `~\EE h : ~F`, and `F -+-> G` as `WhilePlus` does, of a
+behavior of the variables `vars` (`Spec/Temporal.lean`, `Spec/Laws.lean`).
+`While.check` (`OpenCheck.lean`) decides `-+->` (`Spec/OpenRun.lean`); `\EE`
+is not decided yet.
 
 Both quantify over behaviors: each a state at each moment, of the
 variables `vars`, every other name `default` (`StateOf`), as a

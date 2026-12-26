@@ -5,8 +5,8 @@ import Manyanlib.Ref.Spec.Den
 
 `tden` says what a temporal formula means of a behavior of a model:
 `[]` as *Specifying Systems* defines it, `<>`, `~>`, `WF` and `SF` as
-Lamport defines them from it, and `\EE` and `\AA` as *The Temporal Logic
-of Actions* defines them. A part that is not temporal means what `den`
+Lamport defines them from it, `\EE` and `\AA` as *The Temporal Logic
+of Actions* defines them, and `-+->` as *Specifying Systems* does. A part that is not temporal means what `den`
 says of the behavior's first step. This file, with `Den.lean` and
 `Logic.lean`, is what a reader trusts of a property.
 
@@ -19,8 +19,7 @@ of a behavior, of its arguments; a name bound to no temporal formula is
 
 Where TLA⁺ leaves the value open, `tden` is `False` (so its negation
 `True`): a `CASE` of several guards true, or of none and no `OTHER`; a
-`RECURSIVE` temporal operator no finite expansion fixes; an operator it
-does not read (`-+->`); an operator not temporal applied to a
+`RECURSIVE` temporal operator no finite expansion fixes; an operator not temporal applied to a
 temporal argument; an atom of no Boolean value. Every bridge excludes
 these (`caseArm`, `tsemOk?`, `valsOk?`, `propAtomOk?`).
 -/
@@ -66,7 +65,7 @@ def TEntry.arg {U : Type u} : TEntry U → Bool × TOp U := fun (k, t) => (k, fu
 abbrev TScope (U : Type u) := List (_root_.String × Option (TEntry U))
 
 /-- The operators that make a formula temporal. -/
-def temporalOps : List _root_.String := ["[]", "<>", "~>", "WF_", "SF_", "\\EE", "\\AA"]
+def temporalOps : List _root_.String := ["[]", "<>", "~>", "WF_", "SF_", "\\EE", "\\AA", "-+->"]
 
 /-- `σ` is `τ` with stuttering steps added: each state of `τ` in turn, each
 one or more times, finitely many. (`f` is unbounded: a behavior that ends
@@ -228,6 +227,10 @@ def tprim (ρ : Scope U) : _root_.String → List Expr → List (TProp U) → TP
   -- `SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v`
   | "SF_", [v, a], _ => fun b => (∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (i + (j + k))) →
       ∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (i + (j + k))
+  -- `F -+-> G`, *Specifying Systems* §16.2.4 (`WhilePlus`, `Open.lean`): `F` true of a prefix is `F` true of
+  -- some behavior that starts with it
+  | "-+->", _, [a, g] => fun b => (a b → g b) ∧
+      ∀ n, (∃ t : Behavior U, (∀ i < n, t i = b i) ∧ a t) → ∃ t : Behavior U, (∀ i < n + 1, t i = b i) ∧ g t
   | "IF", [p, _, _], [_, a, g] => fun b => (M.atom ρ p b → a b) ∧ (¬ M.atom ρ p b → g b)
   | _, _, _ => fun _ => False
 
