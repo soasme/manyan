@@ -1,1 +1,1 @@
-apalache_examples_ben-or83/Ben_or83_proofs 1500
+apalache_examples_ben-or83/Ben_or83_proofs 1500 
