@@ -1,0 +1,23 @@
+	Command being timed: "env LEAN_PATH=/home/user/manyan/.lake/build/lib/lean python3 bench/tlapsbench/tlapsbench.py run --corpus /tmp/corpus --lib /tmp/libs/tlapm:/tmp/libs/community --shards 180 --shard 26 --out /tmp/run_9d2cf4662"
+	User time (seconds): 3555.63
+	System time (seconds): 15.94
+	Percent of CPU this job got: 198%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 30:01.92
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 5553548
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 68
+	Minor (reclaiming a frame) page faults: 544672
+	Voluntary context switches: 1433417
+	Involuntary context switches: 510438
+	Swaps: 0
+	File system inputs: 13752
+	File system outputs: 840
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

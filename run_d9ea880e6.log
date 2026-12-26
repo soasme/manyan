@@ -1,0 +1,1 @@
+{"name": "Consensus/Sets.tla", "static_s": 4.4, "static": "OK", "kw": 18, "theorems": 18, "steps": 79, "unread": 0, "generated": 333, "tla_calls": 68, "bare_sorry": 0, "comments": 260, "kinds": "claim=26,qed=22,assume=6,pick=7,case=6,witness=2,hide=5,suffices=5", "gen_s": 0.2, "lean_bytes": 328976, 
