@@ -383,7 +383,7 @@ it: each part `toLtl` makes an atom or a constant quiet (`quiet?`) and of
 the fragment where it is a constant; each it reads as temporal temporal
 whatever the scope (`temW?`), its names of `T`; each name it expands a
 definition of the module, of `T`, its arguments values ref has whole,
-the same at every moment; a `CASE` whose guards are constants, a `LET` of
+the same at every moment; a `CASE` whose guards are constants, or some are not and each arm is covered, a `LET` of
 a constant without parameters, and `\A`, `\E` over a set ref has whole,
 the same at every moment, each bound value of the fragment. -/
 def bridgeOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
@@ -410,7 +410,8 @@ def bridgeOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Boo
     | none => bridgeOk? ρ pos a depth && bridgeOk? ρ pos b depth
   | .case arms other => arms.all (fun q => leafOk? c θ O Rs ρ q.1) && match h : caseArm c ρ arms other with
     | some a => have := caseArm_lt h; bridgeOk? ρ pos a depth
-    | none => false
+    | none => !arms.all (fun q => (constBool c ρ q.1).isSome) &&
+        arms.attach.all (fun q => bridgeOk? ρ pos q.1.2 depth) && (match other with | some o => bridgeOk? ρ pos o depth | none => true)
   | .letIn x ps d body => ps.isEmpty && quiet? Mb d && match foldDef c (.expr d ρ) with
     | .val v => foldOk? c θ O Rs ρ d (.val v) && valsOk? Rs [(x, .val v)] && bridgeOk? ((x, .val v) :: ρ) pos body depth
     | _ => false
@@ -433,7 +434,7 @@ def bridgeOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Boo
     | _ => false
   | _ => false
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega) | (apply Prod.Lex.right; have := List.sizeOf_lt_of_mem (Subtype.property ‹{x // x ∈ arms}›); have := pair_snd_lt (Subtype.val ‹{x // x ∈ arms}›); simp at *; omega)
 
 end
 
@@ -664,6 +665,68 @@ theorem pairs_foldl_disj {β α : Type} {σ : Type _} {I : α → σ → σ → 
   | _, _, .nil, acc => by simp
   | _, _, .cons hxy hp, acc => by
     rw [List.foldl_cons, pairs_foldl_disj hp, Ltl.disj_sat, hxy]; simp [or_assoc]
+
+/-- `caseOne`, or `o` where no guard holds. -/
+def caseOneO : List (Prop × Prop) → Prop → Prop
+  | [], o => o
+  | (g, a) :: gs, o => (g ∧ (∀ p ∈ gs, ¬ p.1) ∧ a) ∨ (¬ g ∧ caseOneO gs o)
+
+theorem caseOneO_iff : ∀ (gs : List (Prop × Prop)) (o : Prop),
+    caseOneO gs o ↔ caseOne gs ∨ ((∀ g ∈ gs, ¬ g.1) ∧ o)
+  | [], o => by simp [caseOneO, caseOne]
+  | (g, a) :: gs, o => by
+    rw [caseOneO, caseOneO_iff gs o, caseOne]
+    simp only [List.mem_cons, forall_eq_or_imp]
+    by_cases hg : g <;> simp [hg]
+
+theorem pand_sat {α σ} {I : α → σ → σ → Bool → Prop} {b : _root_.Nat → σ} (pos : Bool) (f g : Ltl α) :
+    (Ltl.pand pos f g).Sat I b ↔ if pos then (f.Sat I b ∧ g.Sat I b) else (f.Sat I b ∨ g.Sat I b) := by
+  cases pos <;> simp [Ltl.pand, Ltl.conj_sat, Ltl.disj_sat]
+
+theorem por_sat {α σ} {I : α → σ → σ → Bool → Prop} {b : _root_.Nat → σ} (pos : Bool) (f g : Ltl α) :
+    (Ltl.por pos f g).Sat I b ↔ if pos then (f.Sat I b ∨ g.Sat I b) else (f.Sat I b ∧ g.Sat I b) := by
+  cases pos <;> simp [Ltl.por, Ltl.conj_sat, Ltl.disj_sat]
+
+/-- No guard of the arms holds, as `noneHolds` says it of the guards `leaf` reads. -/
+theorem noneHolds_sat {σ} {I : Expr × Env → σ → σ → Bool → Prop}
+    {b : _root_.Nat → σ} {c : Ctx} {ρ : Env} {G : Expr → Prop} (pos : Bool) :
+    ∀ arms : List (Expr × Expr), (∀ q ∈ arms, (leaf c ρ (!pos) q.1).Sat I b ↔ (G q.1 ↔ (!pos) = true)) →
+      ((noneHolds c ρ pos arms).Sat I b ↔ ((∀ q ∈ arms, ¬ G q.1) ↔ pos = true))
+  | [], _ => by cases pos <;> simp [noneHolds, Ltl.Sat]
+  | q :: arms, hg => by
+    have ih := noneHolds_sat (I := I) (b := b) (c := c) (ρ := ρ) (G := G) pos arms fun q hq => hg q (.tail _ hq)
+    have hq := hg q (.head _)
+    unfold noneHolds at ih ⊢
+    rw [List.foldr_cons, pand_sat, ih, hq]
+    simp only [List.mem_cons, forall_eq_or_imp]
+    cases pos <;> by_cases h1 : G q.1 <;> by_cases h2 : ∀ x ∈ arms, ¬ G x.1 <;> simp [h1, h2]
+
+/-- A `CASE` of guards some of which are not constants: what `caseFormula` writes holds
+just where the guards and arms are those of `caseOneO`. -/
+theorem caseFormula_sat {σ} {I : Expr × Env → σ → σ → Bool → Prop} {b : _root_.Nat → σ} {c : Ctx} {ρ : Env}
+    {G A : Expr → Prop} {O : Prop} (pos : Bool) {o : Formula} (ho : o.Sat I b ↔ (O ↔ pos = true))
+    {arms : List (Expr × Expr)} {fs : List Formula} (hp : Pairs (fun q f => f.Sat I b ↔ (A q.2 ↔ pos = true)) arms fs)
+    (hg : ∀ (p : Bool), ∀ q ∈ arms, (leaf c ρ p q.1).Sat I b ↔ (G q.1 ↔ p = true)) :
+    (caseFormula c ρ pos arms fs o).Sat I b ↔ (caseOneO (arms.map fun q => (G q.1, A q.2)) O ↔ pos = true) := by
+  revert hg
+  induction hp with
+  | nil => intro _; simpa [caseFormula, caseOneO] using ho
+  | @cons q f arms fs hf hp ih =>
+    intro hg
+    obtain ⟨g, a⟩ := q
+    have ih := ih fun p q hq => hg p q (.tail _ hq)
+    have hn := noneHolds_sat (G := G) (c := c) (ρ := ρ) (I := I) (b := b) pos arms fun q hq => hg _ q (.tail _ hq)
+    have hg1 : (leaf c ρ pos g).Sat I b ↔ (G g ↔ pos = true) := hg pos (g, a) (.head _)
+    have hg2 : (leaf c ρ (!pos) g).Sat I b ↔ (G g ↔ (!pos) = true) := hg (!pos) (g, a) (.head _)
+    have hf' : f.Sat I b ↔ (A a ↔ pos = true) := hf
+    rw [caseFormula, por_sat, pand_sat, pand_sat, pand_sat, hg1, hg2, hn, hf', ih]
+    have hN : (∀ p ∈ arms.map (fun q => (G q.1, A q.2)), ¬ p.1) ↔ ∀ x ∈ arms, ¬ G x.1 :=
+      ⟨fun h x hx => h _ (List.mem_map_of_mem hx), fun h p hp => by
+        obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp; exact h q hq⟩
+    simp only [List.map_cons, caseOneO, hN]
+    generalize (∀ x ∈ arms, ¬ G x.1) = N
+    generalize caseOneO (arms.map fun q => (G q.1, A q.2)) O = C
+    cases pos <;> by_cases h1 : G g <;> by_cases h2 : A a <;> by_cases h3 : N <;> by_cases h4 : C <;> simp_all
 
 section Bridge
 variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
@@ -1190,8 +1253,44 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
         rcases caseArm_mem ha with ⟨q, hq, rfl⟩ | rfl
         · exact .arm hq hm
         · exact .other hm
-      · simp at hb
-    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+      · next hn' => rw [ha] at hn'; cases hn'
+    · next hn =>
+      split at hb
+      · next a' ha' => rw [hn] at ha'; cases ha'
+      next hn' =>
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hb
+      obtain ⟨⟨hnc, harms⟩, hother⟩ := hb
+      simp only [hnc, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨fs, hfs, h⟩ := bind_ok h
+      have hmem : ∀ y, T y = true → ρ.lookup y = none → ∀ q ∈ arms, Mentions y q.2 → tflag τw y = true :=
+        fun y hy hl q hq hm => hT y hy hl (.arm hq hm)
+      have hp : Pairs (fun (q : Expr × Expr) (g : Formula) => g.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+          (M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) q.2 b ↔ pos = true)) arms fs :=
+        pairs_mono (pairs_of_mapM (fun _ _ h => h) hfs) fun q hq g hg =>
+          toLtl_tden ρ pos q.2 depth hg (List.all_eq_true.1 harms ⟨q, hq⟩ (List.mem_attach _ _)) hρ hk
+            (fun y hy hl hm => hmem y hy hl q hq hm) b
+      have hG : ∀ (p : Bool), ∀ q ∈ arms, (leaf (tie Oracle.exec w n) ρ p q.1).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+          (M.atom (M.constScope ι (vals ρ) ++ ρ0) q.1 b ↔ p = true) :=
+        fun p q hq => leaf_tden hM hι mo hw hwd hwv hρ (hg q hq) b
+      rw [Model.tden]
+      simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      rw [tdenArms_eq, tdenOther_eq, caseSat_iff]
+      cases other with
+      | none =>
+        simp only [pure, Except.pure, bind, Except.bind, Except.ok.injEq] at h; subst h
+        rw [caseFormula_sat (G := fun p => M.atom (M.constScope ι (vals ρ) ++ ρ0) p b)
+          (A := fun e => M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e b) (O := False) pos
+          (by cases pos <;> simp [Ltl.Sat]) hp hG, caseOneO_iff]
+        simp
+      | some e =>
+        obtain ⟨o, ho, h⟩ := bind_ok h
+        simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+        have hO := toLtl_tden ρ pos e depth ho hother hρ hk
+          (fun y hy hl hm => hT y hy hl (.other hm)) b
+        rw [caseFormula_sat (G := fun p => M.atom (M.constScope ι (vals ρ) ++ ρ0) p b)
+          (A := fun e => M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e b)
+          (O := M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e b) pos hO hp hG, caseOneO_iff]
+        simp only [Option.map_some, Option.some.injEq, exists_eq_left']
   · -- LET of a constant
     next x ps d body =>
     simp only [Bool.and_eq_true] at hb
@@ -1379,7 +1478,8 @@ decreasing_by
   all_goals first
     | (apply Prod.Lex.left; omega)
     | (subst_vars; first | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) |
-        (apply Prod.Lex.right; simp; omega))
+        (apply Prod.Lex.right; simp; omega) |
+        (apply Prod.Lex.right; have := List.sizeOf_lt_of_mem hq; have := pair_snd_lt q; simp at *; omega))
 
 end Bridge
 
@@ -1819,7 +1919,8 @@ include hM hι mo hw hwd hwv in
 where `tsem` says `e` holds (does not), where `tsemOk?` covers it.
 
 Where `tsemOk?` does not, the bridge says nothing; it does not cover,
-in a temporal formula, a `CASE` whose guards are not constants, a `LET`
+in a temporal formula, a `CASE` of several guards that are constants and
+TRUE, or of none and no `OTHER`, a `LET`
 with parameters or of a value that changes from moment to moment, a
 quantifier over a set ref does not have whole and the same at every
 moment, a formula `toLtl` nests deeper than 1000, one `temporal` cannot

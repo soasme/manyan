@@ -1,0 +1,7 @@
+states 3
+init 1
+depth 3
+property Cycle holds
+property Wrong violated
+property Other holds
+property NotOther violated
