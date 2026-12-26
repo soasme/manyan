@@ -52038,6 +52038,7 @@ static int ir_run(const ManyanIR *ir, const ManyanOptions *o, int (*run)(const M
     if (!root_at || o->fmt || o->lint || o->typecheck || o->symbolic) {
         snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : nested ? "a nested module not ended" : !root_at ? "the builder has no module"
                  : "-fmt, -lint, -typecheck and -symbolic read TLA+ text, not the IR");
+        first_error_expr = NULL, nfrozen = 0;   /* and nowhere: not where the last check's error was */
         return MANYAN_ERROR;
     }
     ManyanOptions c = *o;
