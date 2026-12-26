@@ -286,6 +286,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 51 | An operator whose body is a numeral or a string, given to a CommunityModules override such as `FoldLeft` † | `Cannot cast ... to tlc2.value.impl.OpValue` | as TLC | applied | it is an operator; #824 |
 | 52 | `TLCGet("level")` in a `VIEW` under `SYMMETRY` † | 1 for a state a permutation changes | as TLC | the state's level | it is the state's level, whichever state stands for its orbit; #840 |
 | 54 | A variable an `INSTANCE` keeps, under the instance's `ENABLED`, primed by an argument † | the module's own `v'` | as TLC | a variable of its own: renamed as with `v <- v` | §17.8; #899 |
+| 55 | `\A` as a condition of an action, a later member raising an error † | reports the error: it takes the first member, then the others from the last | as TLC | no step, where a member it takes first is `FALSE` | a conjunction with a `FALSE` conjunct is `FALSE`; #1126 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -316,6 +317,10 @@ table's order. Where it says "Manyan" alone, it means the default.
   is `TRUE`, `\E` `FALSE` and `{e : a \in {}, b \in S}` empty whatever `S`
   is, as their definitions say. TLC evaluates `S` first and reports its
   error, and so does Manyan; with `-strict` it stops at the empty set.
+- `\A` as a condition of an action: TLC takes it as the conjunction of its
+  members, the first, then the others from the last, and so does Manyan.
+  With `-strict` the condition is a formula: where a member before the
+  failing one is `FALSE`, there is no step and no error.
 - `@'` in `[f EXCEPT ![d] = e]`: `@` is `f[d]`, so `@'` is `(f[d])'`. TLC
   takes it as `@`, `f[d]` in the current state
   ([tlaplus#1521](https://github.com/tlaplus/tlaplus/issues/1521)), and
