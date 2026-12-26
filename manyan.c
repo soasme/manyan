@@ -37219,6 +37219,27 @@ static TF *tf_whole(TF *t, unsigned long made, Expr *e, Ctx c, int neg) {
     return !strict && tf_nonconstants == made && level_in_bound(e, c) >= 2 ? tf_atom(e, c, neg) : t;
 }
 
+static TF *tf_recurs(TF *f);
+static void tf_split(TF *f, TF **rest, TF **later) {
+    if (f->op == TF_AND) {
+        tf_split(f->a, rest, later);
+        tf_split(f->b, rest, later);
+        return;
+    }
+    TF **to = f->op == TF_EVENTUALLY && !f->until ? later : rest;
+    if (to == later) f = tf_recurs(f->a);
+    *to = *to ? tf_new(TF_AND, *to, f) : f;
+}
+
+/* []<>f, each <> among f's conjuncts on its own: []<>(a /\ <>b) is
+   []<>a /\ []<>b, whose tableau does not grow with the nesting. */
+static TF *tf_recurs(TF *f) {
+    TF *rest = NULL, *later = NULL;
+    tf_split(f, &rest, &later);
+    if (!later) return tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, f, NULL), NULL);
+    return rest ? tf_new(TF_AND, tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, rest, NULL), NULL), later) : later;
+}
+
 static TF *to_tf(Expr *e, Ctx c, int neg) {
     if (e->kind == X_LET) return to_tf(e->args[0], temporal_let(e, c), neg);
     /* -+->, which TLC cannot handle: as the property or a Boolean part of it,
@@ -37308,7 +37329,9 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         temporal_depth++;
         TF *t = to_tf(e->args[0], c, neg);
         temporal_depth--;
-        return tf_new((e->kind == K_ALWAYS) != neg ? TF_ALWAYS : TF_EVENTUALLY, t, NULL);
+        t = tf_new((e->kind == K_ALWAYS) != neg ? TF_ALWAYS : TF_EVENTUALLY, t, NULL);
+        /* Not with an action, which TLC's tableau refuses in the nested form. */
+        return t->op == TF_ALWAYS && t->a->op == TF_EVENTUALLY && !tf_has(t, 0) ? tf_recurs(t->a->a) : t;
     }
     case K_LEADSTO: {
         /* P ~> Q is [](~P \/ <>Q). */
