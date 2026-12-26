@@ -1,0 +1,21 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant P is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ lv = 2
+/\ an = 1
+
+State 2: <N line 6, col 6 to line 6, col 15 of module alias_level_primed_at_last_state>
+/\ a = 1
+/\ lv = 3
+/\ an = 2
+
+State 3: <N line 6, col 6 to line 6, col 15 of module alias_level_primed_at_last_state>
+/\ a = 2
+/\ lv = 3
+/\ an = 2
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
