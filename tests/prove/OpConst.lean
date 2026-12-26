@@ -516,14 +516,14 @@ set_option maxHeartbeats 9000000 in
 theorem Closed_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Closed_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_FS»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_FS»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_FS»]) | (intro s t; have := hA s t; tla_bounded 2000000 (tla [«lookup_FS»])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Closed_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Closed_11 : ∀ s t, M.holds (M.den (S M c) claim_Closed_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Closed_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Closed_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Closed_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Closed, of its steps, in the module's definitions. -/
 theorem Closed_steps {U : Type} (M : Model U) (c : Consts U)
@@ -542,13 +542,13 @@ set_option maxHeartbeats 9000000 in
 theorem Safety_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safety_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_FS»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_Next», «lookup_FS»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Next», «lookup_FS»]) | (intro s t; have := hA s t; tla_bounded 2000000 (tla [«lookup_Next», «lookup_FS»])) | sorry
 
 theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
@@ -586,7 +586,7 @@ set_option maxHeartbeats 9000000 in
 theorem Wrong {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wrong { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Wrong, of its steps, in the module's definitions. -/
 theorem Wrong_steps {U : Type} (M : Model U) (c : Consts U)

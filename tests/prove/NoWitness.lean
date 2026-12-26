@@ -1173,19 +1173,19 @@ set_option maxHeartbeats 9000000 in
 theorem Inf_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Inf_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish», «lookup_InfNext»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish», «lookup_InfNext»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Inf_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Inf_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Inf_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Inf_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 theorem Inf_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1222,19 +1222,19 @@ set_option maxHeartbeats 9000000 in
 theorem Var_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Var_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish», «lookup_VarNext»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish», «lookup_VarNext»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Var_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Var_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Var_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Var_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 -- Var_qed: a temporal claim of none of the forms read, left open
 
@@ -1251,7 +1251,7 @@ theorem Lit_qed {U : Type} (M : Model U) (c : Consts U)
       ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
   "\\cup"
   [.name "Nat", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Lit, of its steps, in the module's definitions. -/
 theorem Lit_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1286,19 +1286,19 @@ set_option maxHeartbeats 9000000 in
 theorem Cat_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cat_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish», «lookup_CatNext»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish», «lookup_CatNext»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Cat_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cat_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Cat_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cat_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 theorem Cat_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

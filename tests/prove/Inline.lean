@@ -604,7 +604,7 @@ set_option maxHeartbeats 9000000 in
 theorem Sides {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sides { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Two», «lookup_Double», «lookup_Low», «lookup_High», «lookup_K», «lookup_I!$K», «lookup_I!Two», «lookup_I!Double», «lookup_I!Low», «lookup_I!High», «lookup_I!Sum»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Two», «lookup_Double», «lookup_Low», «lookup_High», «lookup_K», «lookup_I!$K», «lookup_I!Two», «lookup_I!Double», «lookup_I!Low», «lookup_I!High», «lookup_I!Sum»]) | sorry
 
 /-- Sides, of its steps, in the module's definitions. -/
 theorem Sides_steps {U : Type} (M : Model U) (c : Consts U)

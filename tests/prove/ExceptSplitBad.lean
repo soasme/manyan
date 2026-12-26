@@ -785,31 +785,31 @@ set_option maxHeartbeats 9000000 in
 theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Init», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Init», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_2 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_21 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_21 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Prepare», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Prepare», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_22 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_22 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_canCommit», «lookup_notCommitted», «lookup_Decide», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_canCommit», «lookup_notCommitted», «lookup_Decide», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_23 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_23 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_2_qed {U : Type} (M : Model U) (c : Consts U)
@@ -818,7 +818,7 @@ theorem Safe_12_2_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Safe_12_22 : ∀ s t, M.holds (M.den (S M c) claim_Safe_12_22 { cur := s, nxt := t }))
     (h_Safe_12_23 : ∀ s t, M.holds (M.den (S M c) claim_Safe_12_23 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_2_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»]) | (intro s t; have := h_Safe_12_21 s t; have := h_Safe_12_22 s t; have := h_Safe_12_23 s t; tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»]) | (intro s t; have := h_Safe_12_21 s t; have := h_Safe_12_22 s t; have := h_Safe_12_23 s t; tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»])) | sorry
 
 theorem Safe_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

@@ -1349,8 +1349,8 @@ needed where `P` is `I`) is proved by `inv1`, also where `I` applies operators t
 none applying itself (`tests/prove/InvOp`; where `I` is not known to be a state predicate it is left open
 and no `<Thm>_spec` is written); any other is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
-(`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 4000000
-heartbeats; a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
+(`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 2000000
+thousand heartbeats (ten times Lean's default); a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
 `Append` and `\o` give (`Spec/TlaSeq.lean`; `tests/prove/SeqFacts`). Where `grind` fails,
 integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 `*`, `\div` and `%` (by a literal divisor), the orders and `IF`, and

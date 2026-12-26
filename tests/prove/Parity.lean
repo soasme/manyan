@@ -687,7 +687,7 @@ set_option maxHeartbeats 9000000 in
 theorem Double {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Double { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Even»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Even»]) | sorry
 
 /-- Double, of its steps, in the module's definitions. -/
 theorem Double_steps {U : Type} (M : Model U) (c : Consts U)
@@ -706,7 +706,7 @@ set_option maxHeartbeats 9000000 in
 theorem Either {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Either { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Even», «lookup_Odd»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Even», «lookup_Odd»]) | sorry
 
 /-- Either, of its steps, in the module's definitions. -/
 theorem Either_steps {U : Type} (M : Model U) (c : Consts U)
@@ -725,7 +725,7 @@ set_option maxHeartbeats 9000000 in
 theorem Least {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Least { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Min»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Min»]) | sorry
 
 /-- Least, of its steps, in the module's definitions. -/
 theorem Least_steps {U : Type} (M : Model U) (c : Consts U)
@@ -744,7 +744,7 @@ set_option maxHeartbeats 9000000 in
 theorem Floor {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Floor { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Floor, of its steps, in the module's definitions. -/
 theorem Floor_steps {U : Type} (M : Model U) (c : Consts U)
@@ -763,7 +763,7 @@ set_option maxHeartbeats 9000000 in
 theorem Below {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Below { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Below, of its steps, in the module's definitions. -/
 theorem Below_steps {U : Type} (M : Model U) (c : Consts U)

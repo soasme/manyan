@@ -473,13 +473,13 @@ set_option maxHeartbeats 9000000 in
 theorem PcTyped_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_PcTyped_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_PcOK», «lookup_Init»]) | tla_bounded 4000000 (unfold_defs [«lookup_PcOK», «lookup_Init»] at *; tla_rigid; tla_close h) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_PcOK», «lookup_Init»]) | tla_bounded 2000000 (unfold_defs [«lookup_PcOK», «lookup_Init»] at *; tla_rigid; tla_close h) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem PcTyped_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_PcTyped_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_PcOK», «lookup_Next»]) | tla_bounded 4000000 (unfold_defs [«lookup_PcOK», «lookup_Next»] at *; tla_rigid; tla_close h) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_PcOK», «lookup_Next»]) | tla_bounded 2000000 (unfold_defs [«lookup_PcOK», «lookup_Next»] at *; tla_rigid; tla_close h) | sorry
 
 theorem PcTyped_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

@@ -996,19 +996,19 @@ set_option maxHeartbeats 9000000 in
 theorem One_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem One_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem One_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 theorem One_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1044,25 +1044,25 @@ set_option maxHeartbeats 9000000 in
 theorem Two_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_10 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Procs»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Procs»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Two_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Two_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Two_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1212,25 +1212,25 @@ set_option maxHeartbeats 9000000 in
 theorem Lit_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_10 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Lit_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Lit_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Lit_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
 theorem Lit_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1378,25 +1378,25 @@ set_option maxHeartbeats 9000000 in
 theorem Str_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_10 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Str_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Str_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Str_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
 theorem Str_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

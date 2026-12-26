@@ -471,21 +471,21 @@ set_option maxHeartbeats 9000000 in
 theorem T_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_T_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem T_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_T_11 : ∀ s t, M.holds (M.den (S M c) claim_T_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_T_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Inv»]) | (intro s t; have := h_T_11 s t; tla_bounded 4000000 (tla [«lookup_Inv»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Inv»]) | (intro s t; have := h_T_11 s t; tla_bounded 2000000 (tla [«lookup_Inv»])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem T_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_T_12 : ∀ s t, M.holds (M.den (S M c) claim_T_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_T_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_T_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_T_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem T_qed {U : Type} (M : Model U) (c : Consts U)
@@ -493,7 +493,7 @@ theorem T_qed {U : Type} (M : Model U) (c : Consts U)
     (h_T_12 : ∀ s t, M.holds (M.den (S M c) claim_T_12 { cur := s, nxt := t }))
     (h_T_12_qed : ∀ s t, M.holds (M.den (S M c) claim_T_12_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_T_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_T_12 s t; have := h_T_12_qed s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_T_12 s t; have := h_T_12_qed s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- T, of its steps, in the module's definitions. -/
 theorem T_steps {U : Type} (M : Model U) (c : Consts U)

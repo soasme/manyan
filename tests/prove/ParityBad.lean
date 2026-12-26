@@ -528,7 +528,7 @@ set_option maxHeartbeats 9000000 in
 theorem Odds {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Odds { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Even»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Even»]) | sorry
 
 /-- Odds, of its steps, in the module's definitions. -/
 theorem Odds_steps {U : Type} (M : Model U) (c : Consts U)
@@ -547,7 +547,7 @@ set_option maxHeartbeats 9000000 in
 theorem Least {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Least { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Min»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Min»]) | sorry
 
 /-- Least, of its steps, in the module's definitions. -/
 theorem Least_steps {U : Type} (M : Model U) (c : Consts U)
@@ -566,7 +566,7 @@ set_option maxHeartbeats 9000000 in
 theorem Halves {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Halves { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Halves, of its steps, in the module's definitions. -/
 theorem Halves_steps {U : Type} (M : Model U) (c : Consts U)
@@ -585,7 +585,7 @@ set_option maxHeartbeats 9000000 in
 theorem Truncates {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Truncates { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Truncates, of its steps, in the module's definitions. -/
 theorem Truncates_steps {U : Type} (M : Model U) (c : Consts U)

@@ -389,7 +389,7 @@ set_option maxHeartbeats 9000000 in
 theorem Flips {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Flips { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Type», «lookup_Rcv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Type», «lookup_Rcv»]) | sorry
 
 /-- Flips, of its steps, in the module's definitions. -/
 theorem Flips_steps {U : Type} (M : Model U) (c : Consts U)
