@@ -9603,6 +9603,21 @@ static int defined_in(Module *m, Def *x) {
 static void redefined_at(Def *old, Def *d, Expr *where, Expr *at);
 static void redefined(Def *old, Def *d, Expr *where) { redefined_at(old, d, where, NULL); }
 
+/* A LET's instance d under the name of an instance of other arity: as
+   SANY, each I!x both bring clashes too, before I does. */
+static void instance_clashes(Def *old, Def *d, Expr *here, const char *there) {
+    if (d->kind != D_INST || d->local != 2 || old->kind != D_INST || !d->target || !old->target || def_arity(old) == def_arity(d)) return;
+    CtxNames c = context_enumeration(d->target), o = context_enumeration(old->target);
+    for (int i = 0; i < c.n; i++) {
+        Def *x = c.a[i].def;
+        if (!x || c.a[i].local || x->kind == D_CONST || x->kind == D_VAR || x->kind == D_THM) continue;
+        for (int j = 0; j < o.n; j++)
+            if (o.a[j].def && !o.a[j].local && !strcmp(o.a[j].name, c.a[i].name))
+                semantic_note(here, "Multiply-defined symbol '%s!%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), c.a[i].name, there);
+    }
+    xfree(c.a), xfree(o.a);
+}
+
 /* Definition d of old's name, its body resolved: as SANY adds it, an error
    if their kinds or arities differ (its "already defined" was before). */
 static void redefined_after(Def *old, Def *d) {
@@ -9610,6 +9625,7 @@ static void redefined_after(Def *old, Def *d) {
     Expr here = def_span(d), there = sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
     Buf t = {0};
     file_loc_text(&t, &there);
+    instance_clashes(old, d, &here, t.s);
     semantic_note(&here, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), t.s);
     xfree(t.s);
 }
@@ -9643,6 +9659,7 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
         sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
                      h.s, S(d->name), t.s);
     } else if (!defined || misplaced) {
+        instance_clashes(old, d, &here, t.s);
         semantic_note(&here, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), t.s);
     }
     if (defined && !misplaced)
