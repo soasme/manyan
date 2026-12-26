@@ -1198,7 +1198,7 @@ omit M in
 /-- `instOk?` of an instance without parameters of a plain module, a part at a time. -/
 theorem instOk?_parts {mods : List Module} {n : _root_.Nat} {nt : Bool} {i : Instance} {N n' : Module}
     {D : List (_root_.String × List _root_.String × Expr)} {Γ : List _root_.String}
-    (hi : i.params.isEmpty = true) (hp : plain? mods n N = true)
+    (hi : i.params.isEmpty = true) (hp : plain? mods n N = true) (htw : noEnabled? N = true)
     (hs : scopedFast? mods ((flatPlain mods n N).map (·.1)) n N = true)
     (hen : (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·)) = true)
     (hd : (n'.vars ++ n'.consts).Nodup) (hdn : (n'.defs.map (·.1)).Nodup)
@@ -1222,7 +1222,7 @@ theorem instOk?_parts {mods : List Module} {n : _root_.Nat} {nt : Bool} {i : Ins
   simp only [Bool.and_eq_true] at h1 h2 h3
   unfold instOk?
   simp only [hi, hp, hs, hen, decide_eq_true hd, decide_eq_true hdn, h1.1, h1.2, h2.1, h2.2, h3.1, h3.2, hself, hl,
-    hf, hu, ha, Bool.and_self, Bool.true_and, Bool.and_true, Bool.true_or]
+    hf, hu, ha, htw, Bool.and_self, Bool.true_and, Bool.and_true, Bool.true_or]
 
 omit M in
 /-- `unitOk?` of an instance without parameters, a part at a time. -/

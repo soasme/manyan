@@ -28,13 +28,13 @@ only defines, each definition from those before it. -/
 def quiet? (mods : List Module) (i : Instance) : Bool :=
   i.isLocal && i.after == 0 && i.name.isEmpty && match mods.find? (·.name == i.module) with
     | some N => N.consts.isEmpty && N.vars.isEmpty && N.instances.isEmpty &&
-        N.extends_.all (fun x => (mods.find? (·.name == x)).isNone) && straight? N.defs
+        N.extends_.all (fun x => (mods.find? (·.name == x)).isNone) && straight? N.defs && noEnabled? N
     | none => false
 
 /-- Whether `e` has instances and nothing of them can be seen: they are
 `quiet?`, and no definition of `e` mentions what they define. -/
 def ghost (mods : List Module) (e : Module) : Bool :=
-  !e.instances.isEmpty && e.instances.all (quiet? mods) && straight? e.defs &&
+  !e.instances.isEmpty && noEnabled? e && e.instances.all (quiet? mods) && straight? e.defs &&
     (hiddenNames mods e).all fun h => e.defs.all fun q => !mentions? h q.2.2
 
 /-- `e` without the instances no one can see. -/
@@ -44,6 +44,25 @@ theorem unghost_extends (K : List Module) (e : Module) : (unghost K e).extends_ 
 theorem unghost_consts (K : List Module) (e : Module) : (unghost K e).consts = e.consts := by unfold unghost; cases ghost K e <;> rfl
 theorem unghost_vars (K : List Module) (e : Module) : (unghost K e).vars = e.vars := by unfold unghost; cases ghost K e <;> rfl
 theorem unghost_arities (K : List Module) (e : Module) : (unghost K e).arities = e.arities := by unfold unghost; cases ghost K e <;> rfl
+
+theorem declaredVars_unghost (K mods : List Module) : ∀ n m,
+    declaredVars (mods.map (unghost K)) n m = declaredVars mods n m
+  | 0, _ => rfl
+  | n + 1, m => by
+    have e : ∀ N, declaredVars mods n (unghost K N) = declaredVars mods n N := fun N => by
+      cases n with
+      | zero => rfl
+      | succ n => simp only [declaredVars, unghost_extends, unghost_vars]
+    simp only [declaredVars]
+    congr 2
+    funext x
+    rw [List.find?_map]
+    have : ((fun x_1 : Module => x_1.name == x) ∘ unghost K) = fun x_1 => x_1.name == x := by
+      funext N; simp [Function.comp, unghost_name]
+    rw [this]
+    cases mods.find? (·.name == x) with
+    | none => rfl
+    | some N => simp only [Option.map_some]; rw [declaredVars_unghost K mods n, e]
 
 theorem find_unghost (K mods : List Module) (x : _root_.String) :
     (mods.map (unghost K)).find? (·.name == x) = (mods.find? (·.name == x)).map (unghost K) := by
@@ -245,10 +264,24 @@ theorem fold_skip {mods mods' : List Module} {n : _root_.Nat} {m : Module}
 
 theorem defined_unghost (mods : List Module) : ∀ n m (σ : Scope U),
     (M.defined (mods.map (unghost mods)) n (unghost mods m) σ).filter (·.1) = (M.defined mods n m σ).filter (·.1) ∧
-    (ghost mods m = false → M.defined (mods.map (unghost mods)) n (unghost mods m) σ = M.defined mods n m σ)
-  | 0, _, _ => ⟨rfl, fun _ => rfl⟩
+    M.defined (mods.map (unghost mods)) n m σ = M.defined mods n m σ
+  | 0, _, _ => ⟨rfl, rfl⟩
   | n + 1, m, σ => by
     have ih := fun m σ => (defined_unghost mods n m σ).1
+    have ihs := fun m σ => (defined_unghost mods n m σ).2
+    have inner : ∀ (N : Module) τ,
+        (M.defined (mods.map (unghost mods)) n (twinMod (mods.map (unghost mods)) n (unghost mods N)) τ).filter (·.1)
+          = (M.defined mods n (twinMod mods n N) τ).filter (·.1) := fun N τ => by
+      have tw : ∀ K : Module, twinMod (mods.map (unghost mods)) n K = twinMod mods n K := fun K => by
+        unfold twinMod; rw [declaredVars_unghost]
+      cases hg : ghost mods N with
+      | false => rw [show unghost mods N = N by simp [unghost, hg], tw, ihs]
+      | true =>
+        have hne : noEnabled? N = true := by
+          simp only [ghost, Bool.and_eq_true] at hg; exact hg.1.1.1.2
+        have hne' : noEnabled? (unghost mods N) = true := by
+          unfold unghost; cases ghost mods N <;> exact hne
+        rw [noEnabled?_twin hne', noEnabled?_twin hne, ih]
     have hext : extWith (mods.map (unghost mods)) (fun e => M.defined (mods.map (unghost mods)) n e σ) (unghost mods m)
         = extWith mods (fun e => M.defined mods n e σ) m := by
       unfold extWith
@@ -257,11 +290,16 @@ theorem defined_unghost (mods : List Module) : ∀ n m (σ : Scope U),
       funext ρ x
       rw [find_unghost]
       cases mods.find? (·.name == x) <;> simp [ih]
-    have same : ghost mods m = false →
-        M.defined (mods.map (unghost mods)) (n + 1) (unghost mods m) σ = M.defined mods (n + 1) m σ := by
-      intro hm
-      have e : unghost mods m = m := by simp [unghost, hm]
-      rw [e] at hext ⊢
+    have same : M.defined (mods.map (unghost mods)) (n + 1) m σ = M.defined mods (n + 1) m σ := by
+      have hext : extWith (mods.map (unghost mods)) (fun e => M.defined (mods.map (unghost mods)) n e σ) m
+          = extWith mods (fun e => M.defined mods n e σ) m := by
+        unfold extWith
+        congr 1
+        funext ρ x
+        rw [find_unghost]
+        cases mods.find? (·.name == x) with
+        | none => rfl
+        | some N => simp only [Option.map_some, ih]
       simp only [defined, hext, unitMentions_unghost]
       congr 2
       funext seen ρ u
@@ -271,14 +309,14 @@ theorem defined_unghost (mods : List Module) : ∀ n m (σ : Scope U),
         simp only [find_unghost]
         cases mods.find? (·.name == i.module) with
         | none => rfl
-        | some N => simp only [Option.map_some, declared_unghost, declaredArity_unghost, ih]
+        | some N => simp only [Option.map_some, declared_unghost, declaredArity_unghost, inner]
     refine ⟨?_, same⟩
     cases hm : ghost mods m with
-    | false => rw [same hm]
+    | false => rw [show unghost mods m = m by simp [unghost, hm], same]
     | true =>
       have hg := hm
       simp only [ghost, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hg
-      obtain ⟨⟨⟨-, hq⟩, hs⟩, hh⟩ := hg
+      obtain ⟨⟨⟨⟨-, -⟩, hq⟩, hs⟩, hh⟩ := hg
       have e : unghost mods m = { m with instances := [] } := by simp [unghost, hm]
       have ⟨hl, hself⟩ := straight?_later hs
       have first : ∀ i ∈ m.instances, i.after = 0 := fun i hi => by
@@ -295,7 +333,7 @@ theorem defined_unghost (mods : List Module) : ∀ n m (σ : Scope U),
         | some N =>
           rw [hf] at h this
           simp only [Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true, Option.isNone_iff_eq_none] at this
-          obtain ⟨⟨⟨⟨hc, hv⟩, -⟩, hx⟩, -⟩ := this
+          obtain ⟨⟨⟨⟨⟨hc, hv⟩, -⟩, hx⟩, -⟩, -⟩ := this
           have : ∀ k, declared mods k N = [] := fun k => by
             cases k with
             | zero => rfl
@@ -332,7 +370,8 @@ theorem defined_unghost (mods : List Module) : ∀ n m (σ : Scope U),
           · next N hf =>
             rw [hf] at this
             simp only [Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true, Option.isNone_iff_eq_none] at this
-            obtain ⟨⟨⟨-, hi'⟩, hx⟩, hs'⟩ := this
+            obtain ⟨⟨⟨⟨-, hi'⟩, hx⟩, hs'⟩, htw⟩ := this
+            rw [noEnabled?_twin htw] at he
             obtain ⟨x, hx', rfl⟩ := List.mem_map.1 he
             refine ⟨by simp [loc], ?_⟩
             have hx'' := List.mem_reverse.1 (List.mem_filter.1 hx').1
@@ -358,8 +397,7 @@ theorem defined_unghost (mods : List Module) : ∀ n m (σ : Scope U),
 /-- A module that is no ghost means the same without what no one can see. -/
 theorem modSem_unghost {mods : List Module} {n : _root_.Nat} {m : Module} (hm : ghost mods m = false)
     (κ : Scope U) (e : Expr) : M.modSem (mods.map (unghost mods)) n m κ e = M.modSem mods n m κ e := by
-  have h := (M.defined_unghost mods n m (κ ++ M.preludeScope)).2 hm
-  rw [show unghost mods m = m by simp [unghost, hm]] at h
+  have h := (M.defined_unghost mods n m (κ ++ M.preludeScope)).2
   simp only [modSem, h]
 
 end Manyanlib.Ref.Spec.Model

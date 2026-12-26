@@ -1386,6 +1386,7 @@ theorem F{j}_flat : flattenParts mods N{j} [] {k} false = .ok F{j} :=
 theorem I{j}_nodup : {decl}.Nodup := nodup_of_keys (by kdecide)
 theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
 " ++ part "plain" s!"plain? mods {k} N{j}"
+      ++ part "twin" s!"noEnabled? N{j}"
       ++ part "scoped" s!"scopedFast? mods ((flatPlain mods {k} N{j}).map (·.1)) {k} N{j}"
       ++ part "enabled" s!"({n'}.defs.all (fun q => q.2.2.enabledActs.isEmpty) || {n'}.vars.all (instKept {i} ·))"
       ++ part "apart" s!"({decl}.all (fun c => !{dn}.contains c) && {decl}.all (fun c => {dn}.all fun x => instInner {i} {n'} c != instPre {i} ++ x))"
@@ -1401,7 +1402,7 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
       ++ part "drop" s!"dropOk? {D} (earlier m {i}) (instanceDefs {i} {n'}) [] (instanceDefs {i} {n'})"
       ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames (.inr I{j}) = true :=
   unitOk?_inst (N := N{j}) (by rfl) F{j}_flat
-    (instOk?_parts (by kdecide) I{j}_plain I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
+    (instOk?_parts (by kdecide) I{j}_plain I{j}_twin I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
       I{j}_kept I{j}_subs I{j}_self I{j}_later I{j}_free I{j}_untouched I{j}_clash) I{j}_inner I{j}_args I{j}_drop
 "
     shape := shape ++ s!"{seg start p} ++ .inr I{j} :: ("
