@@ -1455,11 +1455,31 @@ static int str_byte(Value *s, int at) {
     return i;
 }
 
+/* The surrogate u, half of a character of two units, as the three bytes
+   UTF-8 would give it: a string keeps one alone, as TLC's Java does. */
+static void put_surrogate(Buf *b, unsigned u) {
+    char c[3] = {(char)0xED, (char)(0x80 | (u >> 6 & 0x3F)), (char)(0x80 | (u & 0x3F))};
+    buf_add(b, c, 3);
+}
+
 /* len units of s from unit from. */
 static Value *substr(Value *s, int from, int len) {
     int b = str_byte(s, from), e = str_byte(s, from + len);
-    if (b < 0 || e < 0) fail("A part of the string %s would end within a character, which is two of its elements.", pretty(s));
-    return mk_str(intern_n(strs[s->u.i].s + b, e - b));
+    if (b >= 0 && e >= 0) return mk_str(intern_n(strs[s->u.i].s + b, e - b));
+    Buf part = {0};   /* one that ends within a character: its halves apart */
+    const unsigned char *c = (const unsigned char *)strs[s->u.i].s;
+    for (int i = 0, at = 0, n; i < strs[s->u.i].len; i += n, at += n == 4 ? 2 : 1) {
+        n = c[i] >= 0xF0 ? 4 : c[i] >= 0xE0 ? 3 : c[i] >= 0xC0 ? 2 : 1;
+        int first = at >= from && at < from + len, second = n == 4 && at + 1 >= from && at + 1 < from + len;
+        if (first && (n < 4 || second)) buf_add(&part, (const char *)c + i, n);
+        else if (first || second) {
+            unsigned point = ((c[i] & 7u) << 18 | (c[i + 1] & 0x3Fu) << 12 | (c[i + 2] & 0x3Fu) << 6 | (c[i + 3] & 0x3Fu)) - 0x10000;
+            put_surrogate(&part, first ? 0xD800 + (point >> 10) : 0xDC00 + (point & 0x3FF));
+        }
+    }
+    int id = intern_n(part.s ? part.s : "", (int)part.n);
+    xfree(part.s);
+    return mk_str(id);
 }
 
 static Value *mk_fcn(int n) {
@@ -1677,7 +1697,10 @@ static void print_string(Buf *b, int id) {
         case '\t': buf_puts(b, "\\t"); break;
         case '\r': buf_puts(b, "\\r"); break;
         case '\f': buf_puts(b, "\\f"); break;
-        default: buf_add(b, s, 1);
+        default:
+            /* half a character, alone, as Java writes it */
+            if ((unsigned char)*s == 0xED && (unsigned char)s[1] >= 0xA0) buf_puts(b, "?"), s += 2;
+            else buf_add(b, s, 1);
         }
     }
     buf_puts(b, "\"");
@@ -15735,8 +15758,19 @@ NATIVE(n_len) {
 static Value *str_concat(Value *s, Value *t) {
     if (t->kind != V_STR) fail_module("Evaluating an expression of the form t \\o s when s is not a string:\n%s", pretty(t));
     Buf b = {0};
-    buf_puts(&b, S(s->u.i));
-    buf_puts(&b, S(t->u.i));
+    const unsigned char *x = (const unsigned char *)S(s->u.i), *y = (const unsigned char *)S(t->u.i);
+    size_t n = strlen(S(s->u.i));
+    if (n >= 3 && x[n - 3] == 0xED && (x[n - 2] & 0xF0) == 0xA0 && y[0] == 0xED && (y[1] & 0xF0) == 0xB0) {
+        /* two halves met: the character they are */
+        unsigned point = 0x10000 + ((x[n - 2] & 0xFu) << 16 | (x[n - 1] & 0x3Fu) << 10 | (y[1] & 0xFu) << 6 | (y[2] & 0x3Fu));
+        char whole[4] = {(char)(0xF0 | point >> 18), (char)(0x80 | (point >> 12 & 0x3F)), (char)(0x80 | (point >> 6 & 0x3F)), (char)(0x80 | (point & 0x3F))};
+        buf_add(&b, (const char *)x, n - 3);
+        buf_add(&b, whole, 4);
+        buf_puts(&b, S(t->u.i) + 3);
+    } else {
+        buf_puts(&b, S(s->u.i));
+        buf_puts(&b, S(t->u.i));
+    }
     int id = intern_n(b.s ? b.s : "", (int)b.n);
     xfree(b.s);
     return mk_str(id);
