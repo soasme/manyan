@@ -383,5 +383,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
+#assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
 
 end Manyanlib.Ref

@@ -218,3 +218,6 @@ InstLocalNest
 InstLocalNestHidden
 OpArgHigher
 FragUnion
+FragMapApp
+FragTupleApp
+FragRecApp

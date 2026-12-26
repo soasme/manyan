@@ -699,7 +699,7 @@ invariant UnionDef proved as written
 invariant UnionSubset proved as written
 invariant UnionName proved as written
 invariant Tuple proved as written
-invariant TupleSubset not proved: <<SUBSET {n}>> is not of the fragment
+invariant TupleSubset proved as written
 invariant Fun proved as written
 invariant FunSubset proved as written
 invariant Rec proved as written
@@ -746,4 +746,22 @@ FragUnion
 invariant OfSubset proved as written
 invariant OfDef proved as written
 invariant OfUnion proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragMapApp
+assumption 1 proved as written
+invariant Enumerated proved as written
+invariant OverNat proved as written
+invariant Pairs proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragTupleApp
+assumption 1 proved as written
+invariant First proved as written
+invariant Second proved as written
+invariant Member proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragRecApp
+assumption 1 proved as written
+invariant Field proved as written
+invariant Other proved as written
+invariant Member proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
