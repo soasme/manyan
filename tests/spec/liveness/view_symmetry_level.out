@@ -1,0 +1,15 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Temporal property Fills was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ holder = r1
+/\ hops = "a"
+
+State 2: Stuttering
+6 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 13
