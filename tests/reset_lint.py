@@ -19,7 +19,9 @@ KEPT = {
         "explore_expr explore_exprs nexplore_exprs explore_invs nexplore_invs explored explored_json exploring loading",
     "the executable's command line, which checks once": "vacuity ir_roundtrip jit_on jit_after mcp_out mcp_self tl_tmp",
     "the signal handling of -backend, tlasm and -join, which only the executable runs": "bk_child scratch_clean join_dir",
-    "-coordinator and -join, which only the executable runs": "dist_argc dist_argv dist_port dist_remote dist_workers "
+    "-coordinator and -join, which only the executable runs": "dist_argc cappart_unclean fpmem_given npart_unclean part_adds part_at part_cap part_full part_left part_max "
+        "part_n part_nadds part_next part_next_fps part_now part_peer part_printed part_set part_states "
+        "part_unclean partitions dist_argv dist_port dist_remote dist_workers "
         "dist_fd dist_batches dist_count dist_new dist_counts dist_found dist_known dist_sent dist_order ndist_order "
         "capdist_order",
     "set anew by each use before it is read": "assume_arena bk_made bk_nmade cp_s1 cp_s2 dump_redo forked graph_seen "
