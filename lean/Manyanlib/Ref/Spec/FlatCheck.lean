@@ -536,6 +536,38 @@ theorem subOk?_val {mods : List Module} {n : _root_.Nat} {N : Module} {i : Insta
   all_goals cases k <;> first | rfl | cases h
 
 omit M in
+theorem twinOf_eta (xs : List _root_.String) (N : Module) : twinOf xs N = { N with defs := (twinOf xs N).defs } := by
+  dsimp only [twinOf]; split <;> rfl
+
+/-- Whether two lists of definitions are the same, in order. -/
+def sameDefs? : List (_root_.String × List _root_.String × Expr) → List (_root_.String × List _root_.String × Expr) → Bool
+  | [], [] => true
+  | p :: a, q :: b => p.1 == q.1 && p.2.1 == q.2.1 && p.2.2.same q.2.2 && sameDefs? a b
+  | _, _ => false
+
+omit M in
+theorem sameDefs?_sound : ∀ {a b}, sameDefs? a b = true → a = b
+  | [], [], _ => rfl
+  | [], _ :: _, h => by cases h
+  | _ :: _, [], h => by cases h
+  | (x, ps, d) :: a, (y, qs, e) :: b, h => by
+    simp only [sameDefs?, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+    rw [h1, h2, Expr.eq_of_same _ h3, sameDefs?_sound h4]
+
+/-- Whether the twin of `N` (§17.8) is `N`: it has no `ENABLED`, or is a
+twin already (`modSem_twin`). -/
+def untwinned? (mods : List Module) (n : _root_.Nat) (N : Module) : Bool :=
+  sameDefs? (twinMod mods n N).defs N.defs
+
+omit M in
+theorem untwinned?_sound {mods : List Module} {n : _root_.Nat} {N : Module} (h : untwinned? mods n N = true) :
+    twinMod mods n N = N := by
+  have e : twinMod mods n N = { N with defs := (twinMod mods n N).defs } := by
+    exact (twinOf_eta _ N :)
+  rw [e, sameDefs?_sound h]
+
+omit M in
 /-- Whether instance `i` of `N` (`n'` flattened) is as `InstOk` takes it,
 where definitions `D` are in scope over constants `Γ`. -/
 def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N n' : Module)
@@ -544,8 +576,8 @@ def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N 
   let dn := n'.defs.map (·.1)
   let own := decl ++ dn
   let rest := decl.filter (!instKept i ·)
-  i.params.isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N || nt) &&
-  (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·)) && decide decl.Nodup &&
+  i.params.isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N && untwinned? mods n N || nt) &&
+  sameDefs? (instEnabledAll i.module (instXs i n') n'.defs n'.defs) n'.defs && decide decl.Nodup &&
   decide dn.Nodup &&
   decl.all (fun c => !dn.contains c) && decl.all (fun c => dn.all fun x => instInner i n' c != instPre i ++ x) &&
   decl.all (fun c => !instKept i c || (!(substNames i n').contains c &&
@@ -569,9 +601,9 @@ theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' :
   obtain ⟨hp, hsrc, hen, hdn, hdfn, hdis, hap, hkp, hka, hsub, hval, hrec, hlat, hfree, hspec, hbind⟩ := h
   have hflat : M.FlatOf mods n i N n' := by
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hsrc
-    exact hsrc.elim (fun h => FlatOf.plain (plain?_sound h.1) (scoped?_sound h.2) hdfn (laterUses?_sound hlat)) hnt
+    exact hsrc.elim (fun h => FlatOf.plain (plain?_sound h.1.1) (scoped?_sound h.1.2) hdfn (laterUses?_sound hlat) (untwinned?_sound h.2)) hnt
   refine ⟨hp, hflat,
-    by simpa [Bool.or_eq_true, List.all_eq_true, List.isEmpty_iff] using hen, hdn, hdfn,
+    sameDefs?_sound hen, hdn, hdfn,
     fun c hc hm => ?_, hap, fun c hc hk => ?_, fun c hc hk => by simpa [hk] using hka c hc,
     fun c hc hk hnone => ?_, fun c hc hk hnone c' hc' => ?_,
     fun c hc z hz hp hm => ?_, fun c hc => subOk?_val (fun y hy => by
@@ -716,9 +748,9 @@ def instOkP? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N
   let own := decl ++ dn
   let fresh := instFresh i
   let specials := ["@", "$self", "$any", "SelectSeq"]
-  !i.params.isEmpty && !(instPre i).isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N || nt) &&
+  !i.params.isEmpty && !(instPre i).isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N && untwinned? mods n N || nt) &&
   decl.all (subOkP? mods n N i n' D) &&
-  (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·)) && decide decl.Nodup &&
+  sameDefs? (instEnabledAll i.module (instXs i n') n'.defs n'.defs) n'.defs && decide decl.Nodup &&
   decide dn.Nodup &&
   decl.all (fun c => !dn.contains c) && decl.all (fun c => dn.all fun x => instInner i n' c != instPre i ++ x) &&
   decl.all (fun c => (substNames i n').all fun z => (instSub i n' c).1.contains z || !mentions? z (instSub i n' c).2) &&
@@ -755,9 +787,9 @@ theorem instOkP?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' 
     hspec, hdefs⟩ := h
   have hflat : M.FlatOf mods n i N n' := by
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hsrc
-    exact hsrc.elim (fun h => FlatOf.plain (plain?_sound h.1) (scoped?_sound h.2) hdfn (laterUses?_sound hlat)) hnt
+    exact hsrc.elim (fun h => FlatOf.plain (plain?_sound h.1.1) (scoped?_sound h.1.2) hdfn (laterUses?_sound hlat) (untwinned?_sound h.2)) hnt
   refine ⟨fun e => by simp [e] at hp, hnm, hflat,
-    by simpa [Bool.or_eq_true, List.all_eq_true, List.isEmpty_iff] using hen, hdn, hdfn,
+    sameDefs?_sound hen, hdn, hdfn,
     fun c hc hm => ?_, hap, fun c hc z hz hzs hm => ?_, fun A _ c hc => subOkP?_val (hsk c hc) A,
     fun c hc => (subOkP?_kinds (hsk c hc)), fun c hc x hx => subOkP?_apart (hsk c hc) x hx, hfn,
     ⟨fun c hc => by simpa using hfc c hc, fun q hq => by simpa using hfd q hq, fun y hy => by simpa using hfs y hy⟩,
@@ -1033,7 +1065,7 @@ def nestOk? (mods : List Module) : _root_.Nat → Module → Bool
       N.defs.all (fun q => !decide ("$capture" ∈ q.2.2.uses)) && N.instances.all (·.after ≤ N.defs.length) &&
       unitsOk? mods k (nestOk? mods k) bad N Γ E (units N) && decide (W.map (·.1)).Nodup &&
       decide (fN.defs.map (·.1)).Nodup && laterUses? W && laterUses? fN.defs && unitsLater? mods k (units N) &&
-      (exportsOf mods (k + 1) N).all (fun x => (fN.defs.map (·.1)).contains x && !bad.contains x)
+      (exportsOf mods (k + 1) N).all (fun x => (fN.defs.map (·.1)).contains x && !bad.contains x) && untwinned? mods (k + 1) N
 
 omit M in
 theorem lookup_keys {α} {f : _root_.String → α} {y : _root_.String} :
@@ -1062,7 +1094,8 @@ theorem nestOk?_sound {mods : List Module} : ∀ {k : _root_.Nat} {N : Module} {
     subst e
     simp only [nestOk?, hfN, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
       decide_eq_false_iff_not, List.isEmpty_iff, and_assoc] at h
-    obtain ⟨hloc, hall, hop, hext, hse, hmc, ha, hu, hnw, hnd, hlw, hlf, hfw, hex⟩ := h
+    obtain ⟨hloc, hall, hop, hext, hse, hmc, ha, hu, hnw, hnd, hlw, hlf, hfw, hex, hne⟩ := h
+    have htw : twinMod mods (k + 1) N = N := untwinned?_sound hne
     have hdefs : (hideLocals fN).defs = fN.defs := (hideLocals_plain hloc).1
     have hpe : ∀ x ∈ N.extends_, ∀ n, mods.find? (·.name == x) = some n → PlainL mods k n := fun x hx n hf => by
       have := hext x hx; simp only [hf] at this; exact plainL?_sound this
@@ -1086,10 +1119,10 @@ theorem nestOk?_sound {mods : List Module} : ∀ {k : _root_.Nat} {N : Module} {
         x ∈ exportsOf mods (k + 1) N := fun x hx hH => by
       refine Classical.byContradiction fun hn => hH (List.mem_filter.2 ⟨hx, ?_⟩)
       simpa using hn
-    refine ⟨unitsFlat_units hpe (hu' [] ) (laterUses?_sound hlw) (unitsLater?_sound hfw), fun c => ?_,
+    refine ⟨by rw [htw]; exact unitsFlat_units hpe (hu' [] ) (laterUses?_sound hlw) (unitsLater?_sound hfw), fun c => ?_,
       fun σ x => ?_, fun ρ x hx hH => ?_⟩
     · rw [flatten_decl hfN c]; rfl
-    · rw [← exportsOf_eq (M := M) σ]
+    · rw [htw, ← exportsOf_eq (M := M) σ]
       constructor
       · intro hx
         refine ⟨?_, fun hh => ?_⟩
@@ -1107,6 +1140,7 @@ theorem nestOk?_sound {mods : List Module} : ∀ {k : _root_.Nat} {N : Module} {
         rw [exportsOf_eq (M := M) (κ ρ ++ M.preludeScope), hfilt] at he
         simpa using he
       rw [lookup_app_mem hin] at hag
+      rw [htw]
       show (((M.definedSeq mods (k + 1) N (κ ρ ++ M.preludeScope)).filter (·.1)).map (·.2)).lookup x =
         (M.scopeOf (κ ρ ++ M.preludeScope) (hideLocals fN).defs).lookup x
       rw [hfilt, hdefs, hag]
@@ -1137,22 +1171,6 @@ def nameKey (x : _root_.String) : _root_.Nat := x.toList.foldl (fun n c => n * 1
 omit M in
 theorem nodup_of_keys {l : List _root_.String} (h : (l.map nameKey).Nodup) : l.Nodup :=
   (List.pairwise_map.1 h).imp fun h e => h (congrArg nameKey e)
-
-/-- Whether two lists of definitions are the same, in order. -/
-def sameDefs? : List (_root_.String × List _root_.String × Expr) → List (_root_.String × List _root_.String × Expr) → Bool
-  | [], [] => true
-  | p :: a, q :: b => p.1 == q.1 && p.2.1 == q.2.1 && p.2.2.same q.2.2 && sameDefs? a b
-  | _, _ => false
-
-omit M in
-theorem sameDefs?_sound : ∀ {a b}, sameDefs? a b = true → a = b
-  | [], [], _ => rfl
-  | [], _ :: _, h => by cases h
-  | _ :: _, [], h => by cases h
-  | (x, ps, d) :: a, (y, qs, e) :: b, h => by
-    simp only [sameDefs?, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-    rw [h1, h2, Expr.eq_of_same _ h3, sameDefs?_sound h4]
 
 omit M in
 /-- `flatOk?` where the flattening, and the units' definitions, are `D`. -/
@@ -1196,9 +1214,9 @@ omit M in
 /-- `instOk?` of an instance without parameters of a plain module, a part at a time. -/
 theorem instOk?_parts {mods : List Module} {n : _root_.Nat} {nt : Bool} {i : Instance} {N n' : Module}
     {D : List (_root_.String × List _root_.String × Expr)} {Γ : List _root_.String}
-    (hi : i.params.isEmpty = true) (hp : plain? mods n N = true)
+    (hi : i.params.isEmpty = true) (hp : plain? mods n N = true) (htw : untwinned? mods n N = true)
     (hs : scopedFast? mods ((flatPlain mods n N).map (·.1)) n N = true)
-    (hen : (n'.defs.all (fun q => q.2.2.enabledActs.isEmpty) || n'.vars.all (instKept i ·)) = true)
+    (hen : sameDefs? (instEnabledAll i.module (instXs i n') n'.defs n'.defs) n'.defs = true)
     (hd : (n'.vars ++ n'.consts).Nodup) (hdn : (n'.defs.map (·.1)).Nodup)
     (h1 : ((n'.vars ++ n'.consts).all (fun c => !(n'.defs.map (·.1)).contains c) &&
       (n'.vars ++ n'.consts).all (fun c => (n'.defs.map (·.1)).all fun x => instInner i n' c != instPre i ++ x)) = true)
@@ -1220,7 +1238,7 @@ theorem instOk?_parts {mods : List Module} {n : _root_.Nat} {nt : Bool} {i : Ins
   simp only [Bool.and_eq_true] at h1 h2 h3
   unfold instOk?
   simp only [hi, hp, hs, hen, decide_eq_true hd, decide_eq_true hdn, h1.1, h1.2, h2.1, h2.2, h3.1, h3.2, hself, hl,
-    hf, hu, ha, Bool.and_self, Bool.true_and, Bool.and_true, Bool.true_or]
+    hf, hu, ha, htw, Bool.and_self, Bool.true_and, Bool.and_true, Bool.true_or]
 
 omit M in
 /-- `unitOk?` of an instance without parameters, a part at a time. -/

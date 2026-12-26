@@ -229,8 +229,15 @@ occurrence is `e`. An argument written in `N` is expanded into the
 (`Expr.instEnabled`, `enabledAt`; `BookInstance`, `InstEnabled`). TLC
 takes `v` by name instead: it finds §17.8's `I!C` FALSE. A recursive
 operator or LET the expansion reaches is `unknown`. Over a universe,
-whose states give no such values, it is `unknown`; where `INSTANCE N`
-gives `v` itself, `v'` is the instancing module's. The configuration's
+whose states give no such values, it is `unknown`, as is an `ENABLED`
+around such a one. Where the instance keeps `v`, `INSTANCE N` renames it
+as `v <- v`: `Try(q' = 2)` of `Try(A) == ENABLED (q' = 1 /\ A)` is TRUE.
+(Unnamed and keeping `v`, only where a definition with parameters reaches
+an `ENABLED`: elsewhere no prime from outside can get in.) `modSem`, which
+`manyan-sem prove` proves theorems of, does so for the `ENABLED`s of
+`N`'s own definitions: `prove` refuses an instance of a module with one
+only in a module it `EXTENDS`. The `ENABLED` inside a `WF_v` or `SF_v`
+of `N` is not renamed there, and `prove` accepts it. The configuration's
 `D <- E` and `D = e`, where `D` is a definition the specification has
 from a module it extends (or instantiates without a name, that module
 having no constant or variable), reach every use of that definition, those
@@ -1513,7 +1520,8 @@ one where `X` also lists a definition twice (`PaxosCommit_proof`); one with
 instances of its own beside (`BlockingQueueFair_proofs`); and an instance of a
 module with `ENABLED` whose variables it substitutes (`EWD998_proof`,
 `BlockingQueueFair`). Their files do not build (`D_nodup` or `flat_ok` is
-false).
+false); those of the last kind are not measured since such a module is
+twinned first.
 
 A `<Thm>_spec` over a constant set assumes (`h_v_s`) that ref gives it back
 in the order of `vs`, as it does where `vs` is canonical: not yet proved of
@@ -1550,17 +1558,20 @@ What the proofs rest on but do not cover, each checked another way:
   definition of that part (`withParts`, `select`, `Manyanlib/Ref/Check.lean`,
   `Manyanlib/Ref/Parse.lean`: read as the parser is, not proved), is `modSem`
   (`Manyanlib/Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
-  in it are as Specifying Systems §17.8 has them; an `ENABLED A` of the
-  instantiated module is not: `modSem` reads it as `ENABLED` of the
-  substituted `A`, where §17.8 first renames the module's primed
-  variables in `A` apart, as `manyan-sem` does (`Expr.instEnabled`).
-  So "proved as written" takes no `ENABLED` of an instance that
-  substitutes a variable (`InstOk.noEnabled`). Where the instance keeps
-  every variable it does, and there the two readings differ only where
-  an operator passed in primes a variable under `N`'s `ENABLED`
-  (`Try(A) == ENABLED (q' = 1 /\ A)` of `INSTANCE N`, `Try(q' = 2)`): `modSem`, as
-  `manyan-sem` and TLC, reads both primes as the one variable's, FALSE;
-  §17.8 renames `N`'s own apart, TRUE. Fixing `modSem` to §17.8 is open.
+  in it, and an `ENABLED` in an instantiated module's own definitions, are
+  as Specifying Systems §17.8 has them (`twinOf`: each primed variable
+  under it renamed apart), a `WF_v` or `SF_v` read as its definition so
+  that its `ENABLED` is renamed so too. Not yet: an `ENABLED` in a module the
+  instantiated one `EXTENDS` (`prove` refuses it), one reached through a
+  nested instance's arguments (#898).
+  `prove` replaces each instantiated module with its twin first
+  (`modSem_twin`), and proves of the result where flattening then renames
+  nothing. `manyan-sem model` marks `ENABLED` instead; `modSem` is proved
+  to mean what its flattening means with each mark read as unmarked
+  (`modSem_eq_unmarked`, `join_try` on `Try(q' = 2)`), and what `atomIn`
+  reads of a marked `ENABLED` is that unmarked one, its parameters given
+  values (`atomIn_eq_twin`). That the evaluator reads a mark so elsewhere,
+  and any verdict theorem over a mark, are not proved (#916).
   Flattening is proved to keep that meaning for a module that, with
   each it extends, has no `LOCAL` definition and no `INSTANCE` but of
   a standard module (`LOCAL INSTANCE Naturals`, as Bags and
@@ -1577,9 +1588,10 @@ What the proofs rest on but do not cover, each checked another way:
   `I == INSTANCE N WITH c <- e` or `INSTANCE N WITH c <- e`
   (`flatten_instances`,
   `Manyanlib/Ref/Spec/Instances.lean`), where each `N`, with each module it
-  extends, is such a module, `N` has no
-  `ENABLED` unless the instance keeps each of its variables (`WF_v(A)`
-  of `INSTANCE N`, `tests/ref/InstEn`), no recursive definition, each
+  extends, is such a module, flattening marks no `ENABLED`, `WF_` or
+  `SF_` of `N` (`N` has none, keeps each of its variables as `WF_v(A)`
+  of `INSTANCE N` does, `tests/ref/InstEn`, or is a twin already,
+  `modSem_twin`), no recursive definition, each
   `e` for a constant that takes arguments, `Op(_)`, is a `LAMBDA` of
   as many parameters, a name bound there or an operator of the prelude
   (`Cardinality`; flattening defines `I!$Op(#p0, ..)`, its arguments read as values,
@@ -1650,7 +1662,8 @@ What the proofs rest on but do not cover, each checked another way:
   substitution may name a definition before it (`tests/ref/OpNest`).
   Flattening other instances (an instance with parameters of a module
   that itself instantiates, of a module with `LOCAL` definitions,
-  `ENABLED` where a variable is substituted) and a module that extends one
+  a substituted variable's `ENABLED` in a module the instantiated one
+  extends) and a module that extends one
   with an instance of a module of its own are not yet proved to keep it:
   `tests/ref` and the specs of `tests/spec` check it, and mutants of it
   are caught.

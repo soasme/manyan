@@ -11,6 +11,10 @@ import Manyanlib.Ref.Spec.Diamond
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Prune
 import Manyanlib.Ref.Spec.Splice
+import Manyanlib.Ref.Spec.Try
+import Manyanlib.Ref.Spec.Agree
+import Manyanlib.Ref.Spec.TwinMod
+import Manyanlib.Ref.Spec.JoinExample
 -- imported by the files of `manyan-sem prove`; not by Proof.lean, whose importers index a `trace[..]`
 import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Sound
@@ -24,6 +28,7 @@ import Manyanlib.Ref.Fragment
 import Manyanlib.Ref.Behavior
 import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Tableau
+import Manyanlib.Ref.Spec.Frame
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
 import Manyanlib.Ref.Seqs
@@ -300,6 +305,19 @@ namespace Manyanlib.Ref
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_inline
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_prune
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_splice
+-- §17.8 pinned: an instantiated module's `ENABLED` has primed variables apart from an argument's
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_try
+-- ref reads an instance's marked `ENABLED` as the twin's (`twinAgrees` checks the texts agree)
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_unmark Manyanlib.Ref.Spec.Model.agrees_tryN
+-- the twin as an ordinary module: it may stand in for the instantiated one
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_twin
+-- what ref reads of an instance's marked `ENABLED` is `modSem`'s, and on `v <- 0`
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_eq_modSem
+#assert_axioms Manyanlib.Ref.Spec.Model.join_moves
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_eq_unmarked
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_eq_twin
+#assert_axioms Manyanlib.Ref.Spec.Model.join_try
+#assert_axioms Manyanlib.Ref.Spec.Model.wf_twinned
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF
 #assert_axioms Spec.Model.worldVal?_sound Spec.Model.scopeOf_substConsts
 #assert_axioms Spec.Model.scopeOf_overConsts Spec.Model.scopeOf_writtenConsts
@@ -336,6 +354,7 @@ namespace Manyanlib.Ref
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
 #assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
+#assert_axioms Spec.Model.den_frame Spec.Model.prime_frame Spec.Model.prim_frame Spec.Model.twin_reads Spec.Model.preludeScope_frame
 #assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
 #assert_axioms Spec.Model.spec_of_steps Spec.Model.constScope_eq Spec.Model.statePred_of_check
 #assert_axioms Spec.Model.update_apply Spec.Model.update_mem_FuncSet Spec.Model.holds_mem_intvl'
