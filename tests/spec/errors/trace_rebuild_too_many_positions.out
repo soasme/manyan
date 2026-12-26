@@ -14,8 +14,8 @@ The exception was a java.lang.RuntimeException
 : Too many possible next states for the last state in the trace.
 Error: The error occurred when TLC was evaluating the nested
 expressions at the following positions:
-0. Line 8, column 9 to line 8, column 56 in trace_rebuild_too_many_positions
-1. Line 8, column 23 to line 8, column 39 in trace_rebuild_too_many_positions
+0. Line 8, column 9 to line 8, column 52 in trace_rebuild_too_many_positions
+1. Line 8, column 23 to line 8, column 35 in trace_rebuild_too_many_positions
 
 2 states generated, 2 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
