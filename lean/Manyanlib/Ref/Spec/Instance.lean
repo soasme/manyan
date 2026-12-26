@@ -82,31 +82,16 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
 omit M in
-/-- `ENABLED a` as Specifying Systems §17.8 (with its correction to pages
-337–338) instantiates it: in `a` each definition of `defs` written out
-(`Expr.expand`; a recursive one, which cannot be, as it is), then `a`'s
-twin (`twinIn`). -/
-def twinEn (xs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) (a : Expr) :
-    StateM _root_.Nat Expr := do
-  let recs := defs.filterMap fun (x, _, _) => if (reaching defs fun _ e => e.uses.contains x).contains x then some x else none
-  let a ← a.expand defs (fun x _ => !recs.contains x) (fun _ _ _ => true) (defs.length + 2)
-  twinIn xs (.op "ENABLED" [a])
-
-omit M in
-/-- `e` with each `ENABLED` instantiated (`twinEn`), those of `WF` and `SF`
-too: these are written as their definitions (§8.4, §8.6), which say where
-the `ENABLED` is. -/
+/-- `e` with each `ENABLED A`, as Specifying Systems §17.8 (with its
+correction to pages 337–338) instantiates it: in `A` each definition of
+`defs` written out (`Expr.expand`; a recursive one, which cannot be, as
+it is), then `A`'s twin (`twinIn`). -/
 def twinAt (xs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) :
     Expr → StateM _root_.Nat Expr
-  | .op "ENABLED" [a] => twinEn xs defs a
-  | .op "WF_" [v, a] => do
-    let en ← twinEn xs defs (.op "<<A>>_" [a, v])
-    let act := .op "<<A>>_" [← twinAt xs defs a, v]
-    pure (.op "[]" [.op "=>" [.op "[]" [en], .op "<>" [act]]])
-  | .op "SF_" [v, a] => do
-    let en ← twinEn xs defs (.op "<<A>>_" [a, v])
-    let act := .op "<<A>>_" [← twinAt xs defs a, v]
-    pure (.op "=>" [.op "[]" [.op "<>" [en]], .op "[]" [.op "<>" [act]]])
+  | .op "ENABLED" [a] => do
+    let recs := defs.filterMap fun (x, _, _) => if (reaching defs fun _ e => e.uses.contains x).contains x then some x else none
+    let a ← a.expand defs (fun x _ => !recs.contains x) (fun _ _ _ => true) (defs.length + 2)
+    twinIn xs (.op "ENABLED" [a])
   | .op o args => .op o <$> args.attach.mapM fun ⟨a, _⟩ => twinAt xs defs a
   | .bind b x s body => do pure (.bind b x (← twinAt xs defs s) (← twinAt xs defs body))
   | .lambda ps body => .lambda ps <$> twinAt xs defs body
