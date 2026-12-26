@@ -32372,7 +32372,7 @@ static int search(void) {
     else
         message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %d of them distinct%s.\n", generated, generated == 1 ? "" : "s", nstates, tool_at());
     fflush(stdout);
-    if (!next_expr) {
+    if (!next_expr && nstates) {   /* as TLC, which asks for it only with a state to expand */
         message(2115, M_ERROR, "No next state actions defined to generate successor states from.\n");
         return MANYAN_FAILURE_EVAL;
     }
