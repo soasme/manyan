@@ -604,11 +604,11 @@ deadlock proved as written
 RefineMap
 property Refines proved as written (tsem, spec)
 DefReplaced
-invariant Inv proved
-deadlock proved
+invariant Inv proved as written
+deadlock proved as written
 DefValueInst
-invariant Inv proved
-deadlock proved
+invariant Inv proved as written
+deadlock proved as written
 CfgInst
 invariant Inv proved
 deadlock proved
