@@ -21012,7 +21012,10 @@ static int replay_emit(void) {
         replay_steps[nreplay_steps++] = to;
     }
     /* TLC keeps them all, in a vector of at most -maxSetSize */
-    if (complete && !gen_init && ++replay_nexts > set_bound) fail("Too many possible next states for the last state in the trace.");
+    if (complete && !gen_init && ++replay_nexts > set_bound) {
+        if (!strict) fail("Too many possible next states for the last state in the trace.");
+        if (replay_found) return 1;   /* the step sought is met: no other is needed */
+    }
     if (!replay_found) {
         replay_found = complete && replay_target && fingerprint(gen_target, cur_level + 1) == replay_fp && (!replay_key || state_key(gen_target) == replay_key);
         if (replay_found) {   /* normalized, as a state TLC keeps */
@@ -23783,6 +23786,7 @@ static int *fg_slots;       /* the slots of the action being generated */
 static Value ***fg_out;     /* the successors found */
 static uint64_t *fg_fps;    /* their fingerprints, where seen_first */
 static int fg_nout, fg_capout;
+static int fg_from;         /* fg_out's first of the action being run */
 static int seen_first(void);
 static uint64_t fingerprint(Value **st, int64_t level);
 static uint64_t emit_fp;    /* the fingerprint of the successor next_emit is given, if emit_fp_known */
@@ -23856,8 +23860,13 @@ static int fg_plain_after(Value *v, Value *old) {
 
 /* A successor kept: one that fingerprints, which next_emit would, as it
    would; with seen_first, its fingerprint, which it then looks up first. */
+/* The most successors of one action held before any is checked: past
+   them the interpreter's, which checks each as it is made, so that one
+   that ends the search ends the action too (TLC). */
+#define FG_HELD (1 << 16)
 static int fg_emit(void) {
     if (fg_assigned != nvars) fg_bail();   /* the interpreter reports it */
+    if (fg_nout - fg_from >= FG_HELD) fg_bail();
     uint64_t fp = 0;
     if (seen_first()) fp = fingerprint(succ, cur_level + 1), fp_prefetch(fp, 0);   /* a failure fails the action */
     else for (int i = 0; i < nvars; i++) if (!fg_plain_after(succ[i], cur_state[i])) fg_bail();
@@ -24438,7 +24447,7 @@ static int fast_expand(int from) {
         FastAct *fa = fast_act(&actions[a]);
         fg_first[a] = -1;
         if (!fa || (a > from && ly_lowered(a))) break;   /* a lowered action's successors are its own */
-        fg_first[a] = fg_last[a] = fg_nout;
+        fg_first[a] = fg_last[a] = fg_from = fg_nout;
         int guard = fa->guarded > 0 ? guard_fails(fa) : 0;
         if (guard == 1) continue;
         cur_action = a;
@@ -51053,7 +51062,7 @@ static void reset_check(void) {
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
-    Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
+    Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_from); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(shapes); Z(nshapes); Z(capshapes); Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
