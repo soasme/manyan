@@ -366,14 +366,14 @@ property Live1 proved as written (tsem, spec)
 property Live2 proved as written (tsem, spec)
 property Live3 proved as written (tsem, spec)
 Override
-invariant TypeOK proved
-invariant InSeq proved
-deadlock proved
+invariant TypeOK proved as written
+invariant InSeq proved as written
+deadlock proved as written
 SetOp
-invariant TypeOK proved
-invariant Short proved
-invariant Moves proved
-deadlock proved
+invariant TypeOK proved as written
+invariant Short proved as written
+invariant Moves proved as written
+deadlock proved as written
 Extend
 invariant TypeOK proved as written
 invariant Within proved as written
@@ -680,12 +680,12 @@ property Vac not proved: No -+-> x = 5 is not of the fragment
 property Lag proved (tsem)
 property Short proved (tsem)
 property Longer proved (tsem)
-property Live not proved: the temporal operator -+->
+property Live proved (tsem)
 property NoValF not proved: the temporal operator -+->
 property NoValG not proved: the temporal operator -+->
 OpenUnfair
 deadlock proved as written
-property P not proved: the temporal operator -+->
+property P proved (tsem)
 OpenCycle
 deadlock proved as written
 property P proved (tsem)
@@ -703,6 +703,24 @@ invariant TupleSubset not proved: <<SUBSET {n}>> is not of the fragment
 invariant Fun proved as written
 invariant FunSubset proved as written
 invariant Rec proved as written
+OpenHolds
+deadlock proved as written
+property Safety proved (tsem)
+property Liveness proved (tsem)
+property Fairly proved (tsem)
+property Reaches not proved: the temporal operator -+->
+OpenConstraint
+deadlock proved as written
+property Safe proved (tsem)
+property Cut not proved: the temporal operator -+->
+OverrideOp
+invariant TypeOK proved as written
+invariant Short proved as written
+invariant Long proved as written
+deadlock proved as written
+OverrideOpInst
+invariant Short proved
+deadlock proved
 FcnLazyOps
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 2 not proved: [i \in Nat |-> i] is not of the fragment

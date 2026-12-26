@@ -207,6 +207,10 @@ OpenCycle
 Spliced
 SpecEnabled
 SetVal
+OpenHolds
+OpenConstraint
+OverrideOp
+OverrideOpInst
 FcnLazyOps
 InstLocal
 InstLocalHidden
