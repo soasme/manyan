@@ -15362,6 +15362,8 @@ Value *manyan_field(Value *r, const char *name) {
     return i < 0 ? NULL : realize(r->u.fcn.vals[i]);
 }
 
+Value *manyan_std_at(Value *f, Value *x) { return realize(fcn_apply(f, x, NULL)); }
+
 Value *manyan_elements(Value *s) { return is_set(s) && enumerable(s) ? enumerate(s) : NULL; }
 Value *manyan_element(Value *s, size_t i) { return realize(s->u.set.elems[i]); }
 int manyan_compare(Value *a, Value *b) { return vcmp(a, b); }
