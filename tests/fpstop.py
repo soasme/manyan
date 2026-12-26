@@ -18,6 +18,14 @@ Next == \\/ x < 1000 /\\ x' = x + 1 /\\ y' = y
 ====
 """
 STATES = 1001 * 1001
+# seven counters to 7: level sizes on a bell curve, 2097152 states
+CUBE = """---- MODULE Cube ----
+EXTENDS Naturals
+VARIABLES c
+Init == c = [i \\in 1..7 |-> 0]
+Next == \\E i \\in 1..7 : c[i] < 7 /\\ c' = [c EXCEPT ![i] = @ + 1]
+====
+"""
 FULL = r"The fingerprint set is full: -fpmem holds (\d+) states, at ([\d.]+) bytes a state\."
 
 
@@ -52,6 +60,15 @@ def main():
         plain = run("-metadir", "m", "-fpmem", str(64 << 20))[1]
         same = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*", t, re.M)
         check(same(out) == same(plain), f"under the budget: not as without -fpstop: {same(out)}, {same(plain)}")
+        Path(d, "Cube.tla").write_text(CUBE)
+        Path(d, "Cube.cfg").write_text("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
+        # stopped past the middle level, the projection is near; early, there is none
+        for mem, projected in (24, True), (2, False):
+            p = subprocess.run([manyan, "-workers", "1", "-metadir", "m", "-fpmem", str(mem << 20), "-fpstop", "Cube"], cwd=d,
+                               capture_output=True, text=True)
+            said = re.search(r"projection: about ([\d.e+]+) states in all", p.stderr)
+            check(p.returncode == 123 and "level " in p.stderr and bool(said) == projected, f"-fpmem {mem}M: {p.returncode}:\n{p.stderr}")
+            check(not said or 8 ** 7 / 2 <= float(said[1]) <= 8 ** 7 * 2, f"-fpmem {mem}M: {p.stderr}")
         status, out = run("-fpstop")
         check(status == 255 and "-fpstop takes -metadir" in out, f"no -metadir: exit {status}:\n{out}")
     print("fpstop.py: passed")

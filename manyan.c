@@ -20027,10 +20027,67 @@ static double fp_bytes_each(void) {
     return ((double)fp_size * sizeof(FpSlot) + (double)nstates * (double)sizeof *fp_recent) / (nstates ? nstates : 1);
 }
 
+/* The states in all, from a parabola through the logarithms of the sizes of
+   the levels l[0..n), fitted over the later two thirds: a bell curve, its
+   tail past level n summed. 0 where the growth has not fallen off enough to
+   say: the last three ratios of a level to the one before each less than the
+   one before, the last under 1.25, and the sum within 5 times the states. */
+static double levels_projection(const int *l, int n) {
+    if (n < 8) return 0;
+    double r[4], seen = 0;
+    for (int i = 0; i < n; i++) seen += l[i];
+    for (int i = 0; i < 4; i++) r[i] = (double)l[n - 4 + i] / (l[n - 5 + i] ? l[n - 5 + i] : 1);
+    if (!(r[1] < r[0] && r[2] < r[1] && r[3] < r[2] && r[3] < 1.25)) return 0;
+    int from = n / 3;
+    double m[3][4] = {{0}}, c[3];
+    for (int i = from; i < n; i++) {
+        double x = i - from, v[3] = {1, x, x * x}, y = log(l[i] ? (double)l[i] : 1);
+        for (int j = 0; j < 3; j++) {
+            for (int k = 0; k < 3; k++) m[j][k] += v[j] * v[k];
+            m[j][3] += v[j] * y;
+        }
+    }
+    for (int i = 0; i < 3; i++)
+        for (int k = i + 1; k < 3; k++) {
+            double f = m[k][i] / m[i][i];
+            for (int j = i; j < 4; j++) m[k][j] -= f * m[i][j];
+        }
+    for (int i = 2; i >= 0; i--) {
+        c[i] = m[i][3];
+        for (int j = i + 1; j < 3; j++) c[i] -= m[i][j] * c[j];
+        c[i] /= m[i][i];
+    }
+    if (!(c[2] < -1e-9)) return 0;
+    double total = seen;
+    for (int i = n; i < n + 100000; i++) {
+        double x = i - from, v = exp(c[0] + c[1] * x + c[2] * x * x);
+        total += v;
+        if (!(total <= 5 * seen)) return 0;
+        if (v < 0.5) break;
+    }
+    return total;
+}
+
+/* -fpstop: how the levels grow and where that leads, on standard error,
+   apart from TLC's lines. */
+static void fp_project(void) {
+    int n = nlevels - 1;   /* the last is still being found */
+    if (n < 2) return;
+    int *l = xmalloc(sizeof *l * (size_t)n);
+    for (int i = 0; i < n; i++) l[i] = level_at[i + 1] - level_at[i];
+    double total = levels_projection(l, n);
+    fprintf(stderr, "manyan: level %d has %d states, %.2f times the level before; ", n, l[n - 1], (double)l[n - 1] / (l[n - 2] ? l[n - 2] : 1));
+    if (total > 0) fprintf(stderr, "projection: about %.3g states in all (rough)", total < nstates ? (double)nstates : total);
+    else fputs("no projection of the states in all: the levels have not yet fallen off", stderr);
+    fprintf(stderr, ", %d found, room for %d\n", nstates, fp_cap / 2);
+    xfree(l);
+}
+
 /* A full table goes to the file, or with -fpstop ends the check. */
 static void fp_overflow(void) {
     if (!fp_stop) { fp_spill(); return; }
     message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %d states, at %.1f bytes a state.\n", nstates, fp_bytes_each());
+    fp_project();
     print_counts(nstates - expanded);
     stop(MANYAN_FPSET_FULL);
 }
@@ -29830,6 +29887,7 @@ static void progress(void) {
                 (long long)given_back, (long long)(expanded - progress_expanded)), progress_noted = 1;
     given_back = 0;
     progress_from_now();
+    if (fp_stop) fp_project();
 }
 
 /* Expands state idx: its successors join the search. Returns the exit
