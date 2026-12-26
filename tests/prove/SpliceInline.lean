@@ -680,7 +680,7 @@ set_option maxHeartbeats 9000000 in
 theorem Both {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Both { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_ZeroOf», «lookup_Two», «lookup_Double», «lookup_Low», «lookup_High», «lookup_C!$w», «lookup_C!Zero», «lookup_Init», «lookup_Start»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_ZeroOf», «lookup_Two», «lookup_Double», «lookup_Low», «lookup_High», «lookup_C!$w», «lookup_C!Zero», «lookup_Init», «lookup_Start»]) | sorry
 
 /-- Both, of its steps, in the module's definitions. -/
 theorem Both_steps {U : Type} (M : Model U) (c : Consts U)

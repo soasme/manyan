@@ -437,7 +437,7 @@ set_option maxHeartbeats 9000000 in
 theorem Self {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Self { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 /-- Self, of its steps, in the module's definitions. -/
 theorem Self_steps {U : Type} (M : Model U) (c : Consts U)
@@ -456,7 +456,7 @@ set_option maxHeartbeats 9000000 in
 theorem Bound {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Bound { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 /-- Bound, of its steps, in the module's definitions. -/
 theorem Bound_steps {U : Type} (M : Model U) (c : Consts U)

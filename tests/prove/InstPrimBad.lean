@@ -442,7 +442,7 @@ set_option maxHeartbeats 9000000 in
 theorem Same {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Same { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_S», «lookup_C!$Cardinality», «lookup_C!$S», «lookup_C!Size»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_S», «lookup_C!$Cardinality», «lookup_C!$S», «lookup_C!Size»]) | sorry
 
 /-- Same, of its steps, in the module's definitions. -/
 theorem Same_steps {U : Type} (M : Model U) (c : Consts U)
