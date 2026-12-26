@@ -21619,6 +21619,7 @@ static void report_success(int64_t generated, int64_t distinct) {
 
 static void print_counts(int queued) {
     if (dfid_max >= 0) {   /* TLC's -dfid counts no queue and no depth */
+        tool_message(2206, "Progress(-1) at %s: %" PRId64 " states generated, %d distinct states found, -1 states left on queue.\n", now_text(), generated, nstates);
         message(2204, M_INFO, "%" PRId64 " states generated, %d distinct states found.\n", generated, nstates);
         found_counts(generated, nstates, -1, -1);
         fflush(stdout);
@@ -32110,7 +32111,7 @@ static int dfid_next(int s, int pos) {
     }
     if (dfid_err(MANYAN_ERROR, 1)) {   /* again, as the iteration ends */
         print_error_exception(cls, ": ");
-        if (dfid_level >= dfid_max) putchar('\n');   /* no positions follow */
+        if (dfid_level >= dfid_max && !tool) putchar('\n');   /* no positions follow */
     }
     return -1;
 }
