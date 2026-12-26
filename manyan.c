@@ -16172,6 +16172,7 @@ static Value *registers_all(int named) {
         }
     return mk_fcn_from(&keys, &vals);
 }
+static int count_of(const char *key);
 static int64_t search_counter(const char *key);
 static int checking_posts;   /* the search is over and its postconditions are being checked */
 static long sim_traces;   /* the behavior a simulation generates, from 1; 0 for the initial states */
@@ -16220,7 +16221,7 @@ NATIVE(n_tlcget) {
             return v;
         }
         int64_t n = starting ? -1 : search_counter(key);
-        if (n < 0) fail("TLCGet(%s) was undefined.", key);
+        if (n < 0 && (starting || dfid_max < 0 || !count_of(key))) fail("TLCGet(%s) was undefined.", key);
         return mk_int(n);
     }
     if (k->kind != V_INT || k->u.i < 0)
@@ -29634,14 +29635,19 @@ static Value *tlc_revision(void) {
 static int last_seen(int s);
 static int live_expanded = -1;   /* see search_counter */
 static int64_t *level_counts;    /* with workers, shared: the counts as the level began, which a worker reads */
+/* Which of TLC's search counts key names, 0 none. */
+static int count_of(const char *key) {
+    return !strcmp(key, "distinct") ? 1 : !strcmp(key, "queue") ? 2 : !strcmp(key, "diameter") ? 3
+         : !strcmp(key, "generated") ? 4 : 0;
+}
+
 static int64_t search_counter(const char *key) {
     if (!strcmp(key, "duration")) {
         if (in_worker && dist_remote) worker_cannot();   /* the coordinator's clock: it reads it */
         return time(NULL) - started;
     }
-    int which = !strcmp(key, "distinct") ? 1 : !strcmp(key, "queue") ? 2 : !strcmp(key, "diameter") ? 3
-              : !strcmp(key, "generated") ? 4 : 0;
-    if (!which || simulating) return -1;
+    int which = count_of(key);
+    if (!which || simulating || dfid_max >= 0) return -1;   /* TLC's -dfid keeps no counts to give */
     /* TLC's workers read the counts as the others change them: a worker
        here reads them as its level began. */
     if (in_worker) {   /* a worker that joined reads them so as TLC's workers are more than one: level_counts[0] */
@@ -32893,7 +32899,7 @@ static Value *search_stats(void) {
     const char *names[] = {"worker", "duration", "generated", "diameter", "distinct", "initial", "queue"};
     Value *vals[] = {mk_int(as_worker ? tlc_worker() : 0), mk_int(search_counter("duration")), mk_int(search_counter("generated")),
                      mk_int(search_counter("diameter")), mk_int(search_counter("distinct")),
-                     mk_int(gen_init ? generated : initials), mk_int(search_counter("queue"))};
+                     mk_int(dfid_max >= 0 ? -1 : gen_init ? generated : initials), mk_int(search_counter("queue"))};
     return mk_record(7, names, vals);
 }
 
