@@ -21693,7 +21693,8 @@ static void register_possibles(void) {
     }
 }
 
-/* TLC's check of the _POSSIBLE predicates, after the POSTCONDITIONs: at
+/* TLC's check of the _POSSIBLE predicates, before the configuration's
+   POSTCONDITIONs: at
    the first never witnessed, it prints the counts and fails. */
 static int check_possibles(void) {
     for (int i = 0; i < npossibles; i++) {
@@ -21756,7 +21757,7 @@ static int check_posts(int after_error) {
     checking_posts = 1;
     as_worker = 0;   /* the checker's, after an error in a worker too */
     if (nposts) register_possibles();
-    for (int i = 0, written = !te_spec; i <= nposts && !status; i++) {
+    for (int i = 0, written = !te_spec, possibled = 0; i <= nposts && !status; i++) {
         if (!written && (i == nposts || !posts[i].module)) {   /* TLC's own, after the command line's */
             written = 1;
             if (sigsetjmp(here, 0)) {
@@ -21766,6 +21767,10 @@ static int check_posts(int after_error) {
                 continue;
             }
             te_json();
+        }
+        if (!possibled && (i == nposts || !posts[i].module)) {   /* as TLC lists them: after the command line's */
+            possibled = 1;
+            if ((status = check_possibles())) break;
         }
         if (i == nposts) break;
         Buf b = {0};
@@ -21793,7 +21798,6 @@ static int check_posts(int after_error) {
         }
         xfree(b.s);
     }
-    if (!status) status = check_possibles();
     checking_posts = 0;
     post_trace.n = 0;
     region_close(r);
