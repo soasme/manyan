@@ -21619,7 +21619,8 @@ static void report_success(int64_t generated, int64_t distinct) {
 
 static void print_counts(int queued) {
     if (dfid_max >= 0) {   /* TLC's -dfid counts no queue and no depth */
-        printf("%" PRId64 " states generated, %d distinct states found.\n", generated, nstates);
+        tool_message(2206, "Progress(-1) at %s: %" PRId64 " states generated, %d distinct states found, -1 states left on queue.\n", now_text(), generated, nstates);
+        message(2204, M_INFO, "%" PRId64 " states generated, %d distinct states found.\n", generated, nstates);
         found_counts(generated, nstates, -1, -1);
         fflush(stdout);
         return;
@@ -32047,12 +32048,14 @@ static void dfid_trace(int inv, int s1, Value **s2) {
     eval_restore(es);
     error_restore(&e);
     if (s2) st[n++] = s2;
-    printf("Error: The behavior up to this point is:\n");
+    message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i < n; i++) {
-        printf("State %d:%s\n", i + 1, inv ? " " : "");
+        begin_message(inv ? 2217 : 2216, M_STATE);
+        printf("%d:%s\n", i + 1, inv ? " " : "");
         if (inv && diff_trace && i) fprint_diff(stdout, st[i - 1], st[i]);
         else print_state(st[i]);
         printf("\n");
+        end_message(inv ? 2217 : 2216);
         acts[i] = -1;
     }
     found_behavior(st, acts, n, 0, 0);
@@ -32086,7 +32089,7 @@ static int dfid_next(int s, int pos) {
     if (prop && dfid_again == -2 && st) nfrozen = -1, replay_check(c, expanding_state, st), print_evaluating(), dfid_located = 1;
     if (inv || prop) {
         if (dfid_err(inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, 1)) {
-            printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
+            message(inv ? 2111 : 2113, M_ERROR, "Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
             dfid_trace(0, s, dfid_succ);
             /* TLC replays the step to the state outside the model: the invariant's positions */
             if (inv && dfid_outside && st) nfrozen = -1, replay_check(c, NULL, st), print_evaluating(), dfid_located = 1;
@@ -32099,14 +32102,16 @@ static int dfid_next(int s, int pos) {
     }
     const char *cls = error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException";
     if (dfid_err(MANYAN_ERROR, 1)) {
-        printf("Error: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\n"
-               "The error occurred when TLC was computing the set of next states.\nThe exception was a %s\n: ", cls);
+        begin_message(1000, M_ERROR);
+        eprintf("TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\n"
+                "The error occurred when TLC was computing the set of next states.\nThe exception was a %s\n: ", cls);
         print_error_text();
+        end_message(1000);
         dfid_trace(0, s, dfid_succ);
     }
     if (dfid_err(MANYAN_ERROR, 1)) {   /* again, as the iteration ends */
         print_error_exception(cls, ": ");
-        if (dfid_level >= dfid_max) putchar('\n');   /* no positions follow */
+        if (dfid_level >= dfid_max && !tool) putchar('\n');   /* no positions follow */
     }
     return -1;
 }
@@ -32158,7 +32163,7 @@ static int dfid_expand(int s, int pos) {
             int bad = status ? -1 : check_list(invariants, ninvariants, t);
             if (bad >= 0) {
                 if (keep_going || dfid_err(MANYAN_VIOLATION_SAFETY, 0)) {
-                    printf("Error: Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
+                    message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
                     dfid_trace(1, s, t);
                 }
                 if (keep_going) continue;
@@ -32166,7 +32171,7 @@ static int dfid_expand(int s, int pos) {
             }
             if ((bad = check_actions(action_props, naction_props, cur_state, t)) >= 0) {
                 if (keep_going || dfid_err(MANYAN_VIOLATION_LIVENESS, 0)) {
-                    printf("Error: Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
+                    message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
                     dfid_trace(0, s, t);
                 }
                 if (keep_going) continue;
@@ -32176,7 +32181,7 @@ static int dfid_expand(int s, int pos) {
     }
     dfid_succ = NULL;
     if (deadlocked && check_deadlock) {
-        if (dfid_err(MANYAN_VIOLATION_DEADLOCK, 0)) printf("Error: Deadlock reached.\n"), dfid_trace(0, s, NULL);
+        if (dfid_err(MANYAN_VIOLATION_DEADLOCK, 0)) message(2114, M_ERROR, "Deadlock reached.\n"), dfid_trace(0, s, NULL);
         return dfid_nonleaf;
     }
     if (all_done) dfid_status[s] |= DFID_DONE;
@@ -32229,10 +32234,10 @@ static int dfid(void) {
     gen_emit = dfid_emit;
     for (int to = 2; to <= dfid_max; to++) {
         if (last) {
-            if (!dfid_error) printf("Model checking completed. No error has been found.\n");
+            if (!dfid_error) report_success(generated, nstates);
             break;
         }
-        printf("Starting level %d: %" PRId64 " states generated, %d distinct states found.\n", to, generated, nstates);
+        message(2205, M_INFO, "Starting level %d: %" PRId64 " states generated, %d distinct states found.\n", to, generated, nstates);
         dfid_level++, dfid_leveled = 2 - dfid_leveled;
         dfid_stack = xrealloc(dfid_stack, sizeof(int) * (size_t)to);
         dfid_from = xrealloc(dfid_from, sizeof(int) * (size_t)(to + 1));
@@ -32647,7 +32652,7 @@ static int search(void) {
     }
     if (recover_from) ;
     else if (dfid_max >= 0)
-        printf("Finished computing initial states: %" PRId64 " states generated, with %d of them distinct.\n", generated, nstates);
+        message(2208, M_INFO, "Finished computing initial states: %" PRId64 " states generated, with %d of them distinct.\n", generated, nstates);
     else if (generated == nstates)
         message(2190, M_INFO, "Finished computing initial states: %d distinct state%s generated%s.\n", nstates, nstates == 1 ? "" : "s", tool_at());
     else
@@ -51240,7 +51245,8 @@ static int check_model(const ManyanOptions *o) {
             message(2118, M_ERROR, "There is no state satisfying the initial state predicate.\n");
             return MANYAN_ERROR;
         }
-        message(2190, M_INFO, "Finished computing initial states: 0 distinct states generated%s.\n", tool_at());
+        if (dfid_max >= 0) message(2208, M_INFO, "Finished computing initial states: 0 states generated, with 0 of them distinct.\n");
+        else message(2190, M_INFO, "Finished computing initial states: 0 distinct states generated%s.\n", tool_at());
         report_success(0, 0);
         print_counts(0);
         FILE *dump = o->dump && !o->dump_text ? fopen(o->dump, "ab") : NULL;   /* the graph begun, empty */
