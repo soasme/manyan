@@ -15113,6 +15113,14 @@ static Value *apply_oper(Value *op, Value **args, int n, Expr *where) {
     return call_values(d, args, n, c, where);
 }
 
+/* TLC's normalize of a function: a lambda is made a function, and a record's
+   fields are put in order, where they were as written. */
+static const int in_order[1];   /* kept of a record so put */
+static void normalize(Value *v) {
+    if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;
+    else if (v->kind == V_FCN && v->made == MADE_RECORD) v->u.fcn.kept = (int *)in_order;
+}
+
 /* TLC normalizes the value of a constant definition, as a state's. */
 static void materialize(Value *v) {
     if (v->kind == V_LAZY) switch (v->lazy) {   /* a set TLC keeps: its parts */
@@ -15123,7 +15131,7 @@ static void materialize(Value *v) {
     }
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) materialize(v->u.set.elems[i]);
     if (!is_fcn(v)) return;
-    if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;
+    normalize(v);
     for (int i = 0; i < v->n; i++) materialize(v->u.fcn.vals[i]);
 }
 
@@ -15144,7 +15152,7 @@ static Value *copy_value(Value *v, long *budget) {
         if (v->u.set.product && !(c->u.set.product = copy_value(v->u.set.product, budget))) return NULL;
         return c;
     case V_TUPLE: case V_FCN:
-        if (v->kind == V_FCN) c->u.fcn.kept = NULL;   /* a state is normalized */
+        if (v->kind == V_FCN && c->u.fcn.kept != in_order) c->u.fcn.kept = NULL;   /* a state is normalized */
         if (v->kind == V_FCN && !(c->u.fcn.keys = copy_values(v->u.fcn.keys, v->n, budget))) return NULL;
         return (c->u.fcn.vals = copy_values(v->u.fcn.vals, v->n, budget)) ? c : NULL;
     case V_LAZY:
@@ -15501,7 +15509,7 @@ const char *manyan_class(Value *v) { return java_class(v); }
    variables, after _action if it has one. Stored in a state, it is
    normalized: in order. */
 size_t manyan_kept(Value *v, size_t i) {
-    if (v->kind == V_FCN && v->u.fcn.kept) return (size_t)v->u.fcn.kept[i];
+    if (v->kind == V_FCN && v->u.fcn.kept) return v->u.fcn.kept == in_order ? i : (size_t)v->u.fcn.kept[i];
     if (v->kind != V_FCN || v->made != MADE_RECORD) return i;
     Expr *e = v->u.fcn.source;
     size_t a = v->range && v->n > nvars;   /* _action first, as TLC */
@@ -18580,8 +18588,8 @@ static Def *instance_label(Expr *e, Ctx *c) {
         int n = i < e->ndefs ? e->segs[i].n : e->n;
         for (int k = 0; k < d->nparams && k < n; k++) {
             if (expr_level(args[k]) > 0) return NULL;
-            if (d->params[k]->arity) continue;
-            c->env = mk_thunk(d->params[k], args[k], *c, c->env);
+            c->env = d->params[k]->arity ? mk_binding(d->params[k], eval_operator_arg(args[k], *c), c->env)
+                                         : mk_thunk(d->params[k], args[k], *c, c->env);
             op->params[op->nparams++] = d->params[k];
         }
     }
@@ -18675,6 +18683,8 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
            constant or fails. */
         int whole = d->native != NULL;
         for (int i = 0; i < e->n; i++) whole |= expr_level(e->args[i]) > 0;
+        /* as TLC, which has a constant definition's value already */
+        whole |= !d->nparams && d->local != 2 && !d->scoped && def_level(d) == 0 && d->body->kind != X_NUM && d->body->kind != X_STR;
         if (whole) { add_action(e, c, e->def->name, e, NULL); return; }
         Env *volatile env = d->local == 2 || d->scoped ? c.env : NULL;   /* a LET definition sees the LET */
         EvalState es = eval_save();
@@ -19290,7 +19300,7 @@ static uint64_t value_hash(Value *v) {
     }
     case V_LAMBDA: return hash_lambda(v);
     case V_TUPLE: case V_FCN:
-        if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;   /* TLC normalizes what it fingerprints */
+        normalize(v);   /* as TLC, what it fingerprints */
         if (!(sum = v->u.fcn.hash)) {
             fp_enter(value_source(v));
             for (int i = 0; i < v->n; i++) sum += pair_hash(v, i, v->u.fcn.vals[i]);
@@ -20655,8 +20665,8 @@ static void action_text(Buf *b, int action, const char *unnamed) {
     Expr *l = a ? a->loc : init_where;
     buf_printf(b, "<%s", a ? S(a->name) : init_name ? S(init_name) : unnamed);
     const char *sep = "(";
-    for (int i = 0; a && a->op && i < a->op->nparams; i++)
-        if (!a->op->params[i]->arity) { buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""); sep = ","; }   /* unwrapped */
+    for (int i = 0; a && a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
+        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
     if (*sep == ',') buf_puts(b, ")");
     buf_printf(b, " line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(l->mod->name));
 }
