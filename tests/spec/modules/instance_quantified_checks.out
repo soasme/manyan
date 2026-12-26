@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant EveryRange is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ lower = 1
+/\ upper = 0
+
+State 2: <Next line 9, col 12 to line 9, col 61 of module instance_quantified_checks>
+/\ lower = 2
+/\ upper = 0
+
+State 3: <Next line 9, col 12 to line 9, col 61 of module instance_quantified_checks>
+/\ lower = 3
+/\ upper = 0
+
+7 states generated, 6 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
