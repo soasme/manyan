@@ -12233,17 +12233,17 @@ static void check_levels_of(Expr *e, int max) {
             int cap = i < d->nparams ? level_max(d->params[i]) : 3;
             check_argument(e, name.s, at + i, e->args[i], d->recursive && cap > 2 ? 2 : cap, max);
         }
+        /* The operator arguments, against all of I!D's parameters at once:
+           what one given to the instance is applied to may be D's. */
+        List ps = {0}, as = {0};
+        for (int k = 0; e->kind == K_INSTCALL && k < e->ndefs; k++)
+            for (int i = 0; i < e->segs[k].n && i < e->defs[k]->nparams; i++)
+                list_add(&ps, (Value *)e->defs[k]->params[i]), list_add(&as, (Value *)e->segs[k].args[i]);
+        for (int i = 0; i < e->n && i < d->nparams; i++) list_add(&ps, (Value *)d->params[i]), list_add(&as, (Value *)e->args[i]);
+        for (int i = 0; i < ps.n; i++)
+            if (((Def *)ps.v[i])->arity > 0)
+                check_ho_arg(e, name.s, 0, (Def *)ps.v[i], (Expr *)as.v[i], (Def **)ps.v, (Expr **)as.v, ps.n);
         xfree(name.s);
-        for (int i = 0; i < e->n && i < d->nparams; i++)
-            if (d->params[i]->arity > 0)
-                check_ho_arg(e, S(d->name), 0, d->params[i], e->args[i], d->params, e->args, e->n < d->nparams ? e->n : d->nparams);
-        for (int k = 0; e->kind == K_INSTCALL && k < e->ndefs; k++) {
-            Def *in = e->defs[k];
-            for (int i = 0; i < e->segs[k].n && i < in->nparams; i++)
-                if (in->params[i]->arity > 0)
-                    check_ho_arg(e, S(in->name), 0, in->params[i], e->segs[k].args[i], in->params, e->segs[k].args,
-                                 e->segs[k].n < in->nparams ? e->segs[k].n : in->nparams);
-        }
         return;
     }
     case X_LET:
