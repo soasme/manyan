@@ -1,0 +1,61 @@
+"""-fpstop (docs/manual.md): a check whose fingerprint set fills stops, and
+one whose set does not is as without it.
+
+usage: fpstop.py MANYAN
+"""
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SPEC = """---- MODULE Grid ----
+EXTENDS Naturals
+VARIABLES x, y
+Init == x = 0 /\\ y = 0
+Next == \\/ x < 1000 /\\ x' = x + 1 /\\ y' = y
+        \\/ y < 1000 /\\ y' = y + 1 /\\ x' = x
+====
+"""
+STATES = 1001 * 1001
+FULL = r"The fingerprint set is full: -fpmem holds (\d+) states, at ([\d.]+) bytes a state\."
+
+
+def check(cond, what):
+    if not cond:
+        sys.exit(f"fpstop.py: FAILED: {what}")
+
+
+def main():
+    manyan = str(Path(sys.argv[1]).resolve())
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "Grid.tla").write_text(SPEC)
+        Path(d, "Grid.cfg").write_text("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
+
+        def run(*args):
+            p = subprocess.run([manyan, *args, "Grid"], cwd=d, capture_output=True, text=True)
+            return p.returncode, p.stdout + p.stderr
+
+        for workers in "1", "4":
+            status, out = run("-workers", workers, "-metadir", "m", "-fpmem", str(2 << 20), "-fpstop")
+            said = re.search(FULL, out)
+            check(status == 123 and said, f"-workers {workers}: exit {status}:\n{out[-2000:]}")
+            held, each = int(said[1]), float(said[2])
+            check(2 << 14 <= held < STATES and each <= 32, f"-workers {workers}: {held} states at {each} bytes")
+            check(f"{held} distinct states found" in out, f"-workers {workers}: no counts:\n{out[-2000:]}")
+            left = list(Path(d, "m").rglob("*"))
+            check(not left, f"-workers {workers}: left {left}")
+        status, out = run("-metadir", "m", "-fpmem", str(64 << 20), "-fpstop")
+        check(status == 0 and f"{STATES} distinct states found" in out, f"under the budget: exit {status}:\n{out[-2000:]}")
+        said = re.search(r"the fingerprint set held (\d+) states, at ([\d.]+) bytes a state", out)
+        check(said and int(said[1]) == STATES and float(said[2]) <= 32, f"under the budget: no size:\n{out[-2000:]}")
+        plain = run("-metadir", "m", "-fpmem", str(64 << 20))[1]
+        same = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*", t, re.M)
+        check(same(out) == same(plain), f"under the budget: not as without -fpstop: {same(out)}, {same(plain)}")
+        status, out = run("-fpstop")
+        check(status == 255 and "-fpstop takes -metadir" in out, f"no -metadir: exit {status}:\n{out}")
+    print("fpstop.py: passed")
+
+
+if __name__ == "__main__":
+    main()

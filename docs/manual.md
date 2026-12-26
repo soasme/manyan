@@ -132,6 +132,7 @@ those given, read and written in memory).
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
 | `-partitions N` | with `-coordinator`, keep the states and their fingerprints on N workers that join, not on the coordinator ([Partitions](#partitions)) |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
+| `-fpstop` | on the command line only: with `-metadir`, keep every fingerprint in memory: where the set, of `-fpmem`'s size, would go to its file, stop, with the counts so far and exit status 123, and no verdict. The states still go to `-metadir`'s files. The set holds at most 2^29 states. The stop, and standard error at the end of a check, say how many it held and at how many bytes a state, to size `-fpmem` by. TLC has no such option |
 | `-timeout SECONDS` | stop the check once it has run so long, a fraction too, with its counts so far and exit status 124 ([limits](#limits)) |
 | `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125 ([limits](#limits)) |
 | `-fpbits N`, `-cleanup`, `-lncheck WHEN` | accepted for TLC's command lines, and ignored: Manyan checks liveness once the states are found, as `-lncheck final` |
@@ -550,7 +551,7 @@ SANY's table of the root module's names.
 | 77 | a temporal property is a tautology |
 | 120 | `-typecheck`, `-symbolic`: a type error |
 | 124 | `-timeout`'s time ran out: no verdict |
-| 123 | a partition of `-partitions` is full at its `-fpmem`: no verdict |
+| 123 | the fingerprint set is full, under `-fpstop` or in a partition of `-partitions` at its `-fpmem`: no verdict |
 | 125 | `-memory`'s memory ran out: no verdict |
 | 150 | the spec does not parse or fails semantic checks |
 | 151 | the configuration names what the spec does not have, or a constant invariant that is not `TRUE` |
