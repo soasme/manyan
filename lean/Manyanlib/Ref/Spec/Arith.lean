@@ -205,4 +205,40 @@ theorem mod_ofInt (a b : _root_.Int) (hb : 0 < b) : M.mod (M.ofInt a) (M.ofInt b
   rw [mod, div_ofInt h a b hb, multint_ofInt h, subint_ofInt h]; congr 1
   have := _root_.Int.emod_add_ediv_mul a b; rw [_root_.Int.mul_comm] at this; omega
 
+/-- `\leq` on `Int` is antisymmetric. -/
+theorem leq_antisymm (a b : U) (ha : M.holds (M.mem a M.Int)) (hb : M.holds (M.mem b M.Int))
+    (h1 : M.holds (M.leq a b)) (h2 : M.holds (M.leq b a)) : a = b := by
+  obtain ⟨x, rfl⟩ := Int_ofInt h ha
+  obtain ⟨y, rfl⟩ := Int_ofInt h hb
+  rw [holds_leq_ofInt h] at h1 h2
+  rw [show x = y by omega]
+
+theorem mem_Int_of_Nat (a : U) (ha : M.holds (M.mem a M.Nat)) : M.holds (M.mem a M.Int) := Nat_sub_Int h ha
+
+/-- A member of `Int` that is not in `Nat` is below any member of `Nat`. -/
+theorem leq_of_not_Nat (a b : U) (ha : M.holds (M.mem a M.Int)) (hna : ¬ M.holds (M.mem a M.Nat))
+    (hb : M.holds (M.mem b M.Nat)) : M.holds (M.leq a b) := by
+  obtain ⟨x, rfl⟩ := Int_ofInt h ha
+  obtain ⟨y, rfl⟩ := Int_ofInt h (Nat_sub_Int h hb)
+  rw [ofInt_mem_Nat h] at hna hb
+  rw [holds_leq_ofInt h]; omega
+
+/-- `CHOOSE x \in S : P(x)` is the same for sets with the same members, the conditions
+agreeing on them. -/
+theorem bChoose_congr {S S' : U} {P P' : U → U}
+    (hS : ∀ y, M.holds (M.mem y S) ↔ M.holds (M.mem y S'))
+    (hP : ∀ y, M.holds (M.mem y S) → (M.holds (P y) ↔ M.holds (P' y))) :
+    M.bChoose S P = M.bChoose S' P' :=
+  h.choose_det _ _ fun y => holds_iff.2 (by
+    rw [holds_conj, holds_conj]
+    exact ⟨fun ⟨a, b⟩ => ⟨(hS y).1 a, (hP y a).1 b⟩, fun ⟨a, b⟩ => ⟨(hS y).2 a, (hP y ((hS y).2 a)).2 b⟩⟩)
+
+/-- `SetMax(S)`, its set any of the same members. -/
+theorem bChoose_max_congr {S S' : U} (hS : ∀ y, M.holds (M.mem y S) ↔ M.holds (M.mem y S')) :
+    M.bChoose S (fun u => M.bAll S fun v => M.leq v u) =
+      M.bChoose S' (fun u => M.bAll S' fun v => M.leq v u) :=
+  bChoose_congr h hS fun y _ => by
+    simp only [holds_bAll]
+    exact ⟨fun H v hv => H v ((hS v).2 hv), fun H v hv => H v ((hS v).1 hv)⟩
+
 end Manyanlib.Ref.Spec.Model
