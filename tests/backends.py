@@ -404,6 +404,13 @@ def old_release(m):
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "0.9.0", "release": "../x"}}}))
     m.run("-backend-remove", "tlc")
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not a release"])
+    # a bare name pins the newest version of the latest release, whatever the pin is (#977)
+    m.index(archive(m.base, "tlc", "2.0.0"))
+    m.index(archive(m.base, "tlc", "1.0.0"), release="20261201", path="releases/20261201/index.json")
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "1.0.0", "release": "20261201"}}}))
+    m.run("-backend-pin", "tlc", cwd=proj, says=["tlc 2.0.0"])
+    pinned = json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
+    check((pinned["version"], pinned["release"]) == ("2.0.0", "20261223"), pinned)
 
 
 def net(manyan, base):
@@ -489,6 +496,35 @@ def removed_between_checks(m):
     check(p.returncode == 0 and "tlc 1.0.0" in out, f"an install removed between two looks: exit {p.returncode}:\n{out}")
 
 
+def unsafe_entries(m):
+    """A link that leads outside the install, by whatever way, or a FIFO is
+    refused; one that stays inside is not (#1037)."""
+    def built(name, *extra):
+        entry = archive(m.base, name, "1.0.0")
+        path = Path(entry["url"][len("file://"):])
+        with tarfile.open(path, "w:gz") as t:
+            exe = tarfile.TarInfo(f"{name}/bin/{name}")
+            exe.mode, exe.size = 0o755, len(FAKE.encode())
+            t.addfile(exe, io.BytesIO(FAKE.encode()))
+            for member, kind, to in extra:
+                info = tarfile.TarInfo(f"{name}/{member}")
+                info.type, info.linkname = kind, to
+                t.addfile(info)
+        return dict(entry, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+    link = tarfile.SYMTYPE
+    bad = [built("absolute", ("l", link, "/etc")), built("up", ("l", link, "../../..")),
+           built("chain", ("a", link, "c/../.."), ("c", link, ".")), built("dangling", ("l", link, "../../nothing")),
+           built("loop", ("l", link, "l")), built("fifo", ("p", tarfile.FIFOTYPE, ""))]
+    good = built("good", ("lib", link, "bin"), ("top", link, ".."), ("l", link, "lib/../bin/good"), ("none", link, "bin/none"))
+    m.index(*bad, good)
+    for e in bad:
+        m.run("-backend-install", e["checker"], status=255, says=["cannot unpack"])
+        check(not (m.home / "backends" / e["checker"]).exists(), f"{e['checker']} was installed")
+    m.run("-backend-install", "good")
+    check(m.leftovers() == [], m.leftovers())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
@@ -497,7 +533,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
+        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks, unsafe_entries]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

@@ -1,0 +1,24 @@
+Error: Invariant Inv is violated by the initial state:
+s = 1
+
+Error: Attempted to access index 1 of tuple
+<<>>
+which is out of bounds.
+While working on the initial state:
+s = 2
+
+Error: Invariant Inv is violated by the initial state:
+s = 1
+
+Error: Invariant Inv is violated by the initial state:
+s = 1
+
+Error: Invariant Inv is violated by the initial state:
+s = 2
+
+Error: Invariant Inv is violated by the initial state:
+s = 3
+
+4 states generated, 3 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 1.
+exit 255

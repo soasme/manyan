@@ -1,5 +1,50 @@
 Unreleased:
 
+2026-12-27 0.36.6:
+
+- A set past -maxSetSize failed only after its intervals were made; it now
+  fails first (#838).
+- A configuration keyword with no value now names the keyword's own line (#957).
+- Equality of huge intervals is counted as TLC counts it (#854).
+- Four selector forms TLC accepts are now accepted (#819).
+- A function can be folded over Nat, as in TLC (#826).
+- tlasm: the lock is the same whatever the order of the pins (#342).
+- RandomElement of an empty set in a step exits 75, as TLC (#837).
+- A failing fairness action after a failing step is reported as TLC reports it
+  (#852).
+- A lost trace state that cannot be printed exits 75, as TLC (#868).
+- With -strict, a variable an instance keeps under ENABLED is renamed, as
+  Specifying Systems 17.8 says (#899).
+- A kSubset is counted and compared without being built, as TLC (#409).
+- A formula's level is found walking each LET definition once (#961).
+- New tests: configuration comments, keywords, constant syntax and
+  replacements; a bare -backend-pin NAME (#977). The oracle suite's failures on
+  main are cleared.
+
+2026-12-27 0.36.5:
+
+- With properties, `-continue -workers N` crashed computing the initial states
+  in several processes; it now computes them in one (#922).
+- A built-in operator given to an instance's constant was not expanded inside an
+  action, where TLC expands it (#849).
+- An instanced call's operator arguments were checked against only some of its
+  parameters; all are now checked, as SANY does (#816).
+- A function set over a huge range was counted differently from TLC (#875).
+- Operators in a RECURSIVE section now take their level as TLC gives it (#867).
+- Printing a set sized its parts differently from TLC (#428).
+- An argument already evaluated is read as its value when it is a conjunct, as
+  TLC does (#404).
+- README: `make test` needs Python 3.12 (#792).
+- Manual: the order CausalOrder gives concurrent entries is unspecified (#831).
+- tests/pairs compares counterexamples with TLC's, not only exit, error and
+  state count (#260).
+- New tests: instances in properties, invariants and actions; empty and huge
+  sets, interval ends and comprehensions; Bags' local names and SetToBag; type
+  errors and property order; fairness in a specification; FoldLeft and
+  FoldFunction on wrong arguments, a constant ALIAS and a primed TLCGet.
+
+2026-12-27 0.36.4:
+
 - A constant past 64 bits without -strict printed TLC's crash; it now says the
   number is past TLC's integers and -strict reads it (#296).
 - After an incompletely specified successor, a later action's Assert or Print
@@ -11,7 +56,7 @@ Unreleased:
 - An ALIAS or POSTCONDITION naming a constant was "not defined", where TLC says
   it cannot be a constant (#632).
 - With `-continue`, an `Assert` that fails in the `VIEW` lacked the
-  `EvalException` line TLC prints between its two reports.
+  `EvalException` line TLC prints between its two reports (#770).
 - pyspec: a spec nested too deeply, or not UTF-8, ended in a Python traceback
   (#629).
 - pyspec: a second model() of a name in models.py silently replaced the first
@@ -34,6 +79,30 @@ Unreleased:
   `TLCSet` was kept as a constant, so later uses missed the register; it is
   evaluated at each use, as TLC (#842).
 - A `StackOverflowError` is reported as TLC reports it (#226, #857).
+- The manual lists TLC's crash on a trace state it cannot recover, which
+  Manyan does not copy (#856).
+- A FALSE or non-Boolean conjunct of a `SPECIFICATION`, reached through a
+  `LET` or an operator argument, was taken as part of Init; it is followed as
+  TLC follows it (#815).
+- Unbounded recursion through a temporal formula passed; it ends as in TLC,
+  with an error (#850).
+- `TLCGet("level")` in a `VIEW` under liveness was the permuted state's
+  level, so a violation TLC reports was missed; it is 1, as TLC (#840).
+- A `WF` subscript with a component that cannot be compared stopped with a
+  comparison error where TLC finds the violation: the subscript is compared
+  up to its first difference, as TLC (#858).
+- `LET` values and lazy arguments that print were kept where TLC evaluates
+  them again, and once the other way round; they are evaluated as often as
+  TLC evaluates them (#843).
+- An action operator's unused argument was evaluated once at startup to
+  label the action; a `TLCSet` there fails as the actions are split, as TLC
+  (#844).
+- `f[x]` and `EXCEPT` paths were evaluated in another order than TLC's, so
+  errors differed or were lost (#851).
+- An operator or `LAMBDA` with a constant body given to `FoldFunction`,
+  `Quantify` and like overrides is refused, as TLC refuses it (#824).
+- manyan-sem: given both `C = v` and `C <- D` in a configuration, `<-` wins
+  in either order, as TLC (#803).
 
 2026-12-26 0.36.2:
 
@@ -233,6 +302,8 @@ Unreleased:
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
+- Printing an empty product or record set with an infinite part, as Int \X {},
+  or functions over an infinite domain, succeeded where TLC fails (#428).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with

@@ -22,7 +22,7 @@ it is a change to the output specification. With --oracle, the oracle (a
 command running TLC) must produce NAME.out too, but for a test with a line
 `\\* semantics: WHY`, where TLC's verdict is wrong (docs/manual.md says
 where) and it must differ. The oracle does not run a test with an option
-in ORACLE_SKIPS.
+in ORACLE_SKIPS, nor a test in NO_ORACLE.
 With --strict the exit status is nonzero when the engine fails any test.
 A failing test is followed by how what it printed differs from NAME.out,
 or with --verbose by all it printed.
@@ -111,6 +111,10 @@ DIFF_LINES = 40        # of a failing test's difference, without --verbose
 # Options a test may give that the oracle cannot run: TLC reads a
 # configuration only from a file whose name ends in .cfg, and has no -stack.
 ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
+# Tests the oracle cannot run whatever their options, and why.
+NO_ORACLE = {
+    "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
+}
 
 
 def guarded(command, directory, timeout, memory, input=None):
@@ -354,7 +358,7 @@ def cross_check(reference, expected, path):
 
 
 def place(command, options):
-    """command with options: TLC takes Java's -Dk=v before its class, and
+    """command with options: TLC takes Java's -Dk=v and -X before its class, and
     with CommunityModules does what Manyan does with -allow-io. Its
     fingerprint polynomial and seed are fixed where the test gives none, as
     they pick a liveness counterexample: else it differs from run to run."""
@@ -363,7 +367,7 @@ def place(command, options):
     options = [o for o in options if o != "-allow-io"]
     options += [o for k in ("-fp", "-seed") if k not in options for o in (k, "0")]
     at = command.index("tlc2.TLC")
-    java = [o for o in options if o.startswith("-D")]
+    java = [o for o in options if o.startswith(("-D", "-X"))]
     return command[:at] + java + command[at:] + [o for o in options if o not in java]
 
 
@@ -444,7 +448,7 @@ def main():
             return path, True, [], ""
         if actual != expected and not (args.ir and path.relative_to(SPEC).as_posix() in IR_KNOWN):
             notes.append("output differs")
-        if args.oracle and not ORACLE_SKIPS & set(options(path)):
+        if args.oracle and not ORACLE_SKIPS & set(options(path)) and path.relative_to(SPEC).as_posix() not in NO_ORACLE:
             notes += cross_check(run(oracle_command(args.oracle), path, memory), expected, path)
         shown = actual if actual != expected else ""
         if shown and not args.verbose:   # kept where the run's log is all there is: a failure may not happen again
