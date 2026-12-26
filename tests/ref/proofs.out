@@ -703,3 +703,9 @@ invariant TupleSubset not proved: <<SUBSET {n}>> is not of the fragment
 invariant Fun proved as written
 invariant FunSubset proved as written
 invariant Rec proved as written
+CaseGuard
+deadlock proved as written
+property Cycle proved as written (tsem, spec)
+property Wrong proved as written (tsem, spec)
+property Other proved as written (tsem, spec)
+property NotOther proved as written (tsem, spec)

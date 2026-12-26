@@ -1024,6 +1024,29 @@ theorem caseArm_lt {c ρ arms other a} (h : caseArm c ρ arms other = some a) :
   · cases h; simp; omega
   · simp at h
 
+theorem pair_snd_lt (q : Expr × Expr) : sizeOf q.2 < sizeOf q := by cases q; simp; omega
+
+/-- `f /\ g` of the formulas (`f \/ g`, if not `pos`: the dual). -/
+def Ltl.pand {α} (pos : Bool) (f g : Ltl α) : Ltl α := if pos then Ltl.conj f g else Ltl.disj f g
+
+/-- `f \/ g` of the formulas (`f /\ g`, if not `pos`: the dual). -/
+def Ltl.por {α} (pos : Bool) (f g : Ltl α) : Ltl α := if pos then Ltl.disj f g else Ltl.conj f g
+
+/-- The guards of `arms` none holds, as a formula (the dual of it, if not `pos`);
+`g` reads each guard as `leaf` does. -/
+def noneHolds (c : Ctx) (ρ : Env) (pos : Bool) (arms : List (Expr × Expr)) : Formula :=
+  arms.foldr (fun q r => Ltl.pand pos (leaf c ρ (!pos) q.1) r) (if pos then .tt else .ff)
+
+/-- What `CASE` means of guards some of which are not constants, as a
+formula (the dual of it, if not `pos`): the arm of the one guard that holds,
+else `OTHER` `o` if no guard does, else nothing is true. `fs` are the
+arms' formulas. -/
+def caseFormula (c : Ctx) (ρ : Env) (pos : Bool) : List (Expr × Expr) → List Formula → Formula → Formula
+  | (g, _) :: arms, f :: fs, o =>
+    Ltl.por pos (Ltl.pand pos (leaf c ρ pos g) (Ltl.pand pos (noneHolds c ρ pos arms) f))
+      (Ltl.pand pos (leaf c ρ (!pos) g) (caseFormula c ρ pos arms fs o))
+  | _, _, o => o
+
 /-- `e` (or `~e`, if not `pos`) in negation normal form; `depth` the
 definitions expanded to reach it. A part of constant level is a
 constant: a side it decides decides `/\` or `\/`, whatever the other
@@ -1068,7 +1091,16 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
       pure (or pa (and (leaf c ρ (!pos) p) (← toLtl c ρ pos b depth)))
   | .case arms other => match h : caseArm c ρ arms other with
     | some a => have := caseArm_lt h; toLtl c ρ pos a depth
-    | none => unknown "a CASE in a temporal formula whose guards are not constant, or of several TRUE"
+    | none =>
+      -- guards all constants and none the one TRUE: TLA⁺ leaves it open
+      if arms.all (fun q => (constBool c ρ q.1).isSome) then
+        unknown "a CASE in a temporal formula whose guards are not constant, or of several TRUE"
+      else do
+        let fs ← arms.mapM fun q => toLtl c ρ pos q.2 depth
+        let o ← match other with
+          | some o => toLtl c ρ pos o depth
+          | none => pure (if pos then .ff else .tt)
+        pure (caseFormula c ρ pos arms fs o)
   | .letIn x ps d b => toLtl c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) pos b depth
   | .bind .all x s b | .bind .ex x s b => do
     let quantified := match e with | .bind .all .. => true | _ => false
@@ -1086,7 +1118,7 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
     | _ => unknown s!"the temporal operator {f}"
   | _ => unknown "a temporal formula of this form"
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega) | (apply Prod.Lex.right; have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases ‹Expr × Expr›; simp at this ⊢; omega)
 
 /-- A formula's conjuncts. -/
 def Ltl.conjuncts : Formula → List Formula
