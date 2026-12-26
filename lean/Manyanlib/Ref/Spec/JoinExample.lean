@@ -80,4 +80,20 @@ theorem join_try {U : Type _} (M : Model U) :
     (fun y => .inr ⟨by simp, rfl⟩) (eq_ok_of_isOk tryM (by decide +kernel)) (by decide +kernel)
     (by decide +kernel)
 
+/-- `Fair == WF_v(v' = v)`, a variable of an instantiated module. -/
+def wfN : Module :=
+  { name := "N", extends_ := [], consts := [], vars := ["v"],
+    arities := [], locals := [], declAt := [("v", 0)],
+    instances := [],
+    assumes := [],
+    defs := [("Fair", [], .op "WF_" [.name "v", .op "=" [.op "'" [.name "v"], .name "v"]])] }
+
+/-- An instance reads `WF_v(A)` as its definition (§17.8): in `ENABLED <<A>>_v`
+each prime of `v`, the subscript's too, is renamed apart; the `<<A>>_v`
+outside it is as written. -/
+theorem wf_twinned : sameDefs? (twinOf ["v"] wfN).defs [("Fair", [],
+    let renamed := Expr.op "=" [.op "'" [.name "v^2.N"], .name "v"]
+    .op "[]" [.op "=>" [.op "[]" [.op "ENABLED" [.op "/\\" [renamed, .op "~" [renamed]]]],
+      .op "<>" [.op "<<A>>_" [.op "=" [.op "'" [.name "v"], .name "v"], .name "v"]]]])] = true := by decide +kernel
+
 end Manyanlib.Ref.Spec.Model
