@@ -16776,7 +16776,8 @@ static Value *random_element(Value *s) {
     Value *e = indexed(s);
     /* TLC draws an index of an interval without asking whether it has one */
     if (!e->n && e->kind == V_INTERVAL) fail("Attempted to retrieve out-of-bounds element from the interval value {}.");
-    if (!e->n) fail_module("Attempted to compute RandomElement of the empty set.");
+    /* TLC fails here with a Java exception of its own, not an EvalException, and so exits 75 in a step */
+    if (!e->n) fail("Attempted to compute RandomElement of the empty set.");
     return element_at(e, (int)(jr_double(draws()) * e->n));
 }
 

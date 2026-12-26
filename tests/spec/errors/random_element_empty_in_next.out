@@ -1,0 +1,21 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLC.RandomElement(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to compute RandomElement of the empty set.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+v = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 9 to line 8, column 30 in random_element_empty_in_next
+1. Line 8, column 14 to line 8, column 30 in random_element_empty_in_next
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
