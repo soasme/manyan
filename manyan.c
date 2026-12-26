@@ -2465,6 +2465,8 @@ static int lazy_is_infinite(Value *s) {
     case L_NAT: case L_INT: case L_STRING: case L_SEQ: case L_ANY: return 1;
     case L_SUBSET: case L_FILTER: case L_UNION: return set_is_infinite(s->u.l.a);
     case L_FCNSET:   /* as TLC's isFinite, finite when R is finite with one element or none */
+        /* [{} -> R] is one function, though R is too wide to count */
+        if (s->u.l.b->kind == V_INTERVAL && s->u.l.b->n < 0 && !set_is_infinite(s->u.l.a) && tlc_empty(s->u.l.a)) return 0;
         if (!set_is_infinite(s->u.l.b) && set_size(s->u.l.b) <= 1) return 0;
         if (set_is_infinite(s->u.l.a)) return 1;
         return set_size(s->u.l.a) != 0 && set_is_infinite(s->u.l.b);
