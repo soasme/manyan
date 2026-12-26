@@ -195,6 +195,15 @@ Inv == {inv}
             check(s == status and trace(o) == trace(out), f"{name}: {s}, a trace of {trace(o)}, not {trace(out)}\n{o}{e}")
             check(status or counts(o) == counts(out), f"{name}: {counts(o)}, not {counts(out)}")
         check(len({o for s, o, e in runs}) == 1, f"{name}: runs differ\n" + "".join(sorted({o for s, o, e in runs})))
+    # a step property that only a step back to a state already found violates
+    with open(os.path.join(d, "Step.tla"), "w") as f:
+        f.write("---- MODULE Step ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n"
+                "Next == x < 40 /\\ x' = x + 1 \\/ x = 30 /\\ x' = 5\nUp == [][x' > x]_x\nSmall == [](x < 100)\n====\n")
+    with open(os.path.join(d, "Step.cfg"), "w") as f:
+        f.write("INIT Init\nNEXT Next\nPROPERTIES Up Small\nCHECK_DEADLOCK FALSE\n")
+    status, out = alone(d, "Step")
+    s, o, e = partitioned(d, "Step", 4)
+    check(s == status != 0 and trace(o) == trace(out), f"Step: {s}, a trace of {trace(o)}, not {status}, {trace(out)}\n{o}{e}")
     # a lost partition takes its states with it
     model(d, "Big", "a + b + c < 1000000", top=200)
     s, o, e = partitioned(d, "Big", 2, kill=True)
