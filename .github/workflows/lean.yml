@@ -29,7 +29,9 @@ jobs:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-'))
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # A pull request into lean-fast runs on Linux alone (fast mode); lean-fast's own
+        # pushes, main and its pull requests run on both.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'lean-fast' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -39,7 +41,8 @@ jobs:
       # Reservoir can list the package.
       - uses: leanprover/lean-action@v1
         with:
-          check-reservoir-eligibility: true
+          # its curl of the SPDX list fails a job when rate-limited: not on pull requests
+          check-reservoir-eligibility: ${{ github.event_name != 'pull_request' }}
       - run: make test-sem
       - name: Does the change reach what manyan-sem answers?
         id: answers
