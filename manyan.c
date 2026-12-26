@@ -32099,6 +32099,7 @@ static int search(void) {
                 else print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside) print_trace(expanding, NULL, 0);
                 else print_trace(expanding, error_state, cur_action);
+                if (viewed && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");   /* between the two */
             }
             if (bad >= 0 && states[expanding].parent >= 0) unrecovered(5, -1, succ);   /* past Init, TLC gives up finding it (TLCTrace) */
             if (outside) {
