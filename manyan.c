@@ -7157,9 +7157,10 @@ typedef struct Scope { int name; Def *def; struct Scope *next; Expr *from; } Sco
 
 static Module *cur_module;   /* the module being resolved */
 
+static Module *file_module(Module *m);
 static void loc_text(Buf *b, Expr *e) {
     if (!e || !e->mod) { buf_puts(b, "Unknown location"); return; }
-    buf_printf(b, "line %d, col %d to line %d, col %d of module %s", e->l1, e->c1, e->l2, e->c2, S(e->mod->name));
+    buf_printf(b, "line %d, col %d to line %d, col %d of module %s", e->l1, e->c1, e->l2, e->c2, S(file_module(e->mod)->name));
 }
 
 /* An expression as TLC names it after a message: a number as written,
@@ -20941,7 +20942,7 @@ static void action_text(Buf *b, int action, const char *unnamed) {
     for (int i = 0; a && a->op && i < a->op->nparams; i++)
         if (!a->op->params[i]->arity) { buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""); sep = ","; }   /* unwrapped */
     if (*sep == ',') buf_puts(b, ")");
-    buf_printf(b, " line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(l->mod->name));
+    buf_printf(b, " line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(file_module(l->mod)->name));
 }
 
 static void action_label(int action) {
@@ -29467,7 +29468,7 @@ static void cov_label(Buf *b, Cov *r) {
             }
         break;
     }
-    buf_printf(b, "<%s line %d, col %d to line %d, col %d of module %s", S(r->name), w->l1, w->c1, l2, c2, S(w->mod->name));
+    buf_printf(b, "<%s line %d, col %d to line %d, col %d of module %s", S(r->name), w->l1, w->c1, l2, c2, S(file_module(w->mod)->name));
     Expr *body = r->def->body;
     if (body->l1 != p->l1 || body->c1 != p->c1 || body->l2 != p->l2 || body->c2 != p->c2 || body->mod != p->mod)
         buf_printf(b, " (%d %d %d %d)", p->l1, p->c1, p->l2, p->c2);
