@@ -30409,7 +30409,8 @@ static void stop_workers(void) {
     intern_frozen = 0;
     for (int i = 0; i < nforked; i++) close(to_worker[i][1]);
     for (int i = 0; i < nforked; i++) waitpid(worker_pids[i], NULL, 0), close(from_worker[i][0]);
-    workers_running = nforked = 0;
+    nforked = 0;
+    workers_running = 0;   /* atomic: Apple clang 11 assigns no int from it */
 }
 
 /* Whether the successors found for a state can merge: each new one was
@@ -42049,7 +42050,7 @@ static Expr *odd_literal(Module *m) {
 /* The training run of a profile-guided build checks no behaviors
    symbolically: what follows takes no profile, and is optimized as if
    built without one, as -fprofile-partial-training has GCC do. */
-#ifdef __clang__
+#if defined(__clang__) && __has_attribute(no_profile_instrument_function)   /* not Apple clang 11 */
 #pragma clang attribute push (__attribute__((no_profile_instrument_function)), apply_to = function)
 #endif
 
@@ -45846,7 +45847,7 @@ static int symbolic(void) {
     return MANYAN_VIOLATION_LIVENESS;
 }
 
-#ifdef __clang__
+#if defined(__clang__) && __has_attribute(no_profile_instrument_function)
 #pragma clang attribute pop
 #endif
 
