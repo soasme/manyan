@@ -48,6 +48,11 @@ theorem update_mem_FuncSet (h : M.Axioms) {f k S T : U} {e : U → U} :
   rw [holds_mem_FuncSet h, DOMAIN_update h]
   exact ⟨fun ⟨_, d, v⟩ => ⟨d, v⟩, fun ⟨d, v⟩ => ⟨h.fcnIsAFcn _ _, d, v⟩⟩
 
+/-- `\E x \in a..b : P(x)`, by its first value `a`. -/
+theorem exists_intvl_lo {a b : U} {P : U → Prop} (hm : M.holds (M.mem a (M.intvl a b)))
+    (hp : M.holds (M.mem a (M.intvl a b)) → P a) : ∃ x, M.holds (M.mem x (M.intvl a b)) ∧ P x :=
+  ⟨a, hm, hp hm⟩
+
 /-! ## Records -/
 
 /-- `[k1 |-> e1, ...]`, as `den` has it: a function on the fields. -/
@@ -512,13 +517,19 @@ elab "tla_opaque" : tactic => withMainContext do
 
 /-- `tla_grind h`: `grind` with the facts of the model's functions, sets, records and sequences. -/
 syntax "tla_grind " term : tactic
+
+/-- `tla_lo h`: of a goal `\E x \in a..b : P(x)`, or a disjunction of one, the value `a`: the
+interval has it where `a <= b`, and `P(a)` is then a goal of `tla_finish`, `a..b` a set the
+context says. -/
+syntax "tla_lo " term : tactic
+
 macro_rules
   | `(tactic| tla_grind $h) => `(tactic|
     grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, addint_ofInt $h, subint_ofInt $h,
-      holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
+      holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, subint_mem_Int $h, mod_mem_intvl $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
 
@@ -551,8 +562,24 @@ macro_rules
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
          tla_grind $h)
       | tla_arith $h
+      | tla_lo $h
       | (tla_branch
          all_goals tla_grind $h)))
+
+macro_rules
+  | `(tactic| tla_lo $h) => `(tactic| (
+    first
+      | (refine exists_intvl_lo ?_ ?_
+         · simp (config := { failIfUnchanged := false }) only [holds_mem_intvl' $h, mem_Nat_iff $h, Model.less, holds_conj,
+             holds_leq_ofInt $h, ofInt_mem_Int $h, holds_not, holds_imp, holds_disj] at *
+           all_goals try and_intros
+           all_goals tla_cases
+           all_goals try tla_ints $h
+           all_goals omega
+         · intro _
+           tla_finish $h)
+      | (refine Or.inl ?_; tla_lo $h)
+      | (refine Or.inr ?_; tla_lo $h)))
 
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/

@@ -624,4 +624,18 @@ theorem inv_rule_den {ρ : Scope U} {Init Next v Inv Safe : Expr}
   rwa [show M.den ρ (.op "'" [Inv]) { cur := s, nxt := t } = M.prim "'" [M.den ρ Inv] { cur := s, nxt := t } by
     rw [den, hρ _ (by decide)]; rfl] at h
 
+/-- `A /\ B => C` valid: so is `B /\ A => C`. -/
+theorem imp_and_comm {ρ : Scope U} {A B C : Expr} (hρ : ∀ o ∈ ["=>", "/\\"], ρ.lookup o = none)
+    (h : ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [A, B], C]) { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [B, A], C]) { cur := s, nxt := t }) := by
+  have l : ∀ o, ρ.lookup o = none → ∀ a b m, M.den ρ (.op o [a, b]) m = M.prim o [M.den ρ a, M.den ρ b] m :=
+    fun o ho a b m => by rw [den, ho]; rfl
+  intro s t
+  have imp : ∀ a b m, M.holds (M.den ρ (.op "=>" [a, b]) m) → M.holds (M.den ρ a m) → M.holds (M.den ρ b m) :=
+    fun a b m h => holds_imp.1 (by rw [l _ (hρ _ (by decide))] at h; exact h)
+  have conj : ∀ a b m, M.holds (M.den ρ (.op "/\\" [a, b]) m) ↔ M.holds (M.den ρ a m) ∧ M.holds (M.den ρ b m) :=
+    fun a b m => by rw [l _ (hρ _ (by decide))]; exact holds_conj
+  rw [l "=>" (hρ "=>" (by decide))]
+  exact holds_imp.2 fun hc => imp _ _ _ (h s t) ((conj _ _ _).2 (And.symm ((conj _ _ _).1 hc)))
+
 end Manyanlib.Ref.Spec.Model
