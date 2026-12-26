@@ -403,4 +403,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.tWhile_holds_model Spec.Model.tWhile_violated_model
 #assert_axioms Spec.Model.model_tWhile_holds Spec.Model.model_tWhile_violated Spec.Model.model_tWhile_of_property
 
+-- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
+#assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
+
 end Manyanlib.Ref

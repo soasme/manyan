@@ -226,3 +226,6 @@ UnansweredAssume
 RecLocal
 RecLocalInst
 FragUnion
+FragMapApp
+FragTupleApp
+FragRecApp
