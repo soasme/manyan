@@ -84,7 +84,7 @@ def run(args, cwd=None, stdin=None):
     os.close(fd)
     try:
         done = subprocess.run([find_manyan_bin(), "-result", path, *args], cwd=cwd, input=stdin,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
         with open(path, encoding="utf-8") as f:
             text = f.read()
     finally:

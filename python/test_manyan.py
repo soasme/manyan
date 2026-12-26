@@ -81,6 +81,18 @@ class TestResult(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "null byte"):
             manyan.check("Spec", invariants=["x\0"])
 
+    def test_locale(self):
+        """run reads UTF-8 whatever the locale is (#1202)."""
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in spec("U", 'VARIABLE x\nInit == x = "é"\nNext == UNCHANGED x\nInv == x = ""',
+                                   "INIT Init\nNEXT Next\nINVARIANT Inv\n").items():
+                Path(d, name).write_text(text, encoding="utf-8")
+            done = subprocess.run([sys.executable, "-c", "import sys, manyan; manyan.find_manyan_bin = lambda: sys.argv[2]; assert manyan.run(['U'], cwd=sys.argv[1])"
+                                   ".result.states == [{'x': '\\xe9'}]", d, manyan.find_manyan_bin()], capture_output=True, text=True,
+                                  env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0",
+                                       "PYTHONPATH": str(Path(manyan.__file__).parent.parent)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_values(self):
         r = check(["V"], spec("V", """EXTENDS Naturals
 CONSTANT M
