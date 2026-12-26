@@ -168,7 +168,7 @@ manyan.c, manyan.h          the checker and its C API
 manyan-std.c, manyan-std.h  the operators TLC computes in Java, on that API
 crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs
-docs/standards/             the standards Manyan conforms to: the language, its output, type annotations
+docs/standards/             the standards Manyan conforms to: the language, its output, type annotations, and the trace event schema
 docs/manual.md              how to use Manyan
 docs/lint-fmt.md            -lint and -fmt
 docs/prove.md               manyan-sem prove: a module's theorems in Lean
