@@ -42,7 +42,8 @@ def main():
         Path(d, "Grid.cfg").write_text("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
 
         def run(*args):
-            p = subprocess.run([manyan, *args, "Grid"], cwd=d, capture_output=True, text=True)
+            model = [] if args and args[-1] == "Cube" else ["Grid"]
+            p = subprocess.run([manyan, *args, *model], cwd=d, capture_output=True, text=True)
             return p.returncode, p.stdout + p.stderr
 
         for workers in "1", "4":
@@ -78,6 +79,19 @@ def main():
             said = re.search(r"projection: about ([\d.e+]+) states in all", p.stderr)
             check(p.returncode == 123 and "level " in p.stderr and bool(said) == projected, f"-fpmem {mem}M: {p.returncode}:\n{p.stderr}")
             check(not said or 8 ** 7 / 2 <= float(said[1]) <= 8 ** 7 * 2, f"-fpmem {mem}M: {p.stderr}")
+        # with workers, no state past the budget, though a level holds many
+        for workers in "1", "4":
+            status, out = run("-workers", workers, "-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "Cube")
+            said = re.search(FULL, out)
+            check(status == 123 and said and int(said[1]) == (1 << 17) - 1, f"-workers {workers}: past the budget: {out[-2000:]}")
+            shutil.rmtree(Path(d, "m"), ignore_errors=True)
+        # resumed with no more room: the check stops again, and the checkpoint stays
+        run("-metadir", "m", "-fpmem", str(2 << 20), "-fpstop")
+        left = [p for p in Path(d, "m").rglob("checkpoint")]
+        check(len(left) == 1, f"no checkpoint: {left}")
+        status, out = run("-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "-recover", str(left[0].parent))
+        check(status == 123 and left[0].exists(), f"resumed too small: {status}, {left[0].exists()}:\n{out[-2000:]}")
+        shutil.rmtree(Path(d, "m"))
         status, out = run("-fpstop")
         check(status == 255 and "-fpstop takes -metadir" in out, f"no -metadir: exit {status}:\n{out}")
     print("fpstop.py: passed")
