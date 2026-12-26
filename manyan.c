@@ -21143,6 +21143,23 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
     return v;
 }
 
+/* Whether TLC, printing the behavior from state s to its successor next
+   that SYMMETRY cannot compare, finds next again: as observed, with an
+   ALIAS that gives a record, unless that keeps a variable of an initial s
+   as it is. */
+static int alias_finds(int s, Value **next) {
+    if (!alias_name) return 0;
+    Value **st = decode_state(s);
+    Buf why = {0};
+    Value *v = alias_value(st, next, state_depth(s) + 1, &why, NULL);
+    xfree(why.s);
+    if (!v || !fcn_is_record(v)) return 0;
+    for (int i = 0; i < v->n && states[s].parent < 0; i++)
+        for (int j = 0; j < nvars; j++)
+            if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) return 0;
+    return 1;
+}
+
 /* What TLC printed of the state before, with an ALIAS: the alias's
    record, or else the state. With -difftrace TLC leaves out the fields
    that it shows unchanged, but an error evaluating the alias. */
@@ -21355,6 +21372,12 @@ static void print_error_exception(const char *cls, const char *then) {
     xfree(b.s);
 }
 
+/* Of a successor SYMMETRY cannot compare, as TLC prints a behavior to it:
+   one it finds again, printed as made; one it fails to find, which its
+   ALIAS has already seen from an initial state. */
+static int next_as_made;
+static Value **lost_next;
+
 static void print_trace_states(int s1, Value **s2, int action, int print) {
     int n = 0;
     for (int i = s1; i >= 0; i = states[i].parent) n++;
@@ -21374,12 +21397,14 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug);
     else reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug), reprinting--;   /* as TLC made it, quietly */
     int saved_alias = alias_name;
-    if (n == 1 && !s2) alias_name = 0;   /* TLC prints an initial state alone as it is, not by the ALIAS */
-    if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : st[n - 1]);
+    if (n == 1 && !s2 && !lost_next) alias_name = 0;   /* TLC prints an initial state alone as it is, not by the ALIAS */
+    if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
     alias_name = saved_alias;
     if (s2) {
-        replay(st[n - 1], s2, n);
-        if (!replay_found && replay_target && print == 1) unrecovered(5, -1, s2);   /* a whole state, not found */
+        if (!next_as_made) {
+            replay(st[n - 1], s2, n);
+            if (!replay_found && replay_target && print == 1) unrecovered(5, -1, s2);   /* a whole state, not found */
+        }
         /* As TLC made it from the state before, as sets it keeps as
            written; unless another has its fingerprint under a view. */
         st[n] = s2 = view_expr || nsymmetry ? s2 : replay_match;
@@ -32406,18 +32431,24 @@ static int search(void) {
             for (int i = 0; outside && i < nvars && bad < 0 && !unfingerprintable; i++) if (!comparable(succ[i])) bad = i;
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
+            /* the successor SYMMETRY cannot compare, kept as printing the behavior fills succ again */
+            Value **next = outside && bad < 0 && nsymmetry ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
+            int found = next && !viewed && alias_finds(expanding, next);
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
                 if (k && nfp && !outside) ;   /* a constraint TLC cannot fingerprint: only the behavior again */
                 else if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
                 else print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
-                if (outside) print_trace(expanding, NULL, 0);
-                else print_trace(expanding, error_state, cur_action);
-                if (viewed && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");   /* between the two */
+                if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
+                else next_as_made = found, print_trace(expanding, found ? next : error_state, cur_action), next_as_made = 0;
+                /* between the two, the error printing it threw */
+                if (viewed && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
+                else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
             if (bad >= 0 && states[expanding].parent >= 0) unrecovered(5, -1, succ);   /* past Init, TLC gives up finding it (TLCTrace) */
             if (outside) {
                 replay_error(decode_state(expanding), NULL);
-                if (bad < 0) {   /* found again by equality, it fails again */
+                if (found) ;
+                else if (bad < 0) {   /* found again by equality, it fails again */
                     print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
                 } else {
                     print_exception("java.lang.NullPointerException", ": ", "Cannot read field \"state\" because \"currentStateInfo\" is null\n");
@@ -50774,7 +50805,7 @@ static void reset_check(void) {
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
     Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
-    Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
+    Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
