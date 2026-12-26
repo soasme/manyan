@@ -122,7 +122,7 @@ definition, the calls of those that reach an `ENABLED` written out (not a
 recursive one), then its `ENABLED`s as `twinAt` has them; `N` itself
 where none reaches one (`twinOf_none`). -/
 def twinOf (xs : List _root_.String) (N : Module) : Module :=
-  let en := reaching N.defs fun _ e => !e.enabledActs.isEmpty
+  let en := reaching N.defs fun _ e => e.uses.contains "ENABLED"
   let recs := N.defs.filterMap fun (x, _, _) =>
     if (reaching N.defs fun _ e => e.uses.contains x).contains x then some x else none
   if en.isEmpty then N else
@@ -147,10 +147,10 @@ theorem reaching_none {defs : List (_root_.String × List _root_.String × Expr)
 
 omit M in
 /-- A module none of whose definitions has an `ENABLED` is read as it is. -/
-theorem twinOf_none {xs : List _root_.String} {N : Module} (h : ∀ q ∈ N.defs, q.2.2.enabledActs = []) :
+theorem twinOf_none {xs : List _root_.String} {N : Module} (h : ∀ q ∈ N.defs, q.2.2.uses.contains "ENABLED" = false) :
     twinOf xs N = N := by
   unfold twinOf
-  rw [reaching_none (fun q hq => by simp [h q hq])]
+  rw [reaching_none h]
   rfl
 
 omit M in
@@ -160,7 +160,7 @@ abbrev twinMod (mods : List Module) (n : _root_.Nat) (N : Module) : Module := tw
 omit M in
 /-- Whether no definition of `N` has an `ENABLED`: then an instance reads
 `N` as it is (`noEnabled?_twin`). -/
-def noEnabled? (N : Module) : Bool := N.defs.all fun q => q.2.2.enabledActs.isEmpty
+def noEnabled? (N : Module) : Bool := N.defs.all fun q => !q.2.2.uses.contains "ENABLED"
 
 omit M in
 theorem noEnabled?_twin {mods : List Module} {n : _root_.Nat} {N : Module} (h : noEnabled? N = true) :
