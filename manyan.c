@@ -51289,7 +51289,7 @@ static int check_model(const ManyanOptions *o) {
     terse = o->terse;
     /* TLC writes a trace spec, and checks its postcondition writing the behavior */
     const char *file = last_slash(o->spec) ? last_slash(o->spec) + 1 : o->spec;
-    te_spec = !tool && (o->te_spec || (!o->keep_going && !o->no_te_spec && !o->validate_trace && !strstr(file, "_TTrace")));
+    te_spec = o->te_spec || (!tool && !o->keep_going && !o->no_te_spec && !o->validate_trace && !strstr(file, "_TTrace"));
     te_write = te_spec && !symbolic_mode;
     te_spec &= !o->no_te_json;
     if (te_write) {
@@ -51963,7 +51963,10 @@ static void te_generate(void) {
     for (char *p = path.s + 1; *p; p++)   /* its directory, as TLC makes it */
         if (*p == '/') *p = 0, mkdir(path.s, 0777), *p = '/';
     FILE *f = fopen(path.s, "wb");
-    if (f) fwrite(t.s, 1, t.n, f), fclose(f), printf("Trace exploration spec path: %s\n", path.s);
+    if (f) {
+        fwrite(t.s, 1, t.n, f), fclose(f);
+        if (!tool) printf("Trace exploration spec path: %s\n", path.s);
+    }
     else printf("Failed to generate trace exploration spec; error message: %s (%s)\n", path.s, strerror(errno));
     xfree(t.s), xfree(c.s), xfree(stub.s), xfree(w.s), xfree(path.s), xfree(models.s), xfree(declared.s);
     xfree(expr.s), xfree(trace.s), xfree(cons.s);
