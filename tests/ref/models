@@ -208,3 +208,12 @@ Spliced
 SpecEnabled
 SetVal
 OpArgHigher
+OpenHolds
+OpenConstraint
+OverrideOp
+OverrideOpInst
+FcnLazyOps
+InstLocal
+InstLocalHidden
+InstLocalNest
+InstLocalNestHidden
