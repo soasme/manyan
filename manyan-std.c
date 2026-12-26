@@ -1152,6 +1152,8 @@ static ManyanValue *dyadic_reduce(ManyanCall *call, ManyanValue **a) {
         g = r, r = next;
     }
     if (g == 1) return a[0];
+    if (g == INT64_C(1) << 31)   /* n and d are each -2^31 or 0 */
+        manyan_throw(call, "overflow: gcd(%s, %s) is 2^31", n ? "-2,147,483,648" : "0", d ? "-2,147,483,648" : "0");
     if (!g) manyan_throw(call, "/ by zero");
     ManyanValue *names[] = {str("den"), str("num")}, *values[] = {manyan_int(d / g), manyan_int(n / g)};
     return manyan_record(2, names, values);
