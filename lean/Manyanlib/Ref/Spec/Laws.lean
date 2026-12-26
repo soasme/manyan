@@ -2,6 +2,7 @@ import Manyanlib.Ref.Spec.Lazy
 import Manyanlib.Ref.Spec.Instance
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Temporal
+import Manyanlib.Ref.Open
 
 /-!
 # Laws of TLA⁺, of the definition
@@ -300,10 +301,11 @@ theorem suffix_suffix (b : Behavior U) (i j : _root_.Nat) : suffix (suffix b i) 
 theorem suffix_zero (b : Behavior U) : suffix b 0 = b := by funext k; simp [suffix]
 
 /-- A temporal operator the scope does not name means what `tprim` says. -/
-theorem tden_temporal {o : _root_.String} {args : List Expr} (ho : temporalOps.contains o = true) (hτ : τ.lookup o = none) :
+theorem tden_temporal {o : _root_.String} {args : List Expr} (ho : temporalOps.contains o = true) (hτ : τ.lookup o = none)
+    (hn : o ≠ "\\EE" ∧ o ≠ "\\AA") :
     M.tden ρ τ (.op o args) b ↔ M.tdenList ρ τ args fun ps => M.tprim ρ o args ps b := by
   have ht : tem τ (.op o args) = true := by rw [tem]; simp only [ho, Bool.true_or]
-  rw [tden]; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hτ]
+  rw [M.tden_op hn]; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hτ]
 
 /-- A formula not temporal is of the behavior's first step (§16.2.4). -/
 theorem law_tstep {e : Expr} {b' : Behavior U} (h : tem τ e = false) (h0 : b 0 = b' 0) (h1 : b 1 = b' 1) :
@@ -316,6 +318,7 @@ theorem law_tstep {e : Expr} {b' : Behavior U} (h : tem τ e = false) (h0 : b 0 
       · next t ht => rw [ht] at h; cases h
       · rfl
     | bind k x s body => cases k <;> (unfold tden; rw [h]; rfl)
+    | op o args => rw [M.tden_op (tem_op_ne h)]; simp only [h]; rfl
     | _ => unfold tden; rw [h]; rfl
   rw [q, q]; unfold atom; rw [h0, h1]
 
@@ -334,12 +337,12 @@ theorem law_tforall {x : _root_.String} {s : Expr} {u : U} (ht : tem τ (.bind .
 /-- `[]F`: `F` of each suffix. -/
 theorem law_tbox (hτ : τ.lookup "[]" = none) :
     M.tden ρ τ (.op "[]" [F]) b ↔ ∀ i, M.tden ρ τ F (suffix b i) := by
-  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim]; rfl
+  rw [tden_temporal (by decide) hτ (by decide)]; simp only [tdenList, tprim]; rfl
 
 /-- `<>F` is `~[]~F`: `F` of some suffix. -/
 theorem law_tdiamond (hτ : τ.lookup "<>" = none) :
     M.tden ρ τ (.op "<>" [F]) b ↔ ∃ i, M.tden ρ τ F (suffix b i) := by
-  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim, Classical.not_forall_not]; rfl
+  rw [tden_temporal (by decide) hτ (by decide)]; simp only [tdenList, tprim, Classical.not_forall_not]; rfl
 
 /-- `[]F` implies `F`. -/
 theorem law_tbox_now (hτ : τ.lookup "[]" = none) (s : M.tden ρ τ (.op "[]" [F]) b) : M.tden ρ τ F b :=
@@ -355,7 +358,7 @@ theorem law_tbox_box (hτ : τ.lookup "[]" = none) :
 /-- `F ~> G` is `[](F => <>G)`: each suffix of `F` has one of `G`, itself or a later. -/
 theorem law_tleadsto (hτ : τ.lookup "~>" = none) :
     M.tden ρ τ (.op "~>" [F, G]) b ↔ ∀ i, M.tden ρ τ F (suffix b i) → ∃ j, M.tden ρ τ G (suffix b (i + j)) := by
-  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim, Classical.not_forall_not]
+  rw [tden_temporal (by decide) hτ (by decide)]; simp only [tdenList, tprim, Classical.not_forall_not]
   simp only [← suffix_suffix]; rfl
 
 /-- `F ~> F`. -/
@@ -367,7 +370,7 @@ theorem law_twf {A v : Expr} (hτ : τ.lookup "WF_" = none) :
     M.tden ρ τ (.op "WF_" [v, A]) b ↔
       (∀ i, ∃ j, ¬ M.atom ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (suffix b (i + j))) ∨
       (∀ i, ∃ j, M.atom ρ (.op "<<A>>_" [A.unmark, v]) (suffix b (i + j))) := by
-  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim]
+  rw [tden_temporal (by decide) hτ (by decide)]; simp only [tdenList, tprim]
   have e : ∀ i j, (fun k => b (i + (j + k))) = suffix b (i + j) := fun i j => by funext k; simp [suffix, Nat.add_assoc]
   simp only [e]
   constructor
@@ -388,7 +391,7 @@ theorem law_tsf {A v : Expr} (hτ : τ.lookup "SF_" = none) :
     M.tden ρ τ (.op "SF_" [v, A]) b ↔
       (∃ i, ∀ j, ¬ M.atom ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (suffix b (i + j))) ∨
       (∀ i, ∃ j, M.atom ρ (.op "<<A>>_" [A.unmark, v]) (suffix b (i + j))) := by
-  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim]
+  rw [tden_temporal (by decide) hτ (by decide)]; simp only [tdenList, tprim]
   have e : ∀ i j, (fun k => b (i + (j + k))) = suffix b (i + j) := fun i j => by funext k; simp [suffix, Nat.add_assoc]
   simp only [e]
   exact (sf_logic (fun i => M.atom ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (suffix b i))
@@ -399,6 +402,147 @@ theorem law_tsf_wf {A v : Expr} (hs : τ.lookup "SF_" = none) (hw : τ.lookup "W
     (s : M.tden ρ τ (.op "SF_" [v, A]) b) : M.tden ρ τ (.op "WF_" [v, A]) b := by
   refine (law_twf hw).2 (((law_tsf hs).1 s).imp_left fun ⟨n, hn⟩ i => ⟨n, ?_⟩)
   have := hn i; rwa [Nat.add_comm] at this
+
+/-! ### `\EE` and `\AA` (Lamport, *The Temporal Logic of Actions*, §8.2) -/
+
+/-- A behavior is itself with stuttering steps added: none. -/
+theorem stutterEq_refl {S : Type _} (σ : _root_.Nat → S) : StutterEq σ σ :=
+  have r : Stretches σ σ := ⟨id, rfl, fun _ => .inr rfl, fun n => ⟨n, rfl⟩, fun _ => rfl⟩
+  ⟨σ, r, r⟩
+
+theorem stutterEq_symm {S : Type _} {σ ρ : _root_.Nat → S} : StutterEq σ ρ → StutterEq ρ σ :=
+  fun ⟨τ, a, b⟩ => ⟨τ, b, a⟩
+
+/-- A behavior with stuttering added or removed takes the states it had. -/
+theorem stutterEq_state {S : Type _} {σ ρ : _root_.Nat → S} (h : StutterEq σ ρ) (k : _root_.Nat) : ∃ m, ρ k = σ m := by
+  obtain ⟨τ, ⟨f, -, -, hf, hσ⟩, ⟨g, -, -, -, hρ⟩⟩ := h
+  obtain ⟨m, hm⟩ := hf (g k)
+  exact ⟨m, by rw [hρ, hσ, hm]⟩
+
+/-- `\EE h : F` holds of a behavior that has, once stuttering is added, a
+value of `h` at each moment that makes `F` true; `F` read with `h` a
+variable (§8.2, formula (49)). -/
+theorem law_tEE {h : _root_.String} :
+    M.tden ρ τ (.op "\\EE" [.lambda [h] F]) b ↔
+      ∃ (r : Behavior U) (v : _root_.Nat → U), StutterEq b r ∧
+        M.tden (M.hidden [h] ρ) ((h, none) :: τ) F fun k x => if x = h then v k else r k x :=
+  Iff.rfl
+
+/-- `\EE h : F`, of a behavior of the variables `vars`, is `Hidden`
+(`Open.lean`), which also asks that each state of the behavior it makes be
+of them: the states of a behavior with stuttering added or removed are its own. -/
+theorem law_tEE_hidden {vars : List _root_.String} {h : _root_.String} (hb : ∀ k, M.StateOf vars (b k)) :
+    M.tden ρ τ (.op "\\EE" [.lambda [h] F]) b ↔ M.Hidden vars ρ τ h F b :=
+  ⟨fun ⟨r, v, e, t⟩ => ⟨r, v, e, fun k => (stutterEq_state e k).elim fun m hm => hm ▸ hb m, t⟩,
+   fun ⟨r, v, e, _, t⟩ => ⟨r, v, e, t⟩⟩
+
+/-- Of `hs` hidden, `P` of a behavior is `P` of it with its own values. -/
+theorem hide_intro {P : Behavior U → Prop} {σ : Behavior U} (hP : P σ) : ∀ hs : List _root_.String, hide hs P σ
+  | [] => hP
+  | h :: hs => ⟨σ, fun k => σ k h, stutterEq_refl σ, by
+    have e : (fun k x => if x = h then σ k h else σ k x) = σ := by
+      funext k x; by_cases hx : x = h <;> simp [hx]
+    rw [e]; exact hide_intro hP hs⟩
+
+theorem hide_mono {P Q : Behavior U → Prop} (hPQ : ∀ σ, P σ → Q σ) :
+    ∀ (hs : List _root_.String) {σ : Behavior U}, hide hs P σ → hide hs Q σ
+  | [], _, h => hPQ _ h
+  | _ :: hs, _, ⟨r, v, e, h⟩ => ⟨r, v, e, hide_mono hPQ hs h⟩
+
+/-- A behavior that satisfies `F`, its `h` as it is, satisfies `\EE h : F` (§8.2). -/
+theorem law_tEE_intro {hs : List _root_.String} (hF : M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) F b) :
+    M.tden ρ τ (.op "\\EE" [.lambda hs F]) b :=
+  hide_intro hF hs
+
+/-- `\EE` keeps what `F` implies of `G`, where each behavior does. -/
+theorem law_tEE_mono {hs : List _root_.String}
+    (hFG : ∀ b, M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) F b → M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) G b)
+    (h : M.tden ρ τ (.op "\\EE" [.lambda hs F]) b) : M.tden ρ τ (.op "\\EE" [.lambda hs G]) b :=
+  hide_mono hFG hs h
+
+/-- `\AA h : F` is `~\EE h : ~F`: no behavior with `σ`'s stuttering added or removed and `h` given other
+values falsifies `F` (§8.2). -/
+theorem law_tAA {hs : List _root_.String} :
+    M.tden ρ τ (.op "\\AA" [.lambda hs F]) b ↔
+      ¬ hide hs (fun b => ¬ M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) F b) b :=
+  Iff.rfl
+
+/-- `\AA h : F` implies `F`, `h` as it is. -/
+theorem law_tAA_elim {hs : List _root_.String} (h : M.tden ρ τ (.op "\\AA" [.lambda hs F]) b) :
+    M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) F b :=
+  Classical.not_not.1 fun hn => h (hide_intro hn hs)
+
+/-- `\AA` keeps what `F` implies of `G`, where each behavior does. -/
+theorem law_tAA_mono {hs : List _root_.String}
+    (hFG : ∀ b, M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) F b → M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) G b)
+    (h : M.tden ρ τ (.op "\\AA" [.lambda hs F]) b) : M.tden ρ τ (.op "\\AA" [.lambda hs G]) b :=
+  fun hn => h (hide_mono (fun _ hg hf => hg (hFG _ hf)) hs hn)
+
+/-! ### An instance's `ENABLED` in a larger atom (§17.8, #289)
+
+`ENABLED A` where an instance marks `A` is read through `A`'s twin where it
+is a whole atom (`atom`); so too where `~`, `/\\`, `\\/`, `=>` and `<=>`
+join it to the rest of an atom, which these laws say of any atom, marked or
+not. -/
+
+/-- `~` of `den` is `Model.not` of its operand. -/
+theorem den_not (hρ : ρ.lookup "~" = none) {m : Moment U} : M.den ρ (.op "~" [a]) m = M.not (M.den ρ a m) := by
+  rw [den]; simp only [hρ]; rfl
+
+theorem law_atom_not (hρ : ρ.lookup "~" = none) : M.atom ρ (.op "~" [a]) b ↔ ¬ M.atom ρ a b := by
+  by_cases hm : marksIn a = true
+  · simp only [atom, atomAt, hm, ite_true]
+  · have hm' : marksIn a = false := by simpa using hm
+    rw [atom_plain M hm', atom_plain M (by simpa [marksIn] using hm'), ← holds_not, den_not hρ]
+
+theorem law_atom_or (hρ : ρ.lookup "\\/" = none) : M.atom ρ (.op "\\/" [a, c]) b ↔ M.atom ρ a b ∨ M.atom ρ c b := by
+  by_cases hm : (marksIn a || marksIn c) = true
+  · simp only [atom, atomAt, hm, ite_true]
+  · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hm
+    rw [atom_plain M hm.1, atom_plain M hm.2, atom_plain M (by simp [marksIn, hm.1, hm.2]), ← holds_disj]
+    rw [den]; simp only [hρ]; rfl
+
+theorem law_atom_imp (hρ : ρ.lookup "=>" = none) : M.atom ρ (.op "=>" [a, c]) b ↔ (M.atom ρ a b → M.atom ρ c b) := by
+  by_cases hm : (marksIn a || marksIn c) = true
+  · simp only [atom, atomAt, hm, ite_true]
+  · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hm
+    rw [atom_plain M hm.1, atom_plain M hm.2, atom_plain M (by simp [marksIn, hm.1, hm.2]), ← holds_imp]
+    rw [den]; simp only [hρ]; rfl
+
+theorem law_atom_iff (hρ : ρ.lookup "<=>" = none) : M.atom ρ (.op "<=>" [a, c]) b ↔ (M.atom ρ a b ↔ M.atom ρ c b) := by
+  by_cases hm : (marksIn a || marksIn c) = true
+  · simp only [atom, atomAt, hm, ite_true]
+  · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hm
+    rw [atom_plain M hm.1, atom_plain M hm.2, atom_plain M (by simp [marksIn, hm.1, hm.2]), ← holds_iff]
+    rw [den]; simp only [hρ]; rfl
+
+theorem law_atom_and (hρ : ρ.lookup "/\\" = none) : M.atom ρ (.op "/\\" [a, c]) b ↔ M.atom ρ a b ∧ M.atom ρ c b := by
+  by_cases hm : (marksIn a || marksIn c) = true
+  · simp only [atom, atomAt, hm, ite_true]
+  · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hm
+    rw [atom_plain M hm.1, atom_plain M hm.2, atom_plain M (by simp [marksIn, hm.1, hm.2]), ← holds_conj]
+    rw [den]; simp only [hρ]; rfl
+
+/-- `~F` is the negation of `F`, whatever `F` is: `~ENABLED I!A` of an instance's `ENABLED` is
+the negation of `ENABLED` of the twin (#289). -/
+theorem law_tnot (hτ : τ.lookup "~" = none) (hρ : ρ.lookup "~" = none) :
+    M.tden ρ τ (.op "~" [F]) b ↔ ¬ M.tden ρ τ F b := by
+  by_cases ht : tem τ F = true
+  · have h1 : tem τ (.op "~" [F]) = true := by simp [tem, temList, ht, temporalOps, hτ]
+    rw [M.tden_op (by decide)]
+    simp only [h1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hτ, tdenList, tprim]
+  · have ht' : tem τ F = false := by simpa using ht
+    have h1 : tem τ (.op "~" [F]) = false := by simp [tem, temList, ht', temporalOps, hτ]
+    rw [M.tden_quiet h1, M.tden_quiet ht', law_atom_not hρ]
+
+/-- `\AA h : F` is `~\EE h : ~F` (§8.2): the two read each `F`, so also one with an
+instance's `ENABLED` inside an atom (`law_tnot`). -/
+theorem law_tAA_EE {hs : List _root_.String} (hτ : (hs.map ((·, none)) ++ τ).lookup "~" = none)
+    (hρ : (M.hidden hs ρ).lookup "~" = none) :
+    M.tden ρ τ (.op "\\AA" [.lambda hs F]) b ↔ ¬ M.tden ρ τ (.op "\\EE" [.lambda hs (.op "~" [F])]) b := by
+  have e : ∀ b, ¬ M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) F b ↔
+      M.tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) (.op "~" [F]) b := fun b => (law_tnot hτ hρ).symm
+  exact not_congr ⟨hide_mono (fun b => (e b).1) hs, hide_mono (fun b => (e b).2) hs⟩
 
 end
 end Manyanlib.Ref.Spec.Model

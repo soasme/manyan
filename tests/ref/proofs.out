@@ -741,3 +741,9 @@ InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
 ActCdot
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
+InstEnabledAtom
+deadlock proved
+property Both not proved: I!E is not of the fragment
+property NotE not proved: I!E is not of the fragment
+property Impl not proved: I!E is not of the fragment
+property Iff not proved: I!E is not of the fragment
