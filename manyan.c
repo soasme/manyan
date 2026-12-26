@@ -53489,6 +53489,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
     if (!version) version = pinned;
     if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
     if (release && !bk_word(release)) bk_die("not a release: %s", release);
+    if (warn && getenv("MANYAN_BACKENDS_WARNED")) warn = 0, unsetenv("MANYAN_BACKENDS_WARNED");   /* said by python -m manyan, which installed it */
     if (warn && pinned && version && !strcmp(pinned, version) && (!release || !sha))
         fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version,
                 release ? "hash for " : "release", release ? bk_target() : "", name, version);

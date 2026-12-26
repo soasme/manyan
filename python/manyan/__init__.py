@@ -17,12 +17,10 @@ from typing import Any, Optional
 def find_manyan_bin():
     """The path of the manyan executable this package installed."""
     name = "manyan.exe" if sys.platform == "win32" else "manyan"
-    schemes = [sysconfig.get_default_scheme()] if hasattr(sysconfig, "get_default_scheme") else []
-    schemes.append(os.name + "_user")
-    for scheme in schemes:
-        path = os.path.join(sysconfig.get_path("scripts", scheme), name)
-        if os.path.isfile(path):
-            return path
+    # get_path("scripts") is this environment's, a venv's too, before Python 3.10's get_default_scheme
+    for path in (sysconfig.get_path("scripts"), sysconfig.get_path("scripts", os.name + "_user")):
+        if os.path.isfile(os.path.join(path, name)):
+            return os.path.join(path, name)
     raise FileNotFoundError(name)
 
 
