@@ -1193,6 +1193,22 @@ and a configuration of `INIT` and `NEXT`:
   With `CONSTRAINT Near` and `INVARIANT Note NotFar`, Manyan reports `Failed to
   recover the initial state from its fingerprint.` with the state, and exits 1,
   as for any state it cannot find again.
+- A `VIEW` while `-simulate` or `-generate` checks a behavior's temporal
+  properties: TLC merges the behavior's states that the view makes one, as
+  its fingerprints do, so it can report a behavior that satisfies the
+  property. Manyan checks each state of the behavior as it is (#1207).
+
+  ```tla
+  VARIABLE x
+  Start == x = 0
+  Step == x' = x + 1 \/ x' = x + 10
+  Hide == 0
+  Later == (x = 1) ~> (x = 1000)
+  ```
+
+  With `VIEW Hide` and `PROPERTY Later`, `-simulate num=3 -seed 5 -depth 6`,
+  TLC's counterexample is `x = 0` and then stuttering, where `x = 1` never
+  holds. Manyan's is a behavior that reaches 1 and never 1000.
 
 Known gaps, not decisions, each to be closed:
 

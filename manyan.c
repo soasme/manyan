@@ -33346,6 +33346,10 @@ static void decoded_reset(void);
    without its finite stuttering, each state may stutter or take its
    step. */
 static int sim_violates(States *trace) {
+    /* A VIEW merges no states of a behavior: each is checked as it is, so a
+       counterexample is a behavior. */
+    Expr *view = view_expr;
+    view_expr = NULL;
     for (int i = 0; i < nstates && state_edges; i++) {
         if (!edge_pool) xfree(state_edges[i].edges);
         state_edges[i] = (Edges){0};
@@ -33380,6 +33384,7 @@ static int sim_violates(States *trace) {
         ErrorState first = error_save();
         live_eval(0, nstates, 0);
         error_restore(&first);
+        view_expr = view;
         raise_error();
     }
     decoded_reset();   /* TLC evaluates the conditions on each state and step as it adds them */
@@ -33387,6 +33392,7 @@ static int sim_violates(States *trace) {
     int violated = live_violated();
     handler = outer;
     sim_n = 0;
+    view_expr = view;
     return violated;
 }
 
