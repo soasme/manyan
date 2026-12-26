@@ -3646,6 +3646,7 @@ struct Expr {
     Inst *inst;           /* K_INSTCALL from the root module through instances without parameters: its chain */
     Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is; X_ANGLEACT: ~UNCHANGED v, once made */
     void *fast_fcn;       /* X_FCN, X_FILTER: its compiled bodies (lambda_fast, filter_fast) */
+    char stepped;         /* a \A among the conditions of the action compiled now, or what leads to one (mark_steps) */
     struct Fast *fast;    /* K_AND in an action: its guards compiled (fast_guards), once tried */
     Expr **anames;        /* arg_pure: its names bound in an environment, one of each definition */
 };
@@ -22625,7 +22626,7 @@ FRUN(fr_record) {
 static Value *fast_quant(Fast *f, Value **s, int all) {
     int nb = f->n - 1;
     Value *sets[16];
-    int index[16], empty = 0;
+    int index[16], empty = 0, step = f->i;
     for (int k = 0; k < nb && !(empty && strict); k++) {
         Value *t = RUN(f->a[k]);
         if (!t || !is_set(t) || user_set(t)) return NULL;
@@ -22634,7 +22635,7 @@ static Value *fast_quant(Fast *f, Value **s, int all) {
             Fast *body = f->a[1];
             for (int64_t x = t->u.range.lo, more = x <= t->u.range.hi; more; more = x < t->u.range.hi, x += more) {
                 limit_poll();
-                s[f->slot[0]] = mk_int(x);
+                s[f->slot[0]] = mk_int(step && x != t->u.range.lo ? t->u.range.hi - (x - t->u.range.lo - 1) : x);
                 Value *v = RUN(body);
                 if (!v || v->kind != V_BOOL) return NULL;
                 if (v->u.i != all) return v;
@@ -22646,18 +22647,26 @@ static Value *fast_quant(Fast *f, Value **s, int all) {
         empty |= !sets[k]->n;
     }
     if (empty) return BOOLV(all);
-    for (;;) {
+    int64_t total = 1;
+    for (int k = 0; step && k < nb; k++) if (__builtin_mul_overflow(total, sets[k]->n, &total)) return NULL;
+    for (int64_t n = 1;; n++) {
         limit_poll();
         for (int k = 0; k < nb; k++) s[f->slot[k]] = sets[k]->u.set.elems[index[k]];
         Value *v = RUN(f->a[nb]);
         if (!v || v->kind != V_BOOL) return NULL;
         if (v->u.i != all) return v;
         int k = 0;
-        for (; k < nb && ++index[k] == sets[k]->n; k++) index[k] = 0;
-        if (k == nb) return BOOLV(all);
+        if (step) {   /* the first binding, then the others from the last, as gn_forall */
+            if (n == total) return BOOLV(all);
+            for (int64_t at = total - n; k < nb; at /= sets[k]->n, k++) index[k] = (int)(at % sets[k]->n);
+        } else {
+            for (; k < nb && ++index[k] == sets[k]->n; k++) index[k] = 0;
+            if (k == nb) return BOOLV(all);
+        }
     }
 }
 FRUN(fr_forall) { return fast_quant(f, s, 1); }
+FRUN(fr_forall_step) { return fast_quant(f, s, 1); }   /* f->i set; apart, so -jit leaves it to fast_quant */
 FRUN(fr_exists) { return fast_quant(f, s, 0); }
 
 /* A part the interpreter evaluates, with the names it reads bound. */
@@ -23207,7 +23216,7 @@ static Value *filter_fast(Value *s, Value *v) {
 
 static Fast *fast_compile(Expr *e, FEnv *env) {
     if (!e || --fast_budget < 0) return NULL;
-    Value *v = fast_fold(e, env);
+    Value *v = e->stepped ? NULL : fast_fold(e, env);
     if (v) {
         Fast *f = fast_node(fr_const, 0);
         f->v = v;
@@ -23474,7 +23483,8 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             names += e->bounds[i].n;
         }
         if (names > 15) return fast_interp(e, env);
-        f = fast_node(e->kind == X_FORALL ? fr_forall : fr_exists, names + 1);
+        f = fast_node(e->kind == X_FORALL ? e->stepped ? fr_forall_step : fr_forall : fr_exists, names + 1);
+        f->i = e->kind == X_FORALL && e->stepped;
         f->slot = xcalloc((size_t)names, sizeof *f->slot);
         FEnv *inner = env;
         for (int i = 0, k = 0; i < e->nb; i++) {
@@ -23692,6 +23702,32 @@ static int fast_passable(Expr *e) {
 }
 
 static int branches(Expr *e, int depth);
+/* Mark, or unmark, each \A that is itself a condition of the action e, not a
+   value in one, and what leads to it; whether there is one. TLC takes such a
+   \A apart as the conjunction of its members, the first, then the others from
+   the last, so its guard does too, to meet the same error, and is not folded,
+   which takes them in order. -strict keeps the formula's order. */
+static int mark_steps(Expr *e, int on, int depth) {
+    if (!e || depth > 32 || strict) return 0;
+    int found = 0;
+    switch (e->kind) {
+    case X_FORALL: mark_steps(e->args[0], on, depth); found = 1; break;
+    case X_LET: found = mark_steps(e->args[0], on, depth); break;
+    case K_AND: for (int i = 0; i < e->n; i++) found |= mark_steps(e->args[i], on, depth); break;
+    case X_IF: found = mark_steps(e->args[1], on, depth) | mark_steps(e->args[2], on, depth); break;
+    case K_IMPLIES: found = mark_steps(e->args[1], on, depth); break;
+    case X_CASE: for (int i = 1; i < e->n; i += 2) found |= mark_steps(e->args[i], on, depth); break;
+    case K_CALL: {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        if (d->kind == D_OP && !d->native && (e->n || d->local == 2 || !constant_def(d) || d->uncached)) found = mark_steps(d->body, on, depth + 1);
+        break;
+    }
+    default: break;
+    }
+    if (found) e->stepped = (char)on;
+    return found;
+}
+
 /* The guards of e, a conjunction of an action: its first conjuncts with no
    prime and no choice, which the generator evaluates as formulas, compiled;
    a[n] past them, the passable ones first, i of them. After a choice, as
@@ -23704,8 +23740,12 @@ static Fast *fast_guards_of(Expr *e) {
     if (!n) return &fast_none;
     Fast *g = fast_node(NULL, n);
     fast_open = 1, fast_budget = 5000, fast_depth = 0, fast_slots = 0;
-    for (int i = 0; i < n; i++)
-        if (!(g->a[i] = fast_compile(e->args[i], NULL)) || fast_slots > 256) { fast_open = 0; return &fast_none; }
+    for (int i = 0; i < n; i++) {
+        mark_steps(e->args[i], 1, 0);
+        g->a[i] = fast_compile(e->args[i], NULL);
+        mark_steps(e->args[i], 0, 0);
+        if (!g->a[i] || fast_slots > 256) { fast_open = 0; return &fast_none; }
+    }
     fast_open = 0;
     while (g->i < n && fast_passable(e->args[g->i])) g->i++;
     return g;
@@ -23803,11 +23843,14 @@ static inline int fg_bool(Fast *f, Value **s) {
     return (int)v->u.i;
 }
 
+static int mark_steps(Expr *e, int on, int depth);
 static Fast *gform(GNode *g) {
     if (!g->f) {
         int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
         fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = g->inst;
+        mark_steps(g->e, 1, 0);
         g->f = fast_compile(g->e, g->env);
+        mark_steps(g->e, 0, 0);
         fast_inst = NULL;
         if (!g->f || fast_slots > 256) g->f = &fast_none;
         else *fg_slots = fast_slots;
