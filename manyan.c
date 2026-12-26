@@ -16783,6 +16783,19 @@ static void draw_restart(Value **from) {
     if (!from) draw_model = init_draws;
 }
 
+/* The draws of a generation from the state from apart from the one under
+   way, and back. A simulation's go on from its generator. */
+typedef struct { JRandom model, *drawing; Value **from; int due; } Drawing;
+static Drawing draws_from(Value **from) {
+    Drawing d = {draw_model, drawing, draw_from, draw_due};
+    if (!simulating) drawing = &draw_model, draw_restart(from);
+    return d;
+}
+static void draws_restore(Drawing d) {
+    if (simulating) return;
+    draw_model = d.model, drawing = d.drawing, draw_from = d.from, draw_due = d.due;
+}
+
 static JRandom *draws(void) {
     if (in_worker && !draw_from) worker_cannot();   /* Init's draws go on in order */
     effects++;
@@ -38225,7 +38238,8 @@ static int real_emit(void) {
 
 /* The successors of the state of values cur by the n actions from a
    generated again, but those the model leaves out, into real_found, in the arena's region the caller
-   opens. */
+   opens. A model check draws as its search did from the state, so that they
+   are the search's successors whatever Next draws (#1127). */
 static void generate_again(Value **cur, int a, int n) {
     Value **saved_cur = cur_state, **saved_next = next_state, **saved_target = gen_target;
     int (*saved_emit)(void) = gen_emit;
@@ -38234,11 +38248,13 @@ static void generate_again(Value **cur, int a, int n) {
     gen_emit = real_emit;
     gen_target = st;
     cur_state = cur;
+    Drawing saved_draws = draws_from(cur);
     for (int k = a; k < a + n; k++) {
         memset(st, 0, sizeof(Value *) * (size_t)nvars);
         next_state = st;
         gen(actions[k].e, actions[k].c, NULL);
     }
+    draws_restore(saved_draws);
     cur_state = saved_cur; next_state = saved_next; gen_target = saved_target; gen_emit = saved_emit;
 }
 
@@ -41315,6 +41331,7 @@ static void view_build(TF *negated) {
                 if (f->i == f->nitems) { nvframes--; continue; }
                 if (f->k == tnodes[t].nsucc) { f->i++, f->k = 0; continue; }
                 int j = f->items[f->i], u = tnodes[t].succ[f->k++];
+                if (j > f->v->n) continue;   /* a step only the other generation made, as TLCGet's counts may */
                 Variant *v = f->v, *to = j == v->n ? v : v->to[j];
                 if (!to || !variant_admits(u, to)) continue;
                 int q = pnode_find(to->state, u, 0), fresh = q < 0;
