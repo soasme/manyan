@@ -20638,11 +20638,28 @@ static void encode_state(Buf *b, Value **st) {
 static int layout_checking;
 static void layout_check(Value **st);
 
+/* The state is stored with every variable's value, the VIEW's or not: an
+   error storing one, as of a value that cannot be enumerated, says so, as
+   TLC has none there (#400). */
+static void encode_viewed(Buf *b, Value **st) {
+    sigjmp_buf here, *outer = handler;
+    handler = &here;
+    if (sigsetjmp(here, 0)) {
+        handler = outer;
+        buf_puts(&error_message, "\nWith a VIEW, Manyan still stores every variable's value, so a value it cannot\n"
+                                 "enumerate is refused even where the VIEW leaves it out. TLC accepts it.");
+        raise_error();
+    }
+    encode_state(b, st);
+    handler = outer;
+}
+
 static Buf add_one;   /* the state's values go in the store before it */
 static int add_state(Value **st, uint64_t fp, int parent, int action, int depth) {
     if (layout_checking) layout_check(st);
     add_one.n = 0;
-    encode_state(&add_one, st);
+    if (view_expr) encode_viewed(&add_one, st);
+    else encode_state(&add_one, st);
     return add_record(store_put(add_one.s, add_one.n), fp, parent, action, depth);
 }
 
