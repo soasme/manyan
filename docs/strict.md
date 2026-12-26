@@ -531,16 +531,6 @@ table's order. Where it says "Manyan" alone, it means the default.
   \in {0, 1}` with `WF` and `VIEW x`, though the behavior that flips `y`
   forever is fair and leaves `x` at 0. With `-strict` each of the steps
   counts, and the property is violated.
-
-### An open difference that is not in `-strict`
-
-[#222](https://github.com/soasme/manyan/issues/222), open, reports a
-property that TLC refuses ("Temporal formulas containing actions must be of
-forms...") where Manyan gives a verdict, with or without `-strict`: a
-formula with an action that the constants remove, such as
-`~(IF FALSE THEN []FALSE ELSE FALSE)` beside a property that otherwise
-passes. Whether Manyan refuses as TLC does, or the case joins the list
-above, is not decided. It is not counted in the table.
 - a product or a record set with `Any` in it and an empty factor, as
   `Any \X {}` or `[n1 : Any, n2 : {}]`: TLC asks the factors in order
   whether each is empty, and refuses at `Any` ("Shouldn't call isEmpty() on
@@ -562,6 +552,16 @@ above, is not decided. It is not counted in the table.
   as Manyan does. `TLC.tla` defines `TLCEval(v) == v`, so with `-strict`
   `1 \in TLCEval({1, "a"})` is `TRUE`. In an operator's parameter, a `LET`
   definition or a bound name TLC does not normalize, and neither does Manyan.
+
+### An open difference that is not in `-strict`
+
+[#222](https://github.com/soasme/manyan/issues/222), open, reports a
+property that TLC refuses ("Temporal formulas containing actions must be of
+forms...") where Manyan gives a verdict, with or without `-strict`: a
+formula with an action that the constants remove, such as
+`~(IF FALSE THEN []FALSE ELSE FALSE)` beside a property that otherwise
+passes. Whether Manyan refuses as TLC does, or the case joins the list
+above, is not decided. It is not counted in the table.
 
 ## When to use it
 
