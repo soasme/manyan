@@ -13028,8 +13028,10 @@ static Value *lambda_body(Value *f, Value *a);
    body pure where kept, so applied again it is the same, while the memory
    of f and a is not freed and the states it reads are the same. */
 typedef struct { Value *f, *a, *v; unsigned frees, closes; int keep_lazy, depth, stateful, shift; MadeIn *made; } LambdaMemo;
-enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16, SCAN_PARAM = 32 };   /* expr_scan */
+enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16, SCAN_PARAM = 32, SCAN_STATE = 64, SCAN_STEP = 128 };   /* expr_scan */
 static int expr_scan(Expr *e);
+static int subst_varies(Def *decl, Expr *x);
+static int level_bound(Expr *e);
 static inline uint64_t elem_hash(Value *v);
 static uint64_t prime_now, primes;   /* the evaluation of a prime under way, and how many began */
 static Inst *enabled_now;
@@ -13579,7 +13581,7 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
     if (shifted > 1 || gen_init || !cur_state || arena != &scratch_arena) return eval(x, outer);
     if (!id->subst_kept) id->subst_kept = xcalloc((size_t)id->nsubst, 1);
     if (!id->subst_kept[i])
-        id->subst_kept[i] = x->kind == K_DECL || expr_level(x) != 1 ? 2 : expr_scan(x) & (SCAN_IMPURE | SCAN_PRINTS) ? 1 : 3;
+        id->subst_kept[i] = x->kind == K_DECL || expr_level(x) != 1 || expr_scan(x) & SCAN_STEP ? 2 : expr_scan(x) & (SCAN_IMPURE | SCAN_PRINTS) ? 1 : 3;
     if (id->subst_kept[i] == 2) return eval(x, outer);
     /* An instance of no context substitutes alike in every call of it: kept
        by its definition, for the state and for the state primed. */
@@ -15448,7 +15450,7 @@ static Value *def_body_value(Def *d) { return d->kind == D_FCN ? fcndef_value(d,
 
 static Value *state_def(Def *d) {
     if (!d->state_kept)
-        d->state_kept = !d->uncached && def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) ? 1 : 2;
+        d->state_kept = !d->uncached && def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS | SCAN_STEP)) ? 1 : 2;
     if (d->state_kept == 2 || shifted > 1 || gen_init || !cur_state || arena != &scratch_arena || coverage >= 0 || keep_lazy)
         return def_body_value(d);
     read_state();
@@ -19060,7 +19062,12 @@ static int expr_scan(Expr *e) {
         f = e->def->kind == D_PARAM ? SCAN_PARAM : def_scan(e->def);
         break;
     case K_CALL: case X_OPREF: if (e->def) f = def_scan(e->def); break;
-    case K_DECL: if (e->def->replacement) f = def_scan(e->def); break;   /* C <- D: D's */
+    case K_DECL:   /* C <- D: D's; SANY's level of x * 1 is 0, by Naturals' a*b == TRUE */
+        if (e->def->replacement) f = def_scan(e->def);
+        else if (e->def->kind == D_VAR) f = SCAN_STATE;
+        break;
+    /* reads the next state: SANY's level of x' * 1 is 0, by Naturals' a*b == TRUE */
+    case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT: f = SCAN_STEP; break;
     case K_INSTCALL:
         f = def_scan(e->def);
         for (int i = 0; i < e->ndefs; i++)
@@ -19077,7 +19084,14 @@ static int expr_scan(Expr *e) {
             for (int k = 0; k < e->paths[i].n; k++) if (e->paths[i].fields[k] < 0) f |= expr_scan(e->paths[i].keys[k]);
     for (int i = 0; i < e->nseg; i++)
         for (int k = 0; k < e->segs[i].n; k++) f |= expr_scan(e->segs[i].args[k]);
-    return f;
+    return e->kind == K_ENABLED ? f & ~SCAN_STEP : f;   /* whose primes are its own */
+}
+
+/* Whether x, substituted for decl, is more than decl is: of a state for a
+   constant, of a step for a variable. x * 1 is of SANY's level 0 by
+   Naturals' a*b == TRUE, and reads x. */
+static int subst_varies(Def *decl, Expr *x) {
+    return expr_level(x) > (decl->kind == D_VAR) || (decl->kind != D_VAR && (expr_scan(x) & SCAN_STATE || level_bound(x)));
 }
 
 static int declares(Module *m, Def *d) {
@@ -19124,11 +19138,12 @@ static Def **scan_stack;   /* the definitions being scanned, by depth */
 static int capscan_stack;
 static int def_scan(Def *d) {
     if (d->replacement) d = d->replacement;
+    if (d->kind == D_VAR) return SCAN_STATE;
     if (d->scan & SCAN_BUSY) {   /* recursion */
         if (d->scan_depth < scan_cut) scan_cut = d->scan_depth;
         return SCAN_LOOPS;
     }
-    if (d->scan & SCAN_DONE) return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS | SCAN_PARAM);
+    if (d->scan & SCAN_DONE) return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS | SCAN_PARAM | SCAN_STATE | SCAN_STEP);
     Def *a = d->scan_of;   /* a part, still of the same scan of a: what a finds holds the rest */
     if (a && a->scan & SCAN_BUSY && a->scan_act == d->scan_of_act) {
         if (a->scan_depth < scan_cut) scan_cut = a->scan_depth;
@@ -19219,7 +19234,7 @@ static size_t nmemos, capmemos;
 static int memo_candidate(Def *d) {
     if (d->kind != D_OP || d->native || d->replacement || d->value || !d->body || d->local == 2 || d->scoped || d->nparams < 1 || d->nparams > MEMO_ARGS) return 0;
     for (int i = 0; i < d->nparams; i++) if (d->params[i]->arity) return 0;
-    return def_level(d) == 0 && (def_scan(d) & SCAN_LOOPS);
+    return def_level(d) == 0 && (def_scan(d) & (SCAN_LOOPS | SCAN_STATE)) == SCAN_LOOPS;
 }
 
 /* The arguments not yet evaluated, each that can have no effect; 0 if one
@@ -19296,7 +19311,7 @@ static int memo_path(Inst *in, Def **path) {
         if (!id->vmemo) {
             id->vmemo = 2;   /* on an instance's Def: 2 kept, 3 not */
             for (int i = 0; i < id->nsubst; i++)
-                if (id->subst_decl[i]->kind != D_VAR && expr_level(id->subst_expr[i]) > 0) id->vmemo = 3;
+                if (id->subst_decl[i]->kind != D_VAR && subst_varies(id->subst_decl[i], id->subst_expr[i])) id->vmemo = 3;
         }
         if (id->vmemo == 3) return -1;
         path[n++] = id;
@@ -19480,7 +19495,7 @@ static unsigned memo_epoch;  /* its expansion's */
 static int state_memo_def(Def *d) {
     if (d->kind != D_OP || d->native || d->replacement || d->value || !d->body || d->local == 2 || d->scoped || d->uncached || d->nparams < 1 || d->nparams > MEMO_ARGS) return 0;
     for (int i = 0; i < d->nparams; i++) if (d->params[i]->arity) return 0;
-    return def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS));
+    return def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS | SCAN_STEP));
 }
 
 static int state_memo_path(Inst *in, Def **path) {
@@ -19490,7 +19505,8 @@ static int state_memo_path(Inst *in, Def **path) {
         if (n == 4 || in->env || id == &enabled_mark) return -1;
         if (!id->smemo) {
             id->smemo = 1;
-            for (int i = 0; i < id->nsubst; i++) if (expr_level(id->subst_expr[i]) > 1) id->smemo = 2;
+            for (int i = 0; i < id->nsubst; i++)
+                if (expr_level(id->subst_expr[i]) > 1 || expr_scan(id->subst_expr[i]) & SCAN_STEP) id->smemo = 2;
         }
         if (id->smemo == 2) return -1;
         path[n++] = id;
@@ -22758,7 +22774,10 @@ static Fast *fast_interp(Expr *e, FEnv *env) {
 static int fast_level(Expr *e);
 static int def_fast_level(Def *d) {
     if (d->native || (d->kind == D_CONST && !d->replacement)) return 0;
-    if (d->recursive && d->kind == D_OP && d->body) { int l = def_level(d); return l > 1 ? 2 : l; }
+    if (d->recursive && d->kind == D_OP && d->body) {
+        int l = def_level(d);
+        return l > 1 || (!l && def_scan(d) & SCAN_STATE) ? 2 : l;   /* of level 0 by SANY: what it reads unknown */
+    }
     if ((d->kind != D_OP && d->kind != D_FCN) || !d->body || d->fast_level < 0) return 2;   /* < 0: recursive */
     if (!d->fast_level) {
         d->fast_level = -1;
@@ -22947,7 +22966,7 @@ static Inst *fast_chain(Expr *e) {
         Inst *next = xcalloc(1, sizeof *next);
         next->def = id, next->parent = in, in = next;
         for (int k = 0; k < id->nsubst; k++)
-            if (expr_level(id->subst_expr[k]) > (id->subst_decl[k]->kind == D_VAR) && !subst_unused(e, i, k)) return NULL;
+            if (subst_varies(id->subst_decl[k], id->subst_expr[k]) && !subst_unused(e, i, k)) return NULL;
     }
     return in;
 }
@@ -23131,7 +23150,7 @@ static FastFcn *fast_fcn(void **holder, Bound *b, int nb, Expr *body, Inst *in) 
     int varies = 0;   /* a constant stands for a state's value: not to be folded (fast_chain) */
     for (Inst *i = in; i; i = i->parent) {
         if (i->env || i->def == &enabled_mark) return NULL;   /* of parameters: as the interpreter */
-        for (int k = 0; k < i->def->nsubst; k++) varies |= expr_level(i->def->subst_expr[k]) > (i->def->subst_decl[k]->kind == D_VAR);
+        for (int k = 0; k < i->def->nsubst; k++) varies |= subst_varies(i->def->subst_decl[k], i->def->subst_expr[k]);
         *at = xcalloc(1, sizeof **at), (*at)->def = i->def, at = &(*at)->parent;
     }
     r = xcalloc(1, sizeof *r);
@@ -24356,7 +24375,7 @@ static int fast_instance(Inst *in) {
     Def *id = in->def;
     for (int i = 0; i < id->nsubst; i++) {
         Expr *x = id->subst_expr[i];
-        if (expr_level(x) > (id->subst_decl[i]->kind == D_VAR)) return 0;
+        if (subst_varies(id->subst_decl[i], x)) return 0;
     }
     return 1;
 }
