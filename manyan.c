@@ -12543,6 +12543,7 @@ static Def *level_probe;
 /* Levels as TLC bounds them to decide what to evaluate once: every
    argument of a call counts, used or not. */
 static int every_argument;
+static int is_oparg(Expr *e);
 static Value *n_tlcget(Expr *call, Value **a, Ctx c);
 static Value *n_counterexample(Expr *call, Value **a, Ctx c);
 
@@ -12558,6 +12559,8 @@ static int def_level(Def *d) {
     int l = 0;
     if (d->kind == D_VAR || (every_argument && (d->native == n_tlcget || d->native == n_counterexample)))
         l = 1;   /* the minLevel of TLCGet and CounterExample */
+    else if (every_argument && d->replacement && d->replacement != d)
+        l = def_level(d->replacement);   /* D <- R: TLC looks R up */
     else if ((d->kind == D_OP || d->kind == D_FCN) && !(every_argument && d->native)) {   /* TLC's Java override has no body */
         int subbag = every_argument && !strict && d->body && d->mod->standard && !strcmp(S(d->name), "SubBag");
         tlc_subbag += subbag;
@@ -12566,7 +12569,9 @@ static int def_level(Def *d) {
         for (int i = 0; i < d->nb; i++) if (d->bounds[i].set) { int b = expr_level(d->bounds[i].set); if (b > l) l = b; }
     } else if (d->kind == D_INST) {
         for (int i = 0; i < d->nsubst; i++) {
-            int b = expr_level(d->subst_expr[i]);
+            Expr *x = d->subst_expr[i];
+            int b = expr_level(x);
+            if (every_argument && is_oparg(x) && x->def) b = def_level(x->def);   /* an operator, as applied */
             if (b > l) l = b;
         }
     }
@@ -12616,6 +12621,7 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
                 Expr *x = in->subst_expr[i];
                 substituted = 1;
                 k = n == 1 ? expr_level(x) : subst_level(x, chain, n - 1, ++level_walks);
+                if (every_argument && e->kind == K_PARAMCALL && is_oparg(x) && x->def && (k = def_level(x->def)) > l) l = k;   /* applied: the operator's */
                 if (k > l) l = k;
             }
         if (subst_reads && !substituted && e->def->kind == D_VAR) l = 1;
@@ -12748,6 +12754,7 @@ static int substitutes_variable(Expr *e) {
 /* Whether what e calls still reads a state once substituted. */
 static int substituted_reads(Expr *e) {
     Def *def = e->def;
+    if (def->native == n_tlcget || def->native == n_counterexample) return 1;   /* itself, whatever its body */
     unsigned walk = def->level_walk = ++level_walks;
     int outer = subst_reads;
     subst_reads = 1;
@@ -36280,7 +36287,7 @@ static void evaluate_instance(Module *m, Unit *u) {
         if (!d || d->replacement || d->value || d->native || d->nparams || !npath) continue;   /* D = [M] v: v */
         Expr call = {0};
         call.kind = K_INSTCALL, call.def = d, call.defs = path, call.ndefs = call.nseg = npath, call.segs = (Seg[32]){{0}};
-        if (expr_level(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && d->self)) continue;
+        if (expr_level(&call) || level_bound(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && d->self)) continue;
         EvalState s = eval_save();
         sigjmp_buf here;
         handler = &here;
