@@ -7,7 +7,7 @@ Ap(O(_), a) == O(a)
 Init == x = 0
 Next == x < 3 /\ x' = x + 1
 Spec == Init /\ [][Next]_x /\ WF_x(Next)
-P == <>(FALSE \\/ Ap(LAMBDA z : x * 1 < 2, 0))
+P == <>(FALSE \/ Ap(LAMBDA z : x * 1 < 2, 0))
 ====
 SPECIFICATION Spec
 PROPERTY P
