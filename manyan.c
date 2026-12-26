@@ -20906,6 +20906,7 @@ static int64_t replay_nexts;   /* the successors of the action replayed */
 static Value ***replay_steps;  /* if replay_keeping, the successors up to the one sought */
 static int nreplay_steps, replay_keeping;
 static int replay_last;        /* the last action replayed, of a successor not completely specified; 0 for all */
+static int replay_too_many;      /* a rebuild had too many successors */
 static int replay_emit(void) {
     int complete = 1;
     for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
@@ -20916,7 +20917,7 @@ static int replay_emit(void) {
         replay_steps[nreplay_steps++] = to;
     }
     /* TLC keeps them all, in a vector of at most -maxSetSize */
-    if (complete && !gen_init && ++replay_nexts > set_bound) fail("Too many possible next states for the last state in the trace.");
+    if (complete && !gen_init && ++replay_nexts > set_bound) replay_too_many = 1, fail("Too many possible next states for the last state in the trace.");
     if (!replay_found) {
         replay_found = complete && replay_target && fingerprint(gen_target, cur_level + 1) == replay_fp && (!replay_key || state_key(gen_target) == replay_key);
         if (replay_found) {   /* normalized, as a state TLC keeps */
@@ -32636,7 +32637,10 @@ static int search(void) {
                 eprintf("Evaluating invariant %s failed.\n", S(error_check->name));
                 print_error_text();
                 end_message(2111);
+                replay_too_many = 0;
                 failed = print_trace(expanding, error_state, cur_action);
+                /* a rebuild with too many successors: the step again, for where */
+                if (failed && replay_too_many && nfrozen <= 0 && dfid_max < 0) nfrozen = -1, replay_error(decode_state(expanding), error_state);
                 if (keep_going) print_next_failure(expanding, error_state, cur_action, status);
                 if (k || (failed && !keep_going) || dfid_max >= 0) continue;
                 replay_counting = 1;
@@ -50902,7 +50906,7 @@ static void reset_check(void) {
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval); Z(replay_too_many);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; metadir_small = -1; live_error_at = -1; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
