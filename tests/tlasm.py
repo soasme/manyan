@@ -428,6 +428,44 @@ def kept_link_and_mode(manyan, base):
     check(shared.stat().st_mode & 0o7777 == 0o600, f"the manifest's mode: {oct(shared.stat().st_mode)}")
 
 
+def dev_dependencies(manyan, base):
+    """devDependencies are the root's alone (#301)."""
+    base.mkdir()
+    kit, lib, other = Repo(base, "kit"), Repo(base, "lib"), Repo(base, "other")
+    kit.commit({"Kit.tla": module("Kit")}, "v1.0.0")
+    other.commit({"Other.tla": module("Other")}, "v1.0.0")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0", devDependencies={"other": {"git": other.url, "version": "^1.0.0"}})
+    dep = {"lib": {"git": lib.url, "version": "^1.0.0"}}
+    dev = {"kit": {"git": kit.url, "version": "^1.0.0"}}
+    p = Project(manyan, base, "p")
+
+    def manifest(**tables):
+        (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, **tables}))
+
+    manifest(devDependencies=dev)   # alone, and of a file:// package
+    p.run("-sync")
+    p.run("-sync", says=["1 package up to date"])
+    check(p.installed() == ["Kit.tla"], p.installed())
+    manifest(dependencies=dep, devDependencies=dev)
+    p.run("-sync")
+    check(p.installed() == ["Kit.tla", "Lib.tla"], p.installed())
+    lock = p.read("tlasm.lock")
+    check(lock["requires"] == dep and lock["devRequires"] == dev and sorted(lock["packages"]) == ["kit", "lib"], lock)
+    manifest(dependencies=dep)
+    p.fails("-sync", "-locked", says=["out of date with tlasm.json"])
+    p.run("-sync")
+    check(p.installed() == ["Lib.tla"] and "devRequires" not in p.read("tlasm.lock"), p.installed())
+    manifest(dependencies=dep, devDependencies=dev)
+    p.fails("-sync", "-locked", says=["out of date with tlasm.json"])
+    manifest(dependencies=dep, devDependencies=dep)
+    p.fails("-sync", says=['lib is in both "dependencies" and "devDependencies"'])
+    manifest(dependencies=dep, devDependencies=[])
+    p.fails("-sync", says=['"devDependencies" is not an object'])
+    kit.commit({"Lib.tla": module("Lib"), "Kit.tla": module("Kit")}, "v1.1.0")
+    manifest(dependencies=dep, devDependencies={"kit": {"git": kit.url, "version": "^1.1.0"}})
+    p.fails("-sync", says=["lib and kit both give module file Lib.tla"])
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -543,7 +581,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, kept_link_and_mode, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, kept_link_and_mode, dev_dependencies, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:

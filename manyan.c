@@ -52732,9 +52732,11 @@ static TlReq tl_dependency(const char *name, Json *d, const char *by, int local)
     return r;
 }
 
-static void tl_require(TlReqs *q, Json *manifest, const char *by, int local) {
-    Json *deps = json_get(manifest, "dependencies");
-    if (deps && deps->kind != 'o') tl_die("%s: \"dependencies\" is not an object", by);
+/* The requirements of the manifest's table: "dependencies", or, the root's
+   alone, "devDependencies". */
+static void tl_require(TlReqs *q, Json *manifest, const char *table, const char *by, int local) {
+    Json *deps = json_get(manifest, table);
+    if (deps && deps->kind != 'o') tl_die("%s: \"%s\" is not an object", by, table);
     for (int i = 0; deps && i < deps->n; i++) {
         q->v = xrealloc(q->v, sizeof *q->v * (size_t)(q->n + 1));
         q->v[q->n++] = tl_dependency(deps->keys[i], deps->v[i], by, local);
@@ -52836,11 +52838,17 @@ static void tl_read_blobs(TlPackage *p) {
         if (!tl_blob(r, p->commit, p->files[i], &p->text[i])) tl_die("%s: %s is not in %s at %s", p->name, p->files[i], p->git, p->commit);
 }
 
-/* The packages the manifest's dependencies take (docs/tlasm.md, Resolution). */
+/* The packages the manifest's dependencies and devDependencies take
+   (docs/tlasm.md, Resolution). */
 static TlPackages tl_resolve(Json *manifest) {
     TlReqs q = {0};
-    tl_require(&q, manifest, "the project", 1);
+    tl_require(&q, manifest, "dependencies", "the project", 1);
+    int ndeps = q.n;
+    tl_require(&q, manifest, "devDependencies", "the project", 1);
     int nroot = q.n;
+    for (int i = ndeps; i < nroot; i++)
+        for (int k = 0; k < ndeps; k++)
+            if (!strcmp(q.v[k].name, q.v[i].name)) tl_die("%s is in both \"dependencies\" and \"devDependencies\"", q.v[i].name);
     for (int i = 0; i < q.n; i++) {
         TlReq *a = &q.v[i];
         for (int k = 0; k < i; k++)
@@ -52852,7 +52860,7 @@ static TlPackages tl_resolve(Json *manifest) {
         Json *m = tl_manifest(tl_repo(a->git), a->commit);
         const char *name = json_str(m, "name");
         if (name && strcmp(name, a->name)) tl_die("%s requires %s of %s, whose tlasm.json names it %s", a->by, a->name, a->git, name);
-        if (m) tl_require(&q, m, tl_cat("%s %.*s", a->name, a->tag ? 64 : 12, a->tag ? a->tag : a->commit), !strncmp(a->git, "file://", 7));
+        if (m) tl_require(&q, m, "dependencies", tl_cat("%s %.*s", a->name, a->tag ? 64 : 12, a->tag ? a->tag : a->commit), !strncmp(a->git, "file://", 7));
     }
     TlPackages ps = {0};
     for (int i = 0; i < q.n; i++) {
@@ -52999,22 +53007,25 @@ static void tl_change(char sign, const TlPackage *p, TlPackages other) {
 }
 
 /* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
-   dependencies (never if frozen, an error if locked), then, to install,
+   dependencies and devDependencies (never if frozen, an error if locked), then, to install,
    makes tlasm_modules match it; and the manifest, if edited. */
 static void tl_sync(const char *root, Json *manifest, int edited, int install, int locked, int frozen) {
     char *lock_path = tl_cat("%stlasm.lock", root), *dir = tl_cat("%stlasm_modules", root);
     char *text = tl_read_manifest(lock_path);
     Json *lock = text ? tl_parse(text, lock_path) : NULL;
-    Json *deps = json_get(manifest, "dependencies");
+    Json *deps = json_get(manifest, "dependencies"), *dev = json_get(manifest, "devDependencies"), *was_dev = json_get(lock, "devRequires");
     if (!deps) deps = tl_json('o');
+    if (!dev) dev = tl_json('o');
+    if (!was_dev) was_dev = tl_json('o');
     TlPackages old = tl_locked(lock);
-    int current = lock && (frozen || tl_same(json_get(lock, "requires"), deps));
+    int current = lock && (frozen || (tl_same(json_get(lock, "requires"), deps) && tl_same(was_dev, dev)));
     if (frozen && !lock) tl_die("there is no tlasm.lock; run manyan -lock");
     /* a lock is committed as a manifest is: one it is installed from names a
        file:// package only where the manifest has a file:// dependency, the
        one way to reach one */
     int local = 0;
-    for (int i = 0; deps->kind == 'o' && i < deps->n; i++) local |= json_str(deps->v[i], "git") && !strncmp(json_str(deps->v[i], "git"), "file://", 7);
+    for (Json *t = deps; t; t = t == deps ? dev : NULL)
+        for (int i = 0; t->kind == 'o' && i < t->n; i++) local |= json_str(t->v[i], "git") && !strncmp(json_str(t->v[i], "git"), "file://", 7);
     for (int i = 0; current && !local && i < old.n; i++)
         if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
     if (locked && !current) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
@@ -53051,6 +53062,7 @@ static void tl_sync(const char *root, Json *manifest, int edited, int install, i
         one->num = 1;
         tl_set(out, "tlasm", one);
         tl_set(out, "requires", deps);
+        if (dev->n) tl_set(out, "devRequires", dev);
         tl_set(out, "packages", packages);
         for (int i = 0; i < ps.n; i++) {
             TlPackage *p = &ps.v[i];

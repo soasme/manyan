@@ -34,6 +34,9 @@ file in the nearest directory at or above it that has a `tlasm.json`.
     "bits": {"git": "https://example.org/bits.git", "commit": "0123456789abcdef0123456789abcdef01234567",
              "modules": ["src/Bits.tla"]}
   },
+  "devDependencies": {
+    "testkit": {"git": "https://example.org/testkit", "version": "^1.0.0"}
+  },
   "models": [{"spec": "spec/MCPaxos.tla", "config": "spec/MCPaxos.cfg"}]
 }
 ```
@@ -58,6 +61,11 @@ they do not know.
   dependency's, helper modules too.
 - `dependencies` maps a package name to where it comes from. A name must
   equal the `name` of the package's own manifest, if it has one.
+- `devDependencies` is what only the project's own modules need, such as
+  its model checking modules. Its entries are as in `dependencies`. A client
+  reads it from the root manifest only, so a user of the package does not get
+  them. A name in both is an error. `add` and `remove` change `dependencies`
+  only: edit `devDependencies` by hand.
 - `models` lists the package's own tests: a root module and its
   configuration file. `config` defaults to the module's path with `.cfg`.
   It is information for people and tools. Version 1 gives it no command.
@@ -126,7 +134,8 @@ A range must have a lower bound: a `^`, `>=` or exact comparator.
 A project gets at most one version of each package, because TLA+ module
 names are global.
 
-1. Start with the root manifest's dependencies as the requirements.
+1. Start with the root manifest's `dependencies` and `devDependencies` as
+   the requirements.
 2. Take each requirement to a commit, once:
    - a range: the lowest version tag of its repository that satisfies it;
    - a tag: the commit the tag points to (an annotated tag is peeled);
@@ -197,7 +206,8 @@ module name, and a manifest it cannot read.
 ```
 
 `requires` is a copy of the root manifest's `dependencies` as they were when
-the lock was written. `packages` has one entry per package: its source, the
+the lock was written, and `devRequires` one of its `devDependencies`, left
+out when there are none. `packages` has one entry per package: its source, the
 commit, the tag if one was used, the module files as paths in its
 repository, and the hash of those files.
 
@@ -234,7 +244,7 @@ A client has four commands. Their names and meanings follow [uv](https://github.
   manifest. It fails if there is no lock.
 
 A lock is **out of date** when its `requires` differs from the manifest's
-`dependencies`. A client rewrites a lock only then. A moved tag or a new
+`dependencies`, or its `devRequires` from the `devDependencies`. A client rewrites a lock only then. A moved tag or a new
 release therefore changes nothing until the manifest changes.
 
 `add` without a tag takes the highest version tag, or the head commit if
