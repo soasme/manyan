@@ -385,7 +385,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         (rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg)
     | ite => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | recordSet | filter => simp [Gen.var] at hg
-    | unionMap | unionEnum | unionSet _ | domMap => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
+    | unionMap | unionEnum | unionSet _ | domMap | mapApp | tupleApp | recApp => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | prime => rw [viaOp (by simp [reserved]) (by decide) (by decide)] at hg; cases hg
     | letIn | letSet | letOp => simp [Gen.var] at hg
     | @call _ _ f args _ hargs hlam hka hfR =>
@@ -541,6 +541,9 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
     | unionEnum cbs => unfold Gen.target at hg; exact viaVar (.unionEnum cbs) hg
     | unionSet ca => unfold Gen.target at hg; exact viaVar (.unionSet ca) hg
     | domMap h1 h2 c1 c2 => unfold Gen.target at hg; exact viaVar (.domMap h1 h2 c1 c2) hg
+    | mapApp h1 h2 c1 c2 hs ca => unfold Gen.target at hg; exact viaVar (.mapApp h1 h2 c1 c2 hs ca) hg
+    | tupleApp cbs ca => unfold Gen.target at hg; exact viaVar (.tupleApp cbs ca) hg
+    | recApp cfs ca => unfold Gen.target at hg; exact viaVar (.recApp cfs ca) hg
     | letIn hx hR cd cb =>
       simp only [Gen.target, List.isEmpty_nil, ↓reduceIte] at hg
       rw [den]; exact target_M_set fuel _ x (by omega) (.expr hx hR cd hr hr) cb hg
