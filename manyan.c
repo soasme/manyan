@@ -21118,7 +21118,7 @@ static Def *late_def(int name, const char *role, Buf *why) {
     else if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
     else if (!literal_body(d) && (d->value || (d->cache && !level_bound(d->body)))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
     else if (d->nparams) buf_printf(why, "TLC requires %s not to take any argument, but one was given: %s", role, S(name));
-    else return d;
+    else return d->replacement ? d->replacement : d;   /* C <- R: R is what TLC evaluates */
     return NULL;
 }
 
@@ -21703,7 +21703,8 @@ static _Noreturn void not_boolean_formula(Expr *e) {
 }
 
 static _Noreturn void not_boolean_check(Check *c) {
-    not_boolean_formula(c->def && c->def->body && c->expr->kind == K_CALL && c->expr->def == c->def ? c->def->body : c->expr);
+    Def *d = c->def && c->def->replacement ? c->def->replacement : c->def;   /* C <- R: R's body */
+    not_boolean_formula(d && d->body && c->expr->kind == K_CALL && c->expr->def == c->def ? d->body : c->expr);
 }
 
 /* ---------------------------------------------------------------- fast checks */
@@ -36477,7 +36478,7 @@ static int constant_through(Expr *e, Def **chain, int n, int *replaced, int dept
 
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
-    if (replaced_constant(root_sym(e->def->name))) return 1;   /* C <- R: TLC evaluates it in each state */
+    if (e->def->replacement || replaced_constant(root_sym(e->def->name))) return 1;   /* C <- R: TLC evaluates it in each state */
     Value *v = literal_def(e) ? NULL : constant_value(e);
     /* TLC asks its level bound alone, to which an operator argument adds
        nothing: a constant, if its value comes without a state. */
