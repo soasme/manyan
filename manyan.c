@@ -1471,12 +1471,15 @@ static Value *mk_fcn(int n) {
     return v;
 }
 
+static int huge_intervals;   /* one of more elements than TLC counts has been made */
+
 static Value *mk_interval(int64_t lo, int64_t hi) {
     Value *v = NEW(Value);
     v->kind = V_INTERVAL;
     v->u.range.lo = lo;
     v->u.range.hi = hi;
     v->n = hi < lo ? 0 : (uint64_t)hi - (uint64_t)lo >= INT32_MAX ? -1 : (int)(hi - lo + 1);   /* past 2^63 elements too */
+    if (v->n < 0 && !huge_intervals) huge_intervals = 1;
     return v;
 }
 
@@ -2314,8 +2317,17 @@ static __attribute__((noinline)) int in_product(Value *p, Value *b, Value *a) {
     return same;
 }
 
+/* Whether v holds an interval TLC cannot count. */
+static int holds_huge(Value *v) {
+    if (v->kind == V_INTERVAL) return v->n < 0;
+    if (is_fcn(v) || v->kind == V_SET)
+        for (int i = 0; i < v->n; i++) if (holds_huge(v->kind == V_SET ? v->u.set.elems[i] : v->u.fcn.vals[i])) return 1;
+    return 0;
+}
+
 static int veq(Value *a, Value *b) {
-    if (identical(a, b)) return 1;
+    /* a value is equal to itself, but TLC counts an interval to say so (#854) */
+    if (identical(a, b) && (!huge_intervals || strict || !holds_huge(a))) return 1;
     if (a->kind == V_LAMBDA || b->kind == V_LAMBDA) realize_both(&a, &b);
     if (a->kind == V_MODEL || b->kind == V_MODEL) {
         if (typed_models) typed_error(a, b, 1);
@@ -2335,8 +2347,10 @@ static int veq(Value *a, Value *b) {
         return same;
     }
     if (is_set(a) && is_set(b)) {
-        if (a->kind == V_INTERVAL && b->kind == V_INTERVAL)
-            return interval_size(a) == interval_size(b) && (a->n == 0 || a->u.range.lo == b->u.range.lo);
+        if (a->kind == V_INTERVAL && b->kind == V_INTERVAL) {   /* as TLC, which counts the second only where the first is empty */
+            if (!(strict ? a->n : interval_size(a))) return (strict ? b->n : interval_size(b)) == 0;
+            return a->u.range.lo == b->u.range.lo && a->u.range.hi == b->u.range.hi;
+        }
         if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == b->lazy && a->lazy <= L_STRING) return 1;
         if (number_set(a) && number_set(b)) return 0;
         Value *pa = product_of(a), *pb = product_of(b);
@@ -21817,7 +21831,7 @@ FRUN(fr_equiv) {
     return y && x->kind == V_BOOL && y->kind == V_BOOL ? BOOLV(x->u.i == y->u.i) : NULL;
 }
 static inline int fast_eq(Value *x, Value *y) {
-    if (x == y) return 1;
+    if (x == y && !huge_intervals) return 1;   /* else veq's to say */
     if (x->kind == y->kind && fast_atom(x)) return x->u.i == y->u.i;
     return veq(x, y);
 }
@@ -50837,7 +50851,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
