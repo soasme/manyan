@@ -34987,6 +34987,14 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
         return;
     }
     if (spec && constant_conjunct(e, call, "spec")) return;
+    /* as TLC, a LET's constant definition is followed into; a numeral or string is its value */
+    if (spec && e->kind == K_CALL && !e->n && e->def->local == 2 && e->def->kind == D_OP && !e->def->native &&
+        !e->def->recursive && !expr_level(e)) {
+        if (literal_body(e->def))
+            config_error("The operator %s, which equals %s,\ncannot be used as a spec", S(e->def->name), pretty(constant_value(e->def->body)));
+        conjuncts(e->def->body, call, out, n, spec);
+        return;
+    }
     if (spec && e->kind == K_DECL && e->def->kind == D_VAR)
         config_error("The operator %s, which equals %s,\ncannot be used as a spec", S(e->def->name), loc_str(e->def->where));
     Def *d = named_def(e);
