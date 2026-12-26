@@ -144,5 +144,30 @@ theorem opOf_fixed {ρ : Scope U} {x : _root_.String} {ps : List _root_.String} 
   | zero => simp [fixedAt] at h
   | succ n => exact fixedAt_spec h (fun a => M.opOf ρ x ps d a.1 a.2) fun _ _ hw => val hw
 
+/-- Where some operator satisfies `x(ps) == d`, `opOf` is one: `knotFn`
+takes a function the definitions give back wherever there is one. -/
+theorem opOf_fix {ρ : Scope U} {x : _root_.String} {ps : List _root_.String} {d : Expr}
+    (hex : ∃ F : List (Arg U) → Exp U, ∀ as m, F as m = M.den (M.bindParams ps as ++ (x, .op F) :: ρ) d m) :
+    ∀ as m, M.opOf ρ x ps d as m = M.den (M.bindParams ps as ++ (x, .op (M.opOf ρ x ps d)) :: ρ) d m := by
+  obtain ⟨F, hF⟩ := hex
+  have hG : ∃ G : _root_.Nat × List (Arg U) × Moment U → U, ∀ a, G a = M.knotBody (M.opMean ρ x ps d) G a := by
+    refine ⟨fun a => if a.1 = 0 then F a.2.1 a.2.2 else M.default, fun a => ?_⟩
+    obtain ⟨i, as, m⟩ := a
+    cases i with
+    | zero =>
+      rw [knotBody_opMean (G := fun a => if a.1 = 0 then F a.2.1 a.2.2 else M.default) (b := (as, m))]
+      simp only [bodyOf, ↓reduceIte]
+      exact hF as m
+    | succ i =>
+      simp [knotBody, opMean, knotKinds, readOff, readOffAt, Meaning.isOp]
+  intro as m
+  have e := Classical.choose_spec hG (0, as, m)
+  have hk : M.knotFn (M.opMean ρ x ps d) = Classical.choose hG := by
+    unfold knotFn; rw [dif_pos hG]
+  rw [← hk] at e
+  unfold opOf
+  rw [e]
+  exact M.knotBody_opMean (G := M.knotFn (M.opMean ρ x ps d)) (b := (as, m))
+
 end Model
 end Manyanlib.Ref.Spec

@@ -52,11 +52,13 @@ import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
+import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.MonoAssume
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
@@ -370,5 +372,23 @@ namespace Manyanlib.Ref
 -- a function's value), where ref's value keeps no set unevaluated (`Manyanlib/Ref/Spec/SetVal.lean`).
 #assert_axioms Spec.Model.union_setE_rep Spec.Model.tuple_setVal_rep Spec.Model.record_setVal_rep
   Spec.Model.binder_fcn_setVal_rep Spec.Model.mkFcn_setVal_rep
+-- `F -+-> G` of any `F`, constraints too: where `ref model` says `G` holds (`While.propertyHolds`), every
+-- behavior of the specification, fair, in every model satisfies it, `F` read as `tsem` reads it where it is
+-- not of the fragment too; `While.solve` answers so where `While.check` has no answer.
+#assert_axioms While.propertyHolds_true Spec.Model.model_whilePlus_of_property
+#assert_axioms Spec.Model.scopeOf_post Spec.Model.scopeOf_withOp
+-- A function ref keeps unevaluated, `[x \in S |-> e]` over a set not enumerated, stands for the function in every model, applied,
+-- under `DOMAIN`, `EXCEPT`ed and `=` (`Manyanlib/Ref/Spec/FcnLazy.lean`).
+#assert_axioms Spec.Model.fcn_lazyRep Spec.Model.fcn_eval_rep Spec.Model.LazyFcnRep.app Spec.Model.FcnValRep.app
+#assert_axioms Spec.Model.strict1_domain_fcnValRep Spec.Model.update_lazyFcn
+#assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
+-- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
+#assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- A recursive set `R(n) == {y \in S : p}` that only grows (`p` uses `R` only under `/\`, `\/`, `\E` and `\in`)
+-- has a fixed point in every model, so `Den.knotFn` takes one (`Mono.exists`, `opOf_fix`, `scopeRec_fix`); what
+-- `ref` finds true of an assumption by expanding `R` finitely often holds of every fixed point
+-- (`Pos.mono`, `Pos.unfold`, `mono_assume`, `model_assume_holds_unfold`; `Manyanlib/Ref/Spec/Monotone.lean`, `MonoAssume.lean`).
+#assert_axioms Spec.Model.Mono.exists Spec.Model.Pos.mono Spec.Model.Pos.unfold Spec.Model.mono_assume
+  Spec.Model.scopeRec_fix Spec.Model.opOf_fix Spec.Model.model_assume_holds_unfold
 
 end Manyanlib.Ref

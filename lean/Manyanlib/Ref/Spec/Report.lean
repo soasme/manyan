@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
+import Manyanlib.Ref.Spec.MonoAssume
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -161,7 +162,22 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
               s!"{line} as written"
           else line
         | none => line
-      else s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
+      else
+        let notProved := s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
+        -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
+        if hlat : laterOk? defs = true then
+          match hq : defs.find? (unfCand? a) with
+          | some (x, ps, .bind .filter y S' p) =>
+            match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) &&
+                okTrue? ((tie Oracle.exec w fuel).ev .empty [] (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) >>= asBool)) with
+            | some k =>
+              claim (have hk' := List.find?_some hk
+                model_assume_holds_unfold.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
+                  (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
+                s!"assumption {i + 1} proved"
+            | none => notProved
+          | _ => notProved
+        else notProved
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
 says it is right in every model of TLAPS's axioms: the assumptions,
@@ -307,23 +323,41 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
           else "a value it is evaluated with is not of the fragment"
       | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
-      -- `F -+-> G`, as `While.check` answers it (`While.verdict`), where `whileOk?` covers it
+      -- `F -+-> G`, as `While.solve` answers it
       match While.arrow md.c 100 [] e with
       | some ([], f, g) =>
-        if hwk : whileOk? md.c θ O' Rs defs f g then
-          match hck : While.check md [] f g with
-          | .ok .holds =>
+        -- where `G` holds of the specification, as a property of its own does, whatever `F` is
+        let viaG := match hp : While.propertyHolds md g with
+          | .ok true =>
+            match hG : toLtl md.c [] false g with
+            | .ok G =>
+              match hfa : (md.fairness.foldl .and G).atoms.find?
+                  (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with
+              | none =>
+                if ht : tsemOk? md.c θ O' Rs defs false g then
+                  claim (model_whilePlus_of_property.{0} h3 hsub hw hmd hord hok hspec (f := f) hp hG
+                    ((Ltl.All_of_find hfa).imp fun a h => by simpa using h) ht)
+                    s!"property {x} proved (tsem)"
+                else old
+              | some _ => old
+            | .error _ => old
+          | _ => old
+        match hck : While.check md [] f g with
+        | .ok .holds =>
+          if hwk : whileOk? md.c θ O' Rs defs f g then
             claim (fun r h => model_whilePlus_holds.{0} h3 hsub hw hmd hord hok hspec (r := r) h hck hwk)
               s!"property {x} proved (tsem)"
-          | .ok (.violated ..) =>
+          else viaG
+        | .ok (.violated ..) =>
+          if hwk : whileOk? md.c θ O' Rs defs f g then
             if hfa : (md.fairness.foldl Ltl.and Ltl.tt).atoms.all
                 (fun a => valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1) then
               claim ((model_whilePlus_violated.{0} h3 hsub hw hmd hord hok hspec hck hwk).imp fun _ hn =>
                 hn (Ltl.All_of_atoms fun a ha => by simpa using List.all_eq_true.1 hfa a ha))
                 s!"property {x} proved (tsem)"
             else old
-          | .error _ => old
-        else old
+          else old
+        | .error _ => viaG
       | _ => old
 
 /-- Of each line `ref trace` prints of `trace` (with no universe),
