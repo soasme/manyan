@@ -17012,18 +17012,6 @@ static Value *tlceval_convert(Value *v) {
     return f;
 }
 
-/* TLCEval(e): e's value converted. Where e is a constant outside any
-   binding (a parameter, a LET definition or a bound name), TLC also
-   normalizes it, to keep it, which fails for a set of values that do not
-   compare: TLCEval({1, "a"}). Its module defines TLCEval(v) == v, so
-   -strict leaves the value as it is. */
-NATIVE(n_tlceval) {
-    UNUSED;
-    Value *v = tlceval_convert(a ? a[0] : eval(call->args[0], c));
-    if (!strict && !c.env && !expr_level(call->args[0])) deep_normalize(v);
-    return v;
-}
-
 /* TLCExt's operators. */
 NATIVE(n_asserterror);   /* after the evaluation's saved state */
 
@@ -17051,6 +17039,35 @@ static void tlc_cache_behavior(Value **st) {
     for (int i = 0; i < ntlc_cache; i++) if (!tlc_cache[i].behavior) tlc_cache[n++] = tlc_cache[i];
     ntlc_cache = n;
     sim_initial = st;
+}
+
+/* TLCEval(e): e's value converted. Where e is of constant level, as SANY
+   has it, outside any binding (a parameter, a LET definition or a bound
+   name), TLC evaluates it once, in an empty state, and keeps the value,
+   normalized: even TLCGet("level"), and it fails for a set of values that
+   do not compare. Its module defines TLCEval(v) == v, so -strict leaves
+   the value as it is. */
+NATIVE(n_tlceval) {
+    UNUSED;
+    if (a) return tlceval_convert(a[0]);
+    Expr *x = call->args[0];
+    if (strict || c.env || expr_level(x)) return tlceval_convert(eval(x, c));
+    for (int i = 0; i < ntlc_cache; i++) if (tlc_cache[i].e == x) return tlc_cache[i].value;
+    if (in_worker) worker_cannot();
+    Value **st = cur_state, **next = next_state;
+    int64_t level = cur_level;
+    cur_state = next_state = NULL, cur_level = 1;   /* the empty state's */
+    Value *v = tlceval_convert(eval(x, c));
+    deep_normalize(v);
+    cur_state = st, next_state = next, cur_level = level;
+    Arena *saved = arena;
+    arena = &perm_arena;
+    long budget = LONG_MAX;
+    Value *kept = copy_value(v, &budget);
+    arena = saved;
+    if (!kept) return v;
+    tlc_cache_add(x, NULL, 0, kept, 0);
+    return kept;
 }
 
 NATIVE(n_tlccache) {
