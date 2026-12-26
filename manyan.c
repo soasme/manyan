@@ -32788,7 +32788,8 @@ static int search(void) {
             /* As after an error of a step, TLC adds the state to its
                temporal checks, which may stop at a finite counterexample
                there: printed. */
-            if (!keep_going && ntemporal_props && expanding >= 0) note_expanded(expanding), live_cut_in(expanding + 1);
+            if (!keep_going && ntemporal_props && expanding >= 0 && (note_expanded(expanding), live_cut_in(expanding + 1)))
+                check_posts(1);   /* as after any finite counterexample (cut_reported) */
             print_counts(nstates - expanded - violation_fresh);
             if (again) return rfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
             return failed ? failed : keep_going ? check_failure_status(1) : MANYAN_FAILURE_SAFETY_EVAL;
