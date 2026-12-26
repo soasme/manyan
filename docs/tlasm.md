@@ -309,7 +309,9 @@ itself ([std.md](std.md#communitymodules) lists which), `IOUtils`' with
 `-allow-io`. Of the rest, `CBOR`'s four operators fail under Manyan, whose
 `CBOR` has only their definitions, and `GraphViz`'s `DotDiGraph` is `TRUE`
 there and not the graph's text. The others work from their definitions,
-which may be slow (`VectorClocks`' `CausalOrder`). The modules ending
+which may be slow
+(`VectorClocks`' `CausalOrder`, whose order of concurrent entries is
+[unspecified](std.md#communitymodules)). The modules ending
 in `Theorems` and `_proofs` extend modules of the TLAPS library, which must
 be on the search path to load them.
 
