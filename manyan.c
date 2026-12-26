@@ -14530,6 +14530,19 @@ static __attribute__((noinline)) Value *ev_subset(Expr *e, Ctx c) { return ev_fi
 static __attribute__((noinline)) Value *ev_rcdset(Expr *e, Ctx c) { return ev_fixed(e, c, rcdset_of); }
 static __attribute__((noinline)) Value *ev_fcnset(Expr *e, Ctx c) { return ev_fixed(e, c, fcnset_of); }
 
+/* Whether s's elements can be listed: not those of [D -> R] over a D too
+   large to, few as they are where R has one. */
+static int listable(Value *s) {
+    if (s->kind != V_LAZY) return 1;
+    if (s->lazy == L_FCNSET) {
+        int64_t n = set_is_infinite(s->u.l.a) ? -1 : set_size(s->u.l.a);
+        return n >= 0 && n < 2000000;
+    }
+    if (s->lazy == L_TIMES || s->lazy == L_RCDSET)
+        for (int i = 0; i < s->n; i++) if (!listable(s->u.l.names[s->n + i])) return 0;
+    return 1;
+}
+
 static Value *product(Expr *e, Ctx c) {
     Value *s = mk_lazy(L_TIMES);
     s->u.l.expr = source(e);
@@ -14546,7 +14559,7 @@ static Value *product(Expr *e, Ctx c) {
     fp_enter(s->u.l.expr);   /* sizing its parts, as TLC enumerating it */
     int64_t n = set_is_infinite(s) ? -1 : set_size(s);
     fp_leave(s->u.l.expr);
-    if (n < 0 || n >= 2000000 || n > set_bound) return s;   /* held whole only where TLC could */
+    if (n < 0 || n >= 2000000 || n > set_bound || (n && !listable(s))) return s;   /* held whole only where TLC could */
     Value *t = held(enumerate(s));
     t->u.set.product = s;   /* as TLC, RandomElement draws each part */
     return t;
