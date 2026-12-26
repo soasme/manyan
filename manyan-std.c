@@ -1539,14 +1539,29 @@ static ManyanValue *graph_set(ManyanValue *g, const char *field) {
     return v ? manyan_elements(v) : NULL;
 }
 
-/* G's nodes and edges, enumerated, if G is a graph record; else the error
-   TLC gives for argument POS of OP, a KIND. */
-static void to_graph(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g,
+/* G's nodes, enumerated, and edges, a set left as it is (graph_edges), if
+   G is a graph record; else the error TLC gives for argument POS of OP, a
+   KIND. */
+static void to_nodes(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g,
                      ManyanValue **nodes, ManyanValue **edges) {
     const char *bad = !is_record(g) ? "record with a node and an edge field"
                     : !(*nodes = graph_set(g, "node")) ? "record whose node field is a set"
-                    : !(*edges = graph_set(g, "edge")) ? "record whose edge field is a set" : NULL;
+                    : !(*edges = manyan_field(g, "edge")) || manyan_kind(*edges) != MANYAN_SET ? "record whose edge field is a set" : NULL;
     if (bad) manyan_fail(call, "The %s argument of %s should be a %s %s, but instead it is:\n%s", pos, op, kind, bad, manyan_print(g));
+}
+
+/* The edges enumerated, which compares them: only once one is looked at,
+   as TLC. */
+static ManyanValue *graph_edges(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g) {
+    ManyanValue *edges = graph_set(g, "edge");
+    if (!edges) manyan_fail(call, "The %s argument of %s should be a %s record whose edge field is a set, but instead it is:\n%s", pos, op, kind, manyan_print(g));
+    return edges;
+}
+
+static void to_graph(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g,
+                     ManyanValue **nodes, ManyanValue **edges) {
+    to_nodes(call, op, pos, kind, g, nodes, edges);
+    *edges = graph_edges(call, op, pos, kind, g);
 }
 
 static long position(ManyanValue *set, ManyanValue *v) {
@@ -1631,10 +1646,12 @@ static size_t reach(Arcs a, size_t s, char *seen) {
 
 static ManyanValue *connected(ManyanCall *call, ManyanValue **a, int undirected) {
     ManyanValue *nodes, *edges;
-    to_graph(call, "AreConnectedIn", "third", undirected ? "undirected graph" : "graph", a[2], &nodes, &edges);
+    const char *kind = undirected ? "undirected graph" : "graph";
+    to_nodes(call, "AreConnectedIn", "third", kind, a[2], &nodes, &edges);
     long m = position(nodes, a[0]), n = position(nodes, a[1]);
     if (m < 0 || n < 0) return manyan_bool(0);
     if (m == n) return manyan_bool(1);
+    edges = graph_edges(call, "AreConnectedIn", "third", kind, a[2]);
     Arcs arcs = arcs_of(nodes, edges, 0, undirected);
     char *seen = xcalloc(arcs.n, 1);
     reach(arcs, (size_t)m, seen);
@@ -1646,7 +1663,8 @@ static ManyanValue *connected(ManyanCall *call, ManyanValue **a, int undirected)
 /* Every node reaches the first, and the first every node. */
 static ManyanValue *is_strongly_connected(ManyanCall *call, ManyanValue **a) {
     ManyanValue *nodes, *edges;
-    to_graph(call, "IsStronglyConnected", "first", "graph", a[0], &nodes, &edges);
+    to_nodes(call, "IsStronglyConnected", "first", "graph", a[0], &nodes, &edges);
+    if (manyan_size(nodes)) edges = graph_edges(call, "IsStronglyConnected", "first", "graph", a[0]);
     int r = 1;
     for (int transpose = 0; transpose < 2 && r && manyan_size(nodes); transpose++) {
         Arcs arcs = arcs_of(nodes, edges, transpose, 0);
