@@ -39944,6 +39944,18 @@ static Dnf dnf_one(TF *f) {
     return d;
 }
 
+/* a \/ b for the one []<>(...) of a disjunction's: an action among them
+   keeps it an action's where a TRUE would leave a constant, so TLC's cycle
+   takes a step. */
+static TF *tf_ae_or(TF *a, TF *b) {
+    TF *f = tf_new(TF_OR, a, b);
+    if (tf_has(f, 0) || !(tf_has(a, 0) || tf_has(b, 0))) return f;
+    f = NEW(TF);
+    f->op = TF_OR; f->a = a; f->b = b;
+    f->id = ++tf_count;
+    return f;
+}
+
 /* As TLC's toDNF: a conjunction's disjuncts are its conjuncts', crossed,
    the first varying slowest; a disjunction's are its disjuncts', those
    []<>X merged into one []<>(X1 \/ X2 ...) at the end. */
@@ -39968,7 +39980,7 @@ static Dnf tf_dnf(TF *f) {
     for (int i = 0; i < a.n + b.n; i++) {
         TFList x = i < a.n ? a.v[i] : b.v[i - a.n];
         if (x.n == 1 && x.v[0]->op == TF_ALWAYS && x.v[0]->a->op == TF_EVENTUALLY)
-            ae = ae ? tf_new(TF_OR, ae, x.v[0]->a->a) : x.v[0]->a->a;
+            ae = ae ? tf_ae_or(ae, x.v[0]->a->a) : x.v[0]->a->a;
         else d.v[d.n++] = x;
     }
     if (ae) d.v[d.n++] = dnf_one(tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, ae, NULL), NULL)).v[0];
