@@ -23,6 +23,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -30,16 +31,16 @@ from backends import FAKE, TARGET, check, no_curl_no_tar
 
 
 def certificate(where):
-    """A CA and a server certificate it signed, for localhost and manyan.invalid."""
+    """A CA and a server certificate it signed, for localhost."""
     def openssl(*args):
         subprocess.run(["openssl", *args], cwd=where, check=True, capture_output=True)
     (where / "ca.cnf").write_text("[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ca\n[dn]\nCN=test CA\n"
                                   "[ca]\nbasicConstraints=critical,CA:true\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n")
-    (where / "leaf.ext").write_text("basicConstraints=CA:false\nsubjectAltName=DNS:localhost,DNS:manyan.invalid\n"
+    (where / "leaf.ext").write_text("basicConstraints=CA:false\nsubjectAltName=DNS:localhost\n"
                                     "extendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid\n")
-    ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
-    openssl("req", "-x509", *ec, "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-config", "ca.cnf")
-    openssl("req", "-new", *ec, "-keyout", "leaf.key", "-out", "leaf.csr", "-subj", "/CN=localhost")
+    rsa = ["-newkey", "rsa:2048", "-nodes"]   # LibreSSL writes an EC key no client takes
+    openssl("req", "-x509", *rsa, "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-config", "ca.cnf")
+    openssl("req", "-new", *rsa, "-keyout", "leaf.key", "-out", "leaf.csr", "-subj", "/CN=localhost")
     openssl("x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "leaf.pem",
             "-days", "2", "-extfile", "leaf.ext")
 
@@ -80,7 +81,7 @@ def serve(cert):
 
 
 def proxy(to, tunnels):
-    """An HTTP proxy that takes CONNECT to any host, to the server at port to."""
+    """An HTTP proxy that takes each CONNECT to the server at port to."""
     listener = socket.create_server(("127.0.0.1", 0))
 
     def tunnel(client):
@@ -184,7 +185,8 @@ class World:
         for where, dirs, files in os.walk(top):
             for name in dirs + files:
                 path = Path(where) / name
-                rel = str(path.relative_to(top))
+                # macOS's tar writes names decomposed, to a file system that takes either form
+                rel = unicodedata.normalize("NFC", str(path.relative_to(top)))
                 if path.is_symlink():
                     seen.append((rel, "link", os.readlink(path)))
                 elif path.is_dir():
@@ -262,13 +264,11 @@ def redirect_and_proxy(w, tunnels, proxy_port):
     w.index(dict(w.archive("tlc", "1.0.0"), url=f"{w.url}/to/tlc-1.0.0.tar.gz"))
     w.run("-backend-install", "tlc", MANYAN_BACKENDS_INDEX=f"{w.url}/to/latest/index.json")
     w.run("-backend-remove", "tlc")
-    far = f"https://manyan.invalid:{w.port}"
-    w.index(dict(w.archive("tlc", "1.0.0"), url=f"{far}/tlc-1.0.0.tar.gz"))
+    w.index(w.archive("tlc", "1.0.0"))
     before = len(tunnels)
-    w.run("-backend-install", "tlc", MANYAN_BACKENDS_INDEX=f"{far}/latest/index.json", https_proxy=f"http://127.0.0.1:{proxy_port}")
+    w.run("-backend-install", "tlc", https_proxy=f"http://127.0.0.1:{proxy_port}")
     check(len(tunnels) == before + 2, f"not through the proxy: {tunnels}")
     w.run("-backend-remove", "tlc")
-    w.index(w.archive("tlc", "1.0.0"))
     w.run("-backend-install", "tlc", https_proxy="http://127.0.0.1:1")   # no proxy there
     w.run("-backend-install", "tlc", https_proxy="http://127.0.0.1:1", no_proxy="localhost")
 
@@ -333,7 +333,9 @@ def main():
         stubbed = dict(env, PATH=f"{no_curl_no_tar(tmp)}{os.pathsep}{env['PATH']}")
         base = tmp / "w"
         failed = []
-        for scenario in [install_run_remove, usage, refused, links, redirect_and_proxy, pins, old_versions]:
+        # each scenario, and what manyan must have printed in it: equal failures prove nothing
+        for scenario, proof in [(install_run_remove, "running tlc"), (usage, "usage:"), (refused, "not the index's"), (links, "installing"),
+                                (redirect_and_proxy, "installing"), (pins, "running tlc"), (old_versions, "running tlc")]:
             did = []
             for cmd, e in ([manyan], env), (command, stubbed):
                 shutil.rmtree(base, ignore_errors=True)
@@ -342,6 +344,9 @@ def main():
                 w = World(cmd, base, port, e)
                 scenario(w, *([tunnels, proxy_port] if scenario is redirect_and_proxy else []))
                 did.append(w.transcript)
+            said = [r for r in did[0] if any(proof in x for x in r["stderr"])]
+            check(said and (proof in ("usage:", "not the index's") or any(r["status"] == 0 for r in said)),
+                  f"{scenario.__name__}: manyan itself did not get to {proof!r}: {did[0]}")
             for i, (want, got) in enumerate(zip(*did)):
                 if want != got:
                     print(f"{scenario.__name__}, run {i}, {' '.join(want['args'])}:")
