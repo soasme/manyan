@@ -30384,9 +30384,11 @@ static void catch_ends(void) {
 
 /* clean is also run when a signal ends the command, as atexit's do not. */
 static void scratch_on_signal(void (*clean)(void)) {
-    scratch_clean = clean;
 #if FORKS
+    scratch_clean = clean;
     catch_ends();
+#else
+    (void)clean;
 #endif
 }
 
