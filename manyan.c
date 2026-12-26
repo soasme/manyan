@@ -36496,8 +36496,9 @@ static void action_property(Expr *e, int name) {
 static int to_simulate;   /* -simulate, known before the configuration is read, as simulating is not */
 
 /* Whether something asks fp_find which state has a fingerprint: liveness, of
-   each step, -dump, a trace to validate, -dfid and a simulation. */
-static int fp_index_asked(void) { return ntemporal_props || dump_file || validating || to_simulate || dfid_max >= 0; }
+   each step, hidden variables' \EE, -dump, a trace to validate, -dfid and a
+   simulation. */
+static int fp_index_asked(void) { return ntemporal_props || nhidden_props || dump_file || validating || to_simulate || dfid_max >= 0; }
 
 
 /* Whether the configuration has a constraint: its properties are read first. */
