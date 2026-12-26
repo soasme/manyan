@@ -79,11 +79,13 @@ NESTED = "The error occurred when TLC was evaluating the nested"
 NESTED_KNOWN = {
     "checking/infinite_function_state.tla",
     "checking/temporal_constraint.tla",
+    "errors/as_error_except.tla",
     "errors/constraint_numeral.tla",
     "errors/lazy_context_domain.tla",
     "errors/lazy_domain_cascade.tla",
     "errors/message_cascade.tla",
     "errors/next_non_boolean.tla",
+    "errors/trace_rebuild_fails.tla",
     "liveness/dump_error_stuttering.tla",
     "liveness/error_fairness_enabled.tla",
     "liveness/error_fairness_order.tla",
@@ -94,6 +96,7 @@ NESTED_KNOWN = {
     "liveness/error_successor_compare.tla",
     "liveness/error_successor.tla",
     "liveness/fairness_subscript_error_disjunct.tla",
+    "liveness/live_error_after_violation.tla",
     "parsing/fairness_subscript_call.tla",
 }
 # With -tool each message is framed with its code; one of noise only is left out.
