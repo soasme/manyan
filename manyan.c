@@ -15466,6 +15466,13 @@ size_t manyan_size(Value *v) { return (size_t)v->n; }
 Value *manyan_key(Value *v, size_t i) { return v->kind == V_TUPLE ? mk_int((int64_t)i + 1) : v->u.fcn.keys[i]; }
 Value *manyan_value(Value *v, size_t i) { return realize(v->u.fcn.vals[i]); }
 
+/* A set of records as TLC's IsInjective takes it, the function from each
+   field to its set; NULL for another value, or with -strict. For manyan-std. */
+Value *manyan_record_set_fields(Value *v) {
+    if (strict || v->kind != V_LAZY || v->lazy != L_RCDSET) return NULL;
+    return manyan_record((size_t)v->n, v->u.l.names, v->u.l.names + v->n);
+}
+
 Value *manyan_field(Value *r, const char *name) {
     int i = is_fcn(r) ? fcn_index(r, mk_str(intern(name))) : -1;
     return i < 0 ? NULL : realize(r->u.fcn.vals[i]);
