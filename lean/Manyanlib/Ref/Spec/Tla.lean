@@ -131,6 +131,13 @@ theorem lookup_at {fs : List (_root_.String × U)} (hd : distinct (fs.map (·.1)
     (by simpa using h1)
   subst this; exact h2
 
+/-- Two functions of one domain: equal just when they agree on it. -/
+theorem fcn_eq_iff (h : M.Axioms) {f g : U} (hf : M.holds (M.isAFcn f)) (hg : M.holds (M.isAFcn g))
+    (hd : M.DOMAIN f = M.DOMAIN g) :
+    f = g ↔ ∀ x, M.holds (M.mem x (M.DOMAIN f)) → M.fapply f x = M.fapply g x :=
+  ⟨fun q _ _ => q ▸ rfl, fun q => h.fcnEqual f g hf hg (holds_eq.2 hd)
+    (holds_bAll.2 fun x hx => holds_eq.2 (q x (hd ▸ hx)))⟩
+
 /-- Two records of the same fields, in the same order: equal just when
 their values are. -/
 theorem record_eq_iff (h : M.Axioms) {fs gs : List (_root_.String × U)} (hd : distinct (fs.map (·.1)) = true)
@@ -566,7 +573,7 @@ macro_rules
     grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
-      isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, addint_ofInt $h, subint_ofInt $h,
+      isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, ofInt_mem_Nat $h, addint_ofInt $h, subint_ofInt $h,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, subint_mem_Int $h, mod_mem_intvl $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
@@ -631,7 +638,7 @@ macro_rules
       holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, update_path, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
       List.not_mem_nil, or_false, List.cons.injEq, and_true, holds_subset, holds_mem_recordSet $h,
-      isAFcn_record $h, DOMAIN_record $h, record_apply $h, record_eq_iff $h, record_eq_false $h, record_eq_false' $h,
+      isAFcn_record $h, DOMAIN_record $h, record_apply $h, record_eq_iff $h, fcn_eq_iff $h, record_eq_false $h, record_eq_false' $h,
       distinct, List.contains_cons, List.contains_nil, List.any_cons, List.any_nil, List.map_cons, List.map_nil,
       List.lookup, String.reduceBEq, List.cons_beq_cons, List.nil_beq_eq, List.isEmpty_nil, List.isEmpty_cons, Bool.and_true, Bool.true_and,
       Bool.or_false, Bool.false_or, Bool.not_false, Bool.not_true, Bool.or_true, Bool.true_or, Option.getD_some,
