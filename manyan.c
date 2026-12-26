@@ -21060,7 +21060,7 @@ static int unchanged(Value *p, Value *v) {
 /* State number of a trace, reached by action. With -difftrace, only the
    variables that changed from prev, unless prev is NULL. */
 /* Whether d is a numeral or a string, which TLC does not compute before the configuration. */
-static int literal_body(Def *d) { return d->body && !d->body->label && (d->body->kind == X_NUM || d->body->kind == X_STR); }
+static int literal_body(Def *d) { return d->body && !d->value && !d->body->label && (d->body->kind == X_NUM || d->body->kind == X_STR); }
 
 /* The definition the configuration names as role, which TLC resolves
    only as it uses it: a POSTCONDITION or the ALIAS. NULL if TLC fails to,
