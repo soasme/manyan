@@ -1024,6 +1024,9 @@ Not supported, by decision, each for the reason given:
   `-minimize`, Manyan checks only once the search ends). A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
+- an invariant that fails to evaluate on an initial state under `-dfid`:
+  TLC reports the error and exits 0, without its nested expressions;
+  Manyan exits 75 and prints them, as both do searching breadth-first.
 - `-dfid`'s order: TLC picks the initial state and the successor to
   search next at random, so where a state is reached on several paths
   its counts and traces change from run to run. Manyan takes the first.
