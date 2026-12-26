@@ -54,6 +54,8 @@ def archive(base, name, version, evil=False):
             info.size, info.mode = len(data), mode
             t.addfile(info, io.BytesIO(data))
         add(f"{name}/bin/{name}", FAKE.encode(), 0o755)
+        if name == "tlc":
+            add("tlc/jre/bin/java", FAKE.encode(), 0o755)
         run = RUNS.get(name, ["{module}"])
         add(f"{name}/checker.json", json.dumps({"checker": name, "version": version, **({"run": run} if run else {})}).encode())
         if evil:
@@ -167,6 +169,55 @@ def tlc_family(m):
     # a checker killed by a signal, as by the kernel when it runs out of memory, is 255 and says so (#327)
     for sig, number in [("KILL", 9), ("SEGV", 11)]:
         m.run("-backend", "tlc-rs", "Spec", status=255, says=[f"tlc-rs killed by signal {number}; reporting 255"], FAKE_SIGNAL=sig)
+
+
+def jars(m):
+    """A project's jars are on TLC's class path: those of the packages it
+    names itself (#559)."""
+    standard(m)
+    m.run("-backend-install", "tlc@1.0.0")
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t",
+               GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+    def repo(name, jar, **manifest):
+        d = m.base / name
+        d.mkdir()
+        (d / f"{name}.tla").write_text(f"---- MODULE {name} ----\n====\n")
+        (d / jar).write_bytes(b"PK\0" + jar.encode())
+        (d / "tlasm.json").write_text(json.dumps({"tlasm": 1, "files": [jar], **manifest}))
+        for args in [["init", "-q"], ["add", "-A"], ["commit", "-qm", "c"]]:
+            subprocess.run(["git", *args], cwd=d, env=env, check=True, capture_output=True)
+        return {"git": f"file://{d}", "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=d, env=env, check=True,
+                                                              capture_output=True, text=True).stdout.strip()}
+
+    inner = repo("Inner", "inner.jar")
+    outer = repo("Outer", "z.jar", dependencies={"Inner": inner})
+    own = repo("Own", "a.jar")
+    p = m.base / "project"
+    p.mkdir()
+    (p / "Spec.tla").write_text("")
+    (p / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"Outer": outer}, "devDependencies": {"Own": own}}))
+    check(m.ran("-backend", "tlc", "Spec", cwd=p)[0].endswith("tlc/bin/tlc"), "no lock, no jars")
+    m.run("-sync", cwd=p)
+    check(sorted(f.name for f in (p / "tlasm_modules").iterdir()) == ["Inner.tla", "Outer.tla", "Own.tla", "a.jar", "inner.jar", "z.jar"], "-sync")
+    m.run("-backend", "tlc", "-deadlock", "Spec", cwd=p)
+    java, got = m.argv()
+    root = java[:-len("/jre/bin/java")]
+    check(java.endswith("tlc/jre/bin/java"), java)
+    library = "-DTLA-Library=tlasm_modules"
+    check(got[:5] == ["-XX:+UseParallelGC", library, "-cp", f"{root}/lib/tla2tools.jar:tlasm_modules/a.jar:tlasm_modules/z.jar", "tlc2.TLC"], got)
+    check(got[5] == "-deadlock" and got[-1] == "Spec", got)
+    (p / "tlasm_modules" / "a.jar").write_bytes(b"other")
+    m.run("-backend", "tlc", "Spec", cwd=p, status=255, says=["does not match tlasm.lock"])
+    check(not m.log.exists(), "TLC ran with a jar the lock does not pin")
+    m.run("-sync", cwd=p)
+    m.run("-remove", "Own", cwd=p)
+    check(not (p / "tlasm_modules" / "a.jar").exists(), "-remove left its jar")
+    # no jar: TLC still searches tlasm_modules (#1014), unless the user gives it a library
+    m.run("-remove", "Outer", cwd=p)
+    m.run("-backend", "tlc", "Spec", cwd=p)
+    check(m.argv()[1][1:4] == [library, "-cp", f"{root}/lib/tla2tools.jar"], m.argv())
+    check(m.ran("-backend", "tlc", "Spec", cwd=p, JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0].endswith("tlc/bin/tlc"), "the user's TLA-Library was replaced")
 
 
 def apalache(m):
@@ -504,7 +555,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

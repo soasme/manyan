@@ -171,6 +171,17 @@ option goes through as written, except:
   `-stack`, `-integers`, `-validateTrace`, `-mcp`, `-result`, `-timeout`,
   `-memory`.
 
+`-backend tlc` also puts on TLC's class path, in name order, the `.jar`
+files of the project's `tlasm_modules/` ([tlasm.md](tlasm.md)) that come
+from packages its `dependencies` or `devDependencies` name, so a package
+two steps away adds no Java code unseen. The jars must be as `tlasm.lock`
+pins them. They run with your privileges. With jars to add, Manyan starts
+the archive's Java itself, with the flags its `tlc` script gives.
+
+`-backend tlc` also has TLC search the project's `tlasm_modules/`, unless
+`JAVA_TOOL_OPTIONS` gives a `TLA-Library`. tlc-rs and bbcvc-tla-rs get
+neither.
+
 An option TLC has that Manyan does not is passed on, and the checker answers
 for it. A checker may refuse an option that TLC takes: tlc-rs
 and bbcvc-tla-rs run a part of TLC's, and say so.
