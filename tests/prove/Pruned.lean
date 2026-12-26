@@ -470,6 +470,13 @@ theorem none_1 {U : Type} (M : Model U) (c : Consts U) :
 theorem none_2 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "+" = none := S_none M c _ (by decide +kernel)
 
+/-- THEOREM 0 + 0 = 0 -/
+def claim_Zero : Expr :=
+  .op
+  "="
+  [.op "+" [.int 0, .int 0],
+   .int 0]
+
 /-- THEOREM Double(2) + Triple(1) = 7 -/
 def claim_Both : Expr :=
   .op
@@ -487,7 +494,7 @@ macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_Both, `none_1, `none_2, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
+    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_Zero, `claim_Both, `none_1, `none_2, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
@@ -498,6 +505,25 @@ syntax "tla" " [" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
+
+set_option maxHeartbeats 9000000 in
+theorem Zero {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Zero { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Double»]) | sorry
+
+/-- Zero, of its steps, in the module's definitions. -/
+theorem Zero_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Zero { cur := s, nxt := t }) :=
+  (Zero M c h hA)
+
+/-- Zero, in the module as written. -/
+theorem Zero_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_Zero { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_Zero (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Zero_steps M c h hA
 
 set_option maxHeartbeats 9000000 in
 theorem Both {U : Type} (M : Model U) (c : Consts U)
