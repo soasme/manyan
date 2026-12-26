@@ -38125,7 +38125,51 @@ static int holds_as(Expr *e, Ctx c, Value **cur, Value **next, int predicate) {
 static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) { return holds_as(e, c, cur, next, 0); }
 
 /* The atom t of a temporal formula, in cur or on a step to next. */
-static int atom_in(TF *t, Value **cur, Value **next) { return holds_as(t->atom, t->c, cur, next, !t->action); }
+/* TLC evaluates a state predicate of a temporal property once, as the search
+   comes to the state, and keeps the answer: one that reads TLCGet's counters
+   is so kept here, for the check after (#1136). Not one that prints, which
+   TLC evaluates again. */
+typedef struct { Expr *atom; Env *env; uint64_t fp; int v; } Met;   /* v: 1 FALSE, 2 TRUE; 0 free */
+static Met *met;
+static size_t met_size, nmet;
+
+static int impure_atom(TF *t) {
+    return !t->action && (expr_scan(t->atom) & (SCAN_IMPURE | SCAN_PRINTS)) == SCAN_IMPURE;
+}
+
+/* The slot of the atom in the state of fingerprint fp, or the free one for it. */
+static Met *met_slot(Expr *atom, Env *env, uint64_t fp) {
+    size_t i = (size_t)((fp ^ (uint64_t)(uintptr_t)atom ^ (uint64_t)(uintptr_t)env * 31) * 0x9E3779B97F4A7C15ULL >> 20) & (met_size - 1);
+    while (met[i].v && (met[i].atom != atom || met[i].env != env || met[i].fp != fp)) i = (i + 1) & (met_size - 1);
+    return &met[i];
+}
+
+/* The answer kept for t in state s, -1 if none. */
+static int met_value(TF *t, int s) {
+    if (!met_size || simulating || !impure_atom(t)) return -1;
+    Met *m = met_slot(t->atom, t->c.env, fingerprint(state_values(s), 1));
+    return m->v ? m->v == 2 : -1;
+}
+
+static int atom_in(TF *t, Value **cur, Value **next) {
+    if (simulating || !impure_atom(t)) return holds_as(t->atom, t->c, cur, next, !t->action);
+    uint64_t fp = fingerprint(cur, 1);
+    if (met_size) {
+        Met *m = met_slot(t->atom, t->c.env, fp);
+        if (m->v) return m->v == 2;
+    }
+    int v = holds_as(t->atom, t->c, cur, next, 1);
+    if (2 * (nmet + 1) > met_size) {
+        Met *old = met;
+        size_t n = met_size;
+        met = xcalloc(met_size = n ? 2 * n : 1024, sizeof *met);
+        for (size_t i = 0; i < n; i++) if (old[i].v) *met_slot(old[i].atom, old[i].env, old[i].fp) = old[i];
+        xfree(old);
+    }
+    *met_slot(t->atom, t->c.env, fp) = (Met){t->atom, t->c.env, fp, v + 1};
+    nmet++;
+    return v;
+}
 
 static int atom_holds(TF *t, int s, int to) { return atom_holds_on(t, s, state_values(to)); }
 
@@ -38141,9 +38185,13 @@ static int holds_from(Expr *e, Ctx c, int s, Value **next) {
     return v;
 }
 
+static int met_value(TF *t, int s);
+
 /* t in state s, or on a step from it, with TLCGet's counts as TLC's when
    it checks it: once it has expanded s. */
 static int holds_at(TF *t, int s, Value **next) {
+    int kept = met_value(t, s);
+    if (kept >= 0) return kept;
     int saved = live_expanded;
     live_expanded = s;
     unsigned long sets = tlcsets;
@@ -39570,7 +39618,8 @@ static int holds_on_lasso(TF *t, Value ***ls, int n, int cyc, int pos) {
     case TF_AND: return holds_on_lasso(t->a, ls, n, cyc, pos) && holds_on_lasso(t->b, ls, n, cyc, pos);
     case TF_OR: return holds_on_lasso(t->a, ls, n, cyc, pos) || holds_on_lasso(t->b, ls, n, cyc, pos);
     case TF_ATOM:
-        return atom_in(t, ls[pos], t->action ? pos + 1 < n ? ls[pos + 1] : lasso_back ? lasso_back : ls[cyc] : NULL) != t->neg;
+        /* evaluated afresh, as TLC does naming the property it finds violated */
+        return holds_as(t->atom, t->c, ls[pos], t->action ? pos + 1 < n ? ls[pos + 1] : lasso_back ? lasso_back : ls[cyc] : NULL, !t->action) != t->neg;
     case TF_NEXT: return holds_on_lasso(t->a, ls, n, cyc, pos + 1 < n ? pos + 1 : cyc);
     default: {   /* from pos on, which in the cycle is all of it */
         if (t->until) {   /* a, or the guard at each state before */
@@ -40214,12 +40263,14 @@ typedef struct { TFList act, st, *tab, *nodes; Ints *next; unsigned char *accept
 static int live_groups(LiveGroup **out);
 
 /* The groups, where what TLC evaluates of them as it expands each state,
-   or the actions it takes again, can print: the search evaluates it so
+   or the actions it takes again, can print, or read a counter: the search evaluates it so
    (live_print_state), all of it, to print as TLC does, and the check
    after prints nothing again. */
 static LiveGroup *print_groups;
 
-static int tf_prints(TF *f) { return f && (f->op == TF_ATOM ? (expr_scan(f->atom) & SCAN_PRINTS) != 0 : tf_prints(f->a) || tf_prints(f->b)); }
+static int tf_prints(TF *f) {
+    return f && (f->op == TF_ATOM ? (expr_scan(f->atom) & SCAN_PRINTS) != 0 || impure_atom(f) : tf_prints(f->a) || tf_prints(f->b));
+}
 
 static int groups_print(LiveGroup *groups, int n) {
     for (int g = 0; g < n; g++) {
@@ -51068,7 +51119,7 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(spec_call); Z(integers_read); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern); Z(while_f0); Z(while_g0); Z(nwhiles); Z(temporal_depth);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(met); Z(met_size); Z(nmet); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
