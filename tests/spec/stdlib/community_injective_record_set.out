@@ -1,7 +1,7 @@
-Error: Evaluating assumption line 6, col 8 to line 6, col 118 of module community_injective_record_set failed.
-Attempted to apply the operator overridden by the Java method
-public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(tlc2.value.impl.Value),
-but it produced the following error:
-Attempted to compare overridden value Nat with non-overridden value:
-{}
-exit 10
+<<TRUE, FALSE, TRUE>>
+FALSE
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0
