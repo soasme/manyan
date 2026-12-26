@@ -696,3 +696,5 @@ SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
 ConstantTwice
 
+ConstantArrow
+not proved: an operator the configuration defines by rows is not of the fragment

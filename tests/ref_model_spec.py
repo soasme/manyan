@@ -27,8 +27,6 @@ DIFFERS = {
     "liveness/spec_conjunct_tautology": "manyan-sem splits the SPECIFICATION after folding its FALSE conjunct (#550): no state",
     "checking/constraint_initial": "TLC counts the level of initial states the constraint drops: depth 1 of none",
     "errors/alias_format_width_continue": "TLC runs out of memory printing the behavior to the violation, and prints its initial state alone",
-    # A known gap of manyan-sem, soasme/manyan#803, whose fix removes this entry: TLC takes K <- Other over K = TRUE.
-    "config/config_replacement_wins": "#803: = and <- for one constant; manyan-sem keeps both",
 }
 
 # Options that leave the verdict as it is; a test with any other is left out. With
