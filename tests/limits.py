@@ -15,7 +15,9 @@ error, never in a crash.
 import json
 import os
 import re
+import resource
 import shlex
+import signal
 import socket
 import subprocess
 import sys
@@ -113,6 +115,21 @@ def spilled(engine, tmp):
     return None
 
 
+def small_volume(engine, tmp):
+    """A volume that refuses the sparse store's size, as macOS 10.15's under
+    256 GiB do (#791): a limit on file size refuses it alike."""
+    write(tmp, {}, 100, "CHECK_DEADLOCK FALSE\n")
+    (Path(tmp) / "meta").mkdir()
+
+    def limit():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1 << 37, resource.getrlimit(resource.RLIMIT_FSIZE)[1]))
+    q = subprocess.run([*engine, "-metadir", "meta", "L"], cwd=tmp, preexec_fn=limit, capture_output=True, text=True, timeout=60)
+    if q.returncode or "0 states left on queue" not in q.stdout or list((Path(tmp) / "meta").rglob("*")):
+        return f"exit {q.returncode}: {(q.stdout + q.stderr)[-300:]!r}"
+    return None
+
+
 def recovered(engine, tmp):
     write(tmp, {}, 900, "CHECK_DEADLOCK FALSE\n")
     q, want = run(engine, tmp, [])
@@ -180,7 +197,7 @@ def main():
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, recovered, deep, violated, usage, coordinator)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, usage, coordinator)]
     passed = 0
     for name, case in cases:
         with tempfile.TemporaryDirectory() as tmp:

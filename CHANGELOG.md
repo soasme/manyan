@@ -8,6 +8,8 @@ Unreleased:
 - `make manyan` failed with Apple clang 11 (macOS 10.15) (#790).
 - With `-view`, the initial state an error was met with prints as the view's
   value, as TLC (#796).
+- `-metadir` failed on a macOS volume under 256 GiB with `cannot map
+  .../store` (#791).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
