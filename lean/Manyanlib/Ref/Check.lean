@@ -540,7 +540,7 @@ none again from what it extends but a constant or variable declared
 again as one, declares none an instance without a name gives it, and
 defines none after such an instance gives it. (Such an instance may
 give a name `m` has already: SANY warns, and keeps the earlier.) -/
-def checkScope (mods : List Module) (m : Module) : M Unit := do
+def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
   let ext := m.extends_.flatMap (exportsOf mods [m.name] · true)
   let inst (i : Instance) := if i.name.isEmpty then exportsOf mods [m.name] i.module false else []
   let mine := m.consts.map (·, 'c') ++ m.vars.map (·, 'v') ++
@@ -591,7 +591,7 @@ def checkScope (mods : List Module) (m : Module) : M Unit := do
   let language := ["app", "IF", "ENABLED", "UNCHANGED", "SUBSET", "UNION", "DOMAIN", "BOOLEAN", "STRING",
     "TRUE", "FALSE", "WF_", "SF_", "SelectSeq"]
   let defined (x : String) := known.contains x || language.contains x
-  for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
+  if names then for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
     let bound := ps ++ e.binds
     for o in e.uses do
       if bound.contains o then continue
@@ -603,6 +603,17 @@ def checkScope (mods : List Module) (m : Module) : M Unit := do
           if !exported.isEmpty && ident x && !exported.any (fun p => p.1 == x) then
             undef s!"{o}, which {i.module} does not define"
       | [] => pure ()
+
+/-- `checkScope` with its names, of `m` and each module it uses. Not part of
+flattening: the module as written (`asWritten`) lacks the definitions a
+configuration replaces. -/
+def checkNames (mods : List Module) (m : Module) (fuel := mods.length + 1) : M Unit :=
+  match fuel with
+  | 0 => pure ()
+  | fuel + 1 => do
+    checkScope mods m true
+    for x in m.extends_ ++ m.instances.map (·.module) do
+      if let some n := mods.find? (·.name == x) then checkNames mods n fuel
 
 /-- `n` as a module that extends or instantiates it sees it: its `LOCAL`
 definitions under names no module can write, `N$x`. -/
