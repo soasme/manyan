@@ -2070,7 +2070,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           -- and of each cited fact of the axiom, the axiom unfolded: its fact, and the goal's, are of the unfolded operators
           let hcs := libs.filter (base_facts.contains ·.1)
           let libLookups := if hcs.isEmpty then [] else
-            (["CardinalityAxiom", "IsFiniteSet", "IsBijection"].map lookupName)
+            (["CardinalityAxiom", "IsFiniteSet", "IsBijection"].map lookupName ++ ["opc_Cardinality", "Model.opConst"])
           let inst := if hcs.isEmpty then inst else
             let i := axiomAt.getD 0
             inst ++ s!"have hc := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; " ++
@@ -2340,6 +2340,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   lookup_prelude_op (k := {((Spec.Model.preOps.lookup x).getD 0)}) (by decide) (by decide +kernel)
     (by simp [κ, Model.constsScope, cnames, onames, Function.comp_def])\n"
   out := out ++ claims
+  let opcs' := opcs.filter fun x => !(Spec.prelude.map (·.1)).contains x
   let lemmas := ["Valid", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
     "String.reduceBEq", "ite_true", "ite_false", "prim_other", "actOps", "free_var", "free_Nat", "free_Int", "free_BOOLEAN", "free_STRING", "prim_prime", "prim_unchanged", "prim_box", "prim_angle", "prim_enabled", "prime_step",
     "Model.bindParams", "List.zip", "List.zipWith_cons_cons", "List.zipWith_nil_left", "List.zipWith_nil_right",
@@ -2347,7 +2348,8 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     "List.map_cons", "List.map_nil", "Nat.reduceAdd", "Nat.reduceSub", "Model.Arg.toExp",
     "Model.denUpdates", "List.foldl_cons", "List.foldl_nil"] ++ claimNames ++
     (consts.map (s!"const_{leanName ·}")) ++
-    (opcs.map (s!"opc_{leanName ·}")) ++ (if opcs.isEmpty then [] else ["Model.opConst"]) ++
+    -- not that of a prelude operator it names: a step unfolds it where it cites the axiom's facts
+    (opcs'.map (s!"opc_{leanName ·}")) ++ (if opcs'.isEmpty then [] else ["Model.opConst"]) ++
     ((List.range j).map (s!"none_{· + 1}")) ++ ((List.range np).map (s!"pre_{· + 1}")) ++
     (if np == 0 then [] else ["preFun_head", "preFun_tail", "preFun_concat", "preFun_append", "preFun_subseq"]) ++
     ["tla_enum", "tla_tuple", "tla_product", "tla_if", "tla_not", "tla_conj", "tla_disj", "tla_imp", "tla_iff", "tla_eq", "tla_neq", "tla_mem", "tla_notin", "tla_subseteq", "tla_subset", "tla_supseteq", "tla_supset", "tla_cup", "tla_cap", "tla_setminus", "tla_SUBSET", "tla_UNION", "tla_DOMAIN", "tla_app", "tla_funcSet", "tla_oneArg", "tla_extend", "tla_Seq", "tla_Len", "tla_add", "tla_sub", "tla_mul", "tla_div", "tla_mod", "tla_neg", "tla_le", "tla_ge", "tla_lt", "tla_gt", "tla_intvl"]
