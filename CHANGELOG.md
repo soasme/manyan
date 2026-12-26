@@ -70,6 +70,8 @@ Unreleased:
 - SIGTERM or SIGHUP ended Manyan but left the -backend checker running (#582).
 - tlasm installed new modules and wrote no lock when tlasm_modules held a
   directory named as a module it could not remove (#636).
+- A -backend-remove stopped part-way left an install that counted as installed
+  and could not run (#669).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).

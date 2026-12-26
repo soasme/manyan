@@ -53138,7 +53138,11 @@ static int bk_command(int argc, char **argv) {
         if (!strcmp(verb, "-remove")) {
             char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
             if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
-            if (bk_rm(where)) bk_die("cannot remove %s", where);
+            /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
+            char *gone = bk_scratch(bk_dir());
+            bk_call((char *[]){"chmod", "u+rwx", where, NULL});   /* a directory moves only if writable */
+            if (rename(where, tl_cat("%s/old", gone)) || bk_rm(gone)) bk_die("cannot remove %s", where);
+            bk_nmade--;
             return 0;
         }
         if (!strcmp(verb, "-pin")) return bk_pin_write(name, version), 0;

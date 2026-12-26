@@ -416,6 +416,20 @@ def net(manyan, base):
         print(f"{checker}: Ok 0, Bad 12, Dead 11", flush=True)
 
 
+def removal_stopped(m):
+    """A removal stopped part-way leaves no install behind (#669)."""
+    standard(m)
+    m.run("-backend-install", "tlc")
+    shim = m.base / "shim"
+    shim.mkdir()
+    (shim / "rm").write_text('#!/bin/sh\nfor a; do :; done\nfind "$a" -type d -name bin -exec /bin/rm -rf {} +\nkill -TERM $PPID\n')
+    (shim / "rm").chmod(0o755)
+    subprocess.run([m.manyan, "-backend-remove", "tlc"], cwd=m.base, env={**m.env, "PATH": f"{shim}:{m.env['PATH']}"},
+                   capture_output=True, timeout=60)
+    check(not m.run("-backend-list").strip(), "a half removal is still listed")
+    m.run("-backend-install", "tlc", says=["installing"])
+
+
 def races_and_removal(m):
     """Installs of one version at once all succeed (#320); a removal that fails says so (#321)."""
     standard(m)
@@ -473,7 +487,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, races_and_removal, removed_between_checks]:
+        for test in [install, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
