@@ -16119,7 +16119,7 @@ static int tlc_finite(Value *s) {
         for (int i = 0; i < s->n; i++) {
             Value *part = s->u.l.names[s->n + i];
             if (!tlc_finite(part)) all = 0;
-            else if (finite_size(part) == 0) return 1;
+            else if (set_is_infinite(part) && finite_size(part) == 0) return 1;   /* a finite one is not sorted */
         }
         return all;
     }
@@ -22483,7 +22483,8 @@ FRUN(fr_subseteq) {
         for (int i = 0; i < a->n; i++) if (!fast_in(a->u.set.elems[i], b)) return FALSEV;
         return TRUEV;
     }
-    if (a->n > b->n && a->kind == V_SET && b->kind == V_SET) return plain_elems(a) && plain_elems(b) ? FALSEV : BOOLV(subseteq(a, b));
+    if (a->n > b->n && a->kind == V_SET && b->kind == V_SET)   /* of different kinds, TLC fails comparing them */
+        return plain_elems(a) && plain_elems(b) && !kinds_differ(a, b) ? FALSEV : BOOLV(subseteq(a, b));
     if (!plain_elems(a) || !plain_elems(b)) return BOOLV(subseteq(a, b));
     for (int i = 0, j = 0; i < a->n; i++, j++) {
         int c = 1;
