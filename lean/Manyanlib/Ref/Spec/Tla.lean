@@ -3,6 +3,7 @@ import Manyanlib.Ref.Spec.Laws
 import Manyanlib.Ref.Spec.TlaArith
 import Manyanlib.Ref.Spec.TlaSeq
 import Manyanlib.Ref.Spec.Lazy
+import Manyanlib.Ref.Spec.CardAxiom
 
 /-! # `tla`: a goal of TLAPS's model as a goal of Lean's own
 
@@ -361,7 +362,9 @@ def diagSets : TacticM (Array Expr) := withMainContext do
 open Lean Meta Elab Tactic in
 /-- `tla_diag h`: of each set `{x \in S : P(x)}` a goal or hypothesis names,
 whether each value the context has, the set itself one, is in it. No term
-of the goal need say so, as none does in a diagonal argument. -/
+of the goal need say so, as none does in a diagonal argument. Each hypothesis
+`∀ x : U, (∀ y, … x …) → …`, a bound `\A x \in SUBSET S`, is applied to it too:
+a step's `DEFINE`d set is one. -/
 elab "tla_diag " h:term : tactic => withMainContext do
   let h ← elabTerm h none
   for D in ← diagSets do
@@ -376,6 +379,17 @@ elab "tla_diag " h:term : tactic => withMainContext do
       liftMetaTactic fun g => do
         let (_, g) ← (← g.assert `diag (← inferType fact) fact).intro1P
         pure [g]
+    -- each hypothesis `∀ x : U, (∀ y, … x …) → …`, a bound `\A x \in SUBSET S`, at the
+    -- set: `grind` has no pattern for it, as `x` stays under the inner binder
+    for d in ← getLCtx do
+      unless d.isImplementationDetail do
+        let ty ← instantiateMVars d.type
+        if let .forallE _ dom (.forallE _ (.forallE _ _ inner _) _ _) _ := ty then
+          if inner.hasLooseBVar 1 && (← isDefEq dom U) then
+            let fact := mkApp d.toExpr D
+            liftMetaTactic fun g => do
+              let (_, g) ← (← g.assert `inst (← inferType fact) fact).intro1P
+              pure [g]
 
 open Lean Elab Command in
 /-- `#require_macro k`: an error unless the syntax `k` has a macro. A step's
@@ -730,7 +744,7 @@ macro_rules
       Bool.or_false, Bool.false_or, Bool.not_false, Bool.not_true, Bool.or_true, Bool.true_or, Option.getD_some,
       List.forall_mem_cons, List.forall_mem_nil, forall_const, ite_true, ite_false,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, inter, setminus,
-      holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h] at *
+      holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h, isFin_fold] at *
     intros
     try and_intros
     all_goals try tla_witness

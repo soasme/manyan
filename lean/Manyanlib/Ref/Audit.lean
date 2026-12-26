@@ -216,6 +216,9 @@ namespace Manyanlib.Ref
 -- `Cardinality` of n distinct elements is n, as FiniteSets defines it by a recursive function, and `a ^ b` the power
 -- `CHOOSE`n; ref's of an enumerated set is (`Manyanlib/Ref/Spec/Card.lean`, `Manyanlib/Ref/Spec/Lazy.lean`).
 #assert_axioms Spec.Model.card_enum Spec.Model.card_rep Spec.Model.powOf_ofInt Spec.Model.powOf_ofInt_neg Spec.Model.pow_rep
+-- Of Sets.tla's `Cardinality`, an operator constant of `CardinalityAxiom`: `{}` and each `{m}` are finite, of cardinality 0 and 1,
+-- and a finite set of cardinality 0 is `{}`, as TLAPS's CardinalityZero and CardinalityOne say (`Manyanlib/Ref/Spec/CardAxiom.lean`).
+#assert_axioms Spec.Model.card_zero Spec.Model.card_one
 -- A set ref keeps unevaluated and marks infinite is infinite in every model, so not `IsFiniteSet`; `Cardinality` and
 -- `IsFiniteSet` of a set expression are as ref has them (`Manyanlib/Ref/Spec/Lazy.lean`, `Manyanlib/Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.not_isFinite Spec.Model.infinite_of_manyProduct Spec.Model.infinite_setminus Spec.Model.infinite_Seq Spec.Model.infinite_String Spec.Model.preSet_rep Spec.Model.SetE.denArgs
