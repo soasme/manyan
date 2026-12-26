@@ -17,11 +17,14 @@ temporal scope gives each name that means a temporal formula what it means
 of a behavior, of its arguments; a name bound to no temporal formula is
 `none` there, and `den` reads it.
 
+A `CASE` is read as TLA⁺ defines it, `CHOOSE v : (p1 /\ v = e1) \/ ...`
+(`caseSat`): the arm's value where its true arms agree, open where they
+differ or none is true and there is no `OTHER`.
+
 Where TLA⁺ leaves the value open, `tden` is `False` (so its negation
-`True`): a `CASE` of several guards true, or of none and no `OTHER`; a
-`RECURSIVE` temporal operator no finite expansion fixes; an operator not temporal applied to a
+`True`): a `RECURSIVE` temporal operator no finite expansion fixes; an operator not temporal applied to a
 temporal argument; an atom of no Boolean value. Every bridge excludes
-these (`caseArm`, `tsemOk?`, `valsOk?`, `propAtomOk?`).
+these (`tsemOk?`, `valsOk?`, `propAtomOk?`).
 -/
 namespace Manyanlib.Ref.Spec
 universe u
@@ -182,11 +185,18 @@ first step: any value, where `s` is `$any` (an unbounded one). -/
 def inBound (ρ : Scope U) (s : Expr) (u : U) (b : Behavior U) : Prop :=
   s = .name "$any" ∨ M.holds (M.mem u (M.den ρ s ⟨b 0, b 1, false⟩))
 
-/-- `CASE`: the arm of the one guard that holds, else `OTHER` if no guard
-holds; else nothing is true. -/
+/-- `CASE p1 -> e1 [] ... [] pn -> en [] OTHER -> o`, as TLA⁺ defines it
+(CaseExpressions.thy): the value the choice function picks among the true
+arms (and `OTHER`, where no guard is true), each arm as the truth value it
+means of the behavior. It is the arm's value where one guard, or every
+true arm, says the same; open (as `CHOOSE x : FALSE` is) where the true
+arms differ, or none is true and there is no `OTHER`. -/
 def caseSat (arms : List (Prop × Prop)) (other : Option Prop) : Prop :=
-  (∃ i : Fin arms.length, arms[i].1 ∧ (∀ j : Fin arms.length, j ≠ i → ¬ arms[j].1) ∧ arms[i].2) ∨
-    ((∀ g ∈ arms, ¬ g.1) ∧ ∃ p, other = some p ∧ p)
+  let ps := M.tuple (arms.map (M.ofProp ·.1))
+  let es := M.tuple (arms.map (M.ofProp ·.2))
+  M.holds (match other with
+    | none => M.Case ps es
+    | some o => M.CaseOther ps es (M.ofProp o))
 
 /-- An operator's parameters bound to its arguments' temporal meanings;
 one given none, or no argument, is not temporal. -/
@@ -276,7 +286,7 @@ noncomputable def tden (ρ : Scope U) (τ : TScope U) (e : Expr) (b : Behavior U
       else (x, .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ
     tden ρ' ((x, M.entry ρ τ ps d fun ρ τ => tden ρ τ d) :: τ) body b
   | .case arms other => if !tem τ (.case arms other) then M.atom ρ (.case arms other) b else
-    tdenArms ρ τ arms b fun gs => tdenOther ρ τ other b (caseSat gs)
+    tdenArms ρ τ arms b fun gs => tdenOther ρ τ other b (M.caseSat gs)
   | e => if !tem τ e then M.atom ρ e b else False
   termination_by structural e
 
@@ -328,6 +338,22 @@ theorem tden_op {ρ : Scope U} {τ : TScope U} {o : _root_.String} {args : List 
     | rfl
     | exact fun _ _ h _ => absurd h ho.1
     | exact fun _ _ h _ => absurd h ho.2
+
+section
+variable {M}
+
+theorem tdenArms_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
+    ∀ (l : List (Expr × Expr)) (k : List (Prop × Prop) → Prop), M.tdenArms ρ τ l b k ↔
+      k (l.map fun q => (M.atom ρ q.1 b, M.tden ρ τ q.2 b))
+  | [], k => by unfold tdenArms; rfl
+  | (p, e) :: as, k => by unfold tdenArms; rw [tdenArms_eq b as]; rfl
+
+theorem tdenOther_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
+    ∀ (o : Option Expr) (k : Option Prop → Prop), M.tdenOther ρ τ o b k ↔ k (o.map fun e => M.tden ρ τ e b)
+  | none, k => by unfold tdenOther; rfl
+  | some e, k => by unfold tdenOther; rfl
+
+end
 
 /-- A part `tem` finds not temporal is its atom. -/
 theorem tden_quiet {ρ : Scope U} {τ : TScope U} {e : Expr} (h : tem τ e = false) (b : Behavior U) :

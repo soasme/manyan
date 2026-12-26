@@ -750,3 +750,9 @@ property Both not proved: I!E is not of the fragment
 property NotE not proved: I!E is not of the fragment
 property Impl not proved: I!E is not of the fragment
 property Iff not proved: I!E is not of the fragment
+CaseAgree
+deadlock proved as written
+property Agree proved as written (tsem)
+property AgreeBad proved as written (tsem)
+property AgreeOth proved as written (tsem)
+property Differ not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE

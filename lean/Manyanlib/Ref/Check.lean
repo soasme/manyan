@@ -997,30 +997,28 @@ def leaf (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
   | none => .atom (e, ρ) pos
 
 /-- The arm a `CASE` whose guards are of constant level takes: that of
-the one guard TRUE, else `OTHER` if none is. (Of several TRUE, `CASE`
-chooses among them.) -/
+the true guards if they all have the same arm, else `OTHER` if none is.
+(Of true arms that differ, `CASE` chooses among them.) -/
 def caseArm (c : Ctx) (ρ : Env) (arms : List (Expr × Expr)) (other : Option Expr) : Option Expr :=
-  let gs := arms.map fun (p, a) => (constBool c ρ p, a)
-  if gs.any (·.1.isNone) then none else
-  match gs.filter (·.1 == some true), other with
-  | [(_, a)], _ => some a
+  if arms.any fun q => (constBool c ρ q.1).isNone then none else
+  match arms.filter fun q => constBool c ρ q.1 == some true, other with
+  | q :: t, _ => if t.all fun q' => q'.2.same q.2 then some q.2 else none
   | [], some o => some o
-  | _, _ => none
+  | [], none => none
 
 theorem caseArm_lt {c ρ arms other a} (h : caseArm c ρ arms other = some a) :
     sizeOf a < sizeOf (Expr.case arms other) := by
   unfold caseArm at h
-  dsimp only at h
   split at h; · simp at h
   split at h
-  · next p _ heq =>
-    cases h
-    have hm : (p, a) ∈ (arms.map fun (p, a) => (constBool c ρ p, a)) :=
-      (List.mem_filter.1 (heq ▸ List.mem_singleton_self _)).1
-    obtain ⟨⟨q, a'⟩, hq, e⟩ := List.mem_map.1 hm
-    cases e
-    have := List.sizeOf_lt_of_mem hq
-    simp at this ⊢; omega
+  · next q t heq =>
+    split at h
+    · cases h
+      have hm : q ∈ arms := (List.mem_filter.1 (heq ▸ List.mem_cons_self ..)).1
+      have := List.sizeOf_lt_of_mem hm
+      obtain ⟨p, a'⟩ := q
+      simp at this ⊢; omega
+    · simp at h
   · cases h; simp; omega
   · simp at h
 

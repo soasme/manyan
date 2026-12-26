@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.Temporal
+import Manyanlib.Ref.Spec.Laws
 
 /-!
 # What ref finds of a temporal formula, as `tden` means it
@@ -246,6 +247,68 @@ theorem quietArms_sound {U : Type u} {Mb : _root_.String → Bool} : ∀ {τ : T
   termination_by structural _ l => l
 end
 
+-- Expressions `same` finds written alike are equal.
+mutual
+theorem Expr.same_eq : ∀ a b : Expr, a.same b = true → a = b := by
+  intro a b h
+  cases a <;> cases b <;> (try (simp [Expr.same] at h; done))
+  · simp_all [Expr.same]
+  · simp_all [Expr.same]
+  · simp_all [Expr.same]
+  · simp_all [Expr.same]
+  · next o as p bs =>
+    simp only [Expr.same, Bool.and_eq_true, beq_iff_eq] at h
+    rw [h.1, Expr.sameList_eq _ _ h.2]
+  · next b x s e c y t f =>
+    simp only [Expr.same, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨hb, hx⟩, hs⟩, he⟩ := h
+    have hb' : b = c := by cases b <;> cases c <;> first | rfl | exact absurd hb (by decide)
+    rw [hb', hx, Expr.same_eq _ _ hs, Expr.same_eq _ _ he]
+  · next ps e qs f =>
+    simp only [Expr.same, Bool.and_eq_true, beq_iff_eq] at h
+    rw [h.1, Expr.same_eq _ _ h.2]
+  · next as bs => rw [Expr.sameFields_eq _ _ h]
+  · next as bs => rw [Expr.sameFields_eq _ _ h]
+  · next e as f bs =>
+    simp only [Expr.same, Bool.and_eq_true] at h
+    rw [Expr.same_eq _ _ h.1, Expr.sameUpdates_eq _ _ h.2]
+  · next x ps d e y qs g f =>
+    simp only [Expr.same, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨hx, hp⟩, hd⟩, he⟩ := h
+    rw [hx, hp, Expr.same_eq _ _ hd, Expr.same_eq _ _ he]
+  · next as o bs o' =>
+    cases o <;> cases o'
+    · rw [Expr.sameArms_eq _ _ h]
+    all_goals first | (simp [Expr.same] at h; done) | skip
+    next e f =>
+      simp only [Expr.same, Bool.and_eq_true] at h
+      rw [Expr.sameArms_eq _ _ h.1, Expr.same_eq _ _ h.2]
+theorem Expr.sameList_eq : ∀ a b : List Expr, Expr.sameList a b = true → a = b
+  | [], [], _ => rfl
+  | a :: as, b :: bs, h => by
+    simp only [Expr.sameList, Bool.and_eq_true] at h
+    rw [Expr.same_eq _ _ h.1, Expr.sameList_eq _ _ h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp [Expr.sameList] at h
+theorem Expr.sameFields_eq : ∀ a b : List (_root_.String × Expr), Expr.sameFields a b = true → a = b
+  | [], [], _ => rfl
+  | (x, a) :: as, (y, b) :: bs, h => by
+    simp only [Expr.sameFields, Bool.and_eq_true, beq_iff_eq] at h
+    rw [h.1.1, Expr.same_eq _ _ h.1.2, Expr.sameFields_eq _ _ h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp [Expr.sameFields] at h
+theorem Expr.sameUpdates_eq : ∀ a b : List (List Expr × Expr), Expr.sameUpdates a b = true → a = b
+  | [], [], _ => rfl
+  | (p, a) :: as, (q, b) :: bs, h => by
+    simp only [Expr.sameUpdates, Bool.and_eq_true] at h
+    rw [Expr.sameList_eq _ _ h.1.1, Expr.same_eq _ _ h.1.2, Expr.sameUpdates_eq _ _ h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp [Expr.sameUpdates] at h
+theorem Expr.sameArms_eq : ∀ a b : List (Expr × Expr), Expr.sameArms a b = true → a = b
+  | [], [], _ => rfl
+  | (p, a) :: as, (q, b) :: bs, h => by
+    simp only [Expr.sameArms, Bool.and_eq_true] at h
+    rw [Expr.same_eq _ _ h.1.1, Expr.same_eq _ _ h.1.2, Expr.sameArms_eq _ _ h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp [Expr.sameArms] at h
+end
+
 namespace Model
 
 section
@@ -263,17 +326,6 @@ theorem tdenArgs_eq {ρ : Scope U} {τ : TScope U} :
       k (l.map fun e => M.targ ρ τ e (M.tden ρ τ e) (fun ρ τ => M.tdenLam ρ τ e))
   | [], k => by unfold tdenArgs; rfl
   | e :: es, k => by unfold tdenArgs; rw [tdenArgs_eq es]; rfl
-
-theorem tdenArms_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
-    ∀ (l : List (Expr × Expr)) (k : List (Prop × Prop) → Prop), M.tdenArms ρ τ l b k ↔
-      k (l.map fun q => (M.atom ρ q.1 b, M.tden ρ τ q.2 b))
-  | [], k => by unfold tdenArms; rfl
-  | (p, e) :: as, k => by unfold tdenArms; rw [tdenArms_eq b as]; rfl
-
-theorem tdenOther_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
-    ∀ (o : Option Expr) (k : Option Prop → Prop), M.tdenOther ρ τ o b k ↔ k (o.map fun e => M.tden ρ τ e b)
-  | none, k => by unfold tdenOther; rfl
-  | some e, k => by unfold tdenOther; rfl
 
 /-- A connective, temporal: what `tprim` says of its arguments' meanings. -/
 theorem tden_prim {ρ : Scope U} {τ : TScope U} {o : _root_.String} {args : List Expr}
@@ -492,141 +544,74 @@ theorem envScope_tflag {U : Type u} {τ : TScope U} {y : _root_.String} :
 
 /-! ## `CASE` and the quantifiers, as `toLtl` reads them -/
 
-/-- Of guards and arms: the one guard that holds, and its arm. -/
-def caseOne : List (Prop × Prop) → Prop
-  | [] => False
-  | (g, a) :: gs => (g ∧ (∀ p ∈ gs, ¬ p.1) ∧ a) ∨ (¬ g ∧ caseOne gs)
-
-theorem caseOne_iff : ∀ gs : List (Prop × Prop), caseOne gs ↔
-    ∃ i : Fin gs.length, gs[i].1 ∧ (∀ j : Fin gs.length, j ≠ i → ¬ gs[j].1) ∧ gs[i].2
-  | [] => ⟨fun h => h.elim, fun ⟨i, _⟩ => i.elim0⟩
-  | (g, a) :: gs => by
-    rw [caseOne, caseOne_iff gs]
-    constructor
-    · rintro (⟨hg, hn, ha⟩ | ⟨hg, i, hi, hj, ha⟩)
-      · refine ⟨⟨0, by simp⟩, hg, fun ⟨j, hjl⟩ hj0 hjg => ?_, ha⟩
-        cases j with
-        | zero => exact hj0 rfl
-        | succ k => exact hn _ (List.getElem_mem (by simpa using hjl)) (by simpa using hjg)
-      · refine ⟨⟨i.1 + 1, by simp⟩, by simpa using hi, fun ⟨j, hjl⟩ hji hjg => ?_, by simpa using ha⟩
-        cases j with
-        | zero => exact hg (by simpa using hjg)
-        | succ k =>
-          exact hj ⟨k, by simpa using hjl⟩ (fun e => hji (by rw [Fin.ext_iff] at e ⊢; simp at e ⊢; omega))
-            (by simpa using hjg)
-    · rintro ⟨⟨i, hil⟩, hi, hj, ha⟩
-      cases i with
-      | zero =>
-        refine .inl ⟨by simpa using hi, fun p hp hp1 => ?_, by simpa using ha⟩
-        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
-        exact hj ⟨k + 1, by simp; omega⟩ (by simp [Fin.ext_iff]) (by simpa using hp1)
-      | succ k =>
-        refine .inr ⟨fun hg => hj ⟨0, by simp⟩ (by simp [Fin.ext_iff]) (by simpa using hg),
-          ⟨k, by simpa using hil⟩, by simpa using hi, fun j hjk hjg => ?_, by simpa using ha⟩
-        exact hj ⟨j.1 + 1, by simp⟩ (by simp only [ne_eq, Fin.ext_iff]; intro e; exact hjk (Fin.ext (by simpa using e)))
-          (by simpa using hjg)
-
-theorem caseSat_iff (gs : List (Prop × Prop)) (o : Option Prop) :
-    Model.caseSat gs o ↔ caseOne gs ∨ ((∀ g ∈ gs, ¬ g.1) ∧ ∃ p, o = some p ∧ p) := by
-  rw [Model.caseSat, caseOne_iff]
-
-/-- Guards decided by `gb`: where one holds, its arm; where none, no arm. -/
-theorem caseOne_pick {α} {G A : α → Prop} {gb : α → Bool} : ∀ {l : List α}, (∀ q ∈ l, G q ↔ gb q = true) →
-    (∀ {x}, l.filter gb = [x] → (caseOne (l.map fun q => (G q, A q)) ↔ A x) ∧
-      ¬ ∀ g ∈ l.map (fun q => (G q, A q)), ¬ g.1) ∧
-    (l.filter gb = [] → ¬ caseOne (l.map fun q => (G q, A q)) ∧ ∀ g ∈ l.map (fun q => (G q, A q)), ¬ g.1)
-  | [], _ => ⟨fun h => by simp at h, fun _ => ⟨fun h => h, by simp⟩⟩
-  | q :: l, hG => by
-    have ih := caseOne_pick (G := G) (A := A) (gb := gb) (l := l) fun q' h => hG q' (.tail _ h)
-    have hq := hG q (.head _)
-    rw [List.map_cons]
-    generalize l.map (fun q => (G q, A q)) = L at ih
-    cases hgq : gb q
-    · have nG : ¬ G q := by rw [hq, hgq]; simp
-      have e1 : caseOne ((G q, A q) :: L) ↔ caseOne L := by
-        simp only [caseOne]; exact ⟨fun h => h.elim (fun h => absurd h.1 nG) (·.2), fun h => .inr ⟨nG, h⟩⟩
-      have e2 : (∀ g ∈ (G q, A q) :: L, ¬ g.1) ↔ ∀ g ∈ L, ¬ g.1 :=
-        ⟨fun h g hg => h g (.tail _ hg), fun h g hg => by
-          rcases List.mem_cons.1 hg with rfl | hg
-          · exact nG
-          · exact h g hg⟩
-      rw [List.filter_cons_of_neg (by simp [hgq]), e1, e2]; exact ih
-    · have yG : G q := by rw [hq, hgq]
-      rw [List.filter_cons_of_pos hgq]
-      refine ⟨fun hx => ?_, fun h0 => by simp at h0⟩
-      simp only [List.cons.injEq] at hx
-      obtain ⟨rfl, hl⟩ := hx
-      obtain ⟨k1, k2⟩ := ih.2 hl
-      refine ⟨?_, fun h => h _ (.head _) yG⟩
-      simp only [caseOne]
-      exact ⟨fun h => h.elim (·.2.2) fun h => absurd yG h.1, fun h => .inl ⟨yG, k2, h⟩⟩
+section
+variable {U : Type _} {M : Model U}
 
 theorem caseArm_guards {c : Ctx} {ρ : Env} {arms : List (Expr × Expr)} {other : Option Expr} {a : Expr}
     (h : caseArm c ρ arms other = some a) : ∀ q ∈ arms, (constBool c ρ q.1).isSome := by
   unfold caseArm at h
-  dsimp only at h
   split at h
   · simp at h
   · next hn =>
     intro q hq
-    simp only [List.any_eq_true, List.mem_map, not_exists, not_and] at hn
+    simp only [List.any_eq_true, not_exists, not_and] at hn
     cases e : constBool c ρ q.1
-    · exact (hn _ ⟨q, hq, rfl⟩ (by simp [e])).elim
+    · exact (hn _ hq (by simp [e])).elim
     · rfl
 
 theorem caseArm_mem {c : Ctx} {ρ : Env} {arms : List (Expr × Expr)} {other : Option Expr} {a : Expr}
     (h : caseArm c ρ arms other = some a) : (∃ q ∈ arms, q.2 = a) ∨ other = some a := by
   unfold caseArm at h
-  dsimp only at h
   split at h
   · simp at h
   · split at h
-    · next p _ heq =>
-      cases h
-      have hm := (List.mem_filter.1 (heq ▸ List.mem_singleton_self _)).1
-      obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
-      exact .inl ⟨q, hq, (Prod.ext_iff.1 e).2⟩
+    · next q t heq =>
+      split at h
+      · cases h
+        exact .inl ⟨q, (List.mem_filter.1 (heq ▸ List.mem_cons_self ..)).1, rfl⟩
+      · simp at h
     · cases h; exact .inr rfl
     · simp at h
 
 /-- The arm `caseArm` takes is what `CASE` means, its guards decided as
 `constBool` decides them. -/
-theorem caseArm_sat {c : Ctx} {ρ : Env} {arms : List (Expr × Expr)} {other : Option Expr} {a : Expr}
+theorem caseArm_sat (hM : M.Axioms) {c : Ctx} {ρ : Env} {arms : List (Expr × Expr)} {other : Option Expr} {a : Expr}
     (h : caseArm c ρ arms other = some a) {G A : Expr → Prop}
     (hG : ∀ q ∈ arms, G q.1 ↔ constBool c ρ q.1 = some true) :
-    Model.caseSat (arms.map fun q => (G q.1, A q.2)) (other.map A) ↔ A a := by
-  have key := caseOne_pick (G := fun q : Expr × Expr => G q.1) (A := fun q => A q.2)
-    (gb := fun q => constBool c ρ q.1 == some true) (l := arms) fun q hq => by rw [hG q hq]; simp
-  have hf : (arms.map fun (p, a) => (constBool c ρ p, a)).filter (·.1 == some true) =
-      (arms.filter fun q => constBool c ρ q.1 == some true).map fun (p, a) => (constBool c ρ p, a) := by
-    rw [List.filter_map]; rfl
-  rw [caseSat_iff]
+    M.caseSat (arms.map fun q => (G q.1, A q.2)) (other.map A) ↔ A a := by
   unfold caseArm at h
-  dsimp only at h
   split at h
   · simp at h
   · split at h
-    · next p a' heq =>
+    · next q t heq =>
+      split at h
+      · next hall =>
+        cases h
+        have hmem : ∀ q', q' ∈ arms → constBool c ρ q'.1 = some true → q' = q ∨ q' ∈ t := fun q' hq' hb => by
+          have : q' ∈ arms.filter fun q => constBool c ρ q.1 == some true := List.mem_filter.2 ⟨hq', by simp [hb]⟩
+          rw [heq] at this; exact List.mem_cons.1 this
+        have hq := (List.mem_filter.1 (heq ▸ List.mem_cons_self ..)).1
+        have hqb : constBool c ρ q.1 = some true := by
+          have := (List.mem_filter.1 (heq ▸ List.mem_cons_self ..)).2; simpa using this
+        refine caseSat_agree hM ⟨_, List.mem_map.2 ⟨q, hq, rfl⟩, (hG q hq).2 hqb⟩ fun g hg hg1 => ?_
+        obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hg
+        have hb := (hG q' hq').1 hg1
+        rcases hmem q' hq' hb with rfl | ht
+        · exact Iff.rfl
+        · have := Expr.same_eq _ _ (List.all_eq_true.1 hall q' ht)
+          rw [this]
+      · simp at h
+    · next heq =>
       cases h
-      rw [hf] at heq
-      cases hfl : arms.filter fun q => constBool c ρ q.1 == some true with
-      | nil => rw [hfl] at heq; cases heq
-      | cons q t =>
-        rw [hfl, List.map_cons, List.cons.injEq] at heq
-        obtain ⟨hq, ht⟩ := heq
-        rw [List.map_eq_nil_iff] at ht; subst ht
-        obtain ⟨k1, k2⟩ := key.1 hfl
-        have : q.2 = a := by rw [Prod.ext_iff] at hq; exact hq.2
-        rw [k1, this]; exact ⟨fun h' => h'.elim id fun h'' => absurd h''.1 k2, .inl⟩
-    · next o heq =>
-      cases h
-      rw [hf, List.map_eq_nil_iff] at heq
-      obtain ⟨k1, k2⟩ := key.2 heq
-      refine ⟨fun h' => ?_, fun h' => .inr ⟨k2, _, rfl, h'⟩⟩
-      rcases h' with h' | ⟨-, p, hp, hpp⟩
-      · exact absurd h' k1
-      · simp only [Option.map_some, Option.some.injEq] at hp; rw [hp]; exact hpp
+      have hn : ∀ g ∈ arms.map (fun q => (G q.1, A q.2)), ¬ g.1 := fun g hg hg1 => by
+        obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hg
+        have : q' ∈ arms.filter fun q => constBool c ρ q.1 == some true :=
+          List.mem_filter.2 ⟨hq', by simp [(hG q' hq').1 hg1]⟩
+        rw [heq] at this; cases this
+      simpa using caseSat_other hM hn
     · simp at h
+
+end
 
 /-- A `Pairs` relation holds of what it holds of, within the list. -/
 theorem pairs_mono {β γ : Type} {R R' : β → γ → Prop} : ∀ {l : List β} {r : List γ}, Pairs R l r →
@@ -1169,7 +1154,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
           rw [const_atom hM hι mo hw hwd hwv hρ hl.1 hl.2 hgq, hgq]; simp
         rw [Model.tden]
         simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        have hc := caseArm_sat ha (G := fun p => M.atom (M.constScope ι (vals ρ) ++ ρ0) p b)
+        have hc := caseArm_sat hM ha (G := fun p => M.atom (M.constScope ι (vals ρ) ++ ρ0) p b)
           (A := fun e => M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e b) hG
         rw [tdenArms_eq, tdenOther_eq, hc]
         have := caseArm_lt ha

@@ -36,6 +36,45 @@ theorem law_choose_none {P : U → U} (e : ∀ x, ¬ M.holds (P x)) : M.Choice P
   law_choose_ext h fun x => ⟨fun hx => absurd hx (e x), fun hx => absurd hx not_holds_false⟩
 
 omit h in
+private theorem holds_ofProp_aux {P : Prop} : M.holds (M.ofProp P) ↔ P := by
+  unfold ofProp; split
+  · exact ⟨fun _ => ‹_›, fun _ => rfl⟩
+  · exact ⟨fun e => absurd e not_holds_false, fun e => absurd e ‹_›⟩
+
+/-- `CASE` with a true guard, its true arms saying one thing, is that (the
+choice function picks one of them). -/
+theorem caseSat_agree {gs : List (Prop × Prop)} {o : Option Prop} {P : Prop}
+    (ht : ∃ g ∈ gs, g.1) (hu : ∀ g ∈ gs, g.1 → (g.2 ↔ P)) : M.caseSat gs o ↔ P := by
+  have hl : (gs.map (M.ofProp ·.1)).length = (gs.map (M.ofProp ·.2)).length := by simp
+  have hP : ∀ i (hi : i < (gs.map (M.ofProp ·.1)).length), M.holds (gs.map (M.ofProp ·.1))[i] →
+      (gs.map (M.ofProp ·.2))[i]'(hl ▸ hi) = M.ofProp P := fun i hi hp => by
+    simp only [List.getElem_map] at hp ⊢
+    rw [holds_ofProp_aux] at hp
+    exact congrArg M.ofProp (propext (hu _ (List.getElem_mem _) hp))
+  have hex : ∃ i, ∃ hi : i < (gs.map (M.ofProp ·.1)).length, M.holds (gs.map (M.ofProp ·.1))[i] := by
+    obtain ⟨g, hg, hg1⟩ := ht
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hg
+    exact ⟨i, by simpa using hi, by simpa [holds_ofProp_aux] using hg1⟩
+  unfold caseSat
+  cases o
+  · simp only
+    rw [Case_eq h hl hex hP, holds_ofProp_aux]
+  · simp only
+    rw [CaseOther_eq h hl hex hP, holds_ofProp_aux]
+
+/-- `CASE ... [] OTHER -> p`, no guard true, is `p`. -/
+theorem caseSat_other {gs : List (Prop × Prop)} {p : Prop}
+    (hn : ∀ g ∈ gs, ¬ g.1) : M.caseSat gs (some p) ↔ p := by
+  have hl : (gs.map (M.ofProp ·.1)).length = (gs.map (M.ofProp ·.2)).length := by simp
+  unfold caseSat
+  simp only
+  rw [CaseOther_none h hl, holds_ofProp_aux]
+  intro i hi hp
+  simp only [List.getElem_map] at hp
+  rw [holds_ofProp_aux] at hp
+  exact hn _ (List.getElem_mem _) hp
+
+omit h in
 theorem law_if {p a b : U} : M.op "IF" [p, a, b] = @ite _ (M.holds p) (Classical.propDecidable _) a b := by
   by_cases hp : M.holds p
   · rw [if_pos hp]; exact cond_pos hp _ _
@@ -333,6 +372,32 @@ theorem law_tforall {x : _root_.String} {s : Expr} {u : U} (ht : tem τ (.bind .
     (hu : M.inBound ρ s u b) (hF : M.tden ρ τ (.bind .all x s F) b) :
     M.tden ((x, .exp fun _ => u) :: ρ) ((x, none) :: τ) F b := by
   rw [tden] at hF; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hF; exact hF u hu
+
+/-- `CASE p1 -> e1 [] ... [] pn -> en` is `CHOOSE v : (p1 /\ v = e1) \/ ... \/ (pn /\ v = en)`
+(§16.1.4, §6.3): where a guard is true and all true arms mean `P`, so does the `CASE`. -/
+theorem law_tCase_agree (h : M.Axioms) {arms : List (Expr × Expr)} {other : Option Expr} {P : Prop}
+    (ht : tem τ (.case arms other) = true) (hg : ∃ q ∈ arms, M.atom ρ q.1 b)
+    (hu : ∀ q ∈ arms, M.atom ρ q.1 b → (M.tden ρ τ q.2 b ↔ P)) :
+    M.tden ρ τ (.case arms other) b ↔ P := by
+  rw [tden]; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  rw [tdenArms_eq, tdenOther_eq]
+  obtain ⟨q0, hq0, hq01⟩ := hg
+  refine caseSat_agree h ⟨_, List.mem_map.2 ⟨q0, hq0, rfl⟩, hq01⟩ fun g hg hg1 => ?_
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hg
+  exact hu q hq hg1
+
+/-- `CASE p1 -> e1 [] ... [] pn -> en`, one guard true, is its arm (§16.1.4, §6.3):
+`CHOOSE v : (p1 /\ v = e1) \/ ...` has the arm's value the only one to pick. -/
+theorem law_tCase_one (h : M.Axioms) {arms : List (Expr × Expr)} {other : Option Expr} {i : _root_.Nat} (hi : i < arms.length)
+    (ht : tem τ (.case arms other) = true) (hg : M.atom ρ arms[i].1 b)
+    (hn : ∀ j (hj : j < arms.length), j ≠ i → ¬ M.atom ρ arms[j].1 b) :
+    M.tden ρ τ (.case arms other) b ↔ M.tden ρ τ arms[i].2 b := by
+  rw [law_tCase_agree h (P := M.tden ρ τ arms[i].2 b) ht ⟨_, List.getElem_mem hi, hg⟩]
+  intro q hq hq1
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hq
+  by_cases e : j = i
+  · subst e; exact Iff.rfl
+  · exact absurd hq1 (hn j hj e)
 
 /-- `[]F`: `F` of each suffix. -/
 theorem law_tbox (hτ : τ.lookup "[]" = none) :
