@@ -20249,6 +20249,12 @@ static Value **least_permutation(Value **st) {
     return best;
 }
 
+/* The level TLC evaluates the view of a state at, as least stands for st:
+   a state a permutation changes is new there, of level 1 (#840). */
+static int64_t view_level(Value **least, Value **st, int64_t level) {
+    return least == st || strict ? level : 1;
+}
+
 /* The view of st, a state at level, as TLC evaluates it there. */
 static Value *view_of(Value **st, int64_t level) {
     Value **saved = cur_state;
@@ -20275,7 +20281,7 @@ static uint64_t state_key(Value **st) {
    in turn, of the least of its permutations under symmetry. */
 static uint64_t tlc_state_fp(Value **st, int64_t level) {
     Value **least = nsymmetry ? least_permutation(st) : st;
-    if (view_expr) return tlc_fp(view_of(least, level));
+    if (view_expr) return tlc_fp(view_of(least, view_level(least, st, level)));
     uint64_t fp = fp_polys[fp_poly];
     for (int i = 0; i < nvars; i++) fp = fp_value(fp, least[i]);
     return fp;
@@ -20312,7 +20318,10 @@ static int mixed_range(Value *v) {
 static int sym_compares;   /* such a value was permuted: the states are compared too, as TLC */
 
 static uint64_t fingerprint(Value **st, int64_t level) {
-    if (view_expr) return value_hash(view_of(nsymmetry ? least_permutation(st) : st, level));
+    if (view_expr) {
+        Value **least = nsymmetry ? least_permutation(st) : st;
+        return value_hash(view_of(least, view_level(least, st, level)));
+    }
     uint64_t h = 0;
     if (!nsymmetry) {
         for (int i = 0; i < nvars; i++) h = fmix(h + elem_hash(st[i]));
