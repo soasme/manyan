@@ -1,0 +1,48 @@
+# One TLAPS-Bench module under manyan-sem prove at this ref: its Lean file, its compile log, the first errors.
+name: tb-one
+on:
+  workflow_dispatch:
+    inputs:
+      mod:
+        description: "module path under TLAPS-Bench/source, no .tla"
+        required: true
+      cap:
+        description: "compile cap, seconds"
+        default: "2400"
+env:
+  CORPUS: 0f56adfcfd21fa314432ddb4246bceb46e6ff935
+jobs:
+  one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          test: false
+          lint: false
+          build-args: manyan-sem
+      - name: Corpus and libraries
+        run: |
+          git clone -q https://github.com/specular-org/TLAPS-Bench.git "$RUNNER_TEMP/corpus"
+          git -C "$RUNNER_TEMP/corpus" checkout -q "$CORPUS"
+          python3 "$RUNNER_TEMP/corpus/scripts/install_proof_libraries.py" --root "$RUNNER_TEMP/libs" install
+      - name: Generate and compile
+        env:
+          MOD: ${{ inputs.mod }}
+          CAP: ${{ inputs.cap }}
+        run: |
+          mkdir out
+          lib="$RUNNER_TEMP/libs/tlapm:$RUNNER_TEMP/libs/community"
+          .lake/build/bin/manyan-sem -DTLA-Library=$lib prove "$RUNNER_TEMP/corpus/source/$MOD.tla" > out/m.lean 2> out/gen.err || true
+          wc -c out/m.lean; head -c 600 out/gen.err
+          export LEAN_PATH=$PWD/.lake/build/lib/lean
+          /usr/bin/time -v timeout -s INT "$CAP" lean -M 12000 out/m.lean > out/m.log 2> out/m.time || echo "exit $?" >> out/m.log
+          grep -E "Elapsed|Maximum resident" out/m.time
+          echo "errors: $(grep -c ' error' out/m.log)  sorry: $(grep -c sorry out/m.log)"
+          grep ' error' out/m.log | cut -c1-200 | head -15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: one
+          path: out
