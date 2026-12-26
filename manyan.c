@@ -36619,6 +36619,7 @@ static void use_symmetry(int name) {
         handler = NULL;
         if (error_status == MANYAN_ERROR_CONFIG) { print_error(); stop(MANYAN_ERROR_CONFIG); }
         if (stackless == 2) { message(1005, M_ERROR, "%s\n", stack_overflow); stop(MANYAN_ERROR); }   /* a Java Error, not wrapped */
+        if (error_module == 2) { print_error(); stop(MANYAN_ERROR); }   /* a TLCRuntimeException with its own message, not wrapped */
         print_error_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
         stop(MANYAN_ERROR);
     }
