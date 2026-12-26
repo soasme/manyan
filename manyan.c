@@ -2761,6 +2761,11 @@ static Value *enumerate_lazy(Value *s) {
         subset_of_atom(s);
         fp_enter(s->u.l.expr);
         if (set_is_infinite(s->u.l.a)) count_infinite(s->u.l.a);
+        /* TLC counts a product before it builds it, as one too large to hold. */
+        if (s->u.l.a->kind == V_LAZY && s->u.l.a->lazy == L_TIMES && set_size(s->u.l.a) < 0) {
+            fp_enter(s->u.l.a->u.l.expr);
+            fail("Overflow when computing the number of elements in %s", pretty(s->u.l.a));
+        }
         Value *base = enumerate(s->u.l.a);
         if (base->n >= 31) fail("Overflow when computing the number of elements in:\n%s", pretty(s));   /* TLC's size() */
         if (base->n > 24) fail("Attempted to enumerate SUBSET of a set with too many elements.");
