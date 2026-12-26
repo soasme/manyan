@@ -212,6 +212,7 @@ static _Noreturn void stop(int status) {
    by the poll itself; limit_poll, in each loop that may be long, stops the
    check there. */
 static atomic_int limit_hit;
+static atomic_int cancelled;   /* by manyan_cancel, until the next check starts */
 static void limit_reached(void);
 static void limits_stop(void);
 #if !FORKS
@@ -50943,8 +50944,14 @@ static size_t memory_used(void) {
     return used;
 }
 
+void manyan_cancel(void) {
+    atomic_store(&cancelled, 1);
+    atomic_store(&limit_hit, MANYAN_CANCELLED);
+}
+
 static void limit_sample(void) {
-    if (time_limit && limit_seconds() >= time_limit + (reporting && !keep_going ? REPORT_SECONDS : 0)) limit_hit = MANYAN_TIMEOUT;
+    if (atomic_load(&cancelled)) limit_hit = MANYAN_CANCELLED;
+    else if (time_limit && limit_seconds() >= time_limit + (reporting && !keep_going ? REPORT_SECONDS : 0)) limit_hit = MANYAN_TIMEOUT;
     else if (memory_budget && memory_used() >= memory_budget) limit_hit = MANYAN_MEMORY;
 }
 
@@ -51004,7 +51011,8 @@ static void limit_reached(void) {
     if (!hit) return;
     limits_stop();
     handler = NULL;
-    if (hit == MANYAN_TIMEOUT) message(hit, M_ERROR, "The check ran out of time: -timeout gave it %g second%s.\n", time_limit, time_limit == 1 ? "" : "s");
+    if (hit == MANYAN_CANCELLED) message(hit, M_ERROR, "The check was cancelled.\n");
+    else if (hit == MANYAN_TIMEOUT) message(hit, M_ERROR, "The check ran out of time: -timeout gave it %g second%s.\n", time_limit, time_limit == 1 ? "" : "s");
     else message(hit, M_ERROR, "The check ran out of memory: -memory gave it %g MB.\n", (double)memory_budget / (1 << 20));
     if (simulating && started) {
         if (sim_reporting) sim_counts();
@@ -51023,6 +51031,7 @@ static void reset_check(void) {
     if (user_file) fclose(user_file);
     if (dump_file) fclose(dump_file);
 #define Z(x) memset(&(x), 0, sizeof(x))
+    Z(cancelled); Z(limit_hit);
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
@@ -51697,7 +51706,7 @@ static const char *explore(void (*step)(long), long arg) {
         if (status == 1) error_text(&why, 1);
         else if (status == MANYAN_ERROR_PARSE && step == explore_eval) buf_printf(&why, "Parsing or semantic analysis failed for %s", explore_expr);
         else buf_printf(&why, "manyan stopped, exit %d", status);
-        if (status == MANYAN_TIMEOUT || status == MANYAN_MEMORY) exploring = 0;   /* stopped anywhere, it steps no more */
+        if (status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED) exploring = 0;   /* stopped anywhere, it steps no more */
         breakpoint = NULL;
         while (why.n && why.s[why.n - 1] == '\n') why.s[--why.n] = 0;
         explored_json.n = 0;
@@ -52023,7 +52032,7 @@ int manyan_check(const ManyanOptions *o) {
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();
-    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY);
+    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED);
     tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
     return status;

@@ -775,6 +775,8 @@ A program may check again, one model at a time: each check is as the
 first in a process, and an error, even a parse error, returns its status
 rather than exiting. The values live until the next check, which frees
 what the last made as it starts.
+`manyan_cancel()`, from another thread or a signal handler, stops the check
+running: it returns 130 with the counts so far, and no verdict.
 
 `-result FILE` writes the executable's result as one JSON object, its
 fields those above, a count it does not report `null`. A value is written

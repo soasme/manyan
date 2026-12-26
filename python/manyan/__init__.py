@@ -144,7 +144,7 @@ def _load():
         lib = ctypes.CDLL(find_manyan_lib())
         vp, size = ctypes.c_void_p, ctypes.c_size_t
         for name, res, args in [("manyan_check", ctypes.c_int, [ctypes.POINTER(_Options)]),
-                                ("manyan_std_init", ctypes.c_int, []), ("manyan_kind", ctypes.c_int, [vp]),
+                                ("manyan_std_init", ctypes.c_int, []), ("manyan_cancel", None, []), ("manyan_kind", ctypes.c_int, [vp]),
                                 ("manyan_is_true", ctypes.c_int, [vp]), ("manyan_int_value", ctypes.c_int64, [vp]),
                                 ("manyan_string_value", ctypes.c_void_p, [vp, ctypes.POINTER(size)]),
                                 ("manyan_size", size, [vp]), ("manyan_key", vp, [vp, size]),
@@ -233,6 +233,44 @@ def _held(call):
         return r, out.read().decode(errors="replace")
 
 
+def _interruptible(lib, call):
+    """call(lib). Python runs a signal's handler between its own steps, so on
+    the main thread the call is made on another, and this one waits: what a
+    handler raises, as Ctrl-C's KeyboardInterrupt, cancels the check."""
+    if threading.current_thread() is not threading.main_thread():
+        return call(lib)
+    done, ended = [], threading.Event()
+
+    def work():
+        try:
+            done.append((call(lib), None))
+        except BaseException as e:
+            done.append((None, e))
+        finally:
+            ended.set()
+    import resource   # not on Windows, which has no library to check with
+    deep = resource.getrlimit(resource.RLIMIT_STACK)[0]   # the main thread's stack: as deep a recursion
+    was = threading.stack_size(64 << 20 if deep == resource.RLIM_INFINITY else deep)
+    try:
+        threading.Thread(target=work, daemon=True).start()
+    finally:
+        threading.stack_size(was)
+    try:
+        ended.wait()
+    except BaseException:
+        while not ended.is_set():   # the check prints and holds memory until it ends
+            try:
+                lib.manyan_cancel()
+                ended.wait(0.1)
+            except BaseException:
+                pass
+        raise
+    status, failed = done[0]
+    if failed is not None:
+        raise failed
+    return status
+
+
 def check(spec, **options):
     """Check the model spec (a path, with or without .tla) in this process:
     its exit status, what it printed and what it found. options are those
@@ -252,7 +290,7 @@ def _check(call, o):
     with _lock:
         lib = _load()
         _generation += 1
-        status, output = _held(lambda: call(lib))
+        status, output = _held(lambda: _interruptible(lib, call))
         violated = []
         if r.violated:
             while r.violated[len(violated)]:

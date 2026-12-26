@@ -41,7 +41,8 @@ run = manyan.check("Spec", timeout=60, memory=2 * 2**30)   # seconds and bytes
 
 A check stopped by a limit has no verdict: its `status` is 124 for the time
 and 125 for the memory, and its `result` has the counts so far. `run` takes
-them as `-timeout 60` and `-memory 2G`.
+them as `-timeout 60` and `-memory 2G`. Ctrl-C's `KeyboardInterrupt`, or
+anything else a signal's handler raises, cancels a `check` on the main thread.
 
 `states` holds the first counterexample the report prints whole, each a
 record of the variables; `actions` the step into each, as
