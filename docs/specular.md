@@ -109,13 +109,13 @@ Scans 1 and 2 ran before this page existed. Their rows come from the CHANGELOG, 
 | S2-MC-5 | none | An error in a primed part of compiled code left the next state's kept value read as the current one. | `bb282368c`, `669dc6a1b` | v0.33.2 | `.specular/specs/semantics-0.32.3/` |
 | S2-MC-9 | none | A state-level definition kept by compiled code was read stale under a prime. | `669dc6a1b` | v0.33.2 | `.specular/specs/semantics-0.32.3/` |
 | S2-MC-10 | none | A value kept for one choice of Init was read for the next; initial states were lost. | `669dc6a1b` | v0.33.2 | `.specular/specs/semantics-0.32.3/` |
-| S2-D-28 | none | A record read from JSON or CSV with a field name that is not an identifier printed as a function. | open (printed_as_record is the same as in 0.32.3) | n/a | `.specular/specs/semantics-0.32.3/` |
+| S2-D-28 | #1004 | A record read from JSON or CSV with a field name that is not an identifier printed as a function. | PR #1046 | PR open | `.specular/specs/semantics-0.32.3/` |
 
 Scan 2 also found MC-1, MC-6, MC-7, MC-8, MC-11, MC-12 and MC-13; each repeats a D or CR finding above (MC-1 is D-1, MC-11 is CR-2, MC-12 is CR-1, MC-6 is D-25, MC-7 is D-26, MC-8 is D-31, MC-13 is CR-3), so they have no row.
 
 ## Scan 3: 2026-12-24, next-0.36
 
-Found in the features added after 0.32.3. Each was reproduced again by hand on a build of main (0.35.1) or, for `-backend`, which is not on main, of next-0.36. Where TLC is the oracle (#337, #357, #358, #359), TLC was run on the same specs. A row's Release is "unreleased" once its fix is merged, "PR open" while the fix waits, and "not fixed" where nobody has started.
+Found in the features added after 0.32.3. Each was reproduced again by hand on a build of main (0.35.1) or, for `-backend`, which was not on main then, of next-0.36. Where TLC is the oracle (#337, #357, #358, #359), TLC was run on the same specs. A row's Release is "unreleased" once its fix is merged, "PR open" while the fix waits, and "not fixed" where nobody has started.
 
 | Id | Issue | What was wrong | Fix | Release | Spec |
 |---|---|---|---|---|---|
@@ -126,35 +126,35 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 | S3-MC-16 | #322 | `-backend-pin` on an unreadable manifest replaces it, losing dependencies and other fields. | PR #329 | v0.36.0 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-16 | #323 | A backend checker description with no usable `run` gives a false exit 0 and drops `-config`. | PR #330 | v0.36.0 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-17 | #324 | `-backend tlc -config MDP.cfg` is refused as a Java option. | PR #331 | v0.36.0 | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-18 | #325 | `-backend-list -all` marks a version installed when only another version is. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-18 | #325 | `-backend-list -all` marks a version installed when only another version is. | PR #753 | PR open | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-19 | #326 | `-backend tlc -- -metadir X` runs TLC with Manyan's scratch directory instead of `X`. | PR #332 | v0.36.0 | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-20 | #327 | A checker killed by a signal gives exit 255 with no explanatory message. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-21 | #328 | Backend install fails when URLs contain brackets or braces, or a relative home contains a colon. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-20 | #327 | A checker killed by a signal gives exit 255 with no explanatory message. | PR #573 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-21 | #328 | Backend install fails when URLs contain brackets or braces, or a relative home contains a colon. | PR #754 | v0.36.4 | `.specular/specs/features-0.35.0/` |
 | S3-MC-2 | #336 | An unreadable manifest or lock is treated as absent, wiping dependencies with exit 0. | PR #362 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-MC-11 | #337 | A temporal conjunct in the specification that TLC refuses passes with exit 0. | PR #370 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-MC-13 | #338 | Declaring a module name twice in the C IR builder aborts the host process. | PR #365 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-24 | #339 | A join worker overwrites and deletes any file path a coordinator names, even without `-allow-io`. | PR #361 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-MC-1 | #340 | A failed `-sync` write leaves some new module files beside the old lock. | PR #368 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-MC-3 | #341 | `-remove` and `-sync` report success when a module file cannot be deleted. | PR #363 | v0.35.2 | `.specular/specs/features-0.35.0/` |
-| S3-MC-5 | #342 | The lock file differs when only the order of dependency keys changes. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-10 | #343 | Killing Manyan by SIGTERM or SIGINT leaves scratch directories behind. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-12 | #344 | The vacuity lint misses a dead action that uses `ENABLED` and flags parts only `ENABLED` reads. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-5 | #342 | The lock file differs when only the order of dependency keys changes. | PR #757 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-10 | #343 | Killing Manyan by SIGTERM or SIGINT leaves scratch directories behind. | PR #574 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-MC-12 | #344 | The vacuity lint misses a dead action that uses `ENABLED` and flags parts only `ENABLED` reads. | PR #610 | v0.36.2 | `.specular/specs/features-0.35.0/` |
 | S3-MC-14 | #345 | The C IR check leaves the caller's result struct unwritten when it returns an error. | PR #367 | v0.35.2 | `.specular/specs/features-0.35.0/` |
-| S3-MC-15 | #346 | An IR builder with an unclosed nested module is accepted and later fails with a misleading error. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-4 | #347 | `-add` replaces a symlinked manifest with a regular file and widens its permissions. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-15 | #346 | An IR builder with an unclosed nested module is accepted and later fails with a misleading error. | PR #655 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-4 | #347 | `-add` replaces a symlinked manifest with a regular file and widens its permissions. | PR #749 | v0.36.2 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-7 | #348 | Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields. | PR #371 | v0.35.2 | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | PR #751 | PR open | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-23 | #350 | `-workers 2` or `-workers 4` can be dozens of times slower on a narrow-then-wide state graph. | PR #364 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-25 | #351 | One flipped bit in a checkpoint file can crash `-recover` or silently change counts. | PR #366 | v0.35.2 | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-33 | #352 | The vacuity lint gives no warning for a top-level implication property whose antecedent is false initially. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-34 | #353 | The vacuity lint misses a dead call of a parametrised action when other calls fire. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-35 | #354 | `-strict` refuses `\\AA` properties although the release notes say they are checked. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-36 | #355 | Under `-strict`, a violated `\\EE` property reached through an operator call is reported under the wrong name. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-39 | #356 | With VIEW and CONSTRAINT together, the printed liveness counterexample differs from TLC's. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-40 | #357 | A VIEW that fails on the initial state lists one more nested position than TLC. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-41 | #358 | A POSTCONDITION or ALIAS defined as a literal is refused or mis-printed, unlike TLC. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-42 | #359 | An unassigned primed variable in a fairness or `ENABLED` subscript gives a wrong nested-position list. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-6 | #360 | A temporal property with `IF` or a state-dependent quantifier lists the wrong nested positions on an error. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-33 | #352 | The vacuity lint gives no warning for a top-level implication property whose antecedent is false initially. | PR #647 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-34 | #353 | The vacuity lint misses a dead call of a parametrised action when other calls fire. | PR #613 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-35 | #354 | `-strict` refuses `\\AA` properties although the release notes say they are checked. | PR #734 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-36 | #355 | Under `-strict`, a violated `\\EE` property reached through an operator call is reported under the wrong name. | PR #733 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-39 | #356 | With VIEW and CONSTRAINT together, the printed liveness counterexample differs from TLC's. | PR #785, PR #797 | v0.36.4 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-40 | #357 | A VIEW that fails on the initial state lists one more nested position than TLC. | PR #649 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-41 | #358 | A POSTCONDITION or ALIAS defined as a literal is refused or mis-printed, unlike TLC. | PR #604 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-42 | #359 | An unassigned primed variable in a fairness or `ENABLED` subscript gives a wrong nested-position list. | PR #660 | v0.36.2 | `.specular/specs/features-0.35.0/` |
+| S3-CR-6 | #360 | A temporal property with `IF` or a state-dependent quantifier lists the wrong nested positions on an error. | PR #645 | v0.36.2 | `.specular/specs/features-0.35.0/` |
 
 ## Scan 4: 2026-12-25, Manyan 0.36.0
 
@@ -163,30 +163,30 @@ Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 an
 | Id | Issue | What was wrong | Fix | Release | Spec |
 |---|---|---|---|---|---|
 | S4-MC-2 | #666 | A `-join` worker reads past the coordinator's message and can write a file named from heap bytes. | PR #676 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
-| S4-MC-6 | #667 | `-backend-install` segfaults when the install is removed between its two checks. || PR #678 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-MC-6 | #667 | `-backend-install` segfaults when the install is removed between its two checks. | PR #678 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-1 | #621 | A `-join` worker removes any file named after a NUL in a file name, past #339's check. | PR #653 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
 | S4-D-2 | #618 | `SYMMETRY C` with `CONSTANT C = {}` segfaults. | PR #648 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
-| S4-D-3 | #619 | With a VIEW, a `~>` property under WF is reported violated; no behavior violates it. || PR #684 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-4 | #622 | pyspec: an instanced module's `Constant` default replaces the root's constant of the same name. || PR #720 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-5 | #623 | pyspec: `instance()` puts the module's invariants and fairness in the root's cfg, so a valid spec is refused. || PR #707 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-3 | #619 | With a VIEW, a `~>` property under WF is reported violated; no behavior violates it. | PR #684 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-4 | #622 | pyspec: an instanced module's `Constant` default replaces the root's constant of the same name. | PR #720 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-5 | #623 | pyspec: `instance()` puts the module's invariants and fairness in the root's cfg, so a valid spec is refused. | PR #707 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-6 | #629 | pyspec: a chain of 1200 operators ends in a Python RecursionError traceback. | PR #713 | v0.36.4 | `.specular/specs/changes-0.36.0/` |
-| S4-D-7 | #624 | `CONSTANT P <- TRUE` is refused where P takes parameters. || PR #685 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-8 | #625 | A constant replaced by an operator and named as an invariant is "not defined". || PR #687 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-9 | #630 | `C <- TRUE` hides that C was replaced, so a cfg TLC refuses is checked. || PR #683 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-10 | #626 | A NUL in a cfg string constant is read as byte 0x01, so two different strings compare equal. || PR #680 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-11 | #631 | An invariant replaced by a Boolean constant keeps the replaced definition's level and is refused. || PR #688 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-7 | #624 | `CONSTANT P <- TRUE` is refused where P takes parameters. | PR #685 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-8 | #625 | A constant replaced by an operator and named as an invariant is "not defined". | PR #687 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-9 | #630 | `C <- TRUE` hides that C was replaced, so a cfg TLC refuses is checked. | PR #683 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-10 | #626 | A NUL in a cfg string constant is read as byte 0x01, so two different strings compare equal. | PR #680 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-11 | #631 | An invariant replaced by a Boolean constant keeps the replaced definition's level and is refused. | PR #688 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-12 | #632 | `ALIAS` naming a constant prints another error than TLC. | PR #712 | v0.36.4 | `.specular/specs/changes-0.36.0/` |
-| S4-D-13 | #627 | A failing Assert in an unfingerprintable value of a liveness property gives the wrong exit status. || PR #689 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-14 | #633 | A tlasm.json rewrite changes 2^53+1 to 2^53. || PR #702 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-15 | #634 | A tlasm.json rewrite writes `1e400` as `inf`, which is not JSON. || PR #702 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-13 | #627 | A failing Assert in an unfingerprintable value of a liveness property gives the wrong exit status. | PR #689 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-14 | #633 | A tlasm.json rewrite changes 2^53+1 to 2^53. | PR #702 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-15 | #634 | A tlasm.json rewrite writes `1e400` as `inf`, which is not JSON. | PR #702 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 | S4-D-16 | #628 | tlasm's JSON parser reads past a text that ends in a backslash inside a string. | PR #668 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
-| S4-D-17 | #635 | Two `-sync` at once share `PATH.tmp` and one can fail "cannot write". || PR #696 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-18 | #636 | A module `-add` cannot remove leaves the new modules installed with no lock. || PR #691 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-19 | #637 | `-backend` with a positional `{config}` and no cfg runs the checker with no module and exits 0. || PR #677 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
-| S4-D-20 | #638 | A backend release name with a quote makes installed.json invalid, and every install repeats. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
-| S4-D-21 | #639 | `manyan_error_at()` keeps the previous check's location after a refused check. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-17 | #635 | Two `-sync` at once share `PATH.tmp` and one can fail "cannot write". | PR #696 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-18 | #636 | A module `-add` cannot remove leaves the new modules installed with no lock. | PR #691 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-19 | #637 | `-backend` with a positional `{config}` and no cfg runs the checker with no module and exits 0. | PR #677 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-20 | #638 | A backend release name with a quote makes installed.json invalid, and every install repeats. | PR #706 | PR open | `.specular/specs/changes-0.36.0/` |
+| S4-D-21 | #639 | `manyan_error_at()` keeps the previous check's location after a refused check. | PR #708 | PR open | `.specular/specs/changes-0.36.0/` |
 | S4-D-22 | #640 | pyspec: a second `model()` of one name silently replaces the first. | PR #710 | v0.36.4 | `.specular/specs/changes-0.36.0/` |
-| S4-D-24 | #669 | A removal stopped part-way leaves a half install that counts as installed. || PR #695 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
+| S4-D-24 | #669 | A removal stopped part-way leaves a half install that counts as installed. | PR #695 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 
 ## Not reproduced, not a bug, or folded
 
