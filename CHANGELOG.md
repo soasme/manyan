@@ -1,5 +1,26 @@
 Unreleased:
 
+2026-12-27 0.36.6:
+
+- A set past -maxSetSize failed only after its intervals were made; it now
+  fails first (#838).
+- A configuration keyword with no value now names the keyword's own line (#957).
+- Equality of huge intervals is counted as TLC counts it (#854).
+- Four selector forms TLC accepts are now accepted (#819).
+- A function can be folded over Nat, as in TLC (#826).
+- tlasm: the lock is the same whatever the order of the pins (#342).
+- RandomElement of an empty set in a step exits 75, as TLC (#837).
+- A failing fairness action after a failing step is reported as TLC reports it
+  (#852).
+- A lost trace state that cannot be printed exits 75, as TLC (#868).
+- With -strict, a variable an instance keeps under ENABLED is renamed, as
+  Specifying Systems 17.8 says (#899).
+- A kSubset is counted and compared without being built, as TLC (#409).
+- A formula's level is found walking each LET definition once (#961).
+- New tests: configuration comments, keywords, constant syntax and
+  replacements; a bare -backend-pin NAME (#977). The oracle suite's failures on
+  main are cleared.
+
 2026-12-27 0.36.5:
 
 - With properties, `-continue -workers N` crashed computing the initial states

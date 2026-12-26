@@ -136,7 +136,7 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 | S3-CR-D-24 | #339 | A join worker overwrites and deletes any file path a coordinator names, even without `-allow-io`. | PR #361 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-MC-1 | #340 | A failed `-sync` write leaves some new module files beside the old lock. | PR #368 | v0.35.2 | `.specular/specs/features-0.35.0/` |
 | S3-MC-3 | #341 | `-remove` and `-sync` report success when a module file cannot be deleted. | PR #363 | v0.35.2 | `.specular/specs/features-0.35.0/` |
-| S3-MC-5 | #342 | The lock file differs when only the order of dependency keys changes. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-5 | #342 | The lock file differs when only the order of dependency keys changes. | PR #757 | v0.36.6 | `.specular/specs/features-0.35.0/` |
 | S3-MC-10 | #343 | Killing Manyan by SIGTERM or SIGINT leaves scratch directories behind. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-MC-12 | #344 | The vacuity lint misses a dead action that uses `ENABLED` and flags parts only `ENABLED` reads. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-MC-14 | #345 | The C IR check leaves the caller's result struct unwritten when it returns an error. | PR #367 | v0.35.2 | `.specular/specs/features-0.35.0/` |
