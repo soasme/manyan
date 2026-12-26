@@ -217,6 +217,9 @@ InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
 OpArgHigher
+ActCdot
+InstEnabledAtom
+CaseAgree
 UndefInstName
 UndefName
 UnansweredAssume

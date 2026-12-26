@@ -1,0 +1,7 @@
+states 3
+init 1
+depth 3
+property Agree holds
+property AgreeBad violated
+property AgreeOth holds
+property Differ unknown: a CASE in a temporal formula whose guards are not constant, or of several TRUE

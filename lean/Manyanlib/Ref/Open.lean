@@ -5,9 +5,11 @@ import Manyanlib.Ref.Spec.Temporal
 
 Trusted: these definitions say what the two operators mean of a model's
 behaviors, their formulas read by `tden`, as the user approved them; a
-change to one needs a new approval. `tden` does not read the operators:
-`While.check` (`OpenCheck.lean`) decides `-+->` (`Spec/OpenRun.lean`),
-and `\EE` is not decided yet.
+change to one needs a new approval. `tden` reads `\EE` as `Hidden` does
+and `\AA h : F` as `~\EE h : ~F`, and `F -+-> G` as `WhilePlus` does, of a
+behavior of the variables `vars` (`Spec/Temporal.lean`, `Spec/Laws.lean`).
+`While.check` (`OpenCheck.lean`) decides `-+->` (`Spec/OpenRun.lean`); `\EE`
+is not decided yet.
 
 Both quantify over behaviors: each a state at each moment, of the
 variables `vars`, every other name `default` (`StateOf`), as a
@@ -32,17 +34,6 @@ removes only the steps that leave `x` unchanged too, so `τ` could not take
 a step that changes only `x`. This follows (49), which the user chose; the
 book's formula is read as a slip (`lean/README.md`).
 -/
-
-/-- `σ` is `τ` with stuttering steps added: each state of `τ` in turn, each
-one or more times, finitely many. (`f` is unbounded: a behavior that ends
-stuttering forever stretches a `τ` that repeats its last state forever,
-as `♮` keeps it.) -/
-def Stretches {S : Type _} (σ τ : Nat → S) : Prop :=
-  ∃ f : Nat → Nat, f 0 = 0 ∧ (∀ k, f (k + 1) = f k ∨ f (k + 1) = f k + 1) ∧
-    (∀ n, ∃ k, f k = n) ∧ ∀ k, σ k = τ (f k)
-
-/-- `♮σ = ♮ρ`: both are one behavior with stuttering steps added. -/
-def StutterEq {S : Type _} (σ ρ : Nat → S) : Prop := ∃ τ, Stretches σ τ ∧ Stretches ρ τ
 
 namespace Spec.Model
 universe u
@@ -72,11 +63,12 @@ def WhilePlus (vars : List _root_.String) (ρ : Scope U) (τs : TScope U) (F G :
     ∀ n, M.PrefixSat vars ρ τs F n σ → M.PrefixSat vars ρ τs G (n + 1) σ
 
 /-- `σ |= \EE h : F`, `σ` a behavior of the variables `vars`, which `h` is
-none of; `F` is read with `h` a variable too, so neither scope binds it. -/
+none of; `F` is read with `h` a variable too, whatever the scopes bind it
+to (`hidden`). -/
 def Hidden (vars : List _root_.String) (ρ : Scope U) (τs : TScope U) (h : _root_.String) (F : Expr)
     (σ : Behavior U) : Prop :=
   ∃ (r : Behavior U) (v : _root_.Nat → U), StutterEq σ r ∧ (∀ k, M.StateOf vars (r k)) ∧
-    M.tden ρ τs F fun k x => if x = h then v k else r k x
+    M.tden (M.hidden [h] ρ) ((h, none) :: τs) F fun k x => if x = h then v k else r k x
 
 end Spec.Model
 end Manyanlib.Ref
