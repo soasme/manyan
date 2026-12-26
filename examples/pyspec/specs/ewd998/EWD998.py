@@ -93,3 +93,27 @@ def Next():
 
 def Spec():
     return Init() and always(step(Next(), vars_)) and WF(vars_, System())
+
+
+def StateConstraint():
+    return all(counter[i] <= 3 and pending[i] <= 3 for i in Node) and token.q <= 9
+
+
+def terminationDetected():
+    return (token.pos == 0
+            and token.color == "white"
+            and token.q + counter[0] == 0
+            and color[0] == "white"
+            and not active[0])
+
+
+TD = instance("AsyncTerminationDetection")
+
+
+# TD's properties by one name, as pyspec reads through one instance only.
+def TDSafe():
+    return TD.Safe()
+
+
+def TDLive():
+    return TD.Live()

@@ -91,6 +91,9 @@ def Meaning():
     ("def F(): return Init", 8, 17, "call the definition"),
     ("N = Constant(x + 1)", 8, 14, "constant's value"),
     ("def F(: return 1", 8, 7, ""),
+    ("def F(): return {(a, b) for a in x for b in x if a != b}", 8, 50, "of an earlier one"),
+    ("def F(): return {b for a in x for b in a}", 8, 40, "of an earlier one"),
+    ("def F(): return {(a, b): 1 for a in x for b in a}", 8, 48, "of an earlier one"),
 ])
 def test_rejected(source, line, col, message):
     with pytest.raises(SpecError) as raised:
@@ -152,6 +155,14 @@ def test_a_replacement_in_one_module(tmp_path):
     for replaced, status in (("", 0), (', replace={"lib": {"Bound": "Zero"}}', 12)):
         (tmp_path / "models.py").write_text(listed % replaced)
         assert check_model(tmp_path, "m", no_te_spec=1).status == status
+
+
+@pytest.mark.parametrize("name, kind", [("c", "constant"), ("v", "variable")])
+def test_an_instance_has_no_name_for_what_it_substitutes(tmp_path, name, kind):
+    (tmp_path / "lib.py").write_text("c = Constant()\nv = Variable()\n")
+    with pytest.raises(SpecError, match=f"is a {kind} of lib") as raised:
+        build(SPEC + f'L = instance("lib", c=1, v=x)\ndef F():\n    return L.{name}\n', tmp_path / "m.py")
+    assert (raised.value.line, raised.value.col) == (10, 12), raised.value
 
 
 def test_a_constant_that_is_an_operator(tmp_path):

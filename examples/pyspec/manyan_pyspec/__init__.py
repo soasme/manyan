@@ -588,6 +588,10 @@ class Translator:
                 return self.node(e, "field", self.expr(e.value), tla_name(e.attr))
         if e.attr not in self.loader.modules[symbol.module].exports:
             raise self.error(e, f"{symbol.module} has no {e.attr}")
+        declared = self.loader.modules[symbol.module].exports[e.attr].kind
+        if declared in ("constant", "variable"):
+            raise self.error(e, f"{e.attr} is a {declared} of {symbol.module}, which an instance "
+                                "substitutes: name what it is given")
         return self.node(e, "through", base, tla_name(e.attr), args)
 
     def dictionary(self, e: ast.Dict) -> int:
@@ -646,6 +650,17 @@ class Translator:
             return self.node(at, "bool", True)
         return parts[0] if len(parts) == 1 else self.node(at, "op", self.ir.AND_LIST, parts)
 
+    def independent(self, generators: list[ast.comprehension]) -> None:
+        """TLA+ binds the sets of one constructor together: none may use what another binds."""
+        bound: set[str] = set()
+        for g in generators:
+            for part in (g.iter, *g.ifs):
+                for n in ast.walk(part):
+                    if isinstance(n, ast.Name) and n.id in bound:
+                        raise self.error(n, f"the set of a `for` cannot use {n.id} of an earlier one: "
+                                            "union() of a comprehension for each says it")
+            bound |= {n.id for n in ast.walk(g.target) if isinstance(n, ast.Name)}
+
     def function(self, e: ast.DictComp) -> tuple[list[int], int]:
         """{x: e for x in S} is [x \\in S |-> e], and {(x, y): e for x in S for y in T}
         is [x \\in S, y \\in T |-> e]: the bounds and the body."""
@@ -659,6 +674,7 @@ class Translator:
             raise self.error(e, "a function is {x: e for x in S}: the key is what is bound, and there is no `if`")
         if e.value is None:  # Python 3.15's {**x for x in S}
             raise self.error(e, "TLA+ does not unpack in a comprehension")
+        self.independent(e.generators)
         outer = len(self.local)
         bounds = [self.bound(g) for g in e.generators]
         body = self.expr(e.value)
@@ -675,6 +691,7 @@ class Translator:
                 bounds = self.bound(g)
                 made = self.node(e, "bind", self.ir.FILTER, [bounds], self.condition(e, ifs))
             case _:
+                self.independent(e.generators)
                 bounds = []
                 for g in e.generators:
                     if g.ifs:  # {f(x) : x \in {x \in S : P}}

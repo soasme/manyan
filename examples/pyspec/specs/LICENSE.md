@@ -1,5 +1,6 @@
 The specs under this directory are ports of https://github.com/tlaplus/Examples at ca168055339d5cbcee95b7eefcb97c1ee59f9914.
-Their licence:
+Their licence, which `byihive`, `KeyValueStore` (for `ClientCentric`) and `SDP_Verification` replace with
+the `LICENSE` in their directories:
 
 All these TLA+ examples are licensed under the MIT License.
 

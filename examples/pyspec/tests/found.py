@@ -41,6 +41,9 @@ MEMORY = 1500 << 20
 # too: a front end that loses the VIEW fails at once, not after the memory or the time.
 BOUNDS = {"MCDistributedReplicatedLog": [r"\A s \in Servers : Len(cLogs[s]) <= 3"]}
 
+# Originals that read environment variables, through IOUtils, which -allow-io lets them
+READS_ENVIRONMENT = {"TestGraphs"}
+
 
 def built(directory: Path, name: str, graph: str) -> manyan.Run:
     """What check_model finds, by an executable of the port."""
@@ -72,6 +75,8 @@ def main(kind: str, first: str, second: str, graph: str) -> None:
     elif kind == "binary":
         run = built(Path(first).resolve(), second, graph)
     else:
+        if Path(second).stem in READS_ENVIRONMENT:
+            options["allow_io"] = 1
         run = manyan.check(Path(first), config=second, **options)
     r = run.result
     assert r is not None, run.output
