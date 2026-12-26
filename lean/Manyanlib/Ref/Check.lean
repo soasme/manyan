@@ -522,6 +522,17 @@ def checkInstances (mods : List Module) (m : Module) : M Unit := do
       if k == 'c' && l > 0 then undef s!"{q} <- an expression of level {l}: {i.module} is not constant, and {q} a constant"
       if k == 'v' && l > 1 then undef s!"{q} <- an expression of level {l}: {q} a variable of {i.module}"
 
+/-- The names `e` binds anywhere in it. -/
+partial def Expr.binds : Expr → List String
+  | .op _ args => args.flatMap Expr.binds
+  | .bind _ x s b => x :: s.binds ++ b.binds
+  | .lambda ps b => ps ++ b.binds
+  | .letIn x ps d b => x :: ps ++ d.binds ++ b.binds
+  | .record fs | .recordSet fs => fs.flatMap (·.2.binds)
+  | .except f us => f.binds ++ us.flatMap fun u => u.1.flatMap Expr.binds ++ u.2.binds
+  | .case arms o => arms.flatMap (fun a => a.1.binds ++ a.2.binds) ++ o.toList.flatMap Expr.binds
+  | _ => []
+
 /-- `m`'s definitions use no built-in operator of a standard module it
 does not extend: TLA⁺ gives such an operator no meaning there. And, as
 SANY has it, `m` defines each name once, declares none it defines, has
@@ -529,7 +540,7 @@ none again from what it extends but a constant or variable declared
 again as one, declares none an instance without a name gives it, and
 defines none after such an instance gives it. (Such an instance may
 give a name `m` has already: SANY warns, and keeps the earlier.) -/
-def checkScope (mods : List Module) (m : Module) : M Unit := do
+def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
   let ext := m.extends_.flatMap (exportsOf mods [m.name] · true)
   let inst (i : Instance) := if i.name.isEmpty then exportsOf mods [m.name] i.module false else []
   let mine := m.consts.map (·, 'c') ++ m.vars.map (·, 'v') ++
@@ -574,6 +585,37 @@ def checkScope (mods : List Module) (m : Module) : M Unit := do
   let facts := m.theorems ++ mods.flatMap (·.theorems)
   let known := own ++ facts ++ m.instances.map (·.name) ++ scope.flatMap stdNames
   if let some why := refsError m known facts scope then undef why
+  -- each name is defined, as SANY has it: a lenient reading, which takes a name bound anywhere in the
+  -- definition, and leaves symbols and the parts of a definition (`D!1`) alone
+  let ident (x : String) := x.all (fun c => c.isAlphanum || c == '_') && x.any Char.isAlpha
+  let language := ["app", "IF", "ENABLED", "UNCHANGED", "SUBSET", "UNION", "DOMAIN", "BOOLEAN", "STRING",
+    "TRUE", "FALSE", "WF_", "SF_", "SelectSeq"]
+  -- a `LOCAL` definition of an operator declared `RECURSIVE` is the module's to see, as SANY has it, and
+  -- the parser keeps no such declaration: a name `LOCAL` in some module is left alone
+  let defined (x : String) := known.contains x || language.contains x || mods.any (·.locals.contains x)
+  if names then for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
+    let bound := ps ++ e.binds
+    for o in e.uses do
+      if bound.contains o then continue
+      match o.splitOn "!" with
+      | [x] => if ident x && !defined x then undef s!"{x}, which {m.name} does not define"
+      | d :: x :: _ =>   -- `I!x` of an instance: `x` a definition of its module
+        if let some i := m.instances.find? (·.name == d) then
+          let exported := exportsOf mods [m.name] i.module false
+          if !exported.isEmpty && ident x && !exported.any (fun p => p.1 == x) && !mods.any (·.locals.contains x) then
+            undef s!"{o}, which {i.module} does not define"
+      | [] => pure ()
+
+/-- `checkScope` with its names, of `m` and each module it uses. Not part of
+flattening: the module as written (`asWritten`) lacks the definitions a
+configuration replaces. -/
+def checkNames (mods : List Module) (m : Module) (fuel := mods.length + 1) : M Unit :=
+  match fuel with
+  | 0 => pure ()
+  | fuel + 1 => do
+    checkScope mods m true
+    for x in m.extends_ ++ m.instances.map (·.module) do
+      if let some n := mods.find? (·.name == x) then checkNames mods n fuel
 
 /-- `n` as a module that extends or instantiates it sees it: its `LOCAL`
 definitions under names no module can write, `N$x`. -/

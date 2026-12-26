@@ -220,3 +220,8 @@ OpArgHigher
 ActCdot
 InstEnabledAtom
 CaseAgree
+UndefInstName
+UndefName
+UnansweredAssume
+RecLocal
+RecLocalInst
