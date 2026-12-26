@@ -12761,6 +12761,7 @@ static inline void read_state(void) {
 static Value *at_value;         /* @ in an EXCEPT */
 static int keep_lazy;           /* TLC's KeepLazy: evaluating a function to apply it (§6.6) */
 static int64_t cur_level;       /* TLCGet("level") */
+static int alias_stutters;      /* evaluating the ALIAS of a state followed by itself */
 static int eval_depth;
 
 /* A definition's body is entered: only calls nest without bound. Past
@@ -15601,12 +15602,12 @@ static char format_msg[64];
    index or in turn. Any other conversion of a string is Java's exception,
    whose message it gives, its class in cls; NULL if none. */
 static const char *java_format(Buf *b, const char *f, int n, const char *const *args, const char **cls) {
-    int next = 0;
+    int next = 0, last = -1;   /* last: the argument before, for %< */
     for (const char *p = f; *p; p++) {
         if (*p != '%') { buf_add(b, p, 1); continue; }
         const char *spec = p++;
         int64_t index = 0;
-        int left = 0;
+        int left = 0, again = 0;
         int64_t width = 0, prec = -1;
         const char *q = p;
         for (; isdigit((unsigned char)*q); q++) if (index <= INT32_MAX) index = index * 10 + (*q - '0');
@@ -15618,7 +15619,7 @@ static const char *java_format(Buf *b, const char *f, int n, const char *const *
             p = q + 1;
         }
         else index = 0;
-        for (; *p && strchr("-#+ 0,(<", *p); p++) left |= *p == '-';
+        for (; *p && strchr("-#+ 0,(<", *p); p++) left |= *p == '-', again |= *p == '<';
         while (isdigit((unsigned char)*p)) { if (width <= INT32_MAX) width = width * 10 + (*p - '0'); p++; }
         if (*p == '.') for (prec = 0, p++; isdigit((unsigned char)*p); p++) { if (prec <= INT32_MAX) prec = prec * 10 + (*p - '0'); }
         char c = *p;
@@ -15628,8 +15629,9 @@ static const char *java_format(Buf *b, const char *f, int n, const char *const *
             *cls = "java.util.UnknownFormatConversionException";
             return format_msg;
         }
-        int i = index ? (int)index - 1 : next++;
-        if (i >= n) {
+        int i = again ? last : index ? (int)index - 1 : next++;
+        last = i;
+        if (i < 0 || i >= n) {
             snprintf(format_msg, sizeof format_msg, "Format specifier '%.*s'", (int)(p - spec + 1), spec);
             *cls = "java.util.MissingFormatArgumentException";
             return format_msg;
@@ -16335,7 +16337,8 @@ NATIVE(n_tlcget) {
         const char *key = S(k->u.i);
         int *p = prop(key);
         if (p) return mk_str(*p);
-        if (!strcmp(key, "level")) return mk_int(cur_level);
+        /* at a behavior's last state, TLC's next state is that one, of its level */
+        if (!strcmp(key, "level")) return mk_int(cur_level - (alias_stutters ? shifted : 0));
         if (!strcmp(key, "config") && !starting) return search_config();
         if (!strcmp(key, "revision")) return tlc_revision();
         if (!strcmp(key, "stats") && !starting) return simulating ? sim_stats() : search_stats();
@@ -21247,6 +21250,7 @@ static void state_text(Buf *b, Value **st) {
 static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **made) {
     Buf t = {0};
     Def *d = late_def(alias_name, "alias", &t);
+    if (d && d->replacement) d = d->replacement;   /* as TLC, what the configuration substitutes for it */
     Value *v = NULL;
     if (!d) {
         exception_text(why, t.s);
@@ -21262,6 +21266,7 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
         cur_state = st;
         next_state = next;
         cur_level = level;
+        alias_stutters = next == st;
         v = realize(eval(d->body, root_ctx));
         if (made) *made = made_by(d->body);
     } else {
@@ -21270,6 +21275,7 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
     eval_restore(saved);
     error_restore(&error);
     cur_level = saved_level;
+    alias_stutters = 0;
     return v;
 }
 
@@ -21303,9 +21309,11 @@ static void trace_state_text(Buf *b, Value **st, Value **next, int level, int di
 static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int diff) {
     Value *was_record = shown_record;
     Value **was_state = shown_state;
-    shown_record = v && fcn_is_record(v) ? v : NULL;
+    /* TLC takes a function with no argument it has made so, as one a variable holds, as a record of no field */
+    int record = v && (fcn_is_record(v) || (v->kind == V_FCN && !v->n && v->made == MADE_PLAIN));
+    shown_record = record ? v : NULL;
     shown_state = st;
-    if (v && fcn_is_record(v)) {
+    if (record) {
         int fmt = intern("_format");
         const char *format = NULL;
         for (int i = 0; i < v->n; i++) {
@@ -21319,7 +21327,9 @@ static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int di
                 if (v->u.fcn.keys[j]->u.i == made->segs[i].name) k = j;
             if (v->u.fcn.keys[k]->u.i == fmt) continue;
             if (diff && shown_was(was_record, was_state, v->u.fcn.keys[k]->u.i, v->u.fcn.vals[k])) continue;
+            printing_kept++;   /* as TLC, the records it holds as written */
             const char *key = S(v->u.fcn.keys[k]->u.i), *val = pretty(v->u.fcn.vals[k]);
+            printing_kept--;
             if (!format) { buf_printf(b, "%s%s = %s\n", v->n == 1 ? "" : "/\\ ", key, val); continue; }
             const char *cls, *args[] = {key, val}, *why = java_format(b, format, 2, args, &cls);
             if (why) fail_java(cls, why);
@@ -51071,7 +51081,7 @@ static void reset_check(void) {
     Z(cov_at); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     /* raised and lowered around a walk, which an error can leave raised */
-    Z(printing_kept); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(xp_procedure);
+    Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
     scan_cut = INT_MAX;
     frame_floor = -1;

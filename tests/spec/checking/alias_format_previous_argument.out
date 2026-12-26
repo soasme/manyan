@@ -1,0 +1,14 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Dark is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+"me" "me" who "me"
+"off" "off" state "off"
+
+State 2: <Flick line 5, col 10 to line 5, col 21 of module alias_format_previous_argument>
+"me" "me" who "me"
+"on" "on" state "on"
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12
