@@ -17,7 +17,7 @@ KEPT = {
         "at_def computed_each_time fast_act_none fast_none fast_rec_none in_builtins builtins_module",
     "the caller's, given before the check": "cur_ir defined ndefined library nlibrary quit result_file main_result "
         "explore_expr explore_exprs nexplore_exprs explore_invs nexplore_invs explored explored_json exploring loading",
-    "the executable's command line, which checks once": "vacuity ir_roundtrip jit_on jit_after mcp_out mcp_self tl_tmp",
+    "the executable's command line, which checks once": "fp_stop vacuity ir_roundtrip jit_on jit_after mcp_out mcp_self tl_tmp",
     "the signal handling of -backend, tlasm and -join, which only the executable runs": "bk_child scratch_clean join_dir",
     "-coordinator and -join, which only the executable runs": "dist_argc cappart_unclean part_whole whole_cap whole_map whole_n part_budget npart_unclean part_adds part_at part_cap part_full part_left part_max "
         "part_n part_nadds part_next part_next_fps part_now part_peer part_printed part_set part_states "
