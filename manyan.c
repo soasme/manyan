@@ -32457,15 +32457,27 @@ static void let_go(int next) {
     gone_states = next;
 }
 
+static int fp_seen;           /* the states at the last place a checkpoint could be */
+
+/* -fpstop: whether the set may fill before the next place a checkpoint can
+   be: the room left is under twice the states found since the last. */
+static int fp_nearly_full(void) {
+    if (!fp_stop || keep_going) return 0;
+    int added = nstates - fp_seen;
+    fp_seen = nstates;
+    return added > 0 && fp_cap / 2 - (double)nstates < 2.0 * added;
+}
+
 /* A checkpoint if one is due, next the first state still to expand; not
    while the search builds TLC's graphs to print as TLC does, which it does
    not keep. */
 static void checkpoint_due(int next) {
     if (coverage >= 0) cov_tick();
-    if (!checkpoint_minutes || nprint_groups) return;
+    int stopping = fp_nearly_full();
+    if (nprint_groups || (!checkpoint_minutes && !stopping)) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
-    if ((double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
+    if (!stopping && (double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
     checkpoint_write(next);
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
 }
@@ -51417,7 +51429,7 @@ static void reset_check(void) {
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
-    Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
+    Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);

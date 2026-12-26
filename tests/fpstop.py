@@ -4,6 +4,7 @@ one whose set does not is as without it.
 usage: fpstop.py MANYAN
 """
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,8 +52,16 @@ def main():
             held, each = int(said[1]), float(said[2])
             check(2 << 14 <= held < STATES and each <= 32, f"-workers {workers}: {held} states at {each} bytes")
             check(f"{held} distinct states found" in out, f"-workers {workers}: no counts:\n{out[-2000:]}")
-            left = list(Path(d, "m").rglob("*"))
-            check(not left, f"-workers {workers}: left {left}")
+            # the checkpoint written before the set filled, and nothing else: go on with more room
+            left = [p for p in Path(d, "m").rglob("*") if p.is_file()]
+            check([p.name for p in left] == ["checkpoint"], f"-workers {workers}: left {left}")
+            resumed, more = run("-workers", workers, "-metadir", "m", "-fpmem", str(64 << 20), "-fpstop", "-recover", str(left[0].parent))
+            found = re.search(r"Recovery completed\. (\d+) states examined", more)
+            check(resumed == 0 and found and held // 2 < int(found[1]), f"-workers {workers}: resumed: {resumed}:\n{more[-2000:]}")
+            plain = run("-workers", workers, "-metadir", "m2", "-fpmem", str(64 << 20))[1]
+            same = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*", t, re.M)
+            check(same(more) == same(plain), f"-workers {workers}: resumed: {same(more)}, not {same(plain)}")
+            shutil.rmtree(Path(d, "m"))
         status, out = run("-metadir", "m", "-fpmem", str(64 << 20), "-fpstop")
         check(status == 0 and f"{STATES} distinct states found" in out, f"under the budget: exit {status}:\n{out[-2000:]}")
         said = re.search(r"the fingerprint set held (\d+) states, at ([\d.]+) bytes a state", out)
