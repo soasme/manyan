@@ -18,6 +18,8 @@ Unreleased:
   ran as the behavior was rebuilt, where TLC stops at the successor's own (#436).
 - `-backend` installs failed for URLs with brackets or braces, and for a relative
   MANYAN_HOME with a colon (#328).
+- Under -continue, a constraint's error TLC cannot fingerprint was printed
+  twice (#464).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it

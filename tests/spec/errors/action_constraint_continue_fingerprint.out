@@ -1,0 +1,37 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to check if the value:
+1
+is an element of the integer 1
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 9 to line 7, col 18 of module action_constraint_continue_fingerprint>
+x = 1
+
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 9 to line 7, col 18 of module action_constraint_continue_fingerprint>
+x = 1
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 8, column 8 to line 8, column 59 in action_constraint_continue_fingerprint
+1. Line 8, column 9 to line 8, column 47 in action_constraint_continue_fingerprint
+2. Line 8, column 12 to line 8, column 26 in action_constraint_continue_fingerprint
+3. Line 8, column 12 to line 8, column 14 in action_constraint_continue_fingerprint
+
+Reason:
+Attempted to check if the value:
+1
+is an element of the integer 1
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
