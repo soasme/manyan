@@ -38133,8 +38133,24 @@ typedef struct { Expr *atom; Env *env; uint64_t fp; int v; } Met;   /* v: 1 FALS
 static Met *met;
 static size_t met_size, nmet;
 
-static int impure_atom(TF *t) {
-    return !t->action && (expr_scan(t->atom) & (SCAN_IMPURE | SCAN_PRINTS)) == SCAN_IMPURE;
+/* Whether e reads TLCGet's "generated" or "diameter", which, unlike
+   "distinct" and "queue" (search_counter), a check cannot tell for a state. */
+static int reads_counter(Expr *e, int depth) {
+    if (!e || depth > 16) return 0;
+    if ((e->kind == K_CALL || e->kind == K_INSTCALL) && e->def) {
+        if (e->def->native == n_tlcget) {
+            Expr *k = e->n == 1 ? e->args[0] : NULL;
+            if (k && k->kind == X_STR && (!strcmp(S((int)k->num), "generated") || !strcmp(S((int)k->num), "diameter"))) return 1;
+        } else if (!e->def->native && reads_counter(e->def->body, depth + 1)) return 1;
+    }
+    if (e->kind == X_LET) for (int i = 0; i < e->ndefs; i++) if (reads_counter(e->defs[i]->body, depth + 1)) return 1;
+    for (int i = 0; i < e->n; i++) if (reads_counter(e->args[i], depth)) return 1;
+    for (int i = 0; i < e->nb; i++) if (reads_counter(e->bounds[i].set, depth)) return 1;
+    return 0;
+}
+
+static int counter_atom(TF *t) {
+    return !t->action && !(expr_scan(t->atom) & SCAN_PRINTS) && reads_counter(t->atom, 0);
 }
 
 /* The slot of the atom in the state of fingerprint fp, or the free one for it. */
@@ -38146,13 +38162,13 @@ static Met *met_slot(Expr *atom, Env *env, uint64_t fp) {
 
 /* The answer kept for t in state s, -1 if none. */
 static int met_value(TF *t, int s) {
-    if (!met_size || simulating || !impure_atom(t)) return -1;
+    if (!met_size || simulating || !counter_atom(t)) return -1;
     Met *m = met_slot(t->atom, t->c.env, fingerprint(state_values(s), 1));
     return m->v ? m->v == 2 : -1;
 }
 
 static int atom_in(TF *t, Value **cur, Value **next) {
-    if (simulating || !impure_atom(t)) return holds_as(t->atom, t->c, cur, next, !t->action);
+    if (simulating || !counter_atom(t)) return holds_as(t->atom, t->c, cur, next, !t->action);
     uint64_t fp = fingerprint(cur, 1);
     if (met_size) {
         Met *m = met_slot(t->atom, t->c.env, fp);
@@ -40269,7 +40285,7 @@ static int live_groups(LiveGroup **out);
 static LiveGroup *print_groups;
 
 static int tf_prints(TF *f) {
-    return f && (f->op == TF_ATOM ? (expr_scan(f->atom) & SCAN_PRINTS) != 0 || impure_atom(f) : tf_prints(f->a) || tf_prints(f->b));
+    return f && (f->op == TF_ATOM ? (expr_scan(f->atom) & SCAN_PRINTS) != 0 || counter_atom(f) : tf_prints(f->a) || tf_prints(f->b));
 }
 
 static int groups_print(LiveGroup *groups, int n) {

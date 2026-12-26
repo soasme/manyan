@@ -6,7 +6,7 @@ EXTENDS Naturals, TLC
 VARIABLE x
 Init == x = 0
 Next == x' = IF x < 5 THEN x + 1 ELSE x
-Prop == []<>(TLCGet("distinct") > 6 \/ x < 3)
+Prop == []<>(TLCGet("generated") > 8 \/ x < 3)
 Spec == Init /\ [][Next]_x /\ WF_x(Next)
 ====
 SPECIFICATION Spec
