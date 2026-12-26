@@ -251,10 +251,10 @@ the module as written what it means in `fm`'s definitions unmarked: under
 any connective, of any definition and argument, `Try(q' = 2)` of
 `Try(A) == ENABLED (q' = 1 /\ A)` among them. -/
 theorem modSem_eq_unmarked {mods : List Module} {k : _root_.Nat} {m fm fm' : Module} {κ : Scope U}
-    {Γ : List _root_.String} {chk : Bool} (T : List _root_.String)
-    (htw : twins? T mods (k + 1) m = true) (hκ : ValScope κ Γ)
+    {Γ Θ : List _root_.String} {chk : Bool} (T : List _root_.String)
+    (htw : twins? T mods (k + 1) m = true) (hκ : ValScope κ Γ Θ)
     (hfl : flattenParts (mods.map (twinNamed T mods)) m [] (k + 1) chk = .ok fm') {e : Expr}
-    (hok : flatOk? (mods.map (twinNamed T mods)) k m fm' fm'.defs Γ e = true)
+    (hok : flatOk? (mods.map (twinNamed T mods)) k m fm' fm'.defs Γ Θ e = true)
     (h : sameDefs? (unmarkedDefs fm.defs) fm'.defs = true) :
     M.modSem mods (k + 1) m κ e = M.sem κ (unmarkedDefs fm.defs) e := by
   rw [← modSem_twin T mods (k + 1) m htw, modSem_flatOk hκ hfl hok, sameDefs?_sound h]
@@ -289,11 +289,11 @@ theorem atomIn_eq_twin {κ : Scope U} {ι : _root_.String → U}
 /-- ref's reading of a definition that is an instance's marked `ENABLED` is
 what the definition means in the module as written. -/
 theorem atomIn_eq_modSem {mods : List Module} {k : _root_.Nat} {m fm fm' : Module} {κ : Scope U}
-    {Γ : List _root_.String} {ι : _root_.String → U} {chk : Bool} (T : List _root_.String)
-    (htw : twins? T mods (k + 1) m = true) (hκ : ValScope κ Γ)
+    {Γ Θ : List _root_.String} {ι : _root_.String → U} {chk : Bool} (T : List _root_.String)
+    (htw : twins? T mods (k + 1) m = true) (hκ : ValScope κ Γ Θ)
     (hfl : flattenParts (mods.map (twinNamed T mods)) m [] (k + 1) chk = .ok fm')
     {y : _root_.String} {a tup t : Expr} {xs : List (_root_.String × _root_.String)}
-    (hok : flatOk? (mods.map (twinNamed T mods)) k m fm' fm'.defs Γ (.name y) = true)
+    (hok : flatOk? (mods.map (twinNamed T mods)) k m fm' fm'.defs Γ Θ (.name y) = true)
     (hd : (y, [], .op "ENABLED" [t]) ∈ fm'.defs) (hnd : (fm'.defs.map (·.1)).Nodup)
     (hl : laterUses? fm.defs = true) (hl' : laterUses? fm'.defs = true)
     (hag : agreeOn? fm.defs fm'.defs (.op "ENABLED" [t]) = true)
