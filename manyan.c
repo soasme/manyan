@@ -31443,7 +31443,9 @@ static void init_slice(int s) {
    compute cleanly (an error, a violation, output, a draw) the search
    computes itself, in its turn. */
 static int init_parallel(void) {
-    if (nworkers < 2 || coverage >= 0) return 0;   /* coverage counts Init in one process */
+    /* coverage counts Init in one process; after a property error, -continue
+       checks each initial state before it again, which one process holds (#922) */
+    if (nworkers < 2 || coverage >= 0 || (keep_going && ntemporal_props)) return 0;
     int total = init_slices();
     if (!total) return 0;
     int per = total / (16 * nworkers) > 1 ? total / (16 * nworkers) : 1;
