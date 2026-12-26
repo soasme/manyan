@@ -17768,37 +17768,48 @@ static int collect_fn(Ctx c, void *data) {
     return 0;
 }
 
+/* same, the outcome of one comparison, noted in differs. */
+static int as_unchanged(int same, int *differs) {
+    if (differs && !same) *differs = 1;
+    return same;
+}
+
 /* UNCHANGED e: each variable of e keeps its value. */
 /* Whether e' = e, comparing each variable with the value it has been
-   assigned: in ENABLED, a variable of an instance by name, as TLC does. */
-static int unchanged_now(Expr *e, Ctx c, Inst *pc) {
+   assigned: in ENABLED, a variable of an instance by name, as TLC does. With differs,
+   for <<A>>_e, the two are compared as TLC compares values: past the first
+   difference, *differs, the rest of a tuple is evaluated, not compared. */
+static int unchanged_now(Expr *e, Ctx c, Inst *pc, int *differs) {
     if (!pc) pc = c.inst;
     if (e->kind == X_TUPLE) {   /* as TLC, which makes the tuple's value: each element's, unless -strict */
         int same = 1, n = nframes;
         if (tracking == 1) frames_push(e);
-        for (int i = 0; i < e->n && (same || !strict); i++) same &= unchanged_now(e->args[i], c, pc);
+        for (int i = 0; i < e->n && (same || !strict); i++) same &= unchanged_now(e->args[i], c, pc, differs);
         nframes = n;
         return same;
     }
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native) {
         if (e->def->local == 2) {
             Env *b = env_find(c.env, e->def);
-            if (b) return unchanged_now(e->def->body, (Ctx){b->ctx_env, b->ctx_inst}, pc);
+            if (b) return unchanged_now(e->def->body, (Ctx){b->ctx_env, b->ctx_inst}, pc, differs);
         } else {
-            return unchanged_now(e->def->body, (Ctx){NULL, c.inst}, pc);
+            return unchanged_now(e->def->body, (Ctx){NULL, c.inst}, pc, differs);
         }
     }
     if (e->kind == K_DECL) {
         Expr prime = {.kind = K_PRIME, .n = 1, .args = &e};
         int var = assignable(&prime, c, pc);
-        if (var >= 0 && gen_target[var]) return veq(eval(e, c), gen_target[var]);
+        if (var >= 0 && gen_target[var]) {
+            Value *now = eval(e, c);
+            return differs && *differs ? 0 : as_unchanged(veq(now, gen_target[var]), differs);
+        }
     }
     Value *now = eval(e, c);
     Inst *saved = prime_inst;
     prime_inst = pc;
     Value *then = eval_primed_in(e, c);
     prime_inst = saved;
-    return veq(now, then);
+    return differs && *differs ? 0 : as_unchanged(veq(now, then), differs);
 }
 
 static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc);
@@ -17870,11 +17881,11 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
             return 0;
         }
     }
-    if (gen_emit != enabled_emit) return unchanged_now(e, c, pc) ? gen_cont(k) : 0;
+    if (gen_emit != enabled_emit) return unchanged_now(e, c, pc, NULL) ? gen_cont(k) : 0;
     if (!strict) {   /* as TLC */
         int saved = unchanged_enabled;
         unchanged_enabled = 1;
-        int now = unchanged_now(e, c, pc);
+        int now = unchanged_now(e, c, pc, NULL);
         unchanged_enabled = saved;
         return now ? gen_cont(k) : 0;
     }
@@ -17889,11 +17900,11 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
     handler = &here;
     silent_errors = 1;
     unassigned_read = 0;
-    if (!sigsetjmp(here, 0)) now = unchanged_now(e, c, pc);
+    if (!sigsetjmp(here, 0)) now = unchanged_now(e, c, pc, NULL);
     int deferred = now < 0 && unassigned_read;
     eval_restore(es);
     error_restore(&er);
-    if (now < 0 && !deferred) now = unchanged_now(e, c, pc);   /* the error, raised */
+    if (now < 0 && !deferred) now = unchanged_now(e, c, pc, NULL);   /* the error, raised */
     if (now >= 0) return now ? gen_cont(k) : 0;
     Cont *last = mk_cont(e, c, NULL), *head = last, **at = &head;
     last->unchanged = 2;
@@ -17914,7 +17925,7 @@ static int gen_kept(Expr *e, Ctx c, Cont *k, Inst *pc) {
     int n = 0;
     for (int i = 0; i < nvars; i++)
         if (!gen_target[i]) gen_target[i] = cur_state[i], free[n++] = (Value *)(intptr_t)i;
-    int r = unchanged_now(e, c, pc) ? gen_cont(k) : 0;
+    int r = unchanged_now(e, c, pc, NULL) ? gen_cont(k) : 0;
     while (n--) gen_target[(intptr_t)free[n]] = NULL;
     return r;
 }
@@ -18369,7 +18380,8 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         if (e->args[0]->kind != K_UNCHANGED) break;
         int saved = unchanged_enabled, now;
         unchanged_enabled |= gen_emit == enabled_emit && !strict;   /* as TLC, an A that leaves a variable of v unprimed fails */
-        now = unchanged_now(e->args[0]->args[0], c, NULL);
+        int differs = 0;
+        now = unchanged_now(e->args[0]->args[0], c, NULL, &differs);
         unchanged_enabled = saved;
         return now ? 0 : gen_cont(k);
     default:

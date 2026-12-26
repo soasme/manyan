@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Ends was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ gear = "low"
+/\ item = 10
+
+State 2: <Up line 8, col 7 to line 8, col 49 of module wf_subscript_later_incomparable>
+/\ gear = "mid"
+/\ item = 20
+
+State 3: <Jam line 9, col 8 to line 9, col 54 of module wf_subscript_later_incomparable>
+/\ gear = "top"
+/\ item = "none"
+
+Back to state 1: <Drop line 10, col 9 to line 10, col 51 of module wf_subscript_later_incomparable>
+
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 13
