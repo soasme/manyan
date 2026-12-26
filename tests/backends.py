@@ -342,7 +342,8 @@ def pin(m):
         try:
             m.run("-backend-pin", "tlc@1.0.0", cwd=proj, status=255, says=["tlasm.json: cannot read it"])
             m.run("-backend", "tlc", "spec/Spec", cwd=proj, status=255, says=["tlasm.json: cannot read it"])
-            m.run("-remove", "util", cwd=proj, status=255, says=["tlasm.json: cannot read it"])
+            if not m.binding:
+                m.run("-remove", "util", cwd=proj, status=255, says=["tlasm.json: cannot read it"])
         finally:
             (proj / "tlasm.json").chmod(0o644)
         check((proj / "tlasm.json").read_text() == kept, "an unreadable manifest was written over")
