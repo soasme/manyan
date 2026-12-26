@@ -338,6 +338,17 @@ def undeletable(manyan, base):
     modules.chmod(0o755)
 
 
+    # a directory named as a module, which cannot be removed or replaced: nothing is installed (#636)
+    lib.commit({"Lib.tla": module("Lib"), "More.tla": module("More")}, "v1.1.0")
+    for name, says in ("Old.tla", "cannot remove tlasm_modules/Old.tla"), ("More.tla", "cannot write tlasm_modules/More.tla"):
+        (modules / name).mkdir()
+        (modules / name / "f").write_text("")
+        p.fails("-add", lib.url + "@v1.1.0", says=[says])
+        check(not (modules / "More.tla").is_file(), "More.tla installed by a failed -add")
+        (modules / name / "f").unlink()
+        (modules / name).rmdir()
+
+
 def full_disk(manyan, base):
     """A write that fails part-way through a sync leaves no new module beside the old lock."""
     base.mkdir()
