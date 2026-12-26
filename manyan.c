@@ -9849,6 +9849,13 @@ static int check_arity(Expr *e, Def *d, int n, Expr **args) { return check_arity
    declaration is looked up by the declaration's, which d is then; ... */
 static Def *looked_up(Def *d) { return d->rec_decl && d->rec_decl->defined_arity ? d->rec_decl : d; }
 
+/* To SANY a definition differs in arity from its RECURSIVE declaration where
+   their counts do, or where its last parameter is an operator: one before the
+   last it takes. */
+static int rec_differs(Def *d, Def *decl) {
+    return def_arity(d) != decl->arity || (d->kind == D_OP && d->nparams && d->params[d->nparams - 1]->arity);
+}
+
 /* ... and, once the definition is met, applied with its parameters. */
 static void applied_arity(Expr *e, Def *d, int n) {
     if (d->kind == D_RECURSIVE && d->defined_arity && n != d->defined_arity - 1)
@@ -11151,9 +11158,9 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                 continue;
             }
             for (int j = 0; d->recursive == 2 && j < i; j++)   /* as SANY, where the definition is */
-                if (e->defs[j]->kind == D_RECURSIVE && e->defs[j]->name == d->name && def_arity(d) != e->defs[j]->arity) {
+                if (e->defs[j]->kind == D_RECURSIVE && e->defs[j]->name == d->name && rec_differs(d, e->defs[j])) {
                     Expr span = def_span(d);
-                    if (d->kind != D_FCN) e->defs[j]->defined_arity = def_arity(d) + 1;
+                    if (d->kind != D_FCN && def_arity(d) != e->defs[j]->arity) e->defs[j]->defined_arity = def_arity(d) + 1;
                     semantic_note(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                 }
@@ -11823,9 +11830,9 @@ static void resolve_module(Module *m) {
                 fcn_again = d->kind == D_FCN ? m : NULL;
                 for (int k = 0; d->recursive == 2 && k < i; k++)   /* as SANY, where the definition is */
                     if (m->units[k].kind == 4 && m->units[k].def->kind == D_RECURSIVE && m->units[k].def->name == d->name
-                        && def_arity(d) != m->units[k].def->arity) {
+                        && rec_differs(d, m->units[k].def)) {
                         Expr span = def_span(d);
-                        if (d->kind != D_FCN) m->units[k].def->defined_arity = def_arity(d) + 1;
+                        if (d->kind != D_FCN && def_arity(d) != m->units[k].def->arity) m->units[k].def->defined_arity = def_arity(d) + 1;
                         semantic_note(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                     }
