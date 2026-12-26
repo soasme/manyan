@@ -421,6 +421,7 @@ theorem F0_flat : flattenParts mods N0 [] mods.length false = .ok F0 :=
 theorem I0_nodup : ((hideLocals F0).vars ++ (hideLocals F0).consts).Nodup := nodup_of_keys (by kdecide)
 theorem I0_names : ((hideLocals F0).defs.map (·.1)).Nodup := nodup_of_keys (by kdecide)
 theorem I0_plain : plain? mods mods.length N0 = true := by kdecide
+theorem I0_twin : noEnabled? N0 = true := by kdecide
 theorem I0_scoped : scopedFast? mods ((flatPlain mods mods.length N0).map (·.1)) mods.length N0 = true := by kdecide
 theorem I0_enabled : ((hideLocals F0).defs.all (fun q => q.2.2.enabledActs.isEmpty) || (hideLocals F0).vars.all (instKept I0 ·)) = true := by kdecide
 theorem I0_apart : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !((hideLocals F0).defs.map (·.1)).contains c) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => ((hideLocals F0).defs.map (·.1)).all fun x => instInner I0 (hideLocals F0) c != instPre I0 ++ x)) = true := by kdecide
@@ -436,7 +437,7 @@ theorem I0_args : (declared mods mods.length N0).all (fun c => avoids? bad (inst
 theorem I0_drop : dropOk? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 0).flatMap (unitDefs mods mods.length m)) (earlier m I0) (instanceDefs I0 (hideLocals F0)) [] (instanceDefs I0 (hideLocals F0)) = true := by kdecide
 theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 0).flatMap (unitDefs mods mods.length m)) cnames (.inr I0) = true :=
   unitOk?_inst (N := N0) (by rfl) F0_flat
-    (instOk?_parts (by kdecide) I0_plain I0_scoped I0_enabled I0_nodup I0_names I0_apart
+    (instOk?_parts (by kdecide) I0_plain I0_twin I0_scoped I0_enabled I0_nodup I0_names I0_apart
       I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames (extFlat mods mods.length m) (units m) = true := by
