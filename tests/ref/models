@@ -208,3 +208,7 @@ Spliced
 SpecEnabled
 SetVal
 FcnLazyOps
+InstLocal
+InstLocalHidden
+InstLocalNest
+InstLocalNestHidden

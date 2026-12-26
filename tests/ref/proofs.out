@@ -711,3 +711,13 @@ assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 6 not proved: [j \in Nat |-> i + j] is not of the fragment
 assumption 7 not proved: [i \in Nat |-> i] is not of the fragment
+InstLocal
+invariant Inv proved as written
+InstLocalHidden
+assumption 1 not proved: I!Helper(1) is not of the fragment
+InstLocalNest
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+InstLocalNestHidden
+assumption 1 not proved: I!Helper(1) is not of the fragment

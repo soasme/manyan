@@ -376,5 +376,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.fcn_lazyRep Spec.Model.fcn_eval_rep Spec.Model.LazyFcnRep.app Spec.Model.FcnValRep.app
 #assert_axioms Spec.Model.strict1_domain_fcnValRep Spec.Model.update_lazyFcn
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
+-- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
+#assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
 
 end Manyanlib.Ref
