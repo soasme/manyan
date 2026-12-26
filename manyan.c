@@ -15409,16 +15409,17 @@ static Value **copy_values(Value **vs, int n, long *budget) {
 
 static Value *def_value(Def *d, Ctx c);
 static unsigned long effects;   /* the prints, draws, TLCSets and reads of the run so far */
+static unsigned long evaled_effects;   /* those made inside TLCEval */
 static unsigned long tlcsets;
 static int precomputing;   /* evaluate_constant's attempt, which TLCSet fails */
 
-/* Constant definition d, computed and kept; whether it had an effect,
-   kept too. One whose computing reached a TLCSet, TLC does not keep: it is
+/* Constant definition d, computed and kept; whether it had an effect
+   outside TLCEval, kept too: what one draws or prints inside it, TLC keeps. One whose computing reached a TLCSet, TLC does not keep: it is
    computed each time (uncached). */
 static __attribute__((noinline)) Value *cache_def(Def *d) {
-    unsigned long seen = effects, sets = tlcsets;
+    unsigned long seen = effects, sets = tlcsets, evaled = evaled_effects;
     Value *v = def_value(d, (Ctx){NULL, NULL});
-    d->effectful = effects != seen;
+    d->effectful = effects - seen != evaled_effects - evaled;
     if (tlcsets != sets) d->uncached = 1;
     else d->cache = v;
     return v;
@@ -17019,8 +17020,10 @@ static Value *tlceval_convert(Value *v) {
    -strict leaves the value as it is. */
 NATIVE(n_tlceval) {
     UNUSED;
+    unsigned long seen = effects, evaled = evaled_effects;
     Value *v = tlceval_convert(a ? a[0] : eval(call->args[0], c));
     if (!strict && !c.env && !expr_level(call->args[0])) deep_normalize(v);
+    evaled_effects = evaled + (effects - seen);
     return v;
 }
 
@@ -51023,7 +51026,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(evaled_effects); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
