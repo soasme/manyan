@@ -1,0 +1,3 @@
+Error: TLC encountered a temporal formula (<>A) when evaluating a predicate or action.
+line 6, col 9 to line 6, col 11 of module symmetry_temporal
+exit 255
