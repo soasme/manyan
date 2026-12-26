@@ -6,7 +6,7 @@ VARIABLE n
 Image(k) == {n * i : i \in 1..k}
 Init == n = 0
 Next == n < 3 /\ n' = n + 1
-Small == \\A v \\in Image(1) : v < 2
+Small == \A v \in Image(1) : v < 2
 ====
 INIT Init
 NEXT Next
