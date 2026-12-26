@@ -18060,6 +18060,12 @@ static const char *gen_what(void) {
 
 /* A conjunct that is no boolean: TLC's Assert.fail, a TLCRuntimeException. */
 static _Noreturn void not_boolean(Expr *e, Value *v) {
+    /* A specification's LET conjunct, which TLC takes apart, is located
+       at the part in it, a definition of the LET's at its body. */
+    for (int in = 0; ; )
+        if (e->made && e->kind == X_LET) e = e->args[0], in = 1;
+        else if (in && e->kind == K_CALL && !e->n && e->def->local == 2 && e->def->kind == D_OP) e = e->def->body;
+        else break;
     fail_runtime(e, MANYAN_ERROR,"In computing %s, TLC expected a boolean expression,\nbut instead found %s.", gen_what(), pretty(v));
 }
 
@@ -20931,7 +20937,15 @@ static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
         next_state = st;
         replay_action = a;
         replay_nexts = 0;
-        gen(actions[a].e, actions[a].c, NULL);
+        /* TLC's action of a definition an instance substitutes in is the
+           substitution itself: its call is no frame of the stack. */
+        if (tracking == 1 && actions[a].e->kind == K_INSTCALL && actions[a].loc != actions[a].e) {
+            Expr *e = actions[a].e;
+            int n = nframes;
+            for (int i = 0; i < e->ndefs; i++) if (e->defs[i]->nsubst && e->defs[i]->where) frame_push(e->defs[i]->where);
+            gen_untracked(e, actions[a].c, NULL);
+            nframes = n;
+        } else gen(actions[a].e, actions[a].c, NULL);
         action = a;
     }
     cur_state = saved_cur; next_state = saved_next; gen_target = saved_target;
@@ -32375,9 +32389,12 @@ static int search(void) {
             if (error_state && error_module != 1 && !live_init_failed) print_initial_error(error_state);
             else if (!live_init_failed) print_general_error();
             /* After an error in a property TLC went on as it replays Init. */
+            /* A constraint that is a literal is TLC's ClassCastException. */
+            Expr *body = error_check >= constraints && error_check < constraints + nconstraints && error_check->def ? error_check->def->body : NULL;
+            int cast = body && (body->kind == X_NUM || body->kind == X_STR);
             replay_error(NULL, NULL);
-            if (over != 2) print_unfingerprinted(fps, nfp);
-            else   /* and for its Java StackOverflowError, that it has no call stack */
+            if (over != 2 && !cast) print_unfingerprinted(fps, nfp);
+            else   /* and for it, or a Java StackOverflowError, that it has no call stack */
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
             if (nfp) { int64_t all = count_initial(); if (all > generated) generated = all; }
             print_counts(nstates);
