@@ -4591,7 +4591,7 @@ static Expr *parse_junction(Tok *bullet) {
 static int args_before_paren(void) {
     for (int k = 0, depth = 0; peek_at(k)->kind != T_EOF; k++)
         if (is_op(peek_at(k), "(")) depth++;
-        else if (is_op(peek_at(k), ")") && !--depth) return is_op(peek_at(k + 1), "(");
+        else if (is_op(peek_at(k), ")") && !--depth) return is_op(peek_at(k + 1), "(") || (is_op(peek_at(k + 1), "!") && peek_at(k + 2)->kind == T_IDENT);   /* I(1)!v */
     return 0;
 }
 
