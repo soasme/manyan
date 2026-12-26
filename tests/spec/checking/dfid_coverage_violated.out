@@ -1,0 +1,25 @@
+Finished computing initial states: 1 states generated, with 1 of them distinct.
+Starting level 2: 1 states generated, 1 distinct states found.
+Starting level 3: 2 states generated, 2 distinct states found.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1:
+x = 0
+
+State 2:
+x = 1
+
+State 3:
+x = 2
+
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 5, col 10 to line 5, col 10 of module dfid_coverage_violated>: 0
+<Init line 6, col 1 to line 6, col 4 of module dfid_coverage_violated>: 1:1
+  line 6, col 9 to line 6, col 13 of module dfid_coverage_violated: 1
+<Next line 7, col 1 to line 7, col 4 of module dfid_coverage_violated>: 0:3
+  line 7, col 9 to line 7, col 27 of module dfid_coverage_violated: 3
+<Inv line 8, col 1 to line 8, col 3 of module dfid_coverage_violated>
+  line 8, col 8 to line 8, col 12 of module dfid_coverage_violated: 3
+End of statistics.
+4 states generated, 3 distinct states found.
+exit 12
