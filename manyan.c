@@ -32481,16 +32481,13 @@ static int dfid_iteration(int n) {
 /* After the initial states: the iterations, to depth dfid_max. Returns
    the exit status. */
 static int dfid(void) {
-    int n = nstates, ran = 0, last = 0;
+    int n = nstates, ran = 0, last = 0, done = 0;
     dfid_status = xmalloc(sizeof(int) * (size_t)(dfid_capstatus = n > 1024 ? 2 * n : 1024));
     for (int i = 0; i < n; i++) dfid_status[i] = 1 << 2;   /* found at TLC's first */
     dfid_level = 1, dfid_leveled = 0;
     gen_emit = dfid_emit;
     for (int to = 2; to <= dfid_max; to++) {
-        if (last) {
-            if (!dfid_error) printf("Model checking completed. No error has been found.\n");
-            break;
-        }
+        if (last) { done = 1; break; }
         printf("Starting level %d: %" PRId64 " states generated, %d distinct states found.\n", to, generated, nstates);
         dfid_level++, dfid_leveled = 2 - dfid_leveled;
         dfid_stack = xrealloc(dfid_stack, sizeof(int) * (size_t)to);
@@ -32516,8 +32513,12 @@ static int dfid(void) {
             break;
         }
     }
+    /* TLC crashes checking _POSSIBLE here; the predicates are checked as
+       after a simulation, over the states to the depth reached */
+    int missing = ran && !dfid_error ? check_possibles() : 0;
+    if (done && !dfid_error && !missing) printf("Model checking completed. No error has been found.\n");
     print_counts(0);
-    return ran ? dfid_error : MANYAN_ERROR;
+    return !ran ? MANYAN_ERROR : missing ? missing : dfid_error;
 }
 
 /* -validateTrace's states, each a record. */
