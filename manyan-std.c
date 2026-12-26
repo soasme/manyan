@@ -896,8 +896,8 @@ static ManyanValue *fold_right_domain(ManyanCall *call, ManyanValue **a) { retur
    Of other values, the definition's. */
 static ManyanValue *replace_sub_seq(ManyanCall *call, int all) {
     ManyanValue *v[3];
-    for (int i = 0; i < 3; i++) v[i] = manyan_arg(call, i);
-    for (int i = 0; i < 3; i++) if (manyan_kind(v[i]) != MANYAN_STRING) return NULL;
+    /* r last, and only for strings: the definition may give it back with its entries unevaluated */
+    for (int i = 1; i < 4; i++) if (manyan_kind(v[i % 3] = manyan_arg(call, i % 3)) != MANYAN_STRING) return NULL;
     size_t nr, ns, nt, i = 0;
     const char *r = manyan_string_value(v[0], &nr), *s = manyan_string_value(v[1], &ns), *t = manyan_string_value(v[2], &nt);
     char *out = manyan_alloc(nr * (nt + 1) + nt + 1), *o = out;
