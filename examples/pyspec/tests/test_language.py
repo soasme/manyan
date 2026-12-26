@@ -41,6 +41,9 @@ def Meaning():
             and any(n == 3 for n in S if n > 2)
             and not any(n == 1 for n in S if n > 2)
             and 2 in S and 4 not in S
+            and all(n > 0 for n in S if n > 1)
+            and all(a < b for a, b in {(1, 2), (3, 4)})
+            and case((C == 0, 1), other=2) == 2
             and -7 // 2 == -4 and -7 % 2 == 1)
 """)
     assert run.status == 0, run.output
@@ -88,6 +91,9 @@ def Meaning():
     ("def F(): return Init", 8, 17, "call the definition"),
     ("N = Constant(x + 1)", 8, 14, "constant's value"),
     ("def F(: return 1", 8, 7, ""),
+    ("def F(): return {(a, b) for a in x for b in x if a != b}", 8, 50, "of an earlier one"),
+    ("def F(): return {b for a in x for b in a}", 8, 40, "of an earlier one"),
+    ("def F(): return {(a, b): 1 for a in x for b in a}", 8, 48, "of an earlier one"),
 ])
 def test_rejected(source, line, col, message):
     with pytest.raises(SpecError) as raised:
@@ -176,6 +182,14 @@ def test_an_instanced_module_adds_nothing_to_the_model(tmp_path):
         assert check(spec + fairness, tmp_path / "m.py", no_te_spec=1).status == 0
 
 
+@pytest.mark.parametrize("name, kind", [("c", "constant"), ("v", "variable")])
+def test_an_instance_has_no_name_for_what_it_substitutes(tmp_path, name, kind):
+    (tmp_path / "lib.py").write_text("c = Constant()\nv = Variable()\n")
+    with pytest.raises(SpecError, match=f"is a {kind} of lib") as raised:
+        build(SPEC + f'L = instance("lib", c=1, v=x)\ndef F():\n    return L.{name}\n', tmp_path / "m.py")
+    assert (raised.value.line, raised.value.col) == (10, 12), raised.value
+
+
 def test_a_constant_that_is_an_operator(tmp_path):
     (tmp_path / "lib.py").write_text("Op = Constant(arity=2)\n")
     (tmp_path / "m.py").write_text(SPEC + "from lib import Op\ndef Plus(a, b):\n    return a + b\n"
@@ -183,6 +197,71 @@ def test_a_constant_that_is_an_operator(tmp_path):
     (tmp_path / "models.py").write_text('model("m", module="m", init="Init", next="Next", invariants=["Inv"],\n'
                                         '      check_deadlock=False, replace={"Op": "Plus"})\n')
     assert check_model(tmp_path, "m", no_te_spec=1).status == 0
+
+
+def test_for_x_in_s_for_y_in_t_is_one_quantifier():
+    run = check("""
+x = Variable()
+def Init():
+    return x == (0, 0)
+
+def Next():
+    return x == (0, 0) and any(x_next == (a, b) for a in {1, 2} for b in {1, 2})
+
+@invariant
+def Mixed():
+    return x != (1, 2) and x != (2, 1)
+""", no_te_spec=1)
+    assert "x = <<2, 1>>" in run.output, run.output  # two nested \\E reach <<1, 2>> first
+
+
+def test_weak_and_strong_fairness_are_properties_of_a_model(tmp_path):
+    (tmp_path / "m.py").write_text("""
+from Naturals import *
+x = Variable()
+def Init():
+    return x == 0
+
+def Flip():
+    return x < 2 and x_next == 1 - x
+
+def Stop():
+    return x == 0 and x_next == 2
+
+def Next():
+    return Flip() or Stop()
+
+@temporal
+def Weakly():
+    return not (WF(x, Flip()) and WF(x, Stop())) or eventually(x == 2)
+
+@temporal
+def Strongly():
+    return not (WF(x, Flip()) and SF(x, Stop())) or eventually(x == 2)
+""")
+    listed = 'model("m", module="m", init="Init", next="Next", properties=["%s"], check_deadlock=False)\n'
+    for name, status in (("Weakly", 13), ("Strongly", 0)):
+        (tmp_path / "models.py").write_text(listed % name)
+        run = check_model(tmp_path, "m", no_te_spec=1)
+        assert run.status == status, run.output
+
+
+def test_a_view_is_what_tells_states_apart(tmp_path):
+    (tmp_path / "m.py").write_text("""
+from Naturals import *
+x = Variable()
+def Init():
+    return x == 0
+
+def Next():
+    return x_next == (x + 1) % 4
+
+def Parity():
+    return x % 2
+""")
+    (tmp_path / "models.py").write_text('model("m", module="m", init="Init", next="Next", view="Parity", check_deadlock=False)\n')
+    run = check_model(tmp_path, "m", no_te_spec=1)
+    assert "2 distinct states found" in run.output, run.output
 
 
 def test_command_line_prints_the_trace():

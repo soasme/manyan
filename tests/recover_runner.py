@@ -81,7 +81,7 @@ CASES = [  # the config, the options checkpointing, the checkpoint killed after,
     ("big", EVERY + ["-strict", "-metadir", "meta", "-workers", "2"], 10, ["-strict", "-metadir", "meta"]),
     ("deadlock", EVERY + ["-coverage", "1"], 40, ["-coverage", "1"]),
     ("holds", ["-checkpoint", "0.002"], 3, []),   # past the checks of liveness at 2^16 states and 2^17
-    ("fails", ["-checkpoint", "0.002", "-workers", "4"], 3, []),
+    ("fails", ["-checkpoint", "0.002", "-workers", "4"], 1, []),   # liveness checked during the search (#554) fails it before a second
     ("invariant", EVERY + COORD, 40, COORD),
     ("deadlock", EVERY + ["-metadir", "meta"] + COORD, 40, ["-metadir", "meta"] + COORD),
     ("distinct", EVERY + ["-workers", "2"] + COORD, 1, ["-workers", "2"] + COORD),

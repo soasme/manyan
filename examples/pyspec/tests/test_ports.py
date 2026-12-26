@@ -31,12 +31,17 @@ GRAPHED = 100_000
 # models whose manifest records one state of depth more than TLC finds, with one worker or four
 DEEPER = {"EWD840", "PrisonerLightUnknown", "SpanTree", "kvstore", "ElevatorSafetySmall",
           "BufferedRandomAccessFile"}
+# models whose manifest records other counts than TLC finds: VoteProof's are those of a SafeAt that
+# is an operator, and the original's is a function, which TLC finds 27727 generated and depth 14 of
+OTHERWISE = {name: {"depth"} for name in DEEPER} | {"VoteProof": {"generated", "depth"}}
 LIBRARIES = [Path(d).resolve() for d in os.environ.get("PYSPEC_LIBRARY", "").split(os.pathsep) if d]
 RECORDED = {"success": 0, "safety failure": 12, "liveness failure": 13}
 
 PORTS = {f"{file.parent.relative_to(SPECS)}/{name}": (file.parent.relative_to(SPECS), name, model)
          for file in sorted(SPECS.rglob("models.py")) for name, model in models(file).items()}
 RUN = [key for key, (directory, name, _) in PORTS.items() if EXAMPLES or (VENDORED / directory / f"{name}.cfg").exists()]
+# A shard is of every port: without the originals it would be of those in the tree only.
+assert not os.environ.get("PYSPEC_SHARD") or len(RUN) == len(PORTS), "PYSPEC_SHARD needs PYSPEC_EXAMPLES"
 
 
 def found(kind: str, first: Path, second: str, graph: bool = True) -> dict:
@@ -89,7 +94,7 @@ def test_port(key, tmp_path):
     assert not graph or port["graph"]
     assert port["status"] == RECORDED[recorded["result"]], port["error"]
     for field, count in (("distinctStates", "distinct"), ("totalStates", "generated"), ("stateDepth", "depth")):
-        if field in recorded and recorded["result"] == "success" and not (count == "depth" and name in DEEPER):
+        if field in recorded and recorded["result"] == "success" and count not in OTHERWISE.get(name, ()):
             assert port[count] == recorded[field], field
 
 

@@ -48,7 +48,10 @@ def stated_by_cfg(text: str) -> dict:
                 into[t] = by
             else:
                 assert operator == "=", f"a cfg form this reads not: {t} {operator}"
-                found.setdefault("constants", {})[t] = value()
+                if tokens[0] == "[":  # `c = [Module]v`, which a port says in its instance() of the module
+                    del tokens[:4]
+                else:
+                    found.setdefault("constants", {})[t] = value()
         elif section == "check_deadlock":
             found[section] = t == "TRUE"
         elif section in LISTS.values():

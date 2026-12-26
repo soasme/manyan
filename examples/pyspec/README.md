@@ -159,6 +159,9 @@ model's: only the checked module's are, and those of what it `EXTENDS`.
 | `concat(s, t)`, `maps_to(k, v)`, `override(f, g)` | `s \o t`, `k :> v`, `f @@ g` |
 | `bag_add(B, C)`, `bag_remove(B, C)`, `bag_within(B, C)` | `B (+) C`, `B (-) C`, `B \sqsubseteq C` |
 
+The `for`s of one set or function are bound together, as TLA⁺ binds them: the set of one cannot use what
+another binds. Write `union({{f(a, b) for b in T(a)} for a in S})`.
+
 ### Temporal formulas
 
 | Spec | TLA+ |
@@ -299,7 +302,9 @@ make test-pyspec
 It runs the tests with pytest on this repository's own Python package and
 library, then `ty check`. Both come from `uv`. `make test-pyspec-ports` fetches
 tlaplus/Examples and checks every port; CI runs it on a push to `main`, and weekly
-with `PYSPEC_BINARIES=1`, which also builds every port as a binary.
+with `PYSPEC_BINARIES=1`, which also builds every port as a binary, split over
+four jobs by `PYSPEC_SHARD=1/4` to `4/4`. A shard fails if it runs fewer tests
+than it is given, as by a skip.
 
 Each demo spec has a twin in TLA+ text under [`tests/tla`](tests/tla), and
 [`tests/forms`](tests/forms) has specs that use every form above, each with a
