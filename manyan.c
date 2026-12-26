@@ -14954,6 +14954,12 @@ static int64_t powerset_count(Value *s) {
 
 static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     Bound *b = &e->bounds[0];
+    if (e->ksubset && !strict) {   /* kSubset(k, S)'s arguments, as TLC's Java method takes them */
+        Value *k = eval(e->args[0]->args[1], c);
+        if (k->kind != V_INT && k->kind != V_BIG) fail("The first argument of kSubset should be a natural number, but instead it is:\n%s", pretty(k));
+        Value *in = eval(b->set->args[0], c);
+        if (!is_set(in)) fail("The second argument of kSubset should be a set, but instead it is:\n%s", pretty(in));
+    }
     Value *s = eval(b->set, c);
     Value *l = mk_lazy(L_FILTER);
     l->u.l.a = s;

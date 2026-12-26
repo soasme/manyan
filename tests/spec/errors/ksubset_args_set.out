@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 32 of module ksubset_args_set failed.
+The second argument of kSubset should be a set, but instead it is:
+<<1>>
+exit 10
