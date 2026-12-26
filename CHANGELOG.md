@@ -94,6 +94,7 @@ Unreleased:
 - A temporal violation on a state space without end was never found, and
   the check ran out of memory; the properties are now checked during the
   search too, from 2^20 states expanded, then at each four times as many (#554).
+- CHOOSE over SUBSET of a set of more than 24 elements failed (#408).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with

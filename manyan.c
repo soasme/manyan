@@ -14771,13 +14771,31 @@ static __attribute__((noinline)) Value *ev_forall(Expr *e, Ctx c) {
     return BOOLV(q.value);
 }
 
+static Value *subset_streamed(Value *s);
+static int each_subset(Value *base, int (*fn)(Value *sub, void *data), void *data);
+static Value *set_copy(Value *s);
+
+/* CHOOSE's predicate on one subset, what testing it makes dropped. */
+typedef struct { Expr *e; Ctx c; Value *found; } ChooseSubset;
+static int choose_subset_fn(Value *sub, void *data) {
+    ChooseSubset *d = data;
+    Region *r = region_open();
+    int holds = expected_bool(eval(d->e->args[0], (Ctx){mk_binding(d->e->bounds[0].defs[0], set_copy(sub), d->c.env), d->c.inst}), d->e);
+    region_close(r);
+    if (holds) d->found = set_copy(sub);
+    return holds;
+}
+
 static __attribute__((noinline)) Value *ev_choose(Expr *e, Ctx c) {
     Bound *b = &e->bounds[0];
     if (!b->set) fail_at(e, "TLC attempted to evaluate an unbounded CHOOSE.\nMake sure that the expression is of form CHOOSE x \\in S: P(x).");
     Value *s = eval(b->set, c);
     if (!is_set(s) || user_set(s))
         fail_at(e, "Attempted to compute the value of an expression of\nform CHOOSE x \\in S: P, but S was not enumerable.");
-    s = enumerate(s);
+    Value *base = b->tuple ? NULL : subset_streamed(s);
+    ChooseSubset large = {e, c, NULL};
+    if (base && each_subset(base, choose_subset_fn, &large)) return large.found;
+    s = base ? mk_set(0) : enumerate(s);   /* none of them: the failure below */
     for (int i = 0; i < s->n; i++) {
         limit_poll();
         Value *x = s->u.set.elems[i];
