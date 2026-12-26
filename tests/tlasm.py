@@ -472,6 +472,36 @@ def models(manyan, base):
     p.run("-test", "-locked", status=255, says=["usage:"])
 
 
+def dev_dependencies(manyan, base):
+    """devDependencies are the root's alone, locked and installed with the rest."""
+    base.mkdir()
+    tool, inner, lib = Repo(base, "tool"), Repo(base, "inner"), Repo(base, "lib")
+    tool.commit({"Tool.tla": module("Tool")}, "v1.0.0")
+    inner.commit({"Inner.tla": module("Inner")}, "v1.0.0")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0", name="lib",
+               devDependencies={"tool": {"git": tool.url, "version": "1"}})
+    p = Project(manyan, base, "p")
+    p.run("-add", lib.url)
+    check(p.installed() == ["Lib.tla"], f"a dependency's devDependencies were installed: {p.installed()}")
+    check("devRequires" not in p.read("tlasm.lock") and "devDependencies" not in p.read("tlasm.json"), "an empty table was written")
+    p.run("-add", "-dev", inner.url)
+    check(list(p.read("tlasm.json")["devDependencies"]) == ["inner"], "-add -dev wrote elsewhere")
+    check(p.read("tlasm.lock")["devRequires"] == p.read("tlasm.json")["devDependencies"], "devRequires is not a copy")
+    check(p.installed() == ["Inner.tla", "Lib.tla"], f"installed {p.installed()}")
+    p.run("-sync", "-locked", says=["up to date"])
+    p.fails("-add", "-dev", lib.url, says=['lib is in both "dependencies" and "devDependencies"'])
+    p.fails("-add", inner.url, says=['inner is in both'])
+    m = p.read("tlasm.json")
+    (p.dir / "tlasm.json").write_text(json.dumps({**m, "devDependencies": {}}))
+    p.fails("-sync", "-locked", says=["out of date"])
+    (p.dir / "tlasm.json").write_text(json.dumps({**m, "devDependencies": []}))
+    p.fails("-sync", says=['"devDependencies" is not an object'])
+    (p.dir / "tlasm.json").write_text(json.dumps(m))
+    p.run("-remove", "inner")
+    check(p.installed() == ["Lib.tla"] and "devRequires" not in p.read("tlasm.lock"), "-remove left a dev dependency")
+    p.fails("-remove", "inner", says=["no dependency inner"])
+
+
 def kept_link_and_mode(manyan, base):
     """A rewritten manifest keeps its symlink and its permissions."""
     base.mkdir()
@@ -628,7 +658,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name, models]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name, models, dev_dependencies]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:

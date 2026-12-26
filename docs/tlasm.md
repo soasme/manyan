@@ -58,6 +58,12 @@ they do not know.
   dependency's, helper modules too.
 - `dependencies` maps a package name to where it comes from. A name must
   equal the `name` of the package's own manifest, if it has one.
+- `devDependencies` are dependencies of the project's own work alone, as
+  what only a model-checking module needs: the same entries, read from the
+  root manifest only. They are resolved, locked and installed with
+  `dependencies`, under the same one-version rule, so they can raise a
+  shared package's version for the project and not for its users. A name
+  may not be in both.
 - `models` lists the package's own tests: a root module and its
   configuration file. `config` defaults to the module's path with `.cfg`.
   [`manyan -test`](#test) checks them. `result` is what the check must give:
@@ -226,7 +232,7 @@ A client has four commands, and manyan has `-test` besides. Their names and mean
 
 | command | manyan | does |
 |---|---|---|
-| add | `manyan -add URL[@TAG]` | write the dependency into `tlasm.json`, lock, sync |
+| add | `manyan -add [-dev] URL[@TAG]` | write the dependency into `tlasm.json` (`-dev`: its `devDependencies`), lock, sync |
 | remove | `manyan -remove NAME` | delete the dependency from `tlasm.json`, lock, sync |
 | lock | `manyan -lock` | write `tlasm.lock` from `tlasm.json`, install nothing |
 | sync | `manyan -sync` | lock, then make `tlasm_modules/` match the lock |
@@ -239,7 +245,8 @@ A client has four commands, and manyan has `-test` besides. Their names and mean
   manifest. It fails if there is no lock.
 
 A lock is **out of date** when its `requires` differs from the manifest's
-`dependencies`. A client rewrites a lock only then. A moved tag or a new
+`dependencies`, or its `devRequires`, absent when empty, from the
+`devDependencies`. A client rewrites a lock only then. A moved tag or a new
 release therefore changes nothing until the manifest changes.
 
 `add` without a tag takes the highest version tag, or the head commit if
