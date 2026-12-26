@@ -746,34 +746,45 @@ manyan -coordinator 9000 -partitions 4 Spec        # one machine
 manyan -join that-machine:9000 -workers 2          # on each of two others
 ```
 
-A search that completes gives the states generated, distinct states and depth
-of a run on one machine. An error is reported with one process's exit status
-and a shortest trace, which may be another of that length, and the counts are
-of the levels expanded. A state whose step only the coordinator can expand,
-as one that reads `TLCGet("duration")` or `TLCSet`, costs it the whole behavior
-to that state again: a model with many such is slow. Where one level holds errors of two kinds, which is
-reported may differ too. `PrintT` output of a level comes partition by
-partition, and what `TLCGet` reads of the counts and registers is each
-worker's.
+What works: invariants; properties of the forms `[]P` and `[][A]_v`, and
+predicates on the initial states; `SYMMETRY`; deadlocks, assertions and
+evaluation errors, each with its behavior.
+
+What the counts promise:
+
+- A search that completes gives the states generated, distinct states and
+  depth of a run on one machine.
+- An error is reported with one process's exit status and a shortest trace,
+  which may be another of that length. The counts are of the levels expanded,
+  and where one level holds errors of two kinds, which is reported may differ.
+- With `SYMMETRY`, the state of a class that is expanded is the one found from
+  the parent of least fingerprint, so a trace is the same each run, though not
+  always the one a plain run prints.
+- `PrintT` output of a level comes partition by partition, and what `TLCGet`
+  reads of the counts and registers is each worker's.
+
+What is refused, and why:
+
+| Refused | Why |
+| --- | --- |
+| liveness properties, and fairness a property needs | the check reads the states again as it walks the graph, so it needs them all on one machine: check without `-partitions`, as plain `-coordinator` does |
+| `VIEW` | two states of one view differ in their successors, and the behavior could not be replayed |
+| `-checkpoint`, `-recover`, `-metadir`, `-dump` | the states are on the workers, not where these write them |
+| `-continue`, `-coverage`, `-vacuity`, `_POSSIBLE`, postconditions, `-dfid`, `-validateTrace` | each needs what one search sees whole, or another search |
+| `PickSuccessor` | it marks states the partitions keep |
+| a spec with no variables | it has one state: there is nothing to partition |
+
+A state whose step only the coordinator can expand, as one that reads
+`TLCGet("duration")` or `TLCSet`, costs it the whole behavior to that state
+again: a model with many such is slow.
 
 `-fpmem` gives each worker's budget for its set of fingerprints and parents,
 16 bytes a slot, three slots in four used: a fraction of its machine's
 memory, or bytes past 1. A partition that fills it stops the check with exit
 status 123. Without `-fpmem` there is no limit. The states of two levels are
-kept beside it.
-
-For now `-partitions` checks safety, invariants and properties of the forms
-`[]P` and `[][A]_v` among them: it refuses liveness properties and fairness
-that needs them, `VIEW`, `-checkpoint`, `-recover`, `-continue`, `-coverage`,
-`-dump`, `-dfid`, `-validateTrace`, `-metadir`, `-vacuity`, `_POSSIBLE`,
-postconditions, `PickSuccessor` and a spec with no variables. A lost worker
-takes its states with it, so the check ends, exit 255. The states go between
-the workers, or through the coordinator, unencrypted: keep them on the same
-trusted network as above.
-
-With `SYMMETRY`, the state of a class that is expanded is the one found from
-the parent of least fingerprint, so a trace is the same each run, though not
-always the one a plain run prints.
+kept beside it. A lost worker takes its states with it, so the check ends,
+exit 255. The states go between the workers, or through the coordinator,
+unencrypted: keep them on the same trusted network as above.
 
 ## Library
 

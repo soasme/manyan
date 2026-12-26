@@ -33223,7 +33223,7 @@ static int search(void) {
     if (tlc_nworkers > 1 && nworkers == 1)
         one_process(!FORKS ? "a build that cannot fork" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW");
     if (partitions && !dist_remote) {
-        const char *why = !dist_port ? "without -coordinator" : ntemporal_props || nhidden_props ? "with temporal properties" : vacuity ? "with -vacuity" : coverage >= 0 ? "with -coverage"
+        const char *why = !dist_port ? "without -coordinator" : ntemporal_props || nhidden_props ? "with a liveness property, or fairness a property needs: check it without -partitions (plain -coordinator does)" : vacuity ? "with -vacuity" : coverage >= 0 ? "with -coverage"
                         : dump_file ? "with -dump" : dfid_max >= 0 ? "with -dfid" : validating ? "with -validateTrace"
                         : npossibles ? "with _POSSIBLE predicates" : nposts ? "with a postcondition"
                         : view_expr ? "with VIEW" : checkpoint_minutes || recover_from ? "with -checkpoint or -recover"
