@@ -41454,7 +41454,7 @@ static int view_hides(void) {
 
 static int pem_violated(void) {
     view_pem = 0;   /* left set by an error */
-    if (nsymmetry || !ntemporal_props) return -1;
+    if (!ntemporal_props || (nsymmetry && (strict || sim_n || exit_requested))) return -1;
     if (view_expr && (strict || sim_n || exit_requested)) return -1;
     decoded_reset();
     tf_reset();
@@ -41489,7 +41489,7 @@ static int pem_violated(void) {
         pems[i].aea_bits = cond_bits(conds_e, pems[i].aea);
     }
     atom_cache_reset();
-    view_pem = view_expr && view_hides();
+    view_pem = (view_expr || nsymmetry) && view_hides();
     live_negated = f;
     pem_filled = (TFList){0};
     int *first = NEWN(int, d.n), ngroups = 0;   /* each group's first error model */

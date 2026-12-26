@@ -1,0 +1,20 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ who = u
+/\ at = 0
+
+State 2: <Go line 8, col 7 to line 8, col 42 of module symmetry_successor_violation>
+/\ who = u
+/\ at = 1
+
+State 3: Stuttering
+Warning: The stuttering counterexample above may be caused by the absence of a fairness constraint in the behavior specification Live defined at line 10, col 1 to line 10, col 42 of module symmetry_successor_violation. To rule out such counterexamples, conjoin a suitable fairness constraint to Live (compare Chapter 8, page 87ff of Specifying Systems at https://lamport.azurewebsites.net/tla/book.html).
+5 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13
