@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals lint-reset
+.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-meta test-metamorphic test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals lint-reset
 
 all: manyan
 
@@ -109,7 +109,7 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends test-signals test-proc
+test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-metamorphic test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends test-signals test-proc
 
 test-spec: manyan
 	python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -548,6 +548,16 @@ fuzz-minimize: manyan $(SEM)
 # BASE, an older engine: what it checks as TLC and this one does not is told apart.
 fuzz-lets: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/fuzz_lets.py ./manyan --tlc "$(TLC)" $(if $(BASE),--base $(BASE)) --runs $(RUNS) --seed $(SEED)
+
+# Values the engine keeps: each model, and the same with its expressions moved
+# into operators, LETs, instances and LAMBDAs, must check alike. META_SEEDS are
+# models that differ with one of the guards on a kept value or a level removed.
+META_SEEDS = 914,995,1048,1371,1544,3002,3325,12494,202839,205613,212283
+test-metamorphic: manyan
+	python3 tests/fuzz_meta.py ./manyan --runs 600 --seed 0 --also $(META_SEEDS)
+
+fuzz-meta: manyan
+	python3 tests/fuzz_meta.py ./manyan --runs $(RUNS) --seed $(SEED)
 
 fuzz-workers: manyan
 	python3 tests/fuzz.py workers ./manyan --runs $(RUNS) --seed $(SEED)
