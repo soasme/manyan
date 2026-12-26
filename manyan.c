@@ -29814,20 +29814,24 @@ static void te_json(void) {
 /* TLCGet("config") of a search or a simulation: TLC's fields, its fingerprint
    polynomial (a search's only) and where it is installed (the executable, as
    TLC's jar). TLC's aril is "0", whatever -aril says. */
+static void own_path(char *path, size_t cap) {
+#ifdef __APPLE__
+    uint32_t size = (uint32_t)cap;
+    if (_NSGetExecutablePath(path, &size)) snprintf(path, cap, "unknown");
+#elif defined(_WIN32)
+    DWORD n = GetModuleFileNameA(NULL, path, (DWORD)cap);
+    if (!n || n >= cap) snprintf(path, cap, "unknown");
+#else
+    ssize_t n = readlink("/proc/self/exe", path, cap - 1);
+    snprintf(path, cap, "%.*s", n > 0 ? (int)n : 7, n > 0 ? path : "unknown");
+#endif
+}
+
 static Value *search_config(void) {
     char seed[24], poly[24], install[4096];
     snprintf(seed, sizeof seed, "%lld", (long long)draw_seed);
     snprintf(poly, sizeof poly, "%lld", (long long)fp_polys[fp_poly]);
-#ifdef __APPLE__
-    uint32_t size = sizeof install;
-    if (_NSGetExecutablePath(install, &size)) strcpy(install, "unknown");
-#elif defined(_WIN32)
-    DWORD n = GetModuleFileNameA(NULL, install, sizeof install);
-    if (!n || n >= sizeof install) strcpy(install, "unknown");
-#else
-    ssize_t n = readlink("/proc/self/exe", install, sizeof install - 1);
-    snprintf(install, sizeof install, "%.*s", n > 0 ? (int)n : 7, n > 0 ? install : "unknown");
-#endif
+    own_path(install, sizeof install);
     Value *mode = mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), *where = mk_str(intern(install));
     if (!simulating)
         return mk_record(6, (const char *[]){"mode", "deadlock", "worker", "seed", "fingerprint", "install"},
@@ -52436,7 +52440,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
     o->invariants = invariants;
     o->postconditions = postconditions;
     const char *usage = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
-                        "       manyan -add URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen]\n"
+                        "       manyan -add URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n"
                         "       manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install | -backend-remove | -backend-pin NAME[@VERSION]\n";
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-config") == 0 && i + 1 < argc) o->config = argv[++i];
@@ -52870,15 +52874,22 @@ static void tl_save_json(const char *path, Json *j) {
 }
 
 /* A module path's file name, or NULL if the path is not one. */
-static const char *tl_module_file(const char *path) {
+/* The last component of path, relative to a package's root with no empty,
+   "." or ".." component, nor one a command would take for an option; else NULL. */
+static const char *tl_file(const char *path) {
     const char *name = path;
     for (const char *p = path;; p++) {
         if (*p && *p != '/') continue;
         size_t n = (size_t)(p - name);
         if (!n || *name == '-' || (name[0] == '.' && (n == 1 || (n == 2 && name[1] == '.'))) || memchr(name, '\\', n)) return NULL;
-        if (!*p) break;
+        if (!*p) return name;
         name = p + 1;
     }
+}
+
+static const char *tl_module_file(const char *path) {
+    const char *name = tl_file(path);
+    if (!name) return NULL;
     size_t n = strlen(name);
     if (n < 5 || strcmp(name + n - 4, ".tla")) return NULL;
     int letter = 0;
@@ -53370,6 +53381,85 @@ static Json *tl_new_dependency(const char *url, const char *tag, const char **na
     }
     return d;
 }
+/* A model of the manifest's "models", checked: its files, the status its
+   result is, and its options. */
+typedef struct { const char *spec; char *config; int status; Json *options; } TlModel;
+
+static const struct { const char *result; int status; } TL_RESULTS[] = {
+    {"success", MANYAN_OK}, {"assumption failure", MANYAN_VIOLATION_ASSUMPTION}, {"deadlock failure", MANYAN_VIOLATION_DEADLOCK},
+    {"safety failure", MANYAN_VIOLATION_SAFETY}, {"liveness failure", MANYAN_VIOLATION_LIVENESS}};
+
+/* A decimal number, at least 1. */
+static int tl_count(const char *s) { return *s >= '1' && *s <= '9' && !s[strspn(s, "0123456789")]; }
+
+/* Entry i of "models", or an error that names it. Its options are only those
+   that write no file and give the spec no access to the machine. */
+static TlModel tl_model(const char *root, Json *m, int i) {
+    const char *spec = m->kind == 'o' ? json_str(m, "spec") : NULL;
+    struct stat st;
+    if (!spec || !tl_module_file(spec)) tl_die("tlasm.json: models[%d]: \"spec\" is not the path of a module", i);
+    TlModel t = {.spec = spec, .options = json_get(m, "options")};
+    Json *config = json_get(m, "config");
+    if (config && (config->kind != 's' || !tl_file(config->s))) tl_die("tlasm.json: models[%d]: \"config\" is not a path in the package", i);
+    t.config = config ? config->s : tl_cat("%.*s.cfg", (int)strlen(spec) - 4, spec);
+    const char *files[] = {spec, t.config};
+    for (int k = 0; k < 2; k++)
+        if (lstat(tl_cat("%s%s", root, files[k]), &st) || !S_ISREG(st.st_mode)) tl_die("tlasm.json: models[%d]: there is no file %s", i, files[k]);
+    Json *result = json_get(m, "result");
+    const char *is = !result ? "success" : result->kind == 's' ? result->s : "";
+    t.status = -1;
+    for (size_t k = 0; k < sizeof TL_RESULTS / sizeof *TL_RESULTS; k++)
+        if (!strcmp(is, TL_RESULTS[k].result)) t.status = TL_RESULTS[k].status;
+    if (t.status < 0) tl_die("tlasm.json: models[%d]: \"result\" is not one of success, assumption failure, deadlock failure, safety failure or liveness failure", i);
+    Json *o = t.options;
+    if (o && o->kind != 'a') tl_die("tlasm.json: models[%d]: \"options\" is not an array", i);
+    for (int k = 0; o && k < o->n; k++) {
+        const char *a = o->v[k]->kind == 's' ? o->v[k]->s : "", *next = k + 1 < o->n && o->v[k + 1]->kind == 's' ? o->v[k + 1]->s : "";
+        if (!strcmp(a, "-deadlock")) continue;
+        if ((!strcmp(a, "-workers") || !strcmp(a, "-depth")) && tl_count(next)) k++;
+        else if (!strcmp(a, "-simulate") && !strncmp(next, "num=", 4) && tl_count(next + 4)) k++;
+        else tl_die("tlasm.json: models[%d]: the options are -deadlock, -workers N, -simulate num=N and -depth N, not %s", i, a);
+    }
+    return t;
+}
+
+/* manyan -test: checks each of the root package's models with this program,
+   writing nothing, and compares what it gives with its "result". */
+static int tl_test(const char *root, Json *manifest) {
+    Json *models = json_get(manifest, "models"), *deps = json_get(manifest, "dependencies");
+    if (!models || models->kind != 'a' || !models->n) tl_die("tlasm.json: no \"models\" to test");
+    char *text = tl_read_manifest(tl_cat("%stlasm.lock", root));
+    if (text || deps->n) {
+        if (!text) tl_die("there is no tlasm.lock; run manyan -sync");
+        Json *lock = tl_parse(text, "tlasm.lock");
+        if (!tl_same(json_get(lock, "requires"), deps)) tl_die("tlasm.lock is out of date with tlasm.json; run manyan -sync");
+        if (!tl_installed(tl_cat("%stlasm_modules", root), tl_locked(lock))) tl_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
+    }
+    TlModel *t = xcalloc((size_t)models->n, sizeof *t);
+    for (int i = 0; i < models->n; i++) t[i] = tl_model(root, models->v[i], i);
+    char self[4096];
+    own_path(self, sizeof self);
+    int failed = 0;
+    for (int i = 0; i < models->n; i++) {
+        int n = t[i].options ? t[i].options->n : 0, k = 0;
+        char **argv = xcalloc((size_t)n + 6, sizeof *argv);
+        argv[k++] = self, argv[k++] = tl_cat("%s%s", root, t[i].spec), argv[k++] = "-noTE";
+        argv[k++] = "-config", argv[k++] = tl_cat("%s%s", root, t[i].config);
+        for (int a = 0; a < n; a++) argv[k++] = t[i].options->v[a]->s;
+        Buf out = {0};
+        int status = run_program(argv, &out, 1);
+        failed += status != t[i].status;
+        const char *want = "", *got = NULL;
+        for (size_t r = 0; r < sizeof TL_RESULTS / sizeof *TL_RESULTS; r++) {
+            if (t[i].status == TL_RESULTS[r].status) want = TL_RESULTS[r].result;
+            if (status == TL_RESULTS[r].status) got = TL_RESULTS[r].result;
+        }
+        if (status == t[i].status) printf("ok    %s %s: %s\n", t[i].spec, t[i].config, want);
+        else printf("FAIL  %s %s: expected %s, got %s (exit %d)\n%.*s", t[i].spec, t[i].config, want, got ? got : "an error", status, (int)out.n, out.s ? out.s : "");
+    }
+    printf("tlasm: %d model%s, %d failed\n", models->n, models->n == 1 ? "" : "s", failed);
+    return failed ? MANYAN_ERROR : 0;
+}
 #endif
 
 /* manyan -add URL[@TAG], -remove NAME, -lock [-locked] and -sync
@@ -53378,10 +53468,11 @@ static Json *tl_new_dependency(const char *url, const char *tag, const char **na
 static int tlasm_command(int argc, char **argv) {
 #if FORKS
     int add = !strcmp(argv[1], "-add"), removing = !strcmp(argv[1], "-remove"), sync = !strcmp(argv[1], "-sync");
-    int flag = !add && !removing && argc == 3;
+    int test = !strcmp(argv[1], "-test");
+    int flag = !add && !removing && !test && argc == 3;
     int locked = flag && !strcmp(argv[2], "-locked"), frozen = flag && sync && !strcmp(argv[2], "-frozen");
     if (argc != 2 + (add || removing) + (locked || frozen)) {
-        fprintf(stderr, "usage: manyan -add URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen]\n");
+        fprintf(stderr, "usage: manyan -add URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n");
         return MANYAN_ERROR;
     }
     /* for git: no transport that runs a command, and no repository of the
@@ -53396,6 +53487,7 @@ static int tlasm_command(int argc, char **argv) {
     Json *deps = json_get(manifest, "dependencies");
     if (!deps) deps = tl_json('o'), tl_set(manifest, "dependencies", deps);
     if (deps->kind != 'o') tl_die("%s: \"dependencies\" is not an object", path);
+    if (test) return tl_test(root, manifest);
     if (add) {
         /* an @ past the URL's host starts the tag */
         char *url = xstrdup(argv[2]), *colon = strstr(url, "://");
@@ -53957,7 +54049,7 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "-mcp")) return mcp_serve(argv[0]);
     if (argc >= 2 && !strcmp(argv[1], "-join")) return dist_join(argc, argv);
     if (argc >= 2 && !strncmp(argv[1], "-backend", 8)) return bk_command(argc, argv);
-    if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync"))) return tlasm_command(argc, argv);
+    if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) return tlasm_command(argc, argv);
     ManyanOptions o;
     int status = command_options(argc, argv, &o);
     if (status >= 0) return status;

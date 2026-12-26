@@ -412,6 +412,66 @@ def unknown_fields(manyan, base):
     check({k: got[k] for k in extra} == extra, f"the manifest's unknown fields: {got}")
 
 
+def models(manyan, base):
+    """-test checks the manifest's models and writes nothing."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib", "Top == 2")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    spec = p.dir / "spec"
+    spec.mkdir()
+    (spec / "Count.tla").write_text(module("Count", "VARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\n"
+                                           "Spec == Init /\\ [][Next]_x\nSmall == x < 2\nDone == <>(x = 2)\nAny == TRUE"))
+    for name, cfg in [("Count", "INIT Init\nNEXT Next\n"), ("Bug", "INIT Init\nNEXT Next\nINVARIANT Small\n"),
+                      ("Live", "SPECIFICATION Spec\nPROPERTY Done\n")]:
+        (spec / f"{name}.cfg").write_text(cfg)
+
+    def manifest(models, **more):
+        (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, "models": models, **more}))
+
+    def tests(models, status, says, **more):
+        manifest(models, **more)
+        before = p.files()
+        p.run("-test", status=status, says=says)
+        check(p.files() == before, f"-test of {models} changed the project")
+
+    count = {"spec": "spec/Count.tla", "options": ["-deadlock", "-workers", "1"]}
+    deadlock = {"spec": "spec/Count.tla", "result": "deadlock failure"}
+    bug = {"spec": "spec/Count.tla", "config": "spec/Bug.cfg", "result": "safety failure"}
+    live = {"spec": "spec/Count.tla", "config": "spec/Live.cfg", "result": "liveness failure", "options": ["-deadlock"]}
+    simulated = {"spec": "spec/Count.tla", "options": ["-deadlock", "-simulate", "num=2", "-depth", "5"]}
+    tests([count, deadlock, bug, live, simulated], 0,
+          ["ok    spec/Count.tla spec/Bug.cfg: safety failure", "tlasm: 5 models, 0 failed"])
+    tests([{**bug, "result": "success"}, count], 255,
+          ["FAIL  spec/Count.tla spec/Bug.cfg: expected success, got safety failure (exit 12)", "Invariant Small is violated",
+           "ok    spec/Count.tla spec/Count.cfg: success", "tlasm: 2 models, 1 failed"])
+    (spec / "Broken.tla").write_text(module("Broken", "Init == y"))
+    tests([{"spec": "spec/Broken.tla", "config": "spec/Count.cfg"}], 255, ["got an error (exit"])
+    # what is wrong with an entry is told before any model runs
+    for models_, says in [(None, 'no "models" to test'), ([], 'no "models" to test'),
+                          ([count, {"spec": "../Count.tla"}], 'models[1]: "spec" is not the path of a module'),
+                          ([count, {"spec": "spec/No.tla"}], "models[1]: there is no file spec/No.tla"),
+                          ([count, {**bug, "config": "spec/No.cfg"}], "there is no file spec/No.cfg"),
+                          ([count, {**bug, "result": "failure"}], 'models[1]: "result" is not one of'),
+                          ([count, {**bug, "options": ["-dump", "dot", "x"]}], "not -dump"),
+                          ([count, {**bug, "options": ["-simulate"]}], "not -simulate"),
+                          ([count, {**bug, "options": ["-workers", "auto"]}], "not -workers")]:
+        manifest(models_)
+        out = p.run("-test", status=255, says=[says])
+        check("ok    " not in out, f"-test ran a model of {models_}")
+    # dependencies are tested as locked and installed
+    uses = [{"spec": "spec/Uses.tla", "config": "spec/Count.cfg", "options": ["-deadlock"]}]
+    (spec / "Uses.tla").write_text(module("Uses", "VARIABLE x\nInit == x = Top\nNext == UNCHANGED x", "Naturals, Lib"))
+    deps = {"lib": {"git": lib.url, "version": "^1.0.0"}}
+    tests(uses, 255, ["there is no tlasm.lock"], dependencies=deps)
+    p.run("-sync")
+    tests(uses, 0, ["1 model, 0 failed"], dependencies=deps)
+    (p.dir / "tlasm_modules" / "Lib.tla").write_text(module("Lib", "Top == 3"))
+    tests(uses, 255, ["tlasm_modules does not match tlasm.lock"], dependencies=deps)
+    tests(uses, 255, ["out of date"], dependencies={})
+    p.run("-test", "-locked", status=255, says=["usage:"])
+
+
 def kept_link_and_mode(manyan, base):
     """A rewritten manifest keeps its symlink and its permissions."""
     base.mkdir()
@@ -568,7 +628,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name, models]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
