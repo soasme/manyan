@@ -32190,11 +32190,12 @@ static int dfid_expand(int s, int pos) {
    go on from. */
 static int dfid_iteration(int n) {
     int more = 0, r;
-    dfid_top = 0;
     for (int init = 0; !dfid_stop;) {
         while (init < n && dfid_completed(dfid_status[init])) init++;
         if (init == n) break;
-        dfid_stack[0] = init;
+        /* TLC keeps its curLevel from the last initial state, and prints
+           an error here with that one's states, which are no behavior */
+        dfid_stack[0] = init, dfid_top = 0;
         if ((r = dfid_next(init, 0)) < 0) break;
         more |= !r;
         dfid_top = 1;
