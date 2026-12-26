@@ -471,6 +471,45 @@ elab "tla_capped " t:tactic : tactic =>
     (withCurrHeartbeats <| withTheReader Core.Context ({ · with maxHeartbeats := 200000 * 1000 }) <| evalTactic t)
     fun _ => throwError "tla_capped: out of heartbeats, or failed"
 
+/-- An operator's argument that is the same at every moment. -/
+def Arg.const {U : Type _} (e : U) : Arg U := .exp fun _ => e
+
+theorem arg_const {U : Type _} (e : U) : (Arg.exp fun _ => e : Arg U) = Arg.const e := rfl
+
+open Lean Meta Elab Tactic in
+/-- `tla_opaque`: of each operator `X` a step has no `DEF` of, the goal and hypotheses
+say `X(a)` as `f [a]`, `f` the operator as an unknown, and each argument the same at
+every moment as `Arg.const a`. `grind` takes `X(a)` for a term to instantiate a `∀` with;
+the `match` on `X`'s meaning, with `a` inside lambdas, gives it nothing to match. -/
+elab "tla_opaque" : tactic => withMainContext do
+  let mut seen : Array Lean.Expr := #[]
+  let mut todo : List Lean.Expr := [← instantiateMVars (← getMainTarget)]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do todo := (← instantiateMVars d.type) :: todo
+  while !todo.isEmpty do
+    let e : Lean.Expr := todo.head!
+    todo := todo.tail!
+    if e.isAppOfArity ``List.lookup 5 && e.getArg! 3 matches Lean.Expr.lit (.strVal _) && !e.hasLooseBVars && !seen.contains e then
+      seen := seen.push e
+    match e with
+    | .app f a => todo := f :: a :: todo
+    | .lam _ t b _ | .forallE _ t b _ => todo := t :: b :: todo
+    | .mdata _ b => todo := b :: todo
+    | _ => pure ()
+  for lk in seen do
+    let Lean.Expr.lit (.strVal x) := lk.getArg! 3 | continue
+    let some c ← observing? (realizeGlobalConstNoOverload (mkIdent (.mkSimple s!"lookup_{x}"))) | continue
+    let cst ← mkConstWithFreshMVarLevels c
+    let (args, _, ty) ← forallMetaTelescope (← inferType cst)
+    let some (_, lhs, rhs) := ty.eq? | continue
+    unless ← isDefEq lhs lk do continue
+    let pf ← instantiateMVars (mkAppN cst args)
+    let mean := (← instantiateMVars rhs).appArg!
+    evalTactic (← `(tactic| (
+      obtain ⟨f, hf⟩ : ∃ f, $(← Term.exprToSyntax lk) = some ($(← Term.exprToSyntax mean.appFn!) f) :=
+        ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩
+      simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
+
 /-- The goals of `tla_close` that frame does not close: `grind` with the facts above, else
 with the diagonal sets of the context, else the integers. -/
 syntax "tla_finish " term : tactic
@@ -500,8 +539,9 @@ sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic
 macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
+    tla_opaque
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
-    disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin,
+    disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin, not_holds_false, imp_false, not_exists,
       holds_ofProp',
       holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, update_path, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
