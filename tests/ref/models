@@ -217,3 +217,4 @@ InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
 OpArgHigher
+FragUnion
