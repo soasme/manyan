@@ -496,7 +496,7 @@ RecursiveGen
 invariant Inv proved as written
 deadlock proved as written
 RecursiveUnfixed
-assumption 1 not proved: R(n + 1) is not of the fragment
+assumption 1 proved
 RecursiveSubset
 assumption 1 proved as written
 assumption 2 proved as written
@@ -739,3 +739,9 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
+RecursiveUnfixedNot
+assumption 1 not proved: R(n + 1) is not of the fragment
+RecursiveUnfixedMany
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved

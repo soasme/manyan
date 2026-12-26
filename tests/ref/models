@@ -216,3 +216,5 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+RecursiveUnfixedNot
+RecursiveUnfixedMany

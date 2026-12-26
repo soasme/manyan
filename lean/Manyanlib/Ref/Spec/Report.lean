@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
+import Manyanlib.Ref.Spec.MonoAssume
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -161,7 +162,22 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
               s!"{line} as written"
           else line
         | none => line
-      else s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
+      else
+        let notProved := s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
+        -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
+        if hlat : laterOk? defs = true then
+          match hq : defs.find? (unfCand? a) with
+          | some (x, ps, .bind .filter y S' p) =>
+            match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) &&
+                okTrue? ((tie Oracle.exec w fuel).ev .empty [] (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) >>= asBool)) with
+            | some k =>
+              claim (have hk' := List.find?_some hk
+                model_assume_holds_unfold.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
+                  (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
+                s!"assumption {i + 1} proved"
+            | none => notProved
+          | _ => notProved
+        else notProved
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
 says it is right in every model of TLAPS's axioms: the assumptions,
