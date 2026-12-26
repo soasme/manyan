@@ -3639,6 +3639,7 @@ struct Def {
     Coparam *coparams;    /* a higher-order parameter's or declaration's: params/decls passed into its arg j */
     int ncoparams;
     int level_checked;
+    int rec_section;   /* of a LET's definition, the recursive section it is in, from 1 */
     unsigned level_walk;  /* the walk of subst_level that last entered it */
     Value *cache;         /* a constant definition without parameters, once evaluated */
     int uncached;         /* one that failed as TLC started, or of an effect TLC evaluates each time: so too here */
@@ -9930,6 +9931,8 @@ static Def *operator_def(Expr *at, int op, Scope *sc) {
 
 static int expr_level(Expr *e), level_bound(Expr *e);
 static int def_level(Def *d);
+static void level_section(Def **defs, int n);
+static int nrec_sections;   /* the LETs' recursive sections */
 static int constant_def(Def *d);
 /* Whether the configuration's replacement of the definition instance call e
    names replaces it: D <- [M] E does; D <- E only where D is a name of the
@@ -11118,6 +11121,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
         int nreal = 0;
         Def **real = NEWN(Def *, e->ndefs + 1);   /* its definitions, without RECURSIVE declarations */
         Def *undefined = NULL;   /* as SANY, an error once the LET is resolved */
+        int pending = 0, section = 0;
         for (int i = 0; i < e->ndefs; i++) {
             Def *d = e->defs[i];
             if (d->kind == D_RECURSIVE) {
@@ -11138,6 +11142,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                     continue;
                 }
                 found->recursive = 2, found->rec_decl = d;
+                if (!pending++) section = ++nrec_sections;
                 if (found->kind == D_FCN && d->arity && !undefined) undefined = d;   /* as SANY, a function defines none with parameters */
                 inner = scope_bind(inner, found->name, def_arity(found) == d->arity ? found : d);   /* as SANY, the declaration's arity */
                 continue;
@@ -11150,6 +11155,8 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                 }
             d->local = 2;   /* a LET definition: bound in the environment */
+            d->rec_section = pending ? section : 0;
+            if (d->recursive && pending) pending--;
             if (is_core_op(d->name) || builtin_name(d->name)) {   /* as SANY, as it is met and, an operator, once its body is resolved; the built-in stands */
                 Expr span = def_span(d);
                 semantic_note(&span, d->kind == D_FCN ? "Function name `%s' already defined or declared." : "Operator %s already defined or declared.", sany_name(d->name));
@@ -11786,6 +11793,7 @@ static void resolve_module(Module *m) {
     }
     /* A name is defined before it is used; RECURSIVE declares a definition to come. */
     int pending_rec = 0;
+    int *sections = NULL, nsections = 0;   /* each recursive section's first unit, then its last */
     Def **undefined_rec = NULL;
     int nundefined_rec = 0;
     for (int i = 0; i < m->nunits; i++) {
@@ -11807,7 +11815,7 @@ static void resolve_module(Module *m) {
                 Sym *own = own_sym(m, d->name);   /* none of a built-in's name, which SANY refuses */
                 if (own && own->def == d) add_decl(m, d);   /* not one again, which SANY ignores */
             } else if (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST) {
-                if (d->recursive && pending_rec > 0) pending_rec--;
+                if (d->recursive && pending_rec > 0 && !--pending_rec) PUSH(sections, nsections, i);
                 if (d->kind != D_INST && d->kind != D_FCN) defined_again(m, d, 1);   /* as SANY, an error before its body's; a function's between its bounds' and its body's */
                 fcn_again = d->kind == D_FCN ? m : NULL;
                 for (int k = 0; d->recursive == 2 && k < i; k++)   /* as SANY, where the definition is */
@@ -11861,7 +11869,7 @@ static void resolve_module(Module *m) {
                 continue;
             }
             found->recursive = 2, found->rec_decl = u->def;
-            pending_rec++;
+            if (!pending_rec++) PUSH(sections, nsections, i);
             if (taken || (found->kind == D_FCN && u->def->arity)) PUSH(undefined_rec, nundefined_rec, u->def);   /* as SANY, a function defines none with parameters */
             add_sym(m, u->def->name, def_arity(found) == u->def->arity ? found : u->def, NULL, 0, hidden, found->where);
         } else if (u->kind == 1) {
@@ -11924,6 +11932,15 @@ static void resolve_module(Module *m) {
         m->resolved = 2;
         cur_module = saved;
         return;
+    }
+    for (int s = 0; !strict && s + 1 < nsections; s += 2) {
+        Def **in = NEWN(Def *, sections[s + 1] - sections[s] + 1);
+        int n = 0;
+        for (int i = sections[s]; i <= sections[s + 1]; i++) {
+            Unit *u = &m->units[i];
+            if (u->kind == 0 && (u->def->kind == D_OP || u->def->kind == D_FCN)) in[n++] = u->def;
+        }
+        level_section(in, n);
     }
     /* SANY checks the recursive operators first; their errors, noted once, come before all others */
     for (int i = 0; i < m->nunits; i++) if (m->units[i].kind == 0) primed_args(m->units[i].def);
@@ -12245,6 +12262,10 @@ static void check_levels_of(Expr *e, int max) {
         return;
     }
     case X_LET:
+        for (int i = 0, j; !strict && i < e->ndefs; i = j) {
+            for (j = i + 1; j < e->ndefs && e->defs[j]->rec_section == e->defs[i]->rec_section; j++) {}
+            if (e->defs[i]->rec_section) level_section(e->defs + i, j - i);
+        }
         for (int i = 0; i < e->ndefs; i++) check_def_levels(e->defs[i]);
         check_levels(e->args[0], max);
         return;
@@ -12295,6 +12316,17 @@ static int module_constant(Module *m) {
     for (int i = 0; i < m->nunits && m->constant == 1; i++)
         if ((m->units[i].kind == 2 || m->units[i].kind == 6) && m->units[i].expr && expr_level(m->units[i].expr) > 0) m->constant = 2;
     return m->constant == 1;
+}
+
+/* As SANY, every definition of a recursive section is at least of the
+   highest level of those declared RECURSIVE; -strict, as TLA+, of its own. */
+static void level_section(Def **defs, int n) {
+    int l = 0;
+    for (int i = 0; i < n; i++) if (defs[i]->rec_decl && def_level(defs[i]) > l) l = def_level(defs[i]);
+    for (int i = 0; i < n; i++) {
+        int own = def_level(defs[i]);
+        defs[i]->level = own > l ? own : l, defs[i]->level_probe = NULL;
+    }
 }
 
 /* A definition, once: its body, or an instance's substitutions, each of a
@@ -50667,7 +50699,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
