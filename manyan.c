@@ -36589,6 +36589,20 @@ static Def *constant_operator(Def *d, int name, Value *v) {
     return r;
 }
 
+/* Whether the configuration lacks an initial predicate or a next-state
+   action that the check needs, which the check reports. */
+static int lacks_behavior(void) {
+    int init = 0, next = 0, checks = 0;
+    for (int i = 0; i < ncfg; i++) {
+        const char *k = cfg[i].keyword;
+        int spec = !strcmp(k, "SPECIFICATION");
+        init |= spec || !strcmp(k, "INIT");
+        next |= spec || !strcmp(k, "NEXT");
+        checks |= !strncmp(k, "INVARIANT", 9) || !strncmp(k, "PROPERT", 7);
+    }
+    return init ? !next && checks : nvars || checks;
+}
+
 static int setup_model(void) {
     for (int i = 0; i < root->ndecls; i++)
         if (root->decls[i]->kind == D_VAR) {
@@ -36751,6 +36765,7 @@ static int setup_model(void) {
             view_expr = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "view function", 'r');
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
+            if (lacks_behavior()) continue;   /* TLC says so before it evaluates this */
             /* As TLC: an undefined name is reported, an error evaluating it is thrown, and
                what it makes is no set of functions if it cannot be enumerated. */
             if (root_sym(it->name) && root_sym(it->name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
