@@ -1100,6 +1100,81 @@ action constant.
 `[i \in {} |-> 1]`, the same value; TLC fails on the tuple `<<>>`,
 which Manyan, holding both alike, does not yet tell apart.
 
+TLC's own bugs, which Manyan does not copy (#859), each with its module and
+a configuration of `INIT` and `NEXT`:
+
+- `LongestCommonPrefix` of two strings, one a prefix of the other, fails in
+  TLC's Java method.
+
+  ```tla
+  EXTENDS Sequences, TLC, SequencesExt
+  ASSUME PrintT(LongestCommonPrefix({"abz", "ab"}))
+  VARIABLE v
+  Start == v = 0
+  Step == UNCHANGED v
+  ```
+
+  TLC: `Attempted to apply the operator overridden by the Java method ...
+  Index 2 out of bounds for length 2`, exit 10. Manyan: prints `"ab"`,
+  exit 0.
+- A module of your own with a standard module's name is, in TLC, read by
+  the other standard modules too.
+
+  ```tla
+  ---- MODULE local_tlc ----
+  EXTENDS TLC
+  ASSUME Extra = 4
+  VARIABLE v
+  Start == v = 0
+  Step == UNCHANGED v
+  ====
+  ---- MODULE TLC ----
+  Extra == 4
+  ====
+  ```
+
+  TLC: six semantic errors in `TLCExt`, ``Unknown operator: `PrintT'``,
+  exit 150. Manyan: reads yours for your module only, no error, exit 0.
+- One `RECURSIVE` declaration for a state operator and an action operator
+  gives both the action's level in TLC.
+
+  ```tla
+  EXTENDS Naturals, Sequences
+  VARIABLE word
+  RECURSIVE Size(_), Keep(_)
+  Size(s) == IF s = <<>> THEN 0 ELSE 1 + Size(Tail(s))
+  Keep(s) == IF s = <<>> THEN word' = word ELSE Keep(Tail(s))
+  Boot == word = <<>>
+  Move == IF Size(word) < 2 THEN word' = Append(word, "x") ELSE Keep(<<1, 2>>)
+  Short == Size(word) < 5
+  ```
+
+  With `INVARIANT Short`, TLC: `The invariant Short is not a state
+  predicate`, exit 76. Manyan: no error, 3 distinct states, exit 0.
+- TLC fingerprints a string by the low byte of each character, so two
+  strings that differ only above it make one state.
+
+  ```tla
+  VARIABLE pick
+  Boot == pick \in { <<"B", TRUE>>, <<"ł", TRUE>> }
+  Hold == pick' = pick
+  ```
+
+  TLC: `2 states generated, with 1 of them distinct`. Manyan: `2 distinct
+  states generated`. Both exit 0, TLC having not checked one state.
+- A `SYMMETRY` definition that is no set of permutations fails in both, exit
+  255, TLC while it compares the elements.
+
+  ```tla
+  VARIABLE a
+  I == a = 0
+  N == a' = a
+  Sy == {2, "s"}
+  ```
+
+  With `SYMMETRY Sy`, TLC: `Attempted to compare string "s" with non-string`.
+  Manyan: `The symmetry operator must specify a set of functions.`
+
 Known gaps, not decisions, each to be closed:
 
 - An `e` of `{e : <<a, b>> \in S}` or `[<<a, b>> \in S |-> e]` that names
