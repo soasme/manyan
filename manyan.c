@@ -12641,6 +12641,7 @@ static int substitutes_variable(Expr *e) {
 /* Whether what e calls still reads a state once substituted. */
 static int substituted_reads(Expr *e) {
     Def *def = e->def;
+    if (def->native == n_tlcget || def->native == n_counterexample) return 1;   /* itself, whatever its body */
     unsigned walk = def->level_walk = ++level_walks;
     int outer = subst_reads;
     subst_reads = 1;
