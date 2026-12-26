@@ -221,3 +221,8 @@ FragUnion
 FragMapApp
 FragTupleApp
 FragRecApp
+UndefInstName
+UndefName
+UnansweredAssume
+RecLocal
+RecLocalInst

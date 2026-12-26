@@ -258,7 +258,7 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     have hw := h
     simp only [writtenOk?, Bool.and_eq_true] at hw
     obtain ⟨⟨hap, hfo⟩, hav⟩ := hw
-    have hκ : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1)) ((Γ ++ vs).map (·.1)) ∨
+    have hκ : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1)) ((Γ ++ vs).map (·.1)) [] ∨
         m.instances = [] := hi.imp (fun h0 => by
           rw [h0]; simp only [writtenScope, opScope, List.map_nil, List.append_nil]; exact constScope_val) id
     rw [flatOk?_at hκ hfl hfo P]
