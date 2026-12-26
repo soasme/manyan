@@ -2620,7 +2620,7 @@ static Value *enumerate_functions(Value **dom, int nd, Value *rng, int range) {
     Value *r = nd ? enumerate(rng) : rng;   /* [{} -> T] is {<<>>}, whatever T is */
     for (int i = 0; i < nd; i++) {
         total *= r->n;
-        if (total > 100000000) fail("Attempted to enumerate a set of functions with too many elements.");
+        if (total > 100000000) bounded(total), fail("Attempted to enumerate a set of functions with too many elements.");
     }
     bounded(total);
     Value *out = mk_set((int)total);
@@ -14150,6 +14150,9 @@ static int eval_bool(Expr *e, Ctx c) {
 static Value *junction_from(Expr *e, Ctx c, int and, int i) {
     for (; i < e->n; i++) {
         Value *v = eval(e->args[i], c);
+        if (v->kind != V_BOOL && e->bullet)   /* as TLC, of a bulleted list: the junct itself */
+            fail("A non-boolean expression (%s) was used as a formula in a %s.\n%s", kind_string(v),
+                 and ? "conjunction" : "disjunction", node_str(e->args[i]));
         if (v->kind != V_BOOL)
             fail_at(e, "Attempted to evaluate an expression of form %s when %s was\n%s.",
                     and ? "P /\\ Q" : "P \\/ Q", i == 0 ? "P" : "Q", kind_string(v));
