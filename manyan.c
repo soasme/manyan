@@ -16856,7 +16856,7 @@ static Value *element_at(Value *s, int64_t i) { return s->kind == V_INTERVAL ? m
 static Value *random_element(Value *s) {
     if (s->kind == V_SET && s->u.set.product) s = s->u.set.product;
     /* a set TLC cannot enumerate, as Nat, or functions from one */
-    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && user_set(s->u.l.a)))
+    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && (user_set(s->u.l.a) || !is_set(s->u.l.a))))
         fail_module("Applying RandomElement to the following value,\nwhich is not a finite set:\n%s", pretty(s));
     if (is_product(s) && !(s->lazy == L_FCNSET && set_is_infinite(s->u.l.a))) {
         int n;
