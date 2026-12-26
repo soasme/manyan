@@ -97,8 +97,9 @@ project, and makes one if there is none, as `-add` does:
 `-backend-pin` installs the checker if it is not installed, and writes the
 release it was installed from and the SHA-256 of its archive for every system
 that release's index lists, so a pin made on a Mac protects a Linux CI runner.
-Pinning again fills in what is missing and never changes a hash the pin has: if
-the release's index disagrees with one, `tlasm.json` is left as it was. Where
+Pinning again from the same release fills in what is missing and never changes a
+hash the pin has: if the release's index disagrees with one, `tlasm.json` is left
+as it was. A pin from another release's archive is replaced whole. Where
 the index cannot be read, only this system's hash is written, and Manyan says
 so. A run or install whose archive has another hash than the pin's is refused,
 so a re-uploaded asset or a changed index entry is noticed.
