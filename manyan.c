@@ -21097,6 +21097,21 @@ static void dump_unflushed(void);
 /* TLC's report that it cannot rebuild state s of a behavior, as when its
    step read TLCGet("distinct"), which has changed since: its bug, then
    the state st if it has it, and it exits (TLCTrace). */
+/* Whether a state's values can be printed: a set of values that do not
+   compare cannot, the error left for the caller to report. */
+static int state_prints(Value **st) {
+    Buf b = {0};
+    EvalState s = eval_save();
+    sigjmp_buf here, *outer = handler;
+    handler = &here;
+    int printed = !sigsetjmp(here, 0);
+    if (printed) state_text(&b, st);
+    handler = outer;
+    eval_restore(s);
+    xfree(b.s);
+    return printed;
+}
+
 static _Noreturn void unrecovered(int bug, int s, Value **st) {
     message(2123, M_ERROR, "Failed to recover the initial state from its fingerprint.\n");
     if (bug == 2) message(2128, M_ERROR, "This is probably a TLC bug(2 %lld).\n", (long long)state_fp(s));
@@ -31759,6 +31774,30 @@ static void compare_stack(Buf *b, Value *v) {
     buf_printf(b, "\tat tlc2.value.impl.%s.equals(%s.java:%d)\n", cls, cls, line);
 }
 
+/* With -continue TLC prints the behavior to the state again, and comparing
+   fails: its FingerprintException, from the given lines of TLCTrace. */
+static void lost_again(int idx, Value *v, int line, int concurrent) {
+    print_trace(idx, NULL, 0);
+    Buf b = {0};
+    buf_puts(&b, "tlc2.tool.FingerprintException\n"
+                 "\tat tlc2.tool.FingerprintException.prependNewHead(FingerprintException.java:66)\n"
+                 "\tat tlc2.tool.FingerprintException.getNewHead(FingerprintException.java:49)\n");
+    compare_stack(&b, v);
+    buf_puts(&b, "\tat tlc2.tool.TLCStateMut.equals(TLCStateMut.java:94)\n"
+                 "\tat tlc2.tool.impl.Tool.getState(Tool.java:3855)\n");
+    buf_printf(&b, "\tat tlc2.tool.TLCTrace.printTrace(TLCTrace.java:%d)\n"
+                   "\tat tlc2.tool.ConcurrentTLCTrace.printTrace(ConcurrentTLCTrace.java:%d)\n", line, concurrent);
+    buf_puts(&b, "\tat tlc2.tool.ModelChecker.printTraceAndStop(ModelChecker.java:692)\n"
+                 "\tat tlc2.tool.ModelChecker.doNextFailed(ModelChecker.java:680)\n"
+                 "\tat tlc2.tool.ModelChecker.doNext(ModelChecker.java:481)\n"
+                 "\tat tlc2.tool.ModelChecker.modelCheckImpl(ModelChecker.java:308)\n"
+                 "\tat tlc2.tool.AbstractChecker.modelCheck(AbstractChecker.java:619)\n"
+                 "\tat tlc2.TLC.process(TLC.java:1415)\n"
+                 "\tat tlc2.TLC.main(TLC.java:364)\n\n");
+    print_exception("tlc2.tool.FingerprintException", b.s, "");
+    xfree(b.s);
+}
+
 /* After an error, the function constructors that were being computed in
    full, innermost first, which TLC reports it cannot fingerprint (Output §5.2);
    else a blank line. */
@@ -32553,34 +32592,21 @@ static int search(void) {
                 else print_trace(expanding, error_state, cur_action);
                 if (viewed && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");   /* between the two */
             }
-            if (bad >= 0 && states[expanding].parent >= 0) unrecovered(5, -1, succ);   /* past Init, TLC gives up finding it (TLCTrace) */
-            if (outside) {
+            int lost = bad >= 0 && states[expanding].parent >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
+            if (lost && state_prints(succ)) unrecovered(5, -1, succ);
+            if (lost) {   /* printing it in that message fails, and TLC reports this as any error of the step */
+                message(2123, M_ERROR, "Failed to recover the initial state from its fingerprint.\n");
+                message(2128, M_ERROR, "This is probably a TLC bug(5).\n");
+                print_error_exception("java.lang.RuntimeException", ": ");
+                if (keep_going) lost_again(expanding, succ[bad], 430, 212);
+            }
+            else if (outside) {
                 replay_error(decode_state(expanding), NULL);
                 if (bad < 0) {   /* found again by equality, it fails again */
                     print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
                 } else {
                     print_exception("java.lang.NullPointerException", ": ", "Cannot read field \"state\" because \"currentStateInfo\" is null\n");
-                    if (keep_going) {   /* and printing the behavior again, comparing fails */
-                        print_trace(expanding, NULL, 0);
-                        Buf b = {0};
-                        buf_puts(&b, "tlc2.tool.FingerprintException\n"
-                                     "\tat tlc2.tool.FingerprintException.prependNewHead(FingerprintException.java:66)\n"
-                                     "\tat tlc2.tool.FingerprintException.getNewHead(FingerprintException.java:49)\n");
-                        compare_stack(&b, succ[bad]);
-                        buf_puts(&b, "\tat tlc2.tool.TLCStateMut.equals(TLCStateMut.java:94)\n"
-                                     "\tat tlc2.tool.impl.Tool.getState(Tool.java:3855)\n"
-                                     "\tat tlc2.tool.TLCTrace.printTrace(TLCTrace.java:364)\n"
-                                     "\tat tlc2.tool.ConcurrentTLCTrace.printTrace(ConcurrentTLCTrace.java:210)\n"
-                                     "\tat tlc2.tool.ModelChecker.printTraceAndStop(ModelChecker.java:692)\n"
-                                     "\tat tlc2.tool.ModelChecker.doNextFailed(ModelChecker.java:680)\n"
-                                     "\tat tlc2.tool.ModelChecker.doNext(ModelChecker.java:481)\n"
-                                     "\tat tlc2.tool.ModelChecker.modelCheckImpl(ModelChecker.java:308)\n"
-                                     "\tat tlc2.tool.AbstractChecker.modelCheck(AbstractChecker.java:619)\n"
-                                     "\tat tlc2.TLC.process(TLC.java:1415)\n"
-                                     "\tat tlc2.TLC.main(TLC.java:364)\n\n");
-                        print_exception("tlc2.tool.FingerprintException", b.s, "");
-                        xfree(b.s);
-                    }
+                    if (keep_going) lost_again(expanding, succ[bad], 364, 210);
                 }
             }
             else if (!keep_going && !nfp && !over && live_stack(expanding)) {
