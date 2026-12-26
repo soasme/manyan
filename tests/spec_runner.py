@@ -255,7 +255,13 @@ def dropped(text, nested=True):
     return (not nested and text.startswith(NESTED)) or all(NOISE.match(line) for line in text.splitlines())
 
 
-def normalize(output, directory, traced=False, nested=True):
+# The estimates of a fingerprint collision, which a test with a line
+# `\\* estimates` keeps: the one from the fingerprints found by its form only,
+# as they are not TLC's.
+ESTIMATE = re.compile(r"^  (Estimates of the probability|because two distinct states|calculated \(optimistic\)|based on the actual)")
+
+
+def normalize(output, directory, traced=False, nested=True, estimates=False):
     failed = PARSE_FAILED.search(output)
     if failed:
         return failed.group(0) + "\n"
@@ -271,6 +277,8 @@ def normalize(output, directory, traced=False, nested=True):
             continue
         if traced and line.startswith("Trace exploration spec path: "):
             line = re.sub(r"_TTrace_\d+", "_TTrace_N", line)
+        elif estimates and ESTIMATE.match(line):
+            line = re.sub(r"(based on the actual fingerprints:  val = )(\d+\.\d+(E-?\d+)?|\.\d+)$", r"\1*", line)
         elif NOISE.match(line):
             continue
         line = re.sub(r" at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?=\.$| \(see )", "", line)
@@ -388,7 +396,8 @@ def run(command, path, memory):
         if killed:
             output, code = f"{killed}\n", "killed"
         nested = path.is_relative_to(SPEC) and path.relative_to(SPEC).as_posix() not in NESTED_KNOWN   # a fuzzer's: left out
-        return normalize(output, directory, "-generateSpecTE" in named, nested) + f"exit {code}\n" + dumped(directory, named)
+        estimates = re.search(r"^\\\* estimates$", path.read_text(errors="replace"), re.M) is not None
+        return normalize(output, directory, "-generateSpecTE" in named, nested, estimates) + f"exit {code}\n" + dumped(directory, named)
 
 
 def metadir():

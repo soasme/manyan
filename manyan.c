@@ -17196,6 +17196,7 @@ NATIVE(n_counterexample) { UNUSED; effects++; return counter_example(); }
 NATIVE(n_totrace) { UNUSED; return counter_trace(a[0]); }
 NATIVE(n_picksuccessor);   /* after the search */
 static int npicked_explored;
+static uint64_t *picked_explored;
 /* TLC's fingerprints (FP64): a value's bytes extend a polynomial, picked
    from TLC's list by -fp, the first by default where TLC picks one at
    random. TLC orders a state's successors in its temporal checks, and
@@ -21830,22 +21831,137 @@ static void print_next_failure(int s1, Value **s2, int action, int status) {
     print_trace(s1, s2, action);
 }
 
-/* TLC's report of success: with -tool, with its estimate that two of the
-   distinct states had one fingerprint, as TLC prints it to two digits. */
+/* v as TLC's ProbabilityToString writes it, to two digits: from Java's
+   Double.toString, rounding half up on the third by hand, so 9.96E-8 is
+   10.0E-8 and 0.5 is .5. */
+static void probability_text(double v, char *out) {
+    if (v == 0) { strcpy(out, "0.0"); return; }
+    char e[32], s[40], digits[20];
+    for (int p = 0; p <= 16; p++) {   /* the shortest digits that read back */
+        snprintf(e, sizeof e, "%.*e", p, v);
+        if (strtod(e, NULL) == v) break;
+    }
+    int n = 0, exp = atoi(strchr(e, 'e') + 1);
+    for (const char *c = e; *c != 'e'; c++) if (*c != '.') digits[n++] = *c;
+    int k = 0;
+    if (v >= 1e-3 && v < 1e7) {   /* Java writes these without an exponent */
+        if (exp < 0) {
+            s[k++] = '0', s[k++] = '.';
+            for (int i = exp + 1; i < 0; i++) s[k++] = '0';
+            for (int i = 0; i < n; i++) s[k++] = digits[i];
+        } else {
+            for (int i = 0; i <= exp; i++) s[k++] = i < n ? digits[i] : '0';
+            s[k++] = '.';
+            for (int i = exp + 1; i < n; i++) s[k++] = digits[i];
+            if (n <= exp + 1) s[k++] = '0';
+        }
+        s[k] = 0;
+    } else snprintf(s, sizeof s, "%c.%sE%d", digits[0], n > 1 ? (digits[n] = 0, digits + 1) : "0", exp);
+    const char *c = s;
+    int len = 0, kept = 0;
+    while (*c == '0') c++;
+    while (isdigit((unsigned char)*c)) out[len++] = *c++, kept++;
+    if (!*c) { out[len] = 0; return; }   /* *c is the point */
+    c++;
+    if (kept >= 2) while (isdigit((unsigned char)*c)) c++;
+    else {
+        out[len++] = '.';
+        if (!kept) while (*c == '0') out[len++] = *c++;
+        while (isdigit((unsigned char)*c) && kept < 2) out[len++] = *c++, kept++;
+        if (isdigit((unsigned char)*c) && *c >= '5') {
+            int j = len - 1;
+            for (; j >= 0; j--) {
+                if (out[j] == '.') continue;
+                if (out[j] != '9') { out[j]++; break; }
+                out[j] = '0';
+            }
+            if (j < 0) memmove(out + 1, out, (size_t)len++), out[0] = '1';
+        }
+        while (isdigit((unsigned char)*c)) c++;
+    }
+    strcpy(out + len, c);
+}
+
+/* a in order, in place, by its bytes from the one at shift down: qsort
+   takes several times as long, and may take as much memory again. */
+static void sort_fps(uint64_t *a, size_t n, int shift) {
+    if (n <= 64) {
+        for (size_t i = 1; i < n; i++) {
+            uint64_t x = a[i];
+            size_t j = i;
+            for (; j && a[j - 1] > x; j--) a[j] = a[j - 1];
+            a[j] = x;
+        }
+        return;
+    }
+    size_t end[256] = {0}, at[256], sum = 0;
+    for (size_t i = 0; i < n; i++) end[a[i] >> shift & 255]++;
+    for (int b = 0; b < 256; b++) at[b] = sum, end[b] = sum += end[b];
+    for (int b = 0; b < 256; b++)
+        while (at[b] < end[b]) {
+            uint64_t x = a[at[b]];
+            for (int to; (to = (int)(x >> shift & 255)) != b;) {
+                uint64_t y = a[at[to]];
+                a[at[to]++] = x, x = y;
+            }
+            a[at[b]++] = x;
+        }
+    for (int b = 0; shift && b < 256; b++) {
+        size_t from = b ? end[b - 1] : 0;
+        sort_fps(a + from, end[b] - from, shift - 8);
+    }
+}
+
+/* The least distance between two of the fingerprints, as TLC's checkFPs:
+   of the runs', in order already, the table's, and those PickSuccessor
+   marked. It takes no memory: the table, at most half full, becomes its
+   fingerprints in order, so no state can be looked up after. */
+static uint64_t least_fp_distance(void) {
+    int n = 0;
+    for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
+    uint64_t *table = (uint64_t *)fp_table;
+    for (int j = 0; j < n; j++) table[j] = table_fp(fp_spilled + j);   /* the states past those spilled, in order */
+    fp_size = 0;
+    sort_fps(table, (size_t)n, 56);
+    sort_fps(picked_explored, (size_t)npicked_explored, 56);
+    int at[FP_RUNS + 2] = {0};
+    uint64_t last = 0, least = INT64_MAX;
+    for (int64_t taken = 0;; taken++) {
+        int from = -1;
+        uint64_t next = 0;
+        for (int r = 0; r < nfp_runs + 2; r++) {
+            int end = r < nfp_runs ? fp_runs[r].n : r == nfp_runs ? n : npicked_explored;
+            if (at[r] >= end) continue;
+            uint64_t fp = r < nfp_runs ? fp_runs[r].e[at[r]].fp : r == nfp_runs ? table[at[r]] : picked_explored[at[r]];
+            if (from < 0 || fp < next) from = r, next = fp;
+        }
+        if (from < 0) return least;
+        at[from]++;
+        if (taken && next - last < least) least = next - last;
+        last = next;
+    }
+}
+
+/* TLC's report of success, with its estimates that two of the distinct
+   states had one fingerprint: from their number, and, where that is not
+   below 1E-10, or with -dfid, from the closest two found. */
 static void report_success(int64_t generated, int64_t distinct) {
     limits_stop();   /* the verdict is in */
     begin_message(2193, M_INFO);
     printf("Model checking completed. No error has been found.\n");
-    if (tool) {
-        double p = distinct * ((generated - distinct) / 18446744073709551616.0);
-        char e[32];
-        snprintf(e, sizeof e, "%.1E", p);   /* d.dE-nn: Java's exponent has no sign but - nor leading zero */
-        char *x = strchr(e, 'E'), *digits = x + 1 + (x[1] == '-' || x[1] == '+');
-        while (*digits == '0' && digits[1]) digits++;
-        printf("  Estimates of the probability that TLC did not check all reachable states\n"
-               "  because two distinct states had the same fingerprint:\n"
-               "  calculated (optimistic):  val = %.*s%s%s\n", p ? (int)(x - e) + 1 : 3, p ? e : "0.0", p && x[1] == '-' ? "-" : "", p ? digits : "");
-    }
+    double p = distinct * ((generated - distinct) / 18446744073709551616.0);
+    char text[64];
+    probability_text(p, text);
+    printf("  Estimates of the probability that TLC did not check all reachable states\n"
+           "  because two distinct states had the same fingerprint:\n"
+           "  calculated (optimistic):  val = %s\n", text);
+    if (p >= 1e-10 || (dfid_max >= 0 && generated)) {
+        uint64_t least = least_fp_distance();
+        snprintf(text, sizeof text, "%.1e", 1.0 / (double)(least ? least : 1));
+        probability_text(strtod(text, NULL), text);
+        printf("  based on the actual fingerprints:  val = %s\n", text);
+    } else if (dfid_max >= 0)
+        printf("  based on the actual fingerprints:  val = 0.0\n");
     end_message(2193);
 }
 
@@ -28547,7 +28663,6 @@ static int init_emit(void) {
    seen: yes (or an empty line), no, explored (yes, but go no further from
    it: seen, as in TLC's set of fingerprints), or show the states or what
    changes. Of a state or a step not yet complete, TRUE. */
-static uint64_t *picked_explored;
 static int picked_seen(uint64_t fp) {
     for (int i = 0; i < npicked_explored; i++) if (picked_explored[i] == fp) return 1;
     return 0;
@@ -32516,7 +32631,7 @@ static int dfid(void) {
     /* TLC crashes checking _POSSIBLE here; the predicates are checked as
        after a simulation, over the states to the depth reached */
     int missing = ran && !dfid_error ? check_possibles() : 0;
-    if (done && !dfid_error && !missing) printf("Model checking completed. No error has been found.\n");
+    if (done && !dfid_error && !missing) report_success(generated, nstates);
     print_counts(0);
     return !ran ? MANYAN_ERROR : missing ? missing : dfid_error;
 }
