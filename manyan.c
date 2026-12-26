@@ -39180,10 +39180,21 @@ static int scc_search(int *roots, int nroots, int mark) {
     return found;
 }
 
-static int in_set(int *nodes, int n, int x) {
-    for (int i = 0; i < n; i++) if (nodes[i] == x) return 1;
-    return 0;
+/* The set of product nodes last made by set_members: those stamped with
+   the count of sets made. */
+static int *stamps, nstamps, nsets;
+
+static void set_members(const int *nodes, int n) {
+    if (nstamps < npnodes) {
+        stamps = xrealloc(stamps, sizeof *stamps * (size_t)npnodes);
+        memset(stamps + nstamps, 0, sizeof *stamps * (size_t)(npnodes - nstamps));
+        nstamps = npnodes;
+    }
+    nsets++;
+    for (int i = 0; i < n; i++) stamps[nodes[i]] = nsets;
 }
+
+static int is_member(int x) { return x < nstamps && stamps[x] == nsets; }
 
 static int *accepted;   /* the accepted component */
 static int naccepted;
@@ -39200,9 +39211,10 @@ static int fair_edge(int f, int p, int k) {
 
 static int accept_component(int *nodes, int n) {
     /* A component must have an edge inside it. */
+    set_members(nodes, n);
     int internal = 0;
     for (int i = 0; i < n && !internal; i++)
-        for (int k = 0; k < pem_succs(nodes[i]) && !internal; k++) internal = in_set(nodes, n, pnodes[nodes[i]].succ[k]);
+        for (int k = 0; k < pem_succs(nodes[i]) && !internal; k++) internal = is_member(pnodes[nodes[i]].succ[k]);
     if (!internal) return -1;
     for (int e = 0; e < neventualities; e++) {
         int ok = 0;
@@ -39215,14 +39227,14 @@ static int accept_component(int *nodes, int n) {
             int ok = pem_off[f];
             for (int i = 0; i < n && !ok; i++)
                 for (int k = 0; k < pem_succs(nodes[i]) && !ok; k++)
-                    ok = in_set(nodes, n, pnodes[nodes[i]].succ[k]) && fair_edge(f, nodes[i], k);
+                    ok = is_member(pnodes[nodes[i]].succ[k]) && fair_edge(f, nodes[i], k);
             if (!ok) return -1;
             continue;
         }
         int step = 0, disabled = 0, enabled_any = 0;
         for (int i = 0; i < n && !step; i++)
             for (int k = 0; k < pnodes[nodes[i]].nsucc && !step; k++)
-                if (in_set(nodes, n, pnodes[nodes[i]].succ[k]))
+                if (is_member(pnodes[nodes[i]].succ[k]))
                     step = fair_step(fr, pnodes[nodes[i]].state, pnode_act(&pnodes[nodes[i]], k) == STUTTER ? STUTTER : pnodes[pnodes[nodes[i]].succ[k]].state, pnodes[nodes[i]].tnode, pnodes[pnodes[nodes[i]].succ[k]].tnode);
         if (step) continue;
         for (int i = 0; i < n; i++) {
@@ -39264,6 +39276,7 @@ static int product_path(int *from, int nfrom, int to, int *allowed, int nallowed
     int *pact = xmalloc(sizeof(int) * (size_t)n);
     int *queue = xmalloc(sizeof(int) * (size_t)n);
     for (int i = 0; i < n; i++) prev[i] = -2;
+    if (allowed) set_members(allowed, nallowed);
     int qh = 0, qt = 0;
     for (int i = 0; i < nfrom; i++) if (prev[from[i]] == -2) { prev[from[i]] = -1; pact[from[i]] = -1; queue[qt++] = from[i]; }
     int found = 0;
@@ -39274,7 +39287,7 @@ static int product_path(int *from, int nfrom, int to, int *allowed, int nallowed
         for (int k = 0; k < pnodes[v].nsucc; k++) {
             int w = pnodes[v].succ[k];
             if (w >= n || prev[w] != -2) continue;
-            if (allowed && !in_set(allowed, nallowed, w)) continue;
+            if (allowed && !is_member(w)) continue;
             prev[w] = v;
             pact[w] = pnode_act(&pnodes[v], k);
             queue[qt++] = w;
