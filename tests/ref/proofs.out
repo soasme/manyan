@@ -739,3 +739,6 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
+InstRec
+invariant Inv proved as written
+invariant Ok proved as written

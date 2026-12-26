@@ -421,7 +421,7 @@ theorem instance_step {ρ : Scope U} {decl : List _root_.String} {kp : _root_.St
       ρ.lookup c = some (M.substMeaning (opd c) ρ (es c)))
     (hes : ∀ c ∈ decl.filter (!kp ·), ∀ z, Mentions z (sb c) → z ∉ sp c → z ∉ (decl.filter (!kp ·)).map imgc)
     (hent : ∀ c ∈ decl.filter (!kp ·), M.plainMeaning ρ (sp c) (sb c) = M.substMeaning (opd c) ρ (es c))
-    (hrec : ∀ q ∈ defs, ¬ Mentions q.1 q.2.2) (hl : Later defs)
+    (hl : Later defs)
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y, Mentions y q.2.2 →
       (y ∈ decl ∨ (y ∉ decl.map imgc ∧ ρ.lookup y = M.preludeScope.lookup y)) ∨ y ∈ pre.map (·.1))
     (hc : Untouched (extAll g (declR decl imgc) defs) ["@", "$self", "$any", "SelectSeq"])
@@ -647,7 +647,7 @@ theorem inst_base {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : M
       z ∉ (instSub i n' c).1 → z ∉ ((n'.vars ++ n'.consts).filter (!instKept i ·)).map (instInner i n'))
     (hent : ∀ c ∈ (n'.vars ++ n'.consts).filter (!instKept i ·),
       M.plainMeaning ρ (instSub i n' c).1 (instSub i n' c).2 = M.substMeaning (declaredArity mods n N c) ρ (instEs i c))
-    (hrec : ∀ q ∈ n'.defs, ¬ Mentions q.1 q.2.2) (hl : Later n'.defs)
+    (hl : Later n'.defs)
     (hm : ∀ pre q post, n'.defs = pre ++ q :: post → ∀ y, Mentions y q.2.2 →
       (y ∈ n'.vars ++ n'.consts ∨ (y ∉ (n'.vars ++ n'.consts).map (instInner i n') ∧
         ρ.lookup y = M.preludeScope.lookup y)) ∨ y ∈ pre.map (·.1))
@@ -673,7 +673,7 @@ theorem inst_base {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : M
       hdn hin hnd hdisj
       (fun a _ b _ e => (String.append_right_inj _).mp e) hcg
       (fun c hc hk => ⟨instInner_kept hk, hkept c hc hk⟩)
-      hes hent hrec hl hm (by rw [extAll_instR hnd hdisj]; exact hc) (by rw [extAll_instR hnd hdisj]; exact hq) x hx
+      hes hent hl hm (by rw [extAll_instR hnd hdisj]; exact hc) (by rw [extAll_instR hnd hdisj]; exact hq) x hx
     rw [extAll_instR hnd hdisj] at hstep
     rw [hstep]
     have hkey : instPre i ++ x ∈ (M.instEntries mods n i N ρ).map (·.1) := Decidable.byContradiction fun hc => by

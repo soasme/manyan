@@ -296,7 +296,6 @@ structure InstOk (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : Mo
   -- what the flattening defines for `c` means what `c` does in `N` (`Manyanlib/Ref/Spec/OpConst.lean`)
   values : ∀ c ∈ (n'.vars ++ n'.consts).filter (!instKept i ·),
     M.plainMeaning ρ (instSub i n' c).1 (instSub i n' c).2 = M.substMeaning (declaredArity mods n N c) ρ (instEs i c)
-  noRec : ∀ q ∈ n'.defs, ¬ Mentions q.1 q.2.2
   later : Later n'.defs
   free : ∀ pre q post, n'.defs = pre ++ q :: post → ∀ y, Mentions y q.2.2 →
     (y ∈ (n'.vars ++ n'.consts) ∨ (y ∉ (n'.vars ++ n'.consts).map (instInner i n') ∧ ρ.lookup y = M.preludeScope.lookup y)) ∨ y ∈ pre.map (·.1)
@@ -357,7 +356,7 @@ theorem InstOk.base {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN :
     (fun c hc => by
       rw [← substMeaning_congr (harg c (List.mem_filter.1 hc).1), ← h.values c hc]
       exact (plainMeaning_relF hSel hrel fun x hx => h.unappliedSub x hx.1 hx.2.1 hx.2.2 _ hc).symm)
-    h.noRec h.later
+    h.later
     (fun pre q post e z hz => by
       rcases h.free pre q post e z hz with (h1 | ⟨h1, h2⟩) | h3
       · exact .inl (.inl h1)
