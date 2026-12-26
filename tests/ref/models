@@ -216,3 +216,4 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+InstEnabledAtom

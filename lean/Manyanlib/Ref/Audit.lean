@@ -384,4 +384,12 @@ namespace Manyanlib.Ref
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
 
+-- `\EE` and `\AA` as `tden` reads them (`Manyanlib/Ref/Spec/Temporal.lean`, `Manyanlib/Ref/Open.lean`): *The Temporal
+-- Logic of Actions* §8.2's formula (49), `\AA h : F` as `~\EE h : ~F`; of a behavior of `vars`, `\EE` is `Hidden`.
+#assert_axioms Spec.Model.law_tEE Spec.Model.law_tEE_hidden Spec.Model.law_tEE_intro Spec.Model.law_tEE_mono
+#assert_axioms Spec.Model.law_tAA Spec.Model.law_tAA_elim Spec.Model.law_tAA_mono Spec.Model.law_tAA_EE
+-- An instance's `ENABLED` inside a larger atom is read through its twin, as a whole atom's is (#289).
+#assert_axioms Spec.Model.law_atom_not Spec.Model.law_atom_and Spec.Model.law_atom_or Spec.Model.law_atom_imp
+#assert_axioms Spec.Model.law_atom_iff Spec.Model.law_tnot
+
 end Manyanlib.Ref
