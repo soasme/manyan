@@ -1444,7 +1444,9 @@ partial def configP : P Config := do
           let _ ← next
           match ← inModule with
           | some n => c := { c with modSubsts := c.modSubsts ++ [(n, w, ← substTarget)] }
-          | none => c := { c with substs := c.substs ++ [(w, ← substTarget)] }
+          | none =>   -- a later replacement or value of a constant holds, as TLC
+            let t ← substTarget
+            c := { c with substs := c.substs.filter (·.1 != w) ++ [(w, t)] }
         else if ← isSym "(" then
           let _ ← next
           let args ← list ")"
@@ -1454,13 +1456,16 @@ partial def configP : P Config := do
           expect "="
           match ← inModule with
           | some n => c := { c with modConsts := c.modConsts ++ [(n, w, lower (← expr 6))] }
-          | none => c := { c with consts := c.consts ++ [(w, lower (← expr 6))] }
+          | none =>
+            let e := lower (← expr 6)
+            c := { c with consts := c.consts.filter (·.1 != w) ++ [(w, e)] }
       | _ => throw s!"{w} outside a section of the configuration"
     -- ++ <- Plus: an operator a constant declares
     | .sym o =>
       if (part == "CONSTANT" || part == "CONSTANTS") && (← peek 1) == .sym "<-" then
         let _ ← next; let _ ← next
-        c := { c with substs := c.substs ++ [(o, ← substTarget)] }
+        let t ← substTarget
+        c := { c with substs := c.substs.filter (·.1 != o) ++ [(o, t)] }
       else throw s!"unexpected {repr (Tok.sym o)} in the configuration"
     | t => throw s!"unexpected {t.text} in the configuration"
   pure c

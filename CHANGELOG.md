@@ -26,6 +26,8 @@ Unreleased:
   invariant, as TLC gives (#418).
 - `-add` and `-remove` replaced a symlinked tlasm.json with a regular file, and
   widened its permissions (#347).
+- `manyan-sem` read the first of a constant given twice in a configuration,
+  where TLC and Manyan take the last (#747).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
