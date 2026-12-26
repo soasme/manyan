@@ -13031,6 +13031,7 @@ typedef struct { Value *f, *a, *v; unsigned frees, closes; int keep_lazy, depth,
 enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16, SCAN_PARAM = 32, SCAN_STATE = 64 };   /* expr_scan */
 static int expr_scan(Expr *e);
 static int subst_varies(Def *decl, Expr *x);
+static int level_bound(Expr *e);
 static inline uint64_t elem_hash(Value *v);
 static uint64_t prime_now, primes;   /* the evaluation of a prime under way, and how many began */
 static Inst *enabled_now;
@@ -19088,7 +19089,7 @@ static int expr_scan(Expr *e) {
    constant, of a step for a variable. x * 1 is of SANY's level 0 by
    Naturals' a*b == TRUE, and reads x. */
 static int subst_varies(Def *decl, Expr *x) {
-    return expr_level(x) > (decl->kind == D_VAR) || (decl->kind != D_VAR && expr_scan(x) & SCAN_STATE);
+    return expr_level(x) > (decl->kind == D_VAR) || (decl->kind != D_VAR && (expr_scan(x) & SCAN_STATE || level_bound(x)));
 }
 
 static int declares(Module *m, Def *d) {
