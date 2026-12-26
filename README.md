@@ -44,7 +44,7 @@ repository, or with that file and
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.36.6
+manyan version 0.36.7
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:

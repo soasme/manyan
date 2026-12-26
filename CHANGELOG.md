@@ -1,5 +1,26 @@
 Unreleased:
 
+2026-12-27 0.36.7:
+
+- Soundness: an invariant or property could pass that TLC finds violated, when
+  its level was bound through an INSTANCE or a configuration's replacement
+  (#1080, #1084, #1085).
+- Soundness: a function reading TLCGet was computed once, where TLC computes it
+  where it is applied (#1088).
+- With -strict, TLCGet passed as an operator argument is read where it is used
+  (#1086).
+- tlasm: a manifest that is not JSON is refused, not repaired (#349).
+- DyadicRationals: a gcd of 2^31 is reported as TLC reports it (#853).
+- The Python wheels ship libmanyan.a, for pyspec's build (#494).
+- ReplaceAllSubSeqs' replacement is left unevaluated, as in TLC (#825).
+- atoi reads any decimal digit, as TLC (#829).
+- An instance's definition through nested instances takes its level from what
+  it uses, as SANY (#817).
+- When a trace cannot be rebuilt, a step having too many successors, where the
+  rebuild was is printed.
+- IsFiniteSet(Seq(S)) asks whether S is empty, as TLC (#836).
+- An infix operator symbol before IN in a LET's INSTANCE is read, as SANY (#820).
+
 2026-12-27 0.36.6:
 
 - A set past -maxSetSize failed only after its intervals were made; it now
