@@ -613,39 +613,45 @@ partial def appliedFns (e : Lean.Expr) (acc : Array Lean.Expr) : Array Lean.Expr
   | _ => acc
 
 open Lean Meta Elab Tactic in
-/-- `tla_inst`: each hypothesis `∀ x : A, P x`, `A` not a proposition, at each
-local of type `A`, and at each function `f` a hypothesis applies, `f[k]`, where `f`
-is a term of no bound variable. It does so in three rounds, each at what the one
-before left: the instances, and the witnesses of their `∃`. `grind` takes no instance of a hypothesis whose bound variable is all
-of its pattern, as with `∀ S, (∀ x, x \in S) => FALSE` and the `x` of a goal, or
-`Cantor`'s `f`, with `[x \in S |-> x]` of another hypothesis. -/
+/-- `tla_inst`: of a goal that is a negation, its hypothesis, and each hypothesis
+`∀ x : A, P x` at each local of type `A`, `P → Q` at a local that says `P`, and at each
+function `f` a hypothesis applies, `f[k]`, where `f` is a term of no bound variable.
+Three rounds, each at what the one before left: the instances, and the witnesses
+of their `∃`; the functions are those of the first two rounds. `grind` takes no instance of a hypothesis
+whose bound variable is all of its pattern, as with `∀ S, (∀ x, x \in S) => FALSE` and
+the `x` of a goal, or `Cantor`'s `f`, with `[x \in S |-> x]` of another hypothesis. -/
 elab "tla_inst" : tactic => do
+  if (← whnf (← instantiateMVars (← (← getMainGoal).getType))).isForall then
+    liftMetaTactic fun g => do pure [(← g.intro1).2]
+  let mut fns : Array Lean.Expr := #[]
   let mut added := false
-  for _ in [0:3] do
-    added := (← withMainContext do
+  for round in [0:3] do
+    let (new, fs) ← withMainContext do
       let lctx ← getLCtx
       let mut types : Array Lean.Expr := #[]
       for d in lctx do
         unless d.isImplementationDetail do types := types.push (← instantiateMVars d.type)
-      let fns := types.foldl (init := (#[] : Array Lean.Expr)) fun acc ty => appliedFns ty acc
+      let fs := if round < 2 then types.foldl (init := fns) fun acc ty => appliedFns ty acc else fns
       let locals := lctx.foldl (init := (#[] : Array Lean.Expr)) fun acc y =>
         if y.isImplementationDetail then acc else acc.push y.toExpr
       let mut facts : Array Lean.Expr := #[]
       for d in lctx do
         unless d.isImplementationDetail do
           if let .forallE _ a _ _ ← instantiateMVars d.type then
-            unless ← isProp a do
-              for y in locals ++ fns do
-                if y != d.toExpr && (← isDefEq (← inferType y) a) then facts := facts.push (mkApp d.toExpr y)
-      let mut added := false
+            -- `P → Q` at a local that says `P`, `∀ x, ...` at each `x`
+            for y in (if ← isProp a then locals else locals ++ fs) do
+              if y != d.toExpr && (← isDefEq (← inferType y) a) then facts := facts.push (mkApp d.toExpr y)
+      let mut new := false
       for f in facts.extract 0 64 do
         let ty ← instantiateMVars (← inferType f)
         unless types.contains ty do
-          added := true
+          new := true
           liftMetaTactic fun g => do
             let (_, g) ← (← g.assert `inst ty f).intro1P
             pure [g]
-      pure added) || added
+      pure (new, fs)
+    added := added || new
+    fns := fs
     -- the witnesses of the instances, each a local the next round takes
     for _ in [0:8] do
       let some d ← withMainContext do
