@@ -51494,7 +51494,7 @@ static int check_model(const ManyanOptions *o) {
     /* TLC judges fairness and a property's parts on one state of each
        orbit, which misreads what names a permuted value: -strict checks
        liveness on the whole graph. */
-    if (strict && ntemporal_props && !o->simulate) nsymmetry = 0;
+    if (strict && ntemporal_props) nsymmetry = 0;
     int status = symbolic_mode ? 0 : check_temporal_forms(o->simulate);   /* TLC's tableau, built as its checker starts */
     if (!status && dfid_max >= 0 && (o->workers > 1 || ntemporal_props)) {
         int many = o->workers > 1;
