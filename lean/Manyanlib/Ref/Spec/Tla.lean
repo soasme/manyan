@@ -340,11 +340,8 @@ elab "tla_witness" : tactic => withMainContext do
   evalTactic (← `(tactic| simp only [String.reduceEq, ite_true, ite_false]))
 
 open Lean Meta Elab Tactic in
-/-- `tla_diag h`: of each set `{x \in S : P(x)}` a goal or hypothesis names,
-whether each value the context has, the set itself one, is in it. No term
-of the goal need say so, as none does in a diagonal argument. -/
-elab "tla_diag " h:term : tactic => withMainContext do
-  let h ← elabTerm h none
+/-- The sets `{x \in S : P(x)}` the goal and the context name, each once. -/
+def diagSets : TacticM (Array Expr) := withMainContext do
   let mut sets : Array Expr := #[]
   let mut types := #[← instantiateMVars (← (← getMainGoal).getType)]
   for d in ← getLCtx do
@@ -359,7 +356,15 @@ elab "tla_diag " h:term : tactic => withMainContext do
       | .mdata _ b => go b acc
       | _ => acc
     sets := go t sets
-  for D in sets do
+  return sets
+
+open Lean Meta Elab Tactic in
+/-- `tla_diag h`: of each set `{x \in S : P(x)}` a goal or hypothesis names,
+whether each value the context has, the set itself one, is in it. No term
+of the goal need say so, as none does in a diagonal argument. -/
+elab "tla_diag " h:term : tactic => withMainContext do
+  let h ← elabTerm h none
+  for D in ← diagSets do
     let U ← inferType D
     let mut ys := #[D]
     for d in ← getLCtx do
@@ -596,6 +601,60 @@ elab "tla_branch" : tactic => do
   if leaves.length < 2 then throwError "tla_branch: the step has one branch"
   replaceMainGoal leaves
 
+open Lean in
+/-- The functions `f` of `f[k]` in `e` that are no local and name no bound variable. -/
+partial def appliedFns (e : Lean.Expr) (acc : Array Lean.Expr) : Array Lean.Expr :=
+  let acc := if e.isAppOfArity ``Manyanlib.Ref.Spec.Model.fapply 4 && !(e.getArg! 2).hasLooseBVars &&
+      !(e.getArg! 2).isFVar && !acc.contains (e.getArg! 2) then acc.push (e.getArg! 2) else acc
+  match e with
+  | .app f a => appliedFns a (appliedFns f acc)
+  | .lam _ t b _ | .forallE _ t b _ => appliedFns b (appliedFns t acc)
+  | .mdata _ b => appliedFns b acc
+  | _ => acc
+
+open Lean Meta Elab Tactic in
+/-- `tla_inst`: each hypothesis `∀ x : A, P x`, `A` not a proposition, at each
+local of type `A`, and at each function `f` a hypothesis applies, `f[k]`, where `f`
+is a term of no bound variable. It does so in three rounds, each at what the one
+before left: the instances, and the witnesses of their `∃`. `grind` takes no instance of a hypothesis whose bound variable is all
+of its pattern, as with `∀ S, (∀ x, x \in S) => FALSE` and the `x` of a goal, or
+`Cantor`'s `f`, with `[x \in S |-> x]` of another hypothesis. -/
+elab "tla_inst" : tactic => do
+  let mut added := false
+  for _ in [0:3] do
+    added := (← withMainContext do
+      let lctx ← getLCtx
+      let mut types : Array Lean.Expr := #[]
+      for d in lctx do
+        unless d.isImplementationDetail do types := types.push (← instantiateMVars d.type)
+      let fns := types.foldl (init := (#[] : Array Lean.Expr)) fun acc ty => appliedFns ty acc
+      let locals := lctx.foldl (init := (#[] : Array Lean.Expr)) fun acc y =>
+        if y.isImplementationDetail then acc else acc.push y.toExpr
+      let mut facts : Array Lean.Expr := #[]
+      for d in lctx do
+        unless d.isImplementationDetail do
+          if let .forallE _ a _ _ ← instantiateMVars d.type then
+            unless ← isProp a do
+              for y in locals ++ fns do
+                if y != d.toExpr && (← isDefEq (← inferType y) a) then facts := facts.push (mkApp d.toExpr y)
+      let mut added := false
+      for f in facts.extract 0 64 do
+        let ty ← instantiateMVars (← inferType f)
+        unless types.contains ty do
+          added := true
+          liftMetaTactic fun g => do
+            let (_, g) ← (← g.assert `inst ty f).intro1P
+            pure [g]
+      pure added) || added
+    -- the witnesses of the instances, each a local the next round takes
+    for _ in [0:8] do
+      let some d ← withMainContext do
+        (← getLCtx).findDeclM? fun d => do
+          if !d.isImplementationDetail && (← instantiateMVars d.type).isAppOfArity ``Exists 2 then pure (some d) else pure none
+        | break
+      liftMetaTactic fun g => do pure ((← g.cases d.fvarId).toList.map (·.mvarId))
+  unless added do throwError "tla_inst: nothing to instantiate"
+
 /-- The goals of `tla_close` that frame does not close: `grind` with the facts above, else
 with the diagonal sets of the context, else the integers, else each branch of the step. -/
 syntax "tla_finish " term : tactic
@@ -605,6 +664,9 @@ macro_rules
       | tla_grind $h
       | (tla_diag $h
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
+         tla_grind $h)
+      | (tla_inst
+         simp (config := { failIfUnchanged := false }) only [not_holds_false] at *
          tla_grind $h)
       | tla_arith $h
       | tla_lo $h
@@ -625,6 +687,24 @@ macro_rules
            tla_finish $h)
       | (refine Or.inl ?_; tla_lo $h)
       | (refine Or.inr ?_; tla_lo $h)))
+
+open Lean Meta Elab Tactic in
+/-- `tla_set_witness h`: of a goal `∃ A, G A`, a set `{x \in S : P(x)}` the goal or
+context names (`diagSets`) for `A`, where `tla_finish` then closes `G`. A diagonal
+argument's `WITNESS` is such a set. -/
+elab "tla_set_witness " h:term : tactic => withMainContext do
+  let tgt ← whnfR (← instantiateMVars (← (← getMainGoal).getType))
+  unless tgt.isAppOfArity ``Exists 2 do throwError "tla_set_witness: not ∃"
+  let U := tgt.getArg! 0
+  for D in ← diagSets do
+    if ← isDefEq (← inferType D) U then
+      let s ← saveState
+      try
+        evalTactic (← `(tactic| refine ⟨$(← Term.exprToSyntax D), ?_⟩))
+        evalTactic (← `(tactic| tla_finish $h))
+        return
+      catch _ => s.restore
+  throwError "tla_set_witness: no set closes it"
 
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
@@ -651,6 +731,7 @@ macro_rules
     all_goals first
       | tla_frame
       | tla_finish $h
+      | tla_set_witness $h
       -- Last, as doing it for every goal costs `TwoPhase` a step: a conjunct for each
       -- field of a record set's member, and again.
       | (simp only [forall_eq_or_imp, forall_eq] at *
