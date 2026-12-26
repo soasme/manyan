@@ -16649,7 +16649,9 @@ NATIVE(n_bagin) {   /* Bags' e \in DOMAIN B, as TLC since a121004 */
     UNUSED;
     Value *f = bag_fcn(a[1]);
     if (!f) fail_module("The second argument of BagIn should be a function with a finite domain, but instead it is:\n%s", pretty(a[1]));
-    return BOOLV(fcn_index(f, a[0]) >= 0);
+    for (int i = 0; i < f->n; i++)
+        if (veq(a[0], fcn_key(f, i))) return TRUEV;   /* each in turn, failing where they do not compare */
+    return FALSEV;
 }
 
 NATIVE(n_copiesin) {
