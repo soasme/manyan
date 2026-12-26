@@ -15409,16 +15409,17 @@ static Value **copy_values(Value **vs, int n, long *budget) {
 
 static Value *def_value(Def *d, Ctx c);
 static unsigned long effects;   /* the prints, draws, TLCSets and reads of the run so far */
+static unsigned long evaled_effects;   /* those made inside TLCEval */
 static unsigned long tlcsets;
 static int precomputing;   /* evaluate_constant's attempt, which TLCSet fails */
 
-/* Constant definition d, computed and kept; whether it had an effect,
-   kept too. One whose computing reached a TLCSet, TLC does not keep: it is
+/* Constant definition d, computed and kept; whether it had an effect
+   outside TLCEval, kept too: what one draws or prints inside it, TLC keeps. One whose computing reached a TLCSet, TLC does not keep: it is
    computed each time (uncached). */
 static __attribute__((noinline)) Value *cache_def(Def *d) {
-    unsigned long seen = effects, sets = tlcsets;
+    unsigned long seen = effects, sets = tlcsets, evaled = evaled_effects;
     Value *v = def_value(d, (Ctx){NULL, NULL});
-    d->effectful = effects != seen;
+    d->effectful = effects - seen != evaled_effects - evaled;
     if (tlcsets != sets) d->uncached = 1;
     else d->cache = v;
     return v;
@@ -17019,8 +17020,10 @@ static Value *tlceval_convert(Value *v) {
    -strict leaves the value as it is. */
 NATIVE(n_tlceval) {
     UNUSED;
+    unsigned long seen = effects, evaled = evaled_effects;
     Value *v = tlceval_convert(a ? a[0] : eval(call->args[0], c));
     if (!strict && !c.env && !expr_level(call->args[0])) deep_normalize(v);
+    evaled_effects = evaled + (effects - seen);
     return v;
 }
 
