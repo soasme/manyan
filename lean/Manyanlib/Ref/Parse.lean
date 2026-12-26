@@ -72,7 +72,10 @@ where
     -- a word of letters, digits and _ is a name unless it is all digits: 1a is a name
     else if c.isAlphanum || c == '_' then
       let w := all.takeWhile fun d => d.isAlphanum || d == '_'
-      let t := if w.all Char.isDigit then .num (String.ofList w).toNat! else .id (String.ofList w)
+      -- the `00` of a step label `<2>00` is kept as written, a name
+      let label := w.head? == some '0' && w.length > 1 && (out.back?.any fun u => u.tok == .sym ">" && u.col + 1 == col) &&
+        (out[out.size - 3]?.any (·.tok == .sym "<"))
+      let t := if w.all Char.isDigit && !label then .num (String.ofList w).toNat! else .id (String.ofList w)
       -- a decimal, 3.14 (16.1.11): a real number, which `ref` does not have
       match all.drop w.length with
       | '.' :: d :: _ =>
