@@ -57,7 +57,7 @@ def inlines? (mods : List Module) (k : _root_.Nat) : _root_.Nat → Module → B
       | none => true) &&
     m.instances.all (fun i => match mods.find? (·.name == i.module) with
       | none => true
-      | some N => !i.isLocal && noEnabled? N && noEnabled? (inline mods k N) && inlines? mods k n N &&
+      | some N => !i.isLocal && untwinned? mods n N && untwinned? mods' n (inline mods k N) && inlines? mods k n N &&
           (declared mods n N).all (declared mods' n (inline mods k N)).contains &&
           (declared mods' n (inline mods k N)).all (declared mods n N).contains &&
           (declared mods n N).all fun c => declaredArity mods n N c == declaredArity mods' n (inline mods k N) c) &&
@@ -400,7 +400,7 @@ theorem definedSeq_inline {mods : List Module} {k : _root_.Nat} : ∀ {n m}, inl
           | some N =>
             simp only [hf, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.not_eq_true', and_assoc] at hc
             obtain ⟨hl, htw, htw', hN, hd1, hd2, har⟩ := hc
-            simp only [hf, Option.map_some, noEnabled?_twin htw, noEnabled?_twin htw']
+            simp only [hf, Option.map_some, untwinned?_sound htw, untwinned?_sound htw']
             -- what the instanced module reads its constants by
             have hσN : ∀ (ρ ρ' : Scope U), (∀ y, ρ.lookup y = ρ'.lookup y) → ∀ y,
                 ((declared mods n N).map (fun c => (c, M.substMeaning (declaredArity mods n N c) ρ
@@ -531,7 +531,7 @@ theorem unitsFlat_inline {mods : List Module} {k : _root_.Nat} : ∀ {n m}, inli
       have := hinst i hi
       simp only [hf, Bool.and_eq_true, and_assoc] at this
       obtain ⟨-, htw, htw', hin, -⟩ := this
-      rw [noEnabled?_twin htw, noEnabled?_twin htw']
+      rw [untwinned?_sound htw, untwinned?_sound htw']
       exact unitsFlat_inline hin
     refine ⟨⟨unitsLater?_sound hu, self hd, fun x hx e hf => ?_, fun i hi N hf => (inst i (units_inr hi) N hf).1⟩,
       ⟨unitsLater?_sound hu', self hd', fun x hx e hf => ?_, fun i hi N hf => ?_⟩⟩

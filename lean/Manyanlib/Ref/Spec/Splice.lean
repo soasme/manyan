@@ -164,14 +164,15 @@ def splices? (mods : List Module) (n : _root_.Nat) (m : Module) : Bool :=
     X.instances.all (fun i => !i.isLocal && !i.name.isEmpty && decide (i.after ≤ X.defs.length) &&
       match mods.find? (·.name == i.module) with
       | none => true
-      | some N => plain? mods n N && plain? mods (n + 1) N && noEnabled? N && laterUses? (flatPlain mods n N) &&
+      | some N => plain? mods n N && plain? mods (n + 1) N && untwinned? mods n N && untwinned? mods (n + 1) N &&
+          laterUses? (flatPlain mods n N) &&
           laterUses? (flatPlain mods (n + 1) N) &&
           theirs.all fun r => (declared mods n N).all fun c => !mentions? r ((i.substs.lookup c).getD (.name c))) &&
     rest.all (fun e => plain? mods (n + 1) e && laterUses? (flatPlain mods (n + 1) e)) &&
     theirs.all (fun r => X.defs.all (fun q => !mentions? r q.2.2) && r.toList.all (· != '!')) &&
     m.instances.all (fun i => match mods.find? (·.name == i.module) with
       | none => true
-      | some N => plain? mods (n + 1) N && noEnabled? N && laterUses? (flatPlain mods (n + 1) N)) &&
+      | some N => plain? mods (n + 1) N && untwinned? mods (n + 1) N && laterUses? (flatPlain mods (n + 1) N)) &&
     unitsLater? mods (n + 1) (units m) && laterUses? m.defs &&
     unitsLater? mods n (units X) && laterUses? X.defs &&
     unitsLater? mods (n + 1) (units (spliceIn X m)) && laterUses? (spliceIn X m).defs
@@ -385,7 +386,7 @@ theorem definedSeq_splice {mods : List Module} {n : _root_.Nat} {m : Module} (h 
           | none => dsimp only; rw [hfN]
           | some N =>
             simp only [hfN, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', and_assoc] at hN
-            obtain ⟨p0, p1, htw, -, -, hsub⟩ := hN
+            obtain ⟨p0, p1, htw, htw', -, -, hsub⟩ := hN
             have subst : ∀ (ρ : Scope U),
                 (declared mods n N).map (fun c => (c, M.substMeaning (declaredArity mods n N c)
                   (ρ ++ (out.map (·.2) ++ xExt ++ σ)) ((i.substs.lookup c).getD (.name c))))
@@ -401,7 +402,7 @@ theorem definedSeq_splice {mods : List Module} {n : _root_.Nat} {m : Module} (h 
                     rw [mentions?_complete hz] at this
                     cases this)
               rw [M.substMeaning_congr (M.argMeaning_agree a)]
-            simp only [hfN, declared_plain p0, declaredArity_plain _ p0, noEnabled?_twin htw, definedSeq_plain p0]
+            simp only [hfN, declared_plain p0, declaredArity_plain _ p0, untwinned?_sound htw, untwinned?_sound htw', definedSeq_plain p0]
             have pre : (if i.name.isEmpty then "" else i.name ++ "!") = i.name ++ "!" := by
               simp [show i.name.isEmpty = false from hname]
             simp only [pre]
@@ -529,15 +530,15 @@ theorem unitsFlat_splice {mods : List Module} {n : _root_.Nat} {m : Module} (h :
       intro i hi N hf
       have := hXi i hi
       simp only [hf, Bool.and_eq_true, and_assoc] at this
-      obtain ⟨-, -, -, p0, p1, htw, l0, l, -⟩ := this
-      rw [noEnabled?_twin htw, noEnabled?_twin htw]
+      obtain ⟨-, -, -, p0, p1, htw, htw', l0, l, -⟩ := this
+      rw [untwinned?_sound htw, untwinned?_sound htw']
       exact ⟨unitsFlat_plain (plain?_sound p0) (laterUses?_sound l0), plain p1 l⟩
     have mine : ∀ i ∈ m.instances, ∀ N, mods.find? (·.name == i.module) = some N →
         UnitsFlat mods (n + 1) (twinMod mods (n + 1) N) := by
       intro i hi N hf
       have := hmi i hi
       simp only [hf, Bool.and_eq_true] at this
-      rw [noEnabled?_twin this.1.2]
+      rw [untwinned?_sound this.1.2]
       exact plain this.1.1 this.2
     have hX1 : UnitsFlat mods (n + 1) X := by
       refine ⟨unitsLater?_sound huX, self hdX, fun y hy e he => ?_, fun i hi N hf => (theirs i (units_inr hi) N hf).1⟩

@@ -1508,6 +1508,13 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   if pruned then
     if let .error e := flattenParts mods m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
   let mods := if pruned then mods.map (Spec.Model.prune dropped) else mods
+  -- an instantiated module with `ENABLED` is replaced by its twin (§17.8,
+  -- `modSem_twin`): the flattening then renames no prime under one
+  let twinning := ((mods.flatMap (·.instances) ++ m.instances).map (·.module)).eraseDups.filter fun x =>
+    (mods.find? (·.name == x)).any (!Spec.Model.noEnabled? ·)
+  let twinned := !twinning.isEmpty && Spec.Model.twins? twinning mods (mods.length + 1) m
+  let mods1 := mods
+  let mods := if twinned then mods.map (Spec.Model.twinNamed twinning mods) else mods
   -- a module with instances that is extended first is written in the place of
   -- its `EXTENDS` (`modSem_splice`): flattening takes only plain ones there
   let spliced :=
@@ -1521,9 +1528,14 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
       | .ok fm => (fm.defs.map (·.1)).eraseDups.length != fm.defs.length
       | .error _ => false) &&
     Spec.Model.inlines? mods mods.length (mods.length + 1) m
+  let unwritten := mods
   let (m, mods) := if twice then
       (Spec.Model.inline mods mods.length m, mods.map (Spec.Model.inline mods mods.length))
     else (m, mods)
+  -- SANY's checks run on the modules as written
+  if twinned then
+    if let .error e := flattenParts (if twice then mods1.map (Spec.Model.inline mods1 mods1.length) else mods1)
+        m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
   -- `m` as the file names the modules before the last step, and how `sem_eq` gets
   -- from the module as written to the one flattened
   let m1 := if spliced then "(Spec.Model.splice mods0 m0)" else "m0"
@@ -1531,19 +1543,9 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
       "show mods.length + 1 = mods0.length - 1 + 2 from rfl, M.modSem_splice spliced,\n    show mods0.length - 1 + 2 = mods.length + 1 from rfl, M.modSem_inline inlined, mods_eq, m_eq"
     else if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
-  -- an instantiated module with `ENABLED` is replaced by its twin (§17.8,
-  -- `modSem_twin`): the flattening then renames no prime under one
-  let twinning := ((mods.flatMap (·.instances) ++ m.instances).map (·.module)).eraseDups.filter fun x =>
-    (mods.find? (·.name == x)).any (!Spec.Model.noEnabled? ·)
-  let twinned := !twice && !spliced && !twinning.isEmpty && Spec.Model.twins? twinning mods (mods.length + 1) m
-  let mods1 := mods
-  -- SANY's checks run on the modules as written
-  if twinned then
-    if let .error e := flattenParts mods m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
-  let mods := if twinned then mods.map (Spec.Model.twinNamed twinning mods) else mods
   let unpruned := (if pruned then
       "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else "") ++
-    (if twinned then "← M.modSem_twin twinned mods1 (mods.length + 1) m twins_ok, tmods_eq, " else "")
+    (if twinned then s!"← M.modSem_twin twinned mods1 (mods.length + 1) {if twice || spliced then "m0" else "m"} twins_ok, tmods_eq, " else "")
   -- as written: a module written in another's place leaves its assumptions
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
@@ -1605,7 +1607,7 @@ def m0 : Module :=
   {moduleLit m0}
 
 def mods0 : List Module := [
-  {",\n  ".intercalate (mods0.map moduleLit)}]
+  {",\n  ".intercalate (unwritten.map moduleLit)}]
 
 theorem m_eq : Spec.Model.inline mods0 mods0.length {m1} = m := by kernel_rfl
 
@@ -1629,9 +1631,9 @@ def mods1 : List Module := [
 
 def twinned : List _root_.String := {strsLit twinning}
 
-theorem tmods_eq : mods1.map (Spec.Model.twinNamed twinned mods1) = mods := by kernel_rfl
+theorem tmods_eq : mods1.map (Spec.Model.twinNamed twinned mods1) = {if twice then "mods0" else "mods"} := by kernel_rfl
 
-theorem twins_ok : Spec.Model.twins? twinned mods1 (mods.length + 1) m = true := by decide +kernel
+theorem twins_ok : Spec.Model.twins? twinned mods1 (mods.length + 1) {if twice || spliced then "m0" else "m"} = true := by decide +kernel
 " else ""}{if pruned then s!"
 /-- The modules as written: `mods` is them without the `LOCAL INSTANCE`s of
 those `dropped` names, which no definition of theirs uses. -/
@@ -1656,7 +1658,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if twice || pruned then "mods0" else if twinned then "mods1" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if pruned then "mods0" else if twinned then "mods1" else if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -1703,7 +1705,7 @@ set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
+  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, " ++ unpruned ++ "M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
