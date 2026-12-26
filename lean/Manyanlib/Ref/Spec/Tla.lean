@@ -27,6 +27,11 @@ theorem holds_mem_intvl' (h : M.Axioms) {k a b : U} :
     M.holds (M.mem k (M.intvl a b)) ↔ M.holds (M.mem k M.Int) ∧ M.holds (M.leq a k) ∧ M.holds (M.leq k b) := by
   unfold intvl; rw [holds_mem_subsetOf h, holds_conj]
 
+/-- `A \cap B = B \cap A`, as `inter` unfolds. -/
+theorem inter_comm (h : M.Axioms) (A B : U) :
+    M.subsetOf A (fun x => M.mem x B) = M.subsetOf B (fun x => M.mem x A) :=
+  ext h fun x => by rw [holds_mem_subsetOf h, holds_mem_subsetOf h]; exact and_comm
+
 open Classical in
 /-- `[f EXCEPT ![k] = e][x]`, `x` in `f`'s domain. -/
 theorem update_apply (h : M.Axioms) {f k x : U} {e : U → U} (hx : M.holds (M.mem x (M.DOMAIN f))) :
@@ -658,7 +663,7 @@ macro_rules
       Bool.or_false, Bool.false_or, Bool.not_false, Bool.not_true, Bool.or_true, Bool.true_or, Option.getD_some,
       List.forall_mem_cons, List.forall_mem_nil, forall_const, ite_true, ite_false,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, inter, setminus,
-      holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h, isFin_fold] at *
+      holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h, isFin_fold, inter_comm $h] at *
     intros
     try and_intros
     all_goals try tla_witness
