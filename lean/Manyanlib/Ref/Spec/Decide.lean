@@ -235,7 +235,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && setE? θ O R a && setE? θ O R b) ||
         ((o == "[A]_" || o == "<<A>>_") && core? θ O R a && (core? θ O R b || builtinSet b)) ||
         ((o == "=" || o == "#") && fcnE? θ O R a && fcnE? θ O R b) ||
-        ((o == "=" || o == "#") && partE? θ O R a && partE? θ O R b) ||
+        ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && match hb : b with
           | .op "{}" bs => bs.attach.all fun ⟨c, _⟩ => partE? θ O R c
           | _ => false) ||
@@ -376,6 +376,18 @@ decreasing_by
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
     | (apply Prod.Lex.left; omega)
+
+/-- Whether `e` is of `PartL θ O R`: one of `PartE`, or a function `[x \in S |-> e]` of set expressions. -/
+def partL? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .bind .fcn y s body => (!decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && setE? θ O R body) ||
+      partE? θ O R (.bind .fcn y s body)
+  | e => partE? θ O R e
+termination_by e => (sizeOf e, 4)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
 end
 
 theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? θ O R e = true → Core θ O R e) ∧
@@ -386,6 +398,16 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
     fun _ _ _ hn => absurd hn (Nat.not_lt_zero _), fun _ _ _ hn => absurd hn (Nat.not_lt_zero _)⟩
   | n + 1 => by
     obtain ⟨ihc, ihs, ihf, ihp⟩ := fragment?_sound_n n
+    have hpl : ∀ O R (e : Expr), sizeOf e < n → partL? θ O R e = true → PartL θ O R e := by
+      intro O R e hn h
+      cases e with
+      | bind b y s body =>
+        cases b <;> try (simp only [partL?] at h; exact .part (ihp O R _ hn h))
+        simp only [partL?, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+        rcases h with ⟨⟨⟨h1, h2⟩, hs⟩, hb⟩ | h
+        · exact .fcn h1 h2 (ihs O R s (by simp at hn; omega) hs) (ihs O R body (by simp at hn; omega) hb)
+        · exact .part (ihp O R _ hn h)
+      | _ => simp only [partL?] at h; exact .part (ihp O R _ hn h)
     have hc : ∀ O R (e : Expr), sizeOf e < n + 1 → core? θ O R e = true → Core θ O R e := by
       intro O R e hn h
       cases e with
@@ -439,7 +461,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 · exact .boxSet ca hx
                 · exact .angleSet ca hx
             · exact .eqFcn ho (ihf O R a (by simp at hn; omega) ha) (ihf O R b (by simp at hn; omega) hb)
-            · exact .eqPart ho (ihp O R a (by simp at hn; omega) ha) (ihp O R b (by simp at hn; omega) hb)
+            · exact .eqPart ho (hpl O R a (by simp at hn; omega) ha) (hpl O R b (by simp at hn; omega) hb)
             · cases b with
               | op o' bs =>
                 by_cases ho2 : o' = "{}"

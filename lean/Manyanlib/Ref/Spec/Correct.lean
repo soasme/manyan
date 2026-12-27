@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.PartRep
+import Manyanlib.Ref.Spec.PartLazy
 
 
 /-!
@@ -204,6 +205,35 @@ theorem fcnE_rep {N : _root_.Nat} (n : _root_.Nat)
       exact ihu (fun q' hq' => hne q' (.tail _ hq')) (fun q' hq' => ck q' (.tail _ hq')) (fun q' hq' => cv q' (.tail _ hq')) F' ev' _ rF'
 termination_by n
 
+omit hw hv in
+/-- `[x \in S |-> e]` over a set `S` written out, `e` a set expression: ref writes the function out, a
+member kept unevaluated where its set is. -/
+theorem part_fcn_rep {j K N : _root_.Nat}
+    (ihj : ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+      (tie Oracle.exec w j).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m))
+    {O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    {x : _root_.String} {s body : Expr} {S₀ v₀ : Val} (hx : x ∉ reserved) (hxR : x ∉ R) (cb : SetE θ O R body)
+    (gS : Ground S₀) (wS : M.Wf ι S₀) (eS' : M.den ρ' s m = M.ofVal ι S₀)
+    (e5 : (tie Oracle.exec w j).binder σ ρ .fcn x S₀ body = .ok v₀) :
+    PartRep M ι w K v₀ (M.den ρ' (.bind .fcn x s body) m) := by
+  simp only [den]
+  cases gS with
+  | @set l gl =>
+    have hl : ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩
+    unfold Ctx.binder at e5
+    simp only at e5
+    rw [eS', ofVal_set]
+    obtain ⟨g, eg, e⟩ := bind_ok e5
+    obtain ⟨hk, hv'⟩ := mapM_pair eg
+    have hkl : ∀ p ∈ g, p.1 ∈ l := fun p hp => hk ▸ List.mem_map_of_mem hp
+    have := mkFcn_part h hι (K := K) rfl (F := fun u => M.den ((x, .exp fun _ => u) :: ρ') body m)
+      (fun p hp => hl _ (hkl p hp))
+      (fun _ p hp => ihj σ m hs _ _ body p.2
+        (.val hx hxR ⟨(hl _ (hkl p hp)).1, (hl _ (hkl p hp)).2, rfl⟩ hr) cb (soft_ok (hv' p hp))) e
+    rwa [show g.map (fun p => M.ofVal ι p.1) = l.map (M.ofVal ι) by rw [← hk, List.map_map]; rfl] at this
+  | _ =>
+    simp [Ctx.binder, Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e5
+
 /-- A tuple or a record of set expressions, where ref gives a value of it at depth `n`, stands for the
 function in every model: written out, a member kept unevaluated where its set is (`PartRep`). -/
 theorem partE_rep {N : _root_.Nat} (n : _root_.Nat)
@@ -296,24 +326,46 @@ theorem partE_rep {N : _root_.Nat} (n : _root_.Nat)
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     obtain ⟨gS, wS, eS'⟩ := ihLow j (by omega) N (by omega) σ m hs ρ ρ' s S₀ hr cs es
     rw [force_ground _ gS] at ef; cases ef
-    refine PartRep.canon h ?_
-    simp only [den]
-    cases gS with
-    | @set l gl =>
-      have hl : ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩
-      unfold Ctx.binder at e5
-      simp only at e5
-      rw [eS', ofVal_set]
-      obtain ⟨g, eg, e⟩ := bind_ok e5
-      obtain ⟨hk, hv'⟩ := mapM_pair eg
-      have hkl : ∀ p ∈ g, p.1 ∈ l := fun p hp => hk ▸ List.mem_map_of_mem hp
-      have := mkFcn_part h hι (K := K) rfl (F := fun u => M.den ((x, .exp fun _ => u) :: ρ') body m)
-        (fun p hp => hl _ (hkl p hp))
-        (fun _ p hp => ihj σ m hs _ _ body p.2
-          (.val hx hxR ⟨(hl _ (hkl p hp)).1, (hl _ (hkl p hp)).2, rfl⟩ hr) cb (soft_ok (hv' p hp))) e
-      rwa [show g.map (fun p => M.ofVal ι p.1) = l.map (M.ofVal ι) by rw [← hk, List.map_map]; rfl] at this
-    | _ =>
-      simp [Ctx.binder, Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e5
+    exact PartRep.canon h (part_fcn_rep h hι ihj hs hr hx hxR cb gS wS eS' e5)
+
+/-- So does a function `[x \in S |-> e]` of set expressions, where `S` is a set ref keeps unevaluated:
+a function kept so (`PartValRep`). -/
+theorem partL_rep {N : _root_.Nat} (n : _root_.Nat)
+    (ihSLow : ∀ j < n, ∀ K, j ≤ K → K ≤ N → SoundBelow M ι θ Δ w K → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+      (tie Oracle.exec w j).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m))
+    (ihLow : ∀ j < n, ∀ N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
+    {K : _root_.Nat} (hnK : n ≤ K) (hKN : K ≤ N) (sb : SoundBelow M ι θ Δ w K)
+    {O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartL θ O R e)
+    (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) : PartValRep M ι w K v (M.den ρ' e m) := by
+  cases cp with
+  | part cp => exact .inl (partE_rep h hι hw hv n ihSLow ihLow hnK hKN sb hs hr cp ev)
+  | @fcn _ _ x s body hx hxR cs cb =>
+    obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 := by
+      cases n with
+      | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+      | succ j => exact ⟨j, rfl⟩
+    have ihj : ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+        (tie Oracle.exec w j).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m) :=
+      fun σ m hs ρ ρ' e v hr ce ev => ihSLow j (by omega) K (by omega) hKN sb σ m hs ρ ρ' e v hr ce ev
+    change Val.canon <$> (tie Oracle.exec w j).eval σ ρ (.bind .fcn x s body) = .ok v at ev
+    rcases e5 : (tie Oracle.exec w j).eval σ ρ (.bind .fcn x s body) with _ | v₀
+    · rw [e5] at ev; cases ev
+    rw [e5] at ev; cases ev
+    simp only [Ctx.eval] at e5
+    obtain ⟨S, eS, e5⟩ := bind_ok e5
+    obtain ⟨S₀, es, ef⟩ := bind_ok eS
+    have rS := ihj σ m hs ρ ρ' s S₀ hr cs es
+    rw [rS.force] at ef; cases ef
+    refine PartValRep.canon h ?_
+    rcases id rS with ⟨gS, wS, eS'⟩ | ⟨⟨L, rfl⟩, -⟩
+    · exact .inl (part_fcn_rep h hι ihj hs hr hx hxR cb gS wS eS' e5)
+    · cases binder_fcn_lazy e5
+      refine .inr ⟨L, x, body, ρ, σ, rfl, ?_⟩
+      rw [den, holds_eq.1 (h.DOMAIN _ _)]
+      exact rS
 
 theorem eval_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
@@ -1163,8 +1215,8 @@ theorem eval_rep {n N : _root_.Nat}
       · rw [ea, eb] at ev; cases ev
       rw [ea, eb] at ev; simp only [bind, Except.bind] at ev
       have sbn : SoundBelow M ι θ Δ w n := fun j hj N' hN' {O R} σ m hs ρ ρ' e v hr ce ev => ihLow j hj N' hN' σ m hs ρ ρ' e v hr ce ev
-      have ra := partE_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cp (operand_ok_iff.1 ea)
-      have rb := partE_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cq (operand_ok_iff.1 eb)
+      have ra := partL_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cp (operand_ok_iff.1 ea)
+      have rb := partL_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cq (operand_ok_iff.1 eb)
       rw [mapM_forced _ (by simp; exact ⟨ra.force _, rb.force _⟩)] at ev
       dsimp only at ev
       rcases ho' with rfl | rfl
@@ -2263,13 +2315,13 @@ theorem ev_fcn_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m 
     (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     hs hr cf ev
 
-/-- A tuple or a record of set expressions' value stands for the function, written out, a member kept
-unevaluated where its set is. -/
+/-- A tuple, a record or a function of set expressions' value stands for the function, written out, a
+member kept unevaluated where its set is, or kept unevaluated where its set is not enumerated. -/
 theorem ev_part_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U}
     (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
-    (hN : n ≤ N) (cp : PartE θ O R e) (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
-    PartRep M ι w n v (M.den ρ' e m) :=
-  partE_rep h hι hw hv n
+    (hN : n ≤ N) (cp : PartL θ O R e) (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
+    PartValRep M ι w n v (M.den ρ' e m) :=
+  partL_rep h hι hw hv n
     (fun j hj K hK hKN sb {_ _} σ m hs ρ ρ' e v hr cs ev =>
       (ev_both h hι hw hv j).2 N K _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
     (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
