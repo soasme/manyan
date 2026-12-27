@@ -195,6 +195,8 @@ LET F(S) == {x \in SUBSET S : x # {}} IN F({1,2})
 {[{1,2} -> {3}]}
 {[a : {1,2}, b : {3}]}
 {{1,2} \X {3}}
+LET a + b == a * b IN <<3 + 4, LET F(Op(_, _)) == Op(2, 5) IN F( + ), (LET a + b == a - b IN 9 + 4)>>
+LET a + b == a * b IN LET c == 1 + 2 IN <<c, 3 + 4>>
 DOMAIN [x \in Nat |-> x]
 DOMAIN [x \in Int |-> SUBSET {x}]
 DOMAIN [x \in STRING |-> 1 \div 0]
