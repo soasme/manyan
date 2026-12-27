@@ -29100,6 +29100,7 @@ static int next_emit(void) {
    state, in Init only the one that completed it. */
 struct Cov {
     Expr *e;              /* NULL for a root */
+    Expr *at;             /* a root's: where TLC puts it, if not at pred */
     Cov *up, *root, *kids, *last, *next;
     int64_t count, cost;  /* a root's, as TLC's: its primary and secondary counts */
     char rel;             /* a root's: 'I'nit, 'N'ext, 'P'roperty or 'C'onstraint */
@@ -29295,9 +29296,11 @@ static void cov_add_root(Cov *r) {
 
 static void cov_add_checks(Check *list, int n, char rel) {
     for (int i = 0; i < n; i++)
-        if (!list[i].possible && !(list == invariants && list[i].where))   /* PROPERTY []P is TLC's internal invariant */
+        if (!list[i].possible && !(list == invariants && list[i].where)) {   /* PROPERTY []P is TLC's internal invariant */
             cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, rel == 'P' && list != invariants ? NULL : list[i].def,
                                                 rel == 'P' && list != invariants ? 0 : list[i].name));
+            if (rel == 'P' && list[i].expr->made && list[i].expr->kind == K_INSTCALL) list[i].cov->at = list[i].where;   /* through an instance: its INSTANCE */
+        }
 }
 
 static int cov_loc_cmp(Expr *a, Expr *b) {
@@ -29605,7 +29608,7 @@ static void cov_label(Buf *b, Cov *r) {
     Expr *p = r->pred, *w = r->def ? r->def->where : NULL;
     if (!w) {
         buf_puts(b, "<Action ");
-        loc_text(b, p);
+        loc_text(b, r->at ? r->at : p);
         buf_puts(b, ">");
         return;
     }
