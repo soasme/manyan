@@ -1,12 +1,15 @@
-"""Every file-scope mutable global of manyan.c is reset between checks, or
-listed here as kept (#502): one left over from a check before fails only
-where a process checks twice.
+"""Every mutable global of manyan.c is reset between checks, or listed here
+as kept (#502): one left over from a check before fails only where a process
+checks twice. A function's static is one too (#1268): reset_check cannot name
+it, so it is moved to file scope and reset there, or listed as function.name.
 
 usage: reset_lint.py manyan.o, compiled without optimization or PIC
+       reset_lint.py --self-test CC
 """
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # The functions that put the globals back to their start.
@@ -25,18 +28,82 @@ KEPT = {
     "set anew by each use before it is read": "assume_arena bk_made bk_nmade cp_s1 cp_s2 dump_redo forked graph_seen "
         "jit_built njit_built capjit_built jit_gn njit_gn capjit_gn jit_index jit_index_cap ly_fail_kind ly_fail_line "
         "ly_real_emit psearch_shared sym_replay_status",
-    "put back by what set them, however the check ends": "limit_hit limited nrun_files run_path peers",
+    "put back by what set them, however the check ends": "limit_hit limited nrun_files run_path peers call_primes.depth",
+    # functions' statics, as function.name
+    "rewritten by each call before it is read": "manyan_error_at.module mcp_tool.result mcp_tool.tmp dist_poll.fds",
+    "zeros, only read": "sim_alone.none sim_alone.first",
+    "once for the process, which is its meaning": "jit_compile.registered",
+    "of -backend, tlasm and -coordinator, which only the executable runs": "bk_dir.dir tl_repo.repos tl_repo.n dist_poll.deaf",
 }
 
 
 def mutable(obj):
-    """The names of the globals obj keeps in a writable section."""
+    """The names of the globals obj keeps in a writable section, and those of
+    its functions' statics, which gcc calls name.N and clang function.name."""
     out = subprocess.run(["objdump", "-t", obj], capture_output=True, text=True, check=True).stdout
     found = re.findall(r"\s(?:\.t?bss|\.t?data(?:\.rel(?:\.local)?)?|__DATA,__(?:bss|data|common|thread_\w+)|\*COM\*)"
                        r"\s+(?:\S+\s+)?(\S+)$", out, re.M)
     if sys.platform == "darwin":   # C's names start with _ there; a label, as l_constinit, does not
         found = [name[1:] for name in found if name.startswith("_")]
-    return {name for name in found if "." not in name}   # not a section or a function's static
+    plain, statics = set(), set()
+    for name in found:
+        if re.match(r"(ltmp\d+|l_constinit)\b", name) or name.startswith("."):   # a label, a section
+            continue
+        name = name.split("$")[0]   # thread-local storage's companions
+        parts = name.split(".")
+        if len(parts) == 1:
+            plain.add(name)
+        else:
+            statics.add(parts[-2] if parts[-1].isdigit() else parts[-1])
+    return plain, statics
+
+
+def uncommented(source):
+    """source without its comments, and with its string and character
+    literals emptied."""
+    return re.sub(r"""/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
+                  lambda m: m[0][0] * 2 if m[0][0] in "\"'" else " ", source, flags=re.S)
+
+
+def declared(text):
+    """The names a declaration declares that can be written, given what
+    follows its "static": not those of a const type, or a const pointer."""
+    depth, flat = 0, []
+    for c in text:
+        if c in "{[(":
+            depth += 1
+        elif c in "}])":
+            depth -= 1
+        elif not depth:
+            if c == ";":
+                break
+            flat.append(c)
+    names, const = [], False
+    for i, part in enumerate("".join(flat).split(",")):
+        part = part.split("=")[0]
+        words = re.findall(r"[A-Za-z_]\w*", part)
+        if i == 0:
+            const = "const" in words
+        star = part.rfind("*")
+        read_only = const if star < 0 else "const" in re.findall(r"\w+", part[star:])
+        if words and not read_only:
+            names.append(words[-1])
+    return names
+
+
+def local_statics(source):
+    """(function, name) of each static declared inside a function."""
+    source = uncommented(source)
+    heads = [(m.start(), m[1] or m[2]) for m in
+             re.finditer(r"^(?:[A-Z_0-9]+\((\w+)[^\n]*\{|(?!typedef\b)[A-Za-z_][\w \t*]*?\b(\w+)\()", source, re.M)]
+    found, at = set(), 0
+    function = None
+    for m in re.finditer(r"(?:^[ \t]+|[{;][ \t]*)static\b", source, re.M):
+        while at < len(heads) and heads[at][0] < m.start():
+            function = heads[at][1]
+            at += 1
+        found.update((function, name) for name in declared(source[m.end():m.end() + 4000]))
+    return found
 
 
 def reset(source):
@@ -48,13 +115,51 @@ def reset(source):
         set(re.findall(r"\b([A-Za-z_]\w*)(?:\.\w+)*(?:\[[^\]]*\])? = ", bodies))
 
 
+def complaints(obj, source, kept):
+    """What is wrong with obj, compiled from source, when kept names what is
+    not reset."""
+    plain, statics = mutable(obj)
+    local = local_statics(source)
+    out = [f"{name} is not reset: add it to reset_check, or to KEPT in tests/reset_lint.py"
+           for name in sorted(plain - reset(source) - kept)]
+    for name in sorted(statics):
+        keys = sorted(f"{function}.{n}" for function, n in local if n == name) or [name]
+        out += [f"{key} is a function's static, never reset: move it to file scope and reset it in reset_check, "
+                "or add it to KEPT in tests/reset_lint.py" for key in keys if key not in kept]
+    return out
+
+
+def self_test(cc):
+    """A planted static fails; reset at file scope, or listed, it passes; a
+    constant table needs neither."""
+    reset_check = "static void reset_check(void) {\n%s}\n"
+    body = "const char *f(int i) {\n    static const char *const table[] = {\"a\", \"b\"};\n%s    return table[i] + n++;\n}\n"
+    planted = body % "    static int n;\n" + reset_check % ""
+    moved = "static int n;\n" + body % "" + reset_check % "    n = 0;\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        def run(source, kept=frozenset()):
+            c, o = Path(tmp, "t.c"), Path(tmp, "t.o")
+            c.write_text(source)
+            subprocess.run([*cc.split(), "-O0", "-fno-pic", "-w", "-c", str(c), "-o", str(o)], check=True)
+            return complaints(str(o), source, set(kept))
+        got = run(planted), run(planted, {"f.n"}), run(moved)
+    if len(got[0]) == 1 and got[0][0].startswith("f.n is") and not got[1] and not got[2]:
+        return 0
+    print(f"tests/reset_lint.py --self-test: {got}")
+    return 1
+
+
 def main():
+    if sys.argv[1] == "--self-test":
+        return self_test(sys.argv[2])
     source = (Path(__file__).resolve().parent.parent / "manyan.c").read_text()
     kept = set(" ".join(KEPT.values()).split())
-    left = sorted(mutable(sys.argv[1]) - reset(source) - kept)
-    gone = sorted(name for name in kept if not re.search(rf"\b{name}\b", source))
-    for name in left:
-        print(f"manyan.c: {name} is not reset: add it to reset_check, or to KEPT in tests/reset_lint.py")
+    local = {f"{function}.{name}" for function, name in local_statics(source)}
+    left = complaints(sys.argv[1], source, kept)
+    gone = sorted(name for name in kept
+                  if not (name in local if "." in name else re.search(rf"\b{name}\b", source)))
+    for complaint in left:
+        print(f"manyan.c: {complaint}")
     for name in gone:
         print(f"tests/reset_lint.py: {name} is kept, but manyan.c has no such name")
     return 1 if left or gone else 0

@@ -547,7 +547,7 @@ static void eprintf(const char *fmt, ...) {
 }
 
 static void begin_message(int code, int class) {
-    static const char *prefix[] = {"", "Error: ", "TLC Bug: ", "Warning: ", "State "};
+    static const char *const prefix[] = {"", "Error: ", "TLC Bug: ", "Warning: ", "State "};
     if (class == M_ERROR) reporting = 1;
     if (class == M_ERROR && !first_error[0]) first_error_open = 1, first_error_expr = error_expr;
     if (tool) printf(START_FRAME, code, class);
@@ -4346,7 +4346,7 @@ static const OpInfo op_table[] = {
 
 /* The canonical name of an operator symbol: synonyms map to one name. */
 static int canonical(int id) {
-    static const char *syn[][2] = {
+    static const char *const syn[][2] = {
         {"\\land", "/\\"}, {"\\lor", "\\/"}, {"\\lnot", "~"}, {"\\neg", "~"}, {"\\equiv", "<=>"},
         {"#", "/="}, {"\\intersect", "\\cap"}, {"\\union", "\\cup"}, {"\\times", "\\X"},
         {"<=", "\\leq"}, {"=<", "\\leq"}, {">=", "\\geq"}, {"\\circ", "\\o"},
@@ -4358,7 +4358,7 @@ static int canonical(int id) {
 
 /* Whether the n characters at s name an operator \word SANY knows. */
 static int backslash_op(const char *s, int n) {
-    static const char *more[] = {"\\A", "\\E", "\\AA", "\\EE", "\\forall", "\\exists", "\\land", "\\lor", "\\lnot", "\\neg", "\\equiv",
+    static const char *const more[] = {"\\A", "\\E", "\\AA", "\\EE", "\\forall", "\\exists", "\\land", "\\lor", "\\lnot", "\\neg", "\\equiv",
                                  "\\intersect", "\\union", "\\times", "\\circ", NULL};
     for (int i = 0; op_table[i].name; i++) if (!strncmp(op_table[i].name, s, n) && !op_table[i].name[n]) return 1;
     for (int i = 0; more[i]; i++) if (!strncmp(more[i], s, n) && !more[i][n]) return 1;
@@ -4492,7 +4492,7 @@ static Expr *parse_name(void) {
         Seg *s = &segs[n++];
         memset(s, 0, sizeof *s);
         s->line = t->line, s->col = t->col;
-        static const char *sels[] = {"<<", ">>", ":", "@", "("};
+        static const char *const sels[] = {"<<", ">>", ":", "@", "("};
         for (int k = 0; k < 5 && n > 1; k++) if (is_op(t, sels[k])) s->sel = -1 - k;
         if (n > 1 && t->kind == T_NUM && t->num > 0)
             s->sel = t->num > INT32_MAX ? INT32_MAX : (int)t->num;
@@ -5583,7 +5583,7 @@ static Expr *mk_step(Tok *t, int kind) {
 static void parse_use_body(Expr *e) {
     Tok *t = peek();
     int none = at_unit_start() || (t->kind == T_STEP && !step_name(t)) || is_kw(t, "DEF") || is_kw(t, "DEFS");
-    static const char *ends[] = {"PROOF", "BY", "OBVIOUS", "OMITTED", "QED", "USE", "HIDE", NULL};
+    static const char *const ends[] = {"PROOF", "BY", "OBVIOUS", "OMITTED", "QED", "USE", "HIDE", NULL};
     for (int i = 0; ends[i]; i++) none |= is_kw(t, ends[i]);
     while (!none) {
         Tok *f = peek();
@@ -5628,7 +5628,7 @@ static Expr *parse_proof(int level);
    proof, if it may have one. */
 static Expr *parse_step(int level) {
     Tok *t = peek();
-    static const char *kws[] = {"QED", "USE", "HIDE", "DEFINE", "HAVE", "WITNESS", "TAKE", "PICK", "CASE", "SUFFICES", "INSTANCE", NULL};
+    static const char *const kws[] = {"QED", "USE", "HIDE", "DEFINE", "HAVE", "WITNESS", "TAKE", "PICK", "CASE", "SUFFICES", "INSTANCE", NULL};
     static const int kinds[] = {S_QED, S_USE, S_HIDE, S_DEFINE, S_HAVE, S_WITNESS, S_TAKE, S_PICK, S_CASE, S_SUFFICES, S_INSTANCE};
     int kind = def_ahead() ? S_DEFINE : S_ASSERT;
     for (int i = 0; kws[i]; i++) if (is_kw(t, kws[i])) kind = kinds[i];
@@ -5751,7 +5751,7 @@ static Expr *parse_assume_prove(Tok *t, Tok *box, int ordinary) {
         }
         int decl = is_kw(s, "NEW"), level = -1;   /* of CONSTANT, STATE, ACTION, TEMPORAL; 4 VARIABLE */
         if (decl) next();
-        static const char *kws[] = {"CONSTANT", "STATE", "ACTION", "TEMPORAL", "VARIABLE", NULL};
+        static const char *const kws[] = {"CONSTANT", "STATE", "ACTION", "TEMPORAL", "VARIABLE", NULL};
         for (int i = 0; kws[i]; i++) if (is_kw(peek(), kws[i])) level = i;
         if (level >= 0) decl = 1, next();
         if (!decl) {
@@ -10762,7 +10762,7 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
 /* As SANY, step d named alone, e, as an expression or as a fact. Whether
    it may be: SANY goes on, e unresolved. */
 static int step_used(Expr *e, Def *d) {
-    static const char *kinds[] = {[S_QED] = "QED step", [S_HAVE] = "HAVE", [S_WITNESS] = "WITNESS", [S_TAKE] = "TAKE", [S_PICK] = "PICK", [S_CASE] = "CASE", [S_SUFFICES] = "SUFFICES"};
+    static const char *const kinds[] = {[S_QED] = "QED step", [S_HAVE] = "HAVE", [S_WITNESS] = "WITNESS", [S_TAKE] = "TAKE", [S_PICK] = "PICK", [S_CASE] = "CASE", [S_SUFFICES] = "SUFFICES"};
     if (!d->body) semantic_note(e, e == fact_now ? "Step number of non-fact used as a fact" : "Step number of non-expression step used as an expression.");
     else if (d->body->kind != X_STEP || e == fact_now) return 1;
     else if (d->body->n == 1 && d->body->args[0]->kind == X_ASSUMEPROVE) semantic_note(e, "ASSUME/PROVE used where an expression is required.");
@@ -10867,7 +10867,7 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
 
 /* An operator's name inside SANY, which spells the logical ones out. */
 static const char *sany_name(int op) {
-    static const char *names[][2] = {{"/\\", "\\land"}, {"\\/", "\\lor"}, {"~", "\\lnot"}, {"<=>", "\\equiv"},
+    static const char *const names[][2] = {{"/\\", "\\land"}, {"\\/", "\\lor"}, {"~", "\\lnot"}, {"<=>", "\\equiv"},
                                      {"\\cup", "\\union"}, {"\\cap", "\\intersect"}, {"\\X", "\\times"}, {NULL, NULL}};
     for (int i = 0; names[i][0]; i++) if (!strcmp(S(op), names[i][0])) return names[i][1];
     return S(op);
@@ -16292,7 +16292,7 @@ static int64_t finite_size(Value *s) {
 /* TLC's isFinite, which IsFiniteSet asks: a function is a finite set,
    another value an error, and some sets cannot tell. */
 static int tlc_finite(Value *s) {
-    static const char *what[] = {[V_BOOL] = "boolean", [V_INT] = "integer", [V_STR] = "string", [V_MODEL] = "model value", [V_BIG] = "integer"};
+    static const char *const what[] = {[V_BOOL] = "boolean", [V_INT] = "integer", [V_STR] = "string", [V_MODEL] = "model value", [V_BIG] = "integer"};
     Value *a = s->u.l.a, *b = s->u.l.b;
     switch (s->kind) {
     case V_BOOL: case V_INT: case V_STR: case V_MODEL: case V_BIG:
@@ -29418,7 +29418,7 @@ static Cov *cov_add(Cov *up, Expr *e) {
 /* Whether SANY leaves e out of TLC's tree: not an operator application, or
    one of a standard module's. */
 static int cov_out(Expr *e) {
-    static const char *std[] = {"FiniteSets", "Sequences", "Bags", "Naturals", "Integers", "Reals", "RealTime", "Randomization", "TLC"};
+    static const char *const std[] = {"FiniteSets", "Sequences", "Bags", "Naturals", "Integers", "Reals", "RealTime", "Randomization", "TLC"};
     if (e->made || !e->mod) return 1;
     switch (e->kind) {
     case X_NUM: case X_STR: case X_AT: case X_LET: case X_LAMBDA: case X_OPREF: return 1;
@@ -44640,7 +44640,7 @@ static int sv_class(SVal *s) {
 }
 
 static const char *class_name(int c) {
-    static const char *names[] = {"a boolean", "an integer", "a string or model value", "a set", "a function", "an operator"};
+    static const char *const names[] = {"a boolean", "an integer", "a string or model value", "a set", "a function", "an operator"};
     return names[c];
 }
 
@@ -52059,7 +52059,7 @@ static char *config_section(char *text, const char *path) {
 
 /* What a check that found nothing reports. */
 static ManyanResult *result_none(ManyanResult *r) {
-    static const char *none[] = {NULL};
+    static const char *const none[] = {NULL};
     if (r) *r = (ManyanResult){.violated = none, .generated = -1, .distinct = -1, .left = -1, .depth = -1};
     return r;
 }

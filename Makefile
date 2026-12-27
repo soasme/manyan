@@ -679,6 +679,7 @@ lint: lint-reset
 lint-reset:
 	@mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) -O0 -fno-pic -fno-lto -w -c manyan.c -o $(OBJDIR)/reset.o
+	python3 tests/reset_lint.py --self-test "$(CC)"
 	python3 tests/reset_lint.py $(OBJDIR)/reset.o
 
 # Run make lint first, then name the checks whose fixes to apply.
