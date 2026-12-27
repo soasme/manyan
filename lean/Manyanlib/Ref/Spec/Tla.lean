@@ -651,13 +651,6 @@ is the one value of `S` that `P` holds of, or `= CHOOSE x \in S' : P(x)`, `SetMa
 with the members of `S`. -/
 syntax "tla_choose " term : tactic
 
-open Lean Elab Tactic in
-/-- `tla_probe t`: `t` within 50000 thousand heartbeats, for a `grind` on unknowns to instantiate
-a `∀` with has a search that may not end; as it is in `tla_capped`, which bounds it. -/
-elab "tla_probe " t:tacticSeq : tactic => do
-  if (← readThe Core.Context).maxHeartbeats ≤ 400000 * 1000 then evalTactic t
-  else evalTactic (← `(tactic| tla_bounded 50000 ($t)))
-
 /-- `tla_close_plain h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close_plain " term : tactic
@@ -674,13 +667,39 @@ macro_rules
     first
       | (refine Model.bChoose_max_congr $h ?_; tla_close $h)
       | (refine Model.bChoose_eq $h ?_ ?_ ?_ <;> tla_close $h)))
-macro_rules
-  | `(tactic| tla_close $h) => `(tactic| (
-    first
-      | tla_probe (
-          tla_opaque
-          tla_close_plain $h)
-      | tla_close_plain $h))
+open Lean Elab Tactic in
+-- Where the caller's heartbeats are more than `tla_capped`'s, the unknowns have 50000 thousand
+-- of them, for a `grind` on unknowns to instantiate a `∀` with has a search that may not end,
+-- and the operators as they are 500000 thousand: more than `tla_capped`'s, so that a `tla_close`
+-- they reach bounds the unknowns again, and so that running out of the caller's leaves no step
+-- after them. A step both ran out of heartbeats on has the unknowns again with 300000:
+-- `Refinement_12_2_qed` of Peterson and `ShowsSafety_T_17_25_31_qed` of Voting_proof close past
+-- the first bound.
+elab_rules : tactic
+  | `(tactic| tla_close $h) => do
+    let unk ← `(tactic| (tla_opaque; tla_close_plain $h))
+    let plain ← `(tactic| tla_close_plain $h)
+    let bounded (n : Nat) (t : Syntax) : TacticM Unit :=
+      withoutRecover <| withCurrHeartbeats <|
+        withTheReader Core.Context (fun c => { c with maxHeartbeats := n * 1000 }) <| evalTactic t
+    if (← readThe Core.Context).maxHeartbeats ≤ 400000 * 1000 then
+      let s ← saveState
+      try evalTactic unk catch _ => s.restore; evalTactic plain
+    else
+      let s ← saveState
+      -- `none`: closed; `some b`: not, `b` for running out of heartbeats
+      let out ← tryCatchRuntimeEx (do bounded 50000 unk; pure none)
+        fun ex => do s.restore; pure (some ex.isRuntime)
+      let some ranOut := out | return
+      let s ← saveState
+      let out' ← tryCatchRuntimeEx (do bounded 500000 plain; pure none)
+        fun ex => do s.restore; pure (some ex.isRuntime)
+      let some ranOut' := out' | return
+      if ranOut && ranOut' then
+        tryCatchRuntimeEx (bounded 300000 unk)
+          fun _ => do s.restore; throwError "tla_close: out of heartbeats, or failed"
+      else throwError "tla_close: failed"
+
 macro_rules
   | `(tactic| tla_close_plain $h) => `(tactic| (
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
