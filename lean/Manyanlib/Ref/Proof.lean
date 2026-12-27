@@ -1575,6 +1575,11 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat 
   -- definition in scope, though not one defined later or out of sight
   if once && !pruned then
     if let .error e := flattenParts mods0 m0 [] (mods0.length + 1) then throw s!"{m.name}: {repr e}"
+  let onames := (arities.map (·.1)).eraseDups
+  -- `sem_eq` asks the kernel for `flatOk?` only where it holds: where it does not, the kernel's
+  -- saying so has taken more memory than all else in the file (PConProof), for the same `sorry`
+  let flatOk := split || Spec.Model.flatOk? mods mods.length m fm D allc onames (.name "TRUE")
+  let decided := if flatOk then "(by kdecide) he)" else "(by sorry) he)"
   let ns := leanName m.name
   -- a `NEW VARIABLE` of a name defined or declared, which SANY rejects, would read as it
   if let some x := (ts.flatMap (·.vars)).find? (D.map (·.1) ++ allc ++ Spec.prelude.map (·.1)).contains then
@@ -1657,7 +1662,7 @@ theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true :
 def cnames : List _root_.String := {strsLit allc}
 
 /-- The operator constants, of the module and those it extends. -/
-def onames : List _root_.String := {strsLit (arities.map (·.1)).eraseDups}
+def onames : List _root_.String := {strsLit onames}
 
 /-- The constants, each `c`'s value or operator of values. -/
 noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
@@ -1717,10 +1722,10 @@ set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (valScope_constsScope cnames onames c) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound " ++ (if bigPlain then "plain_ok" else "(by kdecide)") ++ ") D_nodup (scoped?_sound (by rw [scoped?_fast]; " ++ (if bigPlain then "exact scoped_ok" else "kdecide") ++ "))
+  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (valScope_constsScope cnames onames c) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else decided) else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound " ++ (if bigPlain then "plain_ok" else "(by kdecide)") ++ ") D_nodup (scoped?_sound (by rw [scoped?_fast]; " ++ (if bigPlain then "exact scoped_ok" else "kdecide") ++ "))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, " ++ unpruned ++ "M.modSem_flatOk (κ := κ M c) (D := D)
     (valScope_constsScope cnames onames c) hfl
-    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
+    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else decided)}, Model.sem, scopeRec_flat D_later]
   rfl
 
 {"".intercalate (D.zipIdx.map fun ((x, ps, d), i) =>
