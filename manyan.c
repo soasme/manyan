@@ -17906,7 +17906,7 @@ static ErrorState error_save(void) {
 
 static void error_restore(ErrorState *e) {
     error_reset();
-    buf_puts(&error_message, e->msg.s);
+    if (e->msg.n) buf_puts(&error_message, e->msg.s);   /* none: no buffer for a check's reset to drop */
     xfree(e->msg.s);
     error_expr = e->expr, error_status = e->status, error_module = e->module, stackless = e->stackless;
 }
@@ -51989,6 +51989,7 @@ static const char *explore(void (*step)(long), long arg) {
     int status = sigsetjmp(here, 0);
     if (!status) step(arg);
     else {
+        arena = &perm_arena;   /* the error may have left an arena of a frame now gone (each_filtered) */
         Buf why = {0};
         if (status == 1) error_text(&why, 1);
         else if (status == MANYAN_ERROR_PARSE && step == explore_eval) buf_printf(&why, "Parsing or semantic analysis failed for %s", explore_expr);
