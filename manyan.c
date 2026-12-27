@@ -28823,13 +28823,14 @@ static void dump_node(int idx, Value **st, Value **prev) {
 
 static uint64_t *dump_redo;   /* the steps written expanding the state, (to's fingerprint, action) */
 static int dump_nredo;
+static int action_name_of(int name);
 static void dump_edge(int from, uint64_t to, int action) {
     if (dump_text) return;
     dump_redo = xrealloc(dump_redo, sizeof(uint64_t) * (size_t)(dump_nredo + 2));
     dump_redo[dump_nredo++] = to, dump_redo[dump_nredo++] = (uint64_t)action;
     if (states[from].parent >= 0) dump_rank(from);
     fprintf(dump_file, "%lld -> %lld [label=\"%s\",color=\"black\",fontcolor=\"black\"];\n", (long long)state_fp(from),
-            (long long)to, dump_actions ? S(actions[action].name) : "");
+            (long long)to, dump_actions ? S(action_name_of(actions[action].name)) : "");
 }
 
 /* The file cut back to its first at bytes, as TLC had written it, ranked
@@ -33489,6 +33490,11 @@ static Value *location_record(Expr *l) {
    state without one, as each of a search. */
 /* Action act as TLC's record of it: its name and location, and the values
    of the parameters that label it; -1 the initial predicate, -2 none. */
+/* TLC's name of a step: an action of no definition is its UnnamedAction. */
+static int action_name_of(int name) {
+    return name == intern("Action") && !next_named() ? intern("UnnamedAction") : name;
+}
+
 static Value *action_value(int act) {
     const char *names[] = {"name", "location", "context", "parameters"};
     if (act < -1) {
@@ -33497,7 +33503,7 @@ static Value *action_value(int act) {
     }
     Action *a = act < 0 ? NULL : &actions[act];
     int name = a ? a->name : init_name ? init_name : intern("Initial predicate");
-    if (a && name == intern("Action") && !next_named()) name = intern("UnnamedAction");   /* TLC's for an action of no definition */
+    if (a) name = action_name_of(name);
     Value *vals[] = {mk_str(name),
                      location_record(a ? a->loc : init_where), NULL, NULL};
     List keys = {0}, args = {0};
