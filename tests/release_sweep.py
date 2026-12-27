@@ -26,7 +26,7 @@ ROOT = spec_runner.ROOT
 EXPECTED = ROOT / "tests/release_sweep.json"
 LIMIT, MEMORY = 60, 2000
 # What TLCGet("config") holds that differs from run to run or box to box.
-VARYING = re.compile(r'\b(install|seed|fingerprint) \|-> "[^"]*"')
+VARYING = re.compile(r'\b(install|seed|fingerprint) \|->\s+"[^"]*"')   # a long one goes on its own line
 
 
 def run(binary, path, args):
