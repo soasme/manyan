@@ -97,7 +97,7 @@ jobs:
   sanitize:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
