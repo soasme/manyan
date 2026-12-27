@@ -1,0 +1,15 @@
+"[low |-> 1, high |-> 2]"
+[high |-> 2, low |-> 1]
+[high |-> 2, low |-> 1]
+"[high |-> 2, low |-> 1]"
+"[low |-> 7, high |-> 2]"
+<<TRUE, 1>>
+{[high |-> 2, low |-> 1], [high |-> 2, low |-> 2]}
+[high |-> 2, low |-> 9]
+[high |-> 2, low |-> 1]
+"[low |-> 5, high |-> 2]"
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0
