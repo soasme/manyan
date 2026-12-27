@@ -626,6 +626,44 @@ def pinned_order(manyan, base):
     check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.1", f"with a range, the lock depends on the order: {locks}")
 
 
+def other_hands(manyan, base):
+    """MANYAN's lock of a repository whose objects and refs are packed, deltas
+    among them, installs the same files by the implementation's sync."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    body = "".join(f"Op{i} == {i}\n" for i in range(2000))
+    lib.commit({"Lib.tla": module("Lib", body), "More.tla": module("More", body)}, "v1.0.0", annotated=True)
+    lib.commit({"Lib.tla": module("Lib", body + "Last == 1"), "More.tla": module("More", body + "Last == 1")}, "v1.1.0")
+    subprocess.run(["git", "gc", "-q"], cwd=lib.bare, env=ENV, check=True)
+    for version in "1.0.0", "1.1.0":
+        p = Project(manyan, base, f"p{version}", {"lib": {"git": lib.url, "version": version}})
+        locked = subprocess.run([manyan, "-lock"], cwd=p.dir, env=ENV, capture_output=True, text=True, timeout=600)
+        check(not locked.returncode, locked.stderr)
+        lock = (p.dir / "tlasm.lock").read_bytes()
+        p.run("-sync", says=["installed 1 package"])
+        check((p.dir / "tlasm.lock").read_bytes() == lock, "a sync rewrote MANYAN's lock")
+    # modes git itself no longer writes: a file 100664, a directory 040000
+    def stored(kind, data):
+        return subprocess.run(["git", "hash-object", "-w", "--literally", "-t", kind, "--stdin"], cwd=lib.work, env=ENV,
+                              input=data, check=True, capture_output=True).stdout.decode().strip()
+
+    blob = bytes.fromhex(stored("blob", module("Old").encode()))
+    inner = bytes.fromhex(stored("tree", b"100664 Old.tla\0" + blob))
+    tree = stored("tree", b"040000 modules\0" + inner)
+    commit = lib.git("commit-tree", "-m", "old", tree)
+    lib.git("tag", "v3.0.0", commit)
+    lib.git("push", "-q", str(lib.bare), "v3.0.0")
+    for name, dep in ("listed", {}), ("named", {"modules": ["modules/Old.tla"]}):
+        p = Project(manyan, base, name, {"lib": {"git": lib.url, "version": "3.0.0", **dep}})
+        p.run("-sync")
+        check(p.installed() == ["Old.tla"], p.installed())
+
+    if SHIM:   # SSH is MANYAN's alone
+        for url in "git@example.org:a/b.git", "ssh://git@example.org:22/a/b":
+            p = Project(manyan, base, f"s{len(url)}", {"a": {"git": url, "version": "1"}})
+            p.fails("-sync", says=["does not do SSH: write it https://example.org/a/b, or use the manyan program"])
+
+
 def malformed(manyan, base):
     """A manifest that is not JSON is refused, not repaired."""
     base.mkdir()
@@ -759,7 +797,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
