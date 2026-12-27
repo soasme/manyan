@@ -21,6 +21,7 @@ enum {
     MANYAN_FAILURE_LIVENESS_EVAL = 77,
     MANYAN_TIMEOUT = 124,   /* out of the time ManyanOptions.timeout gave: no verdict. Not TLC's; timeout(1)'s */
     MANYAN_MEMORY = 125,    /* out of the memory ManyanOptions.memory gave: no verdict. Not TLC's */
+    MANYAN_CANCELLED = 130, /* manyan_cancel stopped it: no verdict. Not TLC's; a shell's for SIGINT */
     MANYAN_ERROR_PARSE = 150,
     MANYAN_ERROR_CONFIG = 151,
     MANYAN_ERROR = 255
@@ -111,6 +112,10 @@ typedef struct {
    exit status. Each check is as the first in a process; one runs at a
    time, and frees what the last made as it starts. */
 int manyan_check(const ManyanOptions *options);
+/* Stops the check running in another thread, which returns MANYAN_CANCELLED
+   with the counts so far; with none running, does nothing. Safe to call
+   from any thread and from a signal handler. */
+void manyan_cancel(void);
 
 /* == Exploration ==
    Step a model, as a test generated from it does (model-based testing).
