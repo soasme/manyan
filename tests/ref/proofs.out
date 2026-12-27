@@ -808,4 +808,26 @@ invariant SameRecord proved as written
 invariant OtherTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
-invariant OutsideIn not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideIn proved as written
+FragPartFcn
+assumption 1 proved as written
+assumption 2 proved as written
+invariant SameFcn proved as written
+invariant OtherFcn proved as written
+invariant Differs proved as written
+invariant OtherDomain proved as written
+invariant AsTuple proved as written
+invariant Unevaluated proved as written
+invariant OutsideDomain not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
+invariant OutsideMember not proved: [j \in Nat |-> j] is not of the fragment
+FragPartIn
+assumption 1 proved as written
+assumption 2 proved as written
+invariant TupleIn proved as written
+invariant TupleNotIn proved as written
+invariant RecordIn proved as written
+invariant FcnIn proved as written
+invariant FcnAsTuple proved as written
+invariant Absent proved as written
+invariant Unevaluated proved as written
+invariant OutsideSet not proved: <<SUBSET {n}>> is not of the fragment

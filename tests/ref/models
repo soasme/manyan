@@ -231,3 +231,5 @@ FragTupleApp
 FragRecApp
 FragFcnLazy
 FragPart
+FragPartFcn
+FragPartIn
