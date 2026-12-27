@@ -520,10 +520,11 @@ test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/tla_check.py ./manyan --tlc "$(TLC)" --slow
 
 tla-tools: $(TLA_JAR) $(COMMUNITY)
-$(TLA_JAR):
-	mkdir -p $(dir $@)
-	python3 tests/tla_jar.py $@.tmp $(foreach part,$(TLA_PARTS),'$(part)')
-	mv $@.tmp $@
+# Checked each time: a jar left from before the pin moved is built again.
+$(TLA_JAR): FORCE
+	@mkdir -p $(dir $@)
+	@python3 tests/tla_jar.py $@ $(TLA_REV) $(foreach part,$(TLA_PARTS),'$(part)')
+FORCE:
 
 # FTLC (https://ftlc.sh), a second compiler, with plugins that analyse the
 # code as they compile it: KRAMPUS (memory trouble). Linux on x86-64 alone.
