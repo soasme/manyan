@@ -93,7 +93,7 @@ theorem written_sem {U : Type _} {M : Model U} {ι : _root_.String → U} {val :
     (hval : ∀ d v, val d = some v → ∀ m, M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) d m = M.ofVal ι v)
     (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
     (hcs : writtenConsts? val (Γ.map (·.1)) Ns O D = some (vs, D'))
-    (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D'')) (hio : ops = [] ∨ m.instances = [])
+    (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D'')) (hio : ops = [] ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
     (hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true)
     (hl : Later D) (h : es.all (writtenOkL? mods m fm D'' ((Γ ++ vs).map (·.1)) O) = true) :
@@ -174,7 +174,7 @@ theorem written_invariant_holds {mods : List Module} {m₀ fm m : Module} {cfg :
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -216,7 +216,7 @@ theorem written_invariant_violated {mods : List Module} {m₀ fm m : Module} {cf
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -258,7 +258,7 @@ theorem written_deadlock_reached {mods : List Module} {m₀ fm m : Module} {cfg 
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
@@ -299,7 +299,7 @@ theorem written_deadlock_free {mods : List Module} {m₀ fm m : Module} {cfg : C
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
@@ -349,7 +349,7 @@ theorem writtenAtom_eq {U : Type _} {M : Model U} {ι : _root_.String → U} {va
     (hval : ∀ d v, val d = some v → ∀ m, M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) d m = M.ofVal ι v)
     (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
     (hcs : writtenConsts? val (Γ.map (·.1)) Ns O D = some (vs, D'))
-    (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D'')) (hio : ops = [] ∨ m.instances = [])
+    (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D'')) (hio : ops = [] ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
     (hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true) (hl : Later D)
     {e : Expr} {ρ : Env} (h : writtenAtomOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O (e, ρ) = true) :
@@ -421,7 +421,7 @@ theorem written_property_holds_model {mods : List Module} {m₀ fm m : Module} {
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
@@ -466,7 +466,7 @@ theorem written_property_violated_model {mods : List Module} {m₀ fm m : Module
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
@@ -508,7 +508,7 @@ theorem written_assume_holds {mods : List Module} {m₀ fm m : Module} {cfg : Co
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
@@ -537,7 +537,7 @@ theorem written_trace_behaves {mods : List Module} {m₀ fm m : Module} {cfg : C
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -569,7 +569,7 @@ theorem written_trace_wrong {mods : List Module} {m₀ fm m : Module} {cfg : Con
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -603,7 +603,7 @@ theorem written_trace_invariant {mods : List Module} {m₀ fm m : Module} {cfg :
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -637,7 +637,7 @@ theorem written_trace_lasso {mods : List Module} {m₀ fm m : Module} {cfg : Con
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -670,7 +670,7 @@ theorem written_trace_sat {mods : List Module} {m₀ fm m : Module} {cfg : Confi
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -704,7 +704,7 @@ theorem written_validate_follows {mods : List Module} {m₀ fm m : Module} {cfg 
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -745,7 +745,7 @@ theorem written_validate_none {mods : List Module} {m₀ fm m : Module} {cfg : C
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -785,7 +785,7 @@ theorem written_next_follows {mods : List Module} {m₀ fm m : Module} {cfg : Co
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
@@ -826,7 +826,7 @@ theorem written_next_all {mods : List Module} {m₀ fm m : Module} {cfg : Config
       ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
     {ops D'' : List (_root_.String × List _root_.String × Expr)}
     (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
+    (hio : ops = [] ∨ (m₀.instances = [] ∧ splicesWritten? mods m₀ = false))
     (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
