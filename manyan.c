@@ -30155,6 +30155,20 @@ static Value *as_built(Value *ce) {
     return ce;
 }
 
+/* An action's record in a CounterExample, its fields as TLC builds it,
+   which TLC writes until something sorts it. */
+static Value *action_built(Value *a) {
+    static const char *names[] = {"name", "location", "context", "parameters"};
+    int *kept = NEWN(int, a->n), sorted = 1;
+    for (int i = 0, w = 0; i < 4 && w < a->n; i++) {
+        int at = fcn_index(a, mk_str(intern(names[i])));
+        if (at < 0) continue;
+        sorted &= (kept[w] = at) == w, w++;
+    }
+    if (!sorted) a->u.fcn.kept = kept;
+    return a;
+}
+
 static Value *counter_example(void) {
     if (!checking_posts || !post_trace.n || sim_drops(post_trace.loop)) {
         if (!empty_counter_example) {
@@ -30179,7 +30193,7 @@ static Value *counter_example(void) {
         int last = i + 1 == n;   /* the lasso's step back */
         step->u.fcn.vals[0] = node[i];
         int act = last ? post_trace.loop_act : post_trace.act[i + 1];
-        step->u.fcn.vals[1] = action_value(act < 0 ? -2 : act);   /* TLC knows no action of an initial state */
+        step->u.fcn.vals[1] = action_built(action_value(act < 0 ? -2 : act));   /* TLC knows no action of an initial state */
         step->u.fcn.vals[2] = node[last ? post_trace.loop - 1 : i + 1];
     }
     return as_built(post_trace.value = counter_example_record(set_normalize(states), set_normalize(steps)));
