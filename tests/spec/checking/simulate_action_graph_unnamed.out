@@ -1,0 +1,29 @@
+Finished computing initial states: 2 distinct state generated.
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+The number of states generated: N
+Simulation using seed N and aril N
+exit 0
+--- simulate_action_graph_unnamed_actions.dot
+digraph ActionGraph {
+nodesep=0.35;
+subgraph cluster_legend {
+label = "Coverage";
+node [shape=point] {
+d0 [style = invis];
+d1 [style = invis];
+p0 [style = invis];
+p0 [style = invis];
+}
+d0 -> d1 [label=unseen, color="green", style=dotted]
+p0 -> p1 [label=seen]
+}
+s0 [shape=box,label="I1",style = filled]
+s1 [shape=box,label="<Action line 9, col 15 to line 9, col 19 of module simulate_action_graph_unnamed>"]
+s2 [shape=box,label="<Action line 9, col 27 to line 9, col 46 of module simulate_action_graph_unnamed>"]
+s0 -> 1[color="green",style=dotted];
+s0 -> 2[color="green",style=dotted];
+s1 -> 1[color="green",style=dotted];
+s1 -> 2[penwidth=0.2];
+s2 -> 1[color="green",style=dotted];
+s2 -> 2[penwidth=0.33];
+}

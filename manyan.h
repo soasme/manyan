@@ -65,6 +65,7 @@ typedef struct {
     int workers;         /* processes expanding states; 0 or 1 for one */
     int simulate;        /* random behaviors instead of the state graph, as -simulate */
     int generate;        /* simulation: each successor built by random choices, as -generate */
+    int action_stats;    /* simulation: write SPEC_actions.dot, the steps between actions (-simulate stats=basic) */
     long traces;         /* simulation: behaviors to make, 0 for no end (-simulate num=N) */
     long depth;          /* simulation: the steps of a behavior when depth_given, else 100; -1 for no bound, past 0 none (-depth) */
     int depth_given;

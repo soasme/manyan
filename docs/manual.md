@@ -81,6 +81,7 @@ those given, read and written in memory).
 | `-dump FILE` | write each state found to `FILE.dump` (FILE if it ends in `.dump`), `State N:` and the state as a trace prints it, numbered in the order written, as TLC does, with one worker; with temporal properties each state again after its successors |
 | `-simulate [num=N]` | check N random behaviors (no limit by default) instead of every state; N below 1 is 1, as TLC's. With `-workers W`, as TLC's, each of W workers generates N from a seed of its own, N×W in all, which one process does in turn |
 | `-generate` | simulate, building each successor by random choices instead of all of an action's successors, as TLC's `-generate`; takes `-simulate`'s `num=` and `file=` |
+| `-simulate stats=basic` | also write `SPEC_actions.dot`, a graph of the actions, each edge weighted by how often a behavior took that step, or dotted where none did, as TLC does; a run with an error counts the behaviors up to it. `stats=full` is not supported |
 | `-simulate file=FILE` | also write each behavior that ends without an error to `FILE_0_N`, a module defining its states `STATE_1`, `STATE_2`, ..., each after a comment naming its action, as TLC does |
 | `-depth D` | the length of each random behavior, in steps (100); 0 or below, the initial state alone; -1 (or 2147483647) no bound, an error then reported with its state alone, as TLC keeps no behavior |
 | `-seed S`, `-aril A` | choose the random behaviors, as TLC's options do |

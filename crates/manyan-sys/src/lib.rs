@@ -61,6 +61,7 @@ pub struct ManyanOptions {
     pub workers: c_int,
     pub simulate: c_int,
     pub generate: c_int,
+    pub action_stats: c_int,
     pub traces: c_long,
     pub depth: c_long,
     pub depth_given: c_int,

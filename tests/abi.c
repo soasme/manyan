@@ -19,6 +19,7 @@ int main(void) {
     AT(ManyanOptions, nowarning, 40); AT(ManyanOptions, difftrace, 44); AT(ManyanOptions, view, 48);
     AT(ManyanOptions, keep_going, 52); AT(ManyanOptions, stack, 56); AT(ManyanOptions, user_file, 64);
     AT(ManyanOptions, workers, 72); AT(ManyanOptions, simulate, 76); AT(ManyanOptions, generate, 80);
+    AT(ManyanOptions, action_stats, 84);
     AT(ManyanOptions, traces, 88); AT(ManyanOptions, depth, 96); AT(ManyanOptions, depth_given, 104);
     AT(ManyanOptions, seed, 112); AT(ManyanOptions, seed_given, 120); AT(ManyanOptions, fp, 124); AT(ManyanOptions, aril, 128);
     AT(ManyanOptions, trace_file, 136); AT(ManyanOptions, properties, 144); AT(ManyanOptions, symbolic, 152);

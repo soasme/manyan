@@ -125,7 +125,7 @@ class _Options(ctypes.Structure):   # manyan.h's ManyanOptions, in its order
                 ("dump", ctypes.c_char_p), ("dump_actions", ctypes.c_int), ("dump_text", ctypes.c_int), ("nowarning", ctypes.c_int),
                 ("difftrace", ctypes.c_int), ("view", ctypes.c_int), ("keep_going", ctypes.c_int),
                 ("stack", ctypes.c_int), ("user_file", ctypes.c_char_p), ("workers", ctypes.c_int),
-                ("simulate", ctypes.c_int), ("generate", ctypes.c_int), ("traces", ctypes.c_long),
+                ("simulate", ctypes.c_int), ("generate", ctypes.c_int), ("action_stats", ctypes.c_int), ("traces", ctypes.c_long),
                 ("depth", ctypes.c_long), ("depth_given", ctypes.c_int), ("seed", ctypes.c_longlong), ("seed_given", ctypes.c_int),
                 ("fp", ctypes.c_int), ("aril", ctypes.c_longlong), ("trace_file", ctypes.c_char_p),
                 ("properties", _Strings), ("symbolic", ctypes.c_int), ("length", ctypes.c_long), ("length_given", ctypes.c_int),
