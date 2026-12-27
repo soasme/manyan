@@ -38256,6 +38256,9 @@ static void tf_constant_part(Expr *e, Ctx c) {
 /* The body of an operator e applies, which TLC drops an error of: it then
    takes the application whole. */
 static void tf_expanded(Expr *body, Ctx at) {
+    /* what cannot print is not expanded: a chain of operators, each using
+       the one before twice, is as many as 2 to its length (#961) */
+    if (!(expr_scan(body) & SCAN_PRINTS)) return;
     EvalState s = eval_save();
     sigjmp_buf here, *outer = handler;
     handler = &here;
