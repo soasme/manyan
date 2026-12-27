@@ -300,7 +300,7 @@ property Fair proved (tsem, spec)
 BookInstance
 invariant BookG not proved: I!G(x, FALSE) is not of the fragment
 invariant BookC not proved: I!C is not of the fragment
-invariant BookBA not proved: I!B(I!A) is not of the fragment
+invariant BookBA not proved: ENABLED d is not of the fragment
 invariant Weird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
 invariant Arg not proved: I!K(x) is not of the fragment
 invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
@@ -314,7 +314,7 @@ invariant LetIn not proved: I!L2 is not of the fragment
 deadlock proved
 property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
 property AlwaysBookC not proved: I!C is not of the fragment
-property AlwaysBookBA not proved: I!B(I!A) is not of the fragment
+property AlwaysBookBA not proved: ENABLED d is not of the fragment
 property AlwaysWeird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
 property AlwaysArg not proved: I!K(x) is not of the fragment
 property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
@@ -618,6 +618,13 @@ deadlock proved
 CfgInstMod
 invariant Inv proved
 deadlock proved
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet
@@ -696,10 +703,10 @@ SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
 SetVal
 invariant UnionDef proved as written
-invariant UnionSubset not proved: UNION SUBSET {n} is not of the fragment
+invariant UnionSubset proved as written
 invariant UnionName proved as written
 invariant Tuple proved as written
-invariant TupleSubset not proved: <<SUBSET {n}>> is not of the fragment
+invariant TupleSubset proved as written
 invariant Fun proved as written
 invariant FunSubset proved as written
 invariant Rec proved as written
@@ -742,6 +749,20 @@ assumption 1 not proved: I!Helper(1) is not of the fragment
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
+ActCdot
+not proved: Inc \cdot Inc in the next-state action is not of the fragment
+InstEnabledAtom
+deadlock proved
+property Both not proved: I!E is not of the fragment
+property NotE not proved: I!E is not of the fragment
+property Impl not proved: I!E is not of the fragment
+property Iff not proved: I!E is not of the fragment
+CaseAgree
+deadlock proved as written
+property Agree proved as written (tsem)
+property AgreeBad proved as written (tsem)
+property AgreeOth proved as written (tsem)
+property Differ not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
 UndefInstName
 undefined: K!Nope, which UndefN does not define
 UndefName
@@ -753,3 +774,43 @@ RecLocal
 assumption 1 not proved: Sum(3) is not of the fragment
 RecLocalInst
 assumption 1 not proved: I!Sum(3) is not of the fragment
+FragUnion
+invariant OfSubset proved as written
+invariant OfDef proved as written
+invariant OfUnion proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragMapApp
+assumption 1 proved as written
+invariant Enumerated proved as written
+invariant OverNat proved as written
+invariant Pairs proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragTupleApp
+assumption 1 proved as written
+invariant First proved as written
+invariant Second proved as written
+invariant Member proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragRecApp
+assumption 1 proved as written
+invariant Field proved as written
+invariant Other proved as written
+invariant Member proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+module_override_constraint
+invariant C2 proved as written
+deadlock proved as written
+module_override_invariant
+invariant CF proved as written
+deadlock proved as written
+module_override_unscoped
+invariant Uses proved as written
+deadlock proved as written
+module_override_scoped_first
+invariant Uses proved as written
+deadlock proved as written
+LandAfterList
+assumption 1 proved as written
+assumption 2 proved as written
+LandLor
+assumption 1 proved as written

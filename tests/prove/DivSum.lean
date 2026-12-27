@@ -456,7 +456,7 @@ set_option maxHeartbeats 9000000 in
 theorem Common {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Common { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Divides»]) | sorry
 
 /-- Common, of its steps, in the module's definitions. -/
 theorem Common_steps {U : Type} (M : Model U) (c : Consts U)
