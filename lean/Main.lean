@@ -455,17 +455,74 @@ partial def extendedFiles (dirs : List System.FilePath) (x : String)
     return (st.1, st.2 ++ [x])
   | _ => return st
 
+/-- `s` without its TLA+ comments (`(* .. *)`, nested, and `\* ..` to the line's end). -/
+def stripComments (s : String) : String := Id.run do
+  let mut out := ""
+  let mut depth := 0
+  let mut line := false
+  let cs := s.toList.toArray
+  let mut i := 0
+  while i < cs.size do
+    let c := cs[i]!
+    let d := cs[i + 1]?.getD ' '
+    if line then
+      if c == '\n' then line := false; out := out.push c
+      i := i + 1
+    else if c == '(' && d == '*' then depth := depth + 1; i := i + 2
+    else if depth > 0 && c == '*' && d == ')' then depth := depth - 1; i := i + 2
+    else if depth > 0 then i := i + 1
+    else if c == '\\' && d == '*' then line := true; i := i + 2
+    else out := out.push c; i := i + 1
+  return out
+
+/-- The names (letters, digits, `_`) of `s`. -/
+def tlaWords (s : String) : List String :=
+  ((s.split fun c => !(c.isAlphanum || c == '_')).map (·.toString)).toList.filter (!·.isEmpty)
+
+/-- Each theorem's text of a module: its name and the names its text (its first two
+words, the keyword and its own name, aside) mentions. -/
+def theoremTexts (text : String) : List (String × List String) := Id.run do
+  let mut out : List (String × List String) := []
+  let mut cur : Option (String × List String) := none
+  for l in (stripComments text).splitOn "\n" do
+    let ws := tlaWords l
+    let starts := ["THEOREM", "LEMMA", "PROPOSITION", "COROLLARY"].any (l.startsWith ·)
+    if starts || l.startsWith "====" then
+      if let some c := cur then out := out ++ [c]
+      cur := if starts then some (ws.getD 1 "", ws.drop 2) else none
+    else if let some (n, w) := cur then cur := some (n, w ++ ws)
+  if let some c := cur then out := out ++ [c]
+  return out
+
 /-- The named theorems with a proof of the modules `m` extends that are files in `dirs` (the
 module's own directory: not the library's, whose theorems would be every
-module's), in EXTENDS order: facts a proof of `m` cites. -/
-def extendedTheorems (dirs : List System.FilePath) (m : Module) : IO (List Theorem) := do
+module's), in EXTENDS order: facts a proof of `m` cites. Only those it cites, by a name in its
+text, or a cited one cites, are goals: another's proof is the extended module's to check, and
+here would be compiled for nothing (and open steps of it counted against `m`). -/
+def extendedTheorems (dirs : List System.FilePath) (m : Module) (text : String) : IO (List Theorem) := do
   let (_, order) ← m.extends_.foldlM (fun st y => extendedFiles dirs y st) ([m.name], [])
-  let mut ext : List Theorem := []
+  let mut ext : List (Theorem × List String) := []
   for x in order do
     if let some d ← dirs.findM? fun d => (d / (x ++ ".tla")).pathExists then
-      if let .ok ts := theoremsOf (← IO.FS.readFile (d / (x ++ ".tla"))) then
-        ext := ext ++ ts.filter fun t => t.name.isSome && !(match t.pf with | .omitted => true | _ => false)
-  pure ext
+      let src ← IO.FS.readFile (d / (x ++ ".tla"))
+      if let .ok ts := theoremsOf src then
+        let texts := theoremTexts src
+        -- a theorem whose text is not found keeps every name of the module's text; Sets' CardinalityZero and
+        -- CardinalityOne are facts of its axiom (`Proof.lean`), their proofs no goals
+        let all := tlaWords (stripComments src)
+        ext := ext ++ (ts.filter fun t => t.name.isSome && !(match t.pf with | .omitted => true | _ => false)).map
+          fun t => (t, if all.contains "CardinalityAxiom" && ["CardinalityZero", "CardinalityOne"].contains (t.name.getD "")
+            then [] else ((texts.find? (·.1 == t.name.getD "")).map (·.2)).getD all)
+  let mut cited := tlaWords (stripComments text)
+  let mut keep : List String := []
+  let mut again := true
+  while again do
+    again := false
+    for (t, ws) in ext do
+      let n := t.name.getD ""
+      if cited.contains n && !keep.contains n then
+        keep := keep ++ [n]; cited := cited ++ ws; again := true
+  pure (ext.filterMap fun (t, _) => if keep.contains (t.name.getD "") then some t else none)
 
 /-- `manyan-sem prove M.tla`: a Lean file of the goals of the module's
 theorems, one for each step of their proofs (`goalsLean`). -/
@@ -476,7 +533,7 @@ def prove (args : List String) : IO UInt32 := do
     let [mPath] := args | fail "usage: manyan-sem prove M.tla"
     let text ← IO.FS.readFile mPath
     let (m, mods) ← Manyanlib.load mPath (← library.get)
-    let ext ← extendedTheorems [(System.FilePath.mk mPath).parent.getD "."] m
+    let ext ← extendedTheorems [(System.FilePath.mk mPath).parent.getD "."] m text
     match theoremsOf text >>= fun ts => goalsLean mods m (ext ++ ts) ext.length with
     | .ok out => IO.print out; pure 0
     | .error why => fail why
