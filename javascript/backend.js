@@ -482,6 +482,7 @@ async function index(release, need = true) {
   const j = json(read(file)), a = get(j, "artifacts");
   if (!Array.isArray(a) || str(j, "release") === undefined) die(`${url} is not a release index`);
   l.release = str(j, "release");
+  if (!word(l.release)) die(`${url} has a bad release`);  // written into installed.json and a pin
   l.all = a;
   const mine = target();
   for (const e of a) {
@@ -838,7 +839,7 @@ async function command(args) {
   const [name, version] = args[1] === undefined ? [] : split(args[1]);
   if (verb === "-list" && (args.length === 1 || (args.length === 2 && args[1] === "-all"))) {
     if (args.length === 2)
-      for (const c of (await index()).v) process.stdout.write(`${c.name} ${c.version}${installed(c.name).length ? " (installed)" : ""}\n`);
+      for (const c of (await index()).v) process.stdout.write(`${c.name} ${c.version}${installed(c.name).some((h) => h.version === c.version) ? " (installed)" : ""}\n`);
     else
       for (const c of installed()) process.stdout.write(`${text(c.name)} ${text(c.version)} ${target()} release ${text(c.release)}\n`);
     return 0;
