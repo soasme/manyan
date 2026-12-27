@@ -1,0 +1,3 @@
+Error: The configuration file substitutes constant Shown with non-constant Twice - specifically: In evaluation, the identifier x is either undefined or not an operator.
+line 10, col 26 to line 10, col 26 of module alias_constant_replaced
+exit 151
