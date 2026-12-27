@@ -1,5 +1,55 @@
 Unreleased:
 
+2026-12-27 0.36.11:
+
+- Soundness: \land and \lor are infix only, not list bullets, as SANY; a
+  formula could be read with the wrong grouping (#1235).
+- Soundness: a configuration giving rows to what takes no arguments fails, as
+  TLC; a model TLC rejects with exit 75 could pass (#1192).
+- -strict -simulate checks temporal properties without SYMMETRY, as -strict
+  does (#1120); docs/strict.md says the same for action properties with
+  fairness.
+- A formula's level is bounded through operator arguments, LAMBDAs and
+  junctions, as TLC; a valid property was rejected (#1183).
+- As TLC: a constant computed twice is warned about once (#1189); no instance
+  argument labels the action of an instanced specification (#1154); BagIn
+  fails where the element does not compare (#1214); TLCGet("config")'s fields
+  come in TLC's order (#1215); -continue names the replayed successor's action
+  in its trace (#1233); a liveness counterexample evaluates every state's
+  ALIAS before printing (#1230); Json orders a function's keys only where all
+  are integers (#1250).
+- Python: NUL bytes are refused, and run's output is read as UTF-8 (#1197,
+  #1202). Rust: a record, a tuple and a string display as TLC prints them
+  (#1198).
+- Tests: make test runs test-metamorphic, the liveness checker against
+  rewrites of the tests' models, and test-examples, which pins verdicts, state
+  counts and time budgets of 19 tlaplus/Examples models (#1144); TLC's ignored
+  options and -deadlock with a violation's trace outputs (#451).
+- Docs: mbt sample searches no further than a state its test holds in
+  (#1223).
+
+2026-12-27 0.36.10:
+
+- Soundness: a temporal property reads TLCGet's counters as the search did; a
+  violated property could pass (#1136).
+- Soundness: a configuration's [M] line no longer changes the definition the
+  configuration names, as TLC; a model TLC rejects could pass (#1194).
+- Crashes: restoring levels after a walk within a walk (#1176); a recursive
+  fairness with no end under -simulate stops as TLC does (#1117); with -dfid, a
+  stack overflow in an invariant is TLC's StackOverflowError, exit 255, and an
+  error met while expanding a state again exits with its status (#1121).
+- TLC is re-pinned to cc8aa015f, and its hint after an invariant that is not a
+  state predicate is printed: "To check a temporal formula, use PROPERTY ..."
+  (#580).
+- Nested fairness is checked without a tableau for the nesting (#277), and a
+  fairness component's nodes are looked up in constant time.
+- As TLC: the VIEW is named where a value it leaves out cannot be stored
+  (#400); Json writes a function's non-string keys in order (#828); states are
+  counted as TLC counts them in three cases (#865); JSON and CSV records are
+  printed as records whatever their fields (#1004); actions are labelled and
+  located, and a fingerprinted record's fields ordered (#863); an ALIAS is
+  shown as TLC shows it in five cases (#862).
+
 2026-12-27 0.36.9:
 
 - Soundness: no value is kept of an expression that reads a variable, whatever
