@@ -72,6 +72,5 @@ and its [model-based testing](https://github.com/soasme/manyan/blob/main/docs/ma
 ([docs/tlasm.md](https://github.com/soasme/manyan/blob/main/docs/tlasm.md))
 and `python -m manyan -backend-install NAME`
 ([docs/backends.md](https://github.com/soasme/manyan/blob/main/docs/backends.md))
-run in Python, with no `git`, `curl` or `tar`. tlasm there fetches `https://`
-and `file://` sources, not SSH ones, and writes the files the `manyan` program
-does.
+run in Python, with no `git`, `curl` or `tar`: an SSH source takes the `ssh`
+program. tlasm there writes the files the `manyan` program does.

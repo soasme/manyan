@@ -1,14 +1,18 @@
-"""Enough of git to read a commit's files, for tlasm: smart HTTP protocol v2
-over https, and a repository on this machine. Nothing is written.
+"""Enough of git to read a commit's files, for tlasm: protocol v2 over https and
+ssh, and a repository on this machine. Nothing is written.
 
 What it reads is untrusted: every length and offset is checked, corrupt data
 raises Corrupt, and an object is kept under the SHA-1 of what it holds, so
 that none can pass for another."""
 import base64
+import contextlib
 import hashlib
 import mmap
 import os
 import re
+import shutil
+import subprocess
+import threading
 import urllib.parse
 import urllib.request
 import zlib
@@ -243,10 +247,12 @@ def packets(stream):
 
 
 class Remote:
-    """A repository over https."""
+    """A repository over https, speaking git's protocol version 2, or 0 to a
+    server that takes no version."""
 
     def __init__(self, url):
-        self.url, self.objects, self.caps, self.login = url, {}, None, None
+        self.url, self.objects, self.login = url, {}, None
+        self.version = self.caps = self.advertised = None
         parts = urllib.parse.urlsplit(url)
         if "@" in parts.netloc:   # user[:password]@host, which urllib does not take
             user, host = parts.netloc.rsplit("@", 1)
@@ -255,6 +261,25 @@ class Remote:
             self.login = host, "Basic " + base64.b64encode(login.encode()).decode()
             self.url = urllib.parse.urlunsplit(parts._replace(netloc=host))
         self.opener = urllib.request.build_opener(HttpsOnly)
+
+    def learn(self, lines):
+        """What a server says first: its version and capabilities, and in
+        version 0 its refs."""
+        lines = [line.rstrip(b"\n") for line in lines if not line.startswith(b"# ")]
+        if b"version 2" in lines:
+            self.version, self.caps = 2, lines
+            return
+        refs, caps = {}, None
+        for line in lines:
+            line, nul, more = line.partition(b"\0")
+            if nul:
+                caps = more.split(b" ")
+            m = re.fullmatch(rb"([0-9a-f]{40}) (.+)", line)
+            if m and m[2] != b"capabilities^{}":
+                refs[m[2]] = m[1].decode()
+        if caps is None:
+            raise Corrupt("not git's protocol")
+        self.version, self.caps, self.advertised = 0, caps, refs
 
     def open(self, url, data=None):
         headers = {"Git-Protocol": "version=2", "User-Agent": "git/2.0 (tlasm)"}
@@ -267,26 +292,41 @@ class Remote:
         return self.opener.open(request, timeout=300)
 
     def hello(self):
-        if self.caps is None:
+        if self.version is None:
             query = "/info/refs?service=git-upload-pack"
             with self.open(self.url.rstrip("/") + query) as reply:
                 at = reply.geturl()
-                lines = [line.rstrip(b"\n") for line in packets(reply) if line is not None]
-            if b"version 2" not in lines or not at.endswith(query):
-                raise Corrupt("the server does not speak git's protocol version 2")
-            self.url, self.caps = at[:-len(query)], lines   # a redirect's base is the repository's
+                lines = [line for line in packets(reply) if line is not None]
+            if not at.endswith(query):
+                raise Corrupt(f"redirected to {at}, which is not a repository's")
+            self.learn(lines)
+            self.url = at[:-len(query)]   # a redirect's base is the repository's
+
+    @contextlib.contextmanager
+    def talk(self, request):
+        """The reply to request(), asked once the server's version is known;
+        None where it has nothing to ask."""
+        self.hello()
+        body = request()
+        if body is None:
+            yield None
+            return
+        with self.open(self.url + "/git-upload-pack", body) as reply:
+            yield reply
 
     def command(self, name, args):
-        self.hello()
-        body = pkt(b"command=" + name + b"\n") + b"0001" + b"".join(pkt(a + b"\n") for a in args) + b"0000"
-        return self.open(self.url + "/git-upload-pack", body)
+        """A command of version 2."""
+        return pkt(b"command=" + name + b"\n") + b"0001" + b"".join(pkt(a + b"\n") for a in args) + b"0000"
 
     def refs(self):
         """Name: object name of HEAD, the branches and the tags, an annotated
         tag's commit at "name^{}"."""
-        refs = {}
         args = [b"peel", b"ref-prefix HEAD", b"ref-prefix refs/heads/", b"ref-prefix refs/tags/"]
-        with self.command(b"ls-refs", args) as reply:
+        refs = {}
+        # version 0 has told them already
+        with self.talk(lambda: self.command(b"ls-refs", args) if self.version == 2 else None) as reply:
+            if self.version == 0:
+                return dict(self.advertised)
             for line in packets(reply):
                 if line is None:
                     continue
@@ -300,14 +340,40 @@ class Remote:
         return refs
 
     def fetch(self, wants, depth=None):
-        args = [b"ofs-delta", b"no-progress"] + [b"want " + w.encode() for w in wants]
-        args += [b"deepen %d" % depth] if depth else []
-        pack, in_pack = bytearray(), False
-        with self.command(b"fetch", args + [b"done"]) as reply:
-            for line in packets(reply):
+        sent = {}
+
+        def request():
+            if self.version == 2:
+                args = [b"ofs-delta", b"no-progress"] + [b"want " + w.encode() for w in wants]
+                args += [b"deepen %d" % depth] if depth else []
+                return self.command(b"fetch", args + [b"done"])
+            sent["band"] = b"side-band-64k" in self.caps
+            sent["deepen"] = bool(depth) and b"shallow" in self.caps
+            caps = [c for c in (b"side-band-64k", b"ofs-delta", b"no-progress") if c in self.caps]
+            lines = [b"want " + w.encode() for w in wants]
+            lines[0] += b" " + b" ".join(caps)
+            lines += [b"deepen %d" % depth] if sent["deepen"] else []
+            return b"".join(pkt(line + b"\n") for line in lines) + b"0000" + pkt(b"done\n")
+
+        pack = bytearray()
+        with self.talk(request) as reply:
+            lines = packets(reply)
+            if self.version == 0:
+                if sent["deepen"]:
+                    for line in lines:   # the shallow commits, to a flush
+                        if line is None:
+                            break
+                if not next(lines, b"").startswith((b"NAK", b"ACK")):
+                    raise Corrupt("the server sends no pack")
+                if not sent["band"]:
+                    pack += reply.read(MAX_FETCH + 1)
+                    if len(pack) > MAX_FETCH:
+                        raise Corrupt("the server's reply is too large")
+            packed = self.version == 0
+            for line in lines:
                 if line == b"packfile\n":
-                    in_pack = True
-                elif in_pack and line:
+                    packed = True
+                elif packed and line:
                     if line[0] == 1:
                         pack += line[1:]
                     elif line[0] == 3:
@@ -316,6 +382,85 @@ class Remote:
 
     def get(self, name):
         return self.objects.get(name)
+
+
+# --------------------------------------------------------------- over ssh
+
+def ssh_parts(url):
+    """(port or None, [user@]host, path) of an ssh://[user@]host[:port]/path or
+    [user@]host:path URL."""
+    if url.startswith("ssh://"):
+        host, slash, path = url[len("ssh://"):].partition("/")
+        host, path = urllib.parse.unquote(host), urllib.parse.unquote(slash + path)
+        if path.startswith("/~"):
+            path = path[1:]
+        user, at, host = host.rpartition("@")
+        m = re.fullmatch(r"\[([^]]*)\](?::([0-9]*))?|([^:]*)(?::([0-9]*))?", host)
+        if not m:
+            raise Corrupt(f"{url}: not a host and a port")
+        host, port = m[1] or m[3], m[2] or m[4]
+    else:
+        host, _, path = url.partition(":")
+        user, at, host = host.rpartition("@")
+        port = None
+    if not host or not path or host.startswith("-") or user.startswith("-"):
+        raise Corrupt(f"{url}: not a user, host and path for ssh")
+    return port, user + at + host, path
+
+
+def has_ssh():
+    return bool(os.environ.get("GIT_SSH_COMMAND") or os.environ.get("GIT_SSH") or shutil.which("ssh"))
+
+
+class Ssh(Remote):
+    """A repository over ssh, which carries the protocol and does nothing else
+    of git's. As git finds it: GIT_SSH_COMMAND, a line of the shell's, else the
+    program GIT_SSH names, else ssh."""
+
+    def __init__(self, url):
+        self.url, self.objects = url, {}
+        self.version = self.caps = self.advertised = None
+        port, host, path = ssh_parts(url)
+        given = os.environ.get("GIT_SSH_COMMAND")
+        # the arguments are the shell's "$@", never part of the line
+        ssh = ["sh", "-c", given + ' "$@"', given] if given else [os.environ.get("GIT_SSH") or "ssh"]
+        quoted = "'" + path.replace("'", "'\\''").replace("!", "'\\!'") + "'"   # as git quotes it
+        self.argv = (ssh + ["-o", "SendEnv=GIT_PROTOCOL"] + (["-p", port] if port else [])
+                     + [host, "git-upload-pack " + quoted])
+
+    @contextlib.contextmanager
+    def talk(self, request):
+        """One connection for one request: the reply's stream."""
+        process = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   env=dict(os.environ, GIT_PROTOCOL="version=2"))
+
+        def send(body):   # beside the reading, so that neither side waits on a full pipe
+            try:
+                process.stdin.write(body)
+                process.stdin.close()
+            except (OSError, ValueError):
+                pass
+
+        writer = None
+        try:
+            hello = []
+            for line in packets(process.stdout):
+                if line is None:
+                    break
+                hello.append(line)
+            self.learn(hello)
+            body = request()
+            if body is None or self.version == 2:
+                body = (body or b"") + b"0000"   # no more commands
+            writer = threading.Thread(target=send, args=(body,), daemon=True)
+            writer.start()
+            yield process.stdout
+        finally:
+            process.kill()
+            process.wait()
+            if writer:
+                writer.join()
+            process.stdout.close()
 
 
 # --------------------------------------------------------- on this machine

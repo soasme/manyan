@@ -327,11 +327,14 @@ each must pass. The Python package is native: `python -m manyan` runs
 `-add`, `-remove`, `-lock` and `-sync` itself, with no other program and no
 dependency; the `manyan` program it installs is still the C one.
 
-The packages fetch `https://` and `file://` sources alone. SSH is the C
-program's: a package refuses an `ssh://` or `user@host:path` source that it
-would have to read, naming the `https://` form. Over `https://` a package
-speaks git's protocol version 2, and takes a login from the URL or none: no
-credential helper is asked.
+Over `https://` and SSH a package speaks git's protocol version 2, or
+version 0 to a server that takes no version. For SSH it runs
+`ssh -o SendEnv=GIT_PROTOCOL [-p PORT] [USER@]HOST "git-upload-pack 'PATH'"`,
+as the transport alone, or what `GIT_SSH_COMMAND` or `GIT_SSH` name, as for
+git; with no `ssh` to run:
+`tlasm: URL: SSH needs an ssh program on PATH, or write it https://HOST/PATH`.
+Over `https://` it takes a login from the URL or none: no credential helper is
+asked.
 
 What must be the same:
 

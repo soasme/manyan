@@ -1,4 +1,4 @@
-"""The Python package's tlasm beyond tests/tlasm.py: its SSH refusal, and its git
+"""The Python package's tlasm beyond tests/tlasm.py: its ssh transport, and its git
 reader, python/manyan/gitread.py: every object of a
 repository git packed, against git's own, and data damaged at random, which
 must be refused as Corrupt or unreadable and not otherwise.
@@ -169,18 +169,77 @@ def bounds():
         gitread.MAX_FETCH = had
 
 
-def refusals(base):
-    """An SSH source is the C program's: the message names the https form, and
-    comes only when the source has to be read."""
-    for i, url in enumerate(["git@example.org:a/b.git", "ssh://git@example.org:22/a/b.git/"]):
-        project = base / f"ssh{i}"
-        project.mkdir()
-        (project / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"b": {"git": url, "version": "1"}}}))
-        p = subprocess.run([sys.executable, "-m", "manyan.tlasm", "-lock"], cwd=project, capture_output=True, text=True,
-                           env=dict(ENV, PYTHONPATH=str(ROOT / "python")))
-        want = f"tlasm: {url}: this package does not do SSH: write it https://example.org/a/b, or use the manyan program\n"
-        check(p.returncode == 255 and p.stderr == want and not (project / "tlasm.lock").exists(),
-              f"{url}: {p.returncode} {p.stderr}")
+FAKE_SSH = """import json, os, sys
+with open(os.environ["FAKE_LOG"], "a") as log:
+    log.write(json.dumps([sys.argv[1:], os.environ.get("GIT_PROTOCOL")]) + "\\n")
+if os.environ.get("FAKE_V0"):   # as an sshd that takes no GIT_PROTOCOL
+    del os.environ["GIT_PROTOCOL"]
+os.execvp("git", ["git", "upload-pack", os.environ["FAKE_REPO"]])
+"""
+
+
+def ssh(base, repo, want):
+    """ssh carries the protocol: what it is run with, and what comes through it."""
+    fake, log = base / "fake_ssh.py", base / "ssh.log"
+    fake.write_text(FAKE_SSH)
+    os.environ.update(ENV, GIT_SSH_COMMAND=f"'{sys.executable}' '{fake}'", FAKE_LOG=str(log), FAKE_REPO=str(repo))
+    head = git(repo, "rev-parse", "HEAD").decode().strip()
+    for url, args in [("git@example.org:a/it's.git", ["git@example.org", "git-upload-pack 'a/it'\\''s.git'"]),
+                      ("ssh://git@example.org:2222/a/b%20c", ["-p", "2222", "git@example.org", "git-upload-pack '/a/b c'"]),
+                      ("ssh://[::1]/~/b", ["::1", "git-upload-pack '~/b'"])]:
+        log.write_text("")
+        remote = gitread.Ssh(url)
+        refs = remote.refs()
+        check(refs.get(b"HEAD") == head and refs.get(b"refs/tags/v1.1^{}"), f"{url}: refs {refs}")
+        remote.fetch([head], depth=1)
+        check(remote.get(head) == want[head], f"{url}: the commit fetched")
+        remote.fetch(sorted({v for k, v in refs.items() if not k.endswith(b"^{}")}))
+        check(remote.objects == want, f"{url}: everything fetched")
+        ran = [json.loads(line) for line in log.read_text().splitlines()]
+        check(ran == [[["-o", "SendEnv=GIT_PROTOCOL", *args], "version=2"]] * 3, f"{url}: ssh ran with {ran}")
+    os.environ["FAKE_V0"] = "1"
+    remote = gitread.Ssh("git@example.org:a")
+    refs = remote.refs()
+    check(remote.version == 0 and refs.get(b"HEAD") == head and refs.get(b"refs/tags/v1.1^{}"), f"version 0: {refs}")
+    remote.fetch([head], depth=1)
+    check(remote.get(head) == want[head], "version 0: the commit fetched")
+    remote.fetch(sorted({v for k, v in refs.items() if not k.endswith(b"^{}")}))
+    check(remote.objects == want, "version 0: everything fetched")
+    del os.environ["FAKE_V0"]
+    for url in ["ssh://%2dx@example.org/a", "ssh://git@%2doProxyCommand=x/a", "ssh://git@example.org"]:
+        try:
+            gitread.Ssh(url)
+        except gitread.Corrupt:
+            pass
+        else:
+            check(False, f"{url} was taken")
+
+
+def smart_http(repo, want):
+    """Smart HTTP's two requests, answered by git, in versions 2 and 0."""
+    head = git(repo, "rev-parse", "HEAD").decode().strip()
+    for version in 2, 0:
+        env = dict(ENV, GIT_PROTOCOL="version=2") if version == 2 else ENV
+
+        class Served(gitread.Remote):
+            def open(self, url, data=None):
+                options = ["--stateless-rpc"] + (["--advertise-refs"] if data is None else [])
+                out = subprocess.run(["git", "upload-pack", *options, str(repo)], env=env, input=data,
+                                     check=True, capture_output=True).stdout
+                if data is None:
+                    out = gitread.pkt(b"# service=git-upload-pack\n") + b"0000" + out
+                reply = io.BytesIO(out)
+                reply.geturl = lambda: url
+                return reply
+
+        remote = Served("https://example.org/a")
+        refs = remote.refs()
+        check(remote.version == version and refs.get(b"HEAD") == head and refs.get(b"refs/tags/v1.1^{}"),
+              f"https, version {version}: {refs}")
+        remote.fetch([head], depth=1)
+        check(remote.get(head) == want[head], f"https, version {version}: the commit fetched")
+        remote.fetch(sorted({v for k, v in refs.items() if not k.endswith(b"^{}")}))
+        check(remote.objects == want, f"https, version {version}: everything fetched")
 
 
 def main():
@@ -188,10 +247,11 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         bounds()
-        refusals(base)
         repo = make(base)
         want = objects_of(repo)
         every_object(repo, want)   # loose
+        ssh(base, repo, want)
+        smart_http(repo, want)
         for options in [["--delta-base-offset"], []]:   # a delta's base by offset, and by name
             got = {}
             gitread.read_pack(pack_of(repo, *options), got)

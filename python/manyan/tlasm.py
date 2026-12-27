@@ -1,6 +1,6 @@
 """tlasm, the TLA+ spec manager (docs/tlasm.md): python -m manyan.tlasm -add,
 -remove, -lock and -sync, with no git, curl or tar, and no dependency.
-gitread.py reads git; it fetches https:// and file:// sources, not SSH ones.
+gitread.py reads git, over https, ssh (the one program run) and on disk.
 
 It follows manyan.c's tl_* functions, whose messages and files are the
 standard's (docs/tlasm.md, Conformance): change the two together."""
@@ -326,13 +326,15 @@ class Repo:
 
     def __init__(self, url):
         self.url, self._refs = url, None
-        if not url.startswith(("https://", "file://")):
+        if not url.startswith(("https://", "file://")) and not gitread.has_ssh():
             https = re.sub(r"^([^/]*):[0-9]+(?=/|$)", r"\1", source(url))
-            die(f"{url}: this package does not do SSH: write it https://{https}, or use the manyan program")
+            die(f"{url}: SSH needs an ssh program on PATH, or write it https://{https}")
         self.git = None   # a repository that cannot be opened has no refs, and no commit
         try:
-            self.git = (gitread.Local(urllib.parse.unquote(url[len("file://"):], errors="surrogateescape"))
-                        if url.startswith("file://") else gitread.Remote(url))
+            if url.startswith("file://"):
+                self.git = gitread.Local(urllib.parse.unquote(url[len("file://"):], errors="surrogateescape"))
+            else:
+                self.git = gitread.Remote(url) if url.startswith("https://") else gitread.Ssh(url)
         except UNREADABLE as e:
             print(e, file=sys.stderr)
 
