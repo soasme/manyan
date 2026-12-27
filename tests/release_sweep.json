@@ -1,33 +1,61 @@
 [
  {
   "test": "tests/spec/errors/recursive_fairness_endless_simulate.tla",
-  "args": []
+  "args": [],
+  "answer": [
+   255,
+   "Error: This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.\n"
+  ]
  },
  {
   "test": "tests/spec/errors/recursive_fairness_endless_simulate.tla",
   "args": [
    "-workers",
    "4"
+  ],
+  "answer": [
+   255,
+   "Error: This was a Java StackOverflowError. It was probably the result"
   ]
  },
  {
   "test": "tests/spec/simulation/depth_negative.tla",
-  "args": []
+  "args": [],
+  "answer": [
+   10,
+   "Error: Evaluating assumption line 9, col 8 to line 9, col 37 of module depth_negative failed.\nAttempted to select nonexistent field \"depth\" from the record\n[ mode |-> \"bfs\",\n  deadlock |-> TRUE,\n  worker |-> 1,\n  seed |-> \"?\",\n  fingerprint |-> \"?\",\n  install |-> \"?\" ]\nline 9, col 15 to line 9, col 36 of module depth_negative\n"
+  ]
  },
  {
   "test": "tests/spec/simulation/depth_unbounded.tla",
-  "args": []
+  "args": [],
+  "answer": [
+   10,
+   "Error: Evaluating assumption line 10, col 8 to line 10, col 37 of module depth_unbounded failed.\nAttempted to select nonexistent field \"depth\" from the record\n[ mode |-> \"bfs\",\n  deadlock |-> TRUE,\n  worker |-> 1,\n  seed |-> \"?\",\n  fingerprint |-> \"?\",\n  install |-> \"?\" ]\nline 10, col 15 to line 10, col 36 of module depth_unbounded\n"
+  ]
  },
  {
   "test": "tests/spec/simulation/depth_zero.tla",
-  "args": []
+  "args": [],
+  "answer": [
+   10,
+   "Error: Evaluating assumption line 10, col 8 to line 10, col 37 of module depth_zero failed.\nAttempted to select nonexistent field \"depth\" from the record\n[ mode |-> \"bfs\",\n  deadlock |-> TRUE,\n  worker |-> 1,\n  seed |-> \"?\",\n  fingerprint |-> \"?\",\n  install |-> \"?\" ]\nline 10, col 15 to line 10, col 36 of module depth_zero\n"
+  ]
  },
  {
   "test": "tests/spec/simulation/tlcget_config.tla",
-  "args": []
+  "args": [],
+  "answer": [
+   10,
+   "Error: Evaluating assumption line 7, col 8 to line 7, col 91 of module tlcget_config failed.\nAttempted to select nonexistent field \"traces\" from the record\n[ mode |-> \"bfs\",\n  deadlock |-> TRUE,\n  worker |-> 1,\n  seed |-> \"?\",\n  fingerprint |-> \"?\",\n  install |-> \"?\" ]\nline 7, col 55 to line 7, col 62 of module tlcget_config\n"
+  ]
  },
  {
   "test": "tests/spec/simulation/tlcget_revision.tla",
-  "args": []
+  "args": [],
+  "answer": [
+   10,
+   "[ timestamp |-> 1798143094,\n  date |-> \"2026-12-24T20:11:34.242Z\",\n  count |-> 9131,\n  tag |-> \"cc8aa01\",\n  calver |-> \"2026.12.24.201134\" ]\nError: Evaluating assumption line 8, col 8 to line 8, col 37 of module tlcget_revision failed.\nAttempted to select nonexistent field \"depth\" from the record\n[ mode |-> \"bfs\",\n  deadlock |-> FALSE,\n  worker |-> 1,\n  seed |-> \"?\",\n  fingerprint |-> \"?\",\n  install |-> \"?\" ]\nline 8, col 15 to line 8, col 36 of module tlcget_revision\n"
+  ]
  }
 ]
