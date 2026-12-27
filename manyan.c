@@ -2122,6 +2122,7 @@ static __attribute__((cold)) int strict_unequal(Value *a, Value *b) {
 }
 
 static int tlc_empty(Value *s);
+static int unaskable(Value *s);
 /* With -strict, as strict_unequal for two sets where TLC fails: a finite
    set goes before Nat, Int, STRING or Seq(S) of S not empty, which are
    infinite. A set TLC cannot enumerate fails here as TLC. */
@@ -2528,6 +2529,12 @@ static Value *enum_set(List *l, Expr *src);
 /* Whether set s is empty, as TLC's isEmpty: by its parts for [S -> T] and
    a product, never for SUBSET S, Nat, Int, STRING, Seq(S) or a set held
    unsorted, otherwise by its elements, enumerated. */
+/* Whether s is a set TLC can find empty or not only by enumerating it,
+   which fails, as it is infinite. */
+static int unaskable(Value *s) {
+    return s->kind == V_LAZY && (s->lazy == L_DIFF || s->lazy == L_CAP || s->lazy == L_CUP || s->lazy == L_FILTER || s->lazy == L_UNION) && set_is_infinite(s);
+}
+
 static int tlc_empty(Value *s) {
     if (s->kind != V_LAZY) return set_size(s) == 0;
     if (s->lazy == L_ANY) fail("Shouldn't call isEmpty() on value ANY");   /* TLA+ leaves Any, CHOOSE x : TRUE, unspecified */
@@ -2630,6 +2637,7 @@ static Value **product_sets(Value *s, int64_t *total) {   /* NULL: for one eleme
     *total = 1;
     for (int i = 0; i < n; i++) {
         Value *part = s->u.l.names[n + i];
+        if (!strict && unaskable(part)) tlc_empty(part);   /* fails, as TLC asking each in turn */
         if (!set_is_infinite(part) && tlc_empty(part)) {   /* before any other is sorted, as TLC */
             *total = 0;
             for (int j = 0; j < n; j++) sets[j] = mk_set(0);
@@ -15052,6 +15060,7 @@ static Value *product(Expr *e, Ctx c) {
         }
         s->u.l.names[e->n + i] = a;
         keep |= unsorted(a);
+        keep |= unaskable(a);   /* left unsized until an operation enumerates the product (#1412) */
     }
     if (keep) return s;
     fp_enter(s->u.l.expr);   /* sizing its parts, as TLC enumerating it */
