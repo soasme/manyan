@@ -91,6 +91,25 @@ proxies do not work. `CURL_CA_BUNDLE` or `SSL_CERT_FILE` names the trusted
 roots; without one, they are Node.js's, and from Node.js 22.15 the system's
 too. On an older Node.js, add a company's CA with `NODE_EXTRA_CA_CERTS`.
 
+## Packages: tlasm
+
+`manyan-wasm -add`, `-remove`, `-lock` and `-sync` manage a project's TLA+
+packages as the executable's do
+([docs/tlasm.md](https://github.com/soasme/manyan/blob/main/docs/tlasm.md)):
+the same `tlasm.json`, `tlasm.lock`, hashes, messages and exit statuses. They
+run outside WebAssembly, in Node.js, and need no `git`: it reads a `file://`
+repository itself, and asks an `https://` server with git's smart HTTP
+protocol, version 2. Proxies and trusted roots are as for `-backend`.
+
+- No SSH: an `ssh://` or `user@host:path` source that has to be fetched is an
+  error, which names the https URL. Use the executable for those.
+- No git credential helper: a private https repository needs its user and
+  token in the URL.
+- SHA-1 repositories only.
+- `manyan-wasm -test` is not there.
+- Not in a browser: tlasm needs a file system, and git servers do not send the
+  CORS headers a page would need to fetch from them.
+
 ## Differences from the executable
 
 - One worker: WebAssembly cannot fork. `-workers` is accepted and the

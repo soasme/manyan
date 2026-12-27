@@ -357,9 +357,13 @@ What must be the same:
   manifest's `dependencies`, then its `devDependencies`, then those of each
   requirement in turn. `files` are in the byte order of their file names.
 - **Resolution** and **the hash**: as [above](#resolution).
-- **Fetching**: `file://`, `https://` and SSH sources, a commit by its name,
+- **Fetching**: `file://` and `https://` sources, a commit by its name,
   and from a server that gives none by name, all its branches and tags. A
-  file is taken as git stores it.
+  file is taken as git stores it. Over https the packages speak git's smart
+  HTTP protocol, version 2; they take no archive from a forge, which may
+  rewrite files. SSH is the C program's alone: a package that must fetch an
+  SSH source fails with `tlasm: URL: this package does not do SSH: write it
+  https://HOST/PATH, or use the manyan program`.
 
 ## CommunityModules
 

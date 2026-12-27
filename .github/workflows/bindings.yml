@@ -1,11 +1,12 @@
-# The language packages' own -backend commands against manyan's (#1013).
+# The language packages' own -backend and tlasm commands against manyan's
+# (#1013, #1432).
 name: bindings
 
 on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ["javascript/**", "manyan.c", "tests/backends.py", "tests/backends_parity.py", ".github/workflows/bindings.yml"]
+    paths: ["javascript/**", "manyan.c", "tests/backends.py", "tests/backends_parity.py", "tests/tlasm.py", "tests/tlasm_js.py", ".github/workflows/bindings.yml"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -31,3 +32,5 @@ jobs:
       - run: cc -O2 -w manyan.c manyan-std.c -lm -lpthread -o manyan
       - run: python3 tests/backends.py --binding node javascript/cli.js
       - run: python3 tests/backends_parity.py ./manyan node javascript/cli.js
+      - run: python3 tests/tlasm.py ./manyan --impl js
+      - run: python3 tests/tlasm_js.py ./manyan

@@ -22,19 +22,19 @@ const RELEASES = "https://github.com/soasme/tlaplus-mc-standalone/releases/downl
 const INDEX = "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json";
 const ERROR = 255;
 
-class Die extends Error {
+export class Die extends Error {
   constructor(message, who = "manyan") { super(`${who}: ${message}`); }
 }
 const die = (message) => { throw new Die(message); };
-const tlDie = (message) => { throw new Die(message, "tlasm"); };
+export const tlDie = (message) => { throw new Die(message, "tlasm"); };
 const say = (line) => process.stderr.write(line + "\n");
 
-const text = (latin) => Buffer.from(latin, "latin1").toString();   // latin1 bytes as a string
-const bytes = (string) => Buffer.from(string).toString("latin1");   // and back
+export const text = (latin) => Buffer.from(latin, "latin1").toString();   // latin1 bytes as a string
+export const bytes = (string) => Buffer.from(string).toString("latin1");   // and back
 
 /* ------------------------------------------------------------------ files */
 
-function read(path) {
+export function read(path) {
   try { return fs.readFileSync(path, "latin1"); } catch { return null; }
 }
 
@@ -87,7 +87,7 @@ let reads;   // the scratch directory of what is read of the releases
 const readDir = () => reads ??= scratch(process.env.TMPDIR || "/tmp");
 
 /** A symlinked path (a manifest shared by projects) is written through. */
-function save(path, latin) {
+export function save(path, latin) {
   try { if (fs.lstatSync(path).isSymbolicLink()) path = fs.realpathSync(path); } catch { /* new */ }
   const staged = `${path}.tmp${process.pid}`;
   try {
@@ -168,11 +168,11 @@ function parse(s, state, depth = 0) {
 }
 
 const json = (s) => s === null ? undefined : parse(s, { at: 0 });
-const isObject = (j) => !!j && typeof j === "object" && Array.isArray(j.o);
-const get = (j, key) => isObject(j) ? j.o.find((kv) => kv[0] === key)?.[1] : undefined;
-const str = (j, key) => typeof get(j, key) === "string" ? get(j, key) : undefined;
+export const isObject = (j) => !!j && typeof j === "object" && Array.isArray(j.o);
+export const get = (j, key) => isObject(j) ? j.o.find((kv) => kv[0] === key)?.[1] : undefined;
+export const str = (j, key) => typeof get(j, key) === "string" ? get(j, key) : undefined;
 
-function put(j, key, v) {
+export function put(j, key, v) {
   const at = j.o.find((kv) => kv[0] === key);
   if (at) at[1] = v;
   else j.o.push([key, v]);
@@ -182,7 +182,7 @@ const escaped = { "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r
 const quote = (s) => '"' + s.replace(/[\x00-\x1f"\\]/g, (c) => escaped[c] ?? "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) + '"';
 
 /** j on lines of their own, but an array of scalars on one. */
-function write(j, depth = 0) {
+export function write(j, depth = 0) {
   if (j === null || typeof j === "boolean") return String(j);
   if (typeof j === "string") return quote(j);
   if (j.n !== undefined) return j.n;
@@ -216,7 +216,7 @@ function proxyOf(url) {
 
 /** The roots curl would trust: the file the environment names, else the
     system's, where Node.js can read them (22.15), with its own. */
-function roots() {
+export function roots() {
   const file = env("CURL_CA_BUNDLE", "SSL_CERT_FILE");
   if (file) return fs.readFileSync(file);
   const system = tls.getCACertificates?.("system");
@@ -238,13 +238,13 @@ function tunnel(proxy, url, ca) {
   });
 }
 
-async function response(url, ca) {
+export async function response(url, ca, { method = "GET", headers = {}, body } = {}) {
   const proxy = proxyOf(url);
   const socket = proxy && await tunnel(proxy, url, ca);
   return new Promise((done, fail) => {
     // agent: false would make a connection of its own, past the tunnel's
     const by = socket ? { createConnection: () => socket } : { agent: false };
-    https.get(url, { ca, ...by, headers: { "User-Agent": "manyan", Accept: "*/*" } }, done).on("error", fail);
+    https.request(url, { method, ca, ...by, headers: { "User-Agent": "manyan", Accept: "*/*", ...headers } }, done).on("error", fail).end(body);
   });
 }
 
@@ -556,14 +556,14 @@ async function install(from, c) {
   return { name: c.name, version: c.version, release: from.release, sha: c.sha, where: at };
 }
 
-const strerror = (e) => ({ EACCES: "Permission denied", EPERM: "Operation not permitted", ENOENT: "No such file or directory",
+export const strerror = (e) => ({ EACCES: "Permission denied", EPERM: "Operation not permitted", ENOENT: "No such file or directory",
                            ENOTDIR: "Not a directory", EISDIR: "Is a directory", EEXIST: "File exists", ENOTEMPTY: "Directory not empty",
                            ENOSPC: "No space left on device", EROFS: "Read-only file system", ELOOP: "Too many levels of symbolic links" })[e.code] ?? e.code;
 
 /* ----------------------------------------------------- the pin and locate */
 
 /** The directory of the tlasm.json at or above from, as tlasm_root builds it; null for none. */
-function root(from) {
+export function root(from) {
   for (let p = from;; p += "../") {
     const stat = (path) => { try { return fs.statSync(path, { bigint: true }); } catch { return null; } };
     const found = stat(`${p}tlasm.json`), here = stat(`${p}.`), up = here && stat(`${p}..`);
@@ -573,7 +573,7 @@ function root(from) {
 }
 
 /** The manifest's text, or null if there is none: one that cannot be read is an error. */
-function manifest(path) {
+export function manifest(path) {
   try { return fs.readFileSync(path, "latin1"); } catch (e) {
     if (e.code !== "ENOENT") tlDie(`${path}: cannot read it: ${strerror(e)}`);
     return null;
@@ -585,7 +585,7 @@ function isJson(s) {
   try { JSON.parse(s); return true; } catch { return false; }
 }
 
-function parseManifest(text, what) {
+export function parseManifest(text, what) {
   // As tl_parse: RFC 8259, no more than parse reads, up to a NUL (#349).
   if (text.startsWith("\xef\xbb\xbf")) tlDie(`${what} starts with a byte order mark`);
   const s = text.split("\0")[0], j = isJson(s) ? parse(s, { at: 0 }) : undefined;   // undefined past its depth
@@ -814,24 +814,24 @@ function execute(exe, args, scan) {
 
 /* The project's tlasm packages, as far as -backend tlc needs them (docs/tlasm.md). */
 
-const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
+export const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
 
 /** A package's file path, as tl_file has it: no part empty, ".", "..", or
  *  starting with "-", and no "\\". */
-const packagePath = (path) => path.split("/").every((n) => n !== "" && n !== "." && n !== ".." && !n.startsWith("-") && !n.includes("\\"));
-const moduleName = (name) => /^[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*\.tla$/.test(name);
-const ends = (s, end) => s.length > end.length && s.endsWith(end);
+export const packagePath = (path) => path.split("/").every((n) => n !== "" && n !== "." && n !== ".." && !n.startsWith("-") && !n.includes("\\"));
+export const moduleName = (name) => /^[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*\.tla$/.test(name);
+export const ends = (s, end) => s.length > end.length && s.endsWith(end);
 
 /** A URL tlasm takes from a lock, as tl_url with a file:// one. */
-function packageUrl(url) {
+export function packageUrl(url) {
   if (/(^|[/:@])-/.test(url) || url.includes(" ") || url.includes("::")) return false;
   if (/^(https|ssh|file):\/\//.test(url)) return true;
   const colon = url.indexOf(":"), at = url.indexOf("@");
   return colon >= 0 && at >= 0 && at < colon && !url.includes("://") && !url.slice(0, colon).includes("/");
 }
 
-/** tlasm.lock's packages: {name, files, hash}. */
-function locked(lock) {
+/** tlasm.lock's packages: {name, git, commit, tag, files, hash}. */
+export function locked(lock) {
   const all = get(lock, "packages");
   if (!isObject(all)) return [];
   return all.o.map(([name, j]) => {
@@ -842,12 +842,12 @@ function locked(lock) {
     for (const f of files)
       if (typeof f !== "string" || !packagePath(f) || (ends(f, ".tla") && !moduleName(fileName(f))))
         tlDie(`${text(name)}: not a file's path: ${typeof f === "string" ? text(f) : ""}`);
-    return { name, files, hash };
+    return { name, git, commit, tag: str(j, "tag"), files, hash };
   });
 }
 
 /** Whether dir holds ps's files, each package's of its hash, and no other module. */
-function syncedAs(dir, ps) {
+export function syncedAs(dir, ps) {
   const listed = new Set(ps.flatMap((p) => p.files.map((f) => text(fileName(f)))));
   if (list(dir).some((f) => f.length > 4 && f.endsWith(".tla") && !listed.has(f))) return false;
   const digest = (latin) => createHash("sha256").update(latin, "latin1").digest("hex");

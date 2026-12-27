@@ -1,0 +1,176 @@
+"""What tests/tlasm.py cannot reach of the npm package's tlasm, which reads git
+itself (javascript/git.js): https, from git's own http-backend; packed
+repositories; the ssh sources it has not; and corrupt data.
+
+usage: tlasm_js.py MANYAN
+"""
+import http.server
+import os
+import random
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+import tlasm
+from tlasm import Project, Repo, check, module
+
+ROOT = Path(__file__).resolve().parent.parent
+COMMANDS = ["node", str(ROOT / "javascript" / "tlasm-cli.js")]
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    """git http-backend over the repositories of root."""
+    root = None
+    no_commits = False   # refuse a commit asked by its id, as some servers do
+    asked = []
+
+    def log_message(self, *args):
+        pass
+
+    def answer(self, status, kind, body):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.cgi(b"")
+
+    def do_POST(self):
+        self.cgi(self.rfile.read(int(self.headers["Content-Length"])))
+
+    def cgi(self, body):
+        Server.asked.append((self.path, body))
+        if Server.no_commits and b"deepen 1" in body:
+            line = b"ERR upload-pack: not our ref\n"
+            return self.answer(200, "application/x-git-upload-pack-result", b"%04x" % (len(line) + 4) + line)
+        path, _, query = self.path.partition("?")
+        env = dict(tlasm.ENV, GIT_PROJECT_ROOT=str(self.root), GIT_HTTP_EXPORT_ALL="1", PATH_INFO=path,
+                   QUERY_STRING=query, REQUEST_METHOD=self.command, CONTENT_LENGTH=str(len(body)),
+                   CONTENT_TYPE=self.headers.get("Content-Type", ""), GIT_PROTOCOL=self.headers.get("Git-Protocol", ""))
+        out = subprocess.run(["git", "http-backend"], input=body, env=env, capture_output=True, check=True).stdout
+        head, _, data = out.partition(b"\r\n\r\n")
+        headers = dict(line.split(": ", 1) for line in head.decode().split("\r\n"))
+        self.answer(int(headers.get("Status", "200").split()[0]), headers.get("Content-Type", "text/plain"), data)
+
+
+def serve(root, tmp):
+    """An https server of root's repositories: its URL, and its certificate."""
+    cert, key = tmp / "cert.pem", tmp / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost",
+                    "-addext", "subjectAltName=DNS:localhost", "-keyout", str(key), "-out", str(cert)],
+                   check=True, capture_output=True)
+    Server.root = root
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"https://localhost:{server.server_address[1]}", cert
+
+
+def history(base, name):
+    """A package of two releases and a commit past them, its file long enough
+    that git packs the releases as deltas."""
+    repo = Repo(base, name)
+    body = "".join(f"Op{i} == {i}\n" for i in range(400))
+    old = repo.commit({"Lib.tla": module("Lib", body), "other/Deep.tla": module("Deep")}, "v1.0.0")
+    repo.commit({"Lib.tla": module("Lib", body + "New == 1")}, "v1.1.0", annotated=True)
+    repo.commit({"Lib.tla": module("Lib", body + "Newer == 2")})
+    return repo, old
+
+
+def https(manyan, base):
+    base.mkdir()
+    served = base / "served"
+    served.mkdir()
+    lib, old = history(served, "lib")
+    url, cert = serve(served, base)
+    env = dict(tlasm.ENV, SSL_CERT_FILE=str(cert), GIT_SSL_CAINFO=str(cert))
+    for k in ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]:
+        env.pop(k, None)
+    tlasm.ENV = env
+    command, shim = tlasm.SHIM
+    tlasm.SHIM = command, dict(shim, SSL_CERT_FILE=str(cert), **{k: "" for k in ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]})
+    remote = f"{url}/lib.git"
+    for no_commits in False, True:
+        Server.no_commits, Server.asked = no_commits, []
+        p = Project(manyan, base, f"p{int(no_commits)}")
+        p.run("-add", remote, says=["installed 1 package", "+ lib v1.1.0"])
+        shutil.rmtree(p.dir / "tlasm_modules")
+        p.run("-sync", "-frozen", says=["installed 1 package"])
+        p.manifest({"lib": {"git": remote, "commit": old}})
+        p.run("-sync", says=["installed 1 package"])
+        check("Newer" not in (p.dir / "tlasm_modules" / "Lib.tla").read_text(), "not the pinned commit")
+        check(any(b"command=ls-refs" in body for _, body in Server.asked), "not protocol version 2")
+    p.run("-add", f"{url}/none.git", status=255, says=[f"tlasm: cannot read {url}/none.git"])
+    Server.no_commits = False
+
+
+def packed(manyan, base):
+    """Packfiles, deltas in them, packed-refs, and a repository of a clone."""
+    base.mkdir()
+    lib, old = history(base, "lib")
+    lib.git("gc", "-q", "--aggressive", cwd=lib.bare)
+    check(list((lib.bare / "objects" / "pack").glob("*.pack")) and (lib.bare / "packed-refs").exists(), "not packed")
+    for i, url in enumerate([lib.url, f"file://{lib.work}"]):
+        p = Project(manyan, base, f"p{i}", {"lib": {"git": url, "commit": old}})
+        p.run("-sync", says=["installed 1 package"])
+        p.run("-add", url, says=["lib"])
+
+
+def ssh(manyan, base):
+    base.mkdir()
+    for url in ["git@example.invalid:o/lib.git", "ssh://git@example.invalid:22/o/lib.git/", "example@example.invalid:o/lib"]:
+        p = Project(manyan, base, f"p{len(list(base.iterdir()))}", {"lib": {"git": url, "version": "1"}})
+        before = p.files()
+        p.run("-sync", status=255, says=[f"tlasm: {url}: this package does not do SSH: write it https://example.invalid/o/lib, or use the manyan program"])
+        check(p.files() == before, "a refused fetch changed the project")
+
+
+def corrupt(manyan, base):
+    """Damaged objects and indexes are errors, never a crash."""
+    base.mkdir()
+    lib, old = history(base, "lib")
+    loose = base / "loose.git"
+    shutil.copytree(lib.bare, loose)
+    lib.git("gc", "-q", cwd=lib.bare)
+    rng = random.Random(1)
+    for i in range(120):
+        source = loose if i % 3 == 0 else lib.bare
+        repo = base / f"r{i}.git"
+        shutil.copytree(source, repo)
+        victims = sorted(f for f in (repo / "objects").rglob("*") if f.is_file() and f.stat().st_size)
+        victim = rng.choice(victims)
+        data = bytearray(victim.read_bytes())
+        for _ in range(rng.randint(1, 8)):
+            data[rng.randrange(len(data))] = rng.randrange(256)
+        if i % 5 == 0:
+            data = data[:rng.randrange(len(data))]
+        victim.chmod(0o644)
+        victim.write_bytes(data)
+        p = Project(manyan, base, f"p{i}", {"lib": {"git": f"file://{repo}", "version": "1"}})
+        command, env = tlasm.SHIM
+        r = subprocess.run([*command, "-sync"], cwd=p.dir, env=env, capture_output=True, text=True, timeout=60)
+        out = r.stdout + r.stderr
+        check(r.returncode in (0, 255) and "\n    at " not in out, f"{victim.name} of r{i}: exit {r.returncode}:\n{out}")
+        check(r.returncode == 0 or "tlasm: " in out, f"r{i}: no tlasm error:\n{out}")
+
+
+def main():
+    manyan = str(Path(sys.argv[1]).resolve())
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp).resolve()
+        tlasm.use_shim("js", tmp)
+        for test in [packed, ssh, corrupt, https]:
+            test(manyan, tmp / test.__name__)
+    print("tlasm_js.py: passed")
+
+
+if __name__ == "__main__":
+    main()

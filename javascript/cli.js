@@ -2,12 +2,14 @@
 // manyan on the command line, run by the WebAssembly build: the files of the
 // current directory in, its standard input, what it wrote back out. The
 // conformance suite runs it as an engine (make test-javascript). -backend runs
-// outside WebAssembly, in backend.js.
+// outside WebAssembly, in backend.js; -add, -remove, -lock and -sync in
+// tlasm.js.
 
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { backend } from "./backend.js";
 import { run } from "./index.js";
+import { tlasm } from "./tlasm.js";
 
 function walk(dir, files = {}) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -36,4 +38,6 @@ async function check(args) {
 }
 
 const args = process.argv.slice(2);
-process.exitCode = args[0]?.startsWith("-backend") ? await backend(args) : await check(args);
+const command = args[0]?.startsWith("-backend") ? backend
+  : ["-add", "-remove", "-lock", "-sync"].includes(args[0]) ? tlasm : check;
+process.exitCode = await command(args);

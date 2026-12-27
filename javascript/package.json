@@ -24,6 +24,8 @@
     "ir.js",
     "cli.js",
     "backend.js",
+    "git.js",
+    "tlasm.js",
     "manyan.mjs",
     "manyan.wasm",
     "README.md",
