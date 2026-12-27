@@ -14,7 +14,8 @@ it in a cache.
 
 This is new in 0.36.0 and its commands can change. It needs `curl` and `tar`
 on the path, and a system with `fork`, so there is no Windows or WebAssembly
-build of it. The archives exist for `linux-x86_64`, `linux-arm64`,
+build of it. The npm package's `manyan-wasm -backend` is Node.js code outside
+WebAssembly, which needs no `curl` or `tar`. The archives exist for `linux-x86_64`, `linux-arm64`,
 `macos-arm64` and `macos-x86_64`.
 
 ## Use
