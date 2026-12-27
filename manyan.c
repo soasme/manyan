@@ -1385,6 +1385,7 @@ static int strict;   /* TLA+'s answer where TLC's or SANY's is not (-strict) */
 /* -strict's second line under a refusal of TLA+: what the construct is, and
    what to do with it (#165). */
 typedef enum { R_UNBOUNDED, R_NOT_ENUMERABLE, R_REAL, R_EE, R_AA, R_WHILEPLUS } Refused;
+static char refusal_note[256];
 static const char *what_instead(Refused r) {
     static const char *const notes[] = {
         [R_UNBOUNDED] = "an unbounded quantifier or CHOOSE, legal TLA+ that only a proof decides: manyan-sem prove (docs/prove.md).",
@@ -1394,10 +1395,9 @@ static const char *what_instead(Refused r) {
         [R_AA] = "temporal universal quantification: check F with v a variable that takes any value of a finite set in every step.",
         [R_WHILEPLUS] = "an assumption/guarantee formula -+-> of a form -strict does not check (docs/strict.md).",
     };
-    static char note[256];
     if (!strict) return "";
-    snprintf(note, sizeof note, "\nManyan: this is %s", notes[r]);
-    return note;
+    snprintf(refusal_note, sizeof refusal_note, "\nManyan: this is %s", notes[r]);
+    return refusal_note;
 }
 static int minimize;   /* a shortest liveness counterexample (-minimize) */
 
@@ -51902,7 +51902,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(scan_acts); Z(scan_stack); Z(capscan_stack); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
     Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
