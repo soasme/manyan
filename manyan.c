@@ -19952,6 +19952,8 @@ static __attribute__((cold, noinline)) uint64_t hash_lambda(Value *v) {
 }
 
 static int unfingerprintable;   /* a fingerprint failed on a value TLC has no fingerprint for, as Nat */
+static Expr *view_expr;
+static int nsymmetry;       /* the permutations of model values */
 
 static uint64_t value_hash(Value *v) {
     uint64_t sum = 0;
@@ -20027,6 +20029,27 @@ static inline void put_tagged(Buf *b, char tag, int64_t v) {
     b->s[b->n] = 0;
 }
 
+/* A set that cannot be enumerated, as STRING, which only a VIEW leaving
+   out its variable lets a state have (with SYMMETRY, TLC refuses it): its
+   kind and operands. */
+static void encode_lazy(Buf *b, Value *v) {
+    char head[2] = {'L', (char)v->lazy};
+    buf_add(b, head, 2);
+    put_int(b, v->n);
+    switch (v->lazy) {
+    case L_NAT: case L_INT: case L_STRING: case L_ANY: return;
+    case L_TIMES: case L_RCDSET:
+        for (int i = 0; i < 2 * v->n; i++) {
+            buf_add(b, v->u.l.names[i] ? "\1" : "\0", 1);
+            if (v->u.l.names[i]) encode(b, v->u.l.names[i]);
+        }
+        return;
+    case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: encode(b, v->u.l.a), encode(b, v->u.l.b); return;
+    case L_SEQ: case L_SUBSET: case L_ENUM: case L_UNION: encode(b, v->u.l.a); return;
+    default: fail("Attempted to fingerprint %s", pretty(v));
+    }
+}
+
 static void encode(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA) v = realize(v);
     if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
@@ -20045,6 +20068,7 @@ static void encode(Buf *b, Value *v) {
     case V_MODEL: put_tagged(b, 'm', v->u.i); return;
     case V_INTERVAL: put_tagged(b, 'I', v->u.range.lo); put_int(b, v->u.range.hi); return;
     case V_SET: case V_LAZY: {
+        if (view_expr && !nsymmetry && set_is_infinite(v)) { encode_lazy(b, v); return; }
         Value *set = enumerate(v);
         put_tagged(b, 'S', set->n);
         for (int i = 0; i < set->n; i++) encode(b, set->u.set.elems[i]);
@@ -20152,6 +20176,21 @@ static Value *decode(const char **p) {
     case 's': return mk_str(get_int(p));
     case 'm': return mk_model(get_int(p));
     case 'I': { int64_t lo = get_int(p); int64_t hi = get_int(p); return mk_interval(lo, hi); }
+    case 'L': {   /* a set that cannot be enumerated (encode_lazy) */
+        Value *s = mk_lazy(*(*p)++);
+        s->n = (int)get_int(p);
+        switch (s->lazy) {
+        case L_NAT: case L_INT: case L_STRING: case L_ANY: break;
+        case L_TIMES: case L_RCDSET:
+            s->u.l.names = NEWN(Value *, 2 * s->n);
+            for (int i = 0; i < 2 * s->n; i++) s->u.l.names[i] = *(*p)++ ? decode(p) : NULL;
+            break;
+        case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: s->u.l.a = decode(p), s->u.l.b = decode(p); break;
+        default: s->u.l.a = decode(p); break;
+        }
+        decoded_as_written++;   /* it has no hash */
+        return s;
+    }
     case 'E': {   /* a register's set as written */
         Value *s = mk_lazy(L_ENUM);
         int n = s->n = (int)get_int(p);
@@ -20714,11 +20753,9 @@ typedef struct {
 } Hidden;
 static Hidden *hidden_props;
 static int nhidden_props;
-static Expr *view_expr;
 static Expr *unmerged_view;   /* view_expr while it merges no states: what -view still shows */
 static Expr *periodic_expr;   /* _PERIODIC: TLC evaluates it at its progress reports */
 static Value **symmetry;     /* permutations of model values */
-static int nsymmetry;
 static int check_deadlock = 1;
 static int validating;   /* -validateTrace: whether the spec has a behavior whose states are the trace's */
 static int loading;      /* manyan_explore: the check loads the model and stops */
@@ -20960,11 +20997,27 @@ static Value *view_of(Value **st, int64_t level) {
     return v;
 }
 
+static int holds_infinite(Value *v) {
+    if (v->kind == V_LAZY) return set_is_infinite(v);
+    if (v->kind == V_SET) {
+        for (int i = 0; i < v->n; i++) if (holds_infinite(v->u.set.elems[i])) return 1;
+    } else if (v->kind == V_TUPLE || v->kind == V_FCN) {
+        for (int i = 0; i < v->n; i++) if (holds_infinite(v->u.fcn.vals[i])) return 1;
+    }
+    return 0;
+}
+
 /* A state's values as a key: equal states have equal keys, as their
    fingerprints have without symmetry or a view. */
 static uint64_t state_key(Value **st) {
     uint64_t h = fp_polys[fp_poly];
-    for (int i = 0; i < nvars; i++) h = fp_value(h, st[i]);
+    for (int i = 0; i < nvars; i++) {
+        if (!(view_expr && !nsymmetry && holds_infinite(st[i]))) { h = fp_value(h, st[i]); continue; }
+        Buf b = {0};   /* its values cannot be fingerprinted: the bytes kept for it */
+        encode(&b, st[i]);
+        h = hash_bytes(b.s, b.n, h);
+        xfree(b.s);
+    }
     return h;
 }
 
@@ -21239,6 +21292,7 @@ static void encode_state(Buf *b, Value **st) {
         enc_last_id = xcalloc((size_t)nvars + 1, sizeof(uint32_t));
     }
     for (int i = 0; i < nvars; i++) {
+        if (view_expr && !nsymmetry && holds_infinite(st[i])) { encode(b, st[i]); continue; }   /* not interned, which hashes */
         if (layout_store && ly_store(b, i, st[i])) continue;
         if (!enc_whole[i] && exp_vals && st[i] == exp_vals[i] && exp_ids[i]) { put_tagged(b, 'v', exp_ids[i] - 1); continue; }   /* as intern_into finds it */
         if (enc_whole[i] == 2) { encode(b, st[i]); continue; }
@@ -31737,6 +31791,15 @@ static const char *plain_end(const char *p) {
     switch (*p++) {
     case 'b': return p + 1;
     case 'i': case 's': case 'm': get_int(&p); return p;
+    case 'L': {
+        int kind = *p++;
+        int64_t n = get_int(&p);
+        if (kind == L_TIMES || kind == L_RCDSET) {
+            for (n *= 2; n-- > 0;) if (*p++) p = plain_end(p);
+        } else if (kind == L_CUP || kind == L_CAP || kind == L_DIFF || kind == L_FCNSET) p = plain_end(plain_end(p));
+        else if (kind != L_NAT && kind != L_INT && kind != L_STRING && kind != L_ANY) p = plain_end(p);
+        return p;
+    }
     case 'B': { int64_t n = get_int(&p); for (int64_t i = 0; i < llabs(n); i++) get_int(&p); return p; }
     case 'I': get_int(&p); get_int(&p); return p;
     case 'S': case 'T': { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(p); return p; }
