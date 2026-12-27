@@ -228,7 +228,7 @@ partial def op (o : String) (args : List Expr) : Option Shown := do
 end
 
 /-- `e` written as TLA⁺, if it can be. -/
-def print (e : Expr) : Option String := (show_ e).map (·.s)
+def print (e : Expr) : Option String := (show_ e.unuser).map (·.s)
 
 /-- Whether `parse` reads `print e` back as `e`: `none` where `e` has no
 writing, else the error. -/

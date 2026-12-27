@@ -4,6 +4,7 @@ import Manyanlib.Ref.Spec.TlaArith
 import Manyanlib.Ref.Spec.TlaSeq
 import Manyanlib.Ref.Spec.Lazy
 import Manyanlib.Ref.Spec.CardAxiom
+import Manyanlib.Ref.Spec.Pointwise
 
 /-! # `tla`: a goal of TLAPS's model as a goal of Lean's own
 
@@ -351,13 +352,8 @@ elab "tla_witness" : tactic => withMainContext do
   evalTactic (← `(tactic| simp only [String.reduceEq, ite_true, ite_false]))
 
 open Lean Meta Elab Tactic in
-/-- `tla_diag h`: of each set `{x \in S : P(x)}` a goal or hypothesis names,
-whether each value the context has, the set itself one, is in it. No term
-of the goal need say so, as none does in a diagonal argument. Each hypothesis
-`∀ x : U, (∀ y, … x …) → …`, a bound `\A x \in SUBSET S`, is applied to it too:
-a step's `DEFINE`d set is one. -/
-elab "tla_diag " h:term : tactic => withMainContext do
-  let h ← elabTerm h none
+/-- The sets `{x \in S : P(x)}` the goal and the context name, each once. -/
+def diagSets : TacticM (Array Expr) := withMainContext do
   let mut sets : Array Expr := #[]
   let mut types := #[← instantiateMVars (← (← getMainGoal).getType)]
   for d in ← getLCtx do
@@ -372,7 +368,17 @@ elab "tla_diag " h:term : tactic => withMainContext do
       | .mdata _ b => go b acc
       | _ => acc
     sets := go t sets
-  for D in sets do
+  return sets
+
+open Lean Meta Elab Tactic in
+/-- `tla_diag h`: of each set `{x \in S : P(x)}` a goal or hypothesis names,
+whether each value the context has, the set itself one, is in it. No term
+of the goal need say so, as none does in a diagonal argument. Each hypothesis
+`∀ x : U, (∀ y, … x …) → …`, a bound `\A x \in SUBSET S`, is applied to it too:
+a step's `DEFINE`d set is one. -/
+elab "tla_diag " h:term : tactic => withMainContext do
+  let h ← elabTerm h none
+  for D in ← diagSets do
     let U ← inferType D
     let mut ys := #[D]
     for d in ← getLCtx do
@@ -505,6 +511,13 @@ elab "tla_frame" : tactic => do
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
+/-- A conditional holds where its branch does. -/
+theorem holds_cond {U : Type _} {M : Model U} {p a b : U} :
+    M.holds (M.cond p a b) ↔ (M.holds p → M.holds a) ∧ (¬ M.holds p → M.holds b) := by
+  by_cases hp : M.holds p
+  · rw [cond_pos hp]; simp [hp]
+  · rw [cond_neg hp]; simp [hp]
+
 open Classical in
 /-- `IF a = b` as Lean's: `simp` leaves a `holds` alone inside an `if`'s condition. -/
 theorem cond_eq {U : Type _} (M : Model U) (a b x y : U) :
@@ -531,7 +544,10 @@ open Lean Meta Elab Tactic in
 /-- `tla_opaque`: of each operator `X` a step has no `DEF` of, the goal and hypotheses
 say `X(a)` as `f [a]`, `f` the operator as an unknown, and each argument the same at
 every moment as `Arg.const a`. `grind` takes `X(a)` for a term to instantiate a `∀` with;
-the `match` on `X`'s meaning, with `a` inside lambdas, gives it nothing to match. -/
+the `match` on `X`'s meaning, with `a` inside lambdas, gives it nothing to match. Where `X` reads its
+arguments only where it is applied (`Spec/Pointwise.lean`), `f [e1, e2]` at a moment is `f` of the constant
+arguments `e1 m` and `e2 m` (`norm_X`), or `g` of the values (`val_X`, `X` reading no variable): so
+`X(x, y)` of `x = M` and `y = N`, and the facts cited of `X(M, N)`, are of one term. -/
 elab "tla_opaque" : tactic => withMainContext do
   let mut seen : Array Lean.Expr := #[]
   let mut todo : List Lean.Expr := [← instantiateMVars (← getMainTarget)]
@@ -556,10 +572,32 @@ elab "tla_opaque" : tactic => withMainContext do
     unless ← isDefEq lhs lk do continue
     let pf ← instantiateMVars (mkAppN cst args)
     let mean := (← instantiateMVars rhs).appArg!
-    evalTactic (← `(tactic| (
-      obtain ⟨f, hf⟩ : ∃ f, $(← Term.exprToSyntax lk) = some ($(← Term.exprToSyntax mean.appFn!) f) :=
-        ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩
-      simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
+    -- an operator that reads its arguments where it is applied is kept as such: of expressions it is
+    -- that of their values at the moment, or a function of their values (`agree_`, `norm_`, `val_`)
+    let fact (pre : String) : TacticM (Option Name) := observing? (realizeGlobalConstNoOverload (mkIdent (.mkSimple s!"{pre}_{x}")))
+    let lkS ← Term.exprToSyntax lk
+    let obt ← `(tactic| obtain ⟨f, hf⟩ : ∃ f, $lkS = some ($(← Term.exprToSyntax mean.appFn!) f) :=
+      ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩)
+    let app (c : Name) : TacticM Term := do
+      Term.exprToSyntax (← instantiateMVars (mkAppN (← mkConstWithFreshMVarLevels c) args))
+    if let some v ← fact "val" then
+      let v ← app v
+      evalTactic (← `(tactic| (
+        $obt
+        obtain ⟨g, hg, hg'⟩ := $v f hf
+        simp (config := { failIfUnchanged := false, decide := true }) only [hf, hg, hg', arg_const, free_var] at *
+        clear hg hg')))
+    else if let some n ← fact "norm" then
+      let n ← app n
+      evalTactic (← `(tactic| (
+        $obt
+        have hn := $n f hf
+        simp (config := { failIfUnchanged := false, decide := true }) only [hf, hn, arg_const, free_var] at *
+        clear hn)))
+    else
+      evalTactic (← `(tactic| (
+        $obt
+        simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
 
 open Lean Meta Elab Tactic in
 /-- `tla_rigid`: of each definition `X` a step has no `DEF` of, whose body reads no state variable
@@ -646,10 +684,10 @@ elab "tla_goal_fcn" : tactic => withMainContext do
     throwError "tla_goal_fcn: nothing to read"
 
 open Lean Meta Elab Tactic in
-/-- `tla_inst`: each hypothesis `∀ x, x \in S -> P x` at each `y` of the context with `y \in S`
+/-- `tla_members`: each hypothesis `∀ x, x \in S -> P x` at each `y` of the context with `y \in S`
 (and of the facts so made, the `∧` taken apart, up to six times over): the instances of a
 bound `\A x \in S`, which `tla_arith` has no pattern for. -/
-elab "tla_inst" : tactic => do
+elab "tla_members" : tactic => do
   let memOf (e : Lean.Expr) : Option (Lean.Expr × Lean.Expr) :=
     if e.isAppOf ``Model.holds then
       let m := e.appArg!
@@ -722,6 +760,106 @@ elab "tla_stutter" : tactic => withMainContext do
   let t ← whnfR (← getMainTarget)
   unless t.isAppOfArity ``Or 2 && t.appArg!.eq?.isSome do
     throwError "tla_stutter: not `A \\/ a = b`"
+open Lean Meta Elab Tactic in
+/-- The facts of cited theorems (`late_i`) in the context. -/
+def lateFacts : TacticM (Array FVarId) := withMainContext do
+  let ds := (← getLCtx).foldl (init := #[]) fun acc d =>
+    if !d.isImplementationDetail && (d.userName.toString.startsWith "late_") then acc.push d.fvarId else acc
+  if ds.isEmpty then throwError "no cited theorem's fact"
+  pure ds
+
+open Lean Meta Elab Tactic in
+/-- `tla_drop_late`: the facts of cited theorems cleared: a goal that does not need them
+is closed more surely without, as they give `grind` terms to instantiate them with. -/
+elab "tla_drop_late" : tactic => do
+  let ds ← lateFacts
+  liftMetaTactic fun g => do pure [← g.tryClearMany ds]
+
+open Lean Meta Elab Tactic in
+/-- `tla_have_late`: fails where no fact of a cited theorem is in the context. -/
+elab "tla_have_late" : tactic => do let _ ← lateFacts
+
+namespace Manyanlib.Ref.Spec.Model
+/-- A value quantified over with the integer it is: the integer alone. -/
+theorem forall_ofInt_swap {U : Type _} {M : Model U} (Q : U → _root_.Int → Prop) :
+    (∀ (x : U) (z : _root_.Int), x = M.ofInt z → Q x z) ↔ ∀ z : _root_.Int, Q (M.ofInt z) z :=
+  ⟨fun H z => H _ z rfl, fun H _ z e => e ▸ H z⟩
+
+end Manyanlib.Ref.Spec.Model
+
+/-- `tla_arith h` with the facts of `tla_grind` for the rest: a goal of integers where an operator's value
+(`GCD(x, y) = GCD(M, N)`) and a conditional of the step are as well to be used. -/
+syntax "tla_arith_grind " term : tactic
+set_option hygiene false in
+macro_rules
+  | `(tactic| tla_arith_grind $h) => `(tactic| tla_bounded 400000 (
+    simp (config := { failIfUnchanged := false }) only [holds_mem_intvl $h, mem_Int_iff $h, mem_Nat_iff $h,
+      Model.less, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_not, holds_bAll, holds_bEx,
+      holds_All, holds_Ex, forall_exists_index, and_imp, forall_ofInt_swap, ofInt_eq_iff $h, holds_leq_ofInt $h,
+      addint_ofInt $h, subint_ofInt $h, multint_ofInt $h] at *
+    all_goals intros
+    all_goals try and_intros
+    all_goals tla_grind $h))
+open Lean in
+/-- The functions `f` of `f[k]` in `e` that are no local and name no bound variable. -/
+partial def appliedFns (e : Lean.Expr) (acc : Array Lean.Expr) : Array Lean.Expr :=
+  let acc := if e.isAppOfArity ``Manyanlib.Ref.Spec.Model.fapply 4 && !(e.getArg! 2).hasLooseBVars &&
+      !(e.getArg! 2).isFVar && !acc.contains (e.getArg! 2) then acc.push (e.getArg! 2) else acc
+  match e with
+  | .app f a => appliedFns a (appliedFns f acc)
+  | .lam _ t b _ | .forallE _ t b _ => appliedFns b (appliedFns t acc)
+  | .mdata _ b => appliedFns b acc
+  | _ => acc
+
+open Lean Meta Elab Tactic in
+/-- `tla_inst`: of a goal that is a negation, its hypothesis, and each hypothesis
+`∀ x : A, P x` at each local of type `A`, `P → Q` at a local that says `P`, and at each
+function `f` a hypothesis applies, `f[k]`, where `f` is a term of no bound variable.
+Three rounds, each at what the one before left: the instances, and the witnesses
+of their `∃`; the functions are those of the first two rounds. `grind` takes no instance of a hypothesis
+whose bound variable is all of its pattern, as with `∀ S, (∀ x, x \in S) => FALSE` and
+the `x` of a goal, or `Cantor`'s `f`, with `[x \in S |-> x]` of another hypothesis. -/
+elab "tla_inst" : tactic => do
+  if (← whnf (← instantiateMVars (← (← getMainGoal).getType))).isForall then
+    liftMetaTactic fun g => do pure [(← g.intro1).2]
+  let mut fns : Array Lean.Expr := #[]
+  let mut added := false
+  for round in [0:3] do
+    let (new, fs) ← withMainContext do
+      let lctx ← getLCtx
+      let mut types : Array Lean.Expr := #[]
+      for d in lctx do
+        unless d.isImplementationDetail do types := types.push (← instantiateMVars d.type)
+      let fs := if round < 2 then types.foldl (init := fns) fun acc ty => appliedFns ty acc else fns
+      let locals := lctx.foldl (init := (#[] : Array Lean.Expr)) fun acc y =>
+        if y.isImplementationDetail then acc else acc.push y.toExpr
+      let mut facts : Array Lean.Expr := #[]
+      for d in lctx do
+        unless d.isImplementationDetail do
+          if let .forallE _ a _ _ ← instantiateMVars d.type then
+            -- `P → Q` at a local that says `P`, `∀ x, ...` at each `x`
+            for y in (if ← isProp a then locals else locals ++ fs) do
+              if y != d.toExpr && (← isDefEq (← inferType y) a) then facts := facts.push (mkApp d.toExpr y)
+      let mut new := false
+      for f in facts.extract 0 64 do
+        let ty ← instantiateMVars (← inferType f)
+        unless types.contains ty do
+          new := true
+          liftMetaTactic fun g => do
+            let (_, g) ← (← g.assert `inst ty f).intro1P
+            pure [g]
+      pure (new, fs)
+    added := added || new
+    fns := fs
+    -- the witnesses of the instances, each a local the next round takes
+    for _ in [0:8] do
+      let some d ← withMainContext do
+        (← getLCtx).findDeclM? fun d => do
+          if !d.isImplementationDetail && (← instantiateMVars d.type).isAppOfArity ``Exists 2 then pure (some d) else pure none
+        | break
+      liftMetaTactic fun g => do pure ((← g.cases d.fvarId).toList.map (·.mvarId))
+  unless added do throwError "tla_inst: nothing to instantiate"
+
 
 /-- The goals of `tla_close` that frame does not close: `grind` with the facts above, else
 with the diagonal sets of the context, else the integers, else each branch of the step. -/
@@ -733,10 +871,14 @@ macro_rules
       | (tla_diag $h
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
          tla_grind $h)
+      | (tla_inst
+         simp (config := { failIfUnchanged := false }) only [not_holds_false] at *
+         tla_grind $h)
       | tla_arith $h
       | (tla_goal_fcn
-         tla_inst
+         tla_members
          tla_arith $h)
+      | (tla_have_late; tla_arith_grind $h)
       | tla_lo $h
       | (tla_branch
          all_goals first
@@ -847,6 +989,24 @@ elab_rules : tactic
         return
       catch e => why := why ++ m!"\n{d}: " ++ e.toMessageData; s.restore
     throwError "tla_ext: {why}"
+open Lean Meta Elab Tactic in
+/-- `tla_set_witness h`: of a goal `∃ A, G A`, a set `{x \in S : P(x)}` the goal or
+context names (`diagSets`) for `A`, where `tla_finish` then closes `G`. A diagonal
+argument's `WITNESS` is such a set. -/
+elab "tla_set_witness " h:term : tactic => withMainContext do
+  let tgt ← whnfR (← instantiateMVars (← (← getMainGoal).getType))
+  unless tgt.isAppOfArity ``Exists 2 do throwError "tla_set_witness: not ∃"
+  let U := tgt.getArg! 0
+  for D in ← diagSets do
+    if ← isDefEq (← inferType D) U then
+      let s ← saveState
+      try
+        evalTactic (← `(tactic| refine ⟨$(← Term.exprToSyntax D), ?_⟩))
+        evalTactic (← `(tactic| tla_finish $h))
+        return
+      catch _ => s.restore
+  throwError "tla_set_witness: no set closes it"
+
 /-- `tla_choose h`, `h : M.Axioms`: a goal `CHOOSE x \in S : P(x) = a`, closed by showing `a`
 is the one value of `S` that `P` holds of, or `= CHOOSE x \in S' : P(x)`, `SetMax` of a set
 with the members of `S`. -/
@@ -864,7 +1024,7 @@ macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
     tla_opaque
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
-    disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin, not_holds_false, imp_false, not_exists,
+    disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_cond, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin, not_holds_false, imp_false, not_exists,
       holds_ofProp',
       holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, update_path, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
@@ -888,7 +1048,9 @@ macro_rules
       -- Two functions, one of them said to differ: they do not.
       | (tla_goal_fcn
          tla_ext $h)
+      | (tla_drop_late; tla_finish $h)
       | tla_finish $h
+      | tla_set_witness $h
       -- `[A]_v`: the step `A`, as a goal of its own.
       | (tla_stutter
          first
