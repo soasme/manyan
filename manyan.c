@@ -56159,7 +56159,17 @@ static int bk_command(int argc, char **argv) {
 }
 #endif
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 int main(int argc, char **argv) {
+#ifdef __GLIBC__
+    /* A state's evaluation frees its chunks as the next one asks for them
+       again, hundreds of MB late in a long trace: kept, or each state faults
+       its pages in anew (#169). The peak has been paid for by then. */
+    mallopt(M_TRIM_THRESHOLD, 1 << 30), mallopt(M_MMAP_THRESHOLD, 32 << 20);
+#endif
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
 #endif
