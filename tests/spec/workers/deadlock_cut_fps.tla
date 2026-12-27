@@ -13,6 +13,9 @@ Next == /\ ~(x = 200 /\ y = 200)
            \/ y < 399 /\ y' = y + 1 /\ x' = x
 Spec == Init /\ [][Next]_<<x, y>>
 P == <>(x = 399)
+\* On a busy machine TLC's periodic liveness check finds P violated before
+\* the search reaches the deadlock.
+\* oracle options: -lncheck final
 ====
 SPECIFICATION Spec
 PROPERTY P

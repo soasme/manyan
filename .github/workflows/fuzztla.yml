@@ -149,5 +149,5 @@ jobs:
             [ -f found/found-$name.json ] || { echo "::error::no report of $name"; missing=1; }
           done
           python3 tests/fuzztla.py file found/found-*.json $CREATE --run "$RUN" --versions \
-            "Manyan $(git rev-parse --short=12 HEAD), TLC a121004, FuzzTLA ${FUZZTLA_REV:0:12}"
+            "Manyan $(git rev-parse --short=12 HEAD), TLC cc8aa01, FuzzTLA ${FUZZTLA_REV:0:12}"
           exit $missing

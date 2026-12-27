@@ -219,7 +219,9 @@ python3 -m manyan_pyspec build examples/pyspec/specs/DieHard DieHard -o diehard
 The build writes out, in C, the calls that make the spec's IR, and compiles
 them with `manyan.c`. The first build takes a minute or so, mostly on
 `manyan.c`; later builds reuse the object, kept in `~/.cache/manyan-pyspec`
-(or `$XDG_CACHE_HOME`). A spec that is rejected is rejected here, with its
+(or `$XDG_CACHE_HOME`). Away from Manyan's sources, a build links the
+`libmanyan.a` that the Linux and macOS wheels of `manyan` carry, and needs
+only a C compiler; `MANYAN_SRC` names sources to compile instead. A spec that is rejected is rejected here, with its
 file, line and column.
 
 ### Run

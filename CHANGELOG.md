@@ -1,5 +1,80 @@
 Unreleased:
 
+2026-12-27 0.36.8:
+
+- Soundness: a temporal formula's constants are decided as before the search,
+  as TLC; a property could pass that TLC finds violated (#1132).
+- Soundness: -dfid checks the _POSSIBLE predicates, where it passed one never
+  witnessed (#1119).
+- Security: -backend-install refuses archive entries that are links leading
+  outside the install, or FIFOs (#1037).
+- A configuration's c <- [M] op on a declared constant is refused, as TLC
+  (#1138, #1137).
+
+2026-12-27 0.36.7:
+
+- Soundness: an invariant or property could pass that TLC finds violated, when
+  its level was bound through an INSTANCE or a configuration's replacement
+  (#1080, #1084, #1085).
+- Soundness: a function reading TLCGet was computed once, where TLC computes it
+  where it is applied (#1088).
+- With -strict, TLCGet passed as an operator argument is read where it is used
+  (#1086).
+- tlasm: a manifest that is not JSON is refused, not repaired (#349).
+- DyadicRationals: a gcd of 2^31 is reported as TLC reports it (#853).
+- The Python wheels ship libmanyan.a, for pyspec's build (#494).
+- ReplaceAllSubSeqs' replacement is left unevaluated, as in TLC (#825).
+- atoi reads any decimal digit, as TLC (#829).
+- An instance's definition through nested instances takes its level from what
+  it uses, as SANY (#817).
+- When a trace cannot be rebuilt, a step having too many successors, where the
+  rebuild was is printed.
+- IsFiniteSet(Seq(S)) asks whether S is empty, as TLC (#836).
+- An infix operator symbol before IN in a LET's INSTANCE is read, as SANY (#820).
+
+2026-12-27 0.36.6:
+
+- A set past -maxSetSize failed only after its intervals were made; it now
+  fails first (#838).
+- A configuration keyword with no value now names the keyword's own line (#957).
+- Equality of huge intervals is counted as TLC counts it (#854).
+- Four selector forms TLC accepts are now accepted (#819).
+- A function can be folded over Nat, as in TLC (#826).
+- tlasm: the lock is the same whatever the order of the pins (#342).
+- RandomElement of an empty set in a step exits 75, as TLC (#837).
+- A failing fairness action after a failing step is reported as TLC reports it
+  (#852).
+- A lost trace state that cannot be printed exits 75, as TLC (#868).
+- With -strict, a variable an instance keeps under ENABLED is renamed, as
+  Specifying Systems 17.8 says (#899).
+- A kSubset is counted and compared without being built, as TLC (#409).
+- A formula's level is found walking each LET definition once (#961).
+- New tests: configuration comments, keywords, constant syntax and
+  replacements; a bare -backend-pin NAME (#977). The oracle suite's failures on
+  main are cleared.
+
+2026-12-27 0.36.5:
+
+- With properties, `-continue -workers N` crashed computing the initial states
+  in several processes; it now computes them in one (#922).
+- A built-in operator given to an instance's constant was not expanded inside an
+  action, where TLC expands it (#849).
+- An instanced call's operator arguments were checked against only some of its
+  parameters; all are now checked, as SANY does (#816).
+- A function set over a huge range was counted differently from TLC (#875).
+- Operators in a RECURSIVE section now take their level as TLC gives it (#867).
+- Printing a set sized its parts differently from TLC (#428).
+- An argument already evaluated is read as its value when it is a conjunct, as
+  TLC does (#404).
+- README: `make test` needs Python 3.12 (#792).
+- Manual: the order CausalOrder gives concurrent entries is unspecified (#831).
+- tests/pairs compares counterexamples with TLC's, not only exit, error and
+  state count (#260).
+- New tests: instances in properties, invariants and actions; empty and huge
+  sets, interval ends and comprehensions; Bags' local names and SetToBag; type
+  errors and property order; fairness in a specification; FoldLeft and
+  FoldFunction on wrong arguments, a constant ALIAS and a primed TLCGet.
+
 2026-12-27 0.36.4:
 
 - A constant past 64 bits without -strict printed TLC's crash; it now says the

@@ -1,0 +1,21 @@
+Finished computing initial states: 1 states generated, with 1 of them distinct.
+Starting level 2: 1 states generated, 1 distinct states found.
+Error: Evaluating invariant Inv failed.
+Error: The behavior up to this point is:
+State 1:
+/\ step = 0
+/\ x = TRUE
+
+State 2:
+/\ step = 1
+/\ x = FALSE
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 11, column 6 to line 11, column 44 in invariant_eval_replay_dfid
+1. Line 11, column 6 to line 11, column 24 in invariant_eval_replay_dfid
+2. Line 11, column 13 to line 11, column 24 in invariant_eval_replay_dfid
+3. Line 11, column 14 to line 11, column 23 in invariant_eval_replay_dfid
+
+3 states generated, 2 distinct states found.
+exit 255

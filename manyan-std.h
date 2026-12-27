@@ -9,4 +9,8 @@
    Returns 0, or -1 when out of memory. */
 int manyan_std_init(void);
 
+/* f[x] for f a function kept as its definition, as one over Nat, which has
+   no table to search. manyan.c's. */
+ManyanValue *manyan_std_at(ManyanValue *f, ManyanValue *x);
+
 #endif
