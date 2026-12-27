@@ -1,0 +1,1 @@
+[{"name": "tlaplus_examples_ewd687a/EWD687a.tla", "static_s": 3.8, "static": "OK", "kw": 4, "theorems": 4, "steps": 0, "unread": 0, "generated": 957, "tla_calls": 1, "bare_sorry": 0, "comments": 261, "kinds": "", "gen_s": 0.4, "lean_bytes": 384457, "compile_s": 279.8, "compile_mb": 2845, "theorem_names": ["thm4"], "proved": [], "open_steps": 1, "errors": 0, "compile": "ok"}]
