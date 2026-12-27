@@ -124,16 +124,85 @@ theorem fragment_part_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
 
 end
 
+section
+variable {θ : Kinds} {Δ : Env}
+
+/-- A set of values standing for sets, none kept unevaluated, is the set of their sets. -/
+theorem SetsRep.rep_of_ground (h : M.Axioms) {ι : _root_.String → U} {w : World} {K : _root_.Nat} {out : List Val} {X : U}
+    (rs : SetsRep M ι w K out X) (g : Ground (.set out)) : Rep M ι (.set out) X := by
+  cases g with
+  | set gu =>
+  have rep : ∀ u ∈ out, ∃ Y, M.holds (M.mem Y X) ∧ Rep M ι u Y := fun u hu => by
+    obtain ⟨Y, hY, r⟩ := rs.1 u hu
+    exact ⟨Y, hY, r.rep_of_ground (gu u hu)⟩
+  refine ⟨.set gu, wf_set.2 fun u hu => ?_, ?_⟩
+  · obtain ⟨Y, -, r⟩ := rep u hu
+    exact r.2.1
+  · rw [ofVal_set]
+    refine ext h fun z => ?_
+    rw [holds_mem_enum h]
+    constructor
+    · intro hz
+      obtain ⟨u, hu, r⟩ := rs.2 z hz
+      exact List.mem_map.2 ⟨u, hu, ((r.rep_of_ground (gu u hu)).2.2).symm⟩
+    · intro hz
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hz
+      obtain ⟨Y, hY, r⟩ := rep u hu
+      rw [← r.2.2]
+      exact hY
+
+/-- `{S1, ..., Sn}` of set expressions, where ref gives a value of it: a set of values standing for the
+sets. -/
+theorem sets_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w : World} (hw : w.defs = Δ)
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) {n N : _root_.Nat} {O R : List _root_.String}
+    {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {bs : List Expr} {va : Val}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : n ≤ N) (cbs : ∀ b ∈ bs, SetE θ O R b)
+    (ea : (tie Oracle.exec w n).ev σ ρ (.op "{}" bs) = .ok va) :
+    ∃ out K, va = .set out ∧ SetsRep M ι w K out (M.den ρ' (.op "{}" bs) m) := by
+  obtain rfl | ⟨n', rfl⟩ : n = 0 ∨ ∃ n', n = n' + 1 := by cases n <;> simp
+  · simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
+  change Val.canon <$> (tie Oracle.exec w n').eval σ ρ _ = .ok va at ea
+  rcases e1 : (tie Oracle.exec w n').eval σ ρ (.op "{}" bs) with _ | v₀
+  · rw [e1] at ea; cases ea
+  rw [e1] at ea; cases ea
+  have ihB : ∀ e v, SetE θ O R e → (tie Oracle.exec w n').ev σ ρ e = .ok v → SetRep M ι w n' v (M.den ρ' e m) :=
+    fun e v ce ee => ev_set_sound h hι hw hv hs hr (by omega) ce ee
+  obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "{}" ∈ setOps by decide) e1
+    fun d hd vd ed => (ihB d vd (cbs d hd) ed).force _
+  obtain ⟨hl, hv'⟩ := mapM_getElem e2
+  rw [den_setOp (show "{}" ∈ setOps by decide) l2]
+  have e3' : (tie Oracle.exec w n').mkSet vs = .ok v₀ := by rw [← e3]; unfold Ctx.strict; rfl
+  have hmem : ∀ Y, M.holds (M.mem Y (M.op "{}" (bs.map (M.den ρ' · m)))) ↔ Y ∈ bs.map (M.den ρ' · m) :=
+    fun Y => holds_mem_enum h
+  obtain ⟨out, rfl, rs⟩ := mkSet_setsRep h hι (X := M.op "{}" (bs.map (M.den ρ' · m)))
+    (fun v hvs => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hvs
+      exact ⟨_, (hmem _).2 (List.mem_map_of_mem (List.getElem_mem (by omega))),
+        ihB _ _ (cbs _ (List.getElem_mem (by omega))) (hv' i (by omega))⟩)
+    (fun Y hY => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 ((hmem Y).1 hY)
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
+      exact ⟨_, List.getElem_mem (by omega), ihB _ _ (cbs _ (List.getElem_mem _)) (hv' i hi)⟩) e3'
+  obtain ⟨out', e', rs'⟩ := setsRep_canon h rs
+  exact ⟨out', n', e', rs'⟩
+
+end
+
+/-- Whether `e` is `{S1, ..., Sn}` of set expressions. -/
+def setsE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "{}" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
+  | _ => false
+
 universe u in
 /-- Where ref gives a set expression read on standard input, of the fragment with no module, a value
 written out (nothing kept unevaluated in it), that value is its meaning in every model of TLAPS's axioms,
 at every moment not primed. -/
-theorem model_setvalue {e : Expr} (hc : setE? (kindsOf []) [] [] e = true) {v : Val}
+theorem model_setvalue {θ : Kinds} {e : Expr} (hc : setE? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -146,12 +215,12 @@ universe u in
 /-- Where ref gives a tuple, record or function of set expressions read on standard input, of the fragment
 with no module, a value written out (nothing kept unevaluated in it), that value is its meaning in every
 model of TLAPS's axioms, at every moment not primed. -/
-theorem model_partvalue {e : Expr} (hc : partE? (kindsOf []) [] [] e = true) {v : Val}
+theorem model_partvalue {θ : Kinds} {e : Expr} (hc : partE? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -160,4 +229,37 @@ theorem model_partvalue {e : Expr} (hc : partE? (kindsOf []) [] [] e = true) {v 
   have r' := r.rep hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
 
+
+/-- `{S1, ..., Sn}` of set expressions. -/
+theorem setsE?_sound {θ : Kinds} {O R : List _root_.String} {e : Expr} (hp : setsE? θ O R e = true) :
+    ∃ bs, e = .op "{}" bs ∧ ∀ b ∈ bs, SetE θ O R b := by
+  cases e with
+  | op o bs =>
+    by_cases ho : o = "{}"
+    · subst ho
+      simp only [setsE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at hp
+      exact ⟨bs, rfl, fun b hb => setE?_sound (hp b hb)⟩
+    · simp [setsE?, ho] at hp
+  | _ => simp [setsE?] at hp
+
+universe u in
+/-- Where ref gives `{S1, ..., Sn}` of set expressions read on standard input, a set of sets written out
+(nothing kept unevaluated in it), that value is its meaning in every model of TLAPS's axioms, at every
+moment not primed. -/
+theorem model_setsvalue {θ : Kinds} {e : Expr} (hc : setsE? θ [] [] e = true) {v : Val}
+    (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
+  intro V M hM ι hι m hm
+  obtain ⟨bs, rfl, cbs⟩ := setsE?_sound hc
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
+  have hs : StRep M ι .empty m := by
+    unfold St.empty StRep
+    exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
+  obtain ⟨out, K, rfl, rs⟩ := sets_rep hM hι (w := {}) (Δ := []) (N := _) rfl mo.hv hs
+    (.nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)) (Nat.le_refl _) cbs ev
+  have r' := rs.rep_of_ground hM (groundCanon?_sound gv)
+  exact ⟨r'.2.1, r'.2.2⟩
+
 end Manyanlib.Ref.Spec.Model
+

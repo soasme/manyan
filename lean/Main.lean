@@ -100,7 +100,7 @@ partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
 TLAPS's axioms (`Spec.Model.model_value`, `model_same`): each `proved`
 is made of the theorem, of the values `line` finds. -/
 def proofLine (s : String) : String :=
-  let core (e : Expr) := Spec.Model.core? (Spec.Model.kindsOf []) [] [] e
+  let core (θ : Spec.Model.Kinds) (e : Expr) := Spec.Model.core? θ [] [] e
   let open_ := "not proved: manyan-sem leaves it open"
   -- where `manyan-sem` says `undefined`: some two models of TLAPS's axioms differ (`Spec.apply_open`)
   let undef (e : Expr) := match e with
@@ -111,7 +111,8 @@ def proofLine (s : String) : String :=
   | [e, v] =>
     match parse e, parse v with
     | .ok e₁, .ok e₂ =>
-      if h₁ : core e₁ then if h₂ : core e₂ then
+      let θ := Spec.Model.letKinds (.op "=" [e₁, e₂])
+      if h₁ : core θ e₁ then if h₂ : core θ e₂ then
         match ha : evalE e₁, hb : evalE e₂ with
         | .ok a, .ok b =>
           match hr : (world .exec {}).eq a b with
@@ -123,13 +124,13 @@ def proofLine (s : String) : String :=
   | _ =>
     match parse s with
     | .ok e =>
-      if hc : core e then
+      if hc : core (Spec.Model.letKinds e) e then
         match hv : evalE e with
         | .ok _ => Spec.Model.claim (Spec.Model.model_value.{0} hc hv) "proved"
         | .error (.undef _) => undef e
         | .error _ => open_
       -- a set expression, or a tuple, record or function of set expressions, whose value ref writes out
-      else if hs : Spec.Model.setE? (Spec.Model.kindsOf []) [] [] e then
+      else if hs : Spec.Model.setE? (Spec.Model.letKinds e) [] [] e then
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
@@ -137,11 +138,19 @@ def proofLine (s : String) : String :=
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
-      else if hp : Spec.Model.partE? (Spec.Model.kindsOf []) [] [] e then
+      else if hp : Spec.Model.partE? (Spec.Model.letKinds e) [] [] e then
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
             Spec.Model.claim (Spec.Model.model_partvalue.{0} hp hv hg) "proved"
+          else "not proved: not of the fragment"
+        | .error (.undef _) => undef e
+        | .error _ => open_
+      else if hq : Spec.Model.setsE? (Spec.Model.letKinds e) [] [] e then
+        match hv : evalE e with
+        | .ok v =>
+          if hg : Spec.Model.groundCanon? v then
+            Spec.Model.claim (Spec.Model.model_setsvalue.{0} hq hv hg) "proved"
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
