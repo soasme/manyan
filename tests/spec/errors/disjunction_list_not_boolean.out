@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 7, col 8 to line 8, col 13 of module disjunction_list_not_boolean failed.
+A non-boolean expression (a string) was used as a formula in a disjunction.
+line 8, col 11 to line 8, col 13 of module disjunction_list_not_boolean
+exit 10
