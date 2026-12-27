@@ -216,4 +216,17 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+OpArgHigher
+ActCdot
+InstEnabledAtom
+CaseAgree
+UndefInstName
+UndefName
+UnansweredAssume
+RecLocal
+RecLocalInst
+FragUnion
+FragMapApp
+FragTupleApp
+FragRecApp
 InstRec

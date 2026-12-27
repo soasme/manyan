@@ -29,10 +29,10 @@ built-in module, whose names SANY's checks then miss. -/
 def droppable? (mods : List Module) (n : _root_.Nat) (m : Module) : Bool :=
   m.instances.all (fun i => i.isLocal && i.name.isEmpty && match mods.find? (·.name == i.module) with
     | none => false
-    | some N => plain? mods n N &&
+    | some N => plain? mods n N && noEnabled? N &&
         once? mods ((flatPlain mods n N).foldl (fun D q => if D.any (·.1 == q.1) then D else D ++ [q]) []) n N &&
         (plainNames mods n N).all fun y => m.defs.all fun q => !mentions? y q.2.2) &&
-  m.defs.all (fun q => !mentions? q.1 q.2.2) && unitsLater? mods n (units m) &&
+  noEnabled? m && m.defs.all (fun q => !mentions? q.1 q.2.2) && unitsLater? mods n (units m) &&
   unitsLater? mods n (m.defs.map .inl)
 
 /-- `droppable?` of each module `ds` names that `m` reaches, `m` nesting `n` deep. -/
@@ -57,6 +57,25 @@ theorem prune_vars (ds : List _root_.String) (m : Module) : (prune ds m).vars = 
   unfold prune; split <;> rfl
 theorem prune_arities (ds : List _root_.String) (m : Module) : (prune ds m).arities = m.arities := by
   unfold prune; split <;> rfl
+
+theorem declaredVars_prune (ds : List _root_.String) (mods : List Module) : ∀ n m,
+    declaredVars (mods.map (prune ds)) n m = declaredVars mods n m
+  | 0, _ => rfl
+  | n + 1, m => by
+    have e : ∀ N, declaredVars mods n (prune ds N) = declaredVars mods n N := fun N => by
+      cases n with
+      | zero => rfl
+      | succ n => simp only [declaredVars, prune_extends, show (prune ds N).vars = N.vars by unfold prune; split <;> rfl]
+    simp only [declaredVars]
+    congr 2
+    funext x
+    rw [List.find?_map]
+    have : ((fun x_1 : Module => x_1.name == x) ∘ prune ds) = fun x_1 => x_1.name == x := by
+      funext N; simp [Function.comp, prune_name]
+    rw [this]
+    cases mods.find? (·.name == x) with
+    | none => rfl
+    | some N => simp only [Option.map_some]; rw [declaredVars_prune ds mods n, e]
 
 theorem find?_prune (ds : List _root_.String) (mods : List Module) (x : _root_.String) :
     (mods.map (prune ds)).find? (·.name == x) = (mods.find? (·.name == x)).map (prune ds) := by
@@ -204,11 +223,33 @@ theorem defined_prune (ds : List _root_.String) (mods : List Module) :
         simp only [Option.map_some]
         rw [(defined_prune ds mods n e this σ).2]
     have inner : ∀ i ∈ m.instances, ∀ N, mods.find? (·.name == i.module) = some N → ∀ τ : Scope U,
-        (M.defined (mods.map (prune ds)) n (prune ds N) τ).filter (·.1) = (M.defined mods n N τ).filter (·.1) := by
+        (M.defined (mods.map (prune ds)) n (twinMod (mods.map (prune ds)) n (prune ds N)) τ).filter (·.1)
+          = (M.defined mods n (twinMod mods n N) τ).filter (·.1) := by
       intro i hm N hf τ
-      have := hi i hm
-      rw [hf] at this
-      exact (defined_prune ds mods n N this τ).2
+      have hp := hi i hm
+      rw [hf] at hp
+      have tw : ∀ K : Module, twinMod (mods.map (prune ds)) n K = twinMod mods n K := fun K => by
+        unfold twinMod; rw [declaredVars_prune]
+      cases n with
+      | zero => rfl
+      | succ k => ?_
+      cases hc : ds.contains N.name with
+      | false =>
+        have e : prune ds N = N := by unfold prune; rw [hc]; rfl
+        have name : (twinMod mods (k + 1) N).name = N.name := (twinOf_fields (declaredVars mods (k + 1) N) N).1
+        have pr : prunes? mods ds (k + 1) (twinMod mods (k + 1) N) = true := by
+          have f := twinOf_fields (declaredVars mods (k + 1) N) N
+          simp only [prunes?, twinMod, f.1, f.2.1, f.2.2.2.2.2.1, hc, Bool.not_false, Bool.true_or,
+            Bool.and_true] at hp ⊢
+          exact hp
+        rw [e, tw, (defined_prune ds mods (k + 1) _ pr τ).1 (by rw [name]; exact hc)]
+      | true =>
+        have hne : noEnabled? N = true := by
+          simp only [prunes?, Bool.and_eq_true, hc, Bool.not_true, Bool.false_or, droppable?] at hp
+          exact hp.2.1.1.1.2
+        have hne' : noEnabled? (prune ds N) = true := by unfold prune; split <;> exact hne
+        rw [noEnabled?_twin hne', noEnabled?_twin hne]
+        exact (defined_prune ds mods (k + 1) N hp τ).2
     have same : ds.contains m.name = false →
         M.defined (mods.map (prune ds)) (n + 1) m σ = M.defined mods (n + 1) m σ := by
       intro _
@@ -246,7 +287,7 @@ theorem defined_prune (ds : List _root_.String) (mods : List Module) :
       have e : prune ds m = { m with instances := [] } := by unfold prune; rw [ite_eq_left hc]
       rw [hc] at hd
       simp only [Bool.not_true, Bool.false_or, droppable?, Bool.and_eq_true, List.all_eq_true] at hd
-      obtain ⟨⟨⟨hinst, hself⟩, hlater⟩, hlater'⟩ := hd
+      obtain ⟨⟨⟨⟨hinst, -⟩, hself⟩, hlater⟩, hlater'⟩ := hd
       have hu : units (prune ds m) = (units m).filter Sum.isLeft := by
         rw [units_defs, e, units_plain (m := { m with instances := [] }) rfl]
       simp only [defined, ext (prune ds m) (prune_extends ds m)]
@@ -325,8 +366,9 @@ theorem defined_prune (ds : List _root_.String) (mods : List Module) :
           | some N =>
             rw [hf] at hp hdi
             simp only [Bool.and_eq_true] at hdi
-            obtain ⟨⟨hloc', hname⟩, ⟨hpl, ho⟩, _⟩ := hdi
+            obtain ⟨⟨hloc', hname⟩, ⟨⟨hpl, htw⟩, ho⟩, _⟩ := hdi
             dsimp only at hp
+            rw [noEnabled?_twin htw] at hp
             obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hp
             refine ⟨by simp [hloc'], List.mem_flatMap.2 ⟨i, hmi, ?_⟩⟩
             rw [hf]

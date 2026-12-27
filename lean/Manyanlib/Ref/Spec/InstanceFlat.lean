@@ -49,7 +49,8 @@ def instInner (i : Instance) (n : Module) (x : String) : String :=
 def instR (i : Instance) (n : Module) (x : String) : Option String :=
   if (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x then some (instInner i n x) else none
 
-theorem instEnabled_nil (ds : List (String × List String × Expr)) (e : Expr) : e.instEnabled [] ds = e := by
+theorem instEnabled_nil (of_ : String) (ds : List (String × List String × Expr)) (e : Expr) :
+    e.instEnabled of_ [] ds = e := by
   unfold Expr.instEnabled; simp
 
 theorem filterMap_eq_map_of {α β} {f : α → Option β} {g : α → β} :
@@ -75,38 +76,26 @@ theorem isEmpty_bang (s : String) : (s ++ "!").isEmpty = false := by
   · have := congrArg String.length (String.isEmpty_iff.1 h); simp at this
 
 theorem instanceDefs_simple {i : Instance} {n : Module} (hp : i.params = [])
-    (he : (∀ q ∈ n.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n.vars, instKept i v) :
+    (he : instEnabledAll i.module (instXs i n) n.defs n.defs = n.defs) :
     instanceDefs i n = ((n.vars ++ n.consts).filter (!instKept i ·)).map
         (fun v => (instInner i n v, (instSub i n v).1, (instSub i n v).2)) ++
       n.defs.map fun q => (instPre i ++ q.1, q.2.1, q.2.2.rename (renamer (instR i n)) q.2.1) := by
   unfold instanceDefs
   simp only [hp, List.length_nil, List.range_zero, List.map_nil, List.nil_append]
-  -- the names `ENABLED` takes as its own: none, with no `ENABLED` or each variable kept
-  rw [show ∀ (P : Prop) [Decidable P] (b : List _root_.String), (¬ P → b = []) → (if P then [] else b) = [] from
-    fun P _ b h => ite_eq_left_iff.2 h]
-  · simp only [List.isEmpty_nil, ite_true, instEnabledAll, instEnabled_nil, List.map_map, List.append_nil, List.contains_nil, Bool.false_eq_true,
-      ite_false]
-    congr 1
-    · refine filterMap_ite fun v _ _ => ?_
-      rfl
-    · refine List.map_congr_left fun q _ => ?_
-      refine congrArg (fun f => (instPre i ++ q.1, q.2.1, Expr.rename f q.2.1 q.2.2)) (funext fun x => ?_)
-      unfold renamer instR
-      by_cases hown : (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x = true
-      · simp only [hown, Bool.not_true, Bool.false_eq_true, ite_false, ite_true, Option.map_some]
-        congr 1; funext a; cases a
-        · rfl
-        · rfl
-      · simp only [Bool.not_eq_true] at hown
-        simp only [hown, Bool.not_false, ite_true, Bool.false_eq_true, ite_false, Option.map_none]
-
-  · intro hP
-    rcases he with he | he
-    · exact absurd (by simp only [List.all_eq_true]; intro q hq; simp [he q hq]) hP
-    · refine List.filterMap_eq_nil_iff.2 fun v hv => ?_
-      have := he v hv
-      simp only [instKept, instPre, instEs] at this
-      exact if_pos this
+  rw [he]
+  congr 1
+  · refine filterMap_ite fun v _ _ => ?_
+    rfl
+  · refine List.map_congr_left fun q _ => ?_
+    refine congrArg (fun f => (instPre i ++ q.1, q.2.1, Expr.rename f q.2.1 q.2.2)) (funext fun x => ?_)
+    unfold renamer instR
+    by_cases hown : (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x = true
+    · simp only [hown, Bool.not_true, Bool.false_eq_true, ite_false, ite_true, Option.map_some]
+      congr 1; funext a; cases a
+      · rfl
+      · rfl
+    · simp only [Bool.not_eq_true] at hown
+      simp only [hown, Bool.not_false, ite_true, Bool.false_eq_true, ite_false, Option.map_none]
 
 end Manyanlib.Ref
 
@@ -483,6 +472,7 @@ variable (M) in
 noncomputable def instEntries (mods : List Module) (n : _root_.Nat) (i : Instance) (N : Module) (ρ : Scope U) : Scope U :=
   let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
     (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
+  let N := twinMod mods n N
   let pre := if i.name.isEmpty then "" else i.name ++ "!"
   let names := (((M.definedSeq mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
   names.reverse.map (fun x => (pre ++ x, M.withParams i.params ρ fun ρ' =>
@@ -519,16 +509,16 @@ noncomputable def σN (mods : List Module) (n : _root_.Nat) (i : Instance) (N : 
 variable (M) in
 /-- What an instance's proof takes of the module `N` it instantiates,
 `n'` its flattening, `H` the names `n'` defines that `N` does not
-export: `N` runs as a sequence, declares what `n'` does, exports the
+export: `N`, as an instance reads it (`twinMod`), runs as a sequence, declares what `n'` does, exports the
 other names `n'` defines, and each means in `N`, wherever the instance
 is, what `n'`'s definitions make it. -/
 structure FlatAt (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : Module) (H : List _root_.String) : Prop where
-  units : UnitsFlat mods n N
+  units : UnitsFlat mods n (twinMod mods n N)
   decl : ∀ c, c ∈ declared mods n N ↔ c ∈ n'.vars ++ n'.consts
-  names : ∀ (σ : Scope U) x, x ∈ ((M.definedSeq mods n N σ).filter (·.1)).map (·.2.1) ↔
+  names : ∀ (σ : Scope U) x, x ∈ ((M.definedSeq mods n (twinMod mods n N) σ).filter (·.1)).map (·.2.1) ↔
     x ∈ n'.defs.map (·.1) ∧ x ∉ H
   agree : ∀ ρ : Scope U, ∀ x ∈ n'.defs.map (·.1), x ∉ H →
-    (((M.definedSeq mods n N (M.σN mods n i N ρ)).filter (·.1)).map (·.2)).lookup x =
+    (((M.definedSeq mods n (twinMod mods n N) (M.σN mods n i N ρ)).filter (·.1)).map (·.2)).lookup x =
       (M.scopeOf (M.σN mods n i N ρ) n'.defs).lookup x
 
 /-- What a named instance adds: `I!x` for each `x` its module exports,
@@ -538,7 +528,7 @@ theorem instEntries_lookup {mods : List Module} {n : _root_.Nat} {i : Instance} 
     (hH : x ∉ H) :
     (M.instEntries mods n i N ρ).lookup (instPre i ++ x) = some (M.withParams i.params ρ fun ρ' =>
       ((M.scopeOf (M.σN mods n i N ρ') n'.defs).lookup x).getD (.exp fun _ => M.default)) := by
-  have hmem : x ∈ ((((M.definedSeq mods n N (M.σN mods n i N [])).filter (·.1)).map (·.2.1)).eraseDups).reverse := by
+  have hmem : x ∈ ((((M.definedSeq mods n (twinMod mods n N) (M.σN mods n i N [])).filter (·.1)).map (·.2.1)).eraseDups).reverse := by
     rw [List.mem_reverse, List.mem_eraseDups]; exact (h.names _ x).2 ⟨hx, hH⟩
   unfold instEntries instPre
   simp only [σN] at hmem
@@ -615,7 +605,7 @@ module, nor a substitution's: neither the draft nor the flattening gives
 it, so both read it beneath. -/
 theorem inst_other {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module} {ρ : Scope U}
     {H : List _root_.String} (hp : i.params = []) (hf : M.FlatAt mods n i N n' H)
-    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n'.vars, instKept i v)
+    (hen : instEnabledAll i.module (instXs i n') n'.defs n'.defs = n'.defs)
     (y : _root_.String) (hy : y ∉ ((n'.vars ++ n'.consts).filter (!instKept i ·)).map (instInner i n'))
     (hx : ¬ ∃ x ∈ n'.defs.map (·.1), y = instPre i ++ x) :
     (M.instEntries mods n i N ρ ++ ρ).lookup y = (M.scopeOf ρ (instanceDefs i n')).lookup y := by
@@ -636,7 +626,7 @@ the draft defines and what the flattening does agree, but on the
 flattening's names of the substitutions. -/
 theorem inst_base {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module} {ρ : Scope U}
     {H : List _root_.String} (hp : i.params = []) (hf : M.FlatAt mods n i N n' H)
-    (hen : (∀ q ∈ n'.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n'.vars, instKept i v)
+    (hen : instEnabledAll i.module (instXs i n') n'.defs n'.defs = n'.defs)
     (hdn : (n'.vars ++ n'.consts).Nodup) (hnd : (n'.defs.map (·.1)).Nodup)
     (hdisj : ∀ c ∈ n'.vars ++ n'.consts, c ∉ n'.defs.map (·.1))
     (hcg : ∀ c ∈ n'.vars ++ n'.consts, ∀ x ∈ n'.defs.map (·.1), instInner i n' c ≠ instPre i ++ x)

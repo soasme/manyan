@@ -1,3 +1,4 @@
+import Manyanlib.Ref.Spec.TwinMod
 import Manyanlib.Ref.Check
 import Manyanlib.Ref.Context
 import Manyanlib.Ref.Print
@@ -1408,21 +1409,22 @@ theorem F{j}_flat : flattenParts mods N{j} [] {k} false = .ok F{j} :=
 theorem I{j}_nodup : {decl}.Nodup := nodup_of_keys (by kdecide)
 theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
 " ++ part "plain" s!"plain? mods {k} N{j}"
+      ++ part "twin" s!"untwinned? mods {k} N{j}"
       ++ part "scoped" s!"scopedFast? mods ((flatPlain mods {k} N{j}).map (·.1)) {k} N{j}"
-      ++ part "enabled" s!"({n'}.defs.all (fun q => q.2.2.enabledActs.isEmpty) || {n'}.vars.all (instKept {i} ·))"
+      ++ part "enabled" s!"sameDefs? (instEnabledAll {i}.module (instXs {i} {n'}) {n'}.defs {n'}.defs) {n'}.defs"
       ++ part "apart" s!"({decl}.all (fun c => !{dn}.contains c) && {decl}.all (fun c => {dn}.all fun x => instInner {i} {n'} c != instPre {i} ++ x))"
-      ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} cnames c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
-      ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D}))"
+      ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} (cnames ++ onames) c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
+      ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D} onames))"
       ++ part "later" s!"laterUses? {n'}.defs"
-      ++ part "free" s!"freeAll (fun y => {decl}.contains y || (!({decl}.map (instInner {i} {n'})).contains y && bare? {D} cnames y)) [] {n'}.defs"
+      ++ part "free" s!"freeAll (fun y => {decl}.contains y || (!({decl}.map (instInner {i} {n'})).contains y && bare? {D} (cnames ++ onames) y)) [] {n'}.defs"
       ++ part "untouched" s!"untouched? {i} {n'} [\"@\", \"$self\", \"$any\", \"SelectSeq\"]"
       ++ part "clash" s!"({n'}.defs.all fun q => untouched? {i} {n'} q.2.2.binders && untouched? {i} {n'} q.2.1 && (allNames q.2.2).all fun z => !mentions? z q.2.2 || ({decl} ++ {dn}).contains z || ({decl} ++ {dn}).all fun y => instInner {i} {n'} y != z)"
       ++ part "inner" s!"(instNames mods {k} {i} N{j} {n'}).all bad.contains"
       ++ part "args" s!"(declared mods {k} N{j}).all (fun c => avoids? bad (instEs {i} c))"
       ++ part "drop" s!"dropOk? {D} (earlier m {i}) (instanceDefs {i} {n'}) [] (instanceDefs {i} {n'})"
-      ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames (.inr I{j}) = true :=
+      ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames onames (.inr I{j}) = true :=
   unitOk?_inst (N := N{j}) (by rfl) F{j}_flat
-    (instOk?_parts (by kdecide) I{j}_plain I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
+    (instOk?_parts (by kdecide) I{j}_plain I{j}_twin I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
       I{j}_kept I{j}_subs I{j}_later I{j}_free I{j}_untouched I{j}_clash) I{j}_inner I{j}_args I{j}_drop
 "
     shape := shape ++ s!"{seg start p} ++ .inr I{j} :: ("
@@ -1431,11 +1433,11 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
     start := p + 1
   let close := String.ofList (List.replicate cuts.length ')')
   return out ++ s!"
-theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
+theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames onames (extFlat mods {k} m) (units m) = true := by
   rw [show units m = {shape}((units m).drop {start}){close} from by kernel_rfl]
   exact {proof}(by kdecide){close}
 
-theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
+theorem flat_ok : flatOk? mods {k} m fm D cnames onames (.name \"TRUE\") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by kdecide) units_ok D_nodup D_later_0 (by kdecide) (by kdecide)
 "
 
@@ -1486,8 +1488,14 @@ def namesFact (body f : String) : Bool :=
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
-def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
+def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat := 0) : Except String String := do
   let (m0, mods0) := (m, mods)
+  -- an instance twins the `ENABLED`s of its module's own definitions (`twinOf`):
+  -- one reached only through its `EXTENDS` would be read as substituted, not as §17.8 has it
+  if let some i := (m.instances ++ mods.flatMap (·.instances)).find? fun i =>
+      (mods.find? (·.name == i.module)).any fun N => Spec.Model.noEnabled? N &&
+        !Spec.Model.noEnabled? { N with defs := flatPlain mods mods.length N } then
+    throw s!"{m.name}: INSTANCE {i.module}, which extends a module with ENABLED: not yet"
   -- where it leaves the module plain, the modules it extends drop the `LOCAL
   -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
   -- are of them as written
@@ -1499,6 +1507,13 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   if pruned then
     if let .error e := flattenParts mods m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
   let mods := if pruned then mods.map (Spec.Model.prune dropped) else mods
+  -- an instantiated module with `ENABLED` is replaced by its twin (§17.8,
+  -- `modSem_twin`): the flattening then renames no prime under one
+  let twinning := ((mods.flatMap (·.instances) ++ m.instances).map (·.module)).eraseDups.filter fun x =>
+    (mods.find? (·.name == x)).any (!Spec.Model.noEnabled? ·)
+  let twinned := !twinning.isEmpty && Spec.Model.twins? twinning mods (mods.length + 1) m
+  let mods1 := mods
+  let mods := if twinned then mods.map (Spec.Model.twinNamed twinning mods) else mods
   -- a module with instances that is extended first is written in the place of
   -- its `EXTENDS` (`modSem_splice`): flattening takes only plain ones there
   let spliced :=
@@ -1512,9 +1527,14 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
       | .ok fm => (fm.defs.map (·.1)).eraseDups.length != fm.defs.length
       | .error _ => false) &&
     Spec.Model.inlines? mods mods.length (mods.length + 1) m
+  let unwritten := mods
   let (m, mods) := if twice then
       (Spec.Model.inline mods mods.length m, mods.map (Spec.Model.inline mods mods.length))
     else (m, mods)
+  -- SANY's checks run on the modules as written
+  if twinned then
+    if let .error e := flattenParts (if twice then mods1.map (Spec.Model.inline mods1 mods1.length) else mods1)
+        m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
   -- `m` as the file names the modules before the last step, and how `sem_eq` gets
   -- from the module as written to the one flattened
   let m1 := if spliced then "(Spec.Model.splice mods0 m0)" else "m0"
@@ -1522,15 +1542,18 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
       "show mods.length + 1 = mods0.length - 1 + 2 from rfl, M.modSem_splice spliced,\n    show mods0.length - 1 + 2 = mods.length + 1 from rfl, M.modSem_inline inlined, mods_eq, m_eq"
     else if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
-  let unpruned := if pruned then
-    "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else ""
+  let unpruned := (if pruned then
+      "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else "") ++
+    (if twinned then s!"← M.modSem_twin twinned mods1 (mods.length + 1) {if twice || spliced then "m0" else "m"} twins_ok, tmods_eq, " else "")
   -- as written: a module written in another's place leaves its assumptions
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
   let plain := Spec.Model.plain? mods (mods.length + 1) m
-  if !arities.isEmpty && !plain then throw "operator constants of a module with instances: not yet"
-  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances
-  let fm ← match flattenParts mods m [] (mods.length + 1) with
+  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances:
+  -- on the module as written, not as `inline` leaves it, which has the definitions of a module
+  -- it extends as its own
+  if let .error e := flattenParts mods0 m0 [] (mods0.length + 1) then throw s!"{m.name}: {repr e}"
+  let fm ← match flattenParts mods m [] (mods.length + 1) false with
     | .ok fm => pure fm
     | .error e => throw s!"{m.name}: {repr e}"
   let D := if plain then flatPlain mods (mods.length + 1) m else fm.defs
@@ -1542,6 +1565,8 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let bad := m.instances.flatMap (Spec.Model.instSubsts mods mods.length) ++ Spec.Model.hidExt mods mods.length m
   -- a module reached twice lists its definitions twice: `D` keeps each once
   let once := plain && (D.map (·.1)).eraseDups.length != D.length
+  -- a big module has its plain and scoped checks as theorems of their own
+  let bigPlain := plain && !twice && !spliced && !once && D.length > 100
   let D := if once then (D.foldl (fun (seen, out) q =>
       if seen.contains q.1 then (seen, out) else (seen.insert q.1, q :: out)) (({} : Std.HashSet String), [])).2.reverse
     else D
@@ -1558,7 +1583,7 @@ import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
-{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if pruned then "import Manyanlib.Ref.Spec.Prune\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
+{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if pruned then "import Manyanlib.Ref.Spec.Prune\n" else ""}{if twinned then "import Manyanlib.Ref.Spec.TwinMod\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
@@ -1585,13 +1610,16 @@ def m0 : Module :=
   {moduleLit m0}
 
 def mods0 : List Module := [
-  {",\n  ".intercalate (mods0.map moduleLit)}]
+  {",\n  ".intercalate (unwritten.map moduleLit)}]
 
 theorem m_eq : Spec.Model.inline mods0 mods0.length {m1} = m := by kernel_rfl
 
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
-theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) {m1} = true := by decide +kernel
+theorem inlined_core : Spec.Model.inlinesCore? mods0 mods0.length (mods.length + 1) {m1} = true := by decide +kernel
+theorem inlined_tw : Spec.Model.inlinesTw? mods0 mods0.length (mods.length + 1) {m1} = true := by decide +kernel
+theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) {m1} = true :=
+  Spec.Model.inlines?_parts _ _ _ _ inlined_core inlined_tw
 {if spliced then "\ntheorem spliced : Spec.Model.splices? mods0 (mods0.length - 1) m0 = true := by decide +kernel\n" else ""}" else ""}{if spliced && !twice then s!"
 /-- The module as written: `m` is it with the module it extends first written
 in its place, as flattening takes no module with instances extended. -/
@@ -1601,6 +1629,17 @@ def m0 : Module :=
 theorem m_eq : Spec.Model.splice mods m0 = m := by kernel_rfl
 
 theorem spliced : Spec.Model.splices? mods (mods.length - 1) m0 = true := by decide +kernel
+" else ""}{if twinned then s!"
+/-- The modules as written, or pruned: `mods` is them with each of those
+`twinned` names, which has `ENABLED`, replaced by its twin (§17.8). -/
+def mods1 : List Module := [
+  {",\n  ".intercalate (mods1.map moduleLit)}]
+
+def twinned : List _root_.String := {strsLit twinning}
+
+theorem tmods_eq : mods1.map (Spec.Model.twinNamed twinned mods1) = {if twice then "mods0" else "mods"} := by kernel_rfl
+
+theorem twins_ok : Spec.Model.twins? twinned mods1 (mods.length + 1) {if twice || spliced then "m0" else "m"} = true := by decide +kernel
 " else ""}{if pruned then s!"
 /-- The modules as written: `mods` is them without the `LOCAL INSTANCE`s of
 those `dropped` names, which no definition of theirs uses. -/
@@ -1609,7 +1648,7 @@ def mods0 : List Module := [
 
 def dropped : List _root_.String := {strsLit dropped}
 
-theorem mods_eq : mods0.map (Spec.Model.prune dropped) = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.prune dropped) = {if twinned then "mods1" else "mods"} := by rfl
 
 theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true := by decide +kernel
 " else ""}
@@ -1625,7 +1664,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if twice || pruned then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if pruned then "mods0" else if twinned then "mods1" else if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -1667,14 +1706,19 @@ theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide 
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-{if once then onceLean mods m else ""}{if split then flatOkLean m else ""}
+{if once then onceLean mods m else ""}{if split then flatOkLean m else ""}{if bigPlain then "
+-- each check a theorem of its own, so the kernel's cache of one is not the next's
+theorem plain_ok : plain? mods (mods.length + 1) m = true := by kdecide
+
+theorem scoped_ok : scopedFast? mods ((flatPlain mods (mods.length + 1) m).map (·.1)) (mods.length + 1) m = true := by kdecide
+" else ""}
 set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
-    D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
-    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
+  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (valScope_constsScope cnames onames c) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound " ++ (if bigPlain then "plain_ok" else "(by kdecide)") ++ ") D_nodup (scoped?_sound (by rw [scoped?_fast]; " ++ (if bigPlain then "exact scoped_ok" else "kdecide") ++ "))
+    D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, " ++ unpruned ++ "M.modSem_flatOk (κ := κ M c) (D := D)
+    (valScope_constsScope cnames onames c) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -1927,7 +1971,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
-    let base := t.name.getD s!"thm{k}"
+    -- the first `nExt` theorems are an extended module's: the module's own are numbered from 1
+    let base := t.name.getD s!"thm{k - nExt}"
     let mut stmts := tops
     let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name
@@ -2088,11 +2133,11 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
             (D.map Prod.fst).filter fun x => cited_defs.contains x && !unfolds g x
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
           -- bounded: running out of heartbeats leaves the step open, no error of the file
-          let tla := s!"tla_bounded 4000000 (tla [{lookups}])"
+          let tla := s!"tla_bounded 2000000 (tla [{lookups}])"
           -- else with the constants it names, `ProcSet == 0..N-1`, one value at both states
           let wide := if (rigidUses D vars g).isEmpty then "" else
             let ls := ", ".intercalate (if lookups.isEmpty then [] else [lookups])
-            let go := s!"tla_bounded 4000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
+            let go := s!"tla_bounded 2000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
             s!" | {go}" ++ (if inst.isEmpty then "" else s!" | (intro s t; {inst}{go})")
           let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
           -- last, so that only a step none of the others closes rests on them, and

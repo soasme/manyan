@@ -443,6 +443,30 @@ def validateTrace (args : List String) : IO UInt32 :=
     let k ← md.followed trace
     pure s!"states {trace.length}\n{if k == trace.length then "behavior" else s!"not a behavior {k + 1}"}"
 
+/-- The modules a module extends that have a file, each after those it extends. -/
+partial def extendedFiles (dirs : List System.FilePath) (x : String)
+    (st : List String × List String) : IO (List String × List String) := do
+  if st.1.contains x || Manyanlib.Ref.libraryModules.contains x then return st
+  let st := (st.1 ++ [x], st.2)
+  let some d ← dirs.findM? fun d => (d / (x ++ ".tla")).pathExists | return st
+  match Manyanlib.parseModules (← IO.FS.readFile (d / (x ++ ".tla"))) with
+  | .ok (n :: _) =>
+    let st ← n.extends_.foldlM (fun st y => extendedFiles dirs y st) st
+    return (st.1, st.2 ++ [x])
+  | _ => return st
+
+/-- The named theorems with a proof of the modules `m` extends that are files in `dirs` (the
+module's own directory: not the library's, whose theorems would be every
+module's), in EXTENDS order: facts a proof of `m` cites. -/
+def extendedTheorems (dirs : List System.FilePath) (m : Module) : IO (List Theorem) := do
+  let (_, order) ← m.extends_.foldlM (fun st y => extendedFiles dirs y st) ([m.name], [])
+  let mut ext : List Theorem := []
+  for x in order do
+    if let some d ← dirs.findM? fun d => (d / (x ++ ".tla")).pathExists then
+      if let .ok ts := theoremsOf (← IO.FS.readFile (d / (x ++ ".tla"))) then
+        ext := ext ++ ts.filter fun t => t.name.isSome && !(match t.pf with | .omitted => true | _ => false)
+  pure ext
+
 /-- `manyan-sem prove M.tla`: a Lean file of the goals of the module's
 theorems, one for each step of their proofs (`goalsLean`). -/
 def prove (args : List String) : IO UInt32 := do
@@ -452,7 +476,8 @@ def prove (args : List String) : IO UInt32 := do
     let [mPath] := args | fail "usage: manyan-sem prove M.tla"
     let text ← IO.FS.readFile mPath
     let (m, mods) ← Manyanlib.load mPath (← library.get)
-    match theoremsOf text >>= goalsLean mods m with
+    let ext ← extendedTheorems [(System.FilePath.mk mPath).parent.getD "."] m
+    match theoremsOf text >>= fun ts => goalsLean mods m (ext ++ ts) ext.length with
     | .ok out => IO.print out; pure 0
     | .error why => fail why
   catch e => fail (toString e)
