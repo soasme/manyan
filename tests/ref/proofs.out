@@ -65,7 +65,8 @@ property Done proved as written (tsem, spec)
 Nested
 property Done proved as written (tsem, spec)
 Table
-not proved: an operator the configuration defines by rows is not of the fragment
+invariant Inv proved
+deadlock proved
 Primed
 not proved: Next in the next-state action is not of the fragment
 Forms
@@ -835,6 +836,10 @@ assumption 1 proved as written
 assumption 2 proved as written
 LandLor
 assumption 1 proved as written
+CfgRows
+invariant Inv proved
+invariant Bad proved
+deadlock proved
 CaseArg
 deadlock proved as written
 property Turns proved as written

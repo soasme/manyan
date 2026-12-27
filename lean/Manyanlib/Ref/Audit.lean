@@ -432,9 +432,11 @@ namespace Manyanlib.Ref
 -- as `tden` reads it (`caseSat`, which `caseSat_first` takes where they leave none open).
 #assert_axioms Spec.Model.caseSat_first caseFormula_sat settledF_sat settledF_all
 #assert_axioms Spec.Model.settledE_caseSettled toLtl_mono Model.unsat_run Graph.settledAt_sound
-#assert_axioms Spec.Model.CalmIn.never
+#assert_axioms Spec.Model.model_property_holds_model Spec.Model.CalmIn.never
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
+-- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
+#assert_axioms Spec.Model.rowsAsDefs_rows
 
 -- A definition `f == [x \in S |-> e]` ref keeps unevaluated, named where a function goes: applied (`Core.appFcn`), under
 -- `DOMAIN` (`SetE.domFcn`), `EXCEPT`ed (`FcnE.except`) and compared (`Core.eqFcn`): the function stands for
