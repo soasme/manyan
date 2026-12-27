@@ -34257,7 +34257,7 @@ static _Noreturn void cfg_lex_error(CfgLexer *L, const char *s, const char *afte
 
 /* The bytes of the Unicode symbol of SANY's at s, 0 if none is there. */
 static int cfg_symbol(const char *s) {
-    static const char *sets[] = {"ℕ", "ℤ", "ℝ"};
+    static const char *const sets[] = {"ℕ", "ℤ", "ℝ"};
     for (int i = 0; i < 3; i++) if (!strncmp(s, sets[i], strlen(sets[i]))) return (int)strlen(sets[i]);
     for (int i = 0; unicode_symbols[i][0]; i++)
         if (!strncmp(s, unicode_symbols[i][0], strlen(unicode_symbols[i][0]))) return (int)strlen(unicode_symbols[i][0]);
