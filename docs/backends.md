@@ -14,7 +14,12 @@ it in a cache.
 
 This is new in 0.36.0 and its commands can change. It needs `curl` and `tar`
 on the path, and a system with `fork`, so there is no Windows or WebAssembly
-build of it. The archives exist for `linux-x86_64`, `linux-arm64`,
+build of it. The Python package's `python -m manyan` does the `-backend`
+commands itself, with Python's HTTP, tar and SHA-256, and needs neither: it
+installs what a run lacks, then runs `manyan`. Its files, messages and
+statuses are `manyan`'s, but it refuses an archive with a FIFO, a device or a
+link that leads outside it. The `manyan` on the PATH is the C program. The
+archives exist for `linux-x86_64`, `linux-arm64`,
 `macos-arm64` and `macos-x86_64`.
 
 ## Use
