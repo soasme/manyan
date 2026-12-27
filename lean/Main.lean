@@ -146,6 +146,14 @@ def proofLine (s : String) : String :=
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
+      else if hq : Spec.Model.setsE? (Spec.Model.letKinds e) [] [] e then
+        match hv : evalE e with
+        | .ok v =>
+          if hg : Spec.Model.groundCanon? v then
+            Spec.Model.claim (Spec.Model.model_setsvalue.{0} hq hv hg) "proved"
+          else "not proved: not of the fragment"
+        | .error (.undef _) => undef e
+        | .error _ => open_
       else "not proved: not of the fragment"
     | .error why => s!"error: {why}"
 
