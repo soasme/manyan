@@ -229,7 +229,7 @@ impl Json {
         Some(&mut o[at].1)
     }
 
-    fn set(&mut self, key: &[u8], value: Json) {
+    pub(crate) fn set(&mut self, key: &[u8], value: Json) {
         if let Some(at) = self.entry(key, Json::Null) {
             *at = value;
         }
@@ -941,9 +941,9 @@ fn access(path: &Path, mode: libc::c_int) -> bool {
 
 /* ----------------------------------------------------- the pin and locate */
 
-/// The directory of the tlasm.json at or above from, as tlasm_root builds it:
+/// The directory of the tlasm.json at or above from, as tlasm_nearest builds it:
 /// "", "../" and so on after from.
-pub(crate) fn root(from: &str) -> Option<String> {
+pub(crate) fn nearest(from: &str) -> Option<String> {
     let mut p = from.to_owned();
     loop {
         let found = fs::metadata(format!("{p}tlasm.json")).is_ok();
@@ -955,6 +955,98 @@ pub(crate) fn root(from: &str) -> Option<String> {
         match (here, up) {
             (Ok(h), Ok(u)) if (h.dev(), h.ino()) != (u.dev(), u.ino()) => p.push_str("../"),
             _ => return None,
+        }
+    }
+}
+
+/// The project's directory: the nearest one with a tlasm.json, or the root of
+/// the workspace that lists it (docs/tlasm.md, Workspaces).
+pub(crate) fn root(from: &str) -> Option<String> {
+    let near = nearest(from)?;
+    // one that cannot be read, or is no JSON object, is none
+    let peek = |dir: &str| Ok::<_, Error>(read_json(Path::new(&format!("{dir}tlasm.json"))));
+    workspace_of(&near, peek).ok()
+}
+
+/// The absolute path of a directory given as a prefix of paths.
+pub(crate) fn real(dir: &str) -> Option<PathBuf> {
+    fs::canonicalize(if dir.is_empty() { "." } else { dir }).ok()
+}
+
+/// The directory of the workspace that lists the project at near, else near:
+/// the first "workspace" above it, as peek reads manifests, is the only one
+/// asked.
+pub(crate) fn workspace_of<E>(near: &str, peek: impl Fn(&str) -> std::result::Result<Option<Json>, E>) -> std::result::Result<String, E> {
+    let Some(here) = real(near) else {
+        return Ok(near.to_owned());
+    };
+    let (mut p, mut below) = (near.to_owned(), PathBuf::new());
+    // the file system's root is its own parent
+    while let Some(top) = real(&p).filter(|top| *top != below) {
+        if let Some(ws) = peek(&p)?.as_ref().and_then(|m| m.get(b"workspace")) {
+            if top == here {
+                return Ok(p);
+            }
+            let listed = here.strip_prefix(&top).ok().is_some_and(|rel| {
+                let rel = rel.as_os_str().as_bytes();
+                matches(ws.get(b"members"), rel) && !matches(ws.get(b"exclude"), rel)
+            });
+            if listed {
+                return Ok(p);
+            }
+            break;
+        }
+        below = top;
+        p.push_str("../");
+    }
+    Ok(near.to_owned())
+}
+
+/// Whether the pattern matches rel: * any characters of one component, but not
+/// the '.' that begins one; every other character itself.
+pub(crate) fn glob(pattern: &[u8], rel: &[u8], first: bool) -> bool {
+    match (pattern.first(), rel.first()) {
+        (Some(b'*'), _) => {
+            if first && rel.first() == Some(&b'.') {
+                return false;
+            }
+            let span = rel.iter().position(|&c| c == b'/').unwrap_or(rel.len());
+            (0..=span).any(|i| glob(&pattern[1..], &rel[i..], false))
+        }
+        (Some(p), Some(c)) => p == c && glob(&pattern[1..], &rel[1..], *c == b'/'),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Whether a pattern of list matches the directory rel.
+pub(crate) fn matches(list: Option<&Json>, rel: &[u8]) -> bool {
+    let Some(Json::Array(list)) = list else {
+        return false;
+    };
+    list.iter().any(|p| matches!(p, Json::String(p) if glob(p, rel, true)))
+}
+
+/// Adds the directories under root that pattern names from rel.
+pub(crate) fn expand(root: &str, rel: &str, pattern: &str, out: &mut Vec<String>) {
+    let (part, rest) = pattern.split_once('/').map_or((pattern, None), |(p, r)| (p, Some(r)));
+    let join = |name: &str| if rel.is_empty() { name.to_owned() } else { format!("{rel}/{name}") };
+    let found: Vec<String> = if part.contains('*') {
+        let at = format!("{root}{rel}");
+        let entries = fs::read_dir(if at.is_empty() { "." } else { &at }).into_iter().flatten().flatten();
+        entries
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|name| glob(part.as_bytes(), name.as_bytes(), true))
+            .map(|name| join(&name))
+            .filter(|next| fs::metadata(format!("{root}{next}")).is_ok_and(|m| m.is_dir()))
+            .collect()
+    } else {
+        vec![join(part)]
+    };
+    for next in found {
+        match rest {
+            Some(rest) => expand(root, &next, rest, out),
+            None => out.push(next),
         }
     }
 }
@@ -1086,8 +1178,8 @@ pub(crate) fn parse_manifest(text: &[u8], what: &str) -> Result<Json> {
         _ => None,
     };
     match n {
-        Some(1.0) => Ok(j),
-        Some(n) if n >= 1.0 => tl_err(format_args!("{what} is of tlasm {}, newer than this manyan's 1", general(n))),
+        Some(n) if n == 1.0 || n == 2.0 => Ok(j),
+        Some(n) if n >= 1.0 => tl_err(format_args!("{what} is of tlasm {}, newer than this manyan's 2", general(n))),
         _ => tl_err(format_args!("{what} has no \"tlasm\": 1")),
     }
 }
@@ -1667,13 +1759,17 @@ fn locked(lock: &Json) -> Result<Vec<Package>> {
     };
     let mut ps = Vec::new();
     for (name, j) in all {
-        let (Some(git), Some(commit), Some(hash), Some(Json::Array(listed))) =
-            (j.bytes("git"), j.bytes("commit"), j.bytes("hash"), j.get(b"files"))
-        else {
+        let (Some(hash), Some(Json::Array(listed))) = (j.bytes("hash"), j.get(b"files")) else {
             return tl_err(format_args!("tlasm.lock: a bad entry for {}", lossy(name)));
         };
-        let commit_hex = commit.iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
-        if !package_url(git) || commit.len() < 40 || !commit_hex || hash.len() != 71 {
+        let sound = match (j.bytes("path"), j.bytes("git"), j.bytes("commit")) {
+            (Some(path), _, _) => path == b"." || package_path(path),
+            (None, Some(git), Some(commit)) => {
+                package_url(git) && commit.len() >= 40 && commit.iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+            }
+            _ => false,
+        };
+        if !sound || hash.len() != 71 {
             return tl_err(format_args!("tlasm.lock: a bad entry for {}", lossy(name)));
         }
         let mut files = Vec::new();
@@ -1726,7 +1822,24 @@ fn project_jars(from: &str) -> Result<String> {
     };
     let ps = locked(&parse_manifest(&lock, "tlasm.lock")?)?;
     let own = parse_manifest(&own, "tlasm.json")?;
-    let named = |name: &[u8]| [&b"dependencies"[..], b"devDependencies"].iter().any(|k| own.get(k).and_then(|t| t.get(name)).is_some());
+    let mut manifests = vec![own];
+    if let Some(ws) = manifests[0].get(b"workspace") {
+        let mut dirs = Vec::new();
+        if let Some(Json::Array(members)) = ws.get(b"members") {
+            for p in members {
+                if let Json::String(p) = p {
+                    expand(&r, "", &lossy(p), &mut dirs);
+                }
+            }
+        }
+        let exclude = ws.get(b"exclude").cloned();
+        dirs.retain(|d| !matches(exclude.as_ref(), d.as_bytes()));
+        manifests.extend(dirs.iter().filter_map(|d| read_json(Path::new(&format!("{r}{d}/tlasm.json")))));
+    }
+    let named = |name: &[u8]| {
+        let names = |m: &Json| [&b"dependencies"[..], b"devDependencies"].iter().any(|k| m.get(k).and_then(|t| t.get(name)).is_some());
+        manifests.iter().any(names)
+    };
     let mut jars: Vec<&[u8]> =
         ps.iter().filter(|p| named(&p.name)).flat_map(|p| p.files.iter().filter(|f| ends(f, b".jar"))).map(|f| file_name(f)).collect();
     if jars.is_empty() {

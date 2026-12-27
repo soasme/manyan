@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 use super::{Error, Event, Mode, Project};
 
-const USAGE: &str = "usage: manyan -add [-dev] URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test";
+const USAGE: &str = "usage: manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test";
 const ERROR: u8 = 255;
 
 fn print(event: &Event) {
@@ -17,8 +17,8 @@ fn run(args: &[String]) -> Option<Result<(), Error>> {
     let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
     let here = || Project::find("");
     Some(match (verb.as_str(), &rest[..]) {
-        ("-add", [given]) => Project::find_or_new("").add(given, false, &mut print),
-        ("-add", ["-dev", given]) => Project::find_or_new("").add(given, true, &mut print),
+        ("-add", [given]) => Project::find_or_new("").and_then(|p| p.add(given, false, &mut print)),
+        ("-add", ["-dev", given]) => Project::find_or_new("").and_then(|p| p.add(given, true, &mut print)),
         ("-remove", [name]) => here().and_then(|p| p.remove(name, &mut print)),
         ("-lock", []) => here().and_then(|p| p.lock(false, &mut print)),
         ("-lock", ["-locked"]) => here().and_then(|p| p.lock(true, &mut print)),

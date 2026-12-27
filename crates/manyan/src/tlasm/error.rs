@@ -180,6 +180,88 @@ pub enum Error {
         found: String,
     },
 
+    /// Of a workspace: manyan.c's words, under docs/tlasm.md, Workspaces.
+    WorkspaceNeedsTwo,
+    PathNeedsTwo {
+        manifest: String,
+    },
+    BadWorkspace,
+    NotUnderRoot,
+    NoMemberManifest {
+        dir: String,
+    },
+    NestedWorkspace {
+        dir: String,
+    },
+    MemberLock {
+        dir: String,
+    },
+    SameName {
+        first: String,
+        second: String,
+        name: String,
+    },
+    PathInPackage {
+        by: String,
+        name: String,
+    },
+    BadPathDependency {
+        by: String,
+        name: String,
+    },
+    PathNeedsWorkspace {
+        by: String,
+        name: String,
+    },
+    NotAMember {
+        by: String,
+        name: String,
+        path: String,
+    },
+    OwnPackage {
+        by: String,
+        name: String,
+    },
+    RootNeedsName {
+        by: String,
+        name: String,
+    },
+    VersionNotString {
+        by: String,
+        name: String,
+    },
+    MemberVersion {
+        by: String,
+        name: String,
+        range: String,
+        is: Option<String>,
+    },
+    NotAMemberFile {
+        package: String,
+        file: String,
+        dir: String,
+    },
+    MemberHash {
+        package: String,
+        dir: String,
+        locked: String,
+        found: String,
+    },
+    /// `add DIR` of a directory that cannot be taken.
+    DirNeedsWorkspace {
+        dir: String,
+    },
+    DirNotMember {
+        dir: String,
+    },
+    DirNeedsName {
+        dir: String,
+    },
+    /// A manifest under a workspace that does not list it.
+    Unlisted {
+        path: String,
+    },
+
     InBoth {
         path: String,
         name: String,
@@ -231,7 +313,10 @@ impl fmt::Display for Error {
             NoVersion { name, url, range } => write!(f, "{name}: no version tag of {url} satisfies {range}"),
             Conflict { name, requirements } => {
                 write!(f, "conflicting requirements for {name}:")?;
-                requirements.iter().try_for_each(|r| write!(f, "\n  {} requires {} {} of {}", r.by, r.how, r.spec, r.git))
+                requirements.iter().try_for_each(|r| match r.how {
+                    "path" => write!(f, "\n  {} requires the member {}", r.by, r.spec),
+                    _ => write!(f, "\n  {} requires {} {} of {}", r.by, r.how, r.spec, r.git),
+                })
             }
             OtherName { by, name, url, named } => write!(f, "{by} requires {name} of {url}, whose tlasm.json names it {named}"),
             NotAModule { package, path } => write!(f, "{package}: not a module's path: {path}"),
@@ -255,6 +340,32 @@ impl fmt::Display for Error {
             Hash { package, url, commit, locked, found } => {
                 write!(f, "{package}: the files of {url} at {commit} do not have tlasm.lock's hash {locked}, but {found}")
             }
+            WorkspaceNeedsTwo => f.write_str("tlasm.json: a \"workspace\" needs \"tlasm\": 2"),
+            PathNeedsTwo { manifest } => write!(f, "{manifest}: a path dependency needs \"tlasm\": 2"),
+            BadWorkspace => f.write_str("tlasm.json: \"workspace\" takes a \"members\" array, and an \"exclude\" one if wanted"),
+            NotUnderRoot => f.write_str("tlasm.json: \"workspace\" lists what is not a path under the root"),
+            NoMemberManifest { dir } => write!(f, "workspace member {dir} has no tlasm.json"),
+            NestedWorkspace { dir } => write!(f, "{dir}/tlasm.json: a workspace member cannot have a \"workspace\""),
+            MemberLock { dir } => write!(f, "{dir}/tlasm.lock: a workspace has one lock, at its root; delete this one"),
+            SameName { first, second, name } => write!(f, "{first} and {second} are both named {name}"),
+            PathInPackage { by, name } => write!(f, "{by}: {name}: a package from git cannot take one by path"),
+            BadPathDependency { by, name } => write!(f, "{by}: {name} takes \"path\", with \"version\" if wanted"),
+            PathNeedsWorkspace { by, name } => write!(f, "{by}: {name}: a path dependency needs a workspace that lists both"),
+            NotAMember { by, name, path } => write!(f, "{by}: {name}: {path} is not a member of the workspace"),
+            OwnPackage { by, name } => write!(f, "{by}: {name} is the package itself"),
+            RootNeedsName { by, name } => write!(f, "{by}: {name}: the workspace's root needs a \"name\" to be a dependency"),
+            VersionNotString { by, name } => write!(f, "{by}: {name}: \"version\" is not a string"),
+            MemberVersion { by, name, range, is } => {
+                write!(f, "{by} requires version {range} of {name}, which is {}", is.as_deref().unwrap_or("not given"))
+            }
+            NotAMemberFile { package, file, dir } => write!(f, "{package}: {file} is not a file of {dir}"),
+            MemberHash { package, dir, locked, found } => {
+                write!(f, "{package}: the files of {dir} do not have tlasm.lock's hash {locked}, but {found}")
+            }
+            DirNeedsWorkspace { dir } => write!(f, "{dir}: a path dependency needs a workspace that lists both"),
+            DirNotMember { dir } => write!(f, "{dir} is not a member of the workspace"),
+            DirNeedsName { dir } => write!(f, "{dir}: the workspace's root needs a \"name\" to be a dependency"),
+            Unlisted { path } => write!(f, "{path}: not a member of the workspace above it"),
             InBoth { path, name } => write!(f, "{path}: {name} is in both \"dependencies\" and \"devDependencies\""),
             NoDependency { path, name } => write!(f, "{path}: no dependency {name}"),
         }
@@ -272,6 +383,12 @@ pub enum Event {
     /// A locked file that had other contents.
     Restored {
         path: String,
+    },
+
+    /// A member's file copied where the system makes no symlink.
+    Copied {
+        path: String,
+        member: String,
     },
     UpToDate {
         packages: usize,
@@ -301,6 +418,9 @@ impl fmt::Display for Event {
         match self {
             Removed { path } => write!(f, "tlasm: removed {path}, which is not in tlasm.lock"),
             Restored { path } => write!(f, "tlasm: restored {path}, which did not match tlasm.lock"),
+            Copied { path, member } => {
+                write!(f, "tlasm: copied {path}, as this system makes no symlink: run manyan -sync after editing {member}")
+            }
             UpToDate { packages: n } => write!(f, "tlasm: {n} package{} up to date", s(n)),
             LockUpToDate => f.write_str("tlasm: tlasm.lock is up to date"),
             Installed { packages: n } => write!(f, "tlasm: installed {n} package{}", s(n)),

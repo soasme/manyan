@@ -38,7 +38,7 @@ With the `backend` feature, `manyan::backend` installs, pins, removes and runs T
 
 ## The spec manager
 
-With the `tlasm` feature, `manyan::tlasm::command` runs `-add`, `-remove`, `-lock` and `-sync` ([docs/tlasm.md](https://github.com/soasme/manyan/blob/main/docs/tlasm.md)) with `manyan`'s messages and the same manifest and lock, and no `git`: `file://`, `https://` and, through the system's `ssh`, SSH sources. It adds `sha1` to what `backend` does.
+With the `tlasm` feature, `manyan::tlasm::command` runs `-add`, `-remove`, `-lock` and `-sync` ([docs/tlasm.md](https://github.com/soasme/manyan/blob/main/docs/tlasm.md)) with `manyan`'s messages and the same manifest and lock, workspaces included, and no `git`: `file://`, `https://` and, through the system's `ssh`, SSH sources. It adds `sha1` to what `backend` does.
 
 It is not in a release yet.
 

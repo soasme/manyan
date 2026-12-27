@@ -33,6 +33,8 @@ const MAX_OBJECTS: u32 = 1 << 22;
 /// git makes chains of 50, and of 4095 at most.
 const MAX_CHAIN: u32 = 4096;
 const MAX_REFS: usize = 1 << 20;
+/// What the refs of a server may take, their names and all.
+const MAX_REF_BYTES: usize = 1 << 26;
 
 #[derive(Clone)]
 struct Object {
@@ -483,6 +485,7 @@ fn greeted(r: &mut impl Read) -> io::Result<Greeting> {
     }
     let (mut refs, mut can): (Vec<Ref>, String) = (Vec::new(), String::new());
     let mut next = first;
+    let mut bytes = 0;
     loop {
         let data = match next {
             Packet::Flush => break,
@@ -490,6 +493,10 @@ fn greeted(r: &mut impl Read) -> io::Result<Greeting> {
             Packet::Data(d) => d,
         };
         let data = line(&data);
+        bytes += data.len();
+        if bytes > MAX_REF_BYTES {
+            return Err(invalid());
+        }
         if !data.starts_with(b"version ") && !data.starts_with(b"shallow ") {
             let mut parts = data.splitn(2, |&c| c == 0);
             let first = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
@@ -581,12 +588,17 @@ fn command(name: &str, arguments: &[String]) -> Vec<u8> {
 /// The answer to ls-refs.
 fn listed(r: &mut impl Read) -> io::Result<Vec<Ref>> {
     let mut refs = Vec::new();
+    let mut bytes = 0;
     loop {
         let data = match read_packet(r)? {
             Packet::Flush => return Ok(refs),
             Packet::Delimiter => return Err(invalid()),
             Packet::Data(d) => d,
         };
+        bytes += data.len();
+        if bytes > MAX_REF_BYTES {
+            return Err(invalid());
+        }
         let text = String::from_utf8_lossy(line(&data)).into_owned();
         let mut words = text.split(' ');
         let (Some(id), Some(name)) = (words.next(), words.next()) else {
@@ -864,7 +876,10 @@ impl Repo {
                 let local = self.local.as_ref()?;
                 let refs = local.refs().into_iter().map(|(name, id)| {
                     let (mut at, mut peeled) = (id.clone(), None);
-                    while let Some(o) = local.object(&at, 0).filter(|o| o.kind == TAG) {
+                    // a chain of tags, each the object its name says, and so no loop
+                    for _ in 0..10 {
+                        let named = |o: &Object| o.kind == TAG && name_of(o.kind, &o.data) == at;
+                        let Some(o) = local.object(&at, 0).filter(named) else { break };
                         let Some(to) = tagged(&o.data) else { break };
                         at = to;
                         peeled = Some(at.clone());
