@@ -508,4 +508,182 @@ theorem setFcn_shape {Γ : List (_root_.String × Val)}
     exact ⟨L, x, body, [], σ, by unfold Val.canon; unfold Val.canon; rfl⟩
   | _ => simp [setFcn?] at hf
 
+/-! ## The headlines -/
+
+/-- The definitions the walk reads: `lazyDefs` of `LazyRep.lean`, and the functions of sets and the sets (`lazyDefsF`). -/
+def lazyDefsAll (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × _root_.Nat) :=
+  lazyDefs θ O R defs ++ lazyDefsF θ O R defs
+
+/-- The definitions `lazyDefsAll` has are `LRep`s, and those at depth `2` functions kept unevaluated. -/
+theorem defsAll {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
+    (h : M.Axioms) (hι : M.Fresh ι) (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars) :
+    DefsLRep M ι Γ defs w (lazyDefsAll θ (opsOf defs S) Rs defs) ∧
+    ∀ p ∈ lazyDefsAll θ (opsOf defs S) Rs defs, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
+      ∃ L x e ρ σ', v = .lazy (.fcn (.lazy L) x e ρ σ') := by
+  have h1 := defsLRep_of_check (Ls := lazyDefs θ (opsOf defs S) Rs defs) h hι mo hw hwd hwv (defsL?_lazyDefs θ _ Rs _)
+  have h2 := defsLRep_of_checkF (Ls := lazyDefsF θ (opsOf defs S) Rs defs) h hι mo hw hwd hwv (defsLF?_lazyDefsF θ _ Rs _)
+  refine ⟨fun p hp => (List.mem_append.1 hp).elim (h1 p) (h2 p), fun p hp h2' => ?_⟩
+  rcases List.mem_append.1 hp with hp | hp
+  · simp only [lazyDefs, List.mem_map] at hp
+    obtain ⟨q, -, rfl⟩ := hp
+    omega
+  · exact setFcn_shape h hι mo hw hwd hwv (defsLF?_lazyDefsF θ _ Rs _) p hp h2'
+
+universe u in
+/-- Where `ref model` finds an assumption of a module TRUE or FALSE, of such a configuration, and the checkers find
+the module of the fragment and the assumption one `topF?` reads (`=` and `#` of a function whose values are sets,
+`\in DOMAIN`), so does every model of TLAPS's axioms where the constants are as ref has them. -/
+theorem model_assume_lazyF {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    {a : Expr} (ha : topF? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+      (lazyDefsAll θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) a = true)
+    {n : _root_.Nat} {b : Bool} (ev : ((tie Oracle.exec w n).ev .empty [] a >>= asBool) = .ok b) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      (M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a (M.moment ι [] [])) ↔ b = true) := by
+  intro V M hM ι hι
+  have hΓw := (modOk?_sound hok).wf hM hι
+  obtain ⟨hv, hwd⟩ := mkWorld_defs h3 hsub hw hord
+  obtain ⟨v, ev, eb⟩ := bind_ok ev
+  cases asBool_ok eb
+  have mo := modOk?_sound hok
+  obtain ⟨hD, hF⟩ := defsAll (w := w) hM hι mo hΓw hwd hv
+  have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hv]; exact mo.hv
+  exact holds_of_rep (topF_rep (w := w) rfl hv' hM hι (stRep_state (vars := m.vars) fun _ h => by cases h) hr hD hF
+    (Nat.le_refl _) ha ev)
+
+/-- Whether an invariant is one `topF?` reads, or a name for one. -/
+def invF? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
+  topF? θ O R (lazyDefsAll θ O R defs) e || match e with
+  | .name y => match defs.lookup y with
+    | some ([], d) => topF? θ O R (lazyDefsAll θ O R defs) d
+    | _ => false
+  | _ => false
+
+
+universe u in
+/-- Where ref finds an invariant `invF?` accepts TRUE or FALSE at a state, every model does, as `invariant_den` has it
+of `InvE`. -/
+theorem invariant_den_lazyF {M : Model U} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) (hΓw : ∀ q ∈ Γ, M.Wf ι q.2)
+    {s : State} (hs : StateOk M ι vars s) {e : Expr}
+    (hinv : invF? θ (opsOf defs S) Rs defs e = true)
+    {b : Bool} (ev : Ref.holds md.c s none [] e = .ok b) :
+    M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι s s)) ↔ b = true := by
+  unfold Ref.holds at ev
+  rw [hc] at ev
+  obtain ⟨va, ea, eb⟩ := bind_ok ev
+  cases asBool_ok eb
+  obtain ⟨hD, hF⟩ := defsAll (w := w) hM hι mo hΓw hwd hwv
+  have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hwv]; exact mo.hv
+  have key : ∀ d k, k ≤ n → topF? θ (opsOf defs S) Rs (lazyDefsAll θ (opsOf defs S) Rs defs) d = true →
+      (tie Oracle.exec w k).ev (.mk s none false) [] d = .ok (.bool b) →
+      M.sem (M.constScope ι Γ) defs d (M.moment ι s s) = if b then M.TRUE else M.FALSE := fun d k hk hd ev' => by
+    have := topF_rep (w := w) rfl hv' hM hι (stRep_state hs) hr hD hF hk hd ev'
+    unfold Model.sem
+    rw [this.2.2, ofVal_bool]
+  suffices hh : M.sem (M.constScope ι Γ) defs e (M.moment ι s s) = if b then M.TRUE else M.FALSE by
+    rw [hh]
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, iff_false]; exact not_holds_false
+    · simp only [↓reduceIte, iff_true]; rfl
+  unfold invF? at hinv
+  simp only [Bool.or_eq_true] at hinv
+  rcases hinv with hl | hl
+  · exact key e n (Nat.le_refl _) hl ea
+  · cases e with
+    | name y =>
+      simp only at hl
+      split at hl
+      · rename_i d hq
+        have hmem := mem_of_lookup hq
+        obtain ⟨hl0, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
+        cases n with
+        | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
+        | succ m =>
+          rw [tie_ev] at ea
+          obtain ⟨v, ev', hv⟩ := map_ok ea
+          have hlk : (tie Oracle.exec w m).lookup [] y = some (.expr d []) := by
+            rw [lookup_eq]; simp [hwd y, hl0]
+          have ev'' : (tie Oracle.exec w m).ev (.mk s none false) [] d = .ok v := by
+            simpa [Ctx.eval, hlk] using ev'
+          cases canon_bool hv.symm
+          unfold Model.sem
+          rw [den, hl', den_agree _ ag]
+          exact key d m (by omega) hl ev''
+      · cases hl
+    | _ => cases hl
+
+universe u in
+/-- `invariant_holds` of an invariant `invF?` accepts (functions kept unevaluated, applied, `EXCEPT`ed, compared), where
+`invariant_den_lazyF` stands for `invariant_den`. -/
+theorem invariant_holds_lazyF {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hk : ∀ e ∈ md.constraints, InvE θ (opsOf defs S) Rs defs e) (hak : ∀ e ∈ md.actionConstraints, InvE θ (opsOf defs S) Rs defs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants)
+    (hinv : invF? θ (opsOf defs S) Rs defs e = true) (hx : ∀ d, (x, d) ∉ r.invariants) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      (∀ q ∈ Γ, M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      ∀ k, M.holds (M.sem (M.constScope ι Γ) defs e ⟨b k, b k, false⟩) := by
+  obtain ⟨init, outside, hin, hall⟩ := Model.check_invariant_holds h hxe hx
+  intro V M hM ι hι hΓw b hb0 hbs k
+  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hd₀ hv₀ hk hak hM hι hΓw
+  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hi hb hin (fun s hs => (hall s hs).2) hM hι hΓw hkM hakM hb0 hbs k
+  rw [hbk]
+  exact (invariant_den_lazyF mo hc hwd hwv hM hι hΓw hok hinv (hall s hrs).1).2 rfl
+
+universe u in
+/-- Where `ref model` reports an invariant of a module not violated, of
+such a configuration and the checkers find the
+module and what `ref model` checks of it of the fragment, the invariant
+holds at every state of every behavior of the specification, in every
+model of TLAPS's axioms where the constants are as ref has them. -/
+theorem model_invariant_lazyF {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants)
+    (hinv : invF? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e = true) (hx : ∀ d, (x, d) ∉ r.invariants) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ b : _root_.Nat → _root_.String → V,
+      modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  exact fun V M hM ι hι => invariant_holds_lazyF (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb h hxe
+    hinv hx V M hM ι hι ((modOk?_sound hok).wf hM hι)
+
+
 end Manyanlib.Ref.Spec.Model
