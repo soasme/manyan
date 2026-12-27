@@ -39330,6 +39330,38 @@ static signed char atom_quietly(TF *t, int s, Value **st, Value **next, int64_t 
     return v;
 }
 
+/* The states a state's successors are, for each state they all are states
+   kept, by their keys, and generating them did nothing but that: their
+   number, then each. The checks after the first make them from it (#169). */
+static int **again_states, again_cap;
+
+/* s's successors, as generate_again leaves them, s as it is kept. */
+static void successors_again(int s) {
+    if (s < again_cap && again_states[s]) {
+        real_found = (List){0};
+        for (int k = 1; k <= again_states[s][0]; k++) list_add(&real_found, (Value *)state_values(again_states[s][k]));
+        return;
+    }
+    unsigned long seen = effects;
+    generate_again(state_values(s), 0, nactions);
+    if (effects != seen) return;
+    int n = real_found.n, *at = NEWN(int, n + 1);
+    at[0] = n;
+    for (int k = 0; k < n; k++) {
+        Value **st = (Value **)real_found.v[k];
+        int to = fp_find(fingerprint(st, state_depth(s) + 1));
+        if (to < 0 || state_key(st) != state_key(state_values(to))) return;
+        at[k + 1] = to;
+    }
+    if (s >= again_cap) {
+        int cap = s < 512 ? 1024 : 2 * s;
+        again_states = xrealloc(again_states, sizeof(int *) * (size_t)cap);
+        memset(again_states + again_cap, 0, sizeof(int *) * (size_t)(cap - again_cap));
+        again_cap = cap;
+    }
+    again_states[s] = memcpy(xmalloc(sizeof(int) * (size_t)(n + 1)), at, sizeof(int) * (size_t)(n + 1));
+}
+
 static Successors *real_successors(int s) {
     Successors *r = &real_succ[s];
     if (r->fp) return r;
@@ -39338,7 +39370,7 @@ static Successors *real_successors(int s) {
     arena = &scratch_arena;   /* the successors are dropped once their atoms are known */
     Region *region = region_open();
     reprinting = 1;
-    generate_again(state_values(s), 0, nactions);
+    successors_again(s);
     reprinting = quiet;
     int n = real_found.n;
     uint64_t *fp = xcalloc((size_t)n + 1, sizeof(uint64_t));
@@ -42173,7 +42205,7 @@ static int *tlc_real, tlc_real_cap;   /* each entry's index among the successors
 static int tlc_real_succ(int s) {
     int quiet = reprinting;
     reprinting = 1;
-    generate_again(state_values(s), 0, nactions);
+    successors_again(s);
     reprinting = quiet;
     List found = real_found;
     int n = found.n + 1, c = 0, self = 0;
@@ -42456,7 +42488,8 @@ static void variant_expand(Variant *v) {
     Region *region = region_open();
     reprinting = 1;
     variant_failing = 1;
-    generate_again(variant_values(v), 0, nactions);
+    if (v->vals) generate_again(v->vals, 0, nactions);
+    else successors_again(v->state);
     variant_failing = 0;
     reprinting = quiet;
     int n = real_found.n, *to = xmalloc(sizeof(int) * (size_t)(n + 1));
@@ -52426,7 +52459,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
