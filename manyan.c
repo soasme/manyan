@@ -18093,6 +18093,10 @@ NATIVE(n_asserterror) {
    as its definition, the error forgotten (§6.6). A worker gives the state
    back instead, as the error may be one only the search can avoid. */
 static Value *try_realize(Value *f) {
+    /* [x, y \in 5 |-> e], which TLC leaves unevaluated: no table to make */
+    Value *dom = f->u.l.a;
+    if (dom->kind == V_LAZY && dom->lazy == L_TIMES)
+        for (int i = 0; i < dom->n; i++) if (!is_set(dom->u.l.names[dom->n + i])) return f;
     if (in_worker || set_is_infinite(f->u.l.a)) return realize(f);
     EvalState s = eval_save();
     ErrorState e = error_save();
