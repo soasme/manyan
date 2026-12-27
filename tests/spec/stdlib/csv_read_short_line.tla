@@ -4,9 +4,8 @@
 \* operator, after it has collected fields and records. Under the sanitizers
 \* what it held must not be lost (#1315).
 EXTENDS CSV, TLC
-ASSUME CSVRead(<<"one", "two">>, "#", "in.csv") = <<>>
 VARIABLE x
-Init == x = 0
+Init == x = CSVRead(<<"one", "two">>, "#", "in.csv")
 Next == UNCHANGED x
 ====
 INIT Init
