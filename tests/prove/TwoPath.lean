@@ -368,7 +368,7 @@ set_option maxHeartbeats 9000000 in
 theorem Four {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Four { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_Twice», «lookup_TwoPathQ$One», «lookup_Twice»]) | sorry
+  first | tla_bounded 3000000 (tla [«lookup_Twice», «lookup_TwoPathQ$One», «lookup_Twice»]) | sorry
 
 /-- Four, of its steps, in the module's definitions. -/
 theorem Four_steps {U : Type} (M : Model U) (c : Consts U)
