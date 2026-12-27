@@ -828,6 +828,18 @@ beyond checking a spec moves to a new implementation in another language.
 The open questions are in #1435. This is not the next release: 0.37.0 and
 0.38.0 ship as planned.
 
+### `-compile`
+
+A new engine ([#1455](https://github.com/soasme/manyan/issues/1455), Later):
+`manyan -compile` translates a spec's `Init`, `Next`, invariants and
+properties into instructions once, then runs those to explore states. The
+aim is the fastest TLA⁺ checker. It is opt-in: without it Manyan behaves as
+it does now, and `-jit` stays, the two sharing code where they can. With
+`-compile` the verdicts, state counts and traces must be the same as
+without, checked by the spec tests and the differential sweeps on both
+engines. What the instructions are is open, and so is which constructs
+compile.
+
 ## Not planned
 
 - **Monotonic data types.** A speed and library idea, not a gap in TLA⁺'s
