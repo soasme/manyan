@@ -42,6 +42,7 @@ import Manyanlib.Ref.Spec.Fresh
 import Manyanlib.Ref.Spec.Apart
 import Manyanlib.Ref.Spec.Count
 import Manyanlib.Ref.Spec.Undefined
+import Manyanlib.Ref.Spec.PtlBox
 import Manyanlib.Ref.Spec.Den
 import Manyanlib.Ref.Spec.Flatten
 import Manyanlib.Ref.Spec.Order
@@ -204,6 +205,9 @@ namespace Manyanlib.Ref
 -- Where ref says `undefined`, the axioms leave the value open: of `<<>>[n]`, two models of them differ
 -- (`Manyanlib/Ref/Spec/Undefined.lean`).
 #assert_axioms Spec.apply_open
+-- `[]` is `default` at one moment, so `[]p ⟹ p` follows from no axiom: a model has `[]FALSE` true
+-- (`Manyanlib/Ref/Spec/PtlBox.lean`).
+#assert_axioms Spec.box_open
 -- Pairs, `\cup` and enumerated sets in every model (`Manyanlib/Ref/Spec/Sets.lean`).
 #assert_axioms Spec.Model.ext Spec.Model.holds_mem_upair Spec.Model.holds_mem_union Spec.Model.holds_mem_enum Spec.Model.enum_eq_iff
 -- What ref finds equal is equal in every model (`Manyanlib/Ref/Spec/Rep.lean`).
@@ -359,7 +363,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.law_tCase_agree Spec.Model.law_tCase_one
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
-#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
+#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound Spec.Model.imp_box_sub Spec.Model.inv_cite Spec.Model.box_of_inv
 #assert_axioms Spec.Model.den_frame Spec.Model.prime_frame Spec.Model.prim_frame Spec.Model.twin_reads Spec.Model.preludeScope_frame
 #assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
 #assert_axioms Spec.Model.spec_of_steps Spec.Model.constScope_eq Spec.Model.statePred_of_check
