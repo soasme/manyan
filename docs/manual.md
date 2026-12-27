@@ -377,6 +377,9 @@ tests = model.sample("2 \\in got", n=3)          # the shortest behaviors to suc
 runs = model.simulate(n=10, depth=20, seed=1)     # random ones
 ```
 
+`sample` searches no further than a state where the test holds, so one reached
+only through another is not found, and it may give fewer than `n`.
+
 A test is a behavior, a list of Steps. Offline, `mbt.replay(test, driver)`
 runs one on the system: the driver's method named as each step's action
 does it, given its parameters (`\E v \in S : Send(v)` gives `Send(v=...)`),
@@ -1196,6 +1199,18 @@ and a configuration of `INIT` and `NEXT`:
 
 Known gaps, not decisions, each to be closed:
 
+- Under a `VIEW`, an infinite value the view leaves out is refused
+  (`non-enumerable`, or `fingerprint an operator` for a function over `Nat`),
+  where TLC accepts it: Manyan stores every variable's value (#400). With
+  `INIT`, `NEXT` and `VIEW Clock`, TLC passes this and Manyan exits 75:
+
+  ```tla
+  EXTENDS Integers
+  VARIABLES offsets, hour
+  Start == offsets = Int /\ hour = 9
+  Step == hour < 11 /\ hour' = hour + 1 /\ UNCHANGED offsets
+  Clock == hour
+  ```
 - An `e` of `{e : <<a, b>> \in S}` or `[<<a, b>> \in S |-> e]` that names
   `a` or `b` is TLC's error on an element that is no pair, even where it
   does not evaluate them there (`IF FALSE THEN a ELSE 0`).

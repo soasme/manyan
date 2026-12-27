@@ -30,17 +30,17 @@ endif
 PREFIX ?= /usr/local
 OBJDIR = .obj
 
-# TLA+ tools 1.8.0, the oracle: commit a121004b223a (its manifest's
+# TLA+ tools 1.8.0, the oracle: commit cc8aa015febd (its manifest's
 # X-Git-Revision), released 2026-12-24. The v1.8.0 release's jar is rebuilt
 # in place at upstream commits, so tests/tla_jar.py assembles it from parts
 # at fixed URLs, each pinned by checksum: Central's snapshot of the commit
 # (TLC's classes; kept until 2027-03-24, 90 days from its timestamp) and the
 # libraries the release's jar bundles, from the commit's lib/.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
-TLA_REV = a121004b223af0c589db5ec0b128e7dc05811c10
+TLA_REV = cc8aa015febd8504d74f19b475da489848af9de9
 TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
 TLA_PARTS = \
-  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261224.193118-148.jar=4c4e5b129a8c7093b9ab4bc3c99197c2417645f1baafe7ace778b565d7a85652 \
+  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261224.202613-149.jar=a98382595d9ed128e6e49e43fa9ec2165f961636409e4e0a4e242e991ab50edd \
   $(TLA_LIB)/gson/gson-2.14.0.jar=2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f \
   $(TLA_LIB)/javax.mail/mailapi-1.6.8.jar=7e48062979926440efc304514035bff83199d9fbb34470fbc6355f0827755914 \
   $(TLA_LIB)/javax.mail/smtp-1.6.8.jar=a4279756e05745caf682e89079516056d2be4fd4199590a508e498a4e8da9379 \
@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-meta test-metamorphic test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals lint-reset
+.PHONY: all lib test test-metamorphic test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals lint-reset test-examples test-examples-slow
 
 all: manyan
 
@@ -109,7 +109,7 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-metamorphic test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends test-signals test-proc
+test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-metamorphic test-kept test-tlasm test-backends test-signals test-proc test-examples
 
 test-spec: manyan
 	python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -322,6 +322,11 @@ test-typecheck-oracle: manyan $(APALACHE)
 
 bless-typecheck: manyan $(APALACHE)
 	python3 tests/typecheck_runner.py ./manyan --oracle "$(APALACHE_JAVA)" --bless $(if $(ONLY),--only $(ONLY))
+
+# The liveness checker against itself: rewrites of the tests' models whose
+# verdicts are known from the models' own.
+test-metamorphic: manyan
+	python3 tests/metamorphic_live.py ./manyan
 
 # -lint against SANY: syntax, semantics, levels and warnings in tests/lint.
 # -vacuity: a part it says no step comes of, replaced by FALSE, changes nothing.
@@ -550,14 +555,14 @@ fuzz-lets: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/fuzz_lets.py ./manyan --tlc "$(TLC)" $(if $(BASE),--base $(BASE)) --runs $(RUNS) --seed $(SEED)
 
 # Values the engine keeps: each model, and the same with its expressions moved
-# into operators, LETs, instances and LAMBDAs, must check alike. META_SEEDS are
+# into operators, LETs, instances and LAMBDAs, must check alike. KEPT_SEEDS are
 # models that differ with one of the guards on a kept value or a level removed.
-META_SEEDS = 914,995,1048,1371,1544,3002,3325,12494,202839,205613,212283
-test-metamorphic: manyan
-	python3 tests/fuzz_meta.py ./manyan --runs 600 --seed 0 --also $(META_SEEDS)
+KEPT_SEEDS = 914,995,1048,1371,1544,3002,3325,12494,202839,205613,212283
+test-kept: manyan
+	python3 tests/fuzz_kept.py ./manyan --runs 600 --seed 0 --also $(KEPT_SEEDS)
 
-fuzz-meta: manyan
-	python3 tests/fuzz_meta.py ./manyan --runs $(RUNS) --seed $(SEED)
+fuzz-kept: manyan
+	python3 tests/fuzz_kept.py ./manyan --runs $(RUNS) --seed $(SEED)
 
 fuzz-workers: manyan
 	python3 tests/fuzz.py workers ./manyan --runs $(RUNS) --seed $(SEED)
@@ -572,6 +577,17 @@ TLAPM_REV = c8ddc44a80b621989f96a9ee2c371301c52b109f
 EXAMPLES = $(OBJDIR)/Examples-$(EXAMPLES_REV)
 TLAPM = $(OBJDIR)/tlapm-$(TLAPM_REV)
 FULL_TLC = $(JAVA) -XX:+UseParallelGC -cp $(TLC_CP):$(abspath $(TLAPM)/library) tlc2.TLC
+
+# Models of tlaplus/Examples pinned to TLC's counts, each within its time
+# budget on CI (tests/examples_pins.py); test-examples-slow adds those over 10 s.
+EXAMPLES_PINS = python3 tests/examples_pins.py ./manyan --examples $(EXAMPLES) \
+	--library $(COMMUNITY) --library $(TLAPM)/library $(if $(ONLY),--only $(ONLY))
+
+test-examples: manyan $(COMMUNITY) $(EXAMPLES) $(TLAPM)
+	$(EXAMPLES_PINS)
+
+test-examples-slow: manyan $(COMMUNITY) $(EXAMPLES) $(TLAPM)
+	$(EXAMPLES_PINS) --slow
 
 # ONLY=PATTERN picks models; MAX_RUNTIME=hh:mm:ss caps the manifest's runtime,
 # or all takes every model; TIMEOUT=S kills a run past S seconds (900).

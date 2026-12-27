@@ -88,6 +88,30 @@ impl Value {
     }
 }
 
+/// Whether TLC prints a function with this key as a record's field.
+fn field_name(s: &str) -> bool {
+    s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        && s.bytes().any(|c| c.is_ascii_alphabetic())
+        && !(s.len() >= 4 && (s.starts_with("WF_") || s.starts_with("SF_")))
+}
+
+/// A string as TLC writes it, with TLA⁺'s escapes.
+fn string(f: &mut fmt::Formatter<'_>, s: &str) -> fmt::Result {
+    f.write_str("\"")?;
+    for c in s.chars() {
+        match c {
+            '"' => f.write_str("\\\"")?,
+            '\\' => f.write_str("\\\\")?,
+            '\n' => f.write_str("\\n")?,
+            '\t' => f.write_str("\\t")?,
+            '\r' => f.write_str("\\r")?,
+            '\x0c' => f.write_str("\\f")?,
+            c => write!(f, "{c}")?,
+        }
+    }
+    f.write_str("\"")
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fn list(f: &mut fmt::Formatter<'_>, open: &str, items: &[Value], close: &str) -> fmt::Result {
@@ -103,10 +127,30 @@ impl fmt::Display for Value {
         match self {
             Value::Bool(b) => f.write_str(if *b { "TRUE" } else { "FALSE" }),
             Value::Int(i) => write!(f, "{i}"),
-            Value::Str(s) => write!(f, "{s:?}"),
+            Value::Str(s) => string(f, s),
             Value::Model(s) | Value::Other(s) => f.write_str(s),
             Value::Tuple(items) => list(f, "<<", items, ">>"),
             Value::Set(items) => list(f, "{", items, "}"),
+            // as TLC: a function on 1..n is a tuple, one on names a record
+            Value::Function(pairs) if pairs.iter().enumerate().all(|(i, (k, _))| *k == Value::Int(i as i64 + 1)) => {
+                f.write_str("<<")?;
+                for (i, (_, v)) in pairs.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{v}")?;
+                }
+                f.write_str(">>")
+            }
+            Value::Function(pairs) if pairs.iter().all(|(k, _)| matches!(k, Value::Str(s) if field_name(s))) => {
+                f.write_str("[")?;
+                for (i, (k, v)) in pairs.iter().enumerate() {
+                    if let Value::Str(k) = k {
+                        write!(f, "{}{k} |-> {v}", if i > 0 { ", " } else { "" })?;
+                    }
+                }
+                f.write_str("]")
+            }
             Value::Function(pairs) => {
                 f.write_str("(")?;
                 for (i, (k, v)) in pairs.iter().enumerate() {

@@ -1,0 +1,29 @@
+# The slow tier of the pinned tlaplus/Examples models (make test-examples-slow,
+# tests/examples_pins.py): their counts, and their time budgets, which are of
+# this runner. On a next- or release- pull request, a push to a gates/ branch,
+# a change to the pins, or by hand. Three runs' logs make new budgets:
+# python3 tests/examples_pins.py --rebudget LOG LOG LOG
+name: examples
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["gates/**"]
+  pull_request:
+    branches: [main, "next-*", "release-*"]
+    paths: ["tests/examples_pins.*", ".github/workflows/examples.yml"]
+
+concurrency:
+  group: examples-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-examples-slow

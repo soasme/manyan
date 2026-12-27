@@ -28,6 +28,8 @@ DIFFERS = {
     "checking/constraint_initial": "TLC counts the level of initial states the constraint drops: depth 1 of none",
     "errors/alias_format_width_continue": "TLC runs out of memory printing the behavior to the violation, and prints its initial state alone",
     "book/instance_enabled_kept": "§17.8: main's manyan-sem lacks #894; #894 removes this",
+    "config/module_override_constraint": "manyan-sem applies a [M] cfg override to the definition the cfg names; TLC (whose cfg language this is) applies it only to references in the spec (#1238)",
+    "config/module_override_invariant": "manyan-sem applies a [M] cfg override to the definition the cfg names; TLC (whose cfg language this is) applies it only to references in the spec (#1238)",
 }
 
 # Options that leave the verdict as it is; a test with any other is left out. With

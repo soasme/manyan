@@ -1421,9 +1421,12 @@ static void json_values(ManyanCall *call, Text *t, ManyanValue *v, int set) {
 static void json_fields(ManyanCall *call, Text *t, ManyanValue *v) {
     size_t n = manyan_size(v), m = 0;
     Text *keys = xcalloc(n + 1, sizeof *keys), *values = xcalloc(n + 1, sizeof *values);
+    /* TLC puts a function's keys in order only where all are integers. */
+    int ints = manyan_kind(v) != MANYAN_TUPLE;
+    for (size_t i = 0; ints && i < n; i++) ints = manyan_kind(manyan_key(v, i)) == MANYAN_INT;
     for (size_t i = 0; i < n; i++) {
         Text key = {0}, value = {0};
-        size_t at = manyan_kept(v, i);
+        size_t at = ints || manyan_kind(v) == MANYAN_TUPLE ? i : manyan_kept(v, i);
         ManyanValue *k = manyan_kind(v) == MANYAN_TUPLE ? NULL : manyan_key(v, at);
         size_t len;
         char index[24];

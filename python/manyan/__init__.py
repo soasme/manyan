@@ -84,7 +84,7 @@ def run(args, cwd=None, stdin=None):
     os.close(fd)
     try:
         done = subprocess.run([find_manyan_bin(), "-result", path, *args], cwd=cwd, input=stdin,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
         with open(path, encoding="utf-8") as f:
             text = f.read()
     finally:
@@ -189,8 +189,16 @@ def _value(lib, v):
     return Printed(lib.manyan_print(v).decode())
 
 
+def _bytes(x):
+    """x for C, which would end it at a NUL byte."""
+    b = os.fsencode(x)
+    if b"\0" in b:
+        raise ValueError(f"embedded null byte: {x!r}")
+    return b
+
+
 def _strings(xs, keep):
-    a = (ctypes.c_char_p * (len(xs) + 1))(*[x.encode() for x in xs], None)
+    a = (ctypes.c_char_p * (len(xs) + 1))(*[_bytes(x) for x in xs], None)
     keep.append(a)
     return a
 
@@ -200,7 +208,7 @@ _generation = 0   # the checks begun: a Model is of the one it began
 
 def _options(caller, spec, options, keep):
     """manyan.h's ManyanOptions of spec and options, by name, as caller takes them."""
-    o = _Options(spec=os.fsencode(spec), check_deadlock=1)
+    o = _Options(spec=_bytes(spec), check_deadlock=1)
     fields = dict(_Options._fields_)
     for name, x in options.items():
         if name not in fields or name in ("spec", "result") or name.endswith("_given"):
@@ -212,7 +220,7 @@ def _options(caller, spec, options, keep):
         if isinstance(x, (list, tuple)):
             x = _strings(x, keep)
         elif isinstance(x, (str, os.PathLike)):
-            x = os.fsencode(x)
+            x = _bytes(x)
         setattr(o, name, x)
     return o
 

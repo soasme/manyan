@@ -528,7 +528,9 @@ table's order. Where it says "Manyan" alone, it means the default.
   a model is checked without the symmetry, on every state, which takes as
   much more time and memory as the orbits are large. A warning says so, in
   place of TLC's.
-  Invariants and action properties alone keep the symmetry.
+  Invariants and action properties alone keep the symmetry, unless the
+  specification has fairness: its safety properties are then checked as
+  liveness properties are (row 37).
 - under a `VIEW`, several steps lead from a state back to itself: the
   stuttering one and those that change only what the view hides. Where the
   property has a temporal formula to track, TLC keeps one edge for them,

@@ -45,7 +45,7 @@ what checks that. All are in manyan.c.
 
 ## Coverage
 
-`make test-metamorphic` (tests/fuzz_meta.py) runs random models against
+`make test-kept` (tests/fuzz_kept.py) runs random models against
 themselves with expressions moved into each of these places, and fails when
 a guard of `memo_candidate`, `subst_varies`, `substitution_value`,
 `state_def`, `def_fast_level` or the start-up level is removed.

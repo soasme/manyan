@@ -1,0 +1,67 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating invariant Inv failed.
+The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ b = 0
+
+State 2: <Left line 9, col 9 to line 9, col 37 of module continue_replay_action_label>
+/\ a = 1
+/\ b = 0
+
+State 3: <Left line 9, col 9 to line 9, col 37 of module continue_replay_action_label>
+/\ a = 2
+/\ b = 0
+
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ b = 0
+
+State 2: <Left line 9, col 9 to line 9, col 37 of module continue_replay_action_label>
+/\ a = 1
+/\ b = 0
+
+State 3: <Left line 9, col 9 to line 9, col 37 of module continue_replay_action_label>
+/\ a = 2
+/\ b = 0
+
+Error: Evaluating invariant Inv failed.
+The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ b = 0
+
+State 2: <Left line 9, col 9 to line 9, col 37 of module continue_replay_action_label>
+/\ a = 1
+/\ b = 0
+
+State 3: <Right line 10, col 10 to line 10, col 38 of module continue_replay_action_label>
+/\ a = 1
+/\ b = 1
+
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ b = 0
+
+State 2: <Left line 9, col 9 to line 9, col 37 of module continue_replay_action_label>
+/\ a = 1
+/\ b = 0
+
+State 3: <Right line 10, col 10 to line 10, col 38 of module continue_replay_action_label>
+/\ a = 1
+/\ b = 1
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 12, column 8 to line 12, column 30 in continue_replay_action_label
+1. Line 12, column 8 to line 12, column 25 in continue_replay_action_label
+
+4 states generated, 5 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 3.
+exit 255

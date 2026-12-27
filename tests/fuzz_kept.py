@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fuzz the values the engine keeps, metamorphically.
 
-usage: fuzz_meta.py ENGINE [--runs N] [--seed S] [--also SEEDS] [--jobs J] [--keep DIR] [--tlc "TLC CMD"]
+usage: fuzz_kept.py ENGINE [--runs N] [--seed S] [--also SEEDS] [--jobs J] [--keep DIR] [--tlc "TLC CMD"]
 
 A random model is written twice: plainly, and with some of its expressions
 moved into a defined operator, a LET, a LET or top-level RECURSIVE operator,
@@ -343,9 +343,9 @@ def main():
             found += f
             for line in f:
                 print(line, flush=True)
-    print(f"fuzz_meta: {len(seeds)} models, {len(found)} differences, {invalid} runs rejected")
+    print(f"fuzz_kept: {len(seeds)} models, {len(found)} differences, {invalid} runs rejected")
     if invalid > len(seeds) // 5:
-        print("fuzz_meta: too many models rejected to mean anything")
+        print("fuzz_kept: too many models rejected to mean anything")
         return 1
     return 1 if found else 0
 

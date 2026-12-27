@@ -106,7 +106,7 @@ jobs:
           cp -R examples/pyspec "$RUNNER_TEMP/pyspec" && cd "$RUNNER_TEMP/pyspec"
           PYTHONPATH=$PWD "$GITHUB_WORKSPACE/venv/bin/python" -m manyan_pyspec build specs/diehard.py -o diehard
           status=0; ./diehard || status=$?; test $status = 12
-          cd examples && ../venv/bin/python -c "import manyan, re; r = manyan.run(['DieHard']); assert r.status == 12 and len(r.result.states) == 7, r.output; t = lambda x: (x.status, x.result, re.sub('_TTrace_[0-9]+', '', x.output)); assert t(manyan.check('DieHard')) == t(r)"
+          cd "$GITHUB_WORKSPACE/examples" && "$GITHUB_WORKSPACE/venv/bin/python" -c "import manyan, re; r = manyan.run(['DieHard']); assert r.status == 12 and len(r.result.states) == 7, r.output; t = lambda x: (x.status, x.result, re.sub('_TTrace_[0-9]+', '', x.output)); assert t(manyan.check('DieHard')) == t(r)"
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
@@ -440,7 +440,10 @@ jobs:
           if [ -n "$(npm view "@soasme/manyan@$VERSION" version 2>/dev/null)" ]; then
             echo "@soasme/manyan@$VERSION is already on npm"
           else
-            npm publish --access public
+            # latest only for the newest version: tags publish independently
+            latest=$(npm view @soasme/manyan version 2>/dev/null || echo 0)
+            tag=latest; [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] || tag=previous
+            npm publish --access public --tag $tag
           fi
 
   # The Rust crates (crates/): manyan-sys compiles manyan.c and manyan-std.c
