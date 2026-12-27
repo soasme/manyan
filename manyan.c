@@ -56026,16 +56026,17 @@ static int check_model(const ManyanOptions *o) {
     const char *traces[8];
     int ntraces = 0;
     if (o->dump_trace) traces[ntraces++] = "json", traces[ntraces++] = o->dump_trace;
-    for (const char *const *p = o->dump_traces; p && p[0] && p[1] && ntraces < 8; p += 2) {
+    for (const char *const *p = o->dump_traces; p && p[0] && p[1]; p += 2) {
         /* TLC reads the format in any case */
         const char *format = !strcasecmp(p[0], "json") ? "json" : !strcasecmp(p[0], "tla") ? "tla" : NULL;
-        int again = 0;
-        for (int k = 0; k < ntraces; k += 2) again |= format && !strcmp(traces[k], format);
-        if (again || !format) {
-            fprintf(stderr, "manyan: -dumpTrace writes json or tla, each once, not %s\n", p[0]);
+        if (!format) {
+            fprintf(stderr, "manyan: -dumpTrace writes json or tla, not %s\n", p[0]);
             return MANYAN_ERROR;
         }
-        traces[ntraces++] = format, traces[ntraces++] = p[1];
+        int k = 0;
+        while (k < ntraces && strcmp(traces[k], format)) k += 2;
+        traces[k] = format, traces[k + 1] = p[1];   /* as TLC, a format's last file */
+        if (k == ntraces) ntraces += 2;
     }
     for (int k = 1; k < ntraces; k += 2) io_files[nio_files++] = traces[k];
     int extra = ntraces / 2 + 2;   /* and -loadTrace's and -validateTrace's */
