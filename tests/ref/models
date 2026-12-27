@@ -251,3 +251,10 @@ InstRec
 RecursiveUnfixedNot
 RecursiveUnfixedMany
 MutualFcn
+CaseArg
+FragFcnLazy
+FragPart
+FragPartFcn
+FragPartIn
+FragPartLazy
+FragPartCup
