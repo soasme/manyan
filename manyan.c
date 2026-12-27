@@ -21407,17 +21407,24 @@ static int print_shown(Value **st) {
     return 1;
 }
 
+/* a's name and, in parentheses, the arguments its definition is taken with. */
+static void action_signature(Buf *b, const Action *a) {
+    buf_puts(b, S(a->name));
+    const char *sep = "(";
+    for (int i = 0; a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
+        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
+    if (*sep == ',') buf_puts(b, ")");
+}
+
 /* An action as TLC names it, an initial predicate without a name as
    `unnamed`; outside a simulation TLC knows no initial predicate's. */
 static void action_text(Buf *b, int action, const char *unnamed) {
     if (action < 0 && !simulating) { buf_puts(b, "<Initial predicate>"); return; }
     Action *a = action < 0 ? NULL : &actions[action];
     Expr *l = a ? a->loc : init_where;
-    buf_printf(b, "<%s", a ? S(a->name) : init_name ? S(init_name) : unnamed);
-    const char *sep = "(";
-    for (int i = 0; a && a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
-        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
-    if (*sep == ',') buf_puts(b, ")");
+    buf_puts(b, "<");
+    if (a) action_signature(b, a);
+    else buf_puts(b, init_name ? S(init_name) : unnamed);
     buf_printf(b, " line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(file_module(l->mod)->name));
 }
 
@@ -28947,7 +28954,12 @@ static void ids_drop(void) {
     ly_keeps_reset(1);
     scratch_resets++;   /* a value's address may now be another's */
 }
-static int dump_actions, dump_text;   /* dump_text: -dump FILE, each state as a trace prints it */
+static int dump_actions, dump_text;   /* dump_actions: the MANYAN_DUMP_* options; dump_text: -dump FILE, each state as a trace prints it */
+static char *dump_path;   /* the dot file, to copy to its snapshot */
+/* The actions coloured, in the order their first steps were written: TLC's
+   colour of the ith is i + 2. */
+static const char **dump_colors;
+static int dump_ncolors;
 static int *dump_ranked, dump_nranked, capdump_ranked, dump_written, dump_unclosed;
 static const char DUMP_HEAD[] = "strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor=\"white\";\n";
 
@@ -29001,8 +29013,18 @@ static void dump_rank(int idx) {
     dump_ranked[dump_nranked++] = idx;
 }
 
-/* A state new after prev, or initial (prev NULL). */
+/* The start of the dot file, as TLC writes it. */
+static void dump_head(FILE *f) {
+    const char *nodesep = strstr(DUMP_HEAD, "nodesep");
+    fwrite(DUMP_HEAD, 1, (size_t)(nodesep - DUMP_HEAD), f);
+    if (dump_actions & MANYAN_DUMP_COLORIZE) fputs("edge [colorscheme=\"paired12\"]\n", f);
+    fputs(nodesep, f);
+}
+
+/* A state new after prev, or initial (prev NULL); outside, one a
+   constraint discards. */
 static Value **dump_labeling;   /* the initial state whose label is being written */
+static int dump_outside;
 static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **prev) {
     if (dump_text) { dump_write(st); return; }
     /* TLC labels a state through its ALIAS, else under -difftrace a
@@ -29016,7 +29038,7 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
     char *label = alias_name || after ? dot_label(st, after, alias_name ? depth : 0) : shown;
     dump_labeling = NULL;
     if (initial) fprintf(dump_file, "%s\",style = filled]\n", label);
-    else fprintf(dump_file, "%s\",tooltip=\"%s\"];\n", label, shown);
+    else fprintf(dump_file, "%s\",tooltip=\"%s\"%s];\n", label, shown, dump_outside ? ",style = filled, fillcolor=lightyellow" : "");
     if (label != shown) xfree(label);
     xfree(shown);
 }
@@ -29028,13 +29050,82 @@ static void dump_node(int idx, Value **st, Value **prev) {
 static uint64_t *dump_redo;   /* the steps written expanding the state, (to's fingerprint, action) */
 static int dump_nredo;
 static int action_name_of(int name);
+/* The colour of action's steps: that of its name, without its arguments. */
+static int dump_color(int action) {
+    const char *name = S(action_name_of(actions[action].name));
+    for (int i = 0; i < dump_ncolors; i++)
+        if (!strcmp(dump_colors[i], name)) return i + 2;
+    dump_colors = xrealloc(dump_colors, sizeof *dump_colors * (size_t)(dump_ncolors + 1));
+    dump_colors[dump_ncolors++] = name;
+    return dump_ncolors + 1;
+}
+
+/* A step's line; pred, the constraint that discards its successor, or NULL. */
+static void dump_arrow(int from, uint64_t to, int action, const char *pred) {
+    if (states[from].parent >= 0) dump_rank(from);
+    char color[16] = "black";
+    if (dump_actions & MANYAN_DUMP_COLORIZE) snprintf(color, sizeof color, "%d", dump_color(action));
+    Buf label = {0};
+    buf_puts(&label, "");
+    if (dump_actions & MANYAN_DUMP_ACTIONLABELS) {
+        Buf raw = {0};
+        Action named = actions[action];
+        named.name = action_name_of(named.name);
+        action_signature(&raw, &named);
+        for (const char *c = raw.s; *c; c++) {
+            if (*c == '\\' || *c == '"') buf_add(&label, "\\", 1);
+            buf_add(&label, c, 1);
+        }
+        xfree(raw.s);
+    }
+    fprintf(dump_file, "%lld -> %lld [label=\"%s%s%s\",color=\"%s\",fontcolor=\"%s\"];\n", (long long)state_fp(from), (long long)to,
+            label.s, pred ? "\n" : "", pred ? pred : "", color, color);
+    xfree(label.s);
+}
+
 static void dump_edge(int from, uint64_t to, int action) {
     if (dump_text) return;
     dump_redo = xrealloc(dump_redo, sizeof(uint64_t) * (size_t)(dump_nredo + 2));
     dump_redo[dump_nredo++] = to, dump_redo[dump_nredo++] = (uint64_t)action;
-    if (states[from].parent >= 0) dump_rank(from);
-    fprintf(dump_file, "%lld -> %lld [label=\"%s\",color=\"black\",fontcolor=\"black\"];\n", (long long)state_fp(from),
-            (long long)to, dump_actions ? S(action_name_of(actions[action].name)) : "");
+    dump_arrow(from, to, action, NULL);
+}
+
+static int try_fingerprint(Value **st, uint64_t *fp);
+
+/* -dump dot,constrained: the step to st, which c discards, and st. */
+static void dump_discarded(int from, Value **st, Value **prev, int action, Check *c, int depth) {
+    uint64_t fp;
+    if (dump_text || !try_fingerprint(st, &fp)) return;
+    Expr *e = c->def && c->def->body && c->expr->kind == K_CALL && c->expr->def == c->def ? c->def->body : c->expr;
+    Buf where = {0};
+    node_text(&where, e);
+    char *pred = buf_take(&where);
+    dump_arrow(from, fp, action, pred);
+    dump_outside = 1;
+    dump_state(fp, 0, depth, st, prev);
+    dump_outside = 0;
+}
+
+/* Where Java's HashMap of the actions' names holds name, of cap buckets:
+   TLC's legend is in that order. */
+static unsigned dump_bucket(const char *name, unsigned cap) {
+    uint32_t h = 0;
+    for (; *name; name++) h = 31 * h + (unsigned char)*name;
+    return (h ^ (h >> 16)) & (cap - 1);
+}
+
+static void dump_legend(void) {
+    fputs("subgraph cluster_legend {graph[style=bold];label = \"Next State Actions\" style=\"solid\"\n"
+          "node [ labeljust=\"l\",colorscheme=\"paired12\",style=filled,shape=record ]\n", dump_file);
+    unsigned cap = 16;
+    while ((unsigned)dump_ncolors > cap / 4 * 3) cap *= 2;
+    for (unsigned b = 0; b < cap; b++)
+        for (int i = 0; i < dump_ncolors; i++) {
+            if (dump_bucket(dump_colors[i], cap) != b) continue;
+            for (const char *s = dump_colors[i]; *s; s++) fputc(*s == '!' ? ':' : *s, dump_file);
+            fprintf(dump_file, " [label=\"%s\",fillcolor=%d]\n", dump_colors[i], i + 2);
+        }
+    fputc('}', dump_file);
 }
 
 /* The file cut back to its first at bytes, as TLC had written it, ranked
@@ -29048,7 +29139,8 @@ static void dump_cut(long at, int ranked) {
 /* As TLC leaves it exiting before it flushed what it wrote: as it began,
    unclosed. */
 static void dump_unflushed(void) {
-    dump_cut(dump_text ? 0 : (long)strlen(DUMP_HEAD), 0);
+    long head = (long)strlen(DUMP_HEAD) + (dump_actions & MANYAN_DUMP_COLORIZE ? (long)strlen("edge [colorscheme=\"paired12\"]\n") : 0);
+    dump_cut(dump_text ? 0 : head, 0);
     dump_unclosed = 1;
 }
 
@@ -29083,7 +29175,30 @@ static void dump_close(void) {
         if (!i || state_depth(s) != state_depth(dump_ranked[i - 1])) fprintf(dump_file, "%s{rank = same; ", i ? "}\n" : "");
         fprintf(dump_file, "%lld;", (long long)state_fp(s));
     }
-    if (!dump_text && !dump_unclosed) fprintf(dump_file, "%s}\n}", dump_nranked || dfid_nranks ? "}\n" : "");
+    if (!dump_text && !dump_unclosed) {
+        fprintf(dump_file, "%s}\n", dump_nranked || dfid_nranks ? "}\n" : "");
+        if (dump_ncolors > 1) dump_legend();
+        fputc('}', dump_file);
+    }
+    /* TLC copies the graph to the snapshot after each line: at the end, the whole of it. */
+    if (!dump_text && !dump_unclosed && dump_actions & MANYAN_DUMP_SNAPSHOT) {
+        size_t n = strlen(dump_path);
+        char *copy = xmalloc(n + 10);
+        sprintf(copy, "%.*s_snapshot.dot", (int)(n - 4), dump_path);
+        FILE *to = fopen(copy, "wb");
+        if (to) {
+            char block[4096];
+            size_t got;
+            fflush(dump_file);
+            rewind(dump_file);
+            while ((got = fread(block, 1, sizeof block, dump_file))) fwrite(block, 1, got, to);
+            fclose(to);
+        }
+        xfree(copy);
+    }
+    xfree(dump_colors);
+    dump_colors = NULL;
+    dump_ncolors = 0;
     fclose(dump_file);
     dump_file = NULL;
     xfree(dump_ranked);
@@ -29528,8 +29643,15 @@ static int next_emit(void) {
     }
     /* As TLC: a state outside the model is not kept, but its invariants
        are checked each time it is found. */
-    if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, st) >= 0) {
+    int discarded = check_list(constraints, nconstraints, st), stepped = discarded < 0 ? check_actions(action_constraints, naction_constraints, cur_state, st) : -1;
+    if (discarded >= 0 || stepped >= 0) {
         violation_fresh = 0;
+        if (dump_file && dump_actions & MANYAN_DUMP_CONSTRAINED) {   /* a step for each constraint that fails, as TLC */
+            for (int i = 0; i < nconstraints; i++)
+                if (check_list(&constraints[i], 1, st) >= 0) dump_discarded(expanding, st, cur_state, cur_action, &constraints[i], expanding_depth + 1);
+            for (int i = 0; i < naction_constraints; i++)
+                if (check_actions(&action_constraints[i], 1, cur_state, st) >= 0) dump_discarded(expanding, st, cur_state, cur_action, &action_constraints[i], expanding_depth + 1);
+        }
         int known = outside_held(st), bad = known ? -1 : check_step(st);
         if (bad < 0 && !known) outside_add();
         if (bad >= 0) {
@@ -52816,7 +52938,7 @@ static void reset_check(void) {
     Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
-    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after); Z(dfid_ranks); Z(dfid_nranks); Z(dfid_capranks);
+    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_path); Z(dump_colors); Z(dump_ncolors); Z(dump_outside); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after); Z(dfid_ranks); Z(dfid_nranks); Z(dfid_capranks);
     Z(dump_ranked); Z(dump_nranked); Z(capdump_ranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
@@ -53303,7 +53425,8 @@ static int check_model(const ManyanOptions *o) {
         if (!(dump_file = fopen(o->dump, "w+b"))) { fprintf(stderr, "manyan: cannot write %s\n", o->dump); return MANYAN_ERROR; }
         dump_actions = o->dump_actions;
         dump_text = o->dump_text;
-        if (!dump_text) fputs(DUMP_HEAD, dump_file);
+        dump_path = o->dump;
+        if (!dump_text) dump_head(dump_file);
     }
     /* A 32-bit build has one worker, which prints what TLC's of any number print. */
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
@@ -54278,7 +54401,8 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             const char *format = argv[++i];
             int dot = !strncmp(format, "dot", 3) && (!format[3] || format[3] == ',') && i + 1 < argc;
             const char *file = dot ? argv[++i] : format, *ext = dot ? ".dot" : ".dump";
-            o->dump_actions = dot && strstr(format, "actionlabels") != NULL;
+            o->dump_actions = !dot ? 0 : (strstr(format, "actionlabels") ? MANYAN_DUMP_ACTIONLABELS : 0) | (strstr(format, "colorize") ? MANYAN_DUMP_COLORIZE : 0)
+                              | (strstr(format, "constrained") ? MANYAN_DUMP_CONSTRAINED : 0) | (strstr(format, "snapshot") ? MANYAN_DUMP_SNAPSHOT : 0);
             o->dump_text = !dot;
             size_t n = strlen(file), k = strlen(ext);
             char *path = xmalloc(n + k + 1);

@@ -39,12 +39,20 @@ typedef struct {
     int64_t generated, distinct, left, depth;   /* the counts TLC reports last, -1 where it reports none */
 } ManyanResult;
 
+/* TLC's -dump dot options, or'ed in ManyanOptions.dump_actions: steps labelled
+   with their actions, coloured by action with a legend, the successors a
+   constraint discards drawn too, and the graph copied to NAME_snapshot.dot. */
+#define MANYAN_DUMP_ACTIONLABELS 1
+#define MANYAN_DUMP_COLORIZE 2
+#define MANYAN_DUMP_CONSTRAINED 4
+#define MANYAN_DUMP_SNAPSHOT 8
+
 typedef struct {
     const char *spec;    /* path of the root module, with or without .tla */
     const char *config;  /* path of the model configuration; NULL for SPEC.cfg */
     int check_deadlock;  /* 0 turns deadlock checking off, as -deadlock does */
     const char *dump;    /* write the state graph in dot format to this file, or NULL */
-    int dump_actions;    /* label the dump's steps with their actions (-dump dot,actionlabels) */
+    int dump_actions;    /* the dot dump's MANYAN_DUMP_* options (-dump dot,actionlabels,...); 1 is actionlabels */
     int dump_text;       /* write the dump's states as a trace prints them instead, as -dump FILE */
     int nowarning;       /* TLC's warnings off, as -nowarning */
     int difftrace;       /* print only what each step of a trace changes, as -difftrace */
