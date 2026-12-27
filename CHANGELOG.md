@@ -1,5 +1,11 @@
 Unreleased:
 
+2026-12-28 0.36.19:
+
+- A record literal keeps its written field order in ToString and in what
+  prints it, as TLC: an ASSUME or invariant comparing such a string could
+  pass where TLC fails, or fail where TLC passes (#1414).
+
 2026-12-28 0.36.18:
 
 - -validateTrace explains why a trace failed, and -validateReport writes the
