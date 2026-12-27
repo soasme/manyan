@@ -15073,7 +15073,7 @@ static __attribute__((noinline)) Value *ev_tuple(Expr *e, Ctx c) {
 static __attribute__((noinline)) Value *ev_record(Expr *e, Ctx c) {
     List keys = {0}, vals = {0};
     for (int i = 0; i < e->n; i++) { list_add(&keys, mk_str(e->segs[i].name)); list_add(&vals, eval(e->args[i], c)); }
-    Value *r = mk_fcn_from(&keys, &vals);
+    Value *r = mk_fcn_kept(&keys, &vals);   /* printed as written until normalized, as TLC */
     r->made = MADE_RECORD;
     r->u.fcn.source = source(e);
     return r;
