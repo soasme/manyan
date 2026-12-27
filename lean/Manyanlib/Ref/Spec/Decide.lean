@@ -236,9 +236,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "[A]_" || o == "<<A>>_") && core? θ O R a && (core? θ O R b || builtinSet b)) ||
         ((o == "=" || o == "#") && fcnE? θ O R a && fcnE? θ O R b) ||
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
-        ((o == "\\in" || o == "\\notin") && partE? θ O R a && match hb : b with
-          | .op "{}" bs => bs.attach.all fun ⟨c, _⟩ => partE? θ O R c
-          | _ => false) ||
+        ((o == "\\in" || o == "\\notin") && partE? θ O R a && partSet? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b
@@ -290,7 +288,6 @@ decreasing_by
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; simp at *; omega)
     | (apply Prod.Lex.left; subst ‹_ = Expr.op _ _›; have := List.sizeOf_lt_of_mem ‹_ ∈ Ss›; simp at *; omega)
-    | (apply Prod.Lex.left; subst ‹_ = Expr.op _ _›; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
     | (apply Prod.Lex.left; have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›;
        cases q; simp at *; omega)
@@ -388,6 +385,18 @@ decreasing_by
   all_goals first
     | (apply Prod.Lex.right; omega)
     | (apply Prod.Lex.left; omega)
+
+/-- Whether `e` is of `PartSetE θ O R`: `{p1, ..., pn}` of `partE?`, or a `\cup` of two. -/
+def partSet? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "{}" bs => bs.attach.all fun ⟨b, _⟩ => partE? θ O R b
+  | .op "\\cup" [a, b] => partSet? θ O R a && partSet? θ O R b
+  | _ => false
+termination_by e => (sizeOf e, 5)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
+    | (apply Prod.Lex.left; omega)
 end
 
 theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? θ O R e = true → Core θ O R e) ∧
@@ -408,6 +417,27 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         · exact .fcn h1 h2 (ihs O R s (by simp at hn; omega) hs) (ihs O R body (by simp at hn; omega) hb)
         · exact .part (ihp O R _ hn h)
       | _ => simp only [partL?] at h; exact .part (ihp O R _ hn h)
+    have hps : ∀ k O R (e : Expr), sizeOf e < k → k ≤ n → partSet? θ O R e = true → PartSetE θ O R e := by
+      intro k
+      induction k with
+      | zero => intro O R e hk; omega
+      | succ k ihk =>
+        intro O R e hk hkn h
+        cases e with
+        | op o args =>
+          by_cases ho : o = "{}"
+          · subst ho
+            simp only [partSet?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
+            exact .enum fun b hb => ihp O R b (by have := List.sizeOf_lt_of_mem hb; simp at hk; omega) (h b hb)
+          · by_cases hu : o = "\\cup"
+            · subst hu
+              match args, h with
+              | [a, b], h =>
+                simp only [partSet?, Bool.and_eq_true] at h
+                exact .cup (ihk O R a (by simp at hk; omega) (by omega) h.1) (ihk O R b (by simp at hk; omega) (by omega) h.2)
+              | [], h | [_], h | _ :: _ :: _ :: _, h => simp [partSet?] at h
+            · simp [partSet?, ho, hu] at h
+        | _ => simp [partSet?] at h
     have hc : ∀ O R (e : Expr), sizeOf e < n + 1 → core? θ O R e = true → Core θ O R e := by
       intro O R e hn h
       cases e with
@@ -462,15 +492,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 · exact .angleSet ca hx
             · exact .eqFcn ho (ihf O R a (by simp at hn; omega) ha) (ihf O R b (by simp at hn; omega) hb)
             · exact .eqPart ho (hpl O R a (by simp at hn; omega) ha) (hpl O R b (by simp at hn; omega) hb)
-            · cases b with
-              | op o' bs =>
-                by_cases ho2 : o' = "{}"
-                · subst ho2
-                  simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at hb
-                  exact .memPart ho (ihp O R a (by simp at hn; omega) ha) fun c hc =>
-                    ihp O R c (by have := List.sizeOf_lt_of_mem hc; simp at hn; omega) (hb c hc)
-                · simp [ho2] at hb
-              | _ => simp at hb
+            · exact .memPart ho (ihp O R a (by simp at hn; omega) ha) (hps n O R b (by simp at hn; omega) (Nat.le_refl _) hb)
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h

@@ -830,7 +830,7 @@ invariant FcnIn proved as written
 invariant FcnAsTuple proved as written
 invariant Absent proved as written
 invariant Unevaluated proved as written
-invariant OutsideSet not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideSet proved as written
 FragPartLazy
 assumption 1 proved as written
 invariant SameNat proved as written
@@ -845,3 +845,18 @@ invariant ApartInt proved as written
 invariant Equal proved as written
 invariant OutsideBody not proved: [j \in Nat |-> j] is not of the fragment
 invariant OutsideApart not proved: [j \in Nat |-> j] is not of the fragment
+FragPartCup
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Cup1 proved as written
+invariant Cup2 proved as written
+invariant Cup3 proved as written
+invariant Cup4 proved as written
+invariant Cup5 proved as written
+invariant Cup6 proved as written
+invariant Cup7 proved as written
+invariant Cup8 proved as written
+invariant Cup9 proved as written
+invariant OutsideCap not proved: <<Nat>> is not of the fragment
+invariant OutsideMinus not proved: <<Nat>> is not of the fragment
+invariant OutsideFunSet not proved: <<SUBSET {n}>> is not of the fragment

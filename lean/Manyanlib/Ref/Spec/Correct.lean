@@ -367,6 +367,83 @@ theorem partL_rep {N : _root_.Nat} (n : _root_.Nat)
       rw [den, holds_eq.1 (h.DOMAIN _ _)]
       exact rS
 
+/-- A set of tuples, records and functions of set expressions, where ref gives a value of it at depth `n`, is
+enumerated, and its members stand for the members of the set of functions (`PartsRep`). -/
+theorem partSet_rep {N : _root_.Nat} (n : _root_.Nat)
+    (ihSLow : ∀ j < n, ∀ K, j ≤ K → K ≤ N → SoundBelow M ι θ Δ w K → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+      (tie Oracle.exec w j).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m))
+    (ihLow : ∀ j < n, ∀ N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
+    {K : _root_.Nat} (hnK : n ≤ K) (hKN : K ≤ N) (sb : SoundBelow M ι θ Δ w K)
+    {O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {S : Expr} {v : Val}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cs : PartSetE θ O R S)
+    (ev : (tie Oracle.exec w n).ev σ ρ S = .ok v) : ∃ out, v = .set out ∧ PartsRep M ι w K out (M.den ρ' S m) := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := by
+    cases n with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+    | succ n' => exact ⟨n', rfl⟩
+  change Val.canon <$> (tie Oracle.exec w n').eval σ ρ S = .ok v at ev
+  rcases e1 : (tie Oracle.exec w n').eval σ ρ S with _ | v₀
+  · rw [e1] at ev; cases ev
+  rw [e1] at ev; cases ev
+  have ihB : ∀ e v, PartE θ O R e → (tie Oracle.exec w n').ev σ ρ e = .ok v → PartRep M ι w K v (M.den ρ' e m) :=
+    fun e v ce ee => partE_rep h hι hw hv n' (fun j hj => ihSLow j (by omega)) (fun j hj => ihLow j (by omega)) (by omega)
+      hKN sb hs hr ce ee
+  cases cs with
+  | @enum _ _ bs cbs =>
+    obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "{}" ∈ setOps by decide) e1
+      fun d hd vd ed => (ihB d vd (cbs d hd) ed).force _
+    obtain ⟨hl, hv'⟩ := mapM_getElem e2
+    rw [den_setOp (show "{}" ∈ setOps by decide) l2]
+    have e3' : (tie Oracle.exec w n').mkSet vs = .ok v₀ := by rw [← e3]; unfold Ctx.strict; rfl
+    have hmem : ∀ Y, M.holds (M.mem Y (M.op "{}" (bs.map (M.den ρ' · m)))) ↔ Y ∈ bs.map (M.den ρ' · m) :=
+      fun Y => holds_mem_enum h
+    obtain ⟨out, rfl, rs⟩ := mkSet_partsRep h hι (X := M.op "{}" (bs.map (M.den ρ' · m)))
+      (fun v hvs => by
+        obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hvs
+        exact ⟨_, (hmem _).2 (List.mem_map_of_mem (List.getElem_mem (by omega))),
+          ihB _ _ (cbs _ (List.getElem_mem (by omega))) (hv' i (by omega))⟩)
+      (fun Y hY => by
+        obtain ⟨e, he, rfl⟩ := List.mem_map.1 ((hmem Y).1 hY)
+        obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
+        exact ⟨_, List.getElem_mem (by omega), ihB _ _ (cbs _ (List.getElem_mem _)) (hv' i hi)⟩) e3'
+    exact PartsRep.canon h rs
+  | @cup _ _ a b ca cb =>
+    have ih : ∀ e, PartSetE θ O R e → ∀ v, (tie Oracle.exec w n').ev σ ρ e = .ok v →
+        ∃ out, v = .set out ∧ PartsRep M ι w K out (M.den ρ' e m) := fun e ce v ee =>
+      partSet_rep n' (fun j hj => ihSLow j (by omega)) (fun j hj => ihLow j (by omega)) (by omega)
+        hKN sb hs hr ce ee
+    obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "\\cup" ∈ setOps by decide) e1 fun d hd vd ed => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      rcases hd with rfl | rfl
+      · obtain ⟨out, rfl, -⟩ := ih _ ca vd ed; rfl
+      · obtain ⟨out, rfl, -⟩ := ih _ cb vd ed; rfl
+    obtain ⟨va, vb, ea, eb, rfl⟩ := mapM_two e2
+    obtain ⟨o1, rfl, r1⟩ := ih _ ca va ea
+    obtain ⟨o2, rfl, r2⟩ := ih _ cb vb eb
+    rw [den_setOp (show "\\cup" ∈ setOps by decide) l2]
+    have e3' : (tie Oracle.exec w n').mkSet (o1 ++ o2) = .ok v₀ := by
+      have e4 : (tie Oracle.exec w n').strict2 "\\cup" (.set o1) (.set o2) = .ok v₀ := by
+        rw [← e3]; unfold Ctx.strict; rfl
+      rw [strict2_cup] at e4; exact e4
+    show ∃ out, _ = _ ∧ PartsRep M ι w K out (M.union (M.den ρ' a m) (M.den ρ' b m))
+    obtain ⟨out, rfl, rs⟩ := mkSet_partsRep h hι (X := M.union (M.den ρ' a m) (M.den ρ' b m))
+      (fun u hu => by
+        rcases List.mem_append.1 hu with hu | hu
+        · obtain ⟨Y, hY, ru⟩ := r1.1 u hu
+          exact ⟨Y, by rw [holds_mem_union h]; exact .inl hY, ru⟩
+        · obtain ⟨Y, hY, ru⟩ := r2.1 u hu
+          exact ⟨Y, by rw [holds_mem_union h]; exact .inr hY, ru⟩)
+      (fun Y hY => by
+        rcases (holds_mem_union h).1 hY with hY | hY
+        · obtain ⟨u, hu, ru⟩ := r1.2 Y hY
+          exact ⟨u, List.mem_append.2 (.inl hu), ru⟩
+        · obtain ⟨u, hu, ru⟩ := r2.2 Y hY
+          exact ⟨u, List.mem_append.2 (.inr hu), ru⟩) e3'
+    exact PartsRep.canon h rs
+termination_by n
+
 theorem eval_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
       (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
@@ -1232,47 +1309,21 @@ theorem eval_rep {n N : _root_.Nat}
         show M.holds (M.not (M.eq _ _)) ↔ _
         rw [holds_not, holds_of_rep re]; cases r <;> simp
     · rw [e2] at ev; cases ev
-  | @memPart _ _ o a bs ho' cp cbs =>
+  | @memPart _ _ o a S ho' cp cs =>
     have ho : o ∈ coreOps := by rcases ho' with rfl | rfl <;> simp [coreOps]
     have ⟨l1, l2⟩ := hr.lookup_core ho
     have hl : (tie Oracle.exec w n).lookup ρ o = none := by rw [lookup_eq, hw, l1]
     have sbn : SoundBelow M ι θ Δ w n := fun j hj N' hN' {O R} σ m hs ρ ρ' e v hr ce ev => ihLow j hj N' hN' σ m hs ρ ρ' e v hr ce ev
     have rap : ∀ va, (tie Oracle.exec w n).ev σ ρ a = .ok va → PartRep M ι w n va (M.den ρ' a m) := fun va ea =>
       partE_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cp ea
-    -- the set `{p1, ..., pn}`: its members, each standing for a function
-    have rset : ∀ vS, (tie Oracle.exec w n).ev σ ρ (.op "{}" bs) = .ok vS →
-        ∃ out, vS = .set out ∧ PartsRep M ι w n out (M.den ρ' (.op "{}" bs) m) := fun vS ea => by
-      obtain rfl | ⟨n', rfl⟩ : n = 0 ∨ ∃ n', n = n' + 1 := by cases n <;> simp
-      · simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
-      change Val.canon <$> (tie Oracle.exec w n').eval σ ρ (.op "{}" bs) = .ok vS at ea
-      rcases e1 : (tie Oracle.exec w n').eval σ ρ (.op "{}" bs) with _ | v₀
-      · rw [e1] at ea; cases ea
-      rw [e1] at ea; cases ea
-      have ihB : ∀ e v, PartE θ O R e → (tie Oracle.exec w n').ev σ ρ e = .ok v →
-          PartRep M ι w (n' + 1) v (M.den ρ' e m) := fun e v ce ee =>
-        partE_rep h hι hw hv n' (fun j hj => ihSLow j (by omega)) (fun j hj => ihLow j (by omega)) (by omega) (by omega)
-          sbn hs hr ce ee
-      obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "{}" ∈ setOps by decide) e1
-        fun d hd vd ed => (ihB d vd (cbs d hd) ed).force _
-      obtain ⟨hl, hv'⟩ := mapM_getElem e2
-      rw [den_setOp (show "{}" ∈ setOps by decide) l2]
-      have e3' : (tie Oracle.exec w n').mkSet vs = .ok v₀ := by rw [← e3]; unfold Ctx.strict; rfl
-      have hmem : ∀ Y, M.holds (M.mem Y (M.op "{}" (bs.map (M.den ρ' · m)))) ↔ Y ∈ bs.map (M.den ρ' · m) :=
-        fun Y => holds_mem_enum h
-      obtain ⟨out, rfl, rs⟩ := mkSet_partsRep h hι (X := M.op "{}" (bs.map (M.den ρ' · m)))
-        (fun v hvs => by
-          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hvs
-          exact ⟨_, (hmem _).2 (List.mem_map_of_mem (List.getElem_mem (by omega))),
-            ihB _ _ (cbs _ (List.getElem_mem (by omega))) (hv' i (by omega))⟩)
-        (fun Y hY => by
-          obtain ⟨e, he, rfl⟩ := List.mem_map.1 ((hmem Y).1 hY)
-          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
-          exact ⟨_, List.getElem_mem (by omega), ihB _ _ (cbs _ (List.getElem_mem _)) (hv' i hi)⟩) e3'
-      exact PartsRep.canon h rs
+    -- the set of them: its members, each standing for a function
+    have rset : ∀ vS, (tie Oracle.exec w n).ev σ ρ S = .ok vS →
+        ∃ out, vS = .set out ∧ PartsRep M ι w n out (M.den ρ' S m) := fun vS ea =>
+      partSet_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cs ea
     simp only [Ctx.eval] at ev
     rw [den_coreOp ho l2]
     simp only [List.map_cons, List.map_nil]
-    rcases op_shape (tie Oracle.exec w n) (σ := σ) (args := [a, .op "{}" bs]) hl ho with
+    rcases op_shape (tie Oracle.exec w n) (σ := σ) (args := [a, S]) hl ho with
       e1 | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
     rotate_left
     · rcases ho' with rfl | rfl <;> exact absurd h' (by decide)

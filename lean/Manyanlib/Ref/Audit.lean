@@ -431,4 +431,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.part_fcn_rep Spec.Model.partL_rep Spec.Model.ev_part_sound
 #assert_axioms Spec.Model.const_den_partL
 
+-- `\in` of a tuple, a record or a function of set expressions in a `\cup` of sets `{p1, ..., pn}` of them (`PartSetE.cup`):
+-- ref enumerates the union, and its members stand for those of the set of functions (`partSet_rep`, `PartsRep`).
+#assert_axioms Spec.Model.partSet_rep Spec.Model.const_den_partSet
+
 end Manyanlib.Ref
