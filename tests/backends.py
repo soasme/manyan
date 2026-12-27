@@ -2,7 +2,10 @@
 fake index of fake checkers reached by file://: each fake writes the arguments
 it got to FAKE_LOG and exits with FAKE_STATUS.
 
-usage: backends.py MANYAN [--net]
+usage: backends.py MANYAN [--net] [--install-with-python]
+
+With --install-with-python, -backend-install is the Python package's
+(python -m manyan.backends), with no curl or tar; the rest stays MANYAN's.
 
 With --net, also the real release of soasme/tlaplus-mc-standalone: TLC,
 Apalache, tlc-rs and bbcvc-tla-rs, on a good, a bad and a deadlocking spec.
@@ -64,6 +67,9 @@ def archive(base, name, version, evil=False):
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
+PYTHON_INSTALL = False
+
+
 class Manyan:
     def __init__(self, manyan, base):
         self.manyan, self.base = manyan, base
@@ -78,7 +84,10 @@ class Manyan:
 
     def run(self, *args, status=0, says=(), cwd=None, **env):
         self.log.unlink(missing_ok=True)
-        p = subprocess.run([self.manyan, *args], cwd=cwd or self.base, env={**self.env, **env}, capture_output=True, text=True, timeout=120)
+        command, python = [self.manyan], {}
+        if PYTHON_INSTALL and args[0] == "-backend-install":
+            command, python = [sys.executable, "-m", "manyan.backends"], {"PYTHONPATH": str(Path(__file__).resolve().parent.parent / "python")}
+        p = subprocess.run([*command, *args], cwd=cwd or self.base, env={**self.env, **python, **env}, capture_output=True, text=True, timeout=120)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
@@ -583,7 +592,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
     ap.add_argument("--net", action="store_true")
+    ap.add_argument("--install-with-python", action="store_true")
     args = ap.parse_args()
+    global PYTHON_INSTALL
+    PYTHON_INSTALL = args.install_with_python
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()

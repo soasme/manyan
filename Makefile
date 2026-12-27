@@ -244,6 +244,8 @@ test-mcp: manyan
 # test makes; test-tlasm-net also CommunityModules from GitHub.
 test-tlasm: manyan $(COMMUNITY)
 	python3 tests/tlasm.py ./manyan --community $(COMMUNITY)
+	python3 tests/tlasm.py ./manyan --impl python --community $(COMMUNITY)
+	python3 tests/gitread.py
 
 test-tlasm-net: manyan
 	python3 tests/tlasm.py ./manyan --net
@@ -252,6 +254,7 @@ test-tlasm-net: manyan
 # test-backends-net also tlc-rs from the real release.
 test-backends: manyan
 	python3 tests/backends.py ./manyan
+	python3 tests/backends.py ./manyan --install-with-python
 
 test-backends-net: manyan
 	python3 tests/backends.py ./manyan --net

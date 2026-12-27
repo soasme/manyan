@@ -1,0 +1,435 @@
+"""Enough of git to read a commit's files, for tlasm: smart HTTP protocol v2
+over https, and a repository on this machine. Nothing is written.
+
+What it reads is untrusted: every length and offset is checked, corrupt data
+raises Corrupt, and an object is kept under the SHA-1 of what it holds, so
+that none can pass for another."""
+import hashlib
+import mmap
+import os
+import re
+import urllib.request
+import zlib
+
+MAX_OBJECT = 1 << 28   # bytes of one object, and
+MAX_FETCH = 1 << 30    # of what one server sends, or its objects hold
+MAX_DELTAS = 10000     # a chain of them; git packs 4095 at most
+TYPES = {1: b"commit", 2: b"tree", 3: b"blob", 4: b"tag"}
+OFS_DELTA, REF_DELTA = 6, 7
+
+
+class Corrupt(Exception):
+    """Data that is not what git writes, or more than is read of it."""
+
+
+def object_name(kind, data):
+    return hashlib.sha1(b"%s %d\0" % (kind, len(data)) + data).hexdigest()
+
+
+def inflate(data, at, size=None, limit=MAX_OBJECT):
+    """The zlib stream at data[at:], of size bytes if given, and where it ends."""
+    z, out, n = zlib.decompressobj(), [], 0
+    want = limit if size is None else size
+    if want > limit:
+        raise Corrupt("an object is too large")
+    try:
+        while not z.eof:
+            chunk = data[at:at + 65536]
+            if not chunk:
+                raise Corrupt("the data ends inside an object")
+            at += len(chunk)
+            while chunk and not z.eof:
+                piece = z.decompress(chunk, want - n + 1)
+                n += len(piece)
+                if n > want:
+                    raise Corrupt("an object is longer than it says")
+                out.append(piece)
+                chunk = z.unconsumed_tail
+    except zlib.error as e:
+        raise Corrupt(str(e))
+    if size is not None and n != size:
+        raise Corrupt("an object is shorter than it says")
+    return b"".join(out), at - len(z.unused_data)
+
+
+def byte(data, at):
+    if not 0 <= at < len(data):
+        raise Corrupt("the data ends inside an object")
+    return data[at]
+
+
+def varint(data, at):
+    """A little-endian number of 7 bits a byte, as a delta's sizes are."""
+    n = shift = 0
+    while True:
+        c = byte(data, at)
+        at, n, shift = at + 1, n | (c & 0x7f) << shift, shift + 7
+        if not c & 0x80:
+            return n, at
+        if shift > 56:
+            raise Corrupt("a number is too long")
+
+
+def apply_delta(base, delta):
+    have, at = varint(delta, 0)
+    size, at = varint(delta, at)
+    if have != len(base) or size > MAX_OBJECT:
+        raise Corrupt("a delta does not fit its base")
+    out = bytearray()
+    while at < len(delta):
+        op = delta[at]
+        at += 1
+        if op & 0x80:   # copy from the base: the offset's and length's bytes there are
+            offset = length = 0
+            for i in range(7):
+                if op & 1 << i:
+                    c = byte(delta, at)
+                    at += 1
+                    if i < 4:
+                        offset |= c << 8 * i
+                    else:
+                        length |= c << 8 * (i - 4)
+            length = length or 0x10000
+            if offset + length > len(base):
+                raise Corrupt("a delta copies what its base has not")
+            out += base[offset:offset + length]
+        else:   # insert what follows
+            if not op or at + op > len(delta):
+                raise Corrupt("a bad delta")
+            out += delta[at:at + op]
+            at += op
+        if len(out) > size:
+            break
+    if len(out) != size:
+        raise Corrupt("a delta does not give the size it says")
+    return bytes(out)
+
+
+def entry(data, at):
+    """The pack entry at data[at:]: its type, content, base (an offset or a
+    name, for a delta) and end."""
+    start = at
+    c = byte(data, at)
+    at, kind, size, shift = at + 1, c >> 4 & 7, c & 15, 4
+    while c & 0x80:
+        c = byte(data, at)
+        at, size, shift = at + 1, size | (c & 0x7f) << shift, shift + 7
+        if shift > 60:
+            raise Corrupt("a number is too long")
+    base = None
+    if kind == OFS_DELTA:
+        c = byte(data, at)
+        at, back = at + 1, c & 0x7f
+        while c & 0x80:
+            c = byte(data, at)
+            at, back = at + 1, (back + 1) << 7 | c & 0x7f
+            if back > start:
+                break
+        if not 0 < back <= start:
+            raise Corrupt("a delta's base is outside its pack")
+        base = start - back
+    elif kind == REF_DELTA:
+        if at + 20 > len(data):
+            raise Corrupt("the data ends inside an object")
+        base = bytes(data[at:at + 20]).hex()
+        at += 20
+    elif kind not in TYPES:
+        raise Corrupt("an object of no type")
+    content, end = inflate(data, at, size)
+    return kind, content, base, end
+
+
+def read_pack(data, objects):
+    """Adds the objects of the pack data, each as name: (type, content)."""
+    if len(data) < 32 or data[:4] != b"PACK" or data[4:8] not in (b"\0\0\0\2", b"\0\0\0\3"):
+        raise Corrupt("not a pack")
+    if hashlib.sha1(data[:-20]).digest() != data[-20:]:
+        raise Corrupt("a pack's checksum is wrong")
+    count, at, total = int.from_bytes(data[8:12], "big"), 12, 0
+    body = memoryview(data)[:-20]
+    at_offset, deltas = {}, []
+
+    def add(offset, kind, content):
+        nonlocal total
+        total += len(content)
+        if total > MAX_FETCH:
+            raise Corrupt("the objects are too large")
+        objects[object_name(kind, content)] = at_offset[offset] = (kind, content)
+
+    for _ in range(count):
+        offset = at
+        kind, content, base, at = entry(body, at)
+        if base is None:
+            add(offset, TYPES[kind], content)
+        else:
+            deltas.append((offset, base, content))
+    if at != len(body):
+        raise Corrupt("a pack holds more than it counts")
+    while deltas:   # a base may itself be a delta, and by name may come later
+        left = []
+        for offset, base, delta in deltas:
+            found = at_offset.get(base) if isinstance(base, int) else objects.get(base)
+            if found is None:
+                left.append((offset, base, delta))
+            else:
+                add(offset, found[0], apply_delta(found[1], delta))
+        if len(left) == len(deltas):
+            raise Corrupt("a delta's base is missing")
+        deltas = left
+
+
+def tree_entries(data):
+    """(mode, name, object name) of each entry of a tree."""
+    at = 0
+    while at < len(data):
+        space = data.find(b" ", at)
+        nul = data.find(b"\0", space + 1)
+        if space < 0 or nul < 0 or nul + 21 > len(data) or not re.fullmatch(rb"[0-7]{1,7}", data[at:space]):
+            raise Corrupt("a bad tree")
+        yield int(data[at:space], 8), data[space + 1:nul], data[nul + 1:nul + 21].hex()
+        at = nul + 21
+
+
+def header(data, key):
+    """The object name on the first line of a commit ("tree") or tag ("object")."""
+    m = re.match(key + rb" ([0-9a-f]{40})\n", data)
+    if not m:
+        raise Corrupt("a bad commit or tag")
+    return m[1].decode()
+
+
+# ------------------------------------------------------------- over https
+
+class HttpsOnly(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith("https://"):
+            raise Corrupt(f"redirected to {newurl}, which is not an https:// URL")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def pkt(line):
+    return b"%04x%s" % (len(line) + 4, line)
+
+
+def packets(stream):
+    """The lines of a pkt-line stream: bytes, or None for a flush or delimiter."""
+    total = 0
+    while True:
+        head = stream.read(4)
+        if not head:
+            return
+        if len(head) != 4 or not re.fullmatch(rb"[0-9a-fA-F]{4}", head):
+            raise Corrupt("not git's protocol")
+        n = int(head, 16)
+        if n < 4:
+            yield None
+            continue
+        line = stream.read(n - 4)
+        total += n
+        if len(line) != n - 4 or total > MAX_FETCH:
+            raise Corrupt("the server's reply is cut short or too large")
+        if line.startswith(b"ERR "):
+            raise Corrupt(line[4:].decode("utf-8", "replace").strip())
+        yield line
+
+
+class Remote:
+    """A repository over https."""
+
+    def __init__(self, url):
+        self.url, self.objects, self.caps = url, {}, None
+        self.opener = urllib.request.build_opener(HttpsOnly)
+
+    def open(self, url, data=None):
+        headers = {"Git-Protocol": "version=2", "User-Agent": "git/2.0 (tlasm)"}
+        if data is not None:
+            headers["Content-Type"] = "application/x-git-upload-pack-request"
+            headers["Accept"] = "application/x-git-upload-pack-result"
+        return self.opener.open(urllib.request.Request(url, data, headers), timeout=300)
+
+    def hello(self):
+        if self.caps is None:
+            query = "/info/refs?service=git-upload-pack"
+            with self.open(self.url.rstrip("/") + query) as reply:
+                at = reply.geturl()
+                lines = [line.rstrip(b"\n") for line in packets(reply) if line is not None]
+            if b"version 2" not in lines or not at.endswith(query):
+                raise Corrupt("the server does not speak git's protocol version 2")
+            self.url, self.caps = at[:-len(query)], lines   # a redirect's base is the repository's
+
+    def command(self, name, args):
+        self.hello()
+        body = pkt(b"command=" + name + b"\n") + b"0001" + b"".join(pkt(a + b"\n") for a in args) + b"0000"
+        return self.open(self.url + "/git-upload-pack", body)
+
+    def refs(self):
+        """Name: object name of HEAD, the branches and the tags, an annotated
+        tag's commit at "name^{}"."""
+        refs = {}
+        args = [b"peel", b"ref-prefix HEAD", b"ref-prefix refs/heads/", b"ref-prefix refs/tags/"]
+        with self.command(b"ls-refs", args) as reply:
+            for line in packets(reply):
+                if line is None:
+                    continue
+                words = line.rstrip(b"\n").split(b" ")
+                if len(words) < 2 or not re.fullmatch(rb"[0-9a-f]{40}", words[0]):
+                    continue
+                refs[words[1]] = words[0].decode()
+                for word in words[2:]:
+                    if word.startswith(b"peeled:"):
+                        refs[words[1] + b"^{}"] = word[7:].decode("ascii", "replace")
+        return refs
+
+    def fetch(self, wants, depth=None):
+        args = [b"ofs-delta", b"no-progress"] + [b"want " + w.encode() for w in wants]
+        args += [b"deepen %d" % depth] if depth else []
+        pack, in_pack = bytearray(), False
+        with self.command(b"fetch", args + [b"done"]) as reply:
+            for line in packets(reply):
+                if line == b"packfile\n":
+                    in_pack = True
+                elif in_pack and line:
+                    if line[0] == 1:
+                        pack += line[1:]
+                    elif line[0] == 3:
+                        raise Corrupt(line[1:].decode("utf-8", "replace").strip())
+        read_pack(bytes(pack), self.objects)
+
+    def get(self, name):
+        return self.objects.get(name)
+
+
+# --------------------------------------------------------- on this machine
+
+def text_of(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+class Local:
+    """A repository on this machine, bare or a work tree's."""
+
+    def __init__(self, path):
+        for at in (os.path.join(path, ".git"), path, path + ".git"):
+            if os.path.isfile(os.path.join(at, "HEAD")) and os.path.isdir(os.path.join(at, "objects")):
+                break
+        else:
+            raise Corrupt(f"{path} is not a git repository")
+        self.dir, self.cache, self.packs = at, {}, None
+
+    def refs(self):
+        refs, last = {}, None
+        try:
+            for line in text_of(os.path.join(self.dir, "packed-refs")).splitlines():
+                if re.match(rb"[0-9a-f]{40} ", line):
+                    last = line[41:]
+                    refs[last] = line[:40].decode()
+                elif re.fullmatch(rb"\^[0-9a-f]{40}", line) and last:
+                    refs[last + b"^{}"] = line[1:].decode()
+        except FileNotFoundError:
+            pass
+        for top, _, files in os.walk(os.path.join(self.dir, "refs")):
+            for f in files:
+                name = os.fsencode(os.path.relpath(os.path.join(top, f), self.dir)).replace(os.sep.encode(), b"/")
+                value = text_of(os.path.join(top, f)).strip()
+                if re.fullmatch(rb"[0-9a-f]{40}", value):
+                    refs[name] = value.decode()
+                    refs.pop(name + b"^{}", None)
+        for name in [n for n in refs if n.startswith(b"refs/tags/") and not n.endswith(b"^{}")]:
+            at = refs[name]
+            for _ in range(10):   # tags of tags
+                found = self.get(at)
+                if found is None or found[0] != b"tag":
+                    break
+                at = header(found[1], b"object")
+            if at != refs[name]:
+                refs[name + b"^{}"] = at
+        head = text_of(os.path.join(self.dir, "HEAD")).strip()
+        head = refs.get(head[5:]) if head.startswith(b"ref: ") else head.decode("ascii", "replace")
+        if head:
+            refs[b"HEAD"] = head
+        return refs
+
+    def open_packs(self):
+        """(index, pack) of each pack, both mapped."""
+        self.packs, directory = [], os.path.join(self.dir, "objects", "pack")
+        for f in sorted(os.listdir(directory)) if os.path.isdir(directory) else []:
+            if f.endswith(".idx"):
+                maps = []
+                for path in (os.path.join(directory, f), os.path.join(directory, f[:-4] + ".pack")):
+                    with open(path, "rb") as opened:
+                        maps.append(mmap.mmap(opened.fileno(), 0, access=mmap.ACCESS_READ))
+                if maps[0][:8] != b"\xfftOc\0\0\0\2":
+                    raise Corrupt(f"{f} is not a pack's index of version 2")
+                self.packs.append(maps)
+
+    def offset(self, index, name):
+        """Where the pack of index has name, or None."""
+        def number(at, n=4):
+            if at + n > len(index):
+                raise Corrupt("a pack's index is cut short")
+            return int.from_bytes(index[at:at + n], "big")
+
+        first = name[0]
+        low, high = number(8 + 4 * (first - 1)) if first else 0, number(8 + 4 * first)
+        count = number(8 + 4 * 255)
+        names = 8 + 4 * 256
+        if not low <= high <= count or names + 28 * count > len(index):
+            raise Corrupt("a bad pack index")
+        while low < high:
+            middle = (low + high) // 2
+            found = index[names + 20 * middle:names + 20 * middle + 20]
+            if found == name:
+                at = number(names + 24 * count + 4 * middle)
+                if at & 0x80000000:
+                    at = number(names + 28 * count + 8 * (at & 0x7fffffff), 8)
+                return at
+            low, high = (middle + 1, high) if found < name else (low, middle)
+        return None
+
+    def loose(self, name):
+        try:
+            data = text_of(os.path.join(self.dir, "objects", name[:2], name[2:]))
+        except FileNotFoundError:
+            return None
+        whole, _ = inflate(data, 0, limit=MAX_OBJECT + 64)
+        head, nul, content = whole.partition(b"\0")
+        m = re.fullmatch(rb"(commit|tree|blob|tag) ([0-9]+)", head)
+        if not nul or not m or int(m[2]) != len(content):
+            raise Corrupt(f"a bad object {name}")
+        return m[1], content
+
+    def packed(self, name):
+        if self.packs is None:
+            self.open_packs()
+        for index, pack in self.packs:
+            at = self.offset(index, bytes.fromhex(name))
+            if at is None:
+                continue
+            deltas = []
+            while True:
+                kind, content, base, _ = entry(pack, at)
+                if base is None:
+                    found = TYPES[kind], content
+                    break
+                deltas.append(content)
+                if len(deltas) > MAX_DELTAS:
+                    raise Corrupt("too long a chain of deltas")
+                if isinstance(base, int):
+                    at = base
+                    continue
+                at = self.offset(index, bytes.fromhex(base))
+                if at is None:
+                    raise Corrupt("a delta's base is missing")
+            for delta in reversed(deltas):
+                found = found[0], apply_delta(found[1], delta)
+            return found
+        return None
+
+    def get(self, name):
+        if name not in self.cache:
+            found = self.loose(name) or self.packed(name)
+            if found is not None and object_name(*found) != name:
+                raise Corrupt(f"object {name} holds something else")
+            self.cache[name] = found
+        return self.cache[name]
