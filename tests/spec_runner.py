@@ -113,6 +113,7 @@ DIFF_LINES = 40        # of a failing test's difference, without --verbose
 ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
 # Tests the oracle cannot run whatever their options, and why.
 NO_ORACLE = {
+    "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
 
