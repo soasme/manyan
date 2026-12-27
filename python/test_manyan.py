@@ -641,6 +641,12 @@ class TestMBT(unittest.TestCase):
             for seed in range(20):
                 self.model.walk(Queue(bug=True), depth=8, seed=seed)
 
+    def test_no_behavior_spec(self):   # #1296
+        Path(self.dir.name, "A.tla").write_text("---- MODULE A ----\nASSUME TRUE\n====\n")
+        Path(self.dir.name, "A.cfg").write_text("")
+        with self.assertRaisesRegex(ValueError, "no behavior specification"):
+            mbt.Model(str(Path(self.dir.name, "A"))).initial()
+
     def test_ended(self):
         manyan.check(str(Path(self.dir.name, "Q")))
         with self.assertRaises(RuntimeError):

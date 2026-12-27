@@ -52015,6 +52015,7 @@ static const char *explore(void (*step)(long), long arg) {
    a JSON array of them. */
 static void explore_step(long id) {
     if (id >= explored.n) fail("There is no state %ld.", id);
+    if (id < 0 && !init_expr) fail("The configuration names no behavior specification: there is no state to explore.");
     buf_puts(&explored_json, "[");
     gen_emit = explore_emit;
     if (id < 0) {
