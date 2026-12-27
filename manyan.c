@@ -29581,12 +29581,10 @@ static void cov_walk_def(Def *d, Cov *up, int kept) {
    definition. kept: e is kept, 1 by UNCHANGED, 2 by [A]_e as its e, 3 by
    [A]_e within its e. */
 /* Whether TLC evaluates the call e of node n as a value, its substitutes and
-   arguments lazily, once a call: an operand of a built-in operator, or in a
-   check.  A conjunct of an action counts them at each use. */
+   arguments lazily, once a call: an operand of a built-in operator. */
 static int cov_lazy(Cov *n, Expr *e) {
     Expr *of = n->up ? n->up->e : NULL;
-    int operand = of && of->kind == K_CALL && of->def->native;
-    return (operand || n->root->rel == 'P' || n->root->rel == 'C') && expr_level(e) < 2;
+    return of && of->kind == K_CALL && of->def->native && expr_level(e) < 2;
 }
 
 static void cov_walk(Expr *e, Cov *up, int kept) {
