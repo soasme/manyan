@@ -455,12 +455,12 @@ theorem litE_core {θ : Kinds} {O R : List _root_.String} {e : Expr} (h : litE e
   · exact .str _
 
 /-- A literal means the same in whatever scope. -/
-theorem den_lit {e : Expr} (hl : litE e = true) {ρ₁ ρ₂ : Scope U} {m : Moment U} : M.den ρ₁ e m = M.den ρ₂ e m := by
+theorem den_litE {e : Expr} (hl : litE e = true) {ρ₁ ρ₂ : Scope U} {m : Moment U} : M.den ρ₁ e m = M.den ρ₂ e m := by
   cases e <;> simp [litE] at hl <;> simp [den]
 
 omit M in
 /-- A literal is what ref gives it, in whatever scope. -/
-theorem lit_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ : St} {ρ₁ ρ₂ : Env} {r : Val}
+theorem litE_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ : St} {ρ₁ ρ₂ : Env} {r : Val}
     (ev : (tie Oracle.exec w n).ev σ ρ₁ e = .ok r) : (tie Oracle.exec w n).ev σ ρ₂ e = .ok r := by
   cases n with
   | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
@@ -560,11 +560,11 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
           · exact absurd (List.map_eq_nil_iff.1 hk') hne
           have hcq : core? θ O R q.2 = true := by revert hlit; cases q.2 <;> simp [litE, core?]
           have hE : ∀ (old : Val) (r : Val), part ((tie Oracle.exec w j).ev σ (("@", .val old) :: []) q.2) = .ok r →
-              Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (lit_ev hlit (soft_ok e'))
+              Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (litE_ev hlit (soft_ok e'))
           have rF' := LRep.update h hι hw (K := K) (n := j) (by omega) hr
             (E := fun old => M.den (("@", .exp fun _ => old) :: ρ') q.2 m)
-            (fun old _ _ r e' => by rw [den_lit hlit (ρ₂ := ρ')]; exact hE old r e')
-            (fun _ old _ _ r e' => .ground (by rw [den_lit hlit (ρ₂ := ρ')]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
+            (fun old _ _ r e' => by rw [den_litE hlit (ρ₂ := ρ')]; exact hE old r e')
+            (fun _ old _ _ r e' => .ground (by rw [den_litE hlit (ρ₂ := ρ')]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
           rw [List.map_cons, List.foldl_cons, List.map_map]
           rw [← hk'] at rF'
           exact ihu (fun q' hq' => hus q' (.tail _ hq')) F' ev' _ rF'

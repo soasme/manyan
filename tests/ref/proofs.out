@@ -259,8 +259,8 @@ ExceptLazy
 assumption 1 proved as written
 assumption 2 proved as written
 assumption 3 proved as written
-assumption 4 not proved: [j \in Nat |-> i + j] is not of the fragment
-assumption 5 not proved: [j \in Nat |-> i + j] is not of the fragment
+assumption 4 proved
+assumption 5 proved
 assumption 6 not proved: fact is not of the fragment
 assumption 7 proved as written
 assumption 8 proved as written
@@ -727,7 +727,7 @@ assumption 2 proved as written
 assumption 3 proved as written
 assumption 4 proved as written
 assumption 5 proved as written
-assumption 6 not proved: [j \in Nat |-> i + j] is not of the fragment
+assumption 6 proved
 assumption 7 proved as written
 InstLocal
 invariant Inv proved as written

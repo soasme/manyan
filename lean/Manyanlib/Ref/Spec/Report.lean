@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
+import Manyanlib.Ref.Spec.LazyRep
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -150,7 +151,7 @@ def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _
 
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
 right of it, TRUE or FALSE (`model_assume_holds`, as written
-`written_assume_holds`), one line each. -/
+`written_assume_holds`; or, of functions kept unevaluated, `model_assume_lazy`), one line each. -/
 def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String) (O : List (_root_.String × _root_.String))
     (m : Module) (cfg : Config) (w : World) (hw : mkWorld m cfg = .ok w) : List _root_.String :=
   match hm : moduleOf? m cfg w with
@@ -176,6 +177,10 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
               s!"{line} as written"
           else line
         | none => line
+      else if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) 0 a then
+        -- functions kept unevaluated, applied, `EXCEPT`ed and compared (`LazyRep.lean`): not written out, so not "as written"
+        claim (fun n b ev => model_assume_lazy.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
+          s!"assumption {i + 1} proved"
       else s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem

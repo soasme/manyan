@@ -29,6 +29,7 @@ import Manyanlib.Ref.Behavior
 import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Tableau
 import Manyanlib.Ref.Spec.Frame
+import Manyanlib.Ref.Spec.LazyRep
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
 import Manyanlib.Ref.Seqs
@@ -283,6 +284,10 @@ namespace Manyanlib.Ref
 -- An assumption `ref model` finds TRUE or FALSE, of such a configuration, is so in every
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
+-- The same of an assumption of functions kept unevaluated (applied, `EXCEPT`ed, compared, as `[[i \in Nat |-> [j \in Nat |-> i + j]] EXCEPT ![1][2] = 0][1][3] = 4`), where `lazyE?` reads it
+-- and not the fragment (`Manyanlib/Ref/Spec/LazyRep.lean`); with the soundness of `lazyE?` and the premise of `=` of a function kept
+-- unevaluated against one written out.
+#assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
 -- What `ref trace` says of a trace of states as it checks them, of such a module: a behavior, the first state
 -- that is not, the first an invariant is false of, a lasso's loop, fairness and properties, so in every model
 -- (`Manyanlib/Ref/Spec/Decide.lean`).
