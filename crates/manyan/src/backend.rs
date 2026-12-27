@@ -1056,6 +1056,19 @@ fn json_valid(s: &[u8], depth: u32) -> Option<&[u8]> {
     }
 }
 
+/// n, which is 1 or more, as C's %g writes it.
+fn general(n: f64) -> String {
+    fn trimmed(s: &str) -> &str {
+        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { s }
+    }
+    let scientific = format!("{n:.5e}");
+    match scientific.split_once('e').and_then(|(m, x)| Some((m, x.parse::<usize>().ok()?))) {
+        Some((_, x)) if x < 6 => trimmed(&format!("{n:.*}", 5 - x)).to_owned(),
+        Some((m, x)) => format!("{}e+{x:02}", trimmed(m)),
+        None => scientific, // inf
+    }
+}
+
 pub(crate) fn parse_manifest(text: &[u8], what: &str) -> Result<Json> {
     if text.starts_with(b"\xef\xbb\xbf") {
         return tl_err(format_args!("{what} starts with a byte order mark"));
@@ -1074,7 +1087,7 @@ pub(crate) fn parse_manifest(text: &[u8], what: &str) -> Result<Json> {
     };
     match n {
         Some(1.0) => Ok(j),
-        Some(n) if n >= 1.0 => tl_err(format_args!("{what} is of tlasm {n}, newer than this manyan's 1")),
+        Some(n) if n >= 1.0 => tl_err(format_args!("{what} is of tlasm {}, newer than this manyan's 1", general(n))),
         _ => tl_err(format_args!("{what} has no \"tlasm\": 1")),
     }
 }

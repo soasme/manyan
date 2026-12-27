@@ -28,6 +28,7 @@ const TAG: u8 = 4;
 const MAX_OBJECT: u64 = 1 << 28;
 const MAX_UNPACKED: u64 = 1 << 30;
 const MAX_PACK: usize = 1 << 29;
+const MAX_OBJECTS: u32 = 1 << 22;
 /// git makes chains of 50, and of 4095 at most.
 const MAX_CHAIN: u32 = 4096;
 const MAX_REFS: usize = 1 << 20;
@@ -45,8 +46,9 @@ pub(super) struct Ref {
     pub peeled: Option<String>,
 }
 
-/// An entry of a tree: its mode, its name, its object.
-type TreeEntry = (Vec<u8>, Vec<u8>, String);
+/// An entry of a tree: its mode, its name, its object. git reads a mode by its
+/// type bits, so 100664 is a file and 040000 a directory.
+type TreeEntry = (u32, Vec<u8>, String);
 
 pub(super) struct Repo {
     url: String,
@@ -189,8 +191,13 @@ fn entry(pack: &[u8], at: usize) -> io::Result<(Entry, usize)> {
 fn unpack(pack: &[u8], objects: &mut HashMap<String, Object>) -> io::Result<()> {
     let head = pack.get(..12).filter(|h| h.starts_with(b"PACK\0\0\0\x02")).ok_or_else(invalid)?;
     let count = u32::from_be_bytes([head[8], head[9], head[10], head[11]]);
+    if count > MAX_OBJECTS {
+        return Err(invalid());
+    }
     let mut at = 12;
+    // of what is kept inflated: the objects, and the deltas that wait
     let mut total = 0;
+    let mut held = 0;
     let mut add = |o: Object, objects: &mut HashMap<String, Object>| {
         total += o.data.len() as u64;
         let name = name_of(o.kind, &o.data);
@@ -204,6 +211,12 @@ fn unpack(pack: &[u8], objects: &mut HashMap<String, Object>) -> io::Result<()> 
     let mut waiting = 0u32;
     for _ in 0..count {
         let (e, next) = entry(pack, at)?;
+        if let Entry::Offset(_, delta) | Entry::Named(_, delta) = &e {
+            held += delta.len() as u64;
+            if held > MAX_UNPACKED {
+                return Err(invalid());
+            }
+        }
         match e {
             Entry::Whole(o) => ready.push((at, add(o, objects)?, 0)),
             Entry::Offset(from, delta) => {
@@ -641,33 +654,30 @@ impl Repo {
         None
     }
 
-    /// Has the objects of commit, fetched once; whether it did. A repository
-    /// that cannot be read is an error, `Err`, only once asked for all it has.
-    pub(super) fn fetch(&mut self, commit: &str) -> Result<bool, ()> {
+    /// Has the objects of commit, fetched once; whether it did.
+    pub(super) fn fetch(&mut self, commit: &str) -> bool {
         if self.tree_of(commit).is_some() {
-            return Ok(true);
+            return true;
         }
         if self.url.starts_with("file://") {
-            return if self.local.is_some() { Ok(false) } else { Err(()) };
+            return false;
         }
         self.want(&[commit.to_owned()], true);
         if self.tree_of(commit).is_some() {
-            return Ok(true);
+            return true;
         }
         // a server that gives no commit by name: all its branches and tags
-        let mut wants: Vec<String> = self
-            .refs()
-            .ok_or(())?
-            .iter()
-            .filter(|r| r.name.starts_with("refs/heads/") || r.name.starts_with("refs/tags/"))
-            .map(|r| r.id.clone())
-            .collect();
+        let Some(refs) = self.refs() else {
+            return false;
+        };
+        let mut wants: Vec<String> =
+            refs.iter().filter(|r| r.name.starts_with("refs/heads/") || r.name.starts_with("refs/tags/")).map(|r| r.id.clone()).collect();
         wants.sort_unstable();
         wants.dedup();
         if !wants.is_empty() {
-            self.want(&wants, false).ok_or(())?;
+            let _ = self.want(&wants, false); // if not, there is no commit
         }
-        Ok(self.tree_of(commit).is_some())
+        self.tree_of(commit).is_some()
     }
 
     /// The entries of a tree: mode, name, object.
@@ -680,18 +690,27 @@ impl Repo {
             let space = rest.iter().position(|&c| c == b' ')?;
             let nul = rest.iter().position(|&c| c == 0)?;
             let id = hex(rest.get(nul + 1..nul + 1 + len)?);
-            out.push((rest[..space].to_vec(), rest.get(space + 1..nul)?.to_vec(), id));
+            let mode = std::str::from_utf8(&rest[..space]).ok().and_then(|m| u32::from_str_radix(m, 8).ok())?;
+            out.push((mode, rest.get(space + 1..nul)?.to_vec(), id));
             rest = &rest[nul + 1 + len..];
         }
         Some(out)
     }
 
+    /// The type bits of a directory and of a regular file.
+    pub(super) const TREE_MODE: u32 = 0o040000;
+    pub(super) const FILE_MODE: u32 = 0o100000;
+
+    pub(super) fn kind(mode: u32) -> u32 {
+        mode & 0o170000
+    }
+
     /// The mode and object at path of a commit that was fetched: Err if a
     /// tree of it cannot be read, None if there is nothing there.
-    pub(super) fn find(&mut self, commit: &str, path: &str) -> Result<Option<(Vec<u8>, String)>, ()> {
-        let mut at = (b"40000".to_vec(), self.tree_of(commit).ok_or(())?);
+    pub(super) fn find(&mut self, commit: &str, path: &str) -> Result<Option<(u32, String)>, ()> {
+        let mut at = (Self::TREE_MODE, self.tree_of(commit).ok_or(())?);
         for part in path.split('/') {
-            if at.0 != b"40000" {
+            if Self::kind(at.0) != Self::TREE_MODE {
                 return Ok(None);
             }
             let entries = self.entries(&at.1).ok_or(())?;
@@ -712,9 +731,11 @@ impl Repo {
     pub(super) fn files(&mut self, commit: &str, dir: Option<&str>) -> Option<Vec<Vec<u8>>> {
         let tree = match dir {
             None => self.tree_of(commit)?,
-            Some(dir) => self.find(commit, dir).ok()?.filter(|(mode, _)| mode == b"40000")?.1,
+            Some(dir) => self.find(commit, dir).ok()?.filter(|(mode, _)| Self::kind(*mode) == Self::TREE_MODE)?.1,
         };
-        Some(self.entries(&tree)?.into_iter().filter(|(mode, _, _)| mode.starts_with(b"100")).map(|(_, name, _)| name).collect())
+        Some(
+            self.entries(&tree)?.into_iter().filter(|(mode, _, _)| Self::kind(*mode) == Self::FILE_MODE).map(|(_, name, _)| name).collect(),
+        )
     }
 }
 

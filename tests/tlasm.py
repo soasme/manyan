@@ -642,6 +642,22 @@ def other_hands(manyan, base):
         lock = (p.dir / "tlasm.lock").read_bytes()
         p.run("-sync", says=["installed 1 package"])
         check((p.dir / "tlasm.lock").read_bytes() == lock, "a sync rewrote MANYAN's lock")
+    # modes git itself no longer writes: a file 100664, a directory 040000
+    def stored(kind, data):
+        return subprocess.run(["git", "hash-object", "-w", "--literally", "-t", kind, "--stdin"], cwd=lib.work, env=ENV,
+                              input=data, check=True, capture_output=True).stdout.decode().strip()
+
+    blob = bytes.fromhex(stored("blob", module("Old").encode()))
+    inner = bytes.fromhex(stored("tree", b"100664 Old.tla\0" + blob))
+    tree = stored("tree", b"040000 modules\0" + inner)
+    commit = lib.git("commit-tree", "-m", "old", tree)
+    lib.git("tag", "v3.0.0", commit)
+    lib.git("push", "-q", str(lib.bare), "v3.0.0")
+    for name, dep in ("listed", {}), ("named", {"modules": ["modules/Old.tla"]}):
+        p = Project(manyan, base, name, {"lib": {"git": lib.url, "version": "3.0.0", **dep}})
+        p.run("-sync")
+        check(p.installed() == ["Old.tla"], p.installed())
+
     if SHIM:   # SSH is MANYAN's alone
         for url in "git@example.org:a/b.git", "ssh://git@example.org:22/a/b":
             p = Project(manyan, base, f"s{len(url)}", {"a": {"git": url, "version": "1"}})

@@ -96,11 +96,10 @@ impl Repos {
 
     fn fetch(&mut self, url: &str, commit: &str) -> Result<&mut Repo> {
         let repo = self.get(url)?;
-        match repo.fetch(commit) {
-            Ok(true) => Ok(repo),
-            Ok(false) => die(format_args!("{url} has no commit {commit}")),
-            Err(()) => die(format_args!("cannot read {url}")),
+        if !repo.fetch(commit) {
+            return die(format_args!("{url} has no commit {commit}"));
         }
+        Ok(repo)
     }
 
     /// The regular file at path of commit, or None if there is none.
@@ -113,7 +112,7 @@ impl Repos {
         let Some((mode, object)) = found else {
             return Ok(None);
         };
-        if mode != b"100644" && mode != b"100755" {
+        if Repo::kind(mode) != Repo::FILE_MODE {
             return die(format_args!("{path} of {url} is not a regular file"));
         }
         match repo.blob(&object) {
@@ -844,13 +843,17 @@ fn sync(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: b
         }
         p.hash = hash;
         // one file name each, on a file system that ignores case too
+        for other in before.iter() {
+            for f in &p.files {
+                let file = name_of(f);
+                if other.files.iter().any(|g| name_of(g).eq_ignore_ascii_case(file)) {
+                    return die(format_args!("{} and {} both give module file {file}", other.name, p.name));
+                }
+            }
+        }
         for (a, f) in p.files.iter().enumerate() {
             let file = name_of(f);
-            let alike = |g: &String| name_of(g).eq_ignore_ascii_case(file);
-            if let Some(other) = before.iter().find(|o| o.files.iter().any(alike)) {
-                return die(format_args!("{} and {} both give module file {file}", other.name, p.name));
-            }
-            if p.files[..a].iter().any(alike) {
+            if p.files[..a].iter().any(|g| name_of(g).eq_ignore_ascii_case(file)) {
                 return die(format_args!("{} gives {file} twice", p.name));
             }
         }
