@@ -221,6 +221,11 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       | .error why => some why
       | .ok (.cut _ _ d) => if d.isSome then none else some cut
       | .ok (.whole _) => none
+    -- whether `ref model` reports the invariant `x` violated
+    let violated (x : _root_.String) : Bool := match answer with
+      | .ok (.whole v) => v.invariants.any (·.1 == x)
+      | .ok (.cut _ invs _) => invs.any (·.1 == x)
+      | .error _ => false
     let verdicts := match answer with
       | .ok (.whole v) => (While.verdict md v).properties
       | _ => []
@@ -253,6 +258,12 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               s!"{line} as written"
           else line
         | none => line
+      else if hl : invL? θ O' Rs (lazyDefs θ O' Rs defs) defs e then
+        -- functions kept unevaluated (`LazyRep.lean`): the theorem says only that the invariant holds where
+        -- `ref model` does not report it violated, so a violation is not claimed, nor "as written"
+        if violated x then s!"invariant {x} not proved: its violation, of functions kept unevaluated, is not covered"
+        else claim (fun r h hx => model_invariant_lazy.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx)
+          s!"invariant {x} proved"
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
       [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
