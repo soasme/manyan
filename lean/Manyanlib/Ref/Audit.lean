@@ -446,6 +446,11 @@ namespace Manyanlib.Ref
 -- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
 #assert_axioms Spec.Model.rowsAsDefs_rows
 
+-- Functions over `Nat` that apply each other (`fact1[n] == fact[n]`, `fact[n] == ... fact1[n - 1]`): no finite expansion
+-- fixes a whole function, but every model has one solution of the run, by recursion on `(n, position)`, and any two are
+-- one, so `knotFn` means it (`Manyanlib/Ref/Spec/Recursive.lean`).
+#assert_axioms Spec.Model.mutualNat_exists Spec.Model.mutualNat_unique Spec.Model.knot_unique Spec.Model.knotFn_solves
+
 -- A definition `f == [x \in S |-> e]` ref keeps unevaluated, named where a function goes: applied (`Core.appFcn`), under
 -- `DOMAIN` (`SetE.domFcn`), `EXCEPT`ed (`FcnE.except`) and compared (`Core.eqFcn`): the function stands for
 -- itself in every model, written out or kept unevaluated (`Manyanlib/Ref/Spec/Correct.lean`, `FcnLazy.lean`).

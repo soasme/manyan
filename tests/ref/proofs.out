@@ -856,6 +856,8 @@ RecursiveUnfixedMany
 assumption 1 proved
 assumption 2 proved
 assumption 3 proved
+MutualFcn
+not proved: fact1, which mentions fact defined after it is not of the fragment
 CaseArg
 deadlock proved as written
 property Turns proved as written

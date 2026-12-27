@@ -250,6 +250,7 @@ CfgRows
 InstRec
 RecursiveUnfixedNot
 RecursiveUnfixedMany
+MutualFcn
 CaseArg
 FragFcnLazy
 FragPart
