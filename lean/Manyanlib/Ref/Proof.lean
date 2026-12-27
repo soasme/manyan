@@ -1379,8 +1379,6 @@ instance unit's parts, then the units around them. -/
 def flatOkLean (m : Module) : String := Id.run do
   let k := "mods.length"
   let mut out := s!"
-theorem bad_eq : m.instances.flatMap (instSubsts mods {k}) ++ hidExt mods {k} m = bad := by kdecide
-
 theorem fm_defs : fm.defs = D := sameDefs?_sound (by kdecide)
 
 theorem W_eq : extFlat mods {k} m ++ (units m).flatMap (unitDefs mods {k} m) = D := sameDefs?_sound (by kdecide)
@@ -1415,7 +1413,6 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
       ++ part "apart" s!"({decl}.all (fun c => !{dn}.contains c) && {decl}.all (fun c => {dn}.all fun x => instInner {i} {n'} c != instPre {i} ++ x))"
       ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} (cnames ++ onames) c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
       ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D} onames))"
-      ++ part "self" s!"{n'}.defs.all (fun q => !mentions? q.1 q.2.2)"
       ++ part "later" s!"laterUses? {n'}.defs"
       ++ part "free" s!"freeAll (fun y => {decl}.contains y || (!({decl}.map (instInner {i} {n'})).contains y && bare? {D} (cnames ++ onames) y)) [] {n'}.defs"
       ++ part "untouched" s!"untouched? {i} {n'} [\"@\", \"$self\", \"$any\", \"SelectSeq\"]"
@@ -1426,7 +1423,7 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
       ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames onames (.inr I{j}) = true :=
   unitOk?_inst (N := N{j}) (by rfl) F{j}_flat
     (instOk?_parts (by kdecide) I{j}_plain I{j}_twin I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
-      I{j}_kept I{j}_subs I{j}_self I{j}_later I{j}_free I{j}_untouched I{j}_clash) I{j}_inner I{j}_args I{j}_drop
+      I{j}_kept I{j}_subs I{j}_later I{j}_free I{j}_untouched I{j}_clash) I{j}_inner I{j}_args I{j}_drop
 "
     shape := shape ++ s!"{seg start p} ++ .inr I{j} :: ("
     proof := proof ++ s!"unitsOk?_split (by kdecide) I{j}_unit ("
@@ -1575,6 +1572,12 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat 
   -- definition in scope, though not one defined later or out of sight
   if once && !pruned then
     if let .error e := flattenParts mods0 m0 [] (mods0.length + 1) then throw s!"{m.name}: {repr e}"
+  let onames := (arities.map (·.1)).eraseDups
+  -- `sem_eq` asks the kernel for `flatOk?` only where it holds: where it does not, the kernel's
+  -- saying so has taken more memory than all else in the file (PConProof), for the same `sorry`
+  let flatOk := split || Spec.Model.flatOk? mods mods.length m fm D allc onames (.name "TRUE")
+  let decided := (if split then "flat_ok" else if flatOk then "(by kdecide)" else "(by sorry)") ++
+    " (by rw [bad_eq]; exact he))"
   let ns := leanName m.name
   -- a `NEW VARIABLE` of a name defined or declared, which SANY rejects, would read as it
   if let some x := (ts.flatMap (·.vars)).find? (D.map (·.1) ++ allc ++ Spec.prelude.map (·.1)).contains then
@@ -1657,7 +1660,7 @@ theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true :
 def cnames : List _root_.String := {strsLit allc}
 
 /-- The operator constants, of the module and those it extends. -/
-def onames : List _root_.String := {strsLit (arities.map (·.1)).eraseDups}
+def onames : List _root_.String := {strsLit onames}
 
 /-- The constants, each `c`'s value or operator of values. -/
 noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
@@ -1690,11 +1693,14 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   {",\n  ".intercalate (D.map fun (x, ps, d) => s!"({x.quote}, {strsLit ps}, {exprLit d})")}]
 
 /-- An expression that names none of the names the flattening makes. -/
-{if split then s!"def bad : List _root_.String := {strsLit bad}
+def bad : List _root_.String := {strsLit bad}
+
+-- listed once: a `sem_eq` whose `ok` rebuilt the list would cost it each time (PConProof)
+set_option maxHeartbeats 4000000 in
+theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
 
 def ok (e : Expr) : Bool := avoids? bad e
-" else "def ok (e : Expr) : Bool := avoids? (m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m) e
-"}"}
+"}
 /-- The scope they make. -/
 noncomputable def S \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
   M.scopeOf (κ M c ++ M.preludeScope) D
@@ -1717,10 +1723,10 @@ set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (valScope_constsScope cnames onames c) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound " ++ (if bigPlain then "plain_ok" else "(by kdecide)") ++ ") D_nodup (scoped?_sound (by rw [scoped?_fast]; " ++ (if bigPlain then "exact scoped_ok" else "kdecide") ++ "))
+  {if twice || spliced then "rw [sem, " ++ unpruned ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (valScope_constsScope cnames onames c) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ decided else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound " ++ (if bigPlain then "plain_ok" else "(by kdecide)") ++ ") D_nodup (scoped?_sound (by rw [scoped?_fast]; " ++ (if bigPlain then "exact scoped_ok" else "kdecide") ++ "))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, " ++ unpruned ++ "M.modSem_flatOk (κ := κ M c) (D := D)
     (valScope_constsScope cnames onames c) hfl
-    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
+    (flatOk?_avoids (e := .name \"TRUE\") " ++ decided}, Model.sem, scopeRec_flat D_later]
   rfl
 
 {"".intercalate ((D.zipIdx.filter fun (q, i) => D.findIdx (·.1 == q.1) == i).map fun ((x, ps, d), i) =>
@@ -1985,6 +1991,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         ["IsFiniteSet", "IsBijection"].all (fun x => D.any (·.1 == x)) then
       [("CardinalityZero", "card_zero"), ("CardinalityOne", "card_one")].filter fun (x, _) => !earlier.any (·.1 == x)
       else []
+    -- an extended module's CardinalityZero and CardinalityOne are those facts, which need no goal of their own
+    if k ≤ nExt && libs.any (·.1 == base) then continue
     let known := named ++ earlier.map (fun (x, top, _) => (x, top)) ++ libs.map fun (x, _) => (x, x)
     let mut unfolded : List String := []
     for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do

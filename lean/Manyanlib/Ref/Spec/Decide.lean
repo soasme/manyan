@@ -1494,7 +1494,8 @@ checks of it, and the atoms of the formula it searched for (the
 fairness and the property's negation, as `toLtl` writes them) of
 `PropAtom`: no behavior of the specification in a model of TLAPS's
 axioms, where the constants are as ref has them, satisfies that formula, its atoms meaning what
-`atomIn` has them mean in the model. -/
+`atomIn` has them mean in the model; and the guards of each `CASE` the
+formula was written with leave no value open at any moment of it (`CalmIn`). -/
 theorem model_property_holds_model {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
@@ -1504,21 +1505,23 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h3 : cfg.rows = 
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+    ∃ e f Z, (x, e) ∈ md.properties ∧ toLtl md.c [] false e 0 Z = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
             (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
-  obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
+  obtain ⟨e, f, Z, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
+  exact ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
 universe u in
@@ -1540,8 +1543,8 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+    ∃ e f, (x, e) ∈ md.properties ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), toLtl md.c [] false e 0 (md.settledOn trace j hj) = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
             (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
@@ -1549,14 +1552,16 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) ∧
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
-  obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
+  obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, trace, j, hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
+  exact ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
 /-- An order of `defs` putting each after those it mentions, where one
@@ -2141,6 +2146,60 @@ def overrides (m : Module) (cfg : Config) : Module × Config :=
          { cfg with substs := cfg.substs.filter (· != (x, y)) })
       else (m, cfg)
     | none => (m, cfg)) (m, cfg)
+
+/-- The operator a configuration gives by rows, `F(1) = 5`, as `mkWorld`
+has it: `F(p) == CASE p = 1 -> 5`, with no `OTHER`, so unspecified
+elsewhere. -/
+def rowDefs (rows : List (_root_.String × List Expr × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  (rows.map (·.1)).eraseDups.map fun f =>
+    let rs := rows.filter (·.1 == f)
+    let ps := (List.range ((rs.head?.map (·.2.1.length)).getD 0)).map (s!"#{·}")
+    let guard (args : List Expr) : Expr :=
+      (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
+    (f, ps, Expr.case (rs.map fun (_, args, e) => (guard args, e)) none)
+
+/-- The names of `ds`' bodies that nothing binds: not a parameter, not
+`Nat`, `Int`, `BOOLEAN` nor `STRING`. `mkWorld` reads each as a model value
+of its name, a definition's too, as TLC reads a configuration. -/
+def rowNames (ds : List (_root_.String × List _root_.String × Expr)) : List _root_.String :=
+  (ds.flatMap fun (_, ps, e) => e.names.filter fun n =>
+    !ps.contains n && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).eraseDups
+
+/-- The constant that is the model value `n`, as a row reads `n`. -/
+def rowConst (n : _root_.String) : _root_.String := s!"$row!{n}"
+
+/-- `ds` with each name `ns` of a body, free there and no parameter, written
+as the constant `rowConst` of it. -/
+def rowRenamed (ns : List _root_.String) (ds : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  ds.map fun (f, ps, e) => (f, ps, e.rename fun z =>
+    if ns.contains z && !ps.contains z then some fun | none => .name (rowConst z) | some args => .op z args else none)
+
+/-- `m` and `cfg` with the operators `cfg` gives by rows defined first, as
+`F(p) == CASE ...` (`rowDefs`), each model value a row names, `a`, read as
+the constant `$row!a` that `cfg` gives it, the model value `a`: the operator
+`ref` checks, `mkWorld`'s, and what the theorems are of. Where a
+substitution is of an operator's name, the rows are left. -/
+def rowsAsDefs (m : Module) (cfg : Config) : Module × Config :=
+  let ds := rowDefs cfg.rows
+  let ns := rowNames ds
+  let ds' := rowRenamed ns ds
+  let used := ns.filter fun n => ds'.any fun (_, _, e) => e.names.contains (rowConst n)
+  if ds.all (fun q => !cfg.allSubsts.any (·.1 == q.1)) then
+    ({ m with defs := ds' ++ m.defs },
+     { cfg with rows := [], consts := cfg.consts ++ used.map fun n => (rowConst n, .name n) })
+  else (m, cfg)
+
+/-- What `rowsAsDefs` leaves of the rows: none, or all, where it left the
+module and configuration as they were. -/
+theorem rowsAsDefs_rows (m : Module) (cfg : Config) :
+    (rowsAsDefs m cfg).2.rows = [] ∨ rowsAsDefs m cfg = (m, cfg) := by
+  unfold rowsAsDefs
+  dsimp only
+  by_cases h : (rowDefs cfg.rows).all (fun q => !cfg.allSubsts.any (·.1 == q.1)) = true
+  · rw [if_pos h]; exact .inl rfl
+  · rw [if_neg h]; exact .inr rfl
 
 /-- Of `e`, which `core?` refuses, the least part neither `core?` nor
 `setE?` takes: where the fragment stops, within the definition `defs`
