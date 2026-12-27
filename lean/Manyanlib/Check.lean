@@ -62,6 +62,28 @@ def replacedInInstances (mods : List Module) (m : Module) (xs : List String) (fm
         | some as => if (as.drop n).isEmpty then .name x else .op x (as.drop n)
         | none => .name x) }
 
+/-- `fm`, `m` flattened, with TLC's reading of a configuration that replaces
+`x`, `x <- D` or `x = v`, a definition an instance without a name adds to
+`m`, one that is `LOCAL` or of a module with a constant or variable: it
+changes the root's references to `x`, not those of the instance's own
+definitions, which keep the instance's `x`, here `N$x` for the instance's module `N`. -/
+def ownInInstances (mods : List Module) (m : Module) (xs : List String) (fm : Module) : M Module := do
+  let mut fm := fm
+  for i in m.instances.filter (·.name.isEmpty) do
+    let some n := mods.find? (·.name == i.module) | continue
+    let n := hideLocals (← flatten mods n)
+    if n.consts.isEmpty && n.vars.isEmpty && !i.isLocal then continue   -- its definitions are shared (`sharedModules`)
+    let added := (instanceDefs i n).map (·.1)
+    let kept := xs.filter fun x => added.contains x && n.defs.any (·.1 == x) && !m.defs.any (·.1 == x)
+    let priv (x : String) := i.module ++ "$" ++ x
+    let r (e : Expr) : Expr := e.rename fun y => if kept.contains y then some fun
+      | some as => .op (priv y) as
+      | none => .name (priv y) else none
+    fm := { fm with defs := fm.defs.flatMap fun (d, ps, e) =>
+      let e := if added.contains d && !m.defs.any (·.1 == d) then r e else e
+      (d, ps, e) :: if kept.contains d then [(priv d, ps, e)] else [] }
+  pure fm
+
 /-- `fm`, `m` flattened under the configuration, with each definition the
 configuration names (`fm0`, `m` flattened under none, has it as written) kept
 as written: as TLC reads a `[N]` line, it changes the references to a
@@ -84,7 +106,8 @@ def keepNamed (fm fm0 : Module) (cfg : Config) : Module :=
 
 /-- The module and configuration `manyan-sem` checks: `m` flattened, and each
 override of a built-in, `Nat <- D`, as `D` written in its place, as TLC
-reads it (`Spec.Model.overrides`). Every command checks these, so what
+reads it (`Spec.Model.overrides`), and each operator the configuration gives
+by rows as a definition (`Spec.Model.rowsAsDefs`). Every command checks these, so what
 `manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
@@ -92,7 +115,9 @@ def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Conf
   let fm ← if cfg.modSubsts.isEmpty && cfg.modConsts.isEmpty then pure fm else
     pure (keepNamed fm (← flatten mods m) cfg)
   checkNames mods m
-  pure (Spec.Model.overrides (replacedInInstances mods m (cfg.substs.map (·.1) ++ cfg.consts.map (·.1)) fm) cfg)
+  let xs := cfg.substs.map (·.1) ++ cfg.consts.map (·.1)
+  let (m, cfg) := Spec.Model.overrides (replacedInInstances mods m xs (← ownInInstances mods m xs fm)) cfg
+  pure (Spec.Model.rowsAsDefs m cfg)
 
 /-- What checking a model gives. -/
 inductive Result where

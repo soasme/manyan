@@ -320,7 +320,7 @@ theorem parts_tsem {f : Expr} {p : List A × List A} (hp : parts (tie Oracle.exe
     (hb : tsemOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs defs true f = true) (b : Behavior U) :
     M.tsem (M.constScope ι Γ) defs f b ↔ SaysBy (fun a s t => AtomSat M ι (M.constScope ι Γ) defs a s t true) p b := by
   obtain ⟨fl, e, i⟩ := parts_toLtl _ [] f 0 p hp hpc
-  rw [← i, toLtl_tsem hM hι mo hw hwd hwv e hb b]; simp
+  rw [← i, toLtl_tsem hM hι mo hw hwd hwv e hb b (CalmIn.never _ _ _ _ _ _ _)]; simp
 
 include hM hι mo hw hwd hwv in
 /-- `atomIn` reads atoms of the fragment, with no values bound, as ref
@@ -718,7 +718,7 @@ theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3
   obtain ⟨init, hin, hall⟩ := Model.explore_reachable hx
   obtain ⟨init', G', hin', hG', hn⟩ := Model.violatedIn_false hx hv
   rw [hin] at hin'; cases hin'
-  rw [hG] at hG'; cases hG'
+  rw [show md.negated (graph levels) g = .ok G by unfold Model.negated; rw [hG]; rfl] at hG'; cases hG'
   obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hv' hst hen hd''.symm hv''.symm hk hak hM hι hΓw
   obtain ⟨run, h0, hs, hrun⟩ := behavior_run mo hc hwd hv' hu hi hb hin
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hkM hakM hb0 hbs
@@ -728,7 +728,7 @@ theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3
       (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) g b := by
     refine Classical.byContradiction fun hng => hns ?_
     rw [hc] at hG ht
-    have hGs := (toLtl_tsem hM hι mo hΓw hwd hv' hG ht b).2 (by simpa using hng)
+    have hGs := (toLtl_tsem hM hι mo hΓw hwd hv' hG ht b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hng)
     have hsat : (md.fairness.foldl .and G).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι
         (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
         a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b := (foldl_and_sat _ _).2 ⟨hGs, hfair⟩
@@ -780,7 +780,7 @@ theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
   obtain ⟨init, hin, hall⟩ := Model.explore_reachable hx
   obtain ⟨init', G', hin', hG', hn⟩ := Model.violatedIn_false hx hv
   rw [hin] at hin'; cases hin'
-  rw [hG] at hG'; cases hG'
+  rw [show md.negated (graph levels) g = .ok G by unfold Model.negated; rw [hG]; rfl] at hG'; cases hG'
   obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hv' hst hen hd''.symm hv''.symm hk hak hM hι hΓw
   obtain ⟨run, h0, hs, hrun⟩ := behavior_run mo hc hwd hv' hu hi hb hin
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hkM hakM hb0 hbs
@@ -790,7 +790,7 @@ theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
       (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) g b := by
     refine Classical.byContradiction fun hng => hns ?_
     rw [hc] at hG ht
-    have hGs := (toLtl_tsem hM hι mo hΓw hwd hv' hG ht b).2 (by simpa using hng)
+    have hGs := (toLtl_tsem hM hι mo hΓw hwd hv' hG ht b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hng)
     have hsat : (md.fairness.foldl .and G).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι
         (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
         a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b := (foldl_and_sat _ _).2 ⟨hGs, hfair⟩
