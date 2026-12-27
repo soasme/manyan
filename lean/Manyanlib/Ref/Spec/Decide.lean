@@ -271,7 +271,8 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
           | _ => false
       | _ => false
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
-      core? θ (opsIn ps (θ x) ++ O) R d && core? θ (x :: O) R body
+      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+        core? θ (x :: O) R body
   | .record fs => fs.attach.all fun ⟨fe, _⟩ => core? θ O R fe.2
   | .except f us => !decide ("@" ∈ R) && core? θ O R f &&
       us.attach.all fun ⟨q, _⟩ => (q.1.attach.all fun ⟨k, _⟩ => core? θ O R k) && core? θ O R q.2
@@ -329,7 +330,8 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ R) && core? θ O R d && setE? θ O R body) ||
       (!decide (x ∈ R) && setE? θ O R d && setE? θ (x :: O) R body)
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
-      core? θ (opsIn ps (θ x) ++ O) R d && setE? θ (x :: O) R body
+      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+        setE? θ (x :: O) R body
   | e => core? θ O R e
 termination_by e => (sizeOf e, 1)
 decreasing_by
@@ -644,7 +646,9 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
           obtain ⟨⟨⟨hp, hfo⟩, h1⟩, h2⟩ := h
           exact .letOp hx (by rintro rfl; exact hps rfl) (fun p hm => (hp p hm).1) (fun p hm => (hp p hm).2)
-            (fun p hm => firstOrder?_sound (hfo p hm)) (ihc _ R d hd h1) (ihc _ R body hb h2)
+            (fun p hm => firstOrder?_sound (hfo p hm)) (fun hs => ihc _ R d hd (by simpa [hs] using h1))
+            (fun hs => by have := h1; simp [hs] at this; exact this.1)
+            (fun hs => ihs _ R d hd (by have := h1; simp [hs] at this; exact this.2)) (ihc _ R body hb h2)
       | record fs =>
         unfold core? at h
         simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
@@ -783,7 +787,9 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
         obtain ⟨⟨⟨hp, hfo⟩, h1⟩, h2⟩ := h
         exact .letOp hx (by rintro rfl; exact hps rfl) (fun p hm => (hp p hm).1) (fun p hm => (hp p hm).2)
-          (fun p hm => firstOrder?_sound (hfo p hm)) (ihc _ R d hd h1) (ihs _ R body hb h2)
+          (fun p hm => firstOrder?_sound (hfo p hm)) (fun hs => ihc _ R d hd (by simpa [hs] using h1))
+          (fun hs => by have := h1; simp [hs] at this; exact this.1)
+          (fun hs => ihs _ R d hd (by have := h1; simp [hs] at this; exact this.2)) (ihs _ R body hb h2)
     | _ => unfold setE? at h; exact .core (hc O R _ hn h)
     cases e with
     | name f =>

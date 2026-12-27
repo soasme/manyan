@@ -928,11 +928,11 @@ theorem eval_rep {n N : _root_.Nat}
       rw [List.map_cons, List.foldl_cons, List.map_map]
       rw [← hk] at rF'
       exact ihu (fun q' hq' => ck q' (.tail _ hq')) (fun q' hq' => ce q' (.tail _ hq')) F' ev' _ rF'
-  | @letOp _ _ x ps d body hx hps hp hpR hfo cd cb =>
+  | @letOp _ _ x ps d body hx hps hp hpR hfo cd cr cs cb =>
     have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     simp only [Ctx.eval, hne, Bool.false_eq_true, ↓reduceIte] at ev
     rw [den]; simp only [hne, Bool.false_eq_true, ↓reduceIte]
-    exact ih σ m hs _ _ body v (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb ev
+    exact ih σ m hs _ _ body v (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr) cb ev
   | @call _ _ o args ho hargs hlam hka hoR hos =>
     generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev
@@ -2125,12 +2125,12 @@ theorem eval_set_rep {n N : _root_.Nat}
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ihS (K + 1) (by omega) hKN sb σ m hs _ _ body v (.setExpr hx hxR cd hr hr) cb ev
-  | @letOp _ _ x ps d body hx hps hp hpR hfo cd cb =>
+  | @letOp _ _ x ps d body hx hps hp hpR hfo cd cr cs cb =>
     have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     simp only [Ctx.eval, hne, Bool.false_eq_true, ↓reduceIte] at ev
     rw [den]; simp only [hne, Bool.false_eq_true, ↓reduceIte]
     exact ihS (K + 1) (by omega) hKN sb σ m hs _ _ body v
-      (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb ev
+      (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr) cb ev
   | @prime _ _ e ce =>
     have l := hr.lookup_op (show "'" ∈ reserved by simp [reserved]) (by decide) (by decide)
     have hl : (tie Oracle.exec w n).lookup ρ "'" = none := by rw [lookup_eq, hw, l.1]
