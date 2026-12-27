@@ -471,6 +471,8 @@ def _index(scratch, release, need=True):
     if type(entries) is not list or _str(j, "release") is None:
         raise Die(f"{url} is not a release index")
     out.release, out.entries = _str(j, "release"), entries
+    if not _word(out.release):
+        raise Die(f"{url} has a bad release")  # written into installed.json and a pin
     for e in entries:
         c, v, t, u, s = (_str(e, k) for k in ("checker", "version", "target", "url", "sha256"))
         if None in (c, v, t, u, s):
@@ -863,7 +865,7 @@ def _command(scratch, args):
     if verb == "-list" and (len(args) == 1 or args[1:] == ["-all"]):
         if len(args) == 2:
             for c in _index(scratch, None):
-                _out(f"{c.name} {c.version}{' (installed)' if _installed(c.name) else ''}")
+                _out(f"{c.name} {c.version}{' (installed)' if any(h.version == c.version for h in _installed(c.name)) else ''}")
         else:
             for c in _installed():
                 _out(f"{c.name} {c.version} {_target()} release {c.release}")
