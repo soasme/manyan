@@ -569,12 +569,12 @@ the module it extends first written in its place, which `ref` flattens to the
 same definitions as `fm`'s (those of `fm` all in `D`, those of the spliced
 flattening in `D` and `D`'s in it, by `flatOk?`). -/
 def writtenFlat? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
-    (Γ : List _root_.String) (e : Expr) : Bool :=
+    (Γ Θ : List _root_.String) (e : Expr) : Bool :=
   if splicesWritten? mods m then
     match flattenParts mods (splice mods m) [] (mods.length + 1) false with
-    | .ok fm' => flatOk? mods mods.length (splice mods m) fm' D Γ [] e && fm.defs.all (hasDef? D)
+    | .ok fm' => flatOk? mods mods.length (splice mods m) fm' D Γ Θ e && fm.defs.all (hasDef? D)
     | .error _ => false
-  else flatOk? mods mods.length m fm D Γ [] e
+  else flatOk? mods mods.length m fm D Γ Θ e
 
 /-- A module `m` that is read spliced means the same as its splice. -/
 theorem defined_splicesWritten {mods : List Module} {m : Module} (h : splicesWritten? mods m = true)
@@ -598,7 +598,7 @@ theorem defined_splicesWritten {mods : List Module} {m : Module} (h : splicesWri
 omit M in
 /-- What `writtenFlat?` gives of the definitions `D`. -/
 theorem writtenFlat?_defs {mods : List Module} {m fm : Module} {D : List (_root_.String × List _root_.String × Expr)}
-    {Γ : List _root_.String} {e : Expr} (h : writtenFlat? mods m fm D Γ e = true) :
+    {Γ Θ : List _root_.String} {e : Expr} (h : writtenFlat? mods m fm D Γ Θ e = true) :
     (D.map (·.1)).Nodup ∧ fm.defs.all (hasDef? D) = true ∧ laterUses? D = true := by
   unfold writtenFlat? at h
   split at h
@@ -616,10 +616,10 @@ theorem writtenFlat?_defs {mods : List Module} {m fm : Module} {D : List (_root_
 /-- Where `writtenFlat?` holds, `e` means in `m` as written, with the
 constants `κ` (each of `Γ` a value, or any meaning where `m` is read as it is
 and has no instances), what it means in the definitions `D`. -/
-theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ : List _root_.String} {e : Expr}
-    (hκ : ValScope κ Γ [] ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
+theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ Θ : List _root_.String} {e : Expr}
+    (hκ : ValScope κ Γ Θ ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
     (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
-    {D : List (_root_.String × List _root_.String × Expr)} (h : writtenFlat? mods m fm D Γ e = true) (P : Scope U) :
+    {D : List (_root_.String × List _root_.String × Expr)} (h : writtenFlat? mods m fm D Γ Θ e = true) (P : Scope U) :
     M.den (P ++ ((M.defined mods (mods.length + 1) m (κ ++ M.preludeScope)).map (·.2) ++ κ ++ M.preludeScope)) e =
       M.den (P ++ M.scopeOf (κ ++ M.preludeScope) D) e := by
   unfold writtenFlat? at h
@@ -630,7 +630,7 @@ theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ 
     | ok fm' =>
       rw [hf'] at h
       simp only [Bool.and_eq_true] at h
-      have hκ' : ValScope κ Γ [] := hκ.resolve_right fun h' => by rw [hs] at h'; exact absurd h'.2 (by simp)
+      have hκ' : ValScope κ Γ Θ := hκ.resolve_right fun h' => by rw [hs] at h'; exact absurd h'.2 (by simp)
       rw [defined_splicesWritten hs]
       exact flatOk?_at (.inl hκ') hf' h.1 P
   · have hs' : splicesWritten? mods m = false := by simpa using hs
@@ -639,10 +639,11 @@ theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ 
 
 omit M in
 /-- `flatOk?` of `e`, which names none of the overridden operators, in
-the definitions `D` with each parameter `ref` named apart named back. -/
+the definitions `D` with each parameter `ref` named apart named back,
+over the constants `Γ` and the operator constants `Θ`. -/
 def writtenOk? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
-    (Γ : List _root_.String) (O : List (_root_.String × _root_.String)) (e : Expr) : Bool :=
-  D.all (fun q => apartOk? (unapart fm.defs q) q) && writtenFlat? mods m fm (D.map (unapart fm.defs)) Γ e &&
+    (Γ Θ : List _root_.String) (O : List (_root_.String × _root_.String)) (e : Expr) : Bool :=
+  D.all (fun q => apartOk? (unapart fm.defs q) q) && writtenFlat? mods m fm (D.map (unapart fm.defs)) Γ Θ e &&
     avoids? (O.map (·.1)) e
 
 end Manyanlib.Ref.Spec.Model
