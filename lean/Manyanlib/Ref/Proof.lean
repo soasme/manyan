@@ -1989,6 +1989,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         ["IsFiniteSet", "IsBijection"].all (fun x => D.any (·.1 == x)) then
       [("CardinalityZero", "card_zero"), ("CardinalityOne", "card_one")].filter fun (x, _) => !earlier.any (·.1 == x)
       else []
+    -- an extended module's CardinalityZero and CardinalityOne are those facts, which need no goal of their own
+    if k ≤ nExt && libs.any (·.1 == base) then continue
     let known := named ++ earlier.map (fun (x, top, _) => (x, top)) ++ libs.map fun (x, _) => (x, x)
     let mut unfolded : List String := []
     for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
