@@ -178,6 +178,13 @@ instance's own definitions use the one it gives again, they mean its
 own (TLC), which flattening cannot keep apart: `unknown` unless the two
 are written alike (`InstOwn`).
 
+A `LET` of an expression read from standard input that redefines a symbol
+the prelude defines (`+`, `\supseteq`, `-.`, ...) means the user's definition,
+which `Parse` writes under `sym ++ "$user"` (`Print` writes the source name
+back). That is for expressions on standard input only: on a module, SANY
+rejects a `LET` that redefines a symbol its `EXTENDS` already defines
+(multiply-defined), so the renaming never applies there.
+
 What *Specifying Systems* calls illegal is an error too, as SANY has
 it. Two operators whose precedence ranges overlap (Table 6) are not
 written next to each other without parentheses: `a + b % c`, `a = b =
@@ -1218,6 +1225,23 @@ Not proved there yet:
   as an operator; `=` of two sets kept unevaluated, which `manyan-sem` leaves
   open, as a value kept unevaluated stands for a set only as `\in` answers
   of it.
+
+The open part of the semantics scoreboard's rows 15 (`f[x]`, `DOMAIN`), 16
+(`[x \in S |-> e]`), 28 (`LET`) and 44 (higher-order operators), each a function
+or set ref keeps unevaluated (`tests/ref`):
+
+- A function whose body is a set or a function, named or applied in place
+  (`Sub == [i \in Nat |-> SUBSET {i}]`, `[i \in Nat |-> [j \in Nat |-> i + j]]`:
+  `FragFcnLazy` Outside*, `FragPartLazy` OutsideBody and OutsideApart,
+  `FragPartFcn` OutsideMember, `ExceptLazy` 4 and 5, `FcnLazyOps` 6). `LazyFcnRep`
+  and `FcnValRep` give a `Rep` where the function is applied, which is a value written
+  out; the application of these is a set or a function kept unevaluated, which has
+  no rep yet (`SetRep` on application, `EnvRep` and `update_fcnValRep` for it).
+- A recursive function `[fact EXCEPT ![0] = 5]` (`ExceptLazy` 6): `fact` is read only
+  where it is applied inside its own body (`appSelf`), and `FcnE` names only the
+  definitions `f == [x \in S |-> e]` (`θ.fcns`).
+- An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
+  (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it
