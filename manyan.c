@@ -21686,10 +21686,26 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
     return v;
 }
 
+/* Whether st has a fingerprint, leaving no trace of having asked. */
+static int fingerprints(Value **st, int level) {
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    sigjmp_buf *outer = handler, here;
+    handler = &here;
+    int depth = fp_depth, unprintable = unfingerprintable;
+    volatile int ok = 0;
+    if (!sigsetjmp(here, 0)) fingerprint(st, level), ok = 1;
+    handler = outer;
+    eval_restore(es);
+    error_restore(&er);
+    fp_depth = depth, unfingerprintable = unprintable;
+    return ok;
+}
+
 /* Whether TLC, printing the behavior from state s to its successor next
-   that SYMMETRY cannot compare, finds next again: as observed, with an
-   ALIAS that gives a record, unless that keeps a variable of an initial s
-   as it is. */
+   that it cannot fingerprint, finds next again and prints it: as observed,
+   with an ALIAS that gives a record, unless that keeps a variable of an
+   initial s as it is. */
 static int alias_finds(int s, Value **next) {
     if (!alias_name) return 0;
     Value **st = decode_state(s);
@@ -21700,7 +21716,18 @@ static int alias_finds(int s, Value **next) {
     for (int i = 0; i < v->n && states[s].parent < 0; i++)
         for (int j = 0; j < nvars; j++)
             if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) return 0;
-    return 1;
+    /* TLC prints next by its own record; where that names every variable,
+       it fingerprints the state of those. */
+    Buf none = {0};
+    v = alias_value(next, next, state_depth(s) + 1, &none, NULL);
+    xfree(none.s);
+    if (!v || !fcn_is_record(v)) return 1;
+    Value **as = NEWN(Value *, nvars);
+    int bound = 0;
+    for (int i = 0; i < v->n; i++)
+        for (int j = 0; j < nvars; j++)
+            if (v->u.fcn.keys[i]->u.i == vars[j]->name) as[j] = v->u.fcn.vals[i], bound++;
+    return bound < nvars || fingerprints(as, state_depth(s) + 1);
 }
 
 /* What TLC printed of the state before, with an ALIAS: the alias's
@@ -21961,7 +21988,7 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
         }
         /* As TLC made it from the state before, as sets it keeps as
            written; unless another has its fingerprint under a view. */
-        st[n] = s2 = view_expr || nsymmetry ? s2 : replay_match;
+        st[n] = s2 = next_as_made || view_expr || nsymmetry ? s2 : replay_match;
         if (print) print_numbered(n + 1, action, s2, NULL, s2);
     }
     int *acts = NEWN(int, n + 1);
@@ -33109,11 +33136,14 @@ static int search(void) {
             const char *cls = error_java ? error_java : "java.lang.RuntimeException";   /* the Java exception, TLC's */
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
-            /* the successor SYMMETRY cannot compare, kept as printing the behavior fills succ again */
-            Value **next = outside && bad < 0 && nsymmetry ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
+            /* the successor, which an ALIAS or SYMMETRY may have printed as made,
+               kept as printing the behavior fills succ again */
+            Value **next = outside && bad < 0 && (nsymmetry || alias_name) ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
             int found = next && !viewed && alias_finds(expanding, next);
+            if (!found && !nsymmetry) next = NULL;
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                if (k && nfp && !outside) ;   /* a constraint TLC cannot fingerprint: only the behavior again */
+                if (k && nfp && (!outside || (found && !nsymmetry))) ;   /* a constraint TLC cannot fingerprint,
+                    or a successor its ALIAS printed: only the behavior again */
                 else if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
                 else print_error_exception(cls, error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
