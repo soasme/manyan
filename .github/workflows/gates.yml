@@ -51,6 +51,12 @@ jobs:
       - uses: leanprover/lean-action@v1
       - run: make manyan
       - run: make fuzz-model RUNS=$RUNS SEED=$SEED
+      # On a self-hosted runner the workspace stays, and do2's disk is small: drop what this
+      # job built, but leave .obj/tla and CommunityModules for the cache's save.
+      - if: always() && runner.environment == 'self-hosted'
+        run: |
+          rm -rf .lake
+          [ -d .obj ] && find .obj -mindepth 1 -maxdepth 1 ! -name tla ! -name 'CommunityModules-*' -exec rm -rf {} + || true
 
   fuzz-ir:
     if: needs.changes.outputs.code == 'true'
