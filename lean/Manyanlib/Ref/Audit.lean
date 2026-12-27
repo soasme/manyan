@@ -42,6 +42,7 @@ import Manyanlib.Ref.Spec.Fresh
 import Manyanlib.Ref.Spec.Apart
 import Manyanlib.Ref.Spec.Count
 import Manyanlib.Ref.Spec.Undefined
+import Manyanlib.Ref.Spec.PtlBox
 import Manyanlib.Ref.Spec.Den
 import Manyanlib.Ref.Spec.Flatten
 import Manyanlib.Ref.Spec.Order
@@ -199,6 +200,9 @@ namespace Manyanlib.Ref
 -- Where ref says `undefined`, the axioms leave the value open: of `<<>>[n]`, two models of them differ
 -- (`Manyanlib/Ref/Spec/Undefined.lean`).
 #assert_axioms Spec.apply_open
+-- `[]` is `default` at one moment, so `[]p ⟹ p` follows from no axiom: a model has `[]FALSE` true
+-- (`Manyanlib/Ref/Spec/PtlBox.lean`).
+#assert_axioms Spec.box_open
 -- Pairs, `\cup` and enumerated sets in every model (`Manyanlib/Ref/Spec/Sets.lean`).
 #assert_axioms Spec.Model.ext Spec.Model.holds_mem_upair Spec.Model.holds_mem_union Spec.Model.holds_mem_enum Spec.Model.enum_eq_iff
 -- What ref finds equal is equal in every model (`Manyanlib/Ref/Spec/Rep.lean`).
