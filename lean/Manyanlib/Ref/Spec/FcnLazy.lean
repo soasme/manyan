@@ -28,9 +28,6 @@ open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ : Env} {w : World}
 
-/-- The names ref's `EXCEPT` binds in the function it makes. -/
-def exceptNames : List _root_.String := ["$k", "$v", "$f"]
-
 /-- `v` is a function ref keeps unevaluated, standing for `F` at depths to `K`: `F` is
 a function, its domain what `v`'s is (`SetRep`, a set kept unevaluated too), and where
 ref applies `v` to a value written its way, it gives `F`'s value there. The bound name
@@ -139,6 +136,23 @@ theorem FcnValRep.app (h : M.Axioms) (hι : M.Fresh ι) {K k : _root_.Nat} {v a 
     exact app_rep h hι (n := k) ⟨rf.1, rf.2.1, rfl⟩ ⟨ra.1, ra.2.1, rfl⟩ e
   · exact (rf.app h hι hk ra e).1
 
+
+/-- A function of ref's, in canonical form. -/
+theorem FcnValRep.canon (h : M.Axioms) {K : _root_.Nat} {v : Val} {F : U} (rf : FcnValRep M ι w K v F) :
+    FcnValRep M ι w K v.canon F := by
+  rcases rf with rf | ⟨hF, L, x, e, ρ, σ, rfl, rest⟩
+  · exact .inl (rep_canon h rf)
+  · have hc : (Val.lazy (Lazy.fcn (Val.lazy L) x e ρ σ)).canon = .lazy (Lazy.fcn (Val.lazy L) x e ρ σ) := by
+      unfold Val.canon; rfl
+    rw [hc]; exact .inr ⟨hF, L, x, e, ρ, σ, rfl, rest⟩
+
+/-- A function of ref's is not enumerated by `force`: it is a value written out, or kept unevaluated over a
+set that is not. -/
+theorem FcnValRep.force {K : _root_.Nat} {v : Val} {F : U} (rf : FcnValRep M ι w K v F) (c : Ctx) :
+    c.force v = pure v := by
+  rcases rf with rf | ⟨-, L, x, e, ρ, σ, rfl, -⟩
+  · exact force_ground c rf.1
+  · simp [Ctx.force]
 
 /-! ## `=` -/
 
@@ -488,6 +502,18 @@ theorem update_lazyFcn (h : M.Axioms) (hι : M.Fresh ι) (hw : w.defs = Δ) {K n
       · simp only [↓reduceIte]
         rw [cond_pos rfl, hbt rfl]
         exact rep_canon h hv
+
+/-- `[f EXCEPT ![k]... = e]` of a function of ref's, kept unevaluated or not. -/
+theorem update_fcnValRep (h : M.Axioms) (hι : M.Fresh ι) (hw : w.defs = Δ) {K n N : _root_.Nat} (hn : n ≤ K)
+    {O R : List _root_.String} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {c : Ctx}
+    (hc : c = tie Oracle.exec w n) {σ : St} {e : Expr} {E : U → U}
+    (hE : ∀ old u, Rep M ι old u → ∀ r, part (c.ev σ (("@", .val old) :: ρ) e) = .ok r → Rep M ι r (E u))
+    {k : Val} {ks : List Val} (hk : ∀ q ∈ k :: ks, Ground q ∧ M.Wf ι q) {f r : Val} {F : U}
+    (rf : FcnValRep M ι w K f F) (ev : c.update σ ρ f (k :: ks) e = .ok r) :
+    FcnValRep M ι w K r (M.update F ((k :: ks).map (M.ofVal ι)) E) := by
+  rcases rf with rf | rf
+  · exact .inl (update_rep h hι hc hE (k :: ks) f r F hk rf ev)
+  · exact update_lazyFcn h hι hw hn hr hc hE hk rf ev
 
 /-! ## As `Correct.lean`'s induction meets them: `strict` of `DOMAIN`, `=` and `#` -/
 

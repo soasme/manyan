@@ -256,13 +256,13 @@ assumption 12 proved as written
 assumption 13 proved as written
 assumption 14 proved as written
 ExceptLazy
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
 assumption 4 not proved: [j \in Nat |-> i + j] is not of the fragment
 assumption 5 not proved: [j \in Nat |-> i + j] is not of the fragment
 assumption 6 not proved: fact is not of the fragment
-assumption 7 not proved: [i \in Int, j \in Int |-> i + j] is not of the fragment
+assumption 7 proved as written
 assumption 8 proved as written
 ConstSub
 property P proved as written (tsem, spec)
@@ -722,13 +722,13 @@ OverrideOpInst
 invariant Short proved
 deadlock proved
 FcnLazyOps
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
 assumption 6 not proved: [j \in Nat |-> i + j] is not of the fragment
-assumption 7 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 7 proved as written
 InstLocal
 invariant Inv proved as written
 InstLocalHidden
@@ -790,3 +790,13 @@ invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragFcnLazy
+assumption 1 proved as written
+invariant Applied proved as written
+invariant Domain proved as written
+invariant Excepted proved as written
+invariant Compared proved as written
+invariant OutsideApp not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
+invariant OutsideDom not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
+invariant OutsideExcept not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
+invariant OutsideCompared not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment

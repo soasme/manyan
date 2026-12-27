@@ -229,3 +229,4 @@ FragUnion
 FragMapApp
 FragTupleApp
 FragRecApp
+FragFcnLazy
