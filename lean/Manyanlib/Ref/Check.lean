@@ -1049,6 +1049,65 @@ def leaf (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
   | some b => if b == pos then .tt else .ff
   | none => .atom (e, ρ) pos
 
+/-- A definition that keeps an expression to evaluate where it is used, with the
+environment it was made in. -/
+def Def.isClosure : Def → Bool
+  | .val _ => false
+  | .expr .. | .op .. => true
+
+/-- `e`, the closures of `ρ` it names wrapped around it as `LET`s, each with the expression it
+keeps, wrapped in turn (`f` the depth that reaches): `e` in the empty environment means what
+`e` means in `ρ`. None where that is not so: a name `e` mentions bound to a value (not a
+closure), an operator `LET` made in an environment that is not empty, or a name a `LET`
+wraps that an expression it wraps mentions too (the one `LET` would capture). -/
+def wrapEnv : Nat → Env → Expr → Option Expr
+  | 0, _, _ => none
+  | f + 1, ρ, e =>
+    if (namesIn e).any fun n => match ρ.lookup n with | some (.val _) => true | _ => false then none else
+    let ns := ((namesIn e).filter fun n => (ρ.lookup n).any Def.isClosure).eraseDups
+    match ns.mapM fun n => match ρ.lookup n with
+      | some (.expr d ρ') => (wrapEnv f ρ' d).map fun w => (n, ([] : List String), w)
+      | some (.op ps d ρ') => if ps.isEmpty || !ρ'.isEmpty then none else some (n, ps, d)
+      | _ => none with
+    | none => none
+    | some ws =>
+      if ws.all fun (_, _, w) => ns.all fun m => !(namesIn w).contains m then
+        some (ws.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e)
+      else none
+
+/-- What a part not temporal is an atom of: itself with `ρ`, or, where `ρ` has closures,
+the part with them wrapped around it (`wrapEnv`; of `ENABLED`, its argument) in the empty
+environment, so that the atom has no closure. -/
+def leafAtomOf (ρ : Env) (e : Expr) : Expr × Env :=
+  if ρ.any (·.2.isClosure) then
+    match e with
+    | .op "ENABLED" [y] => match wrapEnv 64 ρ y with
+      | some y' => (.op "ENABLED" [y'], [])
+      | none => (e, ρ)
+    | _ => match wrapEnv 64 ρ e with
+      | some e' => (e', [])
+      | none => (e, ρ)
+  else (e, ρ)
+
+/-- `leaf`, its atom `leafAtomOf`: where `ρ` has no closure, `leaf`. -/
+def leafAtom (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
+  match constBool c ρ e with
+  | some b => if b == pos then .tt else .ff
+  | none => .atom (leafAtomOf ρ e) pos
+
+theorem atomOf_vals {ρ : Env} (h : ρ.any (·.2.isClosure) = false) (e : Expr) : leafAtomOf ρ e = (e, ρ) := by
+  unfold leafAtomOf; simp only [h]; rfl
+
+theorem leafAtom_vals {c : Ctx} {ρ : Env} (h : ρ.any (·.2.isClosure) = false) (pos : Bool) (e : Expr) :
+    leafAtom c ρ pos e = leaf c ρ pos e := by
+  unfold leafAtom leaf
+  cases constBool c ρ e with
+  | some b => rfl
+  | none => simp only [atomOf_vals h]
+
+theorem leafAtom_nil (c : Ctx) (pos : Bool) (e : Expr) : leafAtom c [] pos e = leaf c [] pos e :=
+  leafAtom_vals rfl pos e
+
 /-- The arm a `CASE` whose guards are of constant level takes: that of
 the true guards if they all have the same arm, else `OTHER` if none is.
 (Of true arms that differ, `CASE` chooses among them.) -/
@@ -1131,7 +1190,7 @@ says its guards leave no value open at any step the formula is read at: TLA⁺
 leaves the value open where several guards hold with arms that differ, or none
 holds and there is no `OTHER`. -/
 def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) (settled : Calm := Calm.never) : M Formula := do
-  if !temporal c ρ 64 e then return leaf c ρ pos e
+  if !temporal c ρ 64 e then return leafAtom c ρ pos e
   if h : depth > 1000 then unknown "a temporal formula nested too deep" else
   -- `f /\ g` (`f \/ g`, if not `pos`), and its dual
   let and (f g : Formula) := if pos then Ltl.conj f g else Ltl.disj f g
@@ -1156,18 +1215,18 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) (settl
   -- WF_v(A) == <>[](ENABLED <<A>>_v) => []<><<A>>_v, that is []<>(~ENABLED <<A>>_v \/ <<A>>_v):
   -- one eventuality, not a choice between two that a tableau would carry along.
   -- SF_v(A): []<> in place of <>[], negated <>[]~; the two do not merge.
-  | .op "WF_" [v, a] => pure (always (eventually (or (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))
-                               (leaf c ρ pos (.op "<<A>>_" [a.unmark, v])))))
-  | .op "SF_" [v, a] => pure (or (eventually (always (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
-                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a.unmark, v])))))
+  | .op "WF_" [v, a] => pure (always (eventually (or (leafAtom c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))
+                               (leafAtom c ρ pos (.op "<<A>>_" [a.unmark, v])))))
+  | .op "SF_" [v, a] => pure (or (eventually (always (leafAtom c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
+                               (always (eventually (leafAtom c ρ pos (.op "<<A>>_" [a.unmark, v])))))
   | .op "IF" [p, a, b] =>
     -- a guard of constant level is a constant: the formula is the branch it chooses
     match constBool c ρ p with
     | some g => toLtl c ρ pos (if g then a else b) depth settled
     | none => do
       -- (p /\ a) \/ (~p /\ b)
-      let pa := and (leaf c ρ pos p) (← toLtl c ρ pos a depth settled)
-      pure (or pa (and (leaf c ρ (!pos) p) (← toLtl c ρ pos b depth settled)))
+      let pa := and (leafAtom c ρ pos p) (← toLtl c ρ pos a depth settled)
+      pure (or pa (and (leafAtom c ρ (!pos) p) (← toLtl c ρ pos b depth settled)))
   | .case arms other => match h : caseArm c ρ arms other with
     | some a => have := caseArm_lt h; toLtl c ρ pos a depth settled
     | none =>

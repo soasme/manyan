@@ -761,6 +761,14 @@ theorem valsOk?_cons {R : List _root_.String} {p : _root_.String × Def} {ρ : E
     valsOk? R (p :: ρ) = (valsOk? R [p] && valsOk? R ρ) := by
   simp [valsOk?]
 
+theorem valsOk?_noClosure {R : List _root_.String} {ρ : Env} (h : valsOk? R ρ = true) :
+    ρ.any (·.2.isClosure) = false := by
+  rw [Bool.eq_false_iff]; intro hc
+  obtain ⟨p, hp, hq⟩ := List.any_eq_true.1 hc
+  have := List.all_eq_true.1 h p hp
+  obtain ⟨k, d⟩ := p
+  cases d <;> simp_all [Def.isClosure]
+
 include hM hι mo hw hwd hwv in
 /-- An argument `toLtl` folds to a value means that value at every moment. -/
 theorem fold_den {ρ : Env} {a : Expr} {v : Val} (hρ : valsOk? Rs ρ = true)
@@ -954,7 +962,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
   cases ht : temporal (tie Oracle.exec w n) ρ 64 e
   · simp only [ht, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Bool.and_eq_true] at h hb
     subst h
-    rw [tden_quiet M (quiet_sound hMb hb.1)]
+    rw [leafAtom_vals (valsOk?_noClosure hρ), tden_quiet M (quiet_sound hMb hb.1)]
     exact leaf_tden hM hι mo hw hwd hwv hρ hb.2 b
   simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h hb
   by_cases hd : depth > 1000
@@ -1078,6 +1086,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
   · -- WF_v(a)
     next v a =>
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    simp only [leafAtom_vals (valsOk?_noClosure hρ)]
     try simp only [Bool.and_eq_true] at hb
     have ix : ∀ (X : Expr) p {i j}, leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ X = true →
         ((leaf (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
@@ -1100,6 +1109,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
   · -- SF_v(a)
     next v a =>
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    simp only [leafAtom_vals (valsOk?_noClosure hρ)]
     try simp only [Bool.and_eq_true] at hb
     have ix : ∀ (X : Expr) p {i j}, leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ X = true →
         ((leaf (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
@@ -1143,6 +1153,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
       obtain ⟨A, hA, h⟩ := bind_ok h
       obtain ⟨G, hG, h⟩ := bind_ok h
       simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      simp only [leafAtom_vals (valsOk?_noClosure hρ)]
       have iA := toLtl_tden ρ pos a depth hA hb.1 hρ hk (sub rfl (.tail _ (.head _))) b
       have iG := toLtl_tden ρ pos g depth hG hb.2 hρ hk (sub rfl (.tail _ (.tail _ (.head _)))) b
       have iP := fun p' => leaf_tden hM hι mo hw hwd hwv (pos := p') hρ hp b

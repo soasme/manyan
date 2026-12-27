@@ -145,7 +145,7 @@ end
 /-- Where `parts` reads a formula and folds none of its atoms, `toLtl`
 writes it as their conjunction, `[]` on the atoms of steps. -/
 theorem parts_toLtl (c : Ctx) : ∀ ρ e depth p, parts c ρ e depth = some p →
-    (∀ a ∈ p.1 ++ p.2, constBool c a.2 a.1 = none) →
+    (∀ a ∈ p.1 ++ p.2, constBool c a.2 a.1 = none ∧ a.2.any (·.2.isClosure) = false) →
     ∃ fl, toLtl c ρ true e depth = .ok fl ∧
       ∀ {X : Type u} (I : A → X → X → Bool → Prop) (b : Nat → X), fl.Sat I b ↔ SaysBy (fun a s t => I a s t true) p b := by
   intro ρ e depth
@@ -153,9 +153,10 @@ theorem parts_toLtl (c : Ctx) : ∀ ρ e depth p, parts c ρ e depth = some p �
   | case1 ρ e depth ht =>
     intro p h hc
     rw [parts.eq_def, ite_eq_left ht] at h; cases h
-    have hb : constBool c ρ e = none := hc (e, ρ) (by simp)
+    have hb : constBool c ρ e = none := (hc (e, ρ) (by simp)).1
+    have hρ : ρ.any (·.2.isClosure) = false := (hc (e, ρ) (by simp)).2
     refine ⟨_, by rw [toLtl.eq_def]; simp only [ht, ↓reduceIte]; rfl, fun I b => ?_⟩
-    simp [leaf, hb, Ltl.Sat, SaysBy]
+    simp [leafAtom, hb, leafAtomOf, hρ, Ltl.Sat, SaysBy]
   | case2 ρ e depth ht hd =>
     intro p h; rw [parts.eq_def, ite_eq_right ht, dite_eq_left hd] at h; cases h
   | case3 ρ depth hd a g ht iha ihg =>
@@ -187,9 +188,10 @@ theorem parts_toLtl (c : Ctx) : ∀ ρ e depth p, parts c ρ e depth = some p �
     intro p h hc
     rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd] at h
     simp only [ite_eq_left ha, Option.some.injEq] at h; subst h
-    have hb : constBool c ρ a = none := hc (a, ρ) (by simp)
+    have hb : constBool c ρ a = none := (hc (a, ρ) (by simp)).1
+    have hρ : ρ.any (·.2.isClosure) = false := (hc (a, ρ) (by simp)).2
     have ea : toLtl c ρ true a depth = .ok (.atom (a, ρ) true) := by
-      rw [toLtl.eq_def]; simp only [ha, ↓reduceIte]; simp [leaf, hb]; rfl
+      rw [toLtl.eq_def]; simp only [ha, ↓reduceIte]; simp [leafAtom, hb, leafAtomOf, hρ]; rfl
     refine ⟨.always (.atom (a, ρ) true), by rw [toLtl.eq_def]; simp [ht, hd, ea, bind, Except.bind, pure, Except.pure], fun I b => ?_⟩
     simp [Ltl.Sat, SaysBy, Nat.add_comm]
   | case5 ρ depth hd a ha ht =>
@@ -316,7 +318,7 @@ include hM hι mo hw hwd hwv in
 /-- What `tsem` says of a formula `parts` reads is what its atoms say, as
 `atomIn` reads them. -/
 theorem parts_tsem {f : Expr} {p : List A × List A} (hp : parts (tie Oracle.exec w n) [] f 0 = some p)
-    (hpc : ∀ a ∈ p.1 ++ p.2, constBool (tie Oracle.exec w n) a.2 a.1 = none)
+    (hpc : ∀ a ∈ p.1 ++ p.2, constBool (tie Oracle.exec w n) a.2 a.1 = none ∧ a.2.any (·.2.isClosure) = false)
     (hb : tsemOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs defs true f = true) (b : Behavior U) :
     M.tsem (M.constScope ι Γ) defs f b ↔ SaysBy (fun a s t => AtomSat M ι (M.constScope ι Γ) defs a s t true) p b := by
   obtain ⟨fl, e, i⟩ := parts_toLtl _ [] f 0 p hp hpc
@@ -394,8 +396,8 @@ theorem whileBy_holds_model {Γ : List (_root_.String × Val)}
   have aF := atomsOk?_sound haF
   have aG := atomsOk?_sound haG
   rw [hc] at hf hg htf htg aF aG
-  rw [hbr, whileBy_congr (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => (aF a ha).2.2) htf b)
-    (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => (aG a ha).2.2) htg b)]
+  rw [hbr, whileBy_congr (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => ⟨(aF a ha).2.2, by rw [(aF a ha).1]; rfl⟩) htf b)
+    (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => ⟨(aG a ha).2.2, by rw [(aG a ha).1]; rfl⟩) htg b)]
   exact whileBy_of_closed (holdsCert_closed hR)
     (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aF a ha).1, (aF a ha).2.1⟩)
     (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aG a ha).1, (aG a ha).2.1⟩)
@@ -499,8 +501,8 @@ theorem whileBy_violated_model {Γ : List (_root_.String × Val)}
     exact propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (ok i) (ok (i + 1))
       ⟨⟨ha.1, ha.1.wf hM hι ha.2.1⟩, ha.2.2⟩ hp
   · intro Q hQ
-    rw [whileBy_congr (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => (aF a ha).2.2) htf b)
-      (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => (aG a ha).2.2) htg b)]
+    rw [whileBy_congr (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => ⟨(aF a ha).2.2, by rw [(aF a ha).1]; rfl⟩) htf b)
+      (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => ⟨(aG a ha).2.2, by rw [(aG a ha).1]; rfl⟩) htg b)]
     refine not_whileBy (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aF a ha).1, (aF a ha).2.1⟩)
       (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aG a ha).1, (aG a ha).2.1⟩)
       hQ ok (k := k) ?_ hGk
