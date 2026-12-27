@@ -352,6 +352,8 @@ def fcnE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .except f us => (!decide ("@" ∈ R) && fcnE? θ O R f &&
       us.attach.all fun ⟨q, _⟩ => !q.1.isEmpty && (q.1.attach.all fun ⟨k, _⟩ => core? θ O R k) && core? θ O R q.2) ||
     core? θ O R (.except f us)
+  | .bind .fcn y s body => (!decide (y ∈ reserved) && !decide (y ∈ exceptNames) && !decide (y ∈ R) && setE? θ O R s &&
+      core? θ O R body && !mentions? "$self" body) || core? θ O R (.bind .fcn y s body)
   | e => core? θ O R e
 termination_by e => (sizeOf e, 2)
 decreasing_by
@@ -868,6 +870,14 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             have := List.sizeOf_lt_of_mem hq; have := List.sizeOf_lt_of_mem hk; cases q; simp at *; omega)
             ((hu q hq).1.2 k hk))
           (fun q hq => ihc O R q.2 (by have := List.sizeOf_lt_of_mem hq; cases q; simp at *; omega) (hu q hq).2)
+      · exact .core (hc O R _ hn h)
+    | bind b y s body =>
+      cases b <;> try (unfold fcnE? at h; exact .core (hc O R _ hn h))
+      unfold fcnE? at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      rcases h with ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, hs⟩, hb⟩, hm⟩ | h
+      · exact .lit h1 h2 h3 (ihs O R s (by simp at hn; omega) hs) (hc O R body (by simp at hn; omega) hb)
+          (fun h' => by rw [mentions?_complete h'] at hm; cases hm)
       · exact .core (hc O R _ hn h)
     | _ => unfold fcnE? at h; exact .core (hc O R _ hn h)
     cases e with

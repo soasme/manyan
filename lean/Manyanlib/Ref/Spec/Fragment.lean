@@ -347,6 +347,9 @@ def OpArgOk (θ : Kinds) (R : List _root_.String) : Expr → Prop
       θ.sets g = false ∧ θ.recs g = false
   | _ => False
 
+/-- The names ref's `EXCEPT` binds in the function it makes. -/
+def exceptNames : List _root_.String := ["$k", "$v", "$f"]
+
 mutual
 /-- The expressions the theorem covers, with `O` the operators in scope
 and `R` the recursive functions (`f[x \in S] == e`, `f` applied in `e`):
@@ -427,6 +430,8 @@ written out or kept unevaluated (`FcnValRep`). -/
 inductive FcnE (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
   | core {O R e} : Core θ O R e → FcnE θ O R e
   | name {O R f} : f ∈ O → f ∈ R → θ.fcns f = true → FcnE θ O R (.name f)
+  | lit {O R} {x : _root_.String} {s e : Expr} : x ∉ reserved → x ∉ exceptNames → x ∉ R → SetE θ O R s → Core θ O R e →
+      ¬ Mentions "$self" e → FcnE θ O R (.bind .fcn x s e)
   | except {O R} {f : Expr} {us : List (List Expr × Expr)} : "@" ∉ R → FcnE θ O R f → (∀ q ∈ us, q.1 ≠ []) →
       (∀ q ∈ us, ∀ k ∈ q.1, Core θ O R k) → (∀ q ∈ us, Core θ O R q.2) → FcnE θ O R (.except f us)
 
@@ -604,9 +609,6 @@ structure NatRecOk (θ : Kinds) (O R : List _root_.String) (f x : _root_.String)
   core : Core θ (f :: O) (f :: R) (natIf x a b)
   pa : PredOnly f x false a
   pb : PredOnly f x true b
-
-/-- The names ref's `EXCEPT` binds in the function it makes. -/
-def exceptNames : List _root_.String := ["$k", "$v", "$f"]
 
 /-- What `f == [x \in S |-> e]` asks of `x`, `S` and `e`, for ref to keep the function unevaluated over a
 set it does not enumerate: `x` is none of ref's `EXCEPT` binds (`exceptNames`: ref's `EXCEPT` would read
@@ -1668,6 +1670,15 @@ theorem den_pred_fcn {O R : List _root_.String} {e : Expr} (cf : FcnE θ O R e) 
   match cf with
   | .core ce => exact den_pred ce hp a
   | .name .. => cases hp with | name h1 h2 => rw [den, den, a.other _ h1 h2]
+  | @FcnE.lit _ _ _ y s body hy _ _ cs cb _ =>
+    have nr : y ≠ "app" ∧ y ≠ "-" :=
+      ⟨ne_of_reserved hy (reserved_of_core (by simp [coreOps])), ne_of_reserved hy (reserved_of_core (by simp [coreOps]))⟩
+    cases hp with
+    | bind h1 h2 hs hb =>
+      have hS := den_pred_set cs hs a
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred cb hb (a.cons _ h1 h2 nr.1 nr.2)
+      rw [den, den]; simp only [hS, hB]
   | .except _ cf _ ck cv =>
     cases hp with
     | except h1 h2 hg hk hv =>
@@ -2174,6 +2185,7 @@ theorem FcnE.core_of_const {k n : _root_.Nat} {N O R ρ ρ' e} (hr : EnvRep M ι
   cases cf with
   | core c => exact c
   | except _ _ _ _ _ => cases n <;> simp [Ctx.constLevel] at hk
+  | lit _ _ _ _ _ _ => cases n <;> simp [Ctx.constLevel] at hk
   | @name _ _ f hO hR hc =>
     exfalso
     rcases hr.fcn_def hO hR hc with ⟨ps, d, ρ₀, hps, h1⟩ | ⟨_, _, y, s, e, ρ₀, _, h1, -⟩

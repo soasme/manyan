@@ -345,6 +345,9 @@ theorem FcnE.core_of_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' 
   | except _ _ _ _ _ => cases fuel with
     | zero => cases hg
     | succ f => simp [Gen.target] at hg
+  | lit _ _ _ _ _ _ => cases fuel with
+    | zero => cases hg
+    | succ f => simp [Gen.target] at hg
   | @name _ _ f hO hR hc =>
     exfalso
     have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ f
