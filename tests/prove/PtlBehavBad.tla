@@ -1,8 +1,8 @@
 ---- MODULE PtlBehavBad ----
-\* open: Done_11
+\* open: Done_11 Done_12
 \* unread: Done
 \* PtlBehav's `Spec => Inv` with a false conclusion: `Spec` gives `x = 0`, not
-\* `x = 1`, so the step is read of every behavior and stays open.
+\* `x = 1`. Open as PtlBehav's are.
 EXTENDS TLAPS
 VARIABLE x
 Init == x = 0

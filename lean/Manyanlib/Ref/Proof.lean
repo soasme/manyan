@@ -717,6 +717,12 @@ structure Behav where
   prems : List (Bool × Expr)
   q : Expr
 
+/-- Whether a step of every behavior is proved. It is not: nothing shows
+its statement implies the claim `T => Q` as `tden` reads it, as `toLtl`'s
+`sat_of_writes` does for INV1, liveness and refinement. Such a step is
+written and left open, and no theorem of the module is assembled of it. -/
+def behavBridged : Bool := false
+
 /-- The `T => Q` of the claim, if it is one: `T` temporal after its names
 are unfolded, where `[]` of one moment means nothing. -/
 def behavShape (m : Module) (e : Expr) : Option Behav :=
@@ -1554,12 +1560,13 @@ def onceL : List (_root_.Nat × _root_.String) := [{", ".intercalate (L.map fun 
 QED (`earlier`), its `_steps`; else of `stmts`, its lemma applied to those of
 the facts it takes as hypotheses. -/
 def closedTerm (earlier : List (String × String × List String))
-    (stmts : List (String × String × List String × String × List String)) : Nat → String → Option String
+    (stmts : List (String × String × List String × String × List String)) (open_ : List String) : Nat → String → Option String
   | 0, _ => none
   | fuel + 1, n => do
+    if open_.contains n then none
     if let some (b, _) := earlier.find? (·.2.1 == n) then return s!"({b}_steps M c h hA)"
     let (_, _, fs, _) ← stmts.find? (·.1 == n)
-    let args ← fs.mapM (closedTerm earlier stmts fuel)
+    let args ← fs.mapM (closedTerm earlier stmts open_ fuel)
     pure s!"({n} M c h hA{String.join (args.map (" " ++ ·))})"
 
 /-- Whether `body` names the hypothesis of the fact `f`. -/
@@ -2214,7 +2221,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let form := if bv.isSome then none else formOf base_facts
       let body := match proved form <|> (if late.isEmpty || bv.isSome then none else proved (formOf g.facts)) <|> form with
         | some b => b
-        | none =>
+        | none => if bv.isSome && !behavBridged then " := by\n  sorry\n" else
           -- a step of every behavior: its premises, each `[]p` at the first step, and the cited steps of the same,
           -- then the facts of that moment
           let intro_ := if bv.isSome then "" else "intro s t; "
@@ -2256,7 +2263,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           -- only with the operator unfolded, as its proof had it
           let lates := String.join (late.filterMap fun f =>
             if claimOf.lookup f |>.any (!hasTemporal ·) then
-              (closedTerm earlier stmts (stmts.length + 1) f).map fun t => s!"have := {t} s t; "
+              (closedTerm earlier stmts (behav.map (·.1)) (stmts.length + 1) f).map fun t => s!"have := {t} s t; "
             else none)
           let cited_defs := (earlier.filter (late.contains ·.2.1)).flatMap (·.2.2)
           let theirs : List String := if cited_defs.isEmpty then [] else
@@ -2288,7 +2295,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
     -- the theorem, of its steps: its goal, or its proof's QED's
     let top := provedBy base t.pf
     if let some entry@(_, st, _, (tmpl, es)) := (stmts.find? (·.1 == top)).filter fun _ => !behav.any (·.1 == top) then
-      if let some pf := closedTerm earlier stmts (stmts.length + 1) top then
+      if let some pf := closedTerm earlier stmts (behav.map (·.1)) (stmts.length + 1) top then
         if let some x := t.name then
           earlier := earlier ++ [(x, top, unfolded)]
           tops := tops ++ [entry]

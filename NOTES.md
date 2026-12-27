@@ -93,3 +93,25 @@ Round 3's sketch (section 3 above), built: `Proof.lean`'s `behavShape` is a fift
 - `CRDT_proof` (TLAPS-Bench at 0f56adfc, `scripts/install_proof_libraries.py`): open steps 27 -> 26.
   `OGLiveness_15_qed` is proved (its `OGLiveness_15_2` was already). Compile of the file: 24m37s before, 24m55s
   after, two at once on 4 cores. The other 26 open steps are the same as before.
+
+## #1269, round 5: the bridge of a behavior step is not built; the step is open (`tb-ptl-behav`)
+
+Asked: a lemma that the statement `∀ b, (premises).Sat (stepI M) b → M.holds (den Q (stepAt b 0))` implies the TLA step
+`T => Q` under `tden`, cited by the generator. Not built. No trusted file needs a change; the work is this:
+
+- INV1, liveness and refinement reach `tden` in two parts. `<Thm>_spec` is `∃ f, toLtl .. = .ok f ∧ ∀ b, f.Sat ..`, by
+  `sat_of_writes` from a `Writes` term of the claim (`writesProof`, `specProof`); `toLtl_tsem` (`TemporalRun.lean`,
+  needs `tsemOk?` of the module) then gives `tsem`. A `Writes` term needs `calm_world`, the constants' `Γ`, the
+  sets a `\A` ranges over and `Assumed`, all written once per theorem (`Proof.lean` from `toLtlWorld`), and it
+  is built for one `Live` (`Init`, `[][N]_v`, fairness) only.
+- A behavior step has any `T`. `OGSpec`'s third conjunct, `[](\A n, o \in Node : WF_vars(Gossip(n,o)))`, is a `[]`
+  of a temporal formula: `writes_box` needs a body that is not temporal, and no `Writes` lemma covers `[]` of `WF_`
+  under a `\A`. Reading `T` by `tden` directly needs a `WScope` of the module (`tscopeOf_wscope`, from `ModOk`) to
+  unfold `OGSpec`, which no generated file builds for a step.
+- So the generator writes a behavior step's statement and leaves it open (`behavBridged := false`); `closedTerm`
+  refuses a step that cites it, so no `<Thm>_steps`, `<Thm>_holds` or `<Thm>_spec` rests on it. The prologue
+  that proved it (round 4) stays, for the day the bridge is: set `behavBridged` and the same text is the proof.
+- `PtlBehav`, `PtlBehavBad`: their behavior steps are now open. `CRDT_proof`: open steps 27 again;
+  `OGLiveness_15_qed` is open.
+- Left: `writes_box` of a temporal body, a `Writes` term for any `T` (all of the above, per step), and the world
+  those need, written per module for steps, not per theorem; or `tden` of `T`, through a `WScope`.

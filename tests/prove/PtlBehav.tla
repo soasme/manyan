@@ -1,10 +1,10 @@
 ---- MODULE PtlBehav ----
-\* open:
+\* open: Done_11 Done_12
 \* unread: Done
-\* A step `Spec => Inv`, `Spec` temporal, `Inv` not, is read of every behavior
-\* (`toLtl` writes `[]Inv` as `ltlBox`): `[]P => P` is `box_sat` at the first
-\* step, which the moment form cannot say (see PtlBox). The step is not the
-\* theorem's own claim, so a step may cite it.
+\* A step `Spec => Inv`, `Spec` temporal, `Inv` not, is written of every behavior
+\* (`toLtl` writes `[]Inv` as `ltlBox`), where the moment form cannot say `[]P => P`
+\* (see PtlBox). Nothing shows that statement implies the step as `tden` reads
+\* it, so it is left open, and no `Done_holds` is assembled of it.
 EXTENDS TLAPS
 VARIABLE x
 Init == x = 0

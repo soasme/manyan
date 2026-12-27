@@ -1359,9 +1359,9 @@ for the property's `[Next]_x`; `tests/prove/InvVars`). A `QED` that cites an ear
 `J /\ I /\ [Next]_v => I'` for `[]I`, of `J /\ [Next]_v => [A]_w` for `[][A]_w` (`tests/prove/InvCite`).
 A step `T => Q`, `T` temporal (a name that unfolds to one counts) and `Q` not, is read of every behavior, as
 `toLtl` reads `T`: each conjunct `[]P` of `T`, and each state predicate, is a premise (`ltlBox`, `Ltl.atom`), and the
-claim is `Q` at the first step. `[]P => P` is `box_sat` at that step (`tests/prove/PtlBehav`). The other conjuncts
-of `T` (`WF_`, `<>`, a `[]` over them) are not premises, so the claim is the stronger for it. A step that cites such
-a claim takes its behavior form too, and uses it where its premises are among its own. Where it is the theorem's own
+claim is `Q` at the first step. That statement is written and the step left open (`tests/prove/PtlBehav`): nothing
+shows it implies the step `T => Q` as `tden` reads it, as `toLtl` and `sat_of_writes` do for INV1, liveness and
+refinement, so no `<Thm>_steps` or `<Thm>_holds` is assembled of it (`behavBridged`). Where it is the theorem's own
 claim (`Spec => Inv` of `THEOREM Stays == Spec => Inv`), it stays read of one moment, where `[]` is `default`, which the
 axioms do not fix, and stays open (`tests/prove/PtlBox`): no `<Thm>_holds` is written of a behavior claim yet.
 Any other step is tried with `tla`, which unfolds the definitions,

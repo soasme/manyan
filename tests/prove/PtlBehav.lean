@@ -424,24 +424,14 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 9000000 in
 theorem Done_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, (Ltl.atom (M.den (S M c) (.name "Init")) true).Sat (stepI M) b →
       (ltlBox (M.den (S M c) (.op "[A]_" [.name "Next", .name "x"]))).Sat (stepI M) b →
       (ltlBox (M.den (S M c) (.name "Inv"))).Sat (stepI M) b →
       M.holds (M.den (S M c) (.name "Inv") (stepAt b 0)) := by
-  intro b Hp0 Hp1 Hp2
-  simp only [atom_sat, box_sat] at Hp0 Hp1 Hp2
-  have Hp10 := Hp1 0
-  have Hp20 := Hp2 0
-  clear Hp1 Hp2
-  simp only [stepAt, Nat.reduceAdd] at *
-  generalize b 0 = s at *
-  generalize b 1 = t at *
-  first | tla_bounded 2000000 (tla [«lookup_Spec»]) | sorry
+  sorry
 
-set_option maxHeartbeats 9000000 in
 theorem Done_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Done_11 : ∀ b, (Ltl.atom (M.den (S M c) (.name "Init")) true).Sat (stepI M) b →
@@ -452,16 +442,7 @@ theorem Done_12 {U : Type} (M : Model U) (c : Consts U)
       (ltlBox (M.den (S M c) (.op "[A]_" [.name "Next", .name "x"]))).Sat (stepI M) b →
       (ltlBox (M.den (S M c) (.name "Inv"))).Sat (stepI M) b →
       M.holds (M.den (S M c) (.op "=" [.name "x", .int 0]) (stepAt b 0)) := by
-  intro b Hp0 Hp1 Hp2
-  have := h_Done_11 b Hp0 Hp1 Hp2
-  simp only [atom_sat, box_sat] at Hp0 Hp1 Hp2
-  have Hp10 := Hp1 0
-  have Hp20 := Hp2 0
-  clear Hp1 Hp2
-  simp only [stepAt, Nat.reduceAdd] at *
-  generalize b 0 = s at *
-  generalize b 1 = t at *
-  first | tla_bounded 2000000 (tla [«lookup_Inv»]) | sorry
+  sorry
 
 -- Done_qed: a temporal claim of none of the forms read, left open
 
