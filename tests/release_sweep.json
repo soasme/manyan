@@ -1,0 +1,33 @@
+[
+ {
+  "test": "tests/spec/errors/recursive_fairness_endless_simulate.tla",
+  "args": []
+ },
+ {
+  "test": "tests/spec/errors/recursive_fairness_endless_simulate.tla",
+  "args": [
+   "-workers",
+   "4"
+  ]
+ },
+ {
+  "test": "tests/spec/simulation/depth_negative.tla",
+  "args": []
+ },
+ {
+  "test": "tests/spec/simulation/depth_unbounded.tla",
+  "args": []
+ },
+ {
+  "test": "tests/spec/simulation/depth_zero.tla",
+  "args": []
+ },
+ {
+  "test": "tests/spec/simulation/tlcget_config.tla",
+  "args": []
+ },
+ {
+  "test": "tests/spec/simulation/tlcget_revision.tla",
+  "args": []
+ }
+]
