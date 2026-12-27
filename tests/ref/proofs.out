@@ -793,6 +793,23 @@ invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+module_override_constraint
+invariant C2 proved as written
+deadlock proved as written
+module_override_invariant
+invariant CF proved as written
+deadlock proved as written
+module_override_unscoped
+invariant Uses proved as written
+deadlock proved as written
+module_override_scoped_first
+invariant Uses proved as written
+deadlock proved as written
+LandAfterList
+assumption 1 proved as written
+assumption 2 proved as written
+LandLor
+assumption 1 proved as written
 CfgRows
 invariant Inv proved
 invariant Bad proved
