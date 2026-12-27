@@ -1357,9 +1357,14 @@ none applying itself (`tests/prove/InvOp`; where `I` is not known to be a state 
 and no `<Thm>_spec` is written). A subscript may be another name of the same one (`vars == x`, a step's `[Next]_vars`
 for the property's `[Next]_x`; `tests/prove/InvVars`). A `QED` that cites an earlier `Spec => []J` is proved too: of
 `J /\ I /\ [Next]_v => I'` for `[]I`, of `J /\ [Next]_v => [A]_w` for `[][A]_w` (`tests/prove/InvCite`).
-A step `BY PTL` that reads `[]P` of a hypothesis as `P` stays open where its claim names the temporal formula
-(`Spec => Inv`): that is read of one moment, where `[]` is `default`, which the axioms do not fix
-(`tests/prove/PtlBox`). Any other step is tried with `tla`, which unfolds the definitions,
+A step `T => Q`, `T` temporal (a name that unfolds to one counts) and `Q` not, is read of every behavior, as
+`toLtl` reads `T`: each conjunct `[]P` of `T`, and each state predicate, is a premise (`ltlBox`, `Ltl.atom`), and the
+claim is `Q` at the first step. `[]P => P` is `box_sat` at that step (`tests/prove/PtlBehav`). The other conjuncts
+of `T` (`WF_`, `<>`, a `[]` over them) are not premises, so the claim is the stronger for it. A step that cites such
+a claim takes its behavior form too, and uses it where its premises are among its own. Where it is the theorem's own
+claim (`Spec => Inv` of `THEOREM Stays == Spec => Inv`), it stays read of one moment, where `[]` is `default`, which the
+axioms do not fix, and stays open (`tests/prove/PtlBox`): no `<Thm>_holds` is written of a behavior claim yet.
+Any other step is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 2000000
 thousand heartbeats (ten times Lean's default); a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,

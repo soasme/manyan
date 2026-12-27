@@ -701,6 +701,33 @@ def Ev.exprs (l : Ev) : List String :=
     | none => [s!"({exprLit f.a})", s!"({exprLit f.v})"]) ++
   [s!"({exprLit l.p})", s!"({exprLit l.q})"]
 
+/-- Whether `e` is temporal, or names a definition that is: read of one
+moment, `"[]"` is `default` (`Den.lean`), not what the formula means. -/
+def temporalDeep (m : Module) (e : Expr) : Bool :=
+  let step := fun (ns : List String) => (ns ++ ns.flatMap fun x =>
+    ((m.defs.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD []).eraseDups
+  hasTemporal e || (Spec.Model.fixpoint step (m.defs.length + 1) (Spec.Model.allNames e).eraseDups).any fun x =>
+    m.defs.any fun q => q.1 == x && hasTemporal q.2.2
+
+/-- A claim `T => Q`, `T` temporal and `Q` not, of every behavior: its
+premises are the conjuncts of `T` that are `[]p` (`true`) or a state
+predicate (`false`), each by its `p`; the others are not read, and the claim
+is the stronger for it. -/
+structure Behav where
+  prems : List (Bool × Expr)
+  q : Expr
+
+/-- The `T => Q` of the claim, if it is one: `T` temporal after its names
+are unfolded, where `[]` of one moment means nothing. -/
+def behavShape (m : Module) (e : Expr) : Option Behav :=
+  match unfoldTop m (fun _ => true) e with
+  | .op "=>" [a, g] =>
+    if !temporalDeep m a || temporalDeep m g then none else
+    some { q := g, prems := (conjuncts m (fun _ => true) a).filterMap fun
+      | .op "[]" [p] => if temporalDeep m p then none else some (true, p)
+      | c => if temporalDeep m c then none else some (false, c) }
+  | _ => none
+
 /-- The `S => (P ~> Q)` of the claim, if it is one. -/
 def liveShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) : Option Live :=
   -- `\A x \in s : (S => g)`, of a context, is `S => \A x \in s : g`
@@ -2027,6 +2054,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
     -- the first `nExt` theorems are an extended module's: the module's own are numbered from 1
     let base := t.name.getD s!"thm{k - nExt}"
     let mut stmts := tops
+    -- the steps read of every behavior (`behavShape`), and what each reads
+    let mut behav : List (String × Behav) := []
     let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name
     let named := assumes.filterMap fun | Expr.name x => some (x, x) | _ => none
@@ -2061,6 +2090,13 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let sat (f : String) := s!"({f}).Sat (stepI M) b"
       let atom (e : String) := sat s!"Ltl.atom (SEM{e}) true"
       let bx (e : String) := sat s!"ltlBox (SEM{e})"
+      -- else a claim `T => Q`, of every behavior: not the theorem's own, which has no `_holds` of it
+      let bv : Option Behav :=
+        if (invShape fm g.claim).isSome || (liveShape fm g.claim).isSome || (evShape fm g.claim).isSome ||
+          (refShape fm g.claim).isSome || sameE (unfoldTop fm (fun _ => true) g.claim) (unfoldTop fm (fun _ => true) t.stmt) then none
+        else behavShape fm g.claim
+      let behavStmt (v : Behav) := s!"∀ b, {String.join (v.prems.map fun (box, p) =>
+        (if box then bx s!"({exprLit p})" else atom s!"({exprLit p})") ++ " →\n      ")}M.holds (SEM({exprLit v.q}) (stepAt b 0))"
       let shape : Option (String × List String × String) := match invShape fm g.claim with
         | some (i, n, v, p) => some (invText i n v p, [s!"({exprLit i})", box n v, s!"({exprLit p})"],
           s!"∀ b, {atom s!"({exprLit i})"} →\n      {bx (box n v)} →\n      {bx s!"({exprLit p})"}")
@@ -2074,7 +2110,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         ∀ k, M.holds (SEM{box an w} (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit ai})", box an w],
               s!"∀ b, {atom s!"({exprLit i})"} →\n      {bx (box n v)} →\n      " ++
                 sat s!"Ltl.and (.atom (SEM({exprLit ai})) true) (ltlBox (SEM{box an w}))")
-            | none => if hasTemporal g.claim then none else
+            | none => if let some v := bv then some (behavStmt v, [], "") else if hasTemporal g.claim then none else
               let st := s!"∀ s t, M.holds (SEMclaim_{g.name} \{ cur := s, nxt := t })"
               some (st, [s!"claim_{g.name}"], st)
       let stmt := shape.map fun (st, _) => st.replace "SEM" "M.den (S M c) "
@@ -2099,7 +2135,10 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         let (xs, e) := defChain fm w
         let (ys, e') := defChain fm v
         if sameE e e' then some (xs ++ ys) else none
-      let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
+      -- a step of every behavior is no fact of one moment
+      let formOf (facts_ : List String) : Option String :=
+        let facts_ := facts_.filter fun f => !behav.any (·.1 == f)
+        match invShape fm g.claim (unfolds g) with
         | some (i, n, v, p) =>
           let facts := facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)
           -- the cited invariants of `i /\\ [][n]_v`, each as the statement `invText` writes it
@@ -2172,12 +2211,30 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
               | none, none, none => none
       -- a form of the facts, of the late ones only where the others give none
       let proved (b : Option String) := b.filter (!·.endsWith "  sorry\n")
-      let form := formOf base_facts
-      let body := match proved form <|> (if late.isEmpty then none else proved (formOf g.facts)) <|> form with
+      let form := if bv.isSome then none else formOf base_facts
+      let body := match proved form <|> (if late.isEmpty || bv.isSome then none else proved (formOf g.facts)) <|> form with
         | some b => b
         | none =>
+          -- a step of every behavior: its premises, each `[]p` at the first step, and the cited steps of the same,
+          -- then the facts of that moment
+          let intro_ := if bv.isSome then "" else "intro s t; "
+          let prologue := match bv with
+            | none => ""
+            | some v =>
+              let hs : List String := (List.range v.prems.length).map fun i => s!"Hp{i}"
+              let ids := " ".intercalate hs
+              let boxes := (v.prems.zip hs).filterMap fun (p : (Bool × Expr) × String) => if p.1.1 then some p.2 else none
+              let cited := base_facts.filterMap fun f => (behav.find? fun (x : String × Behav) => x.1 == f).bind fun (_, w) =>
+                (w.prems.mapM fun (c : Bool × Expr) =>
+                  (v.prems.zipIdx.find? fun (d : (Bool × Expr) × Nat) => d.1.1 == c.1 && sameE d.1.2 c.2).map fun (d : (Bool × Expr) × Nat) => s!"Hp{d.2}").map
+                  fun us => s!"  have := h_{f} b {" ".intercalate us}\n"
+              s!"  intro b {ids}\n" ++ String.join cited ++
+              (if hs.isEmpty then "" else s!"  simp only [atom_sat, box_sat] at {ids}\n") ++
+              String.join (boxes.map fun h => s!"  have {h}0 := {h} 0\n") ++
+              (if boxes.isEmpty then "" else s!"  clear {" ".intercalate boxes}\n") ++
+              "  simp only [stepAt, Nat.reduceAdd] at *\n  generalize b 0 = s at *\n  generalize b 1 = t at *\n"
           -- else of the facts at the goal's two states, for `grind` instantiates no `∀ s t`
-          let inst := String.join (base_facts.filter (claimOf.lookup · |>.any (!hasTemporal ·)) |>.map fun f =>
+          let inst := String.join (base_facts.filter (fun f => (claimOf.lookup f |>.any (!hasTemporal ·)) && !behav.any (·.1 == f)) |>.map fun f =>
             s!"have := h_{f} s t; ")
           -- and of each assumption `ASSUME A == e` cited by its name: its part of `hA`, `A` unfolded
           let cited := (List.range assumes.length).filter fun i =>
@@ -2211,12 +2268,12 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           let wide := if (rigidUses D vars g).isEmpty then "" else
             let ls := ", ".intercalate (if lookups.isEmpty then [] else [lookups])
             let go := s!"tla_bounded 2000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
-            s!" | {go}" ++ (if inst.isEmpty then "" else s!" | (intro s t; {inst}{go})")
-          let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
+            s!" | {go}" ++ (if inst.isEmpty then "" else s!" | ({intro_}{inst}{go})")
+          let again := if inst.isEmpty then "" else s!" | ({intro_}{inst}{tla})"
           -- last, so that only a step none of the others closes rests on them, and
       -- capped, for it mostly tries steps that stay open
-          let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
-          s!" := by\n  first | {tla}{wide}{again}{later} | sorry\n"
+          let later := if lates.isEmpty then "" else s!" | tla_capped ({intro_}{inst}{lates}tla [{unfolding}])"
+          s!" := by\n{prologue}  first | {tla}{wide}{again}{later} | sorry\n"
       let cites := cites.filter fun f => !late.contains f || namesFact body f
       let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
         | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
@@ -2226,10 +2283,11 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         thms := thms ++
           s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 9000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
         stmts := stmts ++ [(g.name, st, cites, (shape.map fun (_, es, h) => (h, es)).getD ("", []))]
+        if let some v := bv then behav := behav ++ [(g.name, v)]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim of none of the forms read, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
     let top := provedBy base t.pf
-    if let some entry@(_, st, _, (tmpl, es)) := stmts.find? (·.1 == top) then
+    if let some entry@(_, st, _, (tmpl, es)) := (stmts.find? (·.1 == top)).filter fun _ => !behav.any (·.1 == top) then
       if let some pf := closedTerm earlier stmts (stmts.length + 1) top then
         if let some x := t.name then
           earlier := earlier ++ [(x, top, unfolded)]

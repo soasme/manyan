@@ -72,3 +72,24 @@ for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` do
 `_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
 `OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
 the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
+
+## #1249, round 4: the claim `T => Q`, read of every behavior (`tb-ptl-behav`)
+
+Round 3's sketch (section 3 above), built: `Proof.lean`'s `behavShape` is a fifth shape, after INV1, liveness,
+`<>` and refinement. No trusted file changes; no Spec file changes either (`box_sat` was enough).
+
+- A claim `T => Q`, `T` temporal once its names are unfolded (`temporalDeep`) and `Q` not, is stated
+  `∀ b, (premise).Sat (stepI M) b → ... → M.holds (den Q (stepAt b 0))`. A premise is a conjunct `[]P` of `T` (`ltlBox`)
+  or a state predicate of it (`Ltl.atom`), as `toLtl` writes `OGSpec`'s. The proof is `box_sat` at `k = 0`, then
+  the step's usual `tla` on that moment (`generalize b 0 = s`, `b 1 = t`) with the moment facts it cites.
+- A conjunct that is not `[]P` (`WF_`, `<>`, a `[]` over them: `OGSpec`'s third) is not a premise. The claim is
+  the stronger for it, so it implies `T => Q`; it is not a premise nothing checks. A step citing a claim of this
+  shape takes its behavior form (`h_f : ∀ b, ...`) and applies it where its own premises include the cited ones; no
+  step of one moment cites it (`behav` filters them out of every moment-fact path).
+- Not done: a theorem whose own claim is this shape. It has no `<Thm>_holds`, which would need `toLtl`'s bridge
+  (`<Thm>_spec`'s `sat_of_writes`) for `T => Q`, whose right side is no `Ltl`. Hence a step equal to the theorem's
+  claim stays read of one moment: `tests/prove/PtlBox` (`Stays_11`) stays open, as pinned. `PtlBehav` has the same
+  claims one level down (`Done == Spec => <>(x = 0)`), proved; `PtlBehavBad` has `Spec => x = 1`, open.
+- `CRDT_proof` (TLAPS-Bench at 0f56adfc, `scripts/install_proof_libraries.py`): open steps 27 -> 26.
+  `OGLiveness_15_qed` is proved (its `OGLiveness_15_2` was already). Compile of the file: 24m37s before, 24m55s
+  after, two at once on 4 cores. The other 26 open steps are the same as before.
