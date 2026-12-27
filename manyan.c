@@ -56024,7 +56024,7 @@ static int check_model(const ManyanOptions *o) {
     /* TLC extends the root with the module of each -postCondition, and -dumpTrace json's */
     /* each -dumpTrace's format and file, json's of dump_trace first */
     const char *traces[8];
-    int ntraces = 0;
+    int ntraces = 0, given[4] = {1, 1, 1, 1};   /* the times each was */
     if (o->dump_trace) traces[ntraces++] = "json", traces[ntraces++] = o->dump_trace;
     for (const char *const *p = o->dump_traces; p && p[0] && p[1]; p += 2) {
         /* TLC reads the format in any case */
@@ -56035,8 +56035,9 @@ static int check_model(const ManyanOptions *o) {
         }
         int k = 0;
         while (k < ntraces && strcmp(traces[k], format)) k += 2;
-        traces[k] = format, traces[k + 1] = p[1];   /* as TLC, a format's last file */
+        traces[k] = format, traces[k + 1] = p[1];   /* as TLC, a format's last file, written once for each time */
         if (k == ntraces) ntraces += 2;
+        else given[k / 2]++;
     }
     for (int k = 1; k < ntraces; k += 2) io_files[nio_files++] = traces[k];
     int extra = ntraces / 2 + 2;   /* and -loadTrace's and -validateTrace's */
@@ -56110,7 +56111,7 @@ static int check_model(const ManyanOptions *o) {
         char file[64];
         snprintf(file, sizeof file, "%sFile", m);
         cfg_add("CONSTANT", intern(file), '=', mk_str(intern(traces[k + 1])), 0, 0, NULL);
-        cfg_add("POSTCONDITION", intern(m), 0, NULL, 0, intern(m), NULL);
+        for (int n = 0; n < given[k / 2]; n++) cfg_add("POSTCONDITION", intern(m), 0, NULL, 0, intern(m), NULL);
     }
     if (o->load_trace) {   /* as TLC, a constraint of _JsonTrace, the file its constant, and its view but for the configuration's */
         int m = intern("_JsonTrace"), view = 0;
