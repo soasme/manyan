@@ -356,6 +356,15 @@ table's order. Where it says "Manyan" alone, it means the default.
   own `FiniteSets.tla`: TLC loads its Java operators by the name, so
   `Cardinality` is TLC's whatever the module defines, and so it is in
   Manyan. With `-strict` the module's own definitions are its meaning.
+  A module of CommunityModules is not one of these names (but `Json`,
+  which is built in), and its Java
+  operators stand under `-strict`, as ways to evaluate what its
+  definitions say, except where one gives another value than its
+  definition, which `-strict` then takes: `BagsExt!FoldBag` (the
+  definition applies `op` to `base` once more), `Bitwise!shiftR` (TLC
+  shifts Java's 32-bit ints), `CSV!CSVRead` and `Statistics!ChiSquare`
+  (`TRUE`), `SVG!SVGElemToString`, `SVG!NodeOfRingNetwork` and
+  `SVG!PointOnLine` (Java's quotient rounds toward zero).
 - a `[][Next]_v` whose `v` leaves out a variable: with `-strict` Manyan
   stops (exit 151), as exploring `Next` alone may miss a violation
   ([What is checked](manual.md#what-is-checked)).

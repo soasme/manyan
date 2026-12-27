@@ -28,6 +28,8 @@ is read from the spec's directory, as TLC reads it from its class path. Its
 operators come from their definitions, except those below: TLC overrides
 them in Java from the jar, and Manyan in `manyan-std.c`, giving what that Java
 gives, error messages included.
+With `-strict` they stand too, but for those that give another value than
+their definitions ([strict.md](strict.md)).
 
 | module | operators |
 |---|---|

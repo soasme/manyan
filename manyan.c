@@ -17764,17 +17764,42 @@ static char native_intop(Native f) {
          : f == n_plus ? '+' : f == n_minus ? '-' : f == n_times ? '*' : 0;
 }
 
+/* CommunityModules' overrides that give another value than their TLA+
+   definition, which -strict takes. */
+static const struct { const char *module, *name; } unlike_definition[] = {
+    {"BagsExt", "FoldBag"},   /* the definition applies op to base once more */
+    {"Bitwise", "shiftR"},    /* Java's 32-bit >>> */
+    {"CSV", "CSVRead"},       /* TRUE */
+    {"Statistics", "ChiSquare"},   /* TRUE */
+    {"SVG", "SVGElemToString"}, {"SVG", "NodeOfRingNetwork"},   /* TRUE, a fixed point */
+    {"SVG", "PointOnLine"},   /* Java truncates the quotient */
+};
+
+static int keeps_definition(Module *m, Def *d) {
+    for (size_t i = 0; i < sizeof unlike_definition / sizeof *unlike_definition; i++)
+        if (!strcmp(unlike_definition[i].module, S(m->name)) && !strcmp(unlike_definition[i].name, S(d->name))) return 1;
+    return 0;
+}
+
+static int builtin_module(int name) {
+    for (int i = 0; standard_modules[i].name; i++)
+        if (!strcmp(standard_modules[i].name, S(name))) return 1;
+    return 0;
+}
+
 /* Attaches the native operators to the modules of the standard modules'
    names, as TLC loads its classes by the module's name: one the user
-   supplies too, where an operator of the native's arity is the native;
-   but with -strict, where the module's own definitions are its meaning. */
+   supplies too, where an operator of the native's arity is the native.
+   With -strict a supplied module of a built-in's name means what it
+   defines, and so does an override unlike its definition. */
 static void bind_natives(void) {
     for (int i = 0; i < nmodules; i++) {
         Module *m = modules[i];
-        if (strict && m->supplied) continue;
+        if (strict && m->supplied && builtin_module(m->name)) continue;
         for (int u = 0; u < m->nunits; u++) {
             Def *d = m->units[u].def;
             if (m->units[u].kind != 0 || !d) continue;
+            if (strict && m->supplied && keeps_definition(m, d)) continue;
             if (d->nparams == 2 && d->body && d->body->kind == X_FILTER && d->body->args[0]->kind == K_EQ && d->body->bounds[0].set->kind == K_SUBSET
                 && !strcmp(S(m->name), "FiniteSetsExt") && !strcmp(S(d->name), "kSubset")) d->body->ksubset = 1;
             for (int k = 0; natives[k].module; k++)
