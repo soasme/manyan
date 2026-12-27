@@ -1,0 +1,22 @@
+Error: Attempted to check if the non-enumerable value
+0
+is element of
+{{}, {1}}
+While working on the initial state:
+x = 0
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 5, column 9 to line 5, column 13 in fingerprint_trace_member_subset
+1. Line 7, column 8 to line 7, column 26 in fingerprint_trace_member_subset
+2. Line 7, column 17 to line 7, column 26 in fingerprint_trace_member_subset
+
+Reason:
+Attempted to check if the non-enumerable value
+0
+is element of
+{{}, {1}}
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
