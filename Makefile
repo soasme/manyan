@@ -111,6 +111,8 @@ endif
 # The test scripts need Python 3.12 or later.
 test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-metamorphic test-kept test-tlasm test-backends test-signals test-proc test-examples
 
+# The -workers 4 pass prints what one worker does, but for tests that
+# simulate, which TLC does not hold to that: spec_runner.py's one_worker.
 test-spec: manyan
 	python3 tests/spec_runner.py ./manyan --strict --verbose
 	python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
