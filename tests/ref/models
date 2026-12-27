@@ -229,6 +229,12 @@ FragUnion
 FragMapApp
 FragTupleApp
 FragRecApp
+module_override_constraint
+module_override_invariant
+module_override_unscoped
+module_override_scoped_first
+LandAfterList
+LandLor
 FragFcnLazy
 FragPart
 FragPartFcn
