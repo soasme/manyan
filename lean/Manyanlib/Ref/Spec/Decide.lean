@@ -1624,6 +1624,9 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
   let named := fixpoint (fun N => (all.filter fun q => let θ₀ : Kinds := { params := fun _ => [] }
     !q.2.1.isEmpty || !core? θ₀ N [] q.2.2 && setE? θ₀ N [] q.2.2).map (·.1)) (all.length + 1) []
   let calls := all.map fun (y, qs, d) => (y, qs, subs d)
+  -- an argument that is a set expression, no name: its parameter is bound to a set, one of the names that are sets
+  let isSetArg (a : Expr) : Bool := (match a with | .name _ | .lambda .. => false | _ => true) &&
+    !core? { params := fun _ => [] } named [] a && setE? { params := fun _ => [] } named [] a
   let params (ks : List (_root_.String × List Bool)) := all.map fun (x, ps, d) => (x, ps.zipIdx.map fun (p, i) =>
     (subs d).any (fun | .op o (_ :: _) => o == p | _ => false) ||
     calls.any fun (y, qs, es) => es.any fun
@@ -1631,6 +1634,7 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
         | some (.name q) =>
           (o == x && j == i && (named.contains q || (((ks.lookup y).getD []).zip qs).any fun (k, q') => k && q' == q)) ||
           (y == x && q == p && ((ks.lookup o).getD []).getD j false)
+        | some a => o == x && j == i && isSetArg a
         | _ => false
       | _ => false)
   let ks := fixpoint params (all.foldl (· + ·.2.1.length) 1) []
@@ -1655,9 +1659,10 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
 (`kindsOf`), but for the recursive operators and the functions kept unevaluated, which no `LET` makes
 (a `LET` operator's body does not see the operator itself). -/
 def letKinds (e : Expr) : Kinds :=
-  { kindsOf ((subs e).filterMap fun
+  -- the expression itself stands as a definition, whose calls are the calls of the operators
+  { kindsOf (((subs e).filterMap fun
       | .letIn y ps d _ => some (y, ps, d)
-      | _ => none) with recs := fun _ => false, fcns := fun _ => false }
+      | _ => none) ++ [("$main", [], e)]) with recs := fun _ => false, fcns := fun _ => false }
 
 universe u in
 /-- Where `ref model` finds an assumption of a module TRUE or FALSE, of
