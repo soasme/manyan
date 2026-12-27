@@ -55544,10 +55544,10 @@ static const char *bk_index_url(const char *release) {
 }
 
 /* The scratch directory of what is read of the releases, one of the few a run has. */
+static char *bk_read_scratch;
 static const char *bk_read_dir(void) {
-    static char *dir;
-    if (!dir) dir = bk_tmp();
-    return dir;
+    if (!bk_read_scratch) bk_read_scratch = bk_tmp();
+    return bk_read_scratch;
 }
 
 /* The index of the target's checkers: the latest release's, or release's, which
