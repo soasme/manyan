@@ -13664,11 +13664,10 @@ static __attribute__((noinline)) Value *substituted_value(Def *d, Ctx c, Expr *w
 
 static Value *table_apply(Value *op, Value **args, int n);
 
-/* The configuration's value of d, named without arguments. Rows, d(a) = v,
-   for one that takes none are TLC's OpRcdValue still, which fails applied to
-   no arguments. */
-static inline Value *configured_value(Def *d) {
-    Value *v = d->value;
+/* v, the value of d named without arguments. Rows, d(a) = v, for one that
+   takes none are TLC's OpRcdValue still, which fails applied to none; where
+   d replaces an operator, its arguments are applied to them. */
+static inline Value *named_value(Def *d, Value *v) {
     if (v->kind == V_OPER && v->u.op.table && !(d->kind == D_CONST ? d->arity : d->nparams)) table_apply(v, NULL, 0);
     return v;
 }
@@ -13696,7 +13695,7 @@ static Value *decl_value(Def *d, Ctx c, Expr *where) {
     if (!d->value && root_sym(d->name) && root_sym(d->name)->def != d)   /* a declaration after the first of its name */
         fail_runtime(where, MANYAN_ERROR_CONFIG, "In evaluation, the identifier %s is either undefined or not an operator.", S(d->name));
     if (!d->value) fail_at(where, "The constant parameter %s is not assigned a value by the configuration file.", S(d->name));
-    return configured_value(d);
+    return d->value;
 }
 
 /* The definition a constant operator stands for, a LAMBDA's too, by the
@@ -15195,7 +15194,7 @@ EVAL(ev_at) {
     if (!at_value) fail_at(e, "@ used outside an EXCEPT.");
     return at_value;
 }
-EVAL(ev_decl) { return decl_value(e->def, c, e); }
+EVAL(ev_decl) { return named_value(e->def, decl_value(e->def, c, e)); }
 EVAL(ev_and) { return junction(e, c, 1); }
 EVAL(ev_or) { return junction(e, c, 0); }
 EVAL(ev_enabled) {
@@ -15480,9 +15479,9 @@ static Value *state_def(Def *d) {
 
 /* A call of d itself, whatever the configuration replaces it with. */
 static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
-    if (d->kind == D_CONST || d->kind == D_VAR) return decl_value(d, c, call);
+    if (d->kind == D_CONST || d->kind == D_VAR) return n ? decl_value(d, c, call) : named_value(d, decl_value(d, c, call));
     if (d->value) {
-        if (!n) return configured_value(d);
+        if (!n) return named_value(d, d->value);
         if (d->value->kind != V_OPER || !d->value->u.op.table) return d->value;
         Value **vals = NEWN(Value *, n);   /* the configuration's rows, D(a) = v */
         for (int i = 0; i < n; i++)
@@ -15546,7 +15545,7 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
 static __attribute__((noinline)) Value *call_replaced(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     d = d->replacement;
     if (d->effectful) return eval_body(d->body, (Ctx){NULL, NULL});
-    if (!n && d->kind == D_CONST && d->value) return d->value;   /* as TLC, the configuration's, whatever an instance substitutes for it */
+    if (!n && d->kind == D_CONST && d->value) return named_value(d, d->value);   /* as TLC, the configuration's, whatever an instance substitutes for it */
     if (!n || d->kind != D_CONST) return call_own(d, args, n, c, call);
     Value *v = decl_value(d, c, call);
     if (v->kind != V_OPER) return v;
@@ -35442,8 +35441,8 @@ static int level_bound(Expr *e) {
 }
 
 static Value *constant_value(Expr *e) {
-    if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)
-        return e->def->replacement->value;   /* D <- C, C a constant, whatever D's body */
+    if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)   /* D <- C, C a constant, whatever D's body; rows are applied */
+        return e->def->replacement->value->kind == V_OPER ? NULL : e->def->replacement->value;
     if (e->kind == K_CALL && !e->n && e->def->kind == D_OP && !e->def->nparams && e->def->value)
         return e->def->value->kind == V_OPER ? NULL : e->def->value;   /* D = v, the configuration's, the same; rows are applied */
     if (!strict && e->kind == K_CALL && !e->n && e->def->kind == D_OP && e->def->uncached && !level_bound(e->def->body))
@@ -36378,7 +36377,7 @@ static void evaluate_constants(Module *m) {
             /* TLC's StackOverflowError escapes here, where it ignores other errors. */
             if (stackless == 2) { message(1005, M_ERROR, "%s\n", stack_overflow); stop(MANYAN_ERROR); }
             /* A constant definition that fails is reported as the model is checked. */
-            if (level_bound(c->replacement->body) == 0) { error_reset(); continue; }
+            if (!c->replacement->body || level_bound(c->replacement->body) == 0) { error_reset(); continue; }
             Buf why = {0};
             if (error_module != 1) buf_puts(&why, " - specifically: "), exception_text(&why, error_whole());
             else loc_line(&why, error_expr);
