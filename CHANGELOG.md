@@ -1,5 +1,27 @@
 Unreleased:
 
+2026-12-27 0.36.10:
+
+- Soundness: a temporal property reads TLCGet's counters as the search did; a
+  violated property could pass (#1136).
+- Soundness: a configuration's [M] line no longer changes the definition the
+  configuration names, as TLC; a model TLC rejects could pass (#1194).
+- Crashes: restoring levels after a walk within a walk (#1176); a recursive
+  fairness with no end under -simulate stops as TLC does (#1117); with -dfid, a
+  stack overflow in an invariant is TLC's StackOverflowError, exit 255, and an
+  error met while expanding a state again exits with its status (#1121).
+- TLC is re-pinned to cc8aa015f, and its hint after an invariant that is not a
+  state predicate is printed: "To check a temporal formula, use PROPERTY ..."
+  (#580).
+- Nested fairness is checked without a tableau for the nesting (#277), and a
+  fairness component's nodes are looked up in constant time.
+- As TLC: the VIEW is named where a value it leaves out cannot be stored
+  (#400); Json writes a function's non-string keys in order (#828); states are
+  counted as TLC counts them in three cases (#865); JSON and CSV records are
+  printed as records whatever their fields (#1004); actions are labelled and
+  located, and a fingerprinted record's fields ordered (#863); an ALIAS is
+  shown as TLC shows it in five cases (#862).
+
 2026-12-27 0.36.9:
 
 - Soundness: no value is kept of an expression that reads a variable, whatever
