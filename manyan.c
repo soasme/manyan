@@ -16211,14 +16211,15 @@ NATIVE(n_cardinality) {
 
 /* As TLC's deepNormalize of a set it keeps as its definition: it sorts
    the sets that make it, failing on one it cannot. */
+static void deep_normalize(Value *v);
 static void sort_parts(Value *v) {
     if (v->kind == V_SET && v->u.set.product) v = v->u.set.product;   /* the product TLC keeps */
     if (v->kind != V_LAZY) return;
     switch (v->lazy) {
     case L_ENUM: enumerate(v); return;
-    case L_UNION: union_sets(v); return;
+    case L_UNION: union_sets(v); deep_normalize(v->u.l.a); return;
     case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: sort_parts(v->u.l.b); /* fall through */
-    case L_SUBSET: sort_parts(v->u.l.a); return;
+    case L_SUBSET: case L_FILTER: sort_parts(v->u.l.a); return;   /* a filter sorts the set it is of */
     case L_TIMES: case L_RCDSET: for (int i = 0; i < v->n; i++) sort_parts(v->u.l.names[v->n + i]); return;
     }
 }
