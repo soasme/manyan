@@ -693,10 +693,18 @@ PATH='{ENV["PATH"].replace("'", "'\\''")}' exec sh -c "$last"
                 check("StrictHostKeyChecking=no" not in log.read_text(), "ssh's checks turned off")
             p.run("-sync", says=["installed 1 package"])
             check(p.installed() == ["Lib.tla"], p.installed())
-        if SHIM:   # a server that takes no GIT_PROTOCOL answers in version 0: refused, not waited on
-            fake.write_text(fake.read_text().replace("exec sh -c", "unset GIT_PROTOCOL; exec sh -c"))
-            p = Project(manyan, base, "old", {"lib": {"git": f"git@example.org:{path}", "version": "1"}})
-            p.fails("-sync", says=["cannot read git@example.org:"])
+        # a server that takes no GIT_PROTOCOL answers in version 0: a tag's commit,
+        # and one that is no ref's, which such a server gives only with all of them
+        old = lib.git("rev-parse", "v1.0.0^{commit}")
+        lib.commit({"Lib.tla": module("Lib", "One == 1")}, "v1.1.0")
+        fake.write_text(fake.read_text().replace("exec sh -c", "unset GIT_PROTOCOL; exec sh -c"))
+        for name, dep in [("tagged", {"version": "1.1"}), ("pinned", {"commit": old}), ("absent", {"commit": "0" * 40})]:
+            p = Project(manyan, base, name, {"lib": {"git": f"git@example.org:{path}", **dep}})
+            if name == "absent":
+                p.fails("-sync", says=["has no commit " + "0" * 40])
+                continue
+            p.run("-sync", says=["installed 1 package"])
+            check(p.installed() == ["Lib.tla"], p.installed())
     finally:
         for env in envs:
             del env["GIT_SSH_COMMAND"], env["GIT_SSH_VARIANT"]
