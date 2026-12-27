@@ -21481,6 +21481,18 @@ static Value ***replay_steps;  /* if replay_keeping, the successors up to the on
 static int nreplay_steps, replay_keeping;
 static int replay_last;        /* the last action replayed, of a successor not completely specified; 0 for all */
 static int replay_too_many;      /* a rebuild had too many successors */
+/* With -continue, the violations the replay finds: TLC reports each and goes on. */
+typedef struct { Value **st; int action, check, property; } Rebad;
+static Rebad *replay_bad;
+static int nreplay_bad;
+
+static void replay_found_bad(int check, int property) {
+    Value **st = memcpy(NEWN(Value *, nvars), gen_target, sizeof(Value *) * (size_t)nvars);
+    for (int i = 0; i < nvars; i++) materialize(st[i]);
+    replay_bad = xrealloc(replay_bad, sizeof *replay_bad * (size_t)(nreplay_bad + 1));
+    replay_bad[nreplay_bad++] = (Rebad){st, replay_action, check, property};
+}
+
 static int replay_emit(void) {
     int complete = 1;
     for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
@@ -21521,11 +21533,15 @@ static int replay_emit(void) {
         }
         if (inside >= 0) {
             replay_invariant = 1;
-            if (check_list(invariants, ninvariants, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+            int bad = check_list(invariants, ninvariants, gen_target);
+            if (bad >= 0 && !keep_going) { replay_violated = 1; raise_error(); }
+            if (bad >= 0) replay_found_bad(bad, 0);
             replay_invariant = 0;
         }
         /* as TLC, the action properties of every step, seen or not */
-        if (check_actions(action_props, naction_props, cur_state, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+        int bad = check_actions(action_props, naction_props, cur_state, gen_target);
+        if (bad >= 0 && !keep_going) { replay_violated = 1; raise_error(); }
+        if (bad >= 0) replay_found_bad(bad, 1);
         replay_queued += inside > 0;
     }
     if (replay_checks && complete) {
@@ -29284,6 +29300,21 @@ static int continued_trace(const char *check, int name, Value **st) {
     return failed;
 }
 
+/* The violations the replay found, reported in the order it found them. */
+static void report_replay_bad(void) {
+    int action = cur_action, n = nreplay_bad;
+    nreplay_bad = 0;
+    for (int i = 0; i < n; i++) {
+        Rebad b = replay_bad[i];
+        int name = b.property ? action_props[b.check].name : invariants[b.check].name;
+        message(b.property ? 2112 : 2110, M_ERROR, b.property ? "Action property %s is violated.\n" : "Invariant %s is violated.\n", S(name));
+        found_violated(name);
+        cur_action = b.action;
+        continued_trace(b.property ? "action property" : "invariant", name, b.st);
+    }
+    cur_action = action;
+}
+
 static int live_fails(int own);
 static int live_fails_from(int lo, int own);
 static int live_stack(int idx);
@@ -33743,6 +33774,14 @@ static int search(void) {
                 fp_depth = 0;
                 again = replay_error(decode_state(expanding), NULL) && !replay_violated;
                 replay_counting = 0;
+                if (nreplay_bad) {   /* each report replays too: the failure's state is kept */
+                    ErrorState first = error_save();
+                    Check *check = error_check;
+                    Value **state = error_state;
+                    int status = violation;
+                    report_replay_bad();
+                    error_restore(&first), error_check = check, error_state = state, violation = status;
+                }
                 if (again) cur_action = replay_action;   /* the successor it failed on is this action's */
                 rfp = fp_depth < 64 ? fp_depth : 64;   /* a value the replay could not fingerprint */
                 memcpy(rfps, fp_trace, sizeof(Expr *) * (size_t)rfp);
@@ -52812,7 +52851,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
