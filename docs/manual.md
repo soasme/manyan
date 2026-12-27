@@ -1066,9 +1066,10 @@ Not supported, by decision, each for the reason given:
   property's `PrintT` prints at each check), so the two stop at other
   states, with other counts and traces, but a model gives Manyan the same
   ones each time (with `-minimize`, Manyan checks only once the search
-  ends; with `-lncheck final` only a finite counterexample stops it). A model that violates a liveness property, and an invariant in a
-  state the search would expand later, is reported for the property, as
-  TLC does where a progress report comes first. A check that
+  ends; with `-lncheck final` only a finite counterexample stops it). A
+  model that violates a liveness property, and an invariant in a state the
+  search would expand later, is reported for the property, as TLC does
+  where a progress report comes first. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:
