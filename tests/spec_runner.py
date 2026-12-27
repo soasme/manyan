@@ -297,7 +297,7 @@ def dumped(directory, options):
         text += f"--- {dot.name}\n"
         for line in dot.read_text().splitlines():
             line, rank, ranks = line.partition("{rank = same; ")   # after a label cut short too
-            line = re.sub(r"(^|-> )(-?\d+)(?= )", number, line)
+            line = re.sub(r"(^|-> )(-?\d+)(?=[ ;])", number, line)
             if rank:   # TLC's in the order of a hash set of its fingerprints
                 ranked = [re.sub(r"^()(-?\d+)$", number, s) for s in ranks[:-2].split(";")]
                 line += rank + ";".join(sorted(ranked, key=lambda s: int(s[1:]))) + ";}"

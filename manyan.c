@@ -29052,18 +29052,45 @@ static void dump_unflushed(void) {
     dump_unclosed = 1;
 }
 
+/* Under -dfid, TLC ranks the sources by the depth it expands each at, which
+   may differ between expansions: (depth << 32 | state), a state once a depth. */
+static uint64_t *dfid_ranks;
+static size_t dfid_nranks, dfid_capranks;
+static void dfid_rank(int depth, int idx) {
+    uint64_t r = (uint64_t)depth << 32 | (uint32_t)idx;
+    if (dfid_nranks && dfid_ranks[dfid_nranks - 1] == r) return;
+    if (dfid_nranks == dfid_capranks) dfid_ranks = xrealloc(dfid_ranks, sizeof *dfid_ranks * (dfid_capranks = 2 * dfid_capranks + 64));
+    dfid_ranks[dfid_nranks++] = r;
+}
+static int by_rank(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
 static void dump_close(void) {
+    if (dfid_nranks) {   /* the initial states' are among them */
+        for (int i = 0; i < dump_nranked; i++) dfid_rank(1, dump_ranked[i]);
+        qsort(dfid_ranks, dfid_nranks, sizeof *dfid_ranks, by_rank);
+        dump_nranked = 0;
+        for (size_t i = 0; i < dfid_nranks; i++) {
+            if (i && dfid_ranks[i] == dfid_ranks[i - 1]) continue;
+            if (!i || dfid_ranks[i] >> 32 != dfid_ranks[i - 1] >> 32) fprintf(dump_file, "%s{rank = same; ", i ? "}\n" : "");
+            fprintf(dump_file, "%lld;", (long long)state_fp((int)(uint32_t)dfid_ranks[i]));
+        }
+    }
     for (int i = 0; i < dump_nranked; i++) {
         int s = dump_ranked[i];
         if (!i || state_depth(s) != state_depth(dump_ranked[i - 1])) fprintf(dump_file, "%s{rank = same; ", i ? "}\n" : "");
         fprintf(dump_file, "%lld;", (long long)state_fp(s));
     }
-    if (!dump_text && !dump_unclosed) fprintf(dump_file, "%s}\n}", dump_nranked ? "}\n" : "");
+    if (!dump_text && !dump_unclosed) fprintf(dump_file, "%s}\n}", dump_nranked || dfid_nranks ? "}\n" : "");
     fclose(dump_file);
     dump_file = NULL;
     xfree(dump_ranked);
     dump_ranked = NULL;
     dump_nranked = capdump_ranked = 0;
+    xfree(dfid_ranks);
+    dfid_ranks = NULL, dfid_nranks = dfid_capranks = 0;
     xfree(dump_redo);
     dump_redo = NULL;
     dump_nredo = 0;
@@ -33137,7 +33164,7 @@ static int dfid_expand(int s, int pos) {
                 if (dfid_err(MANYAN_FAILURE_EVAL, 0)) print_unspecified(t), dfid_trace(0, s, t);
                 return dfid_nonleaf;
             }
-            int status = 0;   /* TLC's NEW: one outside the model too */
+            int status = 0, known = nstates;   /* TLC's NEW: one outside the model too */
             dfid_outside = check_list(constraints, nconstraints, t) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, t) >= 0;
             if (!dfid_outside) {
                 uint64_t fp = fingerprint(t, cur_level + 1);
@@ -33147,6 +33174,11 @@ static int dfid_expand(int s, int pos) {
                     found = add_state(t, fp, s, a, 1);
                     if (found == dfid_capstatus) dfid_status = xrealloc(dfid_status, sizeof(int) * (size_t)(dfid_capstatus *= 2));
                     dfid_status[found] = dfid_level << 2 | dfid_leveled;
+                }
+                if (dump_file) {   /* TLC writes each step it takes, a state when new */
+                    if (!dump_text) fprintf(dump_file, "%lld -> %lld;\n", (long long)state_fp(s), (long long)state_fp(found));
+                    if (found >= known) dump_state(state_fp(found), 0, pos + 2, t, cur_state);
+                    if (!dump_text) dfid_rank(pos + 1, s);
                 }
                 all_done &= (status & DFID_DONE) != 0;
                 dfid_nonleaf &= !dfid_leaf(status);
@@ -52568,7 +52600,7 @@ static void reset_check(void) {
     Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
-    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
+    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after); Z(dfid_ranks); Z(dfid_nranks); Z(dfid_capranks);
     Z(dump_ranked); Z(dump_nranked); Z(capdump_ranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
@@ -52811,10 +52843,11 @@ static int check_model(const ManyanOptions *o) {
     view_trace = o->view;
     keep_going = o->keep_going;
     dfid_max = o->dfid_given && !o->simulate && !o->symbolic ? (int)(o->dfid < INT_MAX ? o->dfid : INT_MAX) : -1;
-    if (dfid_max >= 0 && (o->dump || o->checkpoint || o->recover)) {
-        fprintf(stderr, "manyan: -dfid takes no -dump, -checkpoint or -recover\n");
+    if (dfid_max >= 0 && o->recover) {
+        fprintf(stderr, "manyan: -dfid takes no -recover\n");
         return MANYAN_ERROR;
     }
+    if (dfid_max >= 0 && o->checkpoint) fprintf(stderr, "manyan: warning: with -dfid, no checkpoint is written\n");
     if (o->simulate && o->recover) {
         fprintf(stderr, "manyan: -simulate takes no -recover: a simulation has no checkpoint\n");
         return MANYAN_ERROR;
