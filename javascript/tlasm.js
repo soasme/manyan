@@ -416,7 +416,7 @@ function install(dir, ps, old, current) {
       const copy = target !== null && noLinks(dir);
       if (same && !linked && (target === null || copy)) return;
       if (current && had !== null && !same) process.stdout.write(`tlasm: restored ${path}, which did not match tlasm.lock\n`);
-      if (copy) say(bytes(`tlasm: copied ${path}, as this system makes no symlink: run manyan -sync after editing ${text(p.path)}`));
+      if (copy) say(`tlasm: copied tlasm_modules/${fileName(f)}, as this system makes no symlink: run manyan -sync after editing ${p.path}`);
       if (!(target !== null && !copy ? link(target, path) : stage(path, p.text[k]))) {
         written.forEach((w) => removeAt(staged(w)));
         tlDie(`cannot write ${path}`);
