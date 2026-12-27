@@ -30,6 +30,7 @@ import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Tableau
 import Manyanlib.Ref.Spec.Frame
 import Manyanlib.Ref.Spec.LazyRep
+import Manyanlib.Ref.Spec.LazyFcn
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
 import Manyanlib.Ref.Seqs
@@ -291,6 +292,12 @@ namespace Manyanlib.Ref
 -- (`Manyanlib/Ref/Spec/LazyRep.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
+-- Functions whose values are sets (`Sub == [i \in Nat |-> SUBSET {i}]`), applied, `DOMAIN`'d, `EXCEPT`ed and compared, and sets named by
+-- a definition, read lazily (`Manyanlib/Ref/Spec/LazyFcn.lean`): `=` of any two values kept unevaluated or not, the definitions
+-- as `DefsLRep`, the walk's `topF?`, and the twins of the two headlines above.
+#assert_axioms Spec.Model.model_invariant_lazyF Spec.Model.invariant_holds_lazyF Spec.Model.invariant_den_lazyF Spec.Model.model_assume_lazyF
+#assert_axioms Spec.Model.topF_rep Spec.Model.eqTop_rep Spec.Model.inTop_rep Spec.Model.domain_setRep Spec.Model.LRep.eq_any
+#assert_axioms Spec.Model.defsAll Spec.Model.defsLRep_of_checkF Spec.Model.setFcn_shape Spec.Model.equal_lazySet_lazyFcn
 -- What `ref trace` says of a trace of states as it checks them, of such a module: a behavior, the first state
 -- that is not, the first an invariant is false of, a lasso's loop, fairness and properties, so in every model
 -- (`Manyanlib/Ref/Spec/Decide.lean`).

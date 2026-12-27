@@ -813,10 +813,10 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
-invariant OutsideApp not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
-invariant OutsideDom not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
-invariant OutsideExcept not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
-invariant OutsideCompared not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
+invariant OutsideApp proved
+invariant OutsideDom proved
+invariant OutsideExcept proved
+invariant OutsideCompared proved
 FragLetFcn
 assumption 1 proved as written
 invariant Applied proved as written
