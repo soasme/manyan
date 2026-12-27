@@ -658,10 +658,57 @@ def other_hands(manyan, base):
         p.run("-sync")
         check(p.installed() == ["Old.tla"], p.installed())
 
-    if SHIM:   # SSH is MANYAN's alone
-        for url in "git@example.org:a/b.git", "ssh://git@example.org:22/a/b":
-            p = Project(manyan, base, f"s{len(url)}", {"a": {"git": url, "version": "1"}})
-            p.fails("-sync", says=["does not do SSH: write it https://example.org/a/b, or use the manyan program"])
+
+
+def ssh_sources(manyan, base):
+    """user@host:path and ssh:// sources, over a fake ssh that runs
+    git-upload-pack here, and what it is given."""
+    base.mkdir()
+    lib = Repo(base, "o'lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0", annotated=True)
+    log, fake = base / "argv", base / "fake-ssh"
+    # the remote command is the last argument, a line for the server's shell
+    fake.write_text(f"""#!/bin/sh
+printf '%s\\n' "$@" "$GIT_PROTOCOL" >> '{str(log).replace("'", "'\\''")}'
+for last; do :; done
+PATH='{ENV["PATH"].replace("'", "'\\''")}' exec sh -c "$last"
+""")
+    fake.chmod(0o755)
+    named = str(fake).replace("'", "'\\''")
+    envs = [ENV] + ([SHIM[1]] if SHIM else [])
+    for env in envs:
+        env.update(GIT_SSH_COMMAND=f"'{named}'", GIT_SSH_VARIANT="ssh")
+    try:
+        path = str(lib.bare)
+        remote = "git-upload-pack '" + path.replace("'", "'\\''") + "'"
+        for i, (url, args) in enumerate([(f"git@example.org:{path}", ["git@example.org"]),
+                                         (f"ssh://git@example.org:2222{path}", ["-p", "2222", "git@example.org"])]):
+            p = Project(manyan, base, f"p{i}", {"lib": {"git": url, "version": "1"}})
+            log.write_text("")
+            p.run("-lock", says=["locked 1 package"])
+            if SHIM:   # each run of ssh, as git's, and MANYAN's after
+                asked = ["-o", "SendEnv=GIT_PROTOCOL", *args, remote, "version=2"]
+                got = log.read_text().splitlines()
+                check(got[:len(asked)] == asked, f"ssh was given {got[:len(asked)]}, not {asked}")
+                check("StrictHostKeyChecking=no" not in log.read_text(), "ssh's checks turned off")
+            p.run("-sync", says=["installed 1 package"])
+            check(p.installed() == ["Lib.tla"], p.installed())
+        if SHIM:   # a server that takes no GIT_PROTOCOL answers in version 0: refused, not waited on
+            fake.write_text(fake.read_text().replace("exec sh -c", "unset GIT_PROTOCOL; exec sh -c"))
+            p = Project(manyan, base, "old", {"lib": {"git": f"git@example.org:{path}", "version": "1"}})
+            p.fails("-sync", says=["cannot read git@example.org:"])
+    finally:
+        for env in envs:
+            del env["GIT_SSH_COMMAND"], env["GIT_SSH_VARIANT"]
+    if SHIM:
+        p = Project(manyan, base, "none", {"a": {"git": "ssh://git@example.org:22/a/b.git", "version": "1"}})
+        had = SHIM[1]["PATH"]
+        SHIM[1]["PATH"] = had.split(os.pathsep)[0]   # the stubs alone
+        SHIM[1].pop("GIT_SSH", None)
+        try:
+            p.fails("-sync", says=["SSH needs an ssh program on PATH, or write it https://example.org/a/b"])
+        finally:
+            SHIM[1]["PATH"] = had
 
 
 def malformed(manyan, base):
@@ -797,7 +844,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
