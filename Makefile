@@ -701,6 +701,7 @@ site: javascript/manyan.mjs
 	mkdir -p $(OBJDIR)/site/manyan
 	cp examples/DieHard.tla examples/DieHard.cfg $(OBJDIR)/site/
 	cp javascript/index.js javascript/engine.js javascript/worker.js javascript/manyan.mjs javascript/manyan.wasm $(OBJDIR)/site/manyan/
+	cp scripts/install.sh $(OBJDIR)/site/install.sh
 	git rev-parse HEAD > $(OBJDIR)/site/commit.txt
 
 install: manyan
