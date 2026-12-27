@@ -1,12 +1,15 @@
 // As much of git as tlasm needs, with no git to run (#1432): a repository's
 // tags, its HEAD, and the files of a commit, read from a directory (file://)
-// or asked of a server over https (smart HTTP, protocol version 2). SHA-1
+// or asked of a server, over https (smart HTTP) or through the system's ssh,
+// in protocol version 2, or 0 where the server answers so. SHA-1
 // repositories only. Ref names are latin1 strings, ids hexadecimal ones.
 // What is read is untrusted: it is bounded, and what is not as git writes it
 // is an error, never a crash.
 
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { response, roots } from "./backend.js";
@@ -221,23 +224,49 @@ function local(path) {
   return { get, refs, head, peeled: new Map() };
 }
 
-/* ------------------------------------------------------------------ https */
+/* --------------------------------------------------------------- the wire */
 
 const pkt = (line) => (Buffer.byteLength(line, "latin1") + 4).toString(16).padStart(4, "0") + line;
 
-/** The pkt-lines of data: a line, or a flush (0) or delimiter (1). */
-function* lines(data) {
-  for (let p = 0; p < data.length;) {
-    const head = data.toString("latin1", p, p + 4), n = /^[0-9a-f]{4}$/.test(head) ? parseInt(head, 16) : -1;
-    if (n < 0 || n === 3 || p + n > data.length) bad("not a pkt-line");
-    const line = n >= 4 ? data.subarray(p + 4, p + n) : n;
+/** The pkt-lines of data from at: a line, or a flush (0) or delimiter (1), each
+ *  with where the next starts; it stops at one that data cuts short. */
+function* packets(data, at = 0) {
+  while (at + 4 <= data.length) {
+    const head = data.toString("latin1", at, at + 4), n = /^[0-9a-f]{4}$/.test(head) ? parseInt(head, 16) : -1;
+    if (n < 0 || n === 3) bad("not a pkt-line");
+    if (at + n > data.length) return;
+    const line = n >= 4 ? data.subarray(at + 4, at + n) : n;
     if (n >= 4 && line.toString("latin1", 0, 4) === "ERR ") throw new Error(line.toString("latin1", 4).trim());
-    yield line;
-    p += n < 4 ? 4 : n;
+    at += n < 4 ? 4 : n;
+    yield [line, at];
   }
 }
 
+/** The pkt-lines of an answer, the whole of it. */
+function lines(data) {
+  const found = [];
+  let end = 0;
+  for (const [line, next] of packets(data)) found.push(line), end = next;
+  if (end !== data.length) bad("an answer cut short");
+  return found;
+}
+
 const textOf = (line) => line.toString("latin1").replace(/\n$/, "");
+
+/** The server's advertisement at the start of data, {version, lines, end},
+ *  or null if data does not hold all of it yet. */
+function advertisement(data) {
+  const found = [];
+  let service = false;
+  for (const [line, end] of packets(data)) {
+    if (line === 0) {
+      if (!service) return { version: found.length && textOf(found[0]) === "version 2" ? 2 : 0, lines: found, end };
+      service = false;
+    } else if (!found.length && line[0] === 35) service = true;   // http's "# service", and its flush
+    else found.push(line);
+  }
+  return null;
+}
 
 /** A request's answer from an https server: {data, url}, url where redirects led. */
 async function http(url, options) {
@@ -267,40 +296,99 @@ async function http(url, options) {
 
 const PROTOCOL = { "Git-Protocol": "version=2" };
 
-/** upload-pack at url, over https. */
+/** upload-pack at url, over https: talk(make) sends what make says of the
+ *  advertisement, if anything, and gives {version, lines, reply}. */
 function https(url) {
   let base = url.replace(/\/+$/, ""), greeted;
   const greet = async () => {
     const { data, url: at } = await http(`${base}/info/refs?service=git-upload-pack`, { headers: PROTOCOL });
     at.search = "";
     base = at.href.replace(/\/info\/refs$/, "");
-    for (const line of lines(data)) {
-      if (typeof line === "number" || line[0] === 35) continue;   // http's "# service"
-      if (textOf(line) === "version 2") return;
-      break;
-    }
-    throw new Error("the server does not speak git's protocol version 2");
+    return advertisement(data) ?? bad("no advertisement");
   };
-  /** The answer's lines to command with these arguments. */
-  return async (command, args) => {
-    await (greeted ??= greet());
-    const body = Buffer.from(pkt(`command=${command}\n`) + pkt("agent=manyan\n") + "0001" + args.map((a) => pkt(`${a}\n`)).join("") + "0000", "latin1");
-    const { data } = await http(`${base}/git-upload-pack`, { method: "POST", body, headers: { ...PROTOCOL,
-      "Content-Type": "application/x-git-upload-pack-request", Accept: "application/x-git-upload-pack-result" } });
-    return lines(data);
+  return async (make) => {
+    const said = await (greeted ??= greet()), body = make(said);
+    if (!body) return said;
+    const headers = { "Content-Type": "application/x-git-upload-pack-request", Accept: "application/x-git-upload-pack-result",
+                      ...(said.version === 2 ? PROTOCOL : {}) };
+    return { ...said, reply: lines((await http(`${base}/git-upload-pack`, { method: "POST", body, headers })).data) };
   };
 }
 
+const env = (name) => process.env[name] || undefined;
+const runs = (path) => { try { fs.accessSync(path, fs.constants.X_OK); return fs.statSync(path).isFile(); } catch { return false; } };
+
+/** Whether there is an ssh to run. */
+export const hasSsh = () => !!(env("GIT_SSH_COMMAND") ?? env("GIT_SSH")) || (process.env.PATH ?? "").split(delimiter).some((d) => runs(join(d || ".", "ssh")));
+
+/** {to, port, path} of an ssh:// or user@host:path URL: nothing ssh, or the
+ *  server's git-upload-pack, would take for an option. */
+function sshTarget(url) {
+  let to, port, path;
+  if (url.startsWith("ssh://")) {
+    const m = /^ssh:\/\/([^/]*?)(?::(\d*))?(\/.*)$/.exec(url);
+    if (!m) bad("an ssh URL with no path");
+    const decoded = (s) => s.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    to = decoded(m[1]).replace(/\[|\]/g, ""), port = m[2] || undefined, path = decoded(m[3]).replace(/^\/~/, "~");
+  } else {
+    const colon = url.indexOf(":");
+    to = url.slice(0, colon), path = url.slice(colon + 1);
+  }
+  const host = to.slice(to.lastIndexOf("@") + 1);
+  if (!host || to.startsWith("-") || host.startsWith("-") || !path || path.startsWith("-") || url.includes("\0")) bad("an ssh URL");
+  return { to, port, path };
+}
+
+/** upload-pack at url through the system's ssh, the transport only, as git runs
+ *  it: an ssh for each talk. */
+function ssh(url) {
+  return (make) => new Promise((done, fail) => {
+    const { to, port, path } = sshTarget(url);
+    const word = (latin) => Buffer.from(latin, "latin1").toString();
+    const args = ["-o", "SendEnv=GIT_PROTOCOL", ...(port ? ["-p", port] : []), word(to), word(`git-upload-pack '${path.replace(/'/g, "'\\''")}'`)];
+    const command = env("GIT_SSH_COMMAND"), options = { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, GIT_PROTOCOL: "version=2" } };
+    const child = command ? spawn("sh", ["-c", `${command} "$@"`, command, ...args], options) : spawn(env("GIT_SSH") ?? "ssh", args, options);
+    const pieces = [];
+    let size = 0, said, failed;
+    const stop = (e) => { failed ??= e; child.kill(); };
+    child.on("error", fail);
+    child.stdin.on("error", () => {});   // its exit status says
+    child.stdout.on("data", (piece) => {
+      pieces.push(piece);
+      if ((size += piece.length) > MAX_OBJECT) return stop(new Error("an answer too large"));
+      if (said || failed) return;
+      try {
+        said = advertisement(Buffer.concat(pieces));
+        if (said) child.stdin.end(make(said) ?? Buffer.from("0000"));
+      } catch (e) { stop(e); }
+    });
+    child.on("close", (status) => {
+      try {
+        if (failed) throw failed;
+        const reply = said && lines(Buffer.concat(pieces).subarray(said.end));
+        if (status || !said) throw new Error(`ssh: exit ${status}`);
+        done({ ...said, reply });
+      } catch (e) { fail(e); }
+    });
+  });
+}
+
+/** A version 2 command. */
+const request = (command, args) => Buffer.from(pkt(`command=${command}\n`) + pkt("agent=manyan\n") + "0001" + args.map((a) => pkt(`${a}\n`)).join("") + "0000", "latin1");
+
 /** {refs, peeled, head} of the server's branches and tags. */
-async function listed(ask) {
+async function listed(talk) {
+  const { version, lines: advertised, reply } = await talk(({ version }) =>
+    version === 2 ? request("ls-refs", ["peel", "ref-prefix HEAD", "ref-prefix refs/heads/", "ref-prefix refs/tags/"]) : null);
   const refs = new Map(), peeled = new Map();
   let head = "";
-  for (const line of await ask("ls-refs", ["peel", "ref-prefix HEAD", "ref-prefix refs/heads/", "ref-prefix refs/tags/"])) {
+  for (const line of version === 2 ? reply : advertised) {
     if (typeof line === "number") continue;
-    const [id, name, ...more] = textOf(line).split(" ");
+    const [id, name, ...more] = textOf(line).split("\0")[0].split(" ");
     if (!/^[0-9a-f]{40}$/.test(id) || !name) bad("a ref");
     if (name === "HEAD") head = id;
-    else refs.set(name, id);
+    else if (name.endsWith("^{}")) peeled.set(name.slice(0, -3), id);
+    else if (name.startsWith("refs/")) refs.set(name, id);
     const through = more.find((a) => a.startsWith("peeled:"));
     if (through) peeled.set(name, through.slice(7));
   }
@@ -308,10 +396,17 @@ async function listed(ask) {
 }
 
 /** The pack of the wanted ids, only their own commits if shallow. */
-async function fetched(ask, wants, shallow) {
+async function fetched(talk, wants, shallow) {
+  const { version, reply } = await talk(({ version, lines: advertised }) => {
+    if (version === 2) return request("fetch", ["ofs-delta", "no-progress", ...(shallow ? ["deepen 1"] : []), ...wants.map((w) => `want ${w}`), "done"]);
+    const offered = advertised.length ? textOf(advertised[0]).split("\0")[1]?.split(" ") ?? [] : [];
+    const caps = " side-band-64k ofs-delta agent=manyan";
+    return Buffer.from(wants.map((w, i) => pkt(`want ${w}${i ? "" : caps}\n`)).join("") +
+      (shallow && offered.includes("shallow") ? pkt("deepen 1\n") : "") + "0000" + pkt("done\n"), "latin1");
+  });
   const pieces = [];
-  let pack = false;
-  for (const line of await ask("fetch", ["ofs-delta", "no-progress", ...(shallow ? ["deepen 1"] : []), ...wants.map((w) => `want ${w}`), "done"])) {
+  let pack = version !== 2;
+  for (const line of reply) {
     if (typeof line === "number") continue;
     if (!pack) pack = textOf(line) === "packfile";
     else if (line[0] === 1) pieces.push(line.subarray(1));
@@ -322,19 +417,26 @@ async function fetched(ask, wants, shallow) {
 
 /* ------------------------------------------------------------ repository */
 
+/** A tree entry's mode as git reads it, whatever way it was written. */
+function canonical(mode) {
+  const m = parseInt(mode, 8), kind = m & 0o170000;
+  if (kind === 0o100000) return m & 0o100 ? "100755" : "100644";
+  return kind === 0o040000 ? "40000" : kind === 0o120000 ? "120000" : "160000";
+}
+
 /** The repository at url: its objects are asked for as they are needed. */
 export class Repo {
   constructor(url) {
     this.url = url;
     this.local = url.startsWith("file://");
-    this.ask = this.local ? null : https(url);
+    this.talk = this.local ? null : url.startsWith("https://") ? https(url) : ssh(url);
     this.store = new Map();
   }
 
   /** {refs, peeled, head}, read once; it throws if the repository cannot be. */
   async open() {
     if (this.info) return this.info;
-    if (!this.local) return this.info = await listed(this.ask);
+    if (!this.local) return this.info = await listed(this.talk);
     const found = local(fileURLToPath(Buffer.from(this.url, "latin1").toString()));
     if (!found) throw new Error("not a git repository");
     this.get = found.get;
@@ -365,11 +467,11 @@ export class Repo {
     const { refs } = await this.open();
     if (had() || this.local) return had();
     try {
-      unpack(await fetched(this.ask, [id], true), this.store);
+      unpack(await fetched(this.talk, [id], true), this.store);
     } catch { /* a server that gives no commit by name: all its branches and tags */ }
     if (had()) return true;
     const wants = [...new Set([...refs].filter(([r]) => r.startsWith("refs/heads/") || r.startsWith("refs/tags/")).map(([, i]) => i))];
-    if (wants.length) unpack(await fetched(this.ask, wants, false), this.store);
+    if (wants.length) unpack(await fetched(this.talk, wants, false), this.store);
     return had();
   }
 
@@ -381,7 +483,7 @@ export class Repo {
     for (let p = 0; p < o.data.length;) {
       const space = o.data.indexOf(32, p), nul = space < 0 ? -1 : o.data.indexOf(0, space);
       if (nul < 0 || nul + 21 > o.data.length) bad("a tree");
-      found.push({ mode: o.data.toString("latin1", p, space), name: o.data.toString("latin1", space + 1, nul), id: o.data.toString("hex", nul + 1, nul + 21) });
+      found.push({ mode: canonical(o.data.toString("latin1", p, space)), name: o.data.toString("latin1", space + 1, nul), id: o.data.toString("hex", nul + 1, nul + 21) });
       p = nul + 21;
     }
     return found;

@@ -99,16 +99,16 @@ packages as the executable's do
 the same `tlasm.json`, `tlasm.lock`, hashes, messages and exit statuses. They
 run outside WebAssembly, in Node.js, and need no `git`: it reads a `file://`
 repository itself, and asks an `https://` server with git's smart HTTP
-protocol, version 2. Proxies and trusted roots are as for `-backend`.
+protocol. Proxies and trusted roots are as for `-backend`. An `ssh://` or
+`user@host:path` source is asked through the system's `ssh`, or what
+`GIT_SSH_COMMAND` or `GIT_SSH` names, which has your keys and known hosts.
 
-- No SSH: an `ssh://` or `user@host:path` source that has to be fetched is an
-  error, which names the https URL. Use the executable for those.
 - No git credential helper: a private https repository needs its user and
   token in the URL.
 - SHA-1 repositories only.
 - `manyan-wasm -test` is not there.
-- Not in a browser: tlasm needs a file system, and git servers do not send the
-  CORS headers a page would need to fetch from them.
+- Not in a browser: tlasm needs a file system and `ssh`, and git servers do
+  not send the CORS headers a page would need to fetch from them.
 
 ## Differences from the executable
 

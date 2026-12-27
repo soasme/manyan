@@ -1,6 +1,6 @@
 """What tests/tlasm.py cannot reach of the npm package's tlasm, which reads git
 itself (javascript/git.js): https, from git's own http-backend; packed
-repositories; the ssh sources it has not; and corrupt data.
+repositories; a server of protocol version 0; and corrupt data.
 
 usage: tlasm_js.py MANYAN
 """
@@ -25,6 +25,7 @@ COMMANDS = ["node", str(ROOT / "javascript" / "tlasm-cli.js")]
 class Server(http.server.BaseHTTPRequestHandler):
     """git http-backend over the repositories of root."""
     root = None
+    version0 = False   # take no Git-Protocol, as an old server
     no_commits = False   # refuse a commit asked by its id, as some servers do
     asked = []
 
@@ -52,7 +53,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         env = dict(tlasm.ENV, GIT_PROJECT_ROOT=str(self.root), GIT_HTTP_EXPORT_ALL="1", PATH_INFO=path,
                    QUERY_STRING=query, REQUEST_METHOD=self.command, CONTENT_LENGTH=str(len(body)),
-                   CONTENT_TYPE=self.headers.get("Content-Type", ""), GIT_PROTOCOL=self.headers.get("Git-Protocol", ""))
+                   CONTENT_TYPE=self.headers.get("Content-Type", ""), GIT_PROTOCOL="" if Server.version0 else self.headers.get("Git-Protocol", ""))
         out = subprocess.run(["git", "http-backend"], input=body, env=env, capture_output=True, check=True).stdout
         head, _, data = out.partition(b"\r\n\r\n")
         headers = dict(line.split(": ", 1) for line in head.decode().split("\r\n"))
@@ -85,11 +86,12 @@ def history(base, name):
     return repo, old
 
 
-def https(manyan, base):
+def https(manyan, base, v0=False):
     base.mkdir()
     served = base / "served"
     served.mkdir()
     lib, old = history(served, "lib")
+    before = tlasm.ENV, tlasm.SHIM
     url, cert = serve(served, base)
     env = dict(tlasm.ENV, SSL_CERT_FILE=str(cert), GIT_SSL_CAINFO=str(cert))
     for k in ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]:
@@ -107,9 +109,19 @@ def https(manyan, base):
         p.manifest({"lib": {"git": remote, "commit": old}})
         p.run("-sync", says=["installed 1 package"])
         check("Newer" not in (p.dir / "tlasm_modules" / "Lib.tla").read_text(), "not the pinned commit")
-        check(any(b"command=ls-refs" in body for _, body in Server.asked), "not protocol version 2")
+        check(any(b"command=ls-refs" in body for _, body in Server.asked) != v0, f"the protocol's version, not {0 if v0 else 2}")
     p.run("-add", f"{url}/none.git", status=255, says=[f"tlasm: cannot read {url}/none.git"])
     Server.no_commits = False
+    tlasm.ENV, tlasm.SHIM = before
+
+
+def https_v0(manyan, base):
+    """The same of a server that answers in version 0."""
+    Server.version0 = True
+    try:
+        https(manyan, base, v0=True)
+    finally:
+        Server.version0 = False
 
 
 def packed(manyan, base):
@@ -124,14 +136,9 @@ def packed(manyan, base):
         p.run("-add", url, says=["lib"])
 
 
-def ssh(manyan, base):
+def installed_ssh(manyan, base):
+    """A project installed already syncs as it is, with no ssh to run."""
     base.mkdir()
-    for url in ["git@example.invalid:o/lib.git", "ssh://git@example.invalid:22/o/lib.git/", "example@example.invalid:o/lib"]:
-        p = Project(manyan, base, f"p{len(list(base.iterdir()))}", {"lib": {"git": url, "version": "1"}})
-        before = p.files()
-        p.run("-sync", status=255, says=[f"tlasm: {url}: this package does not do SSH: write it https://example.invalid/o/lib, or use the manyan program"])
-        check(p.files() == before, "a refused fetch changed the project")
-    # a project installed already syncs as it is
     lib = Repo(base, "lib")
     lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
     p = Project(manyan, base, "installed", {"lib": {"git": lib.url, "version": "1"}})
@@ -139,7 +146,8 @@ def ssh(manyan, base):
     for name in ["tlasm.json", "tlasm.lock"]:
         (p.dir / name).write_text((p.dir / name).read_text().replace(lib.url, "git@example.invalid:o/lib.git"))
     command, env = tlasm.SHIM
-    r = subprocess.run([*command, "-sync"], cwd=p.dir, env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run([*command, "-sync"], cwd=p.dir, env=dict(env, PATH=env["PATH"].split(os.pathsep)[0]),
+                       capture_output=True, text=True, timeout=60)
     check(not r.returncode and "1 package up to date" in r.stdout, f"an installed ssh project:\n{r.stdout}{r.stderr}")
 
 
@@ -201,7 +209,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         tlasm.use_shim("js", tmp)
-        for test in [cli, packed, ssh, corrupt, https]:
+        for test in [cli, packed, installed_ssh, corrupt, https, https_v0]:
             test(manyan, tmp / test.__name__)
     print("tlasm_js.py: passed")
 

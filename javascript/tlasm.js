@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { Repo } from "./git.js";
+import { hasSsh, Repo } from "./git.js";
 import { Die, ends, fileName, get, isObject, locked, manifest, moduleName, packagePath, packageUrl,
          parseManifest, put, read, root, save, str, strerror, syncedAs, text, bytes, tlDie, write } from "./backend.js";
 
@@ -18,9 +18,9 @@ const die = (message) => tlDie(text(message));   // message in latin1
 const repos = new Map();
 
 function repo(url) {
-  if (!url.startsWith("https://") && !url.startsWith("file://")) {
+  if (!url.startsWith("https://") && !url.startsWith("file://") && !hasSsh()) {
     const at = source(url.startsWith("ssh://") ? url.replace(/^(ssh:\/\/[^/]*?):\d*(?=\/|$)/, "$1") : url);
-    die(`${url}: this package does not do SSH: write it https://${at.replace(/\/{2,}/g, "/")}, or use the manyan program`);
+    die(`${url}: SSH needs an ssh program on PATH, or write it https://${at.replace(/\/{2,}/g, "/")}`);
   }
   if (!repos.has(url)) repos.set(url, new Repo(url));
   return repos.get(url);
