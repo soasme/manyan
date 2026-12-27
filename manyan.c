@@ -32691,10 +32691,6 @@ static int trace_verdict(void) {
 
 /* Breadth-first search (§10.4). Returns the exit status. */
 static int search(void) {
-    if ((checkpoint_minutes || recover_from) && keep_going) {
-        fputs("manyan: -checkpoint and -recover keep not what -continue found\n", stderr);
-        return MANYAN_ERROR;
-    }
     if (dump_file || (coverage >= 0 && (nsymmetry || view_expr || keep_going))) nworkers = 1;   /* where a worker may count a state's coverage twice */
     if (tlc_nworkers > 1 && nworkers == 1)
         one_process(!FORKS ? "a build that cannot fork" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW");
