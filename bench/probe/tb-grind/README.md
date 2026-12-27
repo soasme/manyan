@@ -28,7 +28,7 @@ Method (the scripts were sandbox paths and are not kept):
 Sandbox: 15 GB, 4 cores, lean 4.34.0, `lean -M 8192`. Timings are with 2-4 lean processes at once on 4 cores (base and head side by side), so
 absolute numbers are inflated.
 - tests/prove/check.sh: exit 0 for base and head, no golden changed; 1410.5 s base vs 1418.1 s head (+0.5%, run side by side).
-- tp.py (141 modules, compile only): 0 lost (197 / 197 `_holds/_spec/_toLtl` proved), 1436.4 s base vs 1427.1 s head (-0.6%); the largest ratios are 1.1-1.2 on modules of 6-8 s (<= 1.7 s absolute).
+- tests/prove compile (141 modules): 0 lost (197 / 197 `_holds/_spec/_toLtl` proved), 1436.4 s base vs 1427.1 s head (-0.6%); the largest ratios are 1.1-1.2 on modules of 6-8 s (<= 1.7 s absolute).
 - Peterson (locks_auxiliary_vars; step cap 3000000 applied to the generated file, as #1338 would): base 1891 s (contended 4-way), K=100000 629 s;
   Typing_holds proved in both, 18 open steps in both. At the base step cap 2000000 Typing is not proved (Typing_12).
 - Typing_12's grinds at K unset (thousand heartbeats): 249031, 113640, 112119, and ONE of 2327215-2327262 that succeeds. K does not need to exceed it:
