@@ -181,6 +181,8 @@ DefValueInst
 CfgInst
 CfgInstEq
 CfgInstMod
+CfgReplaceInstance
+CfgReplaceNamed
 Diamond
 BoundSet
 BoundSetOk
