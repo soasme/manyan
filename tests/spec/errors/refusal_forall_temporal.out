@@ -1,0 +1,3 @@
+Error: TLC cannot handle the temporal formula line 9, col 6 to line 9, col 22 of module refusal_forall_temporal
+Manyan: this is temporal universal quantification: check F with v a variable that takes any value of a finite set in every step.
+exit 255

@@ -1,0 +1,12 @@
+Error: TLC attempted to evaluate an unbounded \E.
+Make sure that the expression is of form \E x \in S: P(x).
+line 5, col 18 to line 5, col 29 of module refusal_unbounded_tlc
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 5, column 9 to line 5, column 29 in refusal_unbounded_tlc
+1. Line 5, column 9 to line 5, column 13 in refusal_unbounded_tlc
+2. Line 5, column 18 to line 5, column 29 in refusal_unbounded_tlc
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75

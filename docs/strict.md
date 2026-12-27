@@ -288,6 +288,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 54 | A variable an `INSTANCE` keeps, under the instance's `ENABLED`, primed by an argument † | the module's own `v'` | as TLC | a variable of its own: renamed as with `v <- v` | §17.8; #899 |
 | 55 | A definition reading `TLCGet("level")` through an operator argument, as `Ap(TLCGet)` or a `LAMBDA` † | a constant, computed once at level 1: a violated invariant passes | as TLC | evaluated in each state | the level is the state's, however it is read; #1086 |
 | 56 | A temporal property in a simulation, under a `VIEW` or `SYMMETRY` † | merges the behavior's states that either makes one: a behavior that satisfies it may be reported | as TLC | checks every state, neither merging any | a counterexample is a behavior; #1207 |
+| 55 | A refusal of TLA+: an unbounded quantifier or `CHOOSE`, one over `Nat`, a real, `\EE`, `\AA`, `-+->` † | its error | as TLC | TLC's error and a line saying what the construct is and what to do | the construct is TLA⁺; #165 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -562,6 +563,11 @@ table's order. Where it says "Manyan" alone, it means the default.
   as Manyan does. `TLC.tla` defines `TLCEval(v) == v`, so with `-strict`
   `1 \in TLCEval({1, "a"})` is `TRUE`. In an operator's parameter, a `LET`
   definition or a bound name TLC does not normalize, and neither does Manyan.
+- a refusal of TLA⁺: TLC names what it cannot do, not what the user can.
+  With `-strict` the error has a second line, `Manyan: this is ...`, under
+  an unbounded quantifier or `CHOOSE`, one over a set that cannot be
+  enumerated, a real number, and an `\EE`, `\AA` or `-+->` that is not
+  checked. The exit status is TLC's.
 
 ### A simulated behavior under `VIEW` or `SYMMETRY` (#1207)
 
