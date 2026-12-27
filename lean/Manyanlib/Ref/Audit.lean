@@ -445,4 +445,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.PartRep.eq Spec.Model.PartRep.canon Spec.Model.PartRep.tuple Spec.Model.partRep_iff_rep
 #assert_axioms Spec.Model.partE_rep Spec.Model.ev_part_sound
 
+-- A whole function `[x \in S |-> e]` with `e` a set expression, `S` of `Core` (`PartE.fcn`): `mkFcn_part`, in `partE_rep`.
+-- `\in` of a tuple, record or function of set expressions in `{p1, ..., pn}` of them (`Core.memPart`): the set's members
+-- stand for the members of a set of functions (`PartsRep`), and `\in` of one is as `=` says (`PartRep.eq`).
+#assert_axioms Spec.Model.mkFcn_part Spec.Model.mkSet_partsRep Spec.Model.PartsRep.canon Spec.Model.PartsRep.mem
+#assert_axioms Spec.Model.const_den_part
+
 end Manyanlib.Ref

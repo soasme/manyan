@@ -244,4 +244,80 @@ theorem PartRep.eq (hι : M.Fresh ι) {k : _root_.Nat} {a b : Val} {F G : U} {r 
         obtain ⟨-, rq⟩ := step p hp true (hall _ (List.mem_map_of_mem hp))
         exact holds_eq.2 ((holds_eq.1 ((holds_of_rep rq).2 rfl)))
 
+/-! ## A set of such functions, and `\in` of one -/
+
+/-- Values, each standing for a function ref has written out, of the members of a set of functions `X`:
+each value for one of them, and each of them stood for by one (`SetsRep` for `PartRep`). -/
+def PartsRep (M : Model U) (ι : _root_.String → U) (w : World) (K : _root_.Nat) (vs : List Val) (X : U) : Prop :=
+  (∀ v ∈ vs, ∃ Y, M.holds (M.mem Y X) ∧ PartRep M ι w K v Y) ∧
+    ∀ Y, M.holds (M.mem Y X) → ∃ v ∈ vs, PartRep M ι w K v Y
+
+/-- `{vs}` of values standing for the members of a set of functions: the values it keeps stand for them,
+`distinct` dropping a value only for one `=` finds equal, which `PartRep.eq` has equal in every model. -/
+theorem mkSet_partsRep (hι : M.Fresh ι) {k : _root_.Nat} {vs : List Val} {X : U} {r : Val}
+    (hv : ∀ v ∈ vs, ∃ Y, M.holds (M.mem Y X) ∧ PartRep M ι w K v Y)
+    (hX : ∀ Y, M.holds (M.mem Y X) → ∃ v ∈ vs, PartRep M ι w K v Y)
+    (e : (tie Oracle.exec w k).mkSet vs = .ok r) : ∃ out, r = .set out ∧ PartsRep M ι w K out X := by
+  unfold Ctx.mkSet at e
+  split at e
+  · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e
+  rcases ed : (tie Oracle.exec w k).distinct vs with _ | out
+  · rw [ed] at e; cases e
+  rw [ed] at e; cases e
+  rw [distinct_eq] at ed
+  obtain ⟨h1, -, h3⟩ := distinct_cover _ vs [] out ed
+  have h1 : ∀ u ∈ out, u ∈ vs := fun u hu => (h1 u hu).resolve_left (by simp)
+  refine ⟨out, rfl, fun u hu => hv u (h1 u hu), fun Y hY => ?_⟩
+  obtain ⟨v, hv', rv⟩ := hX Y hY
+  rcases h3 v hv' with hv'' | ⟨u, hu, eu⟩
+  · exact ⟨v, hv'', rv⟩
+  · obtain ⟨Y', -, ru⟩ := hv u (h1 u hu)
+    have hq := holds_eq.1 ((holds_of_rep (PartRep.eq h hι rv ru eu)).2 rfl)
+    exact ⟨u, hu, hq ▸ ru⟩
+
+omit h in
+/-- A set of functions in canonical form: `canon` keeps one of the values of each code, and each value
+kept unevaluated. -/
+theorem PartsRep.canon (h : M.Axioms) {K : _root_.Nat} {out : List Val} {X : U} (rs : PartsRep M ι w K out X) :
+    ∃ out', (Val.set out).canon = .set out' ∧ PartsRep M ι w K out' X := by
+  rw [canon_set]
+  refine ⟨_, rfl, fun u hu => ?_, fun Y hY => ?_⟩
+  · obtain ⟨⟨v, hv⟩, -, rfl⟩ := List.mem_map.1 (mem_sortBy Val.code hu)
+    obtain ⟨Y, hY, rv⟩ := rs.1 v hv
+    exact ⟨Y, hY, rv.canon h⟩
+  · obtain ⟨v, hv, rv⟩ := rs.2 Y hY
+    have hc : v.canon ∈ out.attach.map fun ⟨a, _⟩ => a.canon := List.mem_map.2 ⟨⟨v, hv⟩, List.mem_attach _ _, rfl⟩
+    by_cases hg : v.canon.ground
+    · obtain ⟨b, hb, e⟩ := sortBy_complete Val.code hc
+      have gb : b.ground := by
+        cases hb' : b.ground
+        · have := code_lt_six hg
+          rw [← e] at this
+          simp [Val.code, hb'] at this
+        · rfl
+      exact ⟨b, hb, by rw [code_inj gb hg e]; exact rv.canon h⟩
+    · exact ⟨_, mem_sortBy_six Val.code hc (by simp [Val.code, hg]), rv.canon h⟩
+
+/-- `\in` of a function ref has written out in a set of them, where ref answers, is as every model has
+it: the function is a member just when `=` finds it equal to one of the set's. -/
+theorem PartsRep.mem (hι : M.Fresh ι) {n : _root_.Nat} {va : Val} {A X : U} {out : List Val} {b : Bool}
+    (ra : PartRep M ι w K va A) (rs : PartsRep M ι w K out X) (e : (tie Oracle.exec w n).mem va (.set out) = .ok b) :
+    Rep M ι (.bool b) (M.mem A X) := by
+  cases n with
+  | zero => exact (tie_mem_zero e).elim
+  | succ k =>
+    rw [tie_mem_succ] at e
+    unfold Ctx.member at e
+    cases b
+    · refine rep_of_holds (isBool_mem h) ⟨fun hm => ?_, fun hf => by cases hf⟩
+      obtain ⟨u, hu, ru⟩ := rs.2 A hm
+      have ev := anyOf_false e _ (List.mem_map_of_mem (f := (tie Oracle.exec w k).eq va) hu)
+      exact (holds_of_rep (PartRep.eq h hι ra ru ev)).1 (holds_eq.2 rfl)
+    · refine rep_of_holds (isBool_mem h) ⟨fun _ => rfl, fun _ => ?_⟩
+      obtain ⟨m, hm, em⟩ := anyOf_true e
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
+      obtain ⟨Y, hY, ru⟩ := rs.1 u hu
+      have hq := holds_eq.1 ((holds_of_rep (PartRep.eq h hι ra ru em)).2 rfl)
+      exact hq ▸ hY
+
 end Manyanlib.Ref.Spec.Model

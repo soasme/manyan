@@ -95,6 +95,19 @@ theorem mkFcn_nodup {n : _root_.Nat} {c : Ctx} (hc : c = tie Oracle.exec w n) {g
   obtain ⟨e', nd⟩ := fcn_fold h hι hc g [] g' (fun p hp => hk p (by simpa using hp)) (by simp) eg'
   simp only [List.nil_append] at e'; subst e'; exact nd
 
+omit hw hv in
+/-- A function ref makes from a graph, its values standing for sets: `PartRep`. -/
+theorem mkFcn_part {n K : _root_.Nat} {c : Ctx} (hc : c = tie Oracle.exec w n) {F : U → U} {g : List (Val × Val)} {r : Val}
+    (hk : ∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1)
+    (hv : (g.map fun p => M.ofVal ι p.1).Nodup → ∀ p ∈ g, SetRep M ι w K p.2 (F (M.ofVal ι p.1)))
+    (e : c.mkFcn g = .ok r) : PartRep M ι w K r (M.Fcn (M.enum (g.map fun p => M.ofVal ι p.1)) F) := by
+  obtain rfl := mkFcn_fcn e
+  have nd := mkFcn_nodup h hι hc hk e
+  refine ⟨g, rfl, wf_fcn.2 ⟨fun p hp => ⟨(hk p hp).2, setRep_wf (hv nd p hp)⟩, nd⟩, fun p hp => (hk p hp).1,
+    h.fcnIsAFcn _ _, DOMAIN_Fcn h _ _, fun p hp => ?_⟩
+  rw [Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) hp))]
+  exact hv nd p hp
+
 omit hι hw hv in
 /-- A record's function, at the name of a field, gives the field's set. -/
 theorem record_fapply {ρ' : Scope U} {m : Moment U} {fs : List (_root_.String × Expr)}
@@ -197,6 +210,8 @@ theorem partE_rep {N : _root_.Nat} (n : _root_.Nat)
     (ihSLow : ∀ j < n, ∀ K, j ≤ K → K ≤ N → SoundBelow M ι θ Δ w K → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
       EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
       (tie Oracle.exec w j).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m))
+    (ihLow : ∀ j < n, ∀ N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
     {K : _root_.Nat} (hnK : n ≤ K) (hKN : K ≤ N) (sb : SoundBelow M ι θ Δ w K)
     {O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartE θ O R e)
@@ -271,6 +286,34 @@ theorem partE_rep {N : _root_.Nat} (n : _root_.Nat)
       simp only [den]
       rw [record_fapply h nd hi']
       exact rv i hi'
+  | @fcn _ _ x s body hx hxR cs cb =>
+    change Val.canon <$> (tie Oracle.exec w j).eval σ ρ (.bind .fcn x s body) = .ok v at ev
+    rcases e5 : (tie Oracle.exec w j).eval σ ρ (.bind .fcn x s body) with _ | v₀
+    · rw [e5] at ev; cases ev
+    rw [e5] at ev; cases ev
+    simp only [Ctx.eval] at e5
+    obtain ⟨S, eS, e5⟩ := bind_ok e5
+    obtain ⟨S₀, es, ef⟩ := bind_ok eS
+    obtain ⟨gS, wS, eS'⟩ := ihLow j (by omega) N (by omega) σ m hs ρ ρ' s S₀ hr cs es
+    rw [force_ground _ gS] at ef; cases ef
+    refine PartRep.canon h ?_
+    simp only [den]
+    cases gS with
+    | @set l gl =>
+      have hl : ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩
+      unfold Ctx.binder at e5
+      simp only at e5
+      rw [eS', ofVal_set]
+      obtain ⟨g, eg, e⟩ := bind_ok e5
+      obtain ⟨hk, hv'⟩ := mapM_pair eg
+      have hkl : ∀ p ∈ g, p.1 ∈ l := fun p hp => hk ▸ List.mem_map_of_mem hp
+      have := mkFcn_part h hι (K := K) rfl (F := fun u => M.den ((x, .exp fun _ => u) :: ρ') body m)
+        (fun p hp => hl _ (hkl p hp))
+        (fun _ p hp => ihj σ m hs _ _ body p.2
+          (.val hx hxR ⟨(hl _ (hkl p hp)).1, (hl _ (hkl p hp)).2, rfl⟩ hr) cb (soft_ok (hv' p hp))) e
+      rwa [show g.map (fun p => M.ofVal ι p.1) = l.map (M.ofVal ι) by rw [← hk, List.map_map]; rfl] at this
+    | _ =>
+      simp [Ctx.binder, Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e5
 
 theorem eval_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
@@ -1120,8 +1163,8 @@ theorem eval_rep {n N : _root_.Nat}
       · rw [ea, eb] at ev; cases ev
       rw [ea, eb] at ev; simp only [bind, Except.bind] at ev
       have sbn : SoundBelow M ι θ Δ w n := fun j hj N' hN' {O R} σ m hs ρ ρ' e v hr ce ev => ihLow j hj N' hN' σ m hs ρ ρ' e v hr ce ev
-      have ra := partE_rep h hι hw hv n ihSLow (Nat.le_refl _) (by omega) sbn hs hr cp (operand_ok_iff.1 ea)
-      have rb := partE_rep h hι hw hv n ihSLow (Nat.le_refl _) (by omega) sbn hs hr cq (operand_ok_iff.1 eb)
+      have ra := partE_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cp (operand_ok_iff.1 ea)
+      have rb := partE_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cq (operand_ok_iff.1 eb)
       rw [mapM_forced _ (by simp; exact ⟨ra.force _, rb.force _⟩)] at ev
       dsimp only at ev
       rcases ho' with rfl | rfl
@@ -1137,6 +1180,73 @@ theorem eval_rep {n N : _root_.Nat}
         show M.holds (M.not (M.eq _ _)) ↔ _
         rw [holds_not, holds_of_rep re]; cases r <;> simp
     · rw [e2] at ev; cases ev
+  | @memPart _ _ o a bs ho' cp cbs =>
+    have ho : o ∈ coreOps := by rcases ho' with rfl | rfl <;> simp [coreOps]
+    have ⟨l1, l2⟩ := hr.lookup_core ho
+    have hl : (tie Oracle.exec w n).lookup ρ o = none := by rw [lookup_eq, hw, l1]
+    have sbn : SoundBelow M ι θ Δ w n := fun j hj N' hN' {O R} σ m hs ρ ρ' e v hr ce ev => ihLow j hj N' hN' σ m hs ρ ρ' e v hr ce ev
+    have rap : ∀ va, (tie Oracle.exec w n).ev σ ρ a = .ok va → PartRep M ι w n va (M.den ρ' a m) := fun va ea =>
+      partE_rep h hι hw hv n ihSLow ihLow (Nat.le_refl _) (by omega) sbn hs hr cp ea
+    -- the set `{p1, ..., pn}`: its members, each standing for a function
+    have rset : ∀ vS, (tie Oracle.exec w n).ev σ ρ (.op "{}" bs) = .ok vS →
+        ∃ out, vS = .set out ∧ PartsRep M ι w n out (M.den ρ' (.op "{}" bs) m) := fun vS ea => by
+      obtain rfl | ⟨n', rfl⟩ : n = 0 ∨ ∃ n', n = n' + 1 := by cases n <;> simp
+      · simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
+      change Val.canon <$> (tie Oracle.exec w n').eval σ ρ (.op "{}" bs) = .ok vS at ea
+      rcases e1 : (tie Oracle.exec w n').eval σ ρ (.op "{}" bs) with _ | v₀
+      · rw [e1] at ea; cases ea
+      rw [e1] at ea; cases ea
+      have ihB : ∀ e v, PartE θ O R e → (tie Oracle.exec w n').ev σ ρ e = .ok v →
+          PartRep M ι w (n' + 1) v (M.den ρ' e m) := fun e v ce ee =>
+        partE_rep h hι hw hv n' (fun j hj => ihSLow j (by omega)) (fun j hj => ihLow j (by omega)) (by omega) (by omega)
+          sbn hs hr ce ee
+      obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "{}" ∈ setOps by decide) e1
+        fun d hd vd ed => (ihB d vd (cbs d hd) ed).force _
+      obtain ⟨hl, hv'⟩ := mapM_getElem e2
+      rw [den_setOp (show "{}" ∈ setOps by decide) l2]
+      have e3' : (tie Oracle.exec w n').mkSet vs = .ok v₀ := by rw [← e3]; unfold Ctx.strict; rfl
+      have hmem : ∀ Y, M.holds (M.mem Y (M.op "{}" (bs.map (M.den ρ' · m)))) ↔ Y ∈ bs.map (M.den ρ' · m) :=
+        fun Y => holds_mem_enum h
+      obtain ⟨out, rfl, rs⟩ := mkSet_partsRep h hι (X := M.op "{}" (bs.map (M.den ρ' · m)))
+        (fun v hvs => by
+          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hvs
+          exact ⟨_, (hmem _).2 (List.mem_map_of_mem (List.getElem_mem (by omega))),
+            ihB _ _ (cbs _ (List.getElem_mem (by omega))) (hv' i (by omega))⟩)
+        (fun Y hY => by
+          obtain ⟨e, he, rfl⟩ := List.mem_map.1 ((hmem Y).1 hY)
+          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
+          exact ⟨_, List.getElem_mem (by omega), ihB _ _ (cbs _ (List.getElem_mem _)) (hv' i hi)⟩) e3'
+      exact PartsRep.canon h rs
+    simp only [Ctx.eval] at ev
+    rw [den_coreOp ho l2]
+    simp only [List.map_cons, List.map_nil]
+    rcases op_shape (tie Oracle.exec w n) (σ := σ) (args := [a, .op "{}" bs]) hl ho with
+      e1 | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
+    rotate_left
+    · rcases ho' with rfl | rfl <;> exact absurd h' (by decide)
+    · rcases ho' with rfl | rfl <;> rcases h' with h' | h' <;> exact absurd h' (by decide)
+    · rcases ho' with rfl | rfl <;> rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
+    rw [e1] at ev
+    obtain ⟨vs, e2, e3⟩ := strictOp_vals (by rcases ho' with rfl | rfl <;> decide) ev fun b hb vb eb => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
+      rcases hb with rfl | rfl
+      · exact (rap vb eb).force _
+      · obtain ⟨out, rfl, -⟩ := rset vb eb; rfl
+    obtain ⟨va, vS, ea, eS, rfl⟩ := mapM_two e2
+    have ra := rap va ea
+    obtain ⟨out, rfl, rs⟩ := rset vS eS
+    rcases ho' with rfl | rfl
+    · rw [strict_in] at e3
+      obtain ⟨b, eb, rfl⟩ := bool_map_ok e3
+      exact PartsRep.mem h hι ra rs eb
+    · rw [strict_notin] at e3
+      rcases eb : (tie Oracle.exec w n).mem va (.set out) with _ | b
+      · rw [eb] at e3; cases e3
+      rw [eb] at e3; cases e3
+      have rm := PartsRep.mem h hι ra rs eb
+      refine rep_of_holds isBool_not ?_
+      show M.holds (M.not (M.mem _ _)) ↔ _
+      rw [holds_not, holds_of_rep rm]; cases b <;> simp
   | @appMap _ _ x s body a hx hxR cs cb hself ca =>
     have ⟨l1, l2⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
     have hl : (tie Oracle.exec w n).lookup ρ "app" = none := by rw [lookup_eq, hw, l1]
@@ -2162,6 +2272,7 @@ theorem ev_part_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m
   partE_rep h hι hw hv n
     (fun j hj K hK hKN sb {_ _} σ m hs ρ ρ' e v hr cs ev =>
       (ev_both h hι hw hv j).2 N K _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
+    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     (Nat.le_refl _) hN
     (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     hs hr cp ev

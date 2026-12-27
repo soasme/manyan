@@ -82,7 +82,7 @@ theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args))
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
   | call _ hargs hlam hk hfR hfs => exact ⟨hargs, hlam, hk, hfR, hfs⟩
-  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
+  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
   | subSet => exact absurd (reserved_of_core (by decide)) hf
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
   | preSet ho _ => exact absurd (by rcases ho with rfl | rfl | rfl <;> decide) hf
@@ -145,7 +145,7 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   cases ce with
   | op _ hargs => exact hargs
   | call ho _ => exact absurd ho hO
-  | memSet ho' _ _ | eqSet ho' _ _ | eqFcn ho' _ _ | eqPart ho' _ _ => rcases ho' with rfl | rfl <;> simp at hm
+  | memSet ho' _ _ | eqSet ho' _ _ | eqFcn ho' _ _ | eqPart ho' _ _ | memPart ho' _ _ => rcases ho' with rfl | rfl <;> simp at hm
   | subSet => simp at hm
   | pre _ hargs => exact hargs
   | preSet ho => rcases ho with rfl | rfl | rfl <;> simp at hm
@@ -160,7 +160,7 @@ theorem Core.act_inv {O R o} {a v : Expr} (ce : Core θ O R (.op o [a, v])) (hO 
     Core θ O R a ∧ (Core θ O R v ∨ ∃ x ∈ ["Nat", "Int", "STRING"], v = .name x) := by
   cases ce with
   | op ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
-  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
+  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' | memPart ho' => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
   | pre ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
   | call ho' _ => exact absurd ho' hO
   | subSet | appSelf | appMap | appFcn => simp at ho
@@ -173,7 +173,7 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   cases ce with
   | op ho _ => exact .inl ho
   | call ho _ => exact absurd ho hO
-  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ => exact .inl (by rcases ho with rfl | rfl <;> decide)
+  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ => exact .inl (by rcases ho with rfl | rfl <;> decide)
   | subSet => exact .inl (by decide)
   | pre ho _ => exact .inr (.inl ho)
   | preSet ho _ => exact .inr (.inl (by rw [List.length_singleton]; rcases ho with rfl | rfl | rfl <;> decide))
@@ -183,14 +183,15 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   | angleAct _ _ | angleSet _ _ => exact .inr (.inr (.inr (.inr (.inr rfl))))
   | appSelf | appMap | appFcn => exact .inl (by decide)
 
-/-- `a \in S`: `a` of the fragment, `S` of its sets. -/
+/-- `a \in S`: `a` of the fragment, `S` of its sets, or `a` a tuple, a record or a function of set expressions. -/
 theorem Core.set_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO : o ∉ O) (ho : o = "\\in") :
-    Core θ O R a ∧ SetE θ O R S := by
+    (Core θ O R a ∧ SetE θ O R S) ∨ PartE θ O R a := by
   cases ce with
-  | op _ hargs => exact ⟨hargs a (by simp), .core (hargs S (by simp))⟩
+  | op _ hargs => exact .inl ⟨hargs a (by simp), .core (hargs S (by simp))⟩
   | call ho' _ => exact absurd ho' hO
-  | memSet _ ca cs => exact ⟨ca, cs⟩
-  | pre _ hargs => exact ⟨hargs a (by simp), .core (hargs S (by simp))⟩
+  | memSet _ ca cs => exact .inl ⟨ca, cs⟩
+  | memPart _ cp _ => exact .inr cp
+  | pre _ hargs => exact .inl ⟨hargs a (by simp), .core (hargs S (by simp))⟩
   | eqSet ho' | eqFcn ho' | eqPart ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => exact absurd ho (by decide)
 
@@ -202,7 +203,7 @@ theorem Core.sub_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
   | call ho' _ => exact absurd ho' hO
   | subSet ca cs => exact ⟨ca, cs⟩
   | pre _ hargs => exact ⟨.core (hargs a (by simp)), .core (hargs S (by simp))⟩
-  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
+  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' | memPart ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
   | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => exact absurd ho (by decide)
 
 /-- `a = b` and `a # b`: both of the fragment, or both of its sets, or both of its functions, or both
@@ -217,7 +218,7 @@ theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO :
   | eqFcn _ ca cb => exact .inr (.inr (.inl ⟨ca, cb⟩))
   | eqPart _ ca cb => exact .inr (.inr (.inr ⟨ca, cb⟩))
   | pre ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
-  | memSet ho' => rcases ho with rfl | rfl <;> rcases ho' with h | h <;> exact absurd h (by decide)
+  | memSet ho' | memPart ho' => rcases ho with rfl | rfl <;> rcases ho' with h | h <;> exact absurd h (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => rcases ho with h | h <;> exact absurd h (by decide)
 
 section
@@ -356,7 +357,7 @@ theorem FcnE.core_of_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' 
     · rcases fuel with _ | _ | _ | fuel <;> simp [Gen.target, Gen.var, hl, h1] at hg
 
 omit h hι hv in
-/-- A tuple or a record of set expressions names no variable. -/
+/-- A tuple, a record or a function of set expressions names no variable. -/
 theorem PartE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : Scope U} {e : Expr} {x : _root_.String}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartE θ O R e)
     (hg : (Gen.mk (tie Oracle.exec w n) s).target fuel ρ e = some x) : False := by
@@ -366,6 +367,7 @@ theorem PartE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : S
     rw [hw, (hr.lookup_core (show "<<>>" ∈ coreOps by decide)).1] at hl
     rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
   | record _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
+  | fcn _ _ _ _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
 
 omit h hι in
 /-- `var_M` of a set expression: the names it adds stand for set definitions. -/
@@ -1122,10 +1124,11 @@ theorem states_none (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s
           next => exact guard hh hg
         next l S =>
           dsimp only at hg
-          obtain ⟨cl, cS⟩ := ce.set_inv (hr.not_op hw hl) rfl
+          have key := ce.set_inv (hr.not_op hw hl) rfl
           refine byHolds (by rw [den_coreOp (by decide) (hr.lookup_core (by decide)).2]; exact isBool_mem h) fun hh => ?_
           split at hg
           next x hx =>
+            obtain ⟨cl, cS⟩ := key.resolve_right fun cp => cp.not_target hw hr hx
             split at hg
             next => exact guard hh hg
             next hnone =>
@@ -1610,9 +1613,10 @@ theorem states_ok (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 
           next => exact guard hg
         next l S =>
           dsimp only at hg
-          obtain ⟨cl, cS⟩ := ce.set_inv (hr.not_op hw hl) rfl
+          have key := ce.set_inv (hr.not_op hw hl) rfl
           split at hg
           next x hx =>
+            obtain ⟨cl, cS⟩ := key.resolve_right fun cp => cp.not_target hw hr hx
             split at hg
             next => exact guard hg
             next hnone =>
