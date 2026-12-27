@@ -590,7 +590,8 @@ syntax "tla_lo " term : tactic
 
 -- Bounded: a `grind` that has not closed the goal by 100000 thousand heartbeats (the most one
 -- that did cost, in the proofs this was measured on, was 81000) is not going to, and a step
--- of `tla_branch; all_goals tla_grind` runs one for each branch.
+-- of `tla_branch; all_goals tla_grind` runs one for each branch. Heartbeats differ between toolchains: measure again
+-- (`bench/probe/tb-grind/README.md`) when the toolchain changes.
 macro_rules
   | `(tactic| tla_grind $h) => `(tactic| tla_bounded 100000 (
     grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
