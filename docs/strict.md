@@ -287,6 +287,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 52 | `TLCGet("level")` in a `VIEW` under `SYMMETRY` † | 1 for a state a permutation changes | as TLC | the state's level | it is the state's level, whichever state stands for its orbit; #840 |
 | 54 | A variable an `INSTANCE` keeps, under the instance's `ENABLED`, primed by an argument † | the module's own `v'` | as TLC | a variable of its own: renamed as with `v <- v` | §17.8; #899 |
 | 55 | A definition reading `TLCGet("level")` through an operator argument, as `Ap(TLCGet)` or a `LAMBDA` † | a constant, computed once at level 1: a violated invariant passes | as TLC | evaluated in each state | the level is the state's, however it is read; #1086 |
+| 56 | `TLCEval` of a constant outside any binding, as `TLCEval(TLCGet("level"))` † | computed once, at level 1: a violated invariant passes | as TLC | evaluated in each state | TLC.tla defines `TLCEval(v) == v`; #1293 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's

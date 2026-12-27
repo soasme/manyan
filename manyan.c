@@ -17112,18 +17112,6 @@ static Value *tlceval_convert(Value *v) {
     return f;
 }
 
-/* TLCEval(e): e's value converted. Where e is a constant outside any
-   binding (a parameter, a LET definition or a bound name), TLC also
-   normalizes it, to keep it, which fails for a set of values that do not
-   compare: TLCEval({1, "a"}). Its module defines TLCEval(v) == v, so
-   -strict leaves the value as it is. */
-NATIVE(n_tlceval) {
-    UNUSED;
-    Value *v = tlceval_convert(a ? a[0] : eval(call->args[0], c));
-    if (!strict && !c.env && !expr_level(call->args[0])) deep_normalize(v);
-    return v;
-}
-
 /* TLCExt's operators. */
 NATIVE(n_asserterror);   /* after the evaluation's saved state */
 
@@ -17179,6 +17167,34 @@ NATIVE(n_tlccache) {
     if (!kept) return v;
     tlc_cache_add(x, st, key, kept, 0);
     return kept;
+}
+
+/* TLCEval(e): e's value converted. Where e is a constant outside any
+   binding (a parameter, a LET definition or a bound name), TLC computes it
+   once, at level 1, and keeps it, so TLCGet in e is read once; it also
+   normalizes it, which fails for a set of values that do not compare:
+   TLCEval({1, "a"}). Its module defines TLCEval(v) == v, so -strict does
+   neither. */
+NATIVE(n_tlceval) {
+    UNUSED;
+    Expr *x = call->args[0];
+    int constant = !strict && !c.env && !expr_level(x), kept = constant && !a && !c.inst;
+    for (int i = 0; kept && i < ntlc_cache; i++)
+        if (tlc_cache[i].e == x && !tlc_cache[i].st) return tlc_cache[i].value;
+    int64_t level = cur_level;
+    if (kept) cur_level = 1;
+    Value *v = tlceval_convert(a ? a[0] : eval(x, c));
+    cur_level = level;
+    if (constant) deep_normalize(v);
+    if (!kept) return v;
+    Arena *saved = arena;
+    arena = &perm_arena;
+    long budget = LONG_MAX;
+    Value *copy = copy_value(v, &budget);
+    arena = saved;
+    if (!copy) return v;
+    tlc_cache_add(x, NULL, 0, copy, 0);
+    return copy;
 }
 
 NATIVE(n_tlcmodelvalue) {
