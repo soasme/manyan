@@ -254,7 +254,7 @@ VARIABLE x
 Init == AssertError("x", TLCSet(1, Nat)) = FALSE /\\ x = TLCGet(1)
 Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertEqual(run.status, 75)
-        self.assertIn("TLCGet(1) was undefined", run.output)
+        self.assertIn("the value of a variable contains Nat", run.output)   # the register keeps Nat, as TLC (#1349)
 
     def test_library_jar(self):
         # #135: a jar or zip of -DTLA-Library is searched as a directory, in order, its top-level modules only
