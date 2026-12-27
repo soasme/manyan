@@ -38,7 +38,7 @@ jobs:
         env:
           EVENTS: ${{ !inputs.full && (github.event_name == 'push' || github.event_name == 'pull_request') && '2000' || '' }}
         run: |
-          make etcd-example MAX_TRACE="$EVENTS" ETCD_TIME="/usr/bin/time -o $PWD/etcd.time -f '%e %M'"
+          make etcd-example ${EVENTS:+MAX_TRACE=$EVENTS} ETCD_TIME="/usr/bin/time -o $PWD/etcd.time -f '%e %M'"
           read -r seconds kb < <(tail -n 1 etcd.time)
           tlc='40 min 32 s | 4.44 GB'
           if [ "$EVENTS" = 2000 ]; then tlc='2 min 20 s | 2.98 GB'; fi
