@@ -404,6 +404,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- A module that extends one with an instance of a module of its own, as written: read with that module in its place.
+#assert_axioms Spec.Model.defined_splicesWritten Spec.Model.writtenFlat?_at Spec.Model.writtenFlat?_defs Spec.Model.written_ops_in
 #assert_axioms Spec.Model.law_cdot Spec.Model.law_enabled_cdot
 
 -- `\EE` and `\AA` as `tden` reads them (`Manyanlib/Ref/Spec/Temporal.lean`, `Manyanlib/Ref/Open.lean`): *The Temporal
@@ -423,6 +425,14 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.tWhile_holds_model Spec.Model.tWhile_violated_model
 #assert_axioms Spec.Model.model_tWhile_holds Spec.Model.model_tWhile_violated Spec.Model.model_tWhile_of_property
 
+
+-- A `CASE` of guards that change from moment to moment, in a temporal formula (`Manyanlib/Ref/Check.lean`,
+-- `toLtl`'s `settled`): read only where its guards leave no value open at any step the search reaches (`settledF`:
+-- the first true guard has each later true one say the same arm, or none is true and there is an `OTHER`),
+-- as `tden` reads it (`caseSat`, which `caseSat_first` takes where they leave none open).
+#assert_axioms Spec.Model.caseSat_first caseFormula_sat settledF_sat settledF_all
+#assert_axioms Spec.Model.settledE_caseSettled toLtl_mono Model.unsat_run Graph.settledAt_sound
+#assert_axioms Spec.Model.CalmIn.never
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
 
