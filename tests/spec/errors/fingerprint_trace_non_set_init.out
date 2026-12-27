@@ -1,0 +1,16 @@
+Warning: The invariant Inv is a constant-level formula (i.e., it contains no variables, primes, or temporal operators) and evaluates to TRUE. To assert constant-level formulas in your spec, use ASSUME ConstInv. If you optionally want to give the assumption a name, write ASSUME YourAssumption == ConstInv instead. See https://explain.tlapl.us/assumptions-and-invariants for additional details.
+(Use the -nowarning option to disable this warning.)
+Error: Shouldn't call isEmpty() on value 2
+While working on the initial state:
+x = [2 -> {1}]
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0) line 5, col 13 to line 5, col 22 of module fingerprint_trace_non_set_init
+
+Reason:
+Shouldn't call isEmpty() on value 2
+1 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
