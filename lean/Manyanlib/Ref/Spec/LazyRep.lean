@@ -705,10 +705,16 @@ theorem litE_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ
   | succ j =>
     cases e <;> simp [litE] at hl <;> simpa [tie, Ctx.ev, Ctx.eval] using ev
 
+/-- A function literal `[x \in S |-> e]`. -/
+def fcnLit : Expr → Bool
+  | .bind .fcn .. => true
+  | _ => false
+
 /-- Whether `e` is an expression the walk reads, at depth `d`: of the fragment or a function `[x \in Nat |-> e']`
 (`lazyB?`); a definition of `Ls` of the depth; `f[a]` of a function at depth `d + 1` and an argument of the
 fragment; `[f EXCEPT ![k1]..[kn] = c, ...]` of a function at depth `d`, keys of the fragment and `c` a literal;
-`=` and `#` of two expressions it reads written out. -/
+`=` and `#` of two expressions it reads written out, or of a function literal and itself (ref answers `e = e`,
+whatever `e` is). -/
 def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (d : _root_.Nat) (e : Expr) : Bool :=
   lazyB? θ O R d e ||
   match e with
@@ -717,7 +723,7 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
       us.all fun q => !q.1.isEmpty && q.1.all (core? θ O R ·) && litE q.2
   | .op o [a, b] => if o == "app" then lazyE? θ O R Ls (d + 1) a && core? θ O R b
       else if o == "/\\" || o == "\\/" || o == "=>" then lazyE? θ O R Ls 0 a && lazyE? θ O R Ls 0 b
-      else (o == "=" || o == "#") && lazyE? θ O R Ls 0 a && lazyE? θ O R Ls 0 b
+      else (o == "=" || o == "#") && ((a.same b && fcnLit a) || (lazyE? θ O R Ls 0 a && lazyE? θ O R Ls 0 b))
   | _ => false
 termination_by sizeOf e
 decreasing_by
@@ -845,7 +851,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
             rw [((lazyE_rep h hι d 0 j K N hs hr hD (by omega) hKN hd ed).rep).2.2, ofVal_bool]
           exact rep_ofBool (connective_rep (by simpa using hco) (side f ha) (side a hb) ec)
         · rw [if_neg ho, if_neg (by simpa [or_assoc] using hco)] at hl
-          obtain ⟨⟨ho2, ha⟩, hb⟩ := hl
+          obtain ⟨ho2, hab⟩ := hl
           have hoc : o ∈ coreOps := by rcases ho2 with rfl | rfl <;> simp [coreOps]
           obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
           refine LRep.canon h ?_
@@ -863,6 +869,8 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
             rcases ho2 with rfl | rfl
             · show Rep M ι _ (M.eq _ _); rw [M.refl]; exact rep_ofBool (by simp)
             · show Rep M ι _ (M.not (M.eq _ _)); rw [M.refl, not, cond_pos rfl]; exact rep_ofBool (by simp)
+          rename_i hns
+          obtain ⟨ha, hb⟩ := hab.resolve_left fun hh => hns hh.1
           replace e5 := predicate_ok e5
           rcases bothOpen_eq (operand o ((tie Oracle.exec w j).ev σ [] f)) (operand o ((tie Oracle.exec w j).ev σ [] a))
             (fun x y => do (tie Oracle.exec w j).strict o (← [x, y].mapM (tie Oracle.exec w j).force)) with e2 | ⟨why, e2⟩

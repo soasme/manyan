@@ -842,7 +842,7 @@ invariant OtherDomain proved as written
 invariant AsTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideDomain proved as written
-invariant OutsideMember not proved: [j \in Nat |-> j] is not of the fragment
+invariant OutsideMember proved
 FragPartIn
 assumption 1 proved as written
 assumption 2 proved as written
@@ -866,7 +866,7 @@ invariant ApartRecord proved as written
 invariant ApartMember proved as written
 invariant ApartInt proved as written
 invariant Equal proved as written
-invariant OutsideBody not proved: [j \in Nat |-> j] is not of the fragment
+invariant OutsideBody proved
 invariant OutsideApart not proved: [j \in Nat |-> j] is not of the fragment
 FragPartCup
 assumption 1 proved as written
