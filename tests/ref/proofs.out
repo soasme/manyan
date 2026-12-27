@@ -230,7 +230,9 @@ assumption 3 proved
 assumption 4 not proved: Op(v) is not of the fragment
 assumption 5 proved
 CfgNames
-not proved: an operator the configuration defines by rows is not of the fragment
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
 Deep
 assumption 1 proved as written
 assumption 2 proved as written
@@ -619,13 +621,6 @@ deadlock proved
 CfgInstMod
 invariant Inv proved
 deadlock proved
-CfgReplaceInstance
-not proved: the substitution Tag <- Size is not of the fragment
-CfgReplaceNamed
-not proved: the substitution Tag <- Size is not of the fragment
-CfgOverrideInstance
-invariant Kept proved
-deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet
@@ -727,8 +722,8 @@ invariant Short proved as written
 invariant Long proved as written
 deadlock proved as written
 OverrideOpInst
-invariant Short proved
-deadlock proved
+invariant Short proved as written
+deadlock proved as written
 FcnLazyOps
 assumption 1 proved as written
 assumption 2 proved as written
@@ -847,17 +842,12 @@ CfgRows
 invariant Inv proved
 invariant Bad proved
 deadlock proved
-InstRec
-invariant Inv proved as written
-invariant Ok proved as written
-RecursiveUnfixedNot
-assumption 1 not proved: R(n + 1) is not of the fragment
-RecursiveUnfixedMany
-assumption 1 proved
-assumption 2 proved
-assumption 3 proved
-MutualFcn
-not proved: fact1, which mentions fact defined after it is not of the fragment
+OverrideOpInstSeq
+invariant Short proved
+deadlock proved
+CfgNamesArg
+invariant Inv proved
+deadlock proved
 CaseArg
 deadlock proved as written
 property Turns proved as written
@@ -880,6 +870,13 @@ invariant OtherTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
 invariant OutsideIn proved as written
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
 FragPartFcn
 assumption 1 proved as written
 assumption 2 proved as written
@@ -931,3 +928,14 @@ invariant Cup9 proved as written
 invariant OutsideCap not proved: <<Nat>> is not of the fragment
 invariant OutsideMinus not proved: <<Nat>> is not of the fragment
 invariant OutsideFunSet not proved: <<SUBSET {n}>> is not of the fragment
+InstRec
+invariant Inv proved as written
+invariant Ok proved as written
+RecursiveUnfixedNot
+assumption 1 not proved: R(n + 1) is not of the fragment
+RecursiveUnfixedMany
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+MutualFcn
+not proved: fact1, which mentions fact defined after it is not of the fragment
