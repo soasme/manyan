@@ -52783,8 +52783,11 @@ static int *explore_invs, nexplore_invs;   /* the options' invariants, as writte
    {"#set": [...]}, a tuple a list; any other {"#tla": TLC's text of it},
    which no record is, as no name holds a #. */
 static void value_json(Buf *b, Value *v) {
-    size_t n = manyan_size(v);
-    switch (manyan_kind(v)) {
+    /* A lazy function has no pairs until it is computed, which one over an
+       infinite set cannot be: that one is its definition. */
+    if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
+    size_t n = v->kind == V_LAMBDA ? 0 : manyan_size(v);
+    switch (v->kind == V_LAMBDA ? MANYAN_OTHER : manyan_kind(v)) {
     case MANYAN_BOOL: buf_puts(b, manyan_is_true(v) ? "true" : "false"); return;
     case MANYAN_INT: buf_printf(b, "%" PRId64, manyan_int_value(v)); return;
     case MANYAN_STRING: itf_string(b, manyan_string_value(v, NULL)); return;
