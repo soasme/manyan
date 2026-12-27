@@ -729,8 +729,8 @@ invariant Short proved as written
 invariant Long proved as written
 deadlock proved as written
 OverrideOpInst
-invariant Short proved
-deadlock proved
+invariant Short proved as written
+deadlock proved as written
 FcnLazyOps
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 2 not proved: [i \in Nat |-> i] is not of the fragment

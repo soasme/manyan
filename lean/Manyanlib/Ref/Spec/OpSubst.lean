@@ -236,7 +236,6 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
     (hcs : writtenConsts? val (Γ.map (·.1)) Ns O D = some (vs, D'))
     (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D''))
-    (hi : ops = [] ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
     (hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) [] O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true)
     {e : Expr} (h : writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) (ops.map (·.1)) O (wrapLets (substLets mods m fm) e) = true)
