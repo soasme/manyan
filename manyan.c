@@ -12565,11 +12565,11 @@ static Value *n_tlcget(Expr *call, Value **a, Ctx c);
 static Value *n_counterexample(Expr *call, Value **a, Ctx c);
 static Value *n_tlcevaldefinition(Expr *call, Value **a, Ctx c);
 
-/* What TLC never keeps, whatever the arguments: TLCGet, CounterExample and
-   IOUtils' programs have its minLevel 1, and TLCEvalDefinition reads a
-   definition by name, which may be one of them. */
+/* What has TLC's minLevel 1, whatever the arguments: TLCGet, CounterExample
+   and IOUtils' programs. TLC gives TLCEvalDefinition none (see no_checker),
+   but in TLA+ what it reads by name may be of the state. */
 static int never_kept(Def *d) {
-    return d->native == n_tlcget || d->native == n_counterexample || d->native == n_tlcevaldefinition ||
+    return d->native == n_tlcget || d->native == n_counterexample || (strict && d->native == n_tlcevaldefinition) ||
            (d->api && !d->api_pure && (!strncmp(S(d->name), "IOExec", 6) || !strncmp(S(d->name), "IOEnvExec", 9)));
 }
 
@@ -36493,7 +36493,7 @@ static void evaluate_constants(Module *m) {
     arena = &perm_arena;
     int64_t level = cur_level;
     cur_level = 1;   /* as TLC, a constant definition is computed at level 1 (#1086) */
-    no_checker = 1;
+    no_checker = !strict;
     for (int i = 0; i < m->ndecls; i++) {
         Def *c = m->decls[i];
         if (c->kind != D_CONST || !c->replacement || c->replacement->nparams) continue;
