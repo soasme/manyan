@@ -32,4 +32,20 @@ fn main() -> Result<(), manyan::Error> {
 
 `manyan` builds Manyan's C11 engine from source via [`manyan-sys`](https://crates.io/crates/manyan-sys). Checks in one process run one at a time; use `Options::workers` for parallel state exploration within a check.
 
+## Other checkers
+
+With the `backend` feature, `manyan::backend` installs, pins, removes and runs TLC, Apalache and other TLA⁺ checkers as `manyan -backend` does ([docs/backends.md](https://github.com/soasme/manyan/blob/main/docs/backends.md)): the same cache, `tlasm.json` pin, messages and exit statuses, with no `curl` or `tar`. Linux and macOS. It adds `ureq`, `tar`, `flate2` and `sha2`. The API can change before 1.0.
+
+It is not in a release yet.
+
+Limits:
+
+- A proxy from `https_proxy` or `all_proxy` must be an HTTP proxy. A SOCKS proxy, or an `https://` proxy URL, is an error.
+- macOS is tested only in CI.
+
+```rust,ignore
+let tlc = manyan::backend::install("tlc", None)?;
+let status = manyan::backend::run("tlc", None, &["DieHard"])?;
+```
+
 See [the manual](https://manyan.julin.ai/manual/library/) for the options, exit statuses, and C API.
