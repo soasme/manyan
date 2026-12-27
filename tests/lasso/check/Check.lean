@@ -64,7 +64,7 @@ def main (args : List String) : IO UInt32 := do
       pure f
     match line.splitOn " " with
     | ["states", k] => n := k.toNat!
-    | "init" :: ks => init := ks.map (·.toNat!)
+    | "init" :: ks => init := (ks.filter (· ≠ "")).map (·.toNat!)
     | ["edge", s, t] => edges := edges.push (s.toNat!, t.toNat!)
     | "property" :: name => p := { name := " ".intercalate name }
     | "fair" :: words => p := { p with fair := p.fair ++ [← formula words] }
