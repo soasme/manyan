@@ -128,12 +128,12 @@ universe u in
 /-- Where ref gives a set expression read on standard input, of the fragment with no module, a value
 written out (nothing kept unevaluated in it), that value is its meaning in every model of TLAPS's axioms,
 at every moment not primed. -/
-theorem model_setvalue {e : Expr} (hc : setE? (kindsOf []) [] [] e = true) {v : Val}
+theorem model_setvalue {θ : Kinds} {e : Expr} (hc : setE? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -146,12 +146,12 @@ universe u in
 /-- Where ref gives a tuple, record or function of set expressions read on standard input, of the fragment
 with no module, a value written out (nothing kept unevaluated in it), that value is its meaning in every
 model of TLAPS's axioms, at every moment not primed. -/
-theorem model_partvalue {e : Expr} (hc : partE? (kindsOf []) [] [] e = true) {v : Val}
+theorem model_partvalue {θ : Kinds} {e : Expr} (hc : partE? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
