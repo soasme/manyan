@@ -1670,7 +1670,11 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
   -- the definitions `f == [x \in S |-> e]` that ref keeps unevaluated: of the sets and functions `θ` has without them
   let (S, Rs) := setsOf θ defs
   let O := opsOf defs S
-  { θ with fcns := fun x => defs.any fun q => q.1 == x && q.2.1.isEmpty && !core? θ O Rs q.2.2 && fcnLit? θ O Rs q.2.2 }
+  -- and a `LET f == [x \in S |-> e]` inside a definition, as `letKinds` has it
+  { θ with fcns := fun x => (defs.any fun q => q.1 == x && q.2.1.isEmpty && !core? θ O Rs q.2.2 && fcnLit? θ O Rs q.2.2) ||
+      (defs.flatMap fun q => (subs q.2.2).filterMap fun
+        | .letIn y [] (.bind .fcn _ _ _) _ => some y
+        | _ => none).contains x }
 
 /-- The kinds of the operators an expression's `LET`s define, as a module's definitions have them
 (`kindsOf`), but for the recursive operators and the functions kept unevaluated, which no `LET` makes
