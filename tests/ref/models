@@ -219,6 +219,9 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+ExtOwnInst
+ExtOwnInstMore
+ExtOwnInstParams
 OpArgHigher
 ActCdot
 InstEnabledAtom
@@ -229,6 +232,11 @@ UnansweredAssume
 RecLocal
 RecLocalInst
 FragUnion
+CaseGuard
+CaseClash
+CaseGap
+CaseSame
+CaseReach
 FragMapApp
 FragTupleApp
 FragRecApp
