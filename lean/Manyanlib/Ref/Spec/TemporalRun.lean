@@ -1996,12 +1996,12 @@ def stayArg? (ρ : Env) (a : Expr) : Bool :=
 def clLeafOk? (ρ : Env) (e : Expr) : Bool :=
   (constBool c ρ e).isNone && quiet? (quietMb Mb ρ) e && clLeaf ρ e
 
-/-- A guard of a `CASE` read where `ρ` has closures: a part `toLtl` writes as an atom (`clLeafOk?`), no `ENABLED`,
-that `wrapEnv` wraps the closures of `ρ` around, the wrapped guard no constant and, in the empty environment the
-check of the guards reads it in (`caseEnv`), of the fragment. -/
+/-- A guard of a `CASE` read where `ρ` has closures: quiet, no instance marking an `ENABLED` in it, that `wrapEnv` wraps
+the closures of `ρ` around (it may be a constant, or an `ENABLED`, which the wrapped guard then reads as `den` does) and,
+in the empty environment the check of the guards reads it in (`caseEnv`), of the fragment. -/
 def clGuard? (ρ : Env) (g : Expr) : Bool :=
-  clLeafOk? c Mb ρ g && (enabledArg g).isNone && match wrapEnv 64 ρ g with
-    | some g' => (constBool c [] g').isNone && leafOk? c θ O Rs [] g' &&
+  quiet? (quietMb Mb ρ) g && !marksIn g && match wrapEnv 64 ρ g with
+    | some g' => !marksIn g' && leafOk? c θ O Rs [] g' &&
         (leaf c [] true g').atoms.all fun a => valsOk? Rs a.2 && atomOk? θ O Rs a.1
     | none => false
 
@@ -2031,6 +2031,7 @@ def clOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
       clLeafOk? c Mb ρ (.op "<<A>>_" [a.unmark, v])
   | .op "IF" [p, a, b] => clLeafOk? c Mb ρ p && clOk? ρ pos a depth && clOk? ρ pos b depth
   | .case arms other => !arms.isEmpty && arms.all (fun q => clGuard? c Mb θ O Rs ρ q.1) &&
+      arms.any (fun q => (constBool c ρ q.1).isNone) &&
       arms.attach.all (fun q => clOk? ρ pos q.1.2 depth) && (match other with | some o => clOk? ρ pos o depth | none => true)
   | .letIn x ps d body =>
     if ps.isEmpty then
@@ -2322,14 +2323,13 @@ theorem clLeafOk?_iff {c : Ctx} {ρ : Env} {e : Expr} (h : clLeafOk? c Mb ρ e =
 
 theorem clGuard?_iff {c : Ctx} {Mb : _root_.String → Bool} {θ : Kinds} {O Rs : List _root_.String} {ρ : Env} {g : Expr}
     (h : clGuard? c Mb θ O Rs ρ g = true) :
-    clLeafOk? c Mb ρ g = true ∧ enabledArg g = none ∧ ∃ g', wrapEnv 64 ρ g = some g' ∧
-      constBool c [] g' = none ∧ leafOk? c θ O Rs [] g' = true ∧
+    marksIn g = false ∧ ∃ g', wrapEnv 64 ρ g = some g' ∧ marksIn g' = false ∧ leafOk? c θ O Rs [] g' = true ∧
       ((leaf c [] true g').atoms.all fun a => valsOk? Rs a.2 && atomOk? θ O Rs a.1) = true := by
   unfold clGuard? at h
   split at h
   · next g' hg' =>
-    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-    exact ⟨h.1.1, h.1.2, g', hg', h.2.1.1, h.2.1.2, h.2.2⟩
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+    exact ⟨h.1.2, g', hg', h.2.1.1, h.2.1.2, h.2.2⟩
   · simp at h
 
 theorem pairs_mem_right {β γ : Type} {R : β → γ → Prop} : ∀ {l : List β} {r : List γ}, Pairs R l r →
@@ -2622,30 +2622,24 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
   · -- CASE, its guards not constants: read where they leave no value open
     next arms other =>
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at hb
-    obtain ⟨⟨⟨hne, hgd⟩, harms⟩, hother⟩ := hb
-    obtain ⟨q0, hq0⟩ : ∃ q0, q0 ∈ arms := by
-      cases arms with
-      | nil => simp at hne
-      | cons q t => exact ⟨q, .head _⟩
-    have hconst : ∀ q ∈ arms, constBool (tie Oracle.exec w n) ρ q.1 = none := fun q hq =>
-      (clLeafOk?_iff (clGuard?_iff (hgd q hq)).1).1
+    obtain ⟨⟨⟨⟨hne, hgd⟩, hany⟩, harms⟩, hother⟩ := hb
+    obtain ⟨q0, hq0, hq0n⟩ := List.any_eq_true.1 hany
     have hca : caseArm (tie Oracle.exec w n) ρ arms other = none := by
       unfold caseArm
-      have : (arms.any fun q => (constBool (tie Oracle.exec w n) ρ q.1).isNone) = true :=
-        List.any_eq_true.2 ⟨q0, hq0, by simp [hconst q0 hq0]⟩
-      simp [this]
+      simp [hany]
     have hnc : (arms.all fun q => (constBool (tie Oracle.exec w n) ρ q.1).isSome) = false := by
       cases hh : arms.all (fun q => (constBool (tie Oracle.exec w n) ρ q.1).isSome) with
       | false => rfl
       | true =>
         have := List.all_eq_true.1 hh q0 hq0
-        simp [hconst q0 hq0] at this
+        rw [Option.isNone_iff_eq_none.1 hq0n] at this
+        cases this
     split at h
     · next a ha => rw [hca] at ha; cases ha
     next hn =>
     simp only [hnc, Bool.false_eq_true, ↓reduceIte] at h
     have hwr : ∀ q ∈ arms, (wrapEnv 64 ρ q.1).isSome = true := fun q hq => by
-      obtain ⟨-, -, g', hg', -⟩ := clGuard?_iff (hgd q hq)
+      obtain ⟨-, g', hg', -⟩ := clGuard?_iff (hgd q hq)
       simp [hg']
     obtain ⟨arms', hce, hpw⟩ := caseEnv_pairs hc hwr
     simp only [hce] at h
@@ -2660,18 +2654,12 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
         ((leaf (tie Oracle.exec w n) [] true q'.1).atoms.all fun a => valsOk? Rs a.2 && atomOk? θ (opsOf defs S) Rs a.1) = true ∧
         (M.atom σ q.1 b ↔ M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q'.1 b) := by
       intro q hq q' hr
-      obtain ⟨hcl, hen, g', hg', hn', hlo, hat⟩ := clGuard?_iff (hgd q hq)
+      obtain ⟨hmg, g', hg', hmg', hlo, hat⟩ := clGuard?_iff (hgd q hq)
       rw [hr] at hg'
       obtain rfl : q'.1 = g' := Option.some.inj hg'
       refine ⟨hlo, hat, ?_⟩
-      obtain ⟨hn, -, hl⟩ := clLeafOk?_iff hcl
-      have e1 := leafAtom_cl hc (pos := true) hn hl b
-      have e2 := leaf_tden hM hι mo hw hwd hwv (ρ := []) (pos := true) (e := q'.1) (by simp [valsOk?]) hlo b
-      have hla : leafAtom (tie Oracle.exec w n) ρ true q.1 = leaf (tie Oracle.exec w n) [] true q'.1 := by
-        simp only [leafAtom, leaf, hn, hn', leafAtomOf_plain hc hen hr]
-      rw [hla] at e1
-      have := e1.symm.trans e2
-      simpa using this
+      have h0 : M.constScope ι (vals ([] : Env)) ++ ρ0 = ρ0 := by simp [vals, Model.constScope]
+      rw [Model.atom_plain M hmg, Model.atom_plain M hmg', h0, wrapEnv_den 64 hc hr]
     have hG' : ∀ (p : Bool), ∀ q' ∈ arms', (leaf (tie Oracle.exec w n) [] p q'.1).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
         (M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q'.1 b ↔ p = true) := fun p q' hq' => by
       obtain ⟨q, hq, hr, -⟩ := pairs_mem_right hpw q' hq'
