@@ -697,8 +697,8 @@ OpenCycle
 deadlock proved as written
 property P proved (tsem)
 Spliced
-invariant Here proved
-deadlock proved
+invariant Here proved as written
+deadlock proved as written
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
 SetVal
@@ -746,6 +746,15 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
+ExtOwnInst
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstMore
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstParams
+invariant Inv proved as written
+deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
@@ -779,6 +788,25 @@ invariant OfSubset proved as written
 invariant OfDef proved as written
 invariant OfUnion proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+CaseGuard
+deadlock proved as written
+property Cycle proved as written (tsem, spec)
+property Wrong proved as written (tsem, spec)
+property Other proved as written (tsem, spec)
+property NotOther proved as written (tsem, spec)
+CaseClash
+deadlock proved as written
+property Clash not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseGap
+deadlock proved as written
+property Gap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseSame
+deadlock proved as written
+property Same proved as written (tsem, spec)
+property SameBad proved as written (tsem, spec)
+CaseReach
+deadlock proved as written
+property Reach proved as written (tsem, spec)
 FragMapApp
 assumption 1 proved as written
 invariant Enumerated proved as written
@@ -814,6 +842,9 @@ assumption 1 proved as written
 assumption 2 proved as written
 LandLor
 assumption 1 proved as written
+CaseArg
+deadlock proved as written
+property Turns proved as written
 FragFcnLazy
 assumption 1 proved as written
 invariant Applied proved as written
