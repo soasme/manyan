@@ -4,10 +4,10 @@
 ---- MODULE coverage_applied_variable ----
 EXTENDS Naturals
 VARIABLE f, n
-Wake(i) == f[i] /\ n' = (n + 1) % 3 /\ f' = f
-Sleep(i) == f[i] /\ f' = [f EXCEPT ![i] = FALSE] /\ n' = n
+Wake == \E i \in 1..2 : f[i] /\ n' = (n + 1) % 3 /\ f' = f
+Sleep == \E i \in 1..2 : f[i] /\ f' = [f EXCEPT ![i] = FALSE] /\ n' = n
 Init == f \in [1..2 -> BOOLEAN] /\ n = 0
-Next == \E i \in 1..2 : Wake(i) \/ Sleep(i)
+Next == Wake \/ Sleep
 ====
 INIT Init
 NEXT Next

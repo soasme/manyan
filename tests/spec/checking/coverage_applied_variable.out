@@ -8,18 +8,18 @@ The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics
   |line 9, col 16 to line 9, col 19 of module coverage_applied_variable: 1
   |line 9, col 24 to line 9, col 30 of module coverage_applied_variable: 1
   line 9, col 36 to line 9, col 40 of module coverage_applied_variable: 4
-<Wake line 7, col 1 to line 7, col 7 of module coverage_applied_variable>: 6:12
-  line 7, col 12 to line 7, col 15 of module coverage_applied_variable: 12
-  |line 7, col 12 to line 7, col 12 of module coverage_applied_variable: 24
-  |line 7, col 14 to line 7, col 14 of module coverage_applied_variable: 24
-  line 7, col 20 to line 7, col 35 of module coverage_applied_variable: 12
-  line 7, col 40 to line 7, col 45 of module coverage_applied_variable: 12
-<Sleep line 8, col 1 to line 8, col 8 of module coverage_applied_variable>: 2:12
-  line 8, col 13 to line 8, col 16 of module coverage_applied_variable: 12
-  |line 8, col 13 to line 8, col 13 of module coverage_applied_variable: 24
-  |line 8, col 15 to line 8, col 15 of module coverage_applied_variable: 24
-  line 8, col 21 to line 8, col 48 of module coverage_applied_variable: 12
-  line 8, col 53 to line 8, col 58 of module coverage_applied_variable: 12
+<Wake line 7, col 1 to line 7, col 4 of module coverage_applied_variable (7 25 7 58)>: 6:12
+  line 7, col 25 to line 7, col 28 of module coverage_applied_variable: 12
+  |line 7, col 25 to line 7, col 25 of module coverage_applied_variable: 24
+  |line 7, col 27 to line 7, col 27 of module coverage_applied_variable: 24
+  line 7, col 33 to line 7, col 48 of module coverage_applied_variable: 12
+  line 7, col 53 to line 7, col 58 of module coverage_applied_variable: 12
+<Sleep line 8, col 1 to line 8, col 5 of module coverage_applied_variable (8 26 8 71)>: 2:12
+  line 8, col 26 to line 8, col 29 of module coverage_applied_variable: 12
+  |line 8, col 26 to line 8, col 26 of module coverage_applied_variable: 24
+  |line 8, col 28 to line 8, col 28 of module coverage_applied_variable: 24
+  line 8, col 34 to line 8, col 61 of module coverage_applied_variable: 12
+  line 8, col 66 to line 8, col 71 of module coverage_applied_variable: 12
 End of statistics.
 28 states generated, 12 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 4.
