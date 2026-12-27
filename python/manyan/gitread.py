@@ -4,10 +4,12 @@ over https, and a repository on this machine. Nothing is written.
 What it reads is untrusted: every length and offset is checked, corrupt data
 raises Corrupt, and an object is kept under the SHA-1 of what it holds, so
 that none can pass for another."""
+import base64
 import hashlib
 import mmap
 import os
 import re
+import urllib.parse
 import urllib.request
 import zlib
 
@@ -147,35 +149,42 @@ def read_pack(data, objects):
         raise Corrupt("a pack's checksum is wrong")
     count, at, total = int.from_bytes(data[8:12], "big"), 12, 0
     body = memoryview(data)[:-20]
-    at_offset, deltas = {}, []
+    at_offset, deltas = {}, {}
 
-    def add(offset, kind, content):
+    def count_bytes(content):
         nonlocal total
         total += len(content)
         if total > MAX_FETCH:
             raise Corrupt("the objects are too large")
-        objects[object_name(kind, content)] = at_offset[offset] = (kind, content)
+
+    def add(offset, kind, content):
+        name = object_name(kind, content)
+        objects[name] = at_offset[offset] = (kind, content)
+        return name
 
     for _ in range(count):
         offset = at
         kind, content, base, at = entry(body, at)
+        count_bytes(content)
         if base is None:
             add(offset, TYPES[kind], content)
         else:
-            deltas.append((offset, base, content))
+            deltas.setdefault(base, []).append((offset, content))
     if at != len(body):
         raise Corrupt("a pack holds more than it counts")
-    while deltas:   # a base may itself be a delta, and by name may come later
-        left = []
-        for offset, base, delta in deltas:
-            found = at_offset.get(base) if isinstance(base, int) else objects.get(base)
-            if found is None:
-                left.append((offset, base, delta))
-            else:
-                add(offset, found[0], apply_delta(found[1], delta))
-        if len(left) == len(deltas):
-            raise Corrupt("a delta's base is missing")
-        deltas = left
+    # a base may itself be a delta, and by name may come later: from each object
+    # there is, the deltas on it, and on what those give
+    ready = [b for b in deltas if b in (at_offset if isinstance(b, int) else objects)]
+    while ready:
+        base = ready.pop()
+        kind, content = at_offset[base] if isinstance(base, int) else objects[base]
+        for offset, delta in deltas.pop(base, ()):
+            made = apply_delta(content, delta)
+            count_bytes(made)
+            name = add(offset, kind, made)
+            ready += [b for b in (offset, name) if b in deltas]
+    if deltas:
+        raise Corrupt("a delta's base is missing")
 
 
 def tree_entries(data):
@@ -237,7 +246,14 @@ class Remote:
     """A repository over https."""
 
     def __init__(self, url):
-        self.url, self.objects, self.caps = url, {}, None
+        self.url, self.objects, self.caps, self.login = url, {}, None, None
+        parts = urllib.parse.urlsplit(url)
+        if "@" in parts.netloc:   # user[:password]@host, which urllib does not take
+            user, host = parts.netloc.rsplit("@", 1)
+            name, _, password = user.partition(":")
+            login = f"{urllib.parse.unquote(name)}:{urllib.parse.unquote(password)}"
+            self.login = host, "Basic " + base64.b64encode(login.encode()).decode()
+            self.url = urllib.parse.urlunsplit(parts._replace(netloc=host))
         self.opener = urllib.request.build_opener(HttpsOnly)
 
     def open(self, url, data=None):
@@ -245,7 +261,10 @@ class Remote:
         if data is not None:
             headers["Content-Type"] = "application/x-git-upload-pack-request"
             headers["Accept"] = "application/x-git-upload-pack-result"
-        return self.opener.open(urllib.request.Request(url, data, headers), timeout=300)
+        request = urllib.request.Request(url, data, headers)
+        if self.login and urllib.parse.urlsplit(url).netloc == self.login[0]:
+            request.add_unredirected_header("Authorization", self.login[1])   # to its own host alone
+        return self.opener.open(request, timeout=300)
 
     def hello(self):
         if self.caps is None:

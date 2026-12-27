@@ -323,7 +323,15 @@ Manyan's C program and its Python, npm and Rust packages each implement
 this standard, and behave as one: a project is moved from one to another
 with no file changed. The packages run no `git`, `curl` or `tar`; the C
 program does. `tests/tlasm.py MANYAN --impl c|python|js|rust` is the suite
-each must pass.
+each must pass. The Python package is native: `python -m manyan` runs
+`-add`, `-remove`, `-lock` and `-sync` itself, with no other program and no
+dependency; the `manyan` program it installs is still the C one.
+
+The packages fetch `https://` and `file://` sources alone. SSH is the C
+program's: a package refuses an `ssh://` or `user@host:path` source that it
+would have to read, naming the `https://` form. Over `https://` a package
+speaks git's protocol version 2, and takes a login from the URL or none: no
+credential helper is asked.
 
 What must be the same:
 
@@ -357,9 +365,8 @@ What must be the same:
   manifest's `dependencies`, then its `devDependencies`, then those of each
   requirement in turn. `files` are in the byte order of their file names.
 - **Resolution** and **the hash**: as [above](#resolution).
-- **Fetching**: `file://`, `https://` and SSH sources, a commit by its name,
-  and from a server that gives none by name, all its branches and tags. A
-  file is taken as git stores it.
+- **Fetching**: a commit by its name, and from a server that gives none by
+  name, all its branches and tags. A file is taken as git stores it.
 
 ## CommunityModules
 

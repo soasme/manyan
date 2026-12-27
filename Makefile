@@ -249,6 +249,7 @@ test-tlasm: manyan $(COMMUNITY)
 
 test-tlasm-net: manyan
 	python3 tests/tlasm.py ./manyan --net
+	python3 tests/tlasm.py ./manyan --impl python --net
 
 # -backend's checker manager (docs/backends.md), on a fake index of fake checkers;
 # test-backends-net also tlc-rs from the real release.

@@ -68,6 +68,7 @@ def archive(base, name, version, evil=False):
 
 
 PYTHON_INSTALL = False
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class Manyan:
@@ -86,7 +87,7 @@ class Manyan:
         self.log.unlink(missing_ok=True)
         command, python = [self.manyan], {}
         if PYTHON_INSTALL and args[0] == "-backend-install":
-            command, python = [sys.executable, "-m", "manyan.backends"], {"PYTHONPATH": str(Path(__file__).resolve().parent.parent / "python")}
+            command, python = [sys.executable, "-m", "manyan.backends"], {"PYTHONPATH": str(ROOT / "python")}
         p = subprocess.run([*command, *args], cwd=cwd or self.base, env={**self.env, **python, **env}, capture_output=True, text=True, timeout=120)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
@@ -339,6 +340,27 @@ def refused_downloads(m):
     m.run("-backend-install", "tlc", MANYAN_BACKENDS_INDEX="https://example.invalid/index.json", status=255, says=["cannot download"])
     (m.base / "index.json").write_text("[]")
     m.run("-backend-install", "tlc", status=255, says=["not a release index"])
+
+
+def install_signalled(m):
+    """A signal during a download, here of a pipe nothing writes, leaves no scratch."""
+    pipe = m.base / "slow.tar.gz"
+    os.mkfifo(pipe)
+    m.index({"checker": "tlc", "version": "1.0.0", "target": TARGET, "url": f"file://{pipe}", "sha256": "0" * 64})
+    command, env = [m.manyan], m.env
+    if PYTHON_INSTALL:
+        command, env = [sys.executable, "-m", "manyan.backends"], {**m.env, "PYTHONPATH": str(ROOT / "python")}
+    for sig in signal.SIGTERM, signal.SIGHUP, signal.SIGINT:
+        p = subprocess.Popen([*command, "-backend-install", "tlc"], cwd=m.base, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(300):
+            if list(m.home.rglob(".tmp-*")):
+                break
+            time.sleep(0.1)
+        check(list(m.home.rglob(".tmp-*")), "the download did not begin")
+        time.sleep(0.5)
+        p.send_signal(sig)
+        check(p.wait(timeout=30) == -sig, f"-backend-install: not ended by {sig}: {p.returncode}")
+        check(m.leftovers() == [], f"{sig}: left {m.leftovers()}")
 
 
 def offline_and_remove(m):
@@ -599,7 +621,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks, unsafe_entries]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, install_signalled, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks, unsafe_entries]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

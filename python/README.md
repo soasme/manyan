@@ -65,3 +65,13 @@ model.walk(QueueDriver(), depth=20)        # online: the spec and the system ste
 
 See [the manual](https://github.com/soasme/manyan/blob/main/docs/manual.md),
 and its [model-based testing](https://github.com/soasme/manyan/blob/main/docs/manual.md#model-based-testing).
+
+## tlasm
+
+`python -m manyan -add URL`, `-remove NAME`, `-lock` and `-sync`
+([docs/tlasm.md](https://github.com/soasme/manyan/blob/main/docs/tlasm.md))
+and `python -m manyan -backend-install NAME`
+([docs/backends.md](https://github.com/soasme/manyan/blob/main/docs/backends.md))
+run in Python, with no `git`, `curl` or `tar`. tlasm there fetches `https://`
+and `file://` sources, not SSH ones, and writes the files the `manyan` program
+does.

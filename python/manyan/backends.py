@@ -13,6 +13,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import stat
 import sys
 import tarfile
@@ -25,6 +26,14 @@ INDEX = "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/downloa
 
 class Error(Exception):
     pass
+
+
+class Signalled(BaseException):
+    """A signal that ends the command, once its scratch directories are gone."""
+
+
+def signalled(signum, frame):
+    raise Signalled(signum)
 
 
 def die(message):
@@ -277,6 +286,9 @@ def main(argv=None):
     if len(argv) != 2 or argv[0] != "-backend-install" or not word(name) or (at and not word(version)):
         print("usage: manyan -backend-install NAME[@VERSION]", file=sys.stderr)
         return 255
+    for name_ in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name_) and signal.getsignal(getattr(signal, name_)) != signal.SIG_IGN:
+            signal.signal(getattr(signal, name_), signalled)
     try:
         version, where = install(name, version or None)
         print(f"{name} {version}: {where}")
@@ -285,6 +297,9 @@ def main(argv=None):
         print(e, file=sys.stderr)
     except OSError as e:
         print(f"manyan: {e}", file=sys.stderr)
+    except Signalled as e:   # to die of it, as the program does
+        signal.signal(e.args[0], signal.SIG_DFL)
+        os.kill(os.getpid(), e.args[0])
     return 255
 
 

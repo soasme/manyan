@@ -1,19 +1,24 @@
-"""The Python package's git reader, python/manyan/gitread.py: every object of a
+"""The Python package's tlasm beyond tests/tlasm.py: its SSH refusal, and its git
+reader, python/manyan/gitread.py: every object of a
 repository git packed, against git's own, and data damaged at random, which
 must be refused as Corrupt or unreadable and not otherwise.
 
 usage: gitread.py [SEEDS]
 """
 import io
+import json
 import os
 import random
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import zlib
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "python"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "python"))
 from manyan import gitread   # noqa: E402
 
 ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
@@ -126,10 +131,64 @@ def fuzz_repo(repo, base, want, seeds):
             pass
 
 
+def small_pack(entries):
+    body = b"PACK\0\0\0\2" + len(entries).to_bytes(4, "big") + b"".join(entries)
+    return body + gitread.hashlib.sha1(body).digest()
+
+
+def pack_entry(kind, content, base=b""):
+    size, head = len(content), []
+    c, size = kind << 4 | size & 15, size >> 4
+    while size:
+        head.append(c | 0x80)
+        c, size = size & 0x7f, size >> 7
+    return bytes(head + [c]) + base + zlib.compress(content)
+
+
+def bounds():
+    """Deltas count against what is read of a server, and a long chain of them
+    whose bases come later takes no time to speak of."""
+    def delta(base, made):
+        return bytes([len(base), len(made), len(made)]) + made
+
+    chain = [f"{i:06}".encode() for i in range(20000)]
+    entries = [pack_entry(7, delta(a, b), bytes.fromhex(gitread.object_name(b"blob", a))) for a, b in zip(chain, chain[1:])]
+    got, start = {}, time.time()
+    gitread.read_pack(small_pack(entries[::-1] + [pack_entry(3, chain[0])]), got)
+    check(len(got) == len(chain) and time.time() - start < 10, "a chain of deltas by name, in reverse")
+    had, gitread.MAX_FETCH = gitread.MAX_FETCH, 1 << 20
+    try:   # inserts of nothing much: deltas that are large and give little
+        big = bytes([1, 1]) + b"\1y" * (1 << 18)
+        base = bytes.fromhex(gitread.object_name(b"blob", b"x"))
+        gitread.read_pack(small_pack([pack_entry(3, b"x")] + [pack_entry(7, big, base)] * 4), {})
+    except gitread.Corrupt as e:
+        check("too large" in str(e), f"deltas past the limit: {e}")
+    else:
+        check(False, "deltas past the limit were read")
+    finally:
+        gitread.MAX_FETCH = had
+
+
+def refusals(base):
+    """An SSH source is the C program's: the message names the https form, and
+    comes only when the source has to be read."""
+    for i, url in enumerate(["git@example.org:a/b.git", "ssh://git@example.org:22/a/b.git/"]):
+        project = base / f"ssh{i}"
+        project.mkdir()
+        (project / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"b": {"git": url, "version": "1"}}}))
+        p = subprocess.run([sys.executable, "-m", "manyan.tlasm", "-lock"], cwd=project, capture_output=True, text=True,
+                           env=dict(ENV, PYTHONPATH=str(ROOT / "python")))
+        want = f"tlasm: {url}: this package does not do SSH: write it https://example.org/a/b, or use the manyan program\n"
+        check(p.returncode == 255 and p.stderr == want and not (project / "tlasm.lock").exists(),
+              f"{url}: {p.returncode} {p.stderr}")
+
+
 def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
+        bounds()
+        refusals(base)
         repo = make(base)
         want = objects_of(repo)
         every_object(repo, want)   # loose

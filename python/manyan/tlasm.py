@@ -12,6 +12,7 @@ import os
 import re
 import stat
 import sys
+import urllib.parse
 
 from manyan import gitread
 
@@ -33,7 +34,7 @@ class Obj(list):
     """An object's members, [key, value] pairs, in order and with repeats."""
 
     def __init__(self, pairs=()):
-        super().__init__([k, v] for k, v in pairs)
+        super().__init__([k, NULL if v is None else v] for k, v in pairs)
 
     def get(self, key):
         return next((v for k, v in self if k == key), None)
@@ -44,6 +45,13 @@ class Obj(list):
                 pair[1] = value
                 return
         self.append([key, value])
+
+
+class Null:
+    """A null member: there, unlike an absent one, as C has it."""
+
+
+NULL = Null()
 
 
 class Num:
@@ -106,6 +114,8 @@ def compact(j):
         return "{" + ",".join(compact(k) + ":" + compact(v) for k, v in j) + "}"
     if isinstance(j, list):
         return "[" + ",".join(map(compact, j)) + "]"
+    if j is NULL:
+        return "null"
     return j.raw if isinstance(j, Num) else json.dumps(j, ensure_ascii=False)
 
 
@@ -280,8 +290,8 @@ def source(url):
     p = url.split("://", 1)[1] if scheme else url
     if url.startswith("file:"):
         p = url
-    elif re.match(r"[^/:@]*@", url):
-        p = url.split("@", 1)[1]
+    elif re.match(r"[^/:@]*@", p):
+        p = p.split("@", 1)[1]
     if not scheme:
         p = p.replace(":", "/", 1)
     return trimmed(p)
@@ -317,11 +327,14 @@ class Repo:
     def __init__(self, url):
         self.url, self._refs = url, None
         if not url.startswith(("https://", "file://")):
-            https = re.sub(r"^([^/]*):[0-9]+/", r"\1/", source(url))
-            die(f"{url}: the Python package fetches https:// and file:// only, and SSH is manyan's C program's: "
-                f"use https://{https}")
-        with self.reading():
-            self.git = (gitread.Local(url[len("file://"):]) if url.startswith("file://") else gitread.Remote(url))
+            https = re.sub(r"^([^/]*):[0-9]+(?=/|$)", r"\1", source(url))
+            die(f"{url}: this package does not do SSH: write it https://{https}, or use the manyan program")
+        self.git = None   # a repository that cannot be opened has no refs, and no commit
+        try:
+            self.git = (gitread.Local(urllib.parse.unquote(url[len("file://"):], errors="surrogateescape"))
+                        if url.startswith("file://") else gitread.Remote(url))
+        except UNREADABLE as e:
+            print(e, file=sys.stderr)
 
     @classmethod
     def of(cls, url):
@@ -340,6 +353,8 @@ class Repo:
     def refs(self):
         """The refs, a tag's peeled as "name^{}" where it is annotated."""
         if self._refs is None:
+            if self.git is None:
+                die(f"cannot read {self.url}")
             with self.reading():
                 self._refs = self.git.refs()
         return self._refs
@@ -374,20 +389,29 @@ class Repo:
                 found = self.get(gitread.header(found[1], b"object"))
         return found
 
+    def fetch(self, sha):
+        """Asks a server for the commit sha: what it cannot give is not there."""
+        try:
+            self.git.fetch([sha], depth=1)
+        except UNREADABLE:
+            pass
+        if self.git.get(sha) is None:   # a server that gives no commit by name: all its branches and tags
+            try:
+                self.git.fetch(sorted({v for k, v in self.refs().items()
+                                       if k.startswith((b"refs/heads/", b"refs/tags/")) and not k.endswith(b"^{}")}))
+            except UNREADABLE as e:
+                print(e, file=sys.stderr)
+            except Error as e:
+                print(e, file=sys.stderr)
+
     def commit(self, sha):
         """The content of the commit named sha, fetched once."""
-        found = self.peel(sha) if len(sha) == 40 else None
-        if found is None and len(sha) == 40 and isinstance(self.git, gitread.Remote):
-            try:
-                self.git.fetch([sha], depth=1)
-            except UNREADABLE:
-                pass
-            if self.git.get(sha) is None:   # a server that gives no commit by name: all its branches and tags
-                wants = sorted({v for k, v in self.refs().items()
-                                if k.startswith((b"refs/heads/", b"refs/tags/")) and not k.endswith(b"^{}")})
-                with self.reading():
-                    self.git.fetch(wants)
+        found = None
+        if len(sha) == 40 and self.git is not None:
             found = self.peel(sha)
+            if found is None and isinstance(self.git, gitread.Remote):
+                self.fetch(sha)
+                found = self.peel(sha)
         if found is None or found[0] != b"commit":
             die(f"{self.url} has no commit {sha}")
         return found[1]
