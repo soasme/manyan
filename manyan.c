@@ -1761,7 +1761,7 @@ static void print_value(Buf *b, Value *v) {
             return;
         }
         if (!terse && expandable(v)) {   /* [Int -> {3}], finite to TLC, it prints as written where sizing it fails */
-            Value *n = v->lazy == L_FCNSET ? try_normalize(v) : normalize_set(v);
+            Value *n = try_normalize(v);
             if (n) { print_value(b, n); return; }
         }
         if (v->lazy == L_SUBSET) {
@@ -1947,7 +1947,7 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
 
 static void pp_format(Buf *b, Value *v, int width, int trailer, const char *pad) {
     if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
-    if (v->kind == V_LAZY && (v->lazy == L_FILTER || v->lazy == L_FCNSET) && !terse && expandable(v)) { Value *n = try_normalize(v); if (n) v = n; }
+    if (v->kind == V_LAZY && (v->lazy == L_FILTER || v->lazy == L_FCNSET || v->lazy == L_RCDSET || v->lazy == L_TIMES) && !terse && expandable(v)) { Value *n = try_normalize(v); if (n) v = n; }
     else if (v->kind == V_LAZY && !terse && expandable(v) && (v->lazy < L_CUP || set_op_enumerable(v))) v = normalize_set(v);
     char *flat = value_str(v);
     if ((int)strlen(flat) <= width - trailer || pp_plain(v)) { buf_puts(b, flat); return; }
@@ -32930,6 +32930,7 @@ static int search(void) {
                and on one it cannot compare finds none, to its NullPointerException. */
             int bad = -1;   /* the variable whose value TLC cannot compare with its copy */
             for (int i = 0; outside && i < nvars && bad < 0 && !unfingerprintable; i++) if (!comparable(succ[i])) bad = i;
+            const char *cls = error_java ? error_java : "java.lang.RuntimeException";   /* the Java exception, TLC's */
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
             /* the successor SYMMETRY cannot compare, kept as printing the behavior fills succ again */
@@ -32938,7 +32939,7 @@ static int search(void) {
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
                 if (k && nfp && !outside) ;   /* a constraint TLC cannot fingerprint: only the behavior again */
                 else if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
-                else print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
+                else print_error_exception(cls, error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
                 else next_as_made = found, print_trace(expanding, found ? next : error_state, cur_action), next_as_made = 0;
                 /* between the two, the error printing it threw */
@@ -32957,7 +32958,7 @@ static int search(void) {
                 replay_error(decode_state(expanding), NULL);
                 if (found) ;
                 else if (bad < 0) {   /* found again by equality, it fails again */
-                    print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
+                    print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : cls, ": ");
                 } else {
                     print_exception("java.lang.NullPointerException", ": ", "Cannot read field \"state\" because \"currentStateInfo\" is null\n");
                     if (keep_going) lost_again(expanding, succ[bad], 364, 210);
