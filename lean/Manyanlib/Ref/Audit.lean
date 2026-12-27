@@ -11,6 +11,10 @@ import Manyanlib.Ref.Spec.Diamond
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Prune
 import Manyanlib.Ref.Spec.Splice
+import Manyanlib.Ref.Spec.Try
+import Manyanlib.Ref.Spec.Agree
+import Manyanlib.Ref.Spec.TwinMod
+import Manyanlib.Ref.Spec.JoinExample
 -- imported by the files of `manyan-sem prove`; not by Proof.lean, whose importers index a `trace[..]`
 import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Sound
@@ -24,6 +28,7 @@ import Manyanlib.Ref.Fragment
 import Manyanlib.Ref.Behavior
 import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Tableau
+import Manyanlib.Ref.Spec.Frame
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
 import Manyanlib.Ref.Seqs
@@ -302,6 +307,18 @@ namespace Manyanlib.Ref
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_inline
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_prune
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_splice
+-- §17.8 pinned: an instantiated module's `ENABLED` has primed variables apart from an argument's
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_try
+-- ref reads an instance's marked `ENABLED` as the twin's (`twinAgrees` checks the texts agree)
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_unmark Manyanlib.Ref.Spec.Model.agrees_tryN
+-- the twin as an ordinary module: it may stand in for the instantiated one
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_twin
+-- what ref reads of an instance's marked `ENABLED` is `modSem`'s, and on `v <- 0`
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_eq_modSem
+#assert_axioms Manyanlib.Ref.Spec.Model.join_moves
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_eq_unmarked
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_eq_twin
+#assert_axioms Manyanlib.Ref.Spec.Model.join_try
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF
 #assert_axioms Spec.Model.worldVal?_sound Spec.Model.scopeOf_substConsts
 #assert_axioms Spec.Model.scopeOf_overConsts Spec.Model.scopeOf_writtenConsts
@@ -339,6 +356,7 @@ namespace Manyanlib.Ref
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
 #assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
+#assert_axioms Spec.Model.den_frame Spec.Model.prime_frame Spec.Model.prim_frame Spec.Model.twin_reads Spec.Model.preludeScope_frame
 #assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
 #assert_axioms Spec.Model.spec_of_steps Spec.Model.constScope_eq Spec.Model.statePred_of_check
 #assert_axioms Spec.Model.update_apply Spec.Model.update_mem_FuncSet Spec.Model.holds_mem_intvl'
@@ -391,6 +409,9 @@ namespace Manyanlib.Ref
 -- fact `PwScope.agree`, and, of one that reads no variable, of any moment, `PwScope.val`.
 #assert_axioms Spec.plainMeaning_pointwise Spec.Model.den_pointwise
 #assert_axioms Spec.PwScope.nil Spec.PwScope.op Spec.PwScope.agree Spec.PwScope.val
+-- A module that extends one with an instance of a module of its own, as written: read with that module in its place.
+#assert_axioms Spec.Model.defined_splicesWritten Spec.Model.writtenFlat?_at Spec.Model.writtenFlat?_defs Spec.Model.written_ops_in
+
 #assert_axioms Spec.Model.law_cdot Spec.Model.law_enabled_cdot
 
 -- `\EE` and `\AA` as `tden` reads them (`Manyanlib/Ref/Spec/Temporal.lean`, `Manyanlib/Ref/Open.lean`): *The Temporal
@@ -410,6 +431,14 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.tWhile_holds_model Spec.Model.tWhile_violated_model
 #assert_axioms Spec.Model.model_tWhile_holds Spec.Model.model_tWhile_violated Spec.Model.model_tWhile_of_property
 
+
+-- A `CASE` of guards that change from moment to moment, in a temporal formula (`Manyanlib/Ref/Check.lean`,
+-- `toLtl`'s `settled`): read only where its guards leave no value open at any step the search reaches (`settledF`:
+-- the first true guard has each later true one say the same arm, or none is true and there is an `OTHER`),
+-- as `tden` reads it (`caseSat`, which `caseSat_first` takes where they leave none open).
+#assert_axioms Spec.Model.caseSat_first caseFormula_sat settledF_sat settledF_all
+#assert_axioms Spec.Model.settledE_caseSettled toLtl_mono Model.unsat_run Graph.settledAt_sound
+#assert_axioms Spec.Model.model_property_holds_calm Spec.Model.CalmIn.never
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
 
