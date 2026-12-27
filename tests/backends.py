@@ -82,7 +82,9 @@ class Manyan:
 
     def run(self, *args, status=0, says=(), cwd=None, **env):
         self.log.unlink(missing_ok=True)
-        p = subprocess.run([*self.manyan, *args], cwd=cwd or self.base, env={**self.env, **env}, capture_output=True, text=True, timeout=120)
+        # a language package has no tlasm command: the executable prepares the project
+        manyan = [str(Path(__file__).resolve().parent.parent / "manyan")] if self.binding and args[0] in ("-sync", "-remove") else self.manyan
+        p = subprocess.run([*manyan, *args], cwd=cwd or self.base, env={**self.env, **env}, capture_output=True, text=True, timeout=120)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:

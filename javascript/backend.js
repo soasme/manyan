@@ -812,17 +812,105 @@ function execute(exe, args, scan) {
   });
 }
 
+/* The project's tlasm packages, as far as -backend tlc needs them (docs/tlasm.md). */
+
+const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+/** A package's file path, as tl_file has it: no part empty, ".", "..", or
+ *  starting with "-", and no "\\". */
+const packagePath = (path) => path.split("/").every((n) => n !== "" && n !== "." && n !== ".." && !n.startsWith("-") && !n.includes("\\"));
+const moduleName = (name) => /^[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*\.tla$/.test(name);
+const ends = (s, end) => s.length > end.length && s.endsWith(end);
+
+/** A URL tlasm takes from a lock, as tl_url with a file:// one. */
+function packageUrl(url) {
+  if (/(^|[/:@])-/.test(url) || url.includes(" ") || url.includes("::")) return false;
+  if (/^(https|ssh|file):\/\//.test(url)) return true;
+  const colon = url.indexOf(":"), at = url.indexOf("@");
+  return colon >= 0 && at >= 0 && at < colon && !url.includes("://") && !url.slice(0, colon).includes("/");
+}
+
+/** tlasm.lock's packages: {name, files, hash}. */
+function locked(lock) {
+  const all = get(lock, "packages");
+  if (!isObject(all)) return [];
+  return all.o.map(([name, j]) => {
+    const [git, commit, hash, files] = ["git", "commit", "hash", "files"].map((k) => get(j, k));
+    if (typeof git !== "string" || typeof commit !== "string" || typeof hash !== "string" || !Array.isArray(files) ||
+        !packageUrl(git) || !/^[0-9a-f]{40,}$/.test(commit) || hash.length !== 71)
+      tlDie(`tlasm.lock: a bad entry for ${text(name)}`);
+    for (const f of files)
+      if (typeof f !== "string" || !packagePath(f) || (ends(f, ".tla") && !moduleName(fileName(f))))
+        tlDie(`${text(name)}: not a file's path: ${typeof f === "string" ? text(f) : ""}`);
+    return { name, files, hash };
+  });
+}
+
+/** Whether dir holds ps's files, each package's of its hash, and no other module. */
+function syncedAs(dir, ps) {
+  const listed = new Set(ps.flatMap((p) => p.files.map((f) => text(fileName(f)))));
+  if (list(dir).some((f) => f.length > 4 && f.endsWith(".tla") && !listed.has(f))) return false;
+  const digest = (latin) => createHash("sha256").update(latin, "latin1").digest("hex");
+  return ps.every((p) => {
+    let lines = "";
+    for (const f of p.files) {
+      const data = read(`${dir}/${text(fileName(f))}`);
+      if (data === null) return false;
+      lines += `${digest(data)}  ${fileName(f)}\n`;
+    }
+    return `sha256:${digest(lines)}` === p.hash;
+  });
+}
+
+/** The jars tlasm_modules holds of the packages the project of the spec in from
+ *  names itself, as tlasm.lock lists them, in name order, each after a ":" (#559). */
+function projectJars(from) {
+  const r = root(from);
+  if (r === null) return "";
+  const lock = manifest(`${r}tlasm.lock`), own = manifest(`${r}tlasm.json`);
+  if (lock === null || own === null) return "";
+  const ps = locked(parseManifest(lock, "tlasm.lock")), m = parseManifest(own, "tlasm.json");
+  const named = (name) => ["dependencies", "devDependencies"].some((k) => get(get(m, k), name) !== undefined);
+  const jars = ps.filter((p) => named(p.name)).flatMap((p) => p.files.filter((f) => ends(f, ".jar")).map(fileName));
+  if (!jars.length) return "";
+  const modules = `${r}tlasm_modules`;
+  if (!syncedAs(modules, ps)) die("tlasm_modules does not match tlasm.lock; run manyan -sync");
+  return jars.sort().map((j) => {
+    if (modules.includes(":") || j.includes(":")) die(`a class path cannot hold ${modules}/${text(j)}`);
+    return `:${modules}/${text(j)}`;
+  }).join("");
+}
+
+/** The project's tlasm_modules, which TLC is to search as Manyan does, or null
+ *  where there is none or the user names a TLA-Library (#1014). */
+function projectLibrary(from) {
+  const r = root(from);
+  if (r === null || process.env.JAVA_TOOL_OPTIONS?.includes("-DTLA-Library=")) return null;
+  const modules = `${r}tlasm_modules`;
+  try { return fs.statSync(modules).isDirectory() ? modules : null; } catch { return null; }
+}
+
 async function runChecker(args) {
   if (args.length < 3) die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
   const [name, version] = split(args[1]);
   if (!word(name) || (version !== undefined && !word(version))) die(`not a checker NAME[@VERSION]: ${args[1]}`);
-  const spec = args.at(-1), c = await resolve(spec.slice(0, spec.lastIndexOf("/") + 1), name, version, true);
+  const spec = args.at(-1), from = spec.slice(0, spec.lastIndexOf("/") + 1), c = await resolve(from, name, version, true);
   const run = get(json(read(`${c.where}/${name}/checker.json`)), "run");
   const family = ["tlc", "tlc-rs", "bbcvc-tla-rs"].includes(name) ? 1 : name === "apalache" ? 2 : 0;
   const tmp = scratch(process.env.TMPDIR || "/tmp");
   const a = translate(name, family, Array.isArray(run) ? run : [], args.slice(2), tmp);
+  // TLC's own script gives it its jar alone and no property: with a project's
+  // jars or tlasm_modules, run its Java as the script does
+  let exe = `${c.where}/${name}/bin/${name}`, argv = a;
+  const jars = name === "tlc" ? projectJars(from) : "", library = name === "tlc" ? projectLibrary(from) : null;
+  if (jars || library !== null) {
+    if (library?.includes(":")) die(`TLA-Library cannot name a directory with a ':': ${library}`);
+    exe = `${c.where}/${name}/jre/bin/java`;
+    argv = ["-XX:+UseParallelGC", ...(library === null ? [] : [`-DTLA-Library=${library}`]),
+            "-cp", `${c.where}/${name}/lib/tla2tools.jar${jars}`, "tlc2.TLC", ...a];
+  }
   say(`manyan: running ${name} ${text(c.version)}`);
-  const { code, signal, tail } = await execute(`${c.where}/${name}/bin/${name}`, a, family === 2);
+  const { code, signal, tail } = await execute(exe, argv, family === 2);
   return statusOf(name, family, code, signal, tail.includes("The outcome is: Deadlock"));
 }
 
