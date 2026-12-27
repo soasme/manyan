@@ -1,5 +1,33 @@
 Unreleased:
 
+2026-12-27 0.36.11:
+
+- Soundness: \land and \lor are infix only, not list bullets, as SANY; a
+  formula could be read with the wrong grouping (#1235).
+- Soundness: a configuration giving rows to what takes no arguments fails, as
+  TLC; a model TLC rejects with exit 75 could pass (#1192).
+- -strict -simulate checks temporal properties without SYMMETRY, as -strict
+  does (#1120); docs/strict.md says the same for action properties with
+  fairness.
+- A formula's level is bounded through operator arguments, LAMBDAs and
+  junctions, as TLC; a valid property was rejected (#1183).
+- As TLC: a constant computed twice is warned about once (#1189); no instance
+  argument labels the action of an instanced specification (#1154); BagIn
+  fails where the element does not compare (#1214); TLCGet("config")'s fields
+  come in TLC's order (#1215); -continue names the replayed successor's action
+  in its trace (#1233); a liveness counterexample evaluates every state's
+  ALIAS before printing (#1230); Json orders a function's keys only where all
+  are integers (#1250).
+- Python: NUL bytes are refused, and run's output is read as UTF-8 (#1197,
+  #1202). Rust: a record, a tuple and a string display as TLC prints them
+  (#1198).
+- Tests: make test runs test-metamorphic, the liveness checker against
+  rewrites of the tests' models, and test-examples, which pins verdicts, state
+  counts and time budgets of 19 tlaplus/Examples models (#1144); TLC's ignored
+  options and -deadlock with a violation's trace outputs (#451).
+- Docs: mbt sample searches no further than a state its test holds in
+  (#1223).
+
 2026-12-27 0.36.10:
 
 - Soundness: a temporal property reads TLCGet's counters as the search did; a
