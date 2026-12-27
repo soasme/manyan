@@ -1775,7 +1775,8 @@ theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = 
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
   rfl
 
-{"".intercalate (D.zipIdx.map fun ((x, ps, d), i) =>
+{"".intercalate ((D.zipIdx.filter fun (q, i) => D.findIdx (·.1 == q.1) == i).map fun ((x, ps, d), i) =>
+  -- a name `D` lists twice (`D_nodup` is then open) has one lemma
   let mean := if ps.isEmpty then s!".exp (M.den (S M c) ({exprLit d}))"
     else s!".op fun as => M.den (M.bindParams {strsLit ps} as ++ S M c) ({exprLit d})"
   s!"/-- {x}{if ps.isEmpty then "" else "(" ++ ", ".intercalate ps ++ ")"} == {(print d).getD "?"} -/
@@ -2036,6 +2037,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         ["IsFiniteSet", "IsBijection"].all (fun x => D.any (·.1 == x)) then
       [("CardinalityZero", "card_zero"), ("CardinalityOne", "card_one")].filter fun (x, _) => !earlier.any (·.1 == x)
       else []
+    -- an extended module's CardinalityZero and CardinalityOne are those facts, which need no goal of their own
+    if k ≤ nExt && libs.any (·.1 == base) then continue
     let known := named ++ earlier.map (fun (x, top, _) => (x, top)) ++ libs.map fun (x, _) => (x, x)
     let mut unfolded : List String := []
     for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do

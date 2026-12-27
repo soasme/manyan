@@ -353,8 +353,10 @@ or `UNCHANGED`, nor name undefined but `Nat`, `Int`, `STRING` and
 on such a guard is the branch it takes, and a `CASE` on such guards the
 arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
 `LET` or an operator's argument of such is its value, as `\A` and `\E`
-bind one (`foldDef`); a `CASE` of several guards TRUE, which chooses among their arms, or of
-guards not constant, is unknown. So where `manyan-sem model` says a property holds, it
+bind one (`foldDef`); a `CASE` of constant guards that leave its value open (several TRUE
+with arms that differ, or none TRUE and no `OTHER`) is unknown. A `CASE` whose guards change
+is read only where at every step the search reaches they leave it no value open
+(`Graph.settledAt`; `CalmIn` in the theorems), and is unknown otherwise. So where `manyan-sem model` says a property holds, it
 holds, so defined, of every fair behavior of the specification in every
 model (`model_property_holds_tsem`): it evaluates each atom on each step
 of the graph, and where one has no value, neither has the property
