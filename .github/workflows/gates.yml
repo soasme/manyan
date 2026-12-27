@@ -40,22 +40,38 @@ jobs:
       - id: c
         run: echo "code=$([ "$GITHUB_EVENT_NAME" = pull_request ] && .github/code-changed.sh || echo true)" >> "$GITHUB_OUTPUT"
 
-  fuzz-model:
+  # manyan-sem alone, not its proofs, on a hosted runner: no Lean on the do boxes.
+  sem:
     if: needs.changes.outputs.code == 'true'
     needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+        with: { build: false, test: false, check-reservoir-eligibility: false }
+      - run: lake build manyan-sem
+      - uses: actions/upload-artifact@v4
+        with: { name: manyan-sem, path: .lake/build/bin/manyan-sem, retention-days: 1 }
+
+  fuzz-model:
+    if: needs.changes.outputs.code == 'true'
+    needs: [changes, sem]
     runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tla-tools
-      - uses: leanprover/lean-action@v1
+      - uses: actions/download-artifact@v4
+        with: { name: manyan-sem, path: sem }
+      - run: chmod +x sem/manyan-sem
       - run: make manyan
-      - run: make fuzz-model RUNS=$RUNS SEED=$SEED
+      - run: make -o sem/manyan-sem fuzz-model SEM=sem/manyan-sem RUNS=$RUNS SEED=$SEED
       # On a self-hosted runner the workspace stays, and do2's disk is small: drop what this
       # job built, but leave .obj/tla and CommunityModules for the cache's save.
       - if: always() && runner.environment == 'self-hosted'
         run: |
-          rm -rf .lake
+          rm -rf sem .lake
           [ -d .obj ] && find .obj -mindepth 1 -maxdepth 1 ! -name tla ! -name 'CommunityModules-*' -exec rm -rf {} + || true
 
   fuzz-ir:
