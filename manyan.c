@@ -15907,6 +15907,8 @@ Value *manyan_field(Value *r, const char *name) {
 
 Value *manyan_std_at(Value *f, Value *x) { return realize(fcn_apply(f, x, NULL)); }
 Value *manyan_std_infinite(Value *f) { return f->kind == V_LAMBDA && try_realize(f)->kind == V_LAMBDA ? f->u.l.a : NULL; }
+void *manyan_std_realloc(void *p, size_t n) { return xrealloc(p, n); }
+void manyan_std_free(void *p) { xfree(p); }
 
 Value *manyan_elements(Value *s) { return is_set(s) && enumerable(s) ? enumerate(s) : NULL; }
 Value *manyan_element(Value *s, size_t i) { return realize(s->u.set.elems[i]); }
