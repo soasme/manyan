@@ -1,5 +1,25 @@
 Unreleased:
 
+2026-12-28 0.36.16:
+
+- TLC is re-pinned to 52a6ba2, and a \div by a negative number stops with
+  TLC's error, "The second argument of \div should be a positive number",
+  with or without -strict; it gave a floored quotient but under -strict
+  (#1367). docs/strict.md drops its row.
+- -strict keeps CommunityModules' Java overrides, but for the operators whose
+  override answers unlike their definition (#1270).
+- -simulate under a VIEW names each step by the action that takes it, where
+  TLC crashes (#1253).
+- As TLC: an ALIAS prints the successor TLC cannot fingerprint (#1229); a
+  string's surrogate pairs are split and rejoined (#835); a recursive
+  function's domain error is worded as TLC's once its table is made (#599);
+  with -view, an initial state whose view fails throws (#467); a TRUE
+  disjunct's action is named TRUE, and no constant definition is split
+  (#433); a property that is all the fairness assumed is warned of (#416); a
+  violated \EE property is named as the PROPERTY (#355).
+- lint-reset sees a function's static as a global (#1268). Docs: -strict
+  does not check \AA (#354).
+
 2026-12-28 0.36.15:
 
 - An invariant or property that a configuration's <- replaces by an action
