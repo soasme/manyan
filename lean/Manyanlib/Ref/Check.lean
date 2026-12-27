@@ -1055,6 +1055,30 @@ def Def.isClosure : Def → Bool
   | .val _ => false
   | .expr .. | .op .. => true
 
+/-- What the `LET` of `n` wraps: the expression of the closure `ρ` binds it to, wrapped by `wrap`
+in the environment it was made in. -/
+def wrapDef (wrap : Env → Expr → Option Expr) (ρ : Env) (n : String) : Option (String × List String × Expr) :=
+  match ρ.lookup n with
+  | some (.expr d ρ') => (wrap ρ' d).map fun w => (n, ([] : List String), w)
+  | some (.op ps d ρ') => if ps.isEmpty || !ρ'.isEmpty then none else some (n, ps, d)
+  | _ => none
+
+/-- Whether `ρ` binds a name `e` mentions to a value. -/
+def valNamed (ρ : Env) (e : Expr) : Bool :=
+  (namesIn e).any fun n => match ρ.lookup n with | some (.val _) => true | _ => false
+
+/-- `l`, each name once. -/
+def dedupNames (l : List String) : List String :=
+  l.foldr (fun n acc => if acc.contains n then acc else n :: acc) []
+
+/-- The closures of `ρ` that `e` names, once each. -/
+def closureNames (ρ : Env) (e : Expr) : List String :=
+  dedupNames ((namesIn e).filter fun n => (ρ.lookup n).any Def.isClosure)
+
+/-- No expression the `LET`s wrap names one of them. -/
+def wrapSafe (ns : List String) (ws : List (String × List String × Expr)) : Bool :=
+  ws.all fun (_, _, w) => ns.all fun m => !(namesIn w).contains m
+
 /-- `e`, the closures of `ρ` it names wrapped around it as `LET`s, each with the expression it
 keeps, wrapped in turn (`f` the depth that reaches): `e` in the empty environment means what
 `e` means in `ρ`. None where that is not so: a name `e` mentions bound to a value (not a
@@ -1063,17 +1087,9 @@ wraps that an expression it wraps mentions too (the one `LET` would capture). -/
 def wrapEnv : Nat → Env → Expr → Option Expr
   | 0, _, _ => none
   | f + 1, ρ, e =>
-    if (namesIn e).any fun n => match ρ.lookup n with | some (.val _) => true | _ => false then none else
-    let ns := ((namesIn e).filter fun n => (ρ.lookup n).any Def.isClosure).eraseDups
-    match ns.mapM fun n => match ρ.lookup n with
-      | some (.expr d ρ') => (wrapEnv f ρ' d).map fun w => (n, ([] : List String), w)
-      | some (.op ps d ρ') => if ps.isEmpty || !ρ'.isEmpty then none else some (n, ps, d)
-      | _ => none with
-    | none => none
-    | some ws =>
-      if ws.all fun (_, _, w) => ns.all fun m => !(namesIn w).contains m then
-        some (ws.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e)
-      else none
+    if valNamed ρ e then none else
+    (((closureNames ρ e).mapM (wrapDef (wrapEnv f) ρ)).bind fun ws =>
+      if wrapSafe (closureNames ρ e) ws then some (ws.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e) else none)
 
 /-- What a part not temporal is an atom of: itself with `ρ`, or, where `ρ` has closures,
 the part with them wrapped around it (`wrapEnv`; of `ENABLED`, its argument) in the empty

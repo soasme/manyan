@@ -13,6 +13,15 @@ open Manyanlib.Ref
 open Model (Mentions)
 universe u
 
+theorem lookup_none_of' {α : Type _} {l : List (_root_.String × α)} {y : _root_.String} (h : y ∉ l.map (·.1)) :
+    l.lookup y = none := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    have hne : y ≠ p.1 := fun e => h (by simp [e])
+    simp only [List.lookup, beq_false_of_ne hne]
+    exact ih fun hm => h (List.mem_cons_of_mem _ hm)
+
 /-- Every name `e` mentions is one it names (`namesIn`). -/
 theorem mentions_namesIn {z : _root_.String} {e : Expr} (h : Mentions z e) : z ∈ namesIn e := by
   induction h with
@@ -173,5 +182,258 @@ theorem ClEnv.tflag {ρ : Env} {σ : Scope U} {τ : TScope U} (h : ClEnv M ρ0 d
       · right; simpa [visTemE, List.lookup, beq_false_of_ne e] using hv
 
 end Cl
+
+/-! ## The `LET`s `leafAtomOf` wraps around an atom mean what the closures do -/
+
+theorem optMapM_mem {α β : Type} {g : α → Option β} : ∀ {l : List α} {ws : List β}, l.mapM g = some ws →
+    ∀ b ∈ ws, ∃ a ∈ l, g a = some b
+  | [], ws, h, b, hb => by
+    simp only [List.mapM_nil, pure, Option.some.injEq] at h; subst h; cases hb
+  | a :: l, ws, h, b, hb => by
+    simp only [List.mapM_cons, bind, Option.bind] at h
+    cases hg : g a with
+    | none => rw [hg] at h; cases h
+    | some b0 =>
+      rw [hg] at h
+      cases hl : l.mapM g with
+      | none => rw [hl] at h; cases h
+      | some bs =>
+        rw [hl] at h; simp only [pure, Option.some.injEq] at h; subst h
+        rcases List.mem_cons.1 hb with rfl | hb
+        · exact ⟨a, .head _, hg⟩
+        · obtain ⟨a', ha', e⟩ := optMapM_mem hl b hb
+          exact ⟨a', .tail _ ha', e⟩
+
+theorem optMapM_map {α β γ : Type} {g : α → Option β} {k : β → γ} {i : α → γ} (hk : ∀ a b, g a = some b → k b = i a) :
+    ∀ {l : List α} {ws : List β}, l.mapM g = some ws → ws.map k = l.map i
+  | [], ws, h => by
+    simp only [List.mapM_nil, pure, Option.some.injEq] at h; subst h; rfl
+  | a :: l, ws, h => by
+    simp only [List.mapM_cons, bind, Option.bind] at h
+    cases hg : g a with
+    | none => rw [hg] at h; cases h
+    | some b0 =>
+      rw [hg] at h
+      cases hl : l.mapM g with
+      | none => rw [hl] at h; cases h
+      | some bs =>
+        rw [hl] at h; simp only [pure, Option.some.injEq] at h; subst h
+        simp only [List.map_cons, hk a b0 hg, optMapM_map hk hl]
+
+theorem wrapDef_fst {w : Env → Expr → Option Expr} {ρ : Env} {n : _root_.String} {q : _root_.String × List _root_.String × Expr}
+    (h : wrapDef w ρ n = some q) : q.1 = n := by
+  unfold wrapDef at h
+  split at h
+  · next x d ρ' hl =>
+    cases hw : w ρ' d with
+    | none => simp [hw] at h
+    | some w' => simp only [hw, Option.map_some, Option.some.injEq] at h; subst h; rfl
+  · split at h
+    · cases h
+    · cases h; rfl
+  · cases h
+
+/-- What a `LET` of `n(ps) == w` binds. -/
+noncomputable def letEntry {U : Type u} (M : Model U) (ρ0 : Scope U) (q : _root_.String × List _root_.String × Expr) :
+    _root_.String × Meaning U :=
+  (q.1, if q.2.1.isEmpty then .exp (M.den ρ0 q.2.2) else .op fun as => M.den (M.bindParams q.2.1 as ++ ρ0) q.2.2)
+
+/-- The `LET`s, each of an expression that names none of their names, bind what `letEntry` says. -/
+theorem den_wraps {U : Type u} (M : Model U) (ρ0 : Scope U) (e : Expr) :
+    ∀ (L : List (_root_.String × List _root_.String × Expr)) (pre : Scope U),
+      (∀ q ∈ L, ∀ y ∈ namesIn q.2.2, y ∉ pre.map (·.1) ∧ y ∉ L.map (·.1)) →
+      M.den (pre ++ ρ0) (L.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e) =
+        M.den ((L.map (letEntry M ρ0)).reverse ++ pre ++ ρ0) e
+  | [], pre, _ => by simp
+  | q :: L, pre, h => by
+    obtain ⟨n, ps, w⟩ := q
+    have hq := h (n, ps, w) (.head _)
+    have hag : ∀ as : List (Arg U), Model.Agree (M.bindParams ps as ++ (pre ++ ρ0)) (M.bindParams ps as ++ ρ0) w := fun as =>
+      Model.Agree.append (fun y hy => by
+        have := (h (n, ps, w) (.head _) y (mentions_namesIn hy)).1
+        rw [List.lookup_append, lookup_none_of' this]; rfl) _
+    have e1 : M.den (pre ++ ρ0) w = M.den ρ0 w := Model.den_agree w fun y hy => by
+      have := (h (n, ps, w) (.head _) y (mentions_namesIn hy)).1
+      rw [List.lookup_append, lookup_none_of' this]; rfl
+    have key : M.den (pre ++ ρ0) (.letIn n ps w (L.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e)) =
+        M.den (letEntry M ρ0 (n, ps, w) :: (pre ++ ρ0)) (L.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e) := by
+      rw [Model.den]
+      by_cases hp : ps.isEmpty = true
+      · simp only [hp, ↓reduceIte, letEntry, e1]
+      · simp only [hp, Bool.false_eq_true, ↓reduceIte, letEntry]
+        have : (fun as => M.den (M.bindParams ps as ++ (pre ++ ρ0)) w) = fun as => M.den (M.bindParams ps as ++ ρ0) w :=
+          funext fun as => Model.den_agree w (hag as)
+        rw [this]
+    simp only [List.foldr_cons]
+    rw [key]
+    have ih := den_wraps M ρ0 e L (letEntry M ρ0 (n, ps, w) :: pre) (fun q' hq' y hy => by
+      have := h q' (.tail _ hq') y hy
+      simp only [List.map_cons, List.mem_cons, not_or] at this ⊢
+      exact ⟨⟨fun e' => this.2.1 e', this.1⟩, this.2.2⟩)
+    rw [show (letEntry M ρ0 (n, ps, w) :: (pre ++ ρ0)) = (letEntry M ρ0 (n, ps, w) :: pre) ++ ρ0 from rfl, ih]
+    simp [List.map_cons, List.reverse_cons, List.append_assoc]
+
+
+theorem mem_dedupNames {y : _root_.String} : ∀ {l : List _root_.String}, y ∈ dedupNames l ↔ y ∈ l
+  | [] => by simp [dedupNames]
+  | x :: l => by
+    have ih : y ∈ dedupNames l ↔ y ∈ l := mem_dedupNames
+    simp only [dedupNames, List.foldr_cons] at ih ⊢
+    by_cases hc : (List.foldr (fun n acc => if acc.contains n = true then acc else n :: acc) [] l).contains x = true
+    · simp only [hc, ↓reduceIte]
+      have hx : x ∈ List.foldr (fun n acc => if acc.contains n = true then acc else n :: acc) [] l := by simpa using hc
+      rw [ih]
+      constructor
+      · exact fun h => List.mem_cons_of_mem _ h
+      · intro h
+        rcases List.mem_cons.1 h with rfl | h
+        · exact ih.1 hx
+        · exact h
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte, List.mem_cons, ih]
+
+theorem nodup_dedupNames : ∀ {l : List _root_.String}, (dedupNames l).Nodup
+  | [] => by simp [dedupNames]
+  | x :: l => by
+    have ih : (dedupNames l).Nodup := nodup_dedupNames
+    simp only [dedupNames, List.foldr_cons] at ih ⊢
+    by_cases hc : (List.foldr (fun n acc => if acc.contains n = true then acc else n :: acc) [] l).contains x = true
+    · simp only [hc, ↓reduceIte]; exact ih
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      refine List.nodup_cons.2 ⟨fun h => hc (by simpa using h), ih⟩
+
+/-- Names whose pairs agree on keys give each key's one value. -/
+theorem lookup_of_mem_fun {α : Type _} : ∀ {l : List (_root_.String × α)},
+    (∀ p ∈ l, ∀ p' ∈ l, p.1 = p'.1 → p = p') → ∀ {y : _root_.String} {a : α}, (y, a) ∈ l → l.lookup y = some a
+  | [], _, _, _, h => by cases h
+  | (k, b) :: l, hf, y, a, h => by
+    by_cases e : y = k
+    · subst e
+      have : (y, a) = (y, b) := hf _ h _ (.head _) rfl
+      obtain ⟨-, rfl⟩ := Prod.mk.inj this
+      simp [List.lookup]
+    · simp only [List.lookup, beq_false_of_ne e]
+      refine lookup_of_mem_fun (fun p hp p' hp' => hf p (.tail _ hp) p' (.tail _ hp')) ?_
+      rcases List.mem_cons.1 h with h | h
+      · exact absurd (Prod.mk.inj h).1 e
+      · exact h
+
+theorem key_nodup {α β : Type _} : ∀ {l : List (α × β)}, (l.map (·.1)).Nodup →
+    ∀ {p q : α × β}, p ∈ l → q ∈ l → p.1 = q.1 → p = q
+  | [], _, _, _, hp, _, _ => by cases hp
+  | r :: l, hn, p, q, hp, hq, he => by
+    simp only [List.map_cons, List.nodup_cons] at hn
+    rcases List.mem_cons.1 hp with h1 | h1 <;> rcases List.mem_cons.1 hq with h2 | h2
+    · rw [h1, h2]
+    · exfalso; apply hn.1; rw [h1] at he; rw [he]; exact List.mem_map_of_mem (f := (·.1)) h2
+    · exfalso; apply hn.1; rw [h2] at he; rw [← he]; exact List.mem_map_of_mem (f := (·.1)) h1
+    · exact key_nodup hn.2 h1 h2 he
+
+section Wrap
+variable {U : Type u} {M : Model U} {ρ0 : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
+  {T Mb : _root_.String → Bool}
+
+/-- What the closures `wrapEnv` wraps around an expression bind is what `ρ` binds them to. -/
+theorem wrapEnv_den : ∀ (f : _root_.Nat) {ρ : Env} {σ : Scope U} {τ : TScope U}, ClEnv M ρ0 defs T Mb ρ σ τ →
+    ∀ {e E : Expr}, wrapEnv f ρ e = some E → M.den ρ0 E = M.den σ e
+  | 0, _, _, _, _, _, _, h => by simp [wrapEnv] at h
+  | f + 1, ρ, σ, τ, hc, e, E, h => by
+    unfold wrapEnv at h
+    split at h
+    · cases h
+    next hv =>
+    obtain ⟨ws, hws, h⟩ := Option.bind_eq_some_iff.1 h
+    have hsafe : wrapSafe (closureNames ρ e) ws = true := by
+      cases hs : wrapSafe (closureNames ρ e) ws
+      · simp [hs] at h
+      · rfl
+    simp only [hsafe, ↓reduceIte, Option.some.injEq] at h; subst h
+    have hfst : ws.map (·.1) = closureNames ρ e := by
+      simpa using optMapM_map (fun n q hq => wrapDef_fst hq) hws
+    have hnd : (ws.map (·.1)).Nodup := by rw [hfst]; exact nodup_dedupNames
+    -- each entry the `LET`s bind is what `ρ` binds its name to
+    have hent : ∀ q ∈ ws, σ.lookup q.1 = some (letEntry M ρ0 q).2 := by
+      intro q hq
+      obtain ⟨n, hn, hd⟩ := optMapM_mem hws q hq
+      have hq1 := wrapDef_fst hd
+      unfold wrapDef at hd
+      split at hd
+      · next x d ρ' hl =>
+        obtain ⟨σ', τ', hc', hs, -, -, -⟩ := hc.expr_lookup hl
+        cases hw : wrapEnv f ρ' d with
+        | none => simp [hw] at hd
+        | some w =>
+          simp only [hw, Option.map_some, Option.some.injEq] at hd; subst hd
+          simp only [letEntry, List.isEmpty_nil, ↓reduceIte]
+          rw [hs, wrapEnv_den f hc' hw]
+      · next x ps d ρ' hl =>
+        split at hd
+        · cases hd
+        · next hg =>
+          simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false'] at hg
+          obtain ⟨hps, hρ'⟩ := hg
+          cases hd
+          obtain ⟨-, σ', τ', hc', hs, -, -⟩ := hc.op_lookup hl
+          have hρ'e : ρ' = [] := List.isEmpty_iff.1 (by simpa using hρ')
+          subst hρ'e
+          obtain ⟨rfl, -⟩ := hc'.nil_inv
+          simp only [letEntry, hps, Bool.false_eq_true, ↓reduceIte]
+          rw [hs]
+      · cases hd
+    have hlk : ∀ y ∈ closureNames ρ e, σ.lookup y = ((ws.map (letEntry M ρ0)).reverse ++ [] ++ ρ0).lookup y := by
+      intro y hy
+      rw [← hfst] at hy
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hy
+      have hmem : (q.1, (letEntry M ρ0 q).2) ∈ (ws.map (letEntry M ρ0)).reverse :=
+        List.mem_reverse.2 (List.mem_map.2 ⟨q, hq, rfl⟩)
+      have hfun : ∀ p ∈ (ws.map (letEntry M ρ0)).reverse, ∀ p' ∈ (ws.map (letEntry M ρ0)).reverse, p.1 = p'.1 → p = p' := by
+        intro p hp p' hp' he
+        obtain ⟨a, ha, rfl⟩ := List.mem_map.1 (List.mem_reverse.1 hp)
+        obtain ⟨a', ha', rfl⟩ := List.mem_map.1 (List.mem_reverse.1 hp')
+        have : a = a' := key_nodup hnd ha ha' he
+        rw [this]
+      rw [hent q hq, List.append_nil, List.lookup_append, lookup_of_mem_fun hfun hmem]; rfl
+    have hsafe' : ∀ q ∈ ws, ∀ y ∈ namesIn q.2.2, y ∉ ([] : Scope U).map (·.1) ∧ y ∉ ws.map (·.1) := by
+      intro q hq y hy
+      refine ⟨by simp, fun hm => ?_⟩
+      rw [hfst] at hm
+      simp only [wrapSafe, List.all_eq_true, Bool.not_eq_true'] at hsafe
+      have h1 := hsafe q hq y hm
+      have h2 : (namesIn q.2.2).contains y = true := by simp [hy]
+      rw [h2] at h1; cases h1
+    have hd := den_wraps M ρ0 e ws [] hsafe'
+    simp only [List.nil_append] at hd
+    rw [hd]
+    refine Model.den_agree e fun y hy => ?_
+    by_cases hy' : y ∈ closureNames ρ e
+    · exact (hlk y hy').symm
+    · have hρy : ρ.lookup y = none := by
+        cases hl : ρ.lookup y with
+        | none => rfl
+        | some d =>
+          exfalso
+          cases d with
+          | val v =>
+            apply hv
+            unfold valNamed
+            simp only [List.any_eq_true]
+            exact ⟨y, mentions_namesIn hy, by simp [hl]⟩
+          | expr d ρ' =>
+            apply hy'
+            unfold closureNames; rw [mem_dedupNames]
+            exact List.mem_filter.2 ⟨mentions_namesIn hy, by simp [hl, Def.isClosure]⟩
+          | op ps d ρ' =>
+            apply hy'
+            unfold closureNames; rw [mem_dedupNames]
+            exact List.mem_filter.2 ⟨mentions_namesIn hy, by simp [hl, Def.isClosure]⟩
+      obtain ⟨τb, -, hσ, -⟩ := hc.lookup_none hρy
+      rw [hσ, List.append_assoc, List.nil_append, List.lookup_append, lookup_none_of']
+      · rfl
+      · intro hm
+        apply hy'
+        rw [← hfst]
+        simp only [List.map_reverse, List.mem_reverse, List.map_map] at hm
+        simpa [Function.comp_def, letEntry] using hm
+
+end Wrap
 
 end Manyanlib.Ref.Spec
