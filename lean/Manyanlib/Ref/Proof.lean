@@ -1491,10 +1491,11 @@ def namesFact (body f : String) : Bool :=
 /-- The operators of `D` that read their arguments only where they are applied
 (`Spec.pw?`, `names` those of the module, its constants and the prelude), each
 with the ones before it that do, the latest first; and, of those that also read no
-variable, the ones before it that do. -/
+variable, the ones before it that do. A name listed twice (a module extended along two paths) is its first
+definition, as `lookup` finds it. -/
 def pointwiseOps (names : List String) (D : List (String × List String × Expr)) :
     List (String × List String × List String × Option (List String)) :=
-  (D.foldl (fun (PA, PB, out) (x, ps, d) =>
+  (D.foldl (fun acc d => if acc.any (·.1 == d.1) then acc else acc ++ [d]) []).foldl (fun (PA, PB, out) (x, ps, d) =>
     if !ps.isEmpty && Spec.pw? names none (ps ++ PA) d then
       if Spec.pw? names (some Spec.stdNames) (ps ++ PB) d then (x :: PA, x :: PB, out ++ [(x, ps, PA, some PB)])
       else (x :: PA, PB, out ++ [(x, ps, PA, none)])
