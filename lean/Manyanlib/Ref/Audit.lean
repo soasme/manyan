@@ -57,6 +57,7 @@ import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
+import Manyanlib.Ref.Spec.SetValue
 import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.PartLazy
@@ -454,6 +455,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
 -- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
 #assert_axioms Spec.Model.rowsAsDefs_rows
+-- A row that names a model value reads it as the constant `$row!a`; and the module as written, with the operator constants
+-- of the configuration, is a `ValScope` of them (so a module with an INSTANCE is proved as written: no `hio`).
+#assert_axioms Spec.Model.valScope_writtenScope
 
 -- Functions over `Nat` that apply each other (`fact1[n] == fact[n]`, `fact[n] == ... fact1[n - 1]`): no finite expansion
 -- fixes a whole function, but every model has one solution of the run, by recursion on `(n, position)`, and any two are
@@ -486,6 +490,30 @@ namespace Manyanlib.Ref
 -- `\in` of a tuple, a record or a function of set expressions in a `\cup` of sets `{p1, ..., pn}` of them (`PartSetE.cup`):
 -- ref enumerates the union, and its members stand for those of the set of functions (`partSet_rep`, `PartsRep`).
 #assert_axioms Spec.Model.partSet_rep Spec.Model.const_den_partSet
+
+-- `\in` of a function ref has written out, whose values may be kept unevaluated (`PartRep`), or of a value standing for a set
+-- (`SetRep`), in a set ref keeps unevaluated (`Manyanlib/Ref/Spec/PartMem.lean`): `SUBSET`, `[A -> B]`, `Nat`, `Int`, `\cup`,
+-- `\cap`, `\`. Where the probe is ground it is `MemRep`'s (`PartMemRep.memRep`, `SetMemRep.memRep`).
+#assert_axioms Spec.Model.PartMemRep.memRep Spec.Model.SetMemRep.memRep Spec.Model.PartMemRep.rep
+#assert_axioms Spec.Model.ProbeMem.cup Spec.Model.ProbeMem.diff Spec.Model.ProbeMem.cap
+#assert_axioms Spec.Model.PartMemRep.cup Spec.Model.PartMemRep.cap Spec.Model.PartMemRep.diff
+#assert_axioms Spec.Model.SetMemRep.cup Spec.Model.SetMemRep.cap Spec.Model.SetMemRep.diff
+#assert_axioms Spec.Model.PartMemRep.nat Spec.Model.PartMemRep.int Spec.Model.PartMemRep.subset Spec.Model.PartMemRep.funSet
+#assert_axioms Spec.Model.SetMemRep.nat Spec.Model.SetMemRep.int Spec.Model.SetMemRep.of_rep Spec.Model.SetMemRep.of_memRep
+#assert_axioms Spec.Model.PartMemRep.of_parts Spec.Model.funSet_partRep Spec.Model.subset_setMemRep Spec.Model.PartRep.app
+
+-- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` (`PartMemE.funCore`, `PartMemE.funSubset`), and in a
+-- `\cap` or `\` of sets `{p1, ..., pn}` of them (`PartSetE.cap`, `PartSetE.minus`).
+#assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_rep Spec.Model.const_den_partMem
+
+-- A finite set written out where a value is needed: one `Rep` lemma per operator (`\cup`, `\cap`, `\`, `SUBSET`,
+-- `[A -> B]`, `\X`, a record set), and the value of a set expression, a tuple, record or function of set expressions,
+-- where ref's value is written out (`Manyanlib/Ref/Spec/SetValue.lean`).
+#assert_axioms Spec.Model.cup_valRep Spec.Model.cap_valRep Spec.Model.setminus_valRep Spec.Model.subset_valRep
+  Spec.Model.funSet_valRep Spec.Model.product_valRep Spec.Model.recordSet_valRep
+#assert_axioms Spec.Model.fragment_set_rep Spec.Model.fragment_part_rep Spec.Model.partE?_sound'
+-- What `ref` gives such an expression read on standard input.
+#assert_axioms Spec.Model.model_setvalue Spec.Model.model_partvalue
 
 
 end Manyanlib.Ref

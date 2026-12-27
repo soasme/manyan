@@ -6,6 +6,7 @@ import Manyanlib.Ref.Spec.Undefined
 import Manyanlib.Check
 import Manyanlib.Load
 import Manyanlib.Ref.Proof
+import Manyanlib.Ref.Spec.SetValue
 
 /-!
 `manyan-sem` reads lines from its input and writes one line for each.
@@ -125,6 +126,23 @@ def proofLine (s : String) : String :=
       if hc : core e then
         match hv : evalE e with
         | .ok _ => Spec.Model.claim (Spec.Model.model_value.{0} hc hv) "proved"
+        | .error (.undef _) => undef e
+        | .error _ => open_
+      -- a set expression, or a tuple, record or function of set expressions, whose value ref writes out
+      else if hs : Spec.Model.setE? (Spec.Model.kindsOf []) [] [] e then
+        match hv : evalE e with
+        | .ok v =>
+          if hg : Spec.Model.groundCanon? v then
+            Spec.Model.claim (Spec.Model.model_setvalue.{0} hs hv hg) "proved"
+          else "not proved: not of the fragment"
+        | .error (.undef _) => undef e
+        | .error _ => open_
+      else if hp : Spec.Model.partE? (Spec.Model.kindsOf []) [] [] e then
+        match hv : evalE e with
+        | .ok v =>
+          if hg : Spec.Model.groundCanon? v then
+            Spec.Model.claim (Spec.Model.model_partvalue.{0} hp hv hg) "proved"
+          else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
       else "not proved: not of the fragment"

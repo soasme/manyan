@@ -169,3 +169,19 @@ Nat # {1, 2}
 8>007
 6 > 007
 1>00
+SUBSET {1,2}
+<<SUBSET {1,2}>>
+{x \in SUBSET {1,2} : x # {}}
+{1,2} \X {3}
+[{1,2} -> {3}]
+[a : {1,2}, b : {3}]
+(SUBSET {1,2}) \cup {{7}}
+(SUBSET {1,2}) \cap (SUBSET {2,3})
+(SUBSET {1,2}) \ {{}}
+[{1} -> SUBSET {1}]
+{1,2} \X {3} \X {4,5}
+{1,2} \X SUBSET {3}
+<<SUBSET {1}, 2>>
+LET P(S) == SUBSET S IN P({1,2})
+{SUBSET {1}}
+SUBSET (1..17)
