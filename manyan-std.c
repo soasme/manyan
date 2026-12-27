@@ -139,6 +139,18 @@ static int is_record(ManyanValue *v) {
     return 1;
 }
 
+/* TLC's error taking a function over an infinite domain as a tuple, or
+   counting it, which would otherwise look empty. */
+static void finite_tuple(ManyanCall *call, ManyanValue *v) {
+    if (manyan_std_infinite(v))
+        manyan_throw(call, "To convert a function of form [x \\in S |-> f(x)] to a tuple, the set S must be enumerable.");
+}
+
+static void finite_count(ManyanCall *call, ManyanValue *v) {
+    ManyanValue *domain = manyan_std_infinite(v);
+    if (domain) manyan_throw(call, "Attempted to compute the number of elements in the overridden value %s.", manyan_print(domain));
+}
+
 /* A function on 1..n as the tuple it is, as TLC's toTuple; NULL for another value. */
 static ManyanValue *to_tuple(ManyanValue *v) {
     if (manyan_kind(v) == MANYAN_TUPLE) return v;
@@ -701,7 +713,8 @@ static ManyanValue *fold_function(ManyanCall *call, ManyanValue **a) {
     ManyanKind k = manyan_kind(a[2]);
     if (k != MANYAN_TUPLE && k != MANYAN_FUNCTION)
         manyan_fail(call, "The third argument of FoldFunction should be a function, but instead it is:\n%s", manyan_print(a[2]));
-    ManyanValue *acc = a[1];
+    ManyanValue *acc = a[1], *domain = manyan_std_infinite(a[2]);
+    if (domain) manyan_fail(call, "The fourth argument of FoldFunctionOnSet should be a set, but instead it is:\n%s", manyan_print(domain));
     for (size_t i = 0; i < manyan_size(a[2]); i++) {
         ManyanValue *args[2] = {manyan_value(a[2], i), acc};
         acc = manyan_apply(call, a[0], 2, args);
@@ -749,6 +762,7 @@ static ManyanValue *fold_function_on_set(ManyanCall *call, ManyanValue **a) {
    holds for, or 0; with TLC's errors, whose words differ from one to
    another. */
 static ManyanValue *select_in(ManyanCall *call, ManyanValue **a, const char *op, int sub, int last) {
+    finite_tuple(call, a[0]);
     ManyanValue *s = to_tuple(a[0]), *test = a[sub ? 3 : 1];
     if (!s) manyan_fail(call, "The first argument of %s should be a sequence, but instead it is:\n%s", op, manyan_print(a[0]));
     int64_t n = (int64_t)manyan_size(s), from = 1, to = n;
@@ -787,6 +801,7 @@ static ManyanValue *fold_bag(ManyanCall *call, ManyanValue **a) {
     ManyanKind k = manyan_kind(a[2]);
     if (k != MANYAN_TUPLE && k != MANYAN_FUNCTION)
         manyan_fail(call, "The third argument of FoldBag should be a bag, but instead it is:\n%s", manyan_print(a[2]));
+    finite_count(call, a[2]);
     ManyanValue *acc = a[1];
     for (size_t i = 0; i < manyan_size(a[2]); i++) {
         ManyanValue *e = manyan_key(a[2], i), *c = manyan_value(a[2], i);
@@ -808,6 +823,7 @@ static ManyanValue *is_prefix(ManyanCall *call, ManyanValue **a) {
         const char *s = manyan_string_value(a[0], &m), *t = manyan_string_value(a[1], &n);
         return manyan_bool(m <= n && !memcmp(s, t, m));
     }
+    finite_tuple(call, a[0]), finite_tuple(call, a[1]);
     ManyanValue *s = to_tuple(a[0]), *t = to_tuple(a[1]);
     if (!s || !t) manyan_throw(call, "Cannot invoke \"tlc2.value.impl.TupleValue.size()\" because \"<local%d>\" is null", !s ? 2 : 3);
     if (manyan_size(s) > manyan_size(t)) return manyan_bool(0);
@@ -819,6 +835,7 @@ static ManyanValue *is_prefix(ManyanCall *call, ManyanValue **a) {
 
 /* s as a sequence, or TLC's error that the argument of op (its pos one, if given) is not one. */
 static ManyanValue *seq_arg(ManyanCall *call, ManyanValue *s, const char *pos, const char *op) {
+    finite_tuple(call, s);
     ManyanValue *t = to_tuple(s);
     if (t) return t;
     if (pos) manyan_fail(call, "The %s argument of %s should be a sequence, but instead it is:\n%s", pos, op, manyan_print(s));
@@ -1021,6 +1038,7 @@ static int is_function(ManyanValue *f) { return manyan_kind(f) == MANYAN_TUPLE |
 static ManyanValue *is_injective(ManyanCall *call, ManyanValue **a) {
     if (!is_function(a[0]))
         manyan_fail(call, "The argument of IsInjective should be a function, but instead it is:\n%s", manyan_print(a[0]));
+    finite_tuple(call, a[0]);
     for (size_t i = 0; i < manyan_size(a[0]); i++)
         for (size_t j = i + 1; j < manyan_size(a[0]); j++)
             if (manyan_equal(manyan_value(a[0], i), manyan_value(a[0], j))) return manyan_bool(0);
@@ -1040,6 +1058,7 @@ static ManyanValue *anti_function(ManyanCall *call, ManyanValue **a) {
     ManyanValue *f = a[0];
     if (!is_function(f))
         manyan_fail(call, "The argument of AntiFunction should be a functions, but instead it is:\n%s", manyan_print(f));
+    finite_count(call, f);
     size_t n = manyan_size(f), m = 0;
     Entry *e = manyan_alloc(sizeof *e * (n + 1));
     ManyanValue **keys = manyan_alloc(sizeof *keys * (n + 1)), **vals = manyan_alloc(sizeof *vals * (n + 1));
@@ -1472,6 +1491,7 @@ static void json_node(ManyanCall *call, Text *t, ManyanValue *v) {
 /* Fails as json_node would on v, before any text is made: a native's
    failure frees none of it. */
 static void json_check(ManyanCall *call, ManyanValue *v) {
+    finite_count(call, v);
     int k = manyan_kind(v), fields = is_class(v, "RecordValue") || (is_fcn(v) && !json_sequence(v));
     if (!fields && !is_class(v, "TupleValue") && (k == MANYAN_STRING || k == MANYAN_MODEL || k == MANYAN_INT || k == MANYAN_BOOL)) return;
     ManyanValue *elems = fields || is_class(v, "TupleValue") || is_fcn(v) ? NULL : manyan_elements(v);
