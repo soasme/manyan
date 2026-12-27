@@ -857,6 +857,34 @@ invariant Cup6 proved as written
 invariant Cup7 proved as written
 invariant Cup8 proved as written
 invariant Cup9 proved as written
-invariant OutsideCap not proved: <<Nat>> is not of the fragment
-invariant OutsideMinus not proved: <<Nat>> is not of the fragment
-invariant OutsideFunSet not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideCap proved as written
+invariant OutsideMinus proved as written
+invariant OutsideFunSet proved as written
+FragPartFun
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Fun1 proved as written
+invariant Fun2 proved as written
+invariant Fun3 proved as written
+invariant Fun4 proved as written
+invariant Fun5 proved as written
+invariant Fun6 proved as written
+invariant Fun7 proved as written
+invariant Fun8 proved as written
+invariant Fun9 proved as written
+invariant OutsideSeq not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
+FragPartCap
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Cap1 proved as written
+invariant Cap2 proved as written
+invariant Cap3 proved as written
+invariant Cap4 proved as written
+invariant Cap5 proved as written
+invariant Minus1 proved as written
+invariant Minus2 proved as written
+invariant Minus3 proved as written
+invariant Minus4 proved as written
+invariant Minus5 proved as written
+invariant OutsideCapFun not proved: <<SUBSET {n}>> is not of the fragment

@@ -435,4 +435,19 @@ namespace Manyanlib.Ref
 -- ref enumerates the union, and its members stand for those of the set of functions (`partSet_rep`, `PartsRep`).
 #assert_axioms Spec.Model.partSet_rep Spec.Model.const_den_partSet
 
+-- `\in` of a function ref has written out, whose values may be kept unevaluated (`PartRep`), or of a value standing for a set
+-- (`SetRep`), in a set ref keeps unevaluated (`Manyanlib/Ref/Spec/PartMem.lean`): `SUBSET`, `[A -> B]`, `Nat`, `Int`, `\cup`,
+-- `\cap`, `\`. Where the probe is ground it is `MemRep`'s (`PartMemRep.memRep`, `SetMemRep.memRep`).
+#assert_axioms Spec.Model.PartMemRep.memRep Spec.Model.SetMemRep.memRep Spec.Model.PartMemRep.rep
+#assert_axioms Spec.Model.ProbeMem.cup Spec.Model.ProbeMem.diff Spec.Model.ProbeMem.cap
+#assert_axioms Spec.Model.PartMemRep.cup Spec.Model.PartMemRep.cap Spec.Model.PartMemRep.diff
+#assert_axioms Spec.Model.SetMemRep.cup Spec.Model.SetMemRep.cap Spec.Model.SetMemRep.diff
+#assert_axioms Spec.Model.PartMemRep.nat Spec.Model.PartMemRep.int Spec.Model.PartMemRep.subset Spec.Model.PartMemRep.funSet
+#assert_axioms Spec.Model.SetMemRep.nat Spec.Model.SetMemRep.int Spec.Model.SetMemRep.of_rep Spec.Model.SetMemRep.of_memRep
+#assert_axioms Spec.Model.PartMemRep.of_parts Spec.Model.funSet_partRep Spec.Model.subset_setMemRep Spec.Model.PartRep.app
+
+-- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` (`PartMemE.funCore`, `PartMemE.funSubset`), and in a
+-- `\cap` or `\` of sets `{p1, ..., pn}` of them (`PartSetE.cap`, `PartSetE.minus`).
+#assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_rep Spec.Model.const_den_partMem
+
 end Manyanlib.Ref
