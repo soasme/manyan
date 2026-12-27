@@ -29540,6 +29540,7 @@ struct Cov {
     char rel;             /* a root's: 'I'nit, 'N'ext, 'P'roperty or 'C'onstraint */
     char primed;          /* in an action, an assignment or what is kept: printed though never reached */
     char unchanged;       /* UNCHANGED e, printed with the count of what it keeps */
+    char once;            /* a substitute TLC caches: counted at most once per count of the node above */
     char kept;            /* a variable UNCHANGED or [A]_e keeps: counts the steps that keep it */
     int name;             /* a root's: the name of its definition, 0 for none */
     Def *def;             /* a root's: that definition, NULL for none */
@@ -29686,6 +29687,13 @@ static void cov_walk_def(Def *d, Cov *up, int kept) {
    definitions and then its body; an instance's substitutions and then its
    definition. kept: e is kept, 1 by UNCHANGED, 2 by [A]_e as its e, 3 by
    [A]_e within its e. */
+/* Whether TLC evaluates the call e of node n as a value, its substitutes and
+   arguments lazily, once a call: an operand of a built-in operator. */
+static int cov_lazy(Cov *n, Expr *e) {
+    Expr *of = n->up ? n->up->e : NULL;
+    return of && of->kind == K_CALL && of->def->native && expr_level(e) < 2;
+}
+
 static void cov_walk(Expr *e, Cov *up, int kept) {
     if (!e || ncov > COV_MOST) return;
     Cov *n = up;
@@ -29706,7 +29714,13 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         return;
     case K_INSTCALL:
         for (int i = 0; i < e->ndefs; i++)
-            for (int j = 0; j < e->defs[i]->nsubst; j++) cov_walk(e->defs[i]->subst_expr[j], n, 0);
+            for (int j = 0; j < e->defs[i]->nsubst; j++) {
+                Expr *x = e->defs[i]->subst_expr[j];
+                Cov *before = n->last;
+                cov_walk(x, n, 0);
+                /* a compound substitute is kept by its value; a name is evaluated here at each use */
+                if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
+            }
         /* fall through */
     case K_CALL:
         cov_walk_def(e->def->replacement, n, kept);
@@ -29738,7 +29752,12 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         for (int i = 0; i < e->n; i++) cov_walk(e->args[i], cov_pair(n, e->segs[i].line, e->segs[i].col, e->args[i]), 0);
         return;
     }
-    for (int i = 0; i < e->n; i++) cov_walk(e->args[i], n, kept);
+    for (int i = 0; i < e->n; i++) {
+        Cov *before = n->last;
+        cov_walk(e->args[i], n, kept);
+        /* an argument TLC evaluates lazily too: through an instance it is counted here as passed and as used */
+        if (e->kind == K_INSTCALL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
+    }
     for (int i = 0; i < e->nb; i++) cov_walk(e->bounds[i].set, n, 0);
 }
 
@@ -30209,6 +30228,8 @@ static void cov_print(Cov *n, int level) {
    and its tree's. */
 static void cov_report(void) {
     if ((!nactions && !simulating) || !cov_hll) return;   /* as TLC's model checker; or stopped before anything counts (limit_reached) */
+    for (int i = 0; i < ncov; i++)
+        if (cov_all[i]->once && cov_all[i]->count > cov_all[i]->up->count) cov_all[i]->count = cov_all[i]->up->count;
     message(2201, M_INFO, "The coverage statistics at %s (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).\n", now_text());
     for (int i = 0; i < nvars; i++) {
         Buf b = {0};
