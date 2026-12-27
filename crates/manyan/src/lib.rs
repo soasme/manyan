@@ -196,6 +196,10 @@ pub struct Options {
     /// Stop the check once it and its workers hold this many bytes, as
     /// `-memory`, with `Status::Memory`; `None` for no limit.
     pub memory: Option<u64>,
+    /// Java system properties, `k=v` each, as `-Dk=v`: `TLA-Library=dir`
+    /// is where a module not beside the spec is looked for (directories and
+    /// jars, separated by `:`, `;` on Windows).
+    pub properties: Vec<String>,
 }
 
 impl Default for Options {
@@ -212,6 +216,7 @@ impl Default for Options {
             minimize: false,
             timeout: None,
             memory: None,
+            properties: Vec::new(),
         }
     }
 }
@@ -316,6 +321,9 @@ fn run(options: &Options, call: impl FnOnce(&mut sys::ManyanOptions) -> c_int) -
     let invariants_c: Vec<CString> = options.invariants.iter().map(|s| c(s)).collect::<Result<_, _>>()?;
     let mut invariants: Vec<*const c_char> = invariants_c.iter().map(|s| s.as_ptr()).collect();
     invariants.push(ptr::null());
+    let properties_c: Vec<CString> = options.properties.iter().map(|s| c(s)).collect::<Result<_, _>>()?;
+    let mut properties: Vec<*const c_char> = properties_c.iter().map(|s| s.as_ptr()).collect();
+    properties.push(ptr::null());
 
     if unsafe { sys::manyan_std_init() } != 0 {
         return Err(Error::Init);
@@ -326,6 +334,7 @@ fn run(options: &Options, call: impl FnOnce(&mut sys::ManyanOptions) -> c_int) -
     opts.check_deadlock = options.check_deadlock as c_int;
     opts.workers = options.workers as c_int;
     opts.invariants = invariants.as_ptr();
+    opts.properties = properties.as_ptr();
     if let Some(sim) = &options.simulate {
         opts.simulate = 1;
         opts.traces = sim.behaviors.map_or(0, |n| n.max(1).try_into().unwrap_or(c_long::MAX));

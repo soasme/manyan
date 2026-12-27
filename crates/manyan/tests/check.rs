@@ -514,3 +514,18 @@ fn a_limit_ends_the_check_without_a_verdict() {
         assert_eq!((next.status, next.distinct), (Status::Ok, Some(16)), "{}", next.output);
     }
 }
+
+#[test]
+fn a_module_in_the_library_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir(&lib).unwrap();
+    std::fs::write(lib.join("Lib.tla"), "---- MODULE Lib ----\nStart == 7\n====\n").unwrap();
+    std::fs::write(dir.path().join("M.tla"), "---- MODULE M ----\nEXTENDS Lib\nVARIABLE x\nInit == x = Start\nNext == UNCHANGED x\n====\n")
+        .unwrap();
+    std::fs::write(dir.path().join("M.cfg"), "INIT Init\nNEXT Next\n").unwrap();
+    let spec = dir.path().join("M.tla");
+    assert_eq!(manyan::check(&spec, &Options::default()).unwrap().status, Status::Parse);
+    let options = Options { properties: vec![format!("TLA-Library={}", lib.display())], ..Options::default() };
+    assert_eq!(manyan::check(&spec, &options).unwrap().status, Status::Ok);
+}
