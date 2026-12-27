@@ -1,5 +1,5 @@
 ---- MODULE dfid_dump ----
-\* options: -dfid 9 -dump states
+\* options: -dfid 9 -workers 1 -dump states
 \* -dfid takes -dump, as TLC, and checks the model (#1369).
 EXTENDS Naturals
 VARIABLE x
