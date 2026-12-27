@@ -182,6 +182,7 @@ docs/fullbench.md           tlaplus/Examples, Manyan against TLC
 docs/symbolic-bench.md      tlaplus/Examples, -symbolic against Apalache
 docs/apalache-gaps.md       what -symbolic does not do yet that Apalache does
 docs/etcd.md                etcd's trace validation, Manyan against TLC
+docs/traces.md              checking a running system's traces: emit, validate, run in CI
 docs/optimizations.md       what made Manyan fast, and what did not
 docs/roadmap.md             where Manyan is going
 tests/spec/                 conformance tests, by chapter of the standard
