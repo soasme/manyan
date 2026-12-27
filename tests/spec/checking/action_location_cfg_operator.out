@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property L was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+a = 0
+
+State 2: <Go line 9, col 14 to line 9, col 15 of module action_location_cfg_operator>
+a = 1
+
+State 3: Stuttering
+3 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13
