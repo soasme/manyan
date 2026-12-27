@@ -97,7 +97,7 @@ pub struct Checker {
 pub struct Available {
     pub name: String,
     pub version: String,
-    /// Whether any version of it is installed.
+    /// Whether this version is installed.
     pub installed: bool,
 }
 
@@ -790,6 +790,9 @@ fn index(release: Option<&str>, need: bool) -> Result<Index> {
     let (Some(Json::Array(all)), Some(release)) = (artifacts, json.as_ref().and_then(|j| j.str("release"))) else {
         return err(format_args!("{url} is not a release index"));
     };
+    if !word(&release) {
+        return err(format_args!("{url} has a bad release")); // written into installed.json and a pin
+    }
     index.all = all.clone();
     index.release = Some(release);
     let target = target()?;
@@ -1344,7 +1347,7 @@ pub fn installed() -> Result<Vec<Checker>> {
 pub fn available() -> Result<Vec<Available>> {
     let mut all = Vec::new();
     for e in index(None, true)?.mine {
-        let installed = !scan(Some(&e.name))?.is_empty();
+        let installed = scan(Some(&e.name))?.iter().any(|h| h.version == e.version);
         all.push(Available { name: e.name, version: e.version, installed });
     }
     Ok(all)
