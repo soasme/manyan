@@ -237,3 +237,6 @@ LandAfterList
 LandLor
 FragFcnLazy
 FragPart
+CfgReplaceInstance
+CfgReplaceNamed
+CfgOverrideInstance

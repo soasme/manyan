@@ -826,3 +826,10 @@ invariant OtherTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
 invariant OutsideIn not proved: <<SUBSET {n}>> is not of the fragment
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
