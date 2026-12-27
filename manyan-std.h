@@ -13,4 +13,9 @@ int manyan_std_init(void);
    no table to search. manyan.c's. */
 ManyanValue *manyan_std_at(ManyanValue *f, ManyanValue *x);
 
+/* realloc and free of a block that the check frees as the next one starts
+   where nothing has freed it before. manyan.c's. */
+void *manyan_std_realloc(void *p, size_t n);
+void manyan_std_free(void *p);
+
 #endif
