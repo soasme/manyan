@@ -588,8 +588,24 @@ interval has it where `a <= b`, and `P(a)` is then a goal of `tla_finish`, `a..b
 context says. -/
 syntax "tla_lo " term : tactic
 
+open Lean Elab Tactic in
+elab "tla_grind_k " t:tacticSeq : tactic => do
+  let k := ((← IO.getEnv "TLA_GRIND_K").bind String.toNat?).getD 0
+  let log := (← IO.getEnv "TLA_GRIND_LOG").isSome
+  let hb0 ← IO.getNumHeartbeats
+  let s ← saveState
+  tryCatchRuntimeEx
+    (do
+      if k == 0 then evalTactic t else
+        withoutRecover <| withCurrHeartbeats <|
+          withTheReader Core.Context (fun c => { c with maxHeartbeats := k * 1000 }) <| evalTactic t
+      if log then IO.eprintln s!"GRINDHB {((← IO.getNumHeartbeats) - hb0) / 1000} ok")
+    fun e => do
+      if log then IO.eprintln s!"GRINDHB {((← IO.getNumHeartbeats) - hb0) / 1000} fail"
+      s.restore; throw e
+
 macro_rules
-  | `(tactic| tla_grind $h) => `(tactic|
+  | `(tactic| tla_grind $h) => `(tactic| tla_grind_k
     grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
