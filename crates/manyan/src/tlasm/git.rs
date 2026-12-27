@@ -53,6 +53,7 @@ type TreeEntry = (u32, Vec<u8>, String);
 pub(super) struct Repo {
     url: String,
     local: Option<Local>,
+    remote: Option<Box<dyn Transport>>,
     refs: Option<Vec<Ref>>,
     objects: HashMap<String, Object>,
 }
@@ -572,27 +573,42 @@ fn https(url: &str, post: Option<&[u8]>) -> Result<(Box<dyn Read>, String), ureq
     Err(ureq::Error::TooManyRedirects)
 }
 
+/// How a repository that is not on this disk is asked: one command of protocol
+/// version 2, and its answer. The URL's scheme decides which.
+trait Transport {
+    /// The answer of a server that greets as `greeted` wants.
+    fn ask(&self, command: &[u8]) -> Option<Box<dyn Read>>;
+}
+
+fn transport(url: &str) -> Option<Box<dyn Transport>> {
+    url.starts_with("https://").then(|| Box::new(Https(url.trim_end_matches('/').to_owned())) as Box<dyn Transport>)
+}
+
+/// git's smart HTTP.
+struct Https(String);
+
+impl Transport for Https {
+    fn ask(&self, command: &[u8]) -> Option<Box<dyn Read>> {
+        let tail = "/info/refs?service=git-upload-pack";
+        let (mut body, at) = https(&format!("{}{tail}", self.0), None).ok()?;
+        greeted(&mut body).ok()?;
+        // where the server is, past its redirects
+        let server = format!("{}/git-upload-pack", at.strip_suffix(tail).unwrap_or(&self.0));
+        Some(https(&server, Some(command)).ok()?.0)
+    }
+}
+
 impl Repo {
     /// The repository at a `file://` or `https://` URL.
     pub(super) fn new(url: &str) -> Repo {
         let local = url.starts_with("file://").then(|| Local::open(&file_path(url))).flatten();
-        Repo { url: url.to_owned(), local, refs: None, objects: HashMap::new() }
-    }
-
-    /// Where the server is, past its redirects, once it has greeted.
-    fn server(&self) -> Option<String> {
-        let base = self.url.trim_end_matches('/');
-        let tail = "/info/refs?service=git-upload-pack";
-        let (mut body, at) = https(&format!("{base}{tail}"), None).ok()?;
-        greeted(&mut body).ok()?;
-        Some(format!("{}/git-upload-pack", at.strip_suffix(tail).unwrap_or(base)))
+        Repo { url: url.to_owned(), local, remote: transport(url), refs: None, objects: HashMap::new() }
     }
 
     fn ls_refs(&self) -> Option<Vec<Ref>> {
         let arguments: Vec<String> =
             ["peel", "ref-prefix HEAD", "ref-prefix refs/heads/", "ref-prefix refs/tags/"].map(String::from).into();
-        let (mut body, _) = https(&self.server()?, Some(&command("ls-refs", &arguments))).ok()?;
-        listed(&mut body).ok()
+        listed(&mut self.remote.as_ref()?.ask(&command("ls-refs", &arguments))?).ok()
     }
 
     /// Has the objects of `wants`, of depth 1 if `shallow`.
@@ -601,7 +617,7 @@ impl Repo {
         arguments.extend(wants.iter().map(|w| format!("want {w}")));
         arguments.extend(shallow.then(|| "deepen 1".to_owned()));
         arguments.push("done".to_owned());
-        let (mut body, _) = https(&self.server()?, Some(&command("fetch", &arguments))).ok()?;
+        let mut body = self.remote.as_ref()?.ask(&command("fetch", &arguments))?;
         unpack(&sent(&mut body).ok()?, &mut self.objects).ok()
     }
 
