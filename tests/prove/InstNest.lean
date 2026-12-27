@@ -75,7 +75,13 @@ def D : List (_root_.String × List _root_.String × Expr) := [
    .op "=" [.name "x", .int 0]])]
 
 /-- An expression that names none of the names the flattening makes. -/
-def ok (e : Expr) : Bool := avoids? (m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m) e
+def bad : List _root_.String := ["V!$y", "V!K!$z"]
+
+-- listed once: a `sem_eq` whose `ok` rebuilt the list would cost it each time (PConProof)
+set_option maxHeartbeats 4000000 in
+theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
+
+def ok (e : Expr) : Bool := avoids? bad e
 
 /-- The scope they make. -/
 noncomputable def S {U : Type} (M : Model U) (c : Consts U) : Scope U :=
@@ -100,7 +106,7 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
     sem M c e = M.den (S M c) e := by
   rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
     (valScope_constsScope cnames onames c) hfl
-    (flatOk?_avoids (e := .name "TRUE") (by kdecide) he), Model.sem, scopeRec_flat D_later]
+    (flatOk?_avoids (e := .name "TRUE") (by kdecide) (by rw [bad_eq]; exact he)), Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- V!$y == x -/

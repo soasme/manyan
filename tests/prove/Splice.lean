@@ -143,6 +143,10 @@ def D : List (_root_.String × List _root_.String × Expr) := [
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["C!$w"]
 
+-- listed once: a `sem_eq` whose `ok` rebuilt the list would cost it each time (PConProof)
+set_option maxHeartbeats 4000000 in
+theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
+
 def ok (e : Expr) : Bool := avoids? bad e
 
 /-- The scope they make. -/
@@ -167,8 +171,6 @@ theorem D_later_0 : laterUses? (D.drop 0) = true := laterUses?_at (by decide +ke
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-
-theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
 
 theorem fm_defs : fm.defs = D := sameDefs?_sound (by kdecide)
 
