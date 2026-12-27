@@ -216,6 +216,9 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+ExtOwnInst
+ExtOwnInstMore
+ExtOwnInstParams
 OpArgHigher
 ActCdot
 InstEnabledAtom
@@ -226,6 +229,11 @@ UnansweredAssume
 RecLocal
 RecLocalInst
 FragUnion
+CaseGuard
+CaseClash
+CaseGap
+CaseSame
+CaseReach
 FragMapApp
 FragTupleApp
 FragRecApp
@@ -235,6 +243,7 @@ module_override_unscoped
 module_override_scoped_first
 LandAfterList
 LandLor
+CaseArg
 FragFcnLazy
 FragPart
 CfgReplaceInstance

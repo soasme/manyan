@@ -1,0 +1,4 @@
+states 3
+init 1
+depth 3
+property Clash unknown: a CASE in a temporal formula whose guards leave a value open at a state
