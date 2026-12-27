@@ -942,6 +942,8 @@ static int nvacuums, capvacuums;
 enum { VAC_DISJUNCT, VAC_IMPLIES, VAC_LEADSTO, VAC_FAIR };
 static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did);
 static Cov *cov_at;    /* with coverage, the node the expression evaluated now counts at */
+static int cov_again = -1;   /* with coverage, the action TLC takes again, meeting a state anew (tlc_again): counted */
+static int real_emit(void);
 static int cov_stop;   /* with coverage, a step's continuation, met evaluating, asked to stop */
 static int cov_comparing;   /* evaluating [A]_v's v or UNCHANGED v to compare them, which TLC counts, kept or not */
 static int coverage = -1;   /* minutes between TLC's coverage statistics (-coverage), -1 for none */
@@ -29923,10 +29925,12 @@ static void cov_add_root(Cov *r) {
 
 static void cov_add_checks(Check *list, int n, char rel) {
     for (int i = 0; i < n; i++)
-        if (!list[i].possible && !(list == invariants && list[i].where)) {   /* PROPERTY []P is TLC's internal invariant */
-            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, rel == 'P' && list != invariants ? NULL : list[i].def,
-                                                rel == 'P' && list != invariants ? 0 : list[i].name));
-            if (rel == 'P' && list[i].expr->made && list[i].expr->kind == K_INSTCALL) list[i].cov->at = list[i].where;   /* through an instance: its INSTANCE */
+        if (!list[i].possible) {
+            /* TLC names no implied property, nor PROPERTY []P's internal invariant */
+            int unnamed = rel == 'P' && (list != invariants || list[i].where);
+            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name));
+            /* []P's at P as the property writes it; through an instance, at its INSTANCE */
+            if (rel == 'P' && ((list == invariants && list[i].where) || (list[i].expr->made && list[i].expr->kind == K_INSTCALL))) list[i].cov->at = list[i].where;
         }
 }
 
@@ -30228,7 +30232,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
         ncov_lets--;
         return stop;
     }
-    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : gen_emit == replay_emit ? actions[replay_action].cov : NULL;
+    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : gen_emit == replay_emit ? actions[replay_action].cov : gen_emit == real_emit && cov_again >= 0 ? actions[cov_again].cov : NULL;
     if (!p) return gen_untracked(e, c, k);
     Cov *n = cov_find(p, e);
     if (!n) n = p;
@@ -30735,6 +30739,7 @@ static int live_error_at = -1;   /* the state TLC met an error of the properties
 static void print_counts_after(int s);
 static void live_print_state(int s);
 static int nprint_groups;   /* the groups whose evaluation prints: live_init_lits */
+static int groups_for_coverage;   /* followed only to count, which checkpoints need not stop for */
 static long *dumped_after, *dumped_from;   /* -dump: the file's length once each state was expanded, and as it began */
 static long dump_from;
 static int *ranked_after;
@@ -32913,7 +32918,7 @@ static void let_go(int next) {
    not keep. */
 static void checkpoint_due(int next) {
     if (coverage >= 0) cov_tick();
-    if (!checkpoint_minutes || nprint_groups) return;
+    if (!checkpoint_minutes || (nprint_groups && !groups_for_coverage)) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     if ((double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
@@ -41771,6 +41776,11 @@ static int groups_print(LiveGroup *groups, int n) {
     return 0;
 }
 
+static int has_tableau(LiveGroup *groups, int n) {
+    for (int g = 0; g < n; g++) if (groups[g].ntab) return 1;
+    return 0;
+}
+
 /* Whether the steps TLC takes again where a tableau's graph meets a state
    anew can print: the actions, and the model's constraints on them. */
 static int steps_print(LiveGroup *groups, int n) {
@@ -41789,7 +41799,9 @@ static void live_init_lits(void) {
     if (ngroups) tool_message(2212, "Implied-temporal checking--satisfiability problem has %d branches.\n", ngroups);
     for (int g = 0; g < ngroups; g++)
         for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].tab[groups[g].init[u]].v, groups[g].tab[groups[g].init[u]].n);
-    if (!simulating && (groups_print(groups, ngroups) || steps_print(groups, ngroups))) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
+    int prints = !simulating && (groups_print(groups, ngroups) || steps_print(groups, ngroups));
+    groups_for_coverage = !prints && !simulating && coverage >= 0 && has_tableau(groups, ngroups);
+    if (prints || groups_for_coverage) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
 }
 
 /* Whether a tableau node's literal t, not of an action, is false of the
@@ -42574,7 +42586,9 @@ static void tlc_again(int g, int s, Value **v, int t, int s0) {
     }
     for (int a = 0; a < nactions; a++) {
         Region *region = region_open();
+        if (coverage >= 0) cov_again = a;
         generate_again(v, a, 1);
+        cov_again = -1;
         List found = real_found;
         for (int j = 0; j < found.n; j++) {
             Value **st = (Value **)found.v[j];
@@ -42695,7 +42709,7 @@ static __attribute__((noinline)) void live_print_state(int s) {
         region_close(region);
         if (tlc_cut) exit_requested = 1;
     }
-    else error_reset();   /* the search, or the check after, meets it */
+    else error_reset(), cov_again = -1, cov_at = NULL;   /* the search, or the check after, meets it */
     atoms_quiet = 1;
     eval_restore(saved);
 }
@@ -52907,7 +52921,7 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(spec_call); Z(integers_read); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern); Z(while_f0); Z(while_g0); Z(nwhiles); Z(temporal_depth);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(live_branches); Z(met); Z(met_size); Z(nmet); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(live_branches); Z(groups_for_coverage); Z(met); Z(met_size); Z(nmet); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
     Z(nfairs); Z(fair_depth); Z(tf_copy); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
@@ -52940,7 +52954,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
+    Z(cov_at); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1;
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
