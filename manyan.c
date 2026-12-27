@@ -29617,6 +29617,8 @@ static void cov_label(Buf *b, Cov *r) {
         return;
     }
     int l2 = w->l2, c2 = w->c2;
+    const char *bang = r->at ? strchr(S(r->name), '!') : NULL;
+    if (bang) l2 = w->l1, c2 = w->c1 + (int)(bang - S(r->name)) - 1;   /* I of I!A: the IR path has no tokens */
     Module *f = file_module(w->mod);
     for (int i = 0; f && i + 1 < f->ntoks; i++) {
         Tok *t = &f->toks[i];
