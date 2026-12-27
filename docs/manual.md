@@ -358,7 +358,8 @@ state. The configuration's invariants are checked on the states it
 keeps. A trace of events, not states, maps each event to the variables
 it shows; a mapping beyond that, as an event naming an action, is
 written in TLA⁺ as TLC's trace validation does, with `Json`'s
-`ndJsonDeserialize`.
+`ndJsonDeserialize`. [Checking a system's logs against its
+spec](trace-validation.md) goes through both, from what to log to a CI job.
 
 When no behavior matches, the report follows the behavior it prints, the
 one that has the most states of the trace. It gives the trace's next
