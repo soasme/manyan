@@ -39,7 +39,7 @@ as a side note only).
 Prepare them before the run, and do not build them inside it (no `lake` on a 4 GB machine):
 
 - TLC 1.8.0 at commit 7c00e6c with CommunityModules, the oracle of every
-  default answer: `java -cp .obj/tla/tla2tools.jar:.obj/CommunityModules-*/modules.jar tlc2.TLC -workers 1 M.tla`
+  default answer: `java -cp .obj/tla/<TLA_REV>/tla2tools.jar:.obj/CommunityModules-*/modules.jar tlc2.TLC -workers 1 M.tla`
   (`make tla-tools`) (run it in the model's own directory).
 - `manyan-sem` 0.32.3, the Lean reference semantics, the oracle of `-strict`:
   the `manyan-sem` of the release's `manyan-sem-VERSION-linux-x86_64.tar.gz` (see
