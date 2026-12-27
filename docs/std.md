@@ -45,12 +45,16 @@ gives, error messages included.
 | Statistics | `ChiSquare` |
 | SVG | `SVGElemToString`, `NodeOfRingNetwork`, `PointOnLine` |
 | UndirectedGraphs | `SimplePath`, `AreConnectedIn`, `ConnectedComponents` |
+| VectorClocks | `CausalOrder` |
 
 `VectorClocks`' `CausalOrder` leaves the order of concurrent entries
 unspecified. TLC sorts them in Java by their fingerprints' hash, so its order
-changes with `-fp`, which it picks at random unless given; Manyan's, from the
-definition, may differ from it. A spec must not depend on that order: what
-holds of every causal order, and the number of states, do not.
+changes with `-fp`, which it picks at random unless given; Manyan takes the
+least first, in TLC's order of values, as the definition's `CHOOSE` does, and
+so may differ from it. A spec must not depend on that order: what holds of
+every causal order, and the number of states, do not. As TLC, it fails on a
+log that lacks events its clocks name; with `-strict`, a `VectorClocks`
+module on the search path keeps its definition.
 
 Those that run a program, read the environment, or read or write a file
 work only with `-allow-io` (`ManyanOptions.allow_io`), as the
