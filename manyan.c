@@ -31246,6 +31246,7 @@ typedef struct {
     atomic_size_t claimed;
     atomic_size_t encoded;    /* the workers' half of the store, taken a chunk at a time */
     atomic_size_t vencoded;   /* and of vals */
+    size_t let_go;             /* what of the workers' half of the store is let go: a checkpoint has nothing below it */
     atomic_size_t interned;   /* the values given an id */
     ISlot *islots;            /* the table of the interned values as the level starts */
     size_t nislots;
@@ -31286,7 +31287,7 @@ static size_t region_put(Buf *r, atomic_size_t *encoded, size_t *at, size_t *end
         buf_add(r, b, n);
         return off;
     }
-    if (*at + n > *end) {
+    if (*at + n > *end || (r == &store && *at < control->let_go)) {   /* a chunk left behind is in no checkpoint */
         size_t k = n > STORE_CHUNK ? n : STORE_CHUNK;
         *at = atomic_fetch_add(encoded, k);
         *end = *at + k;
@@ -31446,7 +31447,7 @@ static void settle(Claim *c) {
         (!gen_init || check_list(implied_inits, nimplied_inits, succ) < 0)) {
         w_bytes.n = 0;
         encode_state(&w_bytes, succ);
-        if (w_at + w_bytes.n > w_end) {
+        if (w_at + w_bytes.n > w_end || w_at < control->let_go) {
             size_t n = w_bytes.n > STORE_CHUNK ? w_bytes.n : STORE_CHUNK;
             w_at = atomic_fetch_add(&control->encoded, n);
             w_end = w_at + n;
@@ -33146,6 +33147,7 @@ static void let_go(int next) {
     if (low > gone_low) punch(store.s + gone_low, low - gone_low), gone_low = low;
     if (gone_high < store.cap) gone_high = store.cap;
     if (high > gone_high) punch(store.s + gone_high, high - gone_high), gone_high = high;
+    if (nworkers > 1) control->let_go = gone_high;
     gone_states = next;
 }
 
