@@ -802,6 +802,7 @@ make test              # tests/spec with 1 and with 4 workers, also checking eac
 make test-javascript   # tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)
 make site              # docs/ as the site's HTML pages, with the playground, in .obj/site (needs Python-Markdown)
 make test-corpus       # expressions over the module operators, against TLC's recorded answers (no Java)
+make test-verdicts     # exit statuses against TLC's recorded ones, liveness among them (no Java)
 make test-spec-oracle  # also runs TLC on every test (downloads tla2tools 1.8.0)
 make test-sem          # builds lean/'s proofs and tests manyan-sem on tests/ref (needs Lean 4)
 make mutants-sem       # checks that manyan-sem's tests catch changes to it
