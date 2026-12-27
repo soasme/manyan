@@ -185,3 +185,13 @@ SUBSET {1,2}
 LET P(S) == SUBSET S IN P({1,2})
 {SUBSET {1}}
 SUBSET (1..17)
+LET Ap(F(_, _), a, b) == F(a, b) IN Ap(\cup, {1}, {2})
+LET C(a, b) == a \cap b IN C(SUBSET {1,2}, SUBSET {2})
+LET M(x, S) == x \in S IN <<M({1}, SUBSET {1}), M({1, 2}, SUBSET {1})>>
+LET F(S) == [S -> {0}] IN F({1})
+LET T(S) == S \X {3} IN T({1,2})
+LET F(S) == {x \in SUBSET S : x # {}} IN F({1,2})
+{{x \in SUBSET {1,2} : x # {}}}
+{[{1,2} -> {3}]}
+{[a : {1,2}, b : {3}]}
+{{1,2} \X {3}}

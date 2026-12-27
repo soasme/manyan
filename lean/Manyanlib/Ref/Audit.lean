@@ -477,5 +477,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.fragment_set_rep Spec.Model.fragment_part_rep Spec.Model.partE?_sound'
 -- What `ref` gives such an expression read on standard input.
 #assert_axioms Spec.Model.model_setvalue Spec.Model.model_partvalue
+-- A set of set expressions, `{{1, 2} \X {3}}`, written out.
+#assert_axioms Spec.Model.SetsRep.rep_of_ground Spec.Model.sets_rep Spec.Model.setsE?_sound Spec.Model.model_setsvalue
+-- The arguments of a call that are set expressions, and the operators of a `LET` whose bodies are.
+#assert_axioms Spec.Model.argsKind?_get Spec.Model.OpBody.mk Spec.Model.EnvRep.callBound Spec.Model.EnvRep.zipCall
 
 end Manyanlib.Ref
