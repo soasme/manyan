@@ -1,0 +1,16 @@
+Finished computing initial states: 2 distinct state generated.
+Error: Temporal property Lt was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Init line 10, col 9 to line 10, col 15 of module simulate_symmetry>
+x = a
+
+State 2: <Next line 11, col 9 to line 11, col 22 of module simulate_symmetry>
+x = b
+
+State 3: Stuttering
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+exit 13
