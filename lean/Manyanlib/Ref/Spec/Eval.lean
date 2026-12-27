@@ -233,7 +233,7 @@ theorem mapM_rep {α} {l : List α} {f : α → Ref.M Val} {g : α → U}
     · exact g1 u hu
 
 omit h in
-theorem prim_op {o : _root_.String} (ho : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"])
+theorem prim_op {o : _root_.String} (ho : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED", "\\cdot"])
     (es : List (Exp U)) : M.prim o es = fun m => M.op o (es.map (· m)) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at ho
   unfold prim; split <;> simp_all

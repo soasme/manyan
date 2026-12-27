@@ -440,7 +440,7 @@ set_option maxHeartbeats 9000000 in
 theorem Wraps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wraps { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Nxt»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Nxt»]) | sorry
 
 /-- Wraps, of its steps, in the module's definitions. -/
 theorem Wraps_steps {U : Type} (M : Model U) (c : Consts U)
@@ -459,7 +459,7 @@ set_option maxHeartbeats 9000000 in
 theorem Counts {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Counts { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Counts, of its steps, in the module's definitions. -/
 theorem Counts_steps {U : Type} (M : Model U) (c : Consts U)

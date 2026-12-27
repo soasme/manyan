@@ -783,13 +783,13 @@ set_option maxHeartbeats 9000000 in
 theorem Invariance_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Invariance_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst]) | (intro s t; have hc := hA s t; unfold_defs [«lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst] at hc; have := Spec.Model.card_zero h (K := fun x => c.op "Cardinality" [x]) hc; clear hc; tla_bounded 4000000 (tla [«lookup_Init», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst]) | (intro s t; have hc := hA s t; unfold_defs [«lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst] at hc; have := Spec.Model.card_zero h (K := fun x => c.op "Cardinality" [x]) hc; clear hc; tla_bounded 2000000 (tla [«lookup_Init», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Invariance_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Invariance_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst]) | (intro s t; have hc := hA s t; unfold_defs [«lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst] at hc; have := Spec.Model.card_one h (K := fun x => c.op "Cardinality" [x]) hc; clear hc; tla_bounded 4000000 (tla [«lookup_Next», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Next», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst]) | (intro s t; have hc := hA s t; unfold_defs [«lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst] at hc; have := Spec.Model.card_one h (K := fun x => c.op "Cardinality" [x]) hc; clear hc; tla_bounded 2000000 (tla [«lookup_Next», «lookup_Inv», «lookup_CardinalityAxiom», «lookup_IsFiniteSet», «lookup_IsBijection», opc_Cardinality, Model.opConst])) | sorry
 
 theorem Invariance_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
