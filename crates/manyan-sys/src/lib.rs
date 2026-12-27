@@ -48,6 +48,7 @@ pub struct ManyanOptions {
     pub spec: *const c_char,
     pub config: *const c_char,
     pub check_deadlock: c_int,
+    pub lncheck_end: c_int,
     pub dump: *const c_char,
     pub dump_actions: c_int,
     pub dump_text: c_int,
