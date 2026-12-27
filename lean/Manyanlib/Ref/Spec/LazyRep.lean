@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.PartRep
+import Manyanlib.Ref.Spec.Decide
 
 /-!
 # A value of ref's that keeps something unevaluated, in every model
@@ -288,5 +289,150 @@ theorem fcn_lrep (h : M.Axioms) (hι : M.Fresh ι) {K N d : _root_.Nat} {O R : L
       rw [hd] at rb
       rw [den, holds_eq.1 (h.fapply _ _ _ hm)]
       exact rb
+
+
+/-! ## What ref's walk reads: the functions kept unevaluated of a module, and what it does of them -/
+
+section Walk
+variable {Δ : Env} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+include hw hv
+
+/-- `Nat` and `Int`, ref reads as sets kept unevaluated, infinite, for every depth they are asked `\in` at. -/
+theorem ev_builtin (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {N j : _root_.Nat} {O R : List _root_.String} {σ : St}
+    {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {s : _root_.String} (hs : s = "Nat" ∨ s = "Int") {S : Val}
+    (ev : (tie Oracle.exec w j).ev σ ρ (.name s) = .ok S) {m : Moment U} :
+    ∃ L, S = .lazy L ∧ L.infinite = true ∧ ∀ K, SetRep M ι w K (.lazy L) (M.den ρ' (.name s) m) := by
+  obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := by
+    cases j with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+    | succ i => exact ⟨i, rfl⟩
+  change Val.canon <$> (tie Oracle.exec w i).eval σ ρ (.name s) = .ok S at ev
+  rcases e1 : (tie Oracle.exec w i).eval σ ρ (.name s) with _ | S₀
+  · rw [e1] at ev; cases ev
+  rw [e1] at ev; cases ev
+  rcases hs with rfl | rfl
+  · obtain ⟨l1, l2⟩ := hr.lookup_op (show "Nat" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl : (tie Oracle.exec w i).lookup ρ "Nat" = none := by rw [lookup_eq, hw, l1]
+    simp only [Ctx.eval, hl, tie_w, show w.vars.contains "Nat" = false by simpa using hv "Nat" (by simp),
+      Bool.false_eq_true, ↓reduceIte, Ctx.constant] at e1
+    cases e1
+    refine ⟨.nat, by unfold Val.canon; rfl, rfl, fun K => ?_⟩
+    rw [den, l2]; exact setRep_lazy rfl (memRep_nat h hι) fun _ => infinite_Nat h
+  · obtain ⟨l1, l2⟩ := hr.lookup_op (show "Int" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl : (tie Oracle.exec w i).lookup ρ "Int" = none := by rw [lookup_eq, hw, l1]
+    simp only [Ctx.eval, hl, tie_w, show w.vars.contains "Int" = false by simpa using hv "Int" (by simp),
+      Bool.false_eq_true, ↓reduceIte, Ctx.constant] at e1
+    cases e1
+    refine ⟨.int, by unfold Val.canon; rfl, rfl, fun K => ?_⟩
+    rw [den, l2]; exact setRep_lazy rfl (memRep_int h hι) fun _ => infinite_Int h
+
+/-- `[x \in Nat |-> body]` (or `Int`), ref keeps unevaluated whatever its body is, where `ihB` says the body's
+value in each scope it is read in is an `LRep` a level less. -/
+theorem lit_lrep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {n K N d : _root_.Nat} {O R : List _root_.String} {σ : St}
+    {m : Moment U} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {x s : _root_.String} {body : Expr} {v : Val}
+    (hs : s = "Nat" ∨ s = "Int") (hx : x ∉ reserved) (hxk : x ∉ exceptNames) (hxR : x ∉ R) (hself : ¬ Mentions "$self" body)
+    (ihB : ∀ j < K, ∀ (ρ₁ : Env) (ρ₁' : Scope U), EnvRep M ι θ Δ w N O R ρ₁ ρ₁' → ∀ r,
+      (tie Oracle.exec w j).ev σ ρ₁ body = .ok r → LRep M ι w K d r (M.den ρ₁' body m))
+    (ev : (tie Oracle.exec w n).ev σ ρ (.bind .fcn x (.name s) body) = .ok v) :
+    LRep M ι w K (d + 1) v (M.den ρ' (.bind .fcn x (.name s) body) m) := by
+  obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 := by
+    cases n with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+    | succ j => exact ⟨j, rfl⟩
+  change Val.canon <$> (tie Oracle.exec w j).eval σ ρ (.bind .fcn x (.name s) body) = .ok v at ev
+  rcases e5 : (tie Oracle.exec w j).eval σ ρ (.bind .fcn x (.name s) body) with _ | v₀
+  · rw [e5] at ev; cases ev
+  rw [e5] at ev; cases ev
+  simp only [Ctx.eval] at e5
+  obtain ⟨S, eS, e5⟩ := bind_ok e5
+  obtain ⟨S₀, es, ef⟩ := bind_ok eS
+  obtain ⟨L, rfl, -, rS⟩ := ev_builtin hw hv h hι hr hs es (m := m)
+  rw [(rS K).force] at ef; cases ef
+  cases binder_fcn_lazy e5
+  refine LRep.canon h (fcn_lrep h hι (K := K) (N := N) (d := d) hr hx hxk hxR hself (rS _) ?_)
+  exact fun i hi ρ₁ ρ₁' hr₁ r er => ihB i hi ρ₁ ρ₁' hr₁ r er
+
+end Walk
+
+/-- Whether `e` is of the fragment, or a function `[x \in Nat |-> e']` (or over `Int`) of one a level less:
+the body of a function ref keeps unevaluated, at depth `d`. -/
+def lazyB? (θ : Kinds) (O R : List _root_.String) : _root_.Nat → Expr → Bool
+  | 0, e => core? θ O R e
+  | d + 1, e => core? θ O R e ||
+    match e with
+    | .bind .fcn x (.name s) b => (s == "Nat" || s == "Int") && !decide (x ∈ reserved) && !decide (x ∈ exceptNames) &&
+        !decide (x ∈ R) && !mentions? "$self" b && lazyB? θ O R d b
+    | _ => false
+
+section Walk
+variable {Δ : Env} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+include hw hv
+
+/-- Where ref evaluates an expression `lazyB?` accepts, its value is one of depth `d` (`LRep`), in every model. -/
+theorem lazyB_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} :
+    ∀ (d n K N : _root_.Nat) {O R : List _root_.String} {σ : St} {m : Moment U}, StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U},
+      EnvRep M ι θ Δ w N O R ρ ρ' → ∀ {e : Expr} {v : Val}, n ≤ K → K ≤ N → lazyB? θ O R d e = true →
+      (tie Oracle.exec w n).ev σ ρ e = .ok v → LRep M ι w K d v (M.den ρ' e m)
+  | 0, n, K, N, O, R, σ, m, hs, ρ, ρ', hr, e, v, hK, hN, hb, ev =>
+    .ground (ev_sound h hι hw hv hs hr (by omega) (core?_sound hb) ev)
+  | d + 1, n, K, N, O, R, σ, m, hs, ρ, ρ', hr, e, v, hK, hN, hb, ev => by
+    simp only [lazyB?, Bool.or_eq_true] at hb
+    rcases hb with hb | hb
+    · exact .ground (ev_sound h hι hw hv hs hr (by omega) (core?_sound hb) ev)
+    · cases e with
+      | bind b x s body =>
+        cases b <;> try simp at hb
+        cases s <;> try simp at hb
+        rename_i s
+        obtain ⟨⟨⟨⟨⟨hs', hx⟩, hxk⟩, hxR⟩, hself⟩, hbody⟩ := hb
+        refine lit_lrep hw hv h hι hr hs' hx hxk hxR (fun e => ?_) ?_ ev
+        · exact absurd (mentions?_complete e) (by simp [hself])
+        · intro j hj ρ₁ ρ₁' hr₁ r er
+          exact lazyB_rep h hι d j K N hs hr₁ (by omega) hN hbody er
+      | _ => simp at hb
+
+end Walk
+
+/-! ## The module's definitions the walk reads: `DefsLRep` -/
+
+/-- Each definition of `Ls` (name, depth) of the module `defs` with constants `Γ`, ref evaluates to a value that is
+an `LRep` of its meaning in the module's scope (`sem`), at the depth given, at every state: a value written out,
+or a function kept unevaluated whose values are (`LRep.of_fcnValRep`), as `Id == [i \in Nat |-> i]` is. -/
+def DefsLRep (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val))
+    (defs : List (_root_.String × List _root_.String × Expr)) (w : World) (Ls : List (_root_.String × _root_.Nat)) : Prop :=
+  ∀ p ∈ Ls, ∀ n σ m, StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
+    LRep M ι w n p.2 v (M.sem (M.constScope ι Γ) defs (.name p.1) m)
+
+/-- Whether each definition of `Ls` is one of `core?` (written out, whatever the depth), or of `fcnE?` and a depth
+of at least `1` (a function written out or kept unevaluated, its values written out). -/
+def defsL? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) : Bool :=
+  Ls.all fun p => core? θ O R (.name p.1) || (fcnE? θ O R (.name p.1) && decide (p.2 ≠ 0))
+
+/-- What ref gives a function of the fragment in the module, at a moment its state stands for, every model gives
+it, written out or kept unevaluated. -/
+theorem fragment_fcn_rep {θ : Kinds} {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
+    (h : M.Axioms) (hι : M.Fresh ι) (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars) {σ : St} {m : Moment U}
+    (hs : StRep M ι σ m) {e : Expr} (cf : FcnE θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
+    (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) : FcnValRep M ι w n v (M.sem (M.constScope ι Γ) defs e m) := by
+  subst hwv
+  exact ev_fcn_sound h hι (w := w) rfl mo.hv (N := n) hs (.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
+    (Nat.le_refl _) cf ev
+
+/-- The definitions `defsL?` accepts are `LRep`s, in every model. -/
+theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String} {Ls : List (_root_.String × _root_.Nat)}
+    (h : M.Axioms) (hι : M.Fresh ι) (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+    (hL : defsL? θ (opsOf defs S) Rs Ls = true) : DefsLRep M ι Γ defs w Ls := by
+  intro p hp n σ m hs v ev
+  have hp' := List.all_eq_true.1 hL p hp
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hp'
+  rcases hp' with hc | ⟨hf, hd⟩
+  · exact .ground (fragment_rep h hι mo hw hwd hwv hs (core?_sound hc) ev)
+  · obtain ⟨d, hd'⟩ : ∃ d, p.2 = d + 1 := ⟨p.2 - 1, by omega⟩
+    rw [hd']
+    exact LRep.of_fcnValRep (fragment_fcn_rep h hι mo hw hwd hwv hs (fcnE?_sound hf) ev)
 
 end Manyanlib.Ref.Spec.Model
