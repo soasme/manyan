@@ -2,6 +2,7 @@ import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Spec.LazyRep
+import Manyanlib.Ref.Spec.LazyFcn
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -181,6 +182,10 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
         -- functions kept unevaluated, applied, `EXCEPT`ed and compared (`LazyRep.lean`): not written out, so not "as written"
         claim (fun n b ev => model_assume_lazy.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
           s!"assumption {i + 1} proved"
+      else if hl : topF? θ O' Rs (lazyDefsAll θ O' Rs defs) a then
+        -- functions of sets, `\in DOMAIN` (`LazyFcn.lean`)
+        claim (fun n b ev => model_assume_lazyF.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
+          s!"assumption {i + 1} proved"
       else s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
@@ -263,6 +268,11 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         -- `ref model` does not report it violated, so a violation is not claimed, nor "as written"
         if violated x then s!"invariant {x} not proved: its violation, of functions kept unevaluated, is not covered"
         else claim (fun r h hx => model_invariant_lazy.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx)
+          s!"invariant {x} proved"
+      else if hl : invF? θ O' Rs defs e then
+        -- functions of sets, `\in DOMAIN` (`LazyFcn.lean`): as above, the theorem is the holds half
+        if violated x then s!"invariant {x} not proved: its violation, of functions kept unevaluated, is not covered"
+        else claim (fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx)
           s!"invariant {x} proved"
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
