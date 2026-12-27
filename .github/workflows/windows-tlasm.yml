@@ -1,0 +1,44 @@
+# tlasm's workspaces on Windows, where a member's link may not be possible.
+# Cygwin's build is the one with tlasm: MinGW's cannot fork and has none.
+name: windows-tlasm
+
+on:
+  pull_request:
+    branches: [main]
+    paths: [manyan.c, tests/tlasm.py, .github/workflows/windows-tlasm.yml]
+
+concurrency:
+  group: windows-tlasm-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  workspaces:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: C:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
+    env:
+      CHERE_INVOKING: "1"   # Cygwin's login shell stays in the checkout
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@v7
+      - uses: cygwin/cygwin-install-action@v4
+        with:
+          packages: gcc-core make python3 git
+      - run: make manyan
+      - name: What a native program reads of a member's module
+        run: |
+          d=$(mktemp -d) && mkdir -p $d/common $d/app && cd $d
+          echo '{"tlasm": 2, "workspace": {"members": ["common", "app"]}}' > tlasm.json
+          echo '{"tlasm": 1, "name": "common"}' > common/tlasm.json
+          echo '{"tlasm": 2, "dependencies": {"common": {"path": "../common"}}}' > app/tlasm.json
+          printf -- '---- MODULE Common ----\n====\n' > common/Common.tla
+          "$OLDPWD/manyan" -sync
+          ls -l tlasm_modules
+          cmd /c "type tlasm_modules\\Common.tla" | grep "MODULE Common"
+      - run: python3 tests/tlasm.py ./manyan --only workspaces
