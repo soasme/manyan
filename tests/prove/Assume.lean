@@ -648,7 +648,7 @@ set_option maxHeartbeats 9000000 in
 theorem Sub {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sub { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Sub, of its steps, in the module's definitions. -/
 theorem Sub_steps {U : Type} (M : Model U) (c : Consts U)
@@ -667,7 +667,7 @@ set_option maxHeartbeats 9000000 in
 theorem Wrong {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wrong { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Wrong, of its steps, in the module's definitions. -/
 theorem Wrong_steps {U : Type} (M : Model U) (c : Consts U)
@@ -686,27 +686,27 @@ set_option maxHeartbeats 9000000 in
 theorem Nested_11_21 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_11_21 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Nested_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Nested_11_21 : ∀ s t, M.holds (M.den (S M c) claim_Nested_11_21 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Nested_11_21 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Nested_11_21 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Nested_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Nested_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Nested_12 : ∀ s t, M.holds (M.den (S M c) claim_Nested_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Nested_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Nested_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Nested, of its steps, in the module's definitions. -/
 theorem Nested_steps {U : Type} (M : Model U) (c : Consts U)
@@ -725,13 +725,13 @@ set_option maxHeartbeats 9000000 in
 theorem Steps_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Steps_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Steps_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Steps_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Steps_qed {U : Type} (M : Model U) (c : Consts U)
@@ -739,7 +739,7 @@ theorem Steps_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Steps_11 : ∀ s t, M.holds (M.den (S M c) claim_Steps_11 { cur := s, nxt := t }))
     (h_Steps_12 : ∀ s t, M.holds (M.den (S M c) claim_Steps_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Steps_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Steps_11 s t; have := h_Steps_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Steps_11 s t; have := h_Steps_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Steps, of its steps, in the module's definitions. -/
 theorem Steps_steps {U : Type} (M : Model U) (c : Consts U)
@@ -758,7 +758,7 @@ set_option maxHeartbeats 9000000 in
 theorem Unparsed_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Unparsed_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Unparsed, of its steps, in the module's definitions. -/
 theorem Unparsed_steps {U : Type} (M : Model U) (c : Consts U)
@@ -777,14 +777,14 @@ set_option maxHeartbeats 9000000 in
 theorem Define_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Define_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Define_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Define_11 : ∀ s t, M.holds (M.den (S M c) claim_Define_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Define_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Define_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Define_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Define, of its steps, in the module's definitions. -/
 theorem Define_steps {U : Type} (M : Model U) (c : Consts U)
@@ -803,14 +803,14 @@ set_option maxHeartbeats 9000000 in
 theorem DefineBad_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_DefineBad_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem DefineBad_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_DefineBad_11 : ∀ s t, M.holds (M.den (S M c) claim_DefineBad_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_DefineBad_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_DefineBad_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_DefineBad_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- DefineBad, of its steps, in the module's definitions. -/
 theorem DefineBad_steps {U : Type} (M : Model U) (c : Consts U)

@@ -9,16 +9,17 @@ asked for, as `SetE` has it: a value ref keeps unevaluated stands for its set
 as `\in` answers of it (`SetRep`). Two limits of that:
 
 * `UNION` of a `SetE`, not only of `{e : x \in S}` and `{S1, ..., Sn}`:
-  `union_setE_rep`. Ref takes the members of a set to unite from an
-  enumerated set only, so what it answers is of a value with nothing kept
-  unevaluated.
+  `union_setE_rep`, in `Correct.lean` (`SetE.unionSet` needs it).
 * A set operator used where a value is needed, in `<<Nbrs(n)>>`
   (`tuple_setVal_rep`), a record's field (`record_setVal_rep`) or a function's
   value (`binder_fcn_setVal_rep`). Ref keeps such a value unevaluated when its set
   is, and a tuple, record or function holding one is then no value `Rep`
   stands for. Where ref's value has nothing kept unevaluated in it (`Ground`),
   every model gives it: each conclusion is `Ground r → Rep ..`, so it says
-  nothing of a value that does keep a set unevaluated. A set operator passed
+  nothing of a value that does keep a set unevaluated. `Rep` cannot say it, so
+  `Core` has no tuple, record or function of set expressions; `SetE` has the
+  element ref gives of one, which `SetRep` can say (`SetE.tupleApp`, `recApp`,
+  `mapApp`, in `Correct.lean`). A set operator passed
   as an operator is not covered: it needs `EnvRep` to bind an operator to a
   set expression, in `Correct.lean`.
 -/
@@ -26,18 +27,6 @@ namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {w : World} {K : _root_.Nat}
-
-/-! ## `UNION` of a set expression -/
-
-/-- `UNION` of a value standing for a set of sets, as a definition, `SUBSET S`
-or `a \cup b` gives one: ref answers only where it is enumerated, and then
-every model agrees. -/
-theorem union_setE_rep (h : M.Axioms) (hι : M.Fresh ι) {k : _root_.Nat} {va r : Val} {A : U}
-    (ra : SetRep M ι w K va A) (e : (tie Oracle.exec w k).strict1 "UNION" va = .ok r) :
-    SetRep M ι w (K + 1) r (M.UNION A) := by
-  rcases ra with ⟨ga, wa, rfl⟩ | ⟨⟨L, rfl⟩, -⟩
-  · exact .inl (union_rep h hι rfl ⟨ga, wa, rfl⟩ e)
-  · simp [strict1_union, asSet, bind, Except.bind, unknown, throw, throwThe, MonadExceptOf.throw] at e
 
 /-! ## A value ref keeps no set unevaluated in -/
 
@@ -74,27 +63,6 @@ theorem tuple_setVal_rep (h : M.Axioms) (hι : M.Fresh ι) {k : _root_.Nat} {vs 
     exact ⟨(rep i hi).1, (rep i hi).2.1⟩) e
 
 /-! ## A function, a record -/
-
-theorem foldFcn_eq (c : Ctx) : ∀ (g out out' : List (Val × Val)), g.foldlM (fcnStep c) out = .ok out' →
-    out' = out ++ g
-  | [], out, out', e => by cases e; simp
-  | (k, v) :: g, out, out', e => by
-    rw [List.foldlM_cons] at e
-    obtain ⟨out₁, e1, e⟩ := bind_ok e
-    unfold fcnStep at e1
-    obtain ⟨b, -, e1⟩ := bind_ok e1
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure] at e1
-      cases e1
-      simpa using foldFcn_eq c g _ _ e
-    · simp [undef, throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map] at e1
-
-/-- A function ref makes is of the pairs it is given. -/
-theorem mkFcn_fcn {c : Ctx} {g : List (Val × Val)} {r : Val} (e : c.mkFcn g = .ok r) : r = .fcn g := by
-  rw [mkFcn_eq] at e
-  obtain ⟨g', eg', e⟩ := bind_ok (show (do let g' ← g.foldlM (fcnStep c) []; pure (Val.fcn g')) = .ok r from e)
-  cases e
-  simpa using foldFcn_eq c g [] g' eg'
 
 /-- `mkFcn_rep` of values standing for sets: where the function ref makes has
 none kept unevaluated, every model gives it. -/

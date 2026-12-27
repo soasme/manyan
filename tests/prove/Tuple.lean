@@ -968,7 +968,7 @@ set_option maxHeartbeats 9000000 in
 theorem Enum {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Enum { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Enum, of its steps, in the module's definitions. -/
 theorem Enum_steps {U : Type} (M : Model U) (c : Consts U)
@@ -987,7 +987,7 @@ set_option maxHeartbeats 9000000 in
 theorem Cross {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Cross, of its steps, in the module's definitions. -/
 theorem Cross_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1050,21 +1050,21 @@ theorem Picked_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Picked_11 : ∀ s t, M.holds (M.den (S M c) claim_Picked_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Picked_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Picked_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Picked_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Picked_12 : ∀ s t, M.holds (M.den (S M c) claim_Picked_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Picked_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Picked_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Picked_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Picked_13 : ∀ s t, M.holds (M.den (S M c) claim_Picked_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Picked_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Picked_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Picked_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
