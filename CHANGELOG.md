@@ -1,5 +1,68 @@
 Unreleased:
 
+2026-12-27 0.36.13:
+
+- -simulate and -generate under a VIEW or SYMMETRY check a behavior's
+  temporal properties on the graph TLC builds of it, and report what TLC
+  reports; before, Manyan merged states its own way and could pass a behavior
+  TLC finds violating. -strict checks the behavior's own states, merging none
+  (#1207; docs/strict.md, row 56).
+- A configuration's replacement or value for an instanced name changes only
+  the root's references, as TLC (#822); D = [M]v is ignored where D also
+  replaces another name (#847); a replaced definition is checked as its
+  replacement (#1072); a constant replaced by an operator of another arity is
+  refused (#431).
+- The search stops at a violating successor before the rest of a wide action
+  is built (#962).
+- -dfid: a second initial state's error is traced from that state alone
+  (#1024); the initial states line is printed for a module with no variables
+  (#1027); its messages are framed under -tool (#1025); TLCGet's search counts
+  are -1 (#1054); -coverage is counted and printed (#1061); an invariant error
+  on an initial state keeps exit 75, documented (#1062).
+- -simulate keeps what is bound making an initial state, as the search does
+  (#1118).
+- SYMMETRY is evaluated where TLC evaluates it, and its errors are worded as
+  TLC (#1033, #1034, #1051); a comparison error prints the successor it stops
+  at by the ALIAS (#1038); an error met generating a symmetric state's
+  successors is reported as TLC (#868).
+- -coverage counts as TLC while rebuilding a trace and for the conjuncts of a
+  violating step (#1077).
+- Errors as TLC: a configuration's lexical errors, keeping the subscript
+  warning (#864); error positions for constraints, instanced actions and LET
+  conjuncts (#861); five evaluation errors worded as TLC, and the definition a
+  Java method leaves a call to evaluated in its frame (#860); a labelled
+  non-Boolean constant constraint rejected and its value written on one line
+  (#1031, #1032); a record set or product past -maxSetSize exits 75 (#1063);
+  a missing INIT reported before the ASSUMEs run (#1056); a nested module's
+  locations name the file's module (#1096); a definition whose last parameter
+  is an operator refused under RECURSIVE, as SANY (#1087).
+- As TLC: a constant drawn inside TLCEval is kept for the name it replaces
+  (#845); actions are located as TLC splits them (#846); Any is unequal to a
+  typed model value when Any is asked (#821); strings are ordered as TLC
+  orders them (#855); kSubset of an infinite set answers for k <= 0 (#970)
+  and refuses a second argument that is no set (#1015); [{} -> R] is counted
+  without asking R (#1044); no constant POSTCONDITION message follows a
+  finite counterexample (#1073); the POSTCONDITION is checked when a temporal
+  violation follows an invariant error (#1057); a property named twice is
+  evaluated for each (#1052); -tool -generateSpecTE writes the trace spec
+  (#1064); the sets a filter or a union is of print sorted (#1251);
+  IsInjective takes a set of records, and -strict refuses it (#827); an
+  error in an action's \A is met, but with -strict (#1126).
+- Parsing as SANY: []ASSUME ... []PROVE is accepted, and it and primed
+  recursive arguments are reported (#450); a parametrised instance's
+  subscript of WF_ and SF_ parses (#1112).
+- -strict: a refusal of TLA+ says what the construct is and what to do
+  (#165).
+- TXT: Deserialize, and TLC's ClassCastException text for it and Serialize
+  (#168).
+- tlasm: manyan -test checks a package's models (#304); devDependencies
+  (#301); a package's other files come with it, and its jars go to -backend
+  tlc (#559); -backend tlc searches the project's tlasm_modules (#1014).
+- Tests and docs: TLC's runs get -fp 0 and -seed 0 only where the command has
+  none (#1067); make lint-reset passes on macOS (#1076); TLC's handing of
+  instance arguments to Java operators (#1099); docs/specular.md's status
+  columns (#1049).
+
 2026-12-27 0.36.12:
 
 - Soundness: the assumptions of every extended module are checked, at any
