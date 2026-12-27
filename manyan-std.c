@@ -1172,6 +1172,21 @@ static int is_function(ManyanValue *f) { return manyan_kind(f) == MANYAN_TUPLE |
 
 ManyanValue *manyan_record_set_fields(ManyanValue *);   /* manyan.c's */
 
+/* SVG's NodesOfDirectedMultiGraph(nodes, edges, options): TLC lays the
+   graph out with a Java library, which Manyan has not; it gives TLC's
+   error for options without the view's size, and the empty function for no
+   nodes. */
+static ManyanValue *directed_multi_graph(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *nodes = manyan_elements(a[0]);
+    if (!nodes) manyan_fail(call, "Nodes must be a set. Value given is:\n%s", manyan_print(a[0]));
+    static const char *const view[] = {"view_width", "view_height"};
+    for (int i = 0; i < 2; i++)
+        if (!manyan_field(a[2], view[i]))
+            manyan_throw(call, "Attempted to access nonexistent field '%s' of record\n%s", view[i], manyan_size(a[2]) ? manyan_print(a[2]) : "[]");   /* TLC's empty record */
+    if (manyan_size(nodes)) manyan_fail(call, "Manyan cannot lay out a graph, as NodesOfDirectedMultiGraph asks.");
+    return manyan_tuple(0, NULL);
+}
+
 /* IsInjective(f): no two of its values equal. */
 static ManyanValue *is_injective(ManyanCall *call, ManyanValue **a) {
     ManyanValue *f = manyan_record_set_fields(a[0]);   /* as TLC, a set of records' sets by field */
@@ -2253,6 +2268,8 @@ int manyan_std_init(void) {
         {"SequencesExt", "AllSubSeqs", 1, all_sub_seqs, OVERRIDE("SequencesExt", "AllSubSeqs(" J_V ")")},
         {"FiniteSetsExt", "FoldSet", 3, fold_set, OVERRIDE("FiniteSetsExt", "foldSet(" J_OP "," J_V ",tlc2.value.impl.Enumerable)")},
         {"FiniteSetsExt", "Quantify", 2, quantify, OVERRIDE("FiniteSetsExt", "quantify(" J_V "," J_OP ")")},
+        {"SVG", "NodesOfDirectedMultiGraph", 3, directed_multi_graph,
+         OVERRIDE("SVG", "directedMultiGraph(" J_V "," J_V "," J_V ") throws java.lang.Exception")},
         {"Functions", "IsInjective", 1, is_injective,
          "public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(" J_V ")"},
         {"Functions", "AntiFunction", 1, anti_function, OVERRIDE("Functions", "antiFunction(" J_V ")")},
