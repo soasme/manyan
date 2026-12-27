@@ -860,3 +860,17 @@ property PBad proved as written
 property POth proved as written
 property PGap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
 property PDiffer not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+OpNest
+deadlock proved as written
+property PNest proved as written
+property PNestY proved as written (tsem, spec)
+property PNest3 proved as written
+property PNest3Y proved as written (tsem, spec)
+property PNestBad proved as written
+property PNestBadY proved as written (tsem, spec)
+property PCaseNest proved as written
+property PCaseNestY proved as written (tsem, spec)
+property PCaseNestBad proved as written
+property PCaseNestBadY proved as written (tsem, spec)
+property POuter proved as written
+property POuterY proved as written (tsem, spec)

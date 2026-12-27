@@ -1669,22 +1669,34 @@ noncomputable def letEntry {U : Type u} (M : Model U) (ρ0 : Scope U) (q : _root
     _root_.String × Meaning U :=
   (q.1, if q.2.1.isEmpty then .exp (M.den ρ0 q.2.2) else .op fun as => M.den (M.bindParams q.2.1 as ++ ρ0) q.2.2)
 
-/-- The `LET`s, each of an expression that names none of their names, bind what `letEntry` says. -/
+/-- What `safeOrder` checks: no expression names a `LET` before it. -/
+theorem safeOrder_pairwise : ∀ {L : List (_root_.String × List _root_.String × Expr)}, safeOrder L = true →
+    L.Pairwise (fun q q' => q.1 ∉ namesIn q'.2.2)
+  | [], _ => .nil
+  | q :: L, h => by
+    simp only [safeOrder, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
+    refine .cons (fun q' hq' hm => ?_) (safeOrder_pairwise (by simpa [safeOrder] using h.2))
+    have := h.1 q' hq'
+    rw [show (namesIn q'.2.2).contains q.1 = true by simpa using hm] at this
+    cases this
+
+/-- The `LET`s, none of an expression that names a `LET` before it, bind what `letEntry` says. -/
 theorem den_wraps {U : Type u} (M : Model U) (ρ0 : Scope U) (e : Expr) :
     ∀ (L : List (_root_.String × List _root_.String × Expr)) (pre : Scope U),
-      (∀ q ∈ L, ∀ y ∈ namesIn q.2.2, y ∉ pre.map (·.1) ∧ y ∉ L.map (·.1)) →
+      (∀ q ∈ L, ∀ y ∈ namesIn q.2.2, y ∉ pre.map (·.1)) →
+      L.Pairwise (fun q q' => q.1 ∉ namesIn q'.2.2) →
       M.den (pre ++ ρ0) (L.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e) =
         M.den ((L.map (letEntry M ρ0)).reverse ++ pre ++ ρ0) e
-  | [], pre, _ => by simp
-  | q :: L, pre, h => by
+  | [], pre, _, _ => by simp
+  | q :: L, pre, h, hpw => by
     obtain ⟨n, ps, w⟩ := q
     have hq := h (n, ps, w) (.head _)
     have hag : ∀ as : List (Arg U), Model.Agree (M.bindParams ps as ++ (pre ++ ρ0)) (M.bindParams ps as ++ ρ0) w := fun as =>
       Model.Agree.append (fun y hy => by
-        have := (h (n, ps, w) (.head _) y (mentions_namesIn hy)).1
+        have := h (n, ps, w) (.head _) y (mentions_namesIn hy)
         rw [List.lookup_append, lookup_none_of' this]; rfl) _
     have e1 : M.den (pre ++ ρ0) w = M.den ρ0 w := Model.den_agree w fun y hy => by
-      have := (h (n, ps, w) (.head _) y (mentions_namesIn hy)).1
+      have := h (n, ps, w) (.head _) y (mentions_namesIn hy)
       rw [List.lookup_append, lookup_none_of' this]; rfl
     have key : M.den (pre ++ ρ0) (.letIn n ps w (L.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e)) =
         M.den (letEntry M ρ0 (n, ps, w) :: (pre ++ ρ0)) (L.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e) := by
@@ -1697,10 +1709,12 @@ theorem den_wraps {U : Type u} (M : Model U) (ρ0 : Scope U) (e : Expr) :
         rw [this]
     simp only [List.foldr_cons]
     rw [key]
+    have hpw' := List.pairwise_cons.1 hpw
     have ih := den_wraps M ρ0 e L (letEntry M ρ0 (n, ps, w) :: pre) (fun q' hq' y hy => by
       have := h q' (.tail _ hq') y hy
-      simp only [List.map_cons, List.mem_cons, not_or] at this ⊢
-      exact ⟨⟨fun e' => this.2.1 e', this.1⟩, this.2.2⟩)
+      have hn : y ≠ n := fun e' => hpw'.1 q' hq' (e' ▸ hy)
+      simp only [List.map_cons, List.mem_cons, not_or]
+      exact ⟨fun e' => hn (by simpa [letEntry] using e'), this⟩) hpw'.2
     rw [show (letEntry M ρ0 (n, ps, w) :: (pre ++ ρ0)) = (letEntry M ρ0 (n, ps, w) :: pre) ++ ρ0 from rfl, ih]
     simp [List.map_cons, List.reverse_cons, List.append_assoc]
 
@@ -1823,15 +1837,8 @@ theorem wrapEnv_den : ∀ (f : _root_.Nat) {ρ : Env} {σ : Scope U} {τ : TScop
         have : a = a' := key_nodup hnd ha ha' he
         rw [this]
       rw [hent q hq, List.append_nil, List.lookup_append, lookup_of_mem_fun hfun hmem]; rfl
-    have hsafe' : ∀ q ∈ ws, ∀ y ∈ namesIn q.2.2, y ∉ ([] : Scope U).map (·.1) ∧ y ∉ ws.map (·.1) := by
-      intro q hq y hy
-      refine ⟨by simp, fun hm => ?_⟩
-      rw [hfst] at hm
-      simp only [wrapSafe, List.all_eq_true, Bool.not_eq_true'] at hsafe
-      have h1 := hsafe q hq y hm
-      have h2 : (namesIn q.2.2).contains y = true := by simp [hy]
-      rw [h2] at h1; cases h1
-    have hd := den_wraps M ρ0 e ws [] hsafe'
+    have hsafe' : ∀ q ∈ ws, ∀ y ∈ namesIn q.2.2, y ∉ ([] : Scope U).map (·.1) := fun q _ y _ => by simp
+    have hd := den_wraps M ρ0 e ws [] hsafe' (safeOrder_pairwise hsafe)
     simp only [List.nil_append] at hd
     rw [hd]
     refine Model.den_agree e fun y hy => ?_
@@ -1871,7 +1878,7 @@ theorem wrapEnv_nil (f : _root_.Nat) (e : Expr) : wrapEnv (f + 1) [] e = some e 
   have hf : ∀ l : List _root_.String, l.filter (fun _ => false) = [] := fun l => by
     induction l <;> simp_all [List.filter]
   have h2 : closureNames [] e = [] := by simp [closureNames, List.lookup, dedupNames, hf]
-  simp [wrapEnv, h1, h2, wrapSafe]
+  simp [wrapEnv, h1, h2, wrapSafe, safeOrder]
 
 /-- What `wrapEnv` makes of an expression is it or a `LET`. -/
 theorem wrapEnv_shape {f : _root_.Nat} {ρ : Env} {e E : Expr} (h : wrapEnv f ρ e = some E) :

@@ -1075,15 +1075,20 @@ def dedupNames (l : List String) : List String :=
 def closureNames (ρ : Env) (e : Expr) : List String :=
   dedupNames ((namesIn e).filter fun n => (ρ.lookup n).any Def.isClosure)
 
-/-- No expression the `LET`s wrap names one of them. -/
-def wrapSafe (ns : List String) (ws : List (String × List String × Expr)) : Bool :=
-  ws.all fun (_, _, w) => ns.all fun m => !(namesIn w).contains m
+/-- No `LET` captures a name of an earlier one: no expression a `LET` wraps names a `LET` before it (the first is
+outermost). An expression may name its own `LET`'s name, or a later one's: where it is read, neither is bound. -/
+def safeOrder : List (String × List String × Expr) → Bool
+  | [] => true
+  | q :: L => L.all (fun q' => !(namesIn q'.2.2).contains q.1) && safeOrder L
+
+/-- The `LET`s do not capture (`safeOrder`). -/
+def wrapSafe (_ : List String) (ws : List (String × List String × Expr)) : Bool := safeOrder ws
 
 /-- `e`, the closures of `ρ` it names wrapped around it as `LET`s, each with the expression it
 keeps, wrapped in turn (`f` the depth that reaches): `e` in the empty environment means what
 `e` means in `ρ`. None where that is not so: a name `e` mentions bound to a value (not a
 closure), an operator `LET` made in an environment that is not empty, or a name a `LET`
-wraps that an expression it wraps mentions too (the one `LET` would capture). -/
+wraps that an expression a later `LET` wraps mentions too (the earlier `LET` would capture). -/
 def wrapEnv : Nat → Env → Expr → Option Expr
   | 0, _, _ => none
   | f + 1, ρ, e =>
