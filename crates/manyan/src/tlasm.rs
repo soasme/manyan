@@ -1,15 +1,17 @@
-//! The TLA+ spec manager, `manyan -add`, `-remove`, `-lock` and `-sync`
-//! (docs/tlasm.md), with no `git`: manyan.c's `tl_*`, function by function,
-//! with its messages. A repository is `file://`, `https://` or over SSH, which
-//! runs the system's `ssh`. `-test` is the C program's alone.
+//! The TLA+ spec manager of docs/tlasm.md, with no `git`: manyan.c's `tl_*`,
+//! function by function. A repository is `file://`, `https://` or over SSH,
+//! which runs the system's `ssh`. `-test` is the C program's alone.
 //!
-//! [`command`] is the whole command line, as `manyan` runs it in the current
-//! directory:
+//! [`Project`] is the library: it prints nothing and ends nothing. It tells an
+//! [`Event`] as it does each thing, and fails with an [`Error`], whose
+//! `Display` is `manyan`'s words. [`command`] is the command line over it:
 //!
 //! ```no_run
 //! std::process::exit(manyan::tlasm::command(["-sync", "-locked"]).into());
 //! ```
 
+mod cli;
+mod error;
 mod git;
 
 use std::cmp::Ordering;
@@ -22,23 +24,16 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::backend::{Error, Json, file_name, package_path, package_url, parse_manifest, root, string, write_json};
+use crate::backend::{Json, file_name, package_path, package_url, parse_manifest, root, string, write_json};
+pub use cli::command;
+pub use error::{Error, Event, Requirement};
 use git::Repo;
-
-const USAGE: &str = "usage: manyan -add [-dev] URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test";
-const ERROR: u8 = 255;
 
 type Result<T> = std::result::Result<T, Error>;
 /// A JSON object's members, in its order.
 type Members = Vec<(Vec<u8>, Json)>;
-
-fn die<T>(message: impl std::fmt::Display) -> Result<T> {
-    Err(Error(format!("tlasm: {message}")))
-}
-
-fn out(line: impl std::fmt::Display) {
-    let _ = writeln!(io::stdout(), "{line}");
-}
+/// What hears each thing done.
+type Tell<'a> = dyn FnMut(&Event) + 'a;
 
 /// What the system says of an error, as strerror does.
 fn why(e: &io::Error) -> String {
@@ -48,11 +43,16 @@ fn why(e: &io::Error) -> String {
 
 /// The text of the manifest or lock at path, None if there is none: one that
 /// cannot be read is an error, never taken for none.
+/// A manifest or lock from its text.
+fn parsed(text: &[u8], what: &str) -> Result<Json> {
+    parse_manifest(text, what).map_err(|e| Error::Manifest(e.to_string()))
+}
+
 fn read_manifest(path: &str) -> Result<Option<Vec<u8>>> {
     match fs::read(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => die(format_args!("{path}: cannot read it: {}", why(&e))),
+        Err(e) => Err(Error::Unreadable { path: path.to_owned(), cause: why(&e) }),
     }
 }
 
@@ -72,7 +72,7 @@ impl Repos {
                     let (host, path) = source.split_once('/').unwrap_or((&source, ""));
                     // a port of ssh's is not one of https's
                     let host = host.rsplit_once(':').filter(|(_, p)| p.bytes().all(|c| c.is_ascii_digit())).map_or(host, |(h, _)| h);
-                    return die(format_args!("{url}: SSH needs an ssh program on PATH, or write it https://{host}/{path}"));
+                    return Err(Error::NeedsSsh { url: url.to_owned(), https: format!("https://{host}/{path}") });
                 }
                 self.0.push((url.to_owned(), Repo::new(url)));
                 self.0.len() - 1
@@ -84,7 +84,7 @@ impl Repos {
     /// Each tag and its commit, in the order `git ls-remote` lists them.
     fn tags(&mut self, url: &str) -> Result<Vec<(String, String)>> {
         let Some(refs) = self.get(url)?.refs() else {
-            return die(format_args!("cannot read {url}"));
+            return Err(Error::CannotReach { url: url.to_owned() });
         };
         Ok(refs
             .iter()
@@ -95,7 +95,7 @@ impl Repos {
     fn fetch(&mut self, url: &str, commit: &str) -> Result<&mut Repo> {
         let repo = self.get(url)?;
         if !repo.fetch(commit) {
-            return die(format_args!("{url} has no commit {commit}"));
+            return Err(Error::NoCommit { url: url.to_owned(), commit: commit.to_owned() });
         }
         Ok(repo)
     }
@@ -103,7 +103,7 @@ impl Repos {
     /// The regular file at path of commit, or None if there is none.
     fn blob(&mut self, url: &str, commit: &str, path: &str) -> Result<Option<Vec<u8>>> {
         let repo = self.fetch(url, commit)?;
-        let cannot = || die(format_args!("cannot read {path} of {url}"));
+        let cannot = || Err(Error::CannotReadFile { path: path.to_owned(), url: url.to_owned() });
         let Ok(found) = repo.find(commit, path) else {
             return cannot();
         };
@@ -111,7 +111,7 @@ impl Repos {
             return Ok(None);
         };
         if Repo::kind(mode) != Repo::FILE_MODE {
-            return die(format_args!("{path} of {url} is not a regular file"));
+            return Err(Error::NotRegular { path: path.to_owned(), url: url.to_owned() });
         }
         match repo.blob(&object) {
             Some(data) => Ok(Some(data)),
@@ -122,7 +122,7 @@ impl Repos {
     /// The manifest at commit, or None.
     fn manifest(&mut self, url: &str, commit: &str) -> Result<Option<Json>> {
         let text = self.blob(url, commit, "tlasm.json")?;
-        text.map(|t| parse_manifest(&t, &format!("tlasm.json of {url}"))).transpose()
+        text.map(|t| parsed(&t, &format!("tlasm.json of {url}"))).transpose()
     }
 }
 
@@ -168,7 +168,7 @@ fn in_range(range: &str, v: [u64; 3]) -> Result<bool> {
     for word in range.split(' ').filter(|w| !w.is_empty()) {
         let at = word.len() - word.trim_start_matches(['^', '<', '>', '=']).len();
         let (op, number) = word.split_at(at);
-        let not_a_range = || die(format_args!("not a version range: \"{range}\""));
+        let not_a_range = || Err(Error::NotARange { range: range.to_owned() });
         let Some(x) = version(number) else {
             return not_a_range();
         };
@@ -191,7 +191,7 @@ fn in_range(range: &str, v: [u64; 3]) -> Result<bool> {
         }
     }
     if !lower {
-        return die(format_args!("a version range needs a lower bound, ^, >= or a version: \"{range}\""));
+        return Err(Error::NoLowerBound { range: range.to_owned() });
     }
     Ok(inside)
 }
@@ -264,21 +264,21 @@ struct Req {
 fn dependency(name: &str, d: &Json, by: &str, local: bool) -> Result<Req> {
     let chars = |c: u8| c.is_ascii_alphanumeric() || b"_.-".contains(&c);
     if !name.starts_with(|c: char| c.is_ascii_alphanumeric()) || !name.bytes().all(chars) {
-        return die(format_args!("{by} requires a package of a bad name: {name}"));
+        return Err(Error::BadName { by: by.to_owned(), name: name.to_owned() });
     }
     let given: Vec<How> = [How::Version, How::Tag, How::Commit].into_iter().filter(|h| d.get(h.word().as_bytes()).is_some()).collect();
     let spec = given.first().and_then(|h| d.str(h.word()));
     let (Some(git), [how], Some(spec)) = (d.str("git"), &given[..], spec) else {
-        return die(format_args!("{by}: {name} takes \"git\" and one of \"version\", \"tag\" and \"commit\""));
+        return Err(Error::BadDependency { by: by.to_owned(), name: name.to_owned() });
     };
     if !url_taken(&git, local) {
-        return die(format_args!("{by}: {name}: not an https://, ssh:// or user@host:path URL: {git}"));
+        return Err(Error::BadUrl { by: by.to_owned(), name: name.to_owned(), url: git });
     }
     if *how == How::Tag && (spec.is_empty() || dashed(&spec) || spec.contains([' ', '\t', '\n', ':'])) {
-        return die(format_args!("{by}: {name}: not a tag: {spec}"));
+        return Err(Error::BadTag { by: by.to_owned(), name: name.to_owned(), tag: spec });
     }
     if *how == How::Commit && !is_commit(&spec) {
-        return die(format_args!("{by}: {name}: not a commit's full name: {spec}"));
+        return Err(Error::BadCommit { by: by.to_owned(), name: name.to_owned(), commit: spec });
     }
     Ok(Req {
         name: name.to_owned(),
@@ -302,7 +302,7 @@ fn require(q: &mut Vec<Req>, manifest: &Json, key: &str, by: &str, local: bool) 
                 q.push(dependency(&String::from_utf8_lossy(name), d, by, local)?);
             }
         }
-        Some(_) => return die(format_args!("{by}: \"{key}\" is not an object")),
+        Some(_) => return Err(Error::NotAnObject { of: by.to_owned(), key: key.to_owned() }),
     }
     Ok(())
 }
@@ -314,7 +314,7 @@ fn take(repos: &mut Repos, q: &mut Req) -> Result<()> {
         How::Commit => q.commit.clone_from(&q.spec),
         How::Tag => {
             let Some((_, commit)) = repos.tags(&q.git)?.into_iter().find(|(t, _)| *t == q.spec) else {
-                return die(format_args!("{}: no tag {} in {}", q.name, q.spec, q.git));
+                return Err(Error::NoTag { name: Some(q.name.clone()), tag: q.spec.clone(), url: q.git.clone() });
             };
             q.commit = commit;
             q.version = version(&q.spec).unwrap_or_default();
@@ -336,7 +336,7 @@ fn take(repos: &mut Repos, q: &mut Req) -> Result<()> {
                 }
             }
             if q.tag.is_none() {
-                return die(format_args!("{}: no version tag of {} satisfies {}", q.name, q.git, q.spec));
+                return Err(Error::NoVersion { name: q.name.clone(), url: q.git.clone(), range: q.spec.clone() });
             }
         }
     }
@@ -355,11 +355,12 @@ struct Package {
 }
 
 fn conflict<T>(q: &[Req], name: &str) -> Result<T> {
-    let mut message = format!("conflicting requirements for {name}:");
-    for r in q.iter().filter(|r| r.name == name) {
-        message.push_str(&format!("\n  {} requires {} {} of {}", r.by, r.how.word(), r.spec, r.git));
-    }
-    die(message)
+    let requirements = q
+        .iter()
+        .filter(|r| r.name == name)
+        .map(|r| Requirement { by: r.by.clone(), how: r.how.word(), spec: r.spec.clone(), git: r.git.clone() })
+        .collect();
+    Err(Error::Conflict { name: name.to_owned(), requirements })
 }
 
 /// Whether a and b are the same JSON, in any order of keys.
@@ -382,7 +383,7 @@ impl Package {
     /// A module of the package, or another file of its "files".
     fn add_file(&mut self, path: &str) -> Result<()> {
         if !package_path(path.as_bytes()) || (ends(path, ".tla") && !module_path(path)) {
-            return die(format_args!("{}: not a file's path: {path}", self.name));
+            return Err(Error::NotAFile { package: self.name.clone(), path: path.to_owned() });
         }
         self.files.push(path.to_owned());
         Ok(())
@@ -401,7 +402,7 @@ impl Package {
             if let Json::Array(given) = given {
                 for path in given.iter().map(text) {
                     if !module_path(&path) {
-                        return die(format_args!("{}: not a module's path: {path}", self.name));
+                        return Err(Error::NotAModule { package: self.name.clone(), path });
                     }
                     self.add_file(&path)?;
                 }
@@ -412,7 +413,7 @@ impl Package {
                 Some(names) => ("modules/", names),
                 None => match repo.files(&self.commit, None) {
                     Some(names) => ("", names),
-                    None => return die(format_args!("cannot list {}", self.git)),
+                    None => return Err(Error::CannotList { url: self.git.clone() }),
                 },
             };
             for name in names {
@@ -423,23 +424,20 @@ impl Package {
             }
         }
         if self.files.is_empty() {
-            return die(format_args!(
-                "{}: {} gives no module: no \"modules\", and no .tla file in modules/ or its root",
-                self.name, self.git
-            ));
+            return Err(Error::NoModules { package: self.name.clone(), url: self.git.clone() });
         }
         // a package's other files come with it, whatever modules are taken
         if let Some(files) = files {
             let listed: &[Json] = match files {
                 Json::Array(a) => a,
                 // and a string or an object that is not empty, as manyan.c counts it
-                Json::Object(o) if !o.is_empty() => return die(format_args!("{}: \"files\" lists what is not a module's: ", self.name)),
-                Json::String(t) if !t.is_empty() => return die(format_args!("{}: \"files\" lists what is not a module's: ", self.name)),
+                Json::Object(o) if !o.is_empty() => return Err(Error::NotAnOtherFile { package: self.name.clone(), path: String::new() }),
+                Json::String(t) if !t.is_empty() => return Err(Error::NotAnOtherFile { package: self.name.clone(), path: String::new() }),
                 _ => &[],
             };
             for path in listed.iter().map(text) {
                 if !package_path(path.as_bytes()) || ends(&path, ".tla") {
-                    return die(format_args!("{}: \"files\" lists what is not a module's: {path}", self.name));
+                    return Err(Error::NotAnOtherFile { package: self.name.clone(), path });
                 }
                 self.add_file(&path)?;
             }
@@ -453,7 +451,12 @@ impl Package {
         self.text.clear();
         for f in &self.files {
             let Some(data) = repos.blob(&self.git, &self.commit, f)? else {
-                return die(format_args!("{}: {f} is not in {} at {}", self.name, self.git, self.commit));
+                return Err(Error::MissingFile {
+                    package: self.name.clone(),
+                    path: f.clone(),
+                    url: self.git.clone(),
+                    commit: self.commit.clone(),
+                });
             };
             self.text.push(data);
         }
@@ -492,7 +495,7 @@ fn resolve(repos: &mut Repos, manifest: &Json) -> Result<Vec<Package>> {
             continue;
         };
         if let Some(name) = m.str("name").filter(|n| *n != a.name) {
-            return die(format_args!("{} requires {} of {}, whose tlasm.json names it {name}", a.by, a.name, a.git));
+            return Err(Error::OtherName { by: a.by.clone(), name: a.name.clone(), url: a.git.clone(), named: name });
         }
         let by = match &a.tag {
             Some(tag) => format!("{} {tag:.64}", a.name),
@@ -585,7 +588,7 @@ fn locked(lock: Option<&Json>) -> Result<Vec<Package>> {
     let mut ps = Vec::new();
     for (name, j) in all {
         let name = String::from_utf8_lossy(name).into_owned();
-        let bad = || die(format_args!("tlasm.lock: a bad entry for {name}"));
+        let bad = || Err(Error::BadLockEntry { name: name.clone() });
         let (Some(git), Some(commit), Some(hash), Some(Json::Array(files))) =
             (j.str("git"), j.str("commit"), j.str("hash"), j.get(b"files"))
         else {
@@ -666,7 +669,7 @@ fn save_json(path: &str, j: &Json) -> Result<()> {
     let real = linked.then(|| fs::canonicalize(path).ok()).flatten().and_then(|p| p.to_str().map(str::to_owned));
     let path = real.as_deref().unwrap_or(path);
     if !stage(path, &text) || fs::rename(staged(path), path).is_err() {
-        return die(format_args!("cannot write {path}"));
+        return Err(Error::CannotWrite { path: path.to_owned() });
     }
     Ok(())
 }
@@ -674,9 +677,9 @@ fn save_json(path: &str, j: &Json) -> Result<()> {
 /// Makes dir's .tla files those of ps. A file the lock already pinned that had
 /// other contents, or one of no package, is told. All the new files are
 /// written before one replaces an old.
-fn install(dir: &str, ps: &[Package], old: &[Package], current: bool) -> Result<()> {
+fn install(dir: &str, ps: &[Package], old: &[Package], current: bool, tell: &mut Tell<'_>) -> Result<()> {
     match fs::create_dir(dir) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return die(format_args!("cannot make {dir}")),
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(Error::CannotMake { path: dir.to_owned() }),
         _ => {}
     }
     for file in modules_of(dir) {
@@ -686,13 +689,13 @@ fn install(dir: &str, ps: &[Package], old: &[Package], current: bool) -> Result<
         }
         let shown = shown(dir, &file);
         if listed(ps, &file) {
-            return die(format_args!("cannot write {shown}: it is a directory"));
+            return Err(Error::IsDirectory { path: shown });
         }
         if let Err(e) = fs::remove_dir(&path) {
-            return die(format_args!("cannot remove {shown}: {}", why(&e))); // an empty one goes
+            return Err(Error::CannotRemove { path: shown, cause: why(&e) }); // an empty one goes
         }
         if !listed(old, &file) {
-            out(format_args!("tlasm: removed {shown}, which is not in tlasm.lock"));
+            tell(&Event::Removed { path: shown });
         }
     }
     let mut new: Vec<String> = Vec::new();
@@ -704,20 +707,20 @@ fn install(dir: &str, ps: &[Package], old: &[Package], current: bool) -> Result<
                 continue;
             }
             if current && had.is_some() {
-                out(format_args!("tlasm: restored {path}, which did not match tlasm.lock"));
+                tell(&Event::Restored { path: path.clone() });
             }
             if !stage(&path, text) {
                 for done in &new {
                     let _ = fs::remove_file(staged(done));
                 }
-                return die(format_args!("cannot write {path}"));
+                return Err(Error::CannotWrite { path });
             }
             new.push(path);
         }
     }
     for path in &new {
         if fs::rename(staged(path), path).is_err() {
-            return die(format_args!("cannot write {path}"));
+            return Err(Error::CannotWrite { path: path.clone() });
         }
     }
     // other files are removed only as the old lock listed them
@@ -727,7 +730,9 @@ fn install(dir: &str, ps: &[Package], old: &[Package], current: bool) -> Result<
             continue;
         }
         match fs::remove_file(format!("{dir}/{file}")) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return die(format_args!("cannot remove {dir}/{file}: {}", why(&e))),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                return Err(Error::CannotRemove { path: format!("{dir}/{file}"), cause: why(&e) });
+            }
             _ => {}
         }
     }
@@ -737,24 +742,25 @@ fn install(dir: &str, ps: &[Package], old: &[Package], current: bool) -> Result<
         }
         let shown = shown(dir, &file);
         if let Err(e) = fs::remove_file(at(dir, &file)) {
-            return die(format_args!("cannot remove {shown}: {}", why(&e)));
+            return Err(Error::CannotRemove { path: shown, cause: why(&e) });
         }
         if current || !listed(old, &file) {
-            out(format_args!("tlasm: removed {shown}, which is not in tlasm.lock"));
+            tell(&Event::Removed { path: shown });
         }
     }
     Ok(())
 }
 
-/// A line of what a new lock adds or drops.
-fn change(sign: char, p: &Package, other: &[Package]) {
+/// The tag or commit of a package a new lock adds or drops, None if the other
+/// lock has it too.
+fn changed(p: &Package, other: &[Package]) -> Option<String> {
     if other.iter().any(|o| o.name == p.name && o.commit == p.commit) {
-        return;
+        return None;
     }
-    match &p.tag {
-        Some(tag) => out(format_args!(" {sign} {} {tag:.64}", p.name)),
-        None => out(format_args!(" {sign} {} {:.12}", p.name, p.commit)),
-    }
+    Some(match &p.tag {
+        Some(tag) => format!("{tag:.64}"),
+        None => format!("{:.12}", p.commit),
+    })
 }
 
 /// The manifest's table of this key, empty if it has none.
@@ -770,23 +776,21 @@ fn size(j: &Json) -> usize {
     }
 }
 
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
-}
-
 /// docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
 /// dependencies (never if frozen, an error if locked), then, to install, makes
 /// tlasm_modules match it; and the manifest, if edited.
-fn sync(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: bool, only_locked: bool, frozen: bool) -> Result<()> {
+#[allow(clippy::too_many_arguments)]
+fn update(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: bool, mode: Mode, tell: &mut Tell<'_>) -> Result<()> {
+    let (only_locked, frozen) = (mode == Mode::Locked, mode == Mode::Frozen);
     let (lock_path, dir) = (format!("{r}tlasm.lock"), format!("{r}tlasm_modules"));
-    let lock = read_manifest(&lock_path)?.map(|t| parse_manifest(&t, &lock_path)).transpose()?;
+    let lock = read_manifest(&lock_path)?.map(|t| parsed(&t, &lock_path)).transpose()?;
     let (deps, dev) = (table(manifest, "dependencies"), table(manifest, "devDependencies"));
     let old = locked(lock.as_ref())?;
     let current = lock
         .as_ref()
         .is_some_and(|l| frozen || (same(l.get(b"requires"), Some(&deps)) && same(Some(&table(l, "devRequires")), Some(&dev))));
     if frozen && lock.is_none() {
-        return die("there is no tlasm.lock; run manyan -lock");
+        return Err(Error::NoLock);
     }
     // a lock is committed as a manifest is: one it is installed from names a
     // file:// package only where the manifest has a file:// dependency
@@ -796,26 +800,18 @@ fn sync(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: b
     });
     if current && !local {
         if let Some(p) = old.iter().find(|p| p.git.starts_with("file://")) {
-            return die(format_args!("tlasm.lock: {} is a file:// package, which tlasm.json has no way to reach", p.name));
+            return Err(Error::Unreachable { name: p.name.clone() });
         }
     }
     if only_locked && !current {
-        return die(if lock.is_some() {
-            "tlasm.lock is out of date with tlasm.json; run manyan -lock"
-        } else {
-            "there is no tlasm.lock; run manyan -lock"
-        });
+        return Err(if lock.is_some() { Error::OutOfDate } else { Error::NoLock });
     }
     let manifest_path = format!("{r}tlasm.json");
     if current && (!installing || installed(&dir, &old)) {
         if edited {
             save_json(&manifest_path, manifest)?;
         }
-        if installing {
-            out(format_args!("tlasm: {} package{} up to date", old.len(), plural(old.len())));
-        } else {
-            out("tlasm: tlasm.lock is up to date");
-        }
+        tell(&if installing { Event::UpToDate { packages: old.len() } } else { Event::LockUpToDate });
         return Ok(());
     }
     let mut ps = if current { old.clone() } else { resolve(repos, manifest)? };
@@ -825,19 +821,25 @@ fn sync(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: b
         if let (false, Some(tag)) = (current, &p.tag) {
             let moved = |o: &&Package| o.tag.as_ref() == Some(tag) && source(&p.git) == source(&o.git) && p.commit != o.commit;
             if let Some(o) = old.iter().find(moved) {
-                return die(format_args!(
-                    "{}: tag {tag} of {} moved from {} to {}; to take it, delete tlasm.lock and run manyan -sync",
-                    p.name, p.git, o.commit, p.commit
-                ));
+                return Err(Error::TagMoved {
+                    package: p.name.clone(),
+                    tag: tag.clone(),
+                    url: p.git.clone(),
+                    from: o.commit.clone(),
+                    to: p.commit.clone(),
+                });
             }
         }
         p.read_blobs(repos)?;
         let hash = p.digest(&p.text);
         if current && hash != p.hash {
-            return die(format_args!(
-                "{}: the files of {} at {} do not have tlasm.lock's hash {}, but {hash}",
-                p.name, p.git, p.commit, p.hash
-            ));
+            return Err(Error::Hash {
+                package: p.name.clone(),
+                url: p.git.clone(),
+                commit: p.commit.clone(),
+                locked: p.hash.clone(),
+                found: hash,
+            });
         }
         p.hash = hash;
         // one file name each, on a file system that ignores case too
@@ -845,19 +847,19 @@ fn sync(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: b
             for f in &p.files {
                 let file = name_of(f);
                 if other.files.iter().any(|g| name_of(g).eq_ignore_ascii_case(file)) {
-                    return die(format_args!("{} and {} both give module file {file}", other.name, p.name));
+                    return Err(Error::SameModule { first: other.name.clone(), second: p.name.clone(), file: file.to_owned() });
                 }
             }
         }
         for (a, f) in p.files.iter().enumerate() {
             let file = name_of(f);
             if p.files[..a].iter().any(|g| name_of(g).eq_ignore_ascii_case(file)) {
-                return die(format_args!("{} gives {file} twice", p.name));
+                return Err(Error::ModuleTwice { package: p.name.clone(), file: file.to_owned() });
             }
         }
     }
     if installing {
-        install(&dir, &ps, &old, current)?;
+        install(&dir, &ps, &old, current, tell)?;
     }
     if !current {
         let mut packages = Vec::new();
@@ -878,15 +880,20 @@ fn sync(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: b
     if edited {
         save_json(&manifest_path, manifest)?;
     }
-    out(format_args!("tlasm: {} {} package{}", if installing { "installed" } else { "locked" }, ps.len(), plural(ps.len())));
+    let packages = ps.len();
+    tell(&if installing { Event::Installed { packages } } else { Event::Locked { packages } });
     if !current {
         for p in &old {
-            change('-', p, &ps);
+            if let Some(at) = changed(p, &ps) {
+                tell(&Event::Dropped { name: p.name.clone(), at });
+            }
         }
     }
     // what the lock gains, or all of a current one's, as it is installed
     for p in &ps {
-        change('+', p, if current { &[] } else { &old });
+        if let Some(at) = changed(p, if current { &[] } else { &old }) {
+            tell(&Event::Gained { name: p.name.clone(), at });
+        }
     }
     Ok(())
 }
@@ -898,7 +905,7 @@ fn sync(repos: &mut Repos, r: &str, manifest: &Json, edited: bool, installing: b
 /// part.
 fn new_dependency(repos: &mut Repos, url: &str, tag: Option<&str>) -> Result<(String, Members)> {
     if !url_taken(url, true) {
-        return die(format_args!("not an https://, ssh://, file:// or user@host:path URL: {url}"));
+        return Err(Error::NotASource { url: url.to_owned() });
     }
     repos.get(url)?;
     let mut commit: Option<String> = None;
@@ -907,7 +914,7 @@ fn new_dependency(repos: &mut Repos, url: &str, tag: Option<&str>) -> Result<(St
         Some(t) if is_commit(t) => commit = Some(t.to_owned()),
         Some(t) => {
             let Some((_, c)) = repos.tags(url)?.into_iter().find(|(name, _)| name == t) else {
-                return die(format_args!("no tag {t} in {url}"));
+                return Err(Error::NoTag { name: None, tag: t.to_owned(), url: url.to_owned() });
             };
             (commit, found) = (Some(c), Some(t.to_owned()));
         }
@@ -924,7 +931,7 @@ fn new_dependency(repos: &mut Repos, url: &str, tag: Option<&str>) -> Result<(St
         Some(c) => c,
         None => match repos.get(url)?.refs().and_then(|refs| refs.iter().find(|r| r.name == "HEAD")) {
             Some(head) => head.id.clone(),
-            None => return die(format_args!("cannot read {url}")),
+            None => return Err(Error::CannotReach { url: url.to_owned() }),
         },
     };
     let mut d = vec![(b"git".to_vec(), string(url))];
@@ -958,44 +965,123 @@ fn members<'a>(manifest: &'a mut Json, key: &str, make: bool, path: &str) -> Res
     }
     match manifest.entry(key.as_bytes(), Json::Null) {
         Some(Json::Object(o)) => Ok(Some(o)),
-        _ => die(format_args!("{path}: \"{key}\" is not an object")),
+        _ => Err(Error::NotAnObject { of: path.to_owned(), key: key.to_owned() }),
     }
 }
 
-fn dispatch(args: &[String]) -> Result<u8> {
-    let verb = args.first().map_or("", String::as_str);
-    let (add, removing, syncing) = (verb == "-add", verb == "-remove", verb == "-sync");
-    let to_dev = add && args.len() == 3 && args[1] == "-dev";
-    let flag = !add && !removing && args.len() == 2;
-    let only_locked = flag && args[1] == "-locked";
-    let frozen = flag && syncing && args[1] == "-frozen";
-    let wanted = 1 + usize::from(add || removing) + usize::from(only_locked || frozen) + usize::from(to_dev);
-    if !(add || removing || syncing || verb == "-lock") || args.len() != wanted {
-        let _ = writeln!(io::stderr(), "{USAGE}");
-        return Ok(ERROR);
+/* ----------------------------------------------------------------- library */
+
+/// What `sync` may do with a lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Rewrite it where it is not of the manifest's dependencies.
+    Update,
+    /// Fail there (`-locked`).
+    Locked,
+    /// Install it as it is (`-frozen`).
+    Frozen,
+}
+
+/// A package a project takes, as tlasm.lock records it.
+#[derive(Debug, Clone)]
+pub struct Locked {
+    pub name: String,
+    pub git: String,
+    pub commit: String,
+    pub tag: Option<String>,
+    /// The paths of its files in its repository.
+    pub files: Vec<String>,
+    pub hash: String,
+}
+
+/// A directory with a tlasm.json.
+#[derive(Debug, Clone)]
+pub struct Project {
+    /// Its path as messages show it, empty or ending in '/'.
+    root: String,
+}
+
+impl Project {
+    /// The project of the nearest directory at or above `from`, which is empty
+    /// for the current one or ends in '/'.
+    pub fn find(from: &str) -> Result<Project> {
+        root(from).map(|root| Project { root }).ok_or(Error::NoProject)
     }
-    let found = root("");
-    if found.is_none() && !add {
-        return die("no tlasm.json here or above");
+
+    /// That project, or a new one at `from`, for `add`.
+    pub fn find_or_new(from: &str) -> Project {
+        Project { root: root(from).unwrap_or_else(|| from.to_owned()) }
     }
-    let r = found.unwrap_or_default();
-    let path = format!("{r}tlasm.json");
-    let text = read_manifest(&path)?;
-    let mut manifest = parse_manifest(text.as_deref().unwrap_or(b"{\"tlasm\": 1}"), &path)?;
-    members(&mut manifest, "dependencies", true, &path)?;
-    members(&mut manifest, "devDependencies", to_dev, &path)?;
-    let mut repos = Repos::default();
-    if add {
-        let key = if to_dev { "devDependencies" } else { "dependencies" };
+
+    fn manifest_path(&self) -> String {
+        format!("{}tlasm.json", self.root)
+    }
+
+    /// The manifest, with a table of dependencies, and of devDependencies if `dev`.
+    fn manifest(&self, dev: bool) -> Result<Json> {
+        let path = self.manifest_path();
+        let text = read_manifest(&path)?;
+        let mut manifest = parsed(text.as_deref().unwrap_or(b"{\"tlasm\": 1}"), &path)?;
+        members(&mut manifest, "dependencies", true, &path)?;
+        members(&mut manifest, "devDependencies", dev, &path)?;
+        Ok(manifest)
+    }
+
+    /// No name may be in both tables.
+    fn one_table(&self, manifest: &Json) -> Result<()> {
+        let both = |k: &[u8]| manifest.get(b"dependencies").and_then(|d| d.get(k)).is_some();
+        if let Some(Json::Object(dev)) = manifest.get(b"devDependencies") {
+            if let Some((name, _)) = dev.iter().find(|(k, _)| both(k)) {
+                return Err(Error::InBoth { path: self.manifest_path(), name: String::from_utf8_lossy(name).into_owned() });
+            }
+        }
+        Ok(())
+    }
+
+    /// The packages the manifest's dependencies take now, whatever the lock
+    /// says. Writes nothing.
+    pub fn resolve(&self) -> Result<Vec<Locked>> {
+        let manifest = self.manifest(false)?;
+        self.one_table(&manifest)?;
+        let mut repos = Repos::default();
+        let mut ps = resolve(&mut repos, &manifest)?;
+        for p in &mut ps {
+            p.read_blobs(&mut repos)?;
+            p.hash = p.digest(&p.text);
+        }
+        let locked = |p: Package| Locked { name: p.name, git: p.git, commit: p.commit, tag: p.tag, files: p.files, hash: p.hash };
+        Ok(ps.into_iter().map(locked).collect())
+    }
+
+    /// `-lock`: writes tlasm.lock, installs nothing.
+    pub fn lock(&self, locked: bool, tell: &mut Tell<'_>) -> Result<()> {
+        let manifest = self.manifest(false)?;
+        self.one_table(&manifest)?;
+        let mode = if locked { Mode::Locked } else { Mode::Update };
+        update(&mut Repos::default(), &self.root, &manifest, false, false, mode, tell)
+    }
+
+    /// `-sync`: locks, then makes tlasm_modules match the lock.
+    pub fn sync(&self, mode: Mode, tell: &mut Tell<'_>) -> Result<()> {
+        let manifest = self.manifest(false)?;
+        self.one_table(&manifest)?;
+        update(&mut Repos::default(), &self.root, &manifest, false, true, mode, tell)
+    }
+
+    /// `-add [-dev] URL[@TAG]`: writes the dependency, locks and syncs.
+    pub fn add(&self, given: &str, dev: bool, tell: &mut Tell<'_>) -> Result<()> {
+        let path = self.manifest_path();
+        let mut manifest = self.manifest(dev)?;
+        let mut repos = Repos::default();
+        let key = if dev { "devDependencies" } else { "dependencies" };
         // an @ past the URL's host starts the tag
-        let given = &args[1 + usize::from(to_dev)];
         let past = match given.find("://") {
             Some(i) => given[i + 3..].find('/').map(|j| i + 3 + j),
             None => given.find(':'),
         };
         let (url, tag) = match past.and_then(|p| given[p..].find('@').map(|j| p + j)) {
             Some(i) => (&given[..i], Some(&given[i + 1..])),
-            None => (&given[..], None),
+            None => (given, None),
         };
         let (name, mut d) = new_dependency(&mut repos, url, tag)?;
         if let Some(files) = manifest.get(key.as_bytes()).and_then(|t| t.get(name.as_bytes())).and_then(|d| d.get(b"modules")) {
@@ -1007,40 +1093,29 @@ fn dispatch(args: &[String]) -> Result<u8> {
                 None => table.push((name.into_bytes(), Json::Object(d))),
             }
         }
-    } else if removing {
+        self.one_table(&manifest)?;
+        update(&mut repos, &self.root, &manifest, true, true, Mode::Update, tell)
+    }
+
+    /// `-remove NAME`: deletes the dependency, locks and syncs.
+    pub fn remove(&self, name: &str, tell: &mut Tell<'_>) -> Result<()> {
+        let path = self.manifest_path();
+        let mut manifest = self.manifest(false)?;
         let mut removed = false;
         for key in ["dependencies", "devDependencies"] {
             let Some(table) = members(&mut manifest, key, false, &path)? else {
                 continue;
             };
-            if let Some(k) = table.iter().position(|(k, _)| k == args[1].as_bytes()) {
+            if let Some(k) = table.iter().position(|(k, _)| k == name.as_bytes()) {
                 table.remove(k);
                 removed = true;
                 break;
             }
         }
         if !removed {
-            return die(format_args!("{path}: no dependency {}", args[1]));
+            return Err(Error::NoDependency { path, name: name.to_owned() });
         }
+        self.one_table(&manifest)?;
+        update(&mut Repos::default(), &self.root, &manifest, true, true, Mode::Update, tell)
     }
-    let both = |k: &[u8]| manifest.get(b"dependencies").and_then(|d| d.get(k)).is_some();
-    if let Some(Json::Object(dev)) = manifest.get(b"devDependencies") {
-        if let Some((name, _)) = dev.iter().find(|(k, _)| both(k)) {
-            let name = String::from_utf8_lossy(name);
-            return die(format_args!("{path}: {name} is in both \"dependencies\" and \"devDependencies\""));
-        }
-    }
-    sync(&mut repos, &r, &manifest, add || removing, verb != "-lock", only_locked, frozen)?;
-    Ok(0)
-}
-
-/// Runs a tlasm command line, `-add`, `-remove`, `-lock` or `-sync` and what
-/// follows it, in the current directory, and gives the exit status `manyan`
-/// would, with its output.
-pub fn command<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> u8 {
-    let args: Vec<String> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
-    dispatch(&args).unwrap_or_else(|e| {
-        let _ = writeln!(io::stderr(), "{e}");
-        ERROR
-    })
 }
