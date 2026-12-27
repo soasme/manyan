@@ -18,8 +18,8 @@ on:
     branches: ["next-*", "release-*"]
 
 concurrency:
-  group: gates-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  group: gates-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 env:
   RUNS: ${{ inputs.runs || '1000' }}
