@@ -38524,7 +38524,8 @@ static int setup_model(void) {
                 end_message(2146);
                 stop(MANYAN_FAILURE_SAFETY_EVAL);
             }
-            if (config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
+            /* TLC asks of an -inv nothing of its level: a constant one is checked as any */
+            if (it->op == 'i' || config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
             if (e->def->thm == 2 && e->def->body->kind == X_ASSUMEPROVE) theorem_error("property", it->name);   /* never evaluated: no expression (#452) */
@@ -53533,7 +53534,7 @@ static int check_model(const ManyanOptions *o) {
     read_config(config_text, 0);
     if (cur_ir) ir_config(0);
     if (ir_roundtrip) ir_again_config();
-    for (int i = 0; i < ninvs; i++) cfg_add("INVARIANT", invs[i], 0, NULL, 0, 0, NULL);
+    for (int i = 0; i < ninvs; i++) cfg_add("INVARIANT", invs[i], 'i', NULL, 0, 0, NULL);   /* op: -inv's */
     for (const char *const *p = o->postconditions; p && *p; p++)
         cfg_add("POSTCONDITION", intern(strchr(*p, '!') + 1), 0, NULL, 0, intern_n(*p, (int)(strchr(*p, '!') - *p)), NULL);
     for (int k = 0; k < ntraces; k += 2) {   /* as TLC, a postcondition of its module, the file its constant */
