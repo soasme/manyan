@@ -19393,6 +19393,9 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         break;
     case X_NUM: case X_STR:
         not_relation(e);
+    case X_BOOL:   /* to TLC an operator, which names the action */
+        add_action(e, c, intern(e->num ? "TRUE" : "FALSE"), e, NULL);
+        return;
     default:
         break;
     }
