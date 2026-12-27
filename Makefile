@@ -404,7 +404,7 @@ $(OBJDIR)/manyan-sanitize: $(SRC) $(HDR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) $(SRC) $(LDLIBS) -o $@
 
 sanitize: $(OBJDIR)/manyan-sanitize
-	$(SANITIZE_ENV) python3 tests/spec_runner.py $(OBJDIR)/manyan-sanitize --strict
+	$(SANITIZE_ENV) python3 tests/spec_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow: lncheck_final_large is past 1000 MB
 	$(SYM_ENV) python3 tests/symbolic_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 4000   # ASan's shadow: MC_ERC20 is past 1000 MB
 	$(SANITIZE_ENV) python3 tests/typecheck_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow
 	$(SANITIZE_ENV) python3 tests/lint_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow
