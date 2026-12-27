@@ -376,6 +376,19 @@ IR_KNOWN = {
 IR_OUTSIDE = re.compile(r"^Outside the IR: (.*)$", re.M)
 
 
+def one_worker(command, named):
+    """command without its -workers, for a test that simulates. The passes
+    with "-workers 4" hold model checking to printing what one worker prints.
+    Simulation is exempt, as TLC makes no such promise: each worker generates
+    num= behaviors from a seed of its own, so N workers make N times as many,
+    which what is printed, counted or dumped shows. A test that means several
+    workers names -workers in its own options."""
+    if "-workers" not in command or not {"-simulate", "-generate"} & set(named):
+        return command
+    at = command.index("-workers")
+    return command[:at] + command[at + 2:]
+
+
 def run(command, path, memory):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp).resolve()
@@ -385,7 +398,7 @@ def run(command, path, memory):
         # The configuration is also the engine's standard input, a pipe for
         # `-config /dev/stdin`, but for a test that gives its own.
         given = path.with_suffix(".in")
-        _, output, code, killed = guarded(place(command, named) + config + [path.stem], directory, 300, memory,
+        _, output, code, killed = guarded(place(one_worker(command, named), named) + config + [path.stem], directory, 300, memory,
                                           (given if given.exists() else directory / (path.stem + ".cfg")).read_bytes())
         if killed:
             output, code = f"{killed}\n", "killed"

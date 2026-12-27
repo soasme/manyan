@@ -755,6 +755,8 @@ static void parse_failed(void) {
 
 /* ---------------------------------------------------------------- strings */
 
+static int own_extends;   /* the root's EXTENDS as written, before the command line's modules */
+
 /* Every identifier and string is interned; strings compare by the order in
    which they were first interned (§7.5). With workers the strings, their
    table and their count are in shared memory, and a worker interns a
@@ -2681,7 +2683,9 @@ static void subset_of_atom(Value *s) {
 
 static Value *enumerate_other(Value *s) {
     if (s->kind == V_INTERVAL) {
-        Value *r = mk_set(interval_size(s));
+        /* gigabytes of elements: an error at once, not memory until it runs out */
+        if (interval_size(s) > 100000000 && s->n > set_bound) too_many_elements();
+        Value *r = mk_set(s->n);
         for (int i = 0; i < s->n; i++) r->u.set.elems[i] = mk_int(s->u.range.lo + i);
         return r;
     }
@@ -13522,6 +13526,7 @@ static int is_noisy(Expr *e) {
     return e->noisy == 2;
 }
 
+static Cov *cov_forced(Def *d);
 static Value *force(Env *b) {
     if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
     if (b->v && !b->stateful) return b->v;
@@ -13532,7 +13537,10 @@ static Value *force(Env *b) {
     Arena *saved = keeping(b->perm);
     /* A LET's f[x \in S]: as TLC's LazyValue, its first use makes the value
        every later one reads, lazy if that applied it */
+    Cov *at = cov_at;
+    if (__builtin_expect(at != NULL, 0) && b->def && b->def->kind == D_FCN && b->def->local == 2) cov_at = cov_forced(b->def);
     Value *v = b->def && b->def->kind == D_FCN ? fcndef_value(b->def, c) : eval(b->e, c);
+    cov_at = at;
     if (b->perm == (arena == &perm_arena)) {
         held_by(b);
         if (lazies != lazies_made) {
@@ -14938,6 +14946,14 @@ static int listable(Value *s) {
     return 1;
 }
 
+/* TLC looks at a set's operands only as it enumerates it, so one that is no
+   set goes unread after an empty one, which leaves the set empty. */
+static int known_empty(Value *s) { return is_set(s) && !set_is_infinite(s) && !set_size(s); }
+static int after_empty(Value **parts, int n) {
+    for (int i = 0; i < n; i++) if (known_empty(parts[i])) return 1;
+    return 0;
+}
+
 static Value *product(Expr *e, Ctx c) {
     Value *s = mk_lazy(L_TIMES);
     s->u.l.expr = source(e);
@@ -14946,7 +14962,10 @@ static Value *product(Expr *e, Ctx c) {
     int keep = 0;   /* a part to fail where TLC sorts it */
     for (int i = 0; i < e->n; i++) {
         Value *a = eval(e->args[i], c);
-        if (!is_set(a)) fail_at(e, "Attempted to compute the cartesian product with the non-set:\n%s", pretty(a));
+        if (!is_set(a)) {
+            if (!after_empty(s->u.l.names + e->n, i)) fail_at(e, "Attempted to compute the cartesian product with the non-set:\n%s", pretty(a));
+            a = mk_set(0);
+        }
         s->u.l.names[e->n + i] = a;
         keep |= unsorted(a);
     }
@@ -14997,7 +15016,10 @@ static Value *rcdset_of(Expr *e, Ctx c) {
     List keys = {0}, vals = {0};
     for (int i = 0; i < e->n; i++) {
         Value *s = eval(e->args[i], c);
-        if (!is_set(s)) fail_at(e, "Attempted to construct a set of records with the non-set:\n%s", pretty(s));
+        if (!is_set(s)) {
+            if (!after_empty(vals.v, vals.n)) fail_at(e, "Attempted to construct a set of records with the non-set:\n%s", pretty(s));
+            s = mk_set(0);
+        }
         list_add(&keys, mk_str(e->segs[i].name));
         list_add(&vals, s);
     }
@@ -15015,6 +15037,8 @@ static Value *fcnset_of(Expr *e, Ctx c) {
     s->u.l.expr = source(e);
     s->u.l.a = eval(e->args[0], c);
     s->u.l.b = eval(e->args[1], c);
+    /* from an empty domain, only the empty function, whatever the range */
+    if (!is_set(s->u.l.b) && known_empty(s->u.l.a)) s->u.l.b = mk_set(0);
     if (!is_set(s->u.l.a) || !is_set(s->u.l.b)) fail_at(e, "Attempted to construct a set of functions with a non-set.");
     return s;
 }
@@ -15033,7 +15057,7 @@ static Value *apply_parts(Expr *e, Ctx c, int lazy, const char *in, Value **key,
     Expr *fe = e->args[0];
     Value *f = NULL;
     *dom = NULL;
-    if (fe->kind == K_DECL && fe->def->kind == D_VAR && !c.inst) f = decl_value(fe->def, c, fe);   /* a variable: no laziness to keep */
+    if (fe->kind == K_DECL && fe->def->kind == D_VAR && !c.inst && coverage < 0) f = decl_value(fe->def, c, fe);   /* a variable: no laziness to keep, unless -coverage counts it */
     else if (lazy && fe->kind == K_CALL && fe->def->kind == D_FCN && fe->def->local != 2 && !fe->def->replacement && !fe->def->cache) *dom = fcndef_domain(fe->def, c);
     else {
         int keep = keep_lazy;
@@ -15065,7 +15089,13 @@ static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     if (r->made == MADE_RECORD) {
         int i = e->field;
         if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) e->field = i = fcn_index(r, field);
-        if (i < 0) fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), pretty(r));
+        if (i < 0) {
+            int kept = r->u.fcn.kept != NULL;   /* one that knows the order it was made in, as TLC prints it here */
+            printing_kept += kept;
+            const char *text = pretty(r);
+            printing_kept -= kept;
+            fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), text);
+        }
         return r->u.fcn.vals[i];
     }
     if (r->kind == V_TUPLE || r->range) fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(field));
@@ -15885,6 +15915,8 @@ Value *manyan_field(Value *r, const char *name) {
 
 Value *manyan_std_at(Value *f, Value *x) { return realize(fcn_apply(f, x, NULL)); }
 Value *manyan_std_infinite(Value *f) { return f->kind == V_LAMBDA && try_realize(f)->kind == V_LAMBDA ? f->u.l.a : NULL; }
+void *manyan_std_realloc(void *p, size_t n) { return xrealloc(p, n); }
+void manyan_std_free(void *p) { xfree(p); }
 
 Value *manyan_elements(Value *s) { return is_set(s) && enumerable(s) ? enumerate(s) : NULL; }
 Value *manyan_element(Value *s, size_t i) { return realize(s->u.set.elems[i]); }
@@ -16330,7 +16362,7 @@ static int tlc_finite(Value *s) {
         for (int i = 0; i < s->n; i++) {
             Value *part = s->u.l.names[s->n + i];
             if (!tlc_finite(part)) all = 0;
-            else if (finite_size(part) == 0) return 1;
+            else if (set_is_infinite(part) && finite_size(part) == 0) return 1;   /* a finite one is not sorted */
         }
         return all;
     }
@@ -17249,20 +17281,6 @@ static Value *tlceval_convert(Value *v) {
     return f;
 }
 
-/* TLCEval(e): e's value converted. Where e is a constant outside any
-   binding (a parameter, a LET definition or a bound name), TLC also
-   normalizes it, to keep it, which fails for a set of values that do not
-   compare: TLCEval({1, "a"}). Its module defines TLCEval(v) == v, so
-   -strict leaves the value as it is. */
-NATIVE(n_tlceval) {
-    UNUSED;
-    unsigned long seen = effects, evaled = evaled_effects;
-    Value *v = tlceval_convert(a ? a[0] : eval(call->args[0], c));
-    if (!strict && !c.env && !expr_level(call->args[0])) deep_normalize(v);
-    evaled_effects = evaled + (effects - seen);
-    return v;
-}
-
 /* TLCExt's operators. */
 NATIVE(n_asserterror);   /* after the evaluation's saved state */
 
@@ -17290,6 +17308,43 @@ static void tlc_cache_behavior(Value **st) {
     for (int i = 0; i < ntlc_cache; i++) if (!tlc_cache[i].behavior) tlc_cache[n++] = tlc_cache[i];
     ntlc_cache = n;
     sim_initial = st;
+}
+
+/* TLCEval(e): e's value converted. Where e is of constant level, as SANY
+   has it, outside any binding (a parameter, a LET definition or a bound
+   name), TLC evaluates it once, in an empty state, and keeps the value,
+   normalized: even TLCGet("level"), and it fails for a set of values that
+   do not compare. Its module defines TLCEval(v) == v, so -strict leaves
+   the value as it is. */
+static Value *tlceval_value(Expr *call, Value **a, Ctx c) {
+    if (a) return tlceval_convert(a[0]);
+    Expr *x = call->args[0];
+    if (strict || c.env || expr_level(x)) return tlceval_convert(eval(x, c));
+    for (int i = 0; i < ntlc_cache; i++) if (tlc_cache[i].e == x) return tlc_cache[i].value;
+    if (in_worker) worker_cannot();
+    Value **st = cur_state, **next = next_state;
+    int64_t level = cur_level;
+    cur_state = next_state = NULL, cur_level = 1;   /* the empty state's */
+    Value *v = tlceval_convert(eval(x, c));
+    deep_normalize(v);
+    cur_state = st, next_state = next, cur_level = level;
+    Arena *saved = arena;
+    arena = &perm_arena;
+    long budget = LONG_MAX;
+    Value *kept = copy_value(v, &budget);
+    arena = saved;
+    if (!kept) return v;
+    tlc_cache_add(x, NULL, 0, kept, 0);
+    return kept;
+}
+
+/* What the evaluation draws or prints is TLCEval's own, not the enclosing
+   definition's (#845); a kept value is evaluated, and counted, once. */
+NATIVE(n_tlceval) {
+    unsigned long seen = effects, evaled = evaled_effects;
+    Value *v = tlceval_value(call, a, c);
+    evaled_effects = evaled + (effects - seen);
+    return v;
 }
 
 NATIVE(n_tlccache) {
@@ -18048,7 +18103,7 @@ static ErrorState error_save(void) {
 
 static void error_restore(ErrorState *e) {
     error_reset();
-    buf_puts(&error_message, e->msg.s);
+    if (e->msg.n) buf_puts(&error_message, e->msg.s);   /* none: no buffer for a check's reset to drop */
     xfree(e->msg.s);
     error_expr = e->expr, error_status = e->status, error_module = e->module, stackless = e->stackless;
 }
@@ -18106,6 +18161,10 @@ NATIVE(n_asserterror) {
    as its definition, the error forgotten (§6.6). A worker gives the state
    back instead, as the error may be one only the search can avoid. */
 static Value *try_realize(Value *f) {
+    /* [x, y \in 5 |-> e], which TLC leaves unevaluated: no table to make */
+    Value *dom = f->u.l.a;
+    if (dom->kind == V_LAZY && dom->lazy == L_TIMES)
+        for (int i = 0; i < dom->n; i++) if (!is_set(dom->u.l.names[dom->n + i])) return f;
     if (in_worker || set_is_infinite(f->u.l.a)) return realize(f);
     EvalState s = eval_save();
     ErrorState e = error_save();
@@ -22836,7 +22895,8 @@ FRUN(fr_subseteq) {
         for (int i = 0; i < a->n; i++) if (!fast_in(a->u.set.elems[i], b)) return FALSEV;
         return TRUEV;
     }
-    if (a->n > b->n && a->kind == V_SET && b->kind == V_SET) return plain_elems(a) && plain_elems(b) ? FALSEV : BOOLV(subseteq(a, b));
+    if (a->n > b->n && a->kind == V_SET && b->kind == V_SET)   /* of different kinds, TLC fails comparing them */
+        return plain_elems(a) && plain_elems(b) && !kinds_differ(a, b) ? FALSEV : BOOLV(subseteq(a, b));
     if (!plain_elems(a) || !plain_elems(b)) return BOOLV(subseteq(a, b));
     for (int i = 0, j = 0; i < a->n; i++, j++) {
         int c = 1;
@@ -29367,6 +29427,7 @@ static int next_emit(void) {
    state, in Init only the one that completed it. */
 struct Cov {
     Expr *e;              /* NULL for a root */
+    Expr *at;             /* a root's: where TLC puts it, if not at pred */
     Cov *up, *root, *kids, *last, *next;
     int64_t count, cost;  /* a root's, as TLC's: its primary and secondary counts */
     char rel;             /* a root's: 'I'nit, 'N'ext, 'P'roperty or 'C'onstraint */
@@ -29463,8 +29524,48 @@ static Tok *cov_tok_before(Expr *x, int back) {
 
 static void cov_walk(Expr *e, Cov *up, int kept);
 
+static int cov_let_fcn(Def *d) { return d && d->kind == D_FCN && d->local == 2; }
+
+/* Whether e names d. */
+static int cov_names(Expr *e, Def *d) {
+    if (!e) return 0;
+    if (e->kind == K_CALL && e->def == d) return 1;
+    for (int i = 0; e->kind == X_LET && i < e->ndefs; i++) if (cov_names(e->defs[i]->body, d)) return 1;
+    for (int i = 0; i < e->n; i++) if (cov_names(e->args[i], d)) return 1;
+    for (int i = 0; i < e->nb; i++) if (cov_names(e->bounds[i].set, d)) return 1;
+    return 0;
+}
+
+/* A LET's function d as TLC keeps it, a constructor from d's name, under
+   up: of an action, at each reference to a recursive one; else at the LET. */
+static void cov_walk_fcn(Def *d, Cov *up) {
+    if (ncov_walking == 256) return;
+    for (int i = 0; i < ncov_walking; i++) if (cov_walking[i] == d) return;
+    cov_walking[ncov_walking++] = d;
+    Expr *f = fcn_constructor(d), at = def_span(d);
+    f->mod = at.mod, f->l1 = at.l1, f->c1 = at.c1;
+    cov_walk(f, up, 0);
+    ncov_walking--;
+}
+
+/* d's value is made, under coverage: count its constructor, the reference's
+   or else its LET's, and return it for what making it evaluates. */
+static Cov *cov_forced(Def *d) {
+    for (Cov *a = cov_at; a; a = a->up)
+        for (Cov *k = a->kids; k; k = k->next)
+            if (k->e && k->e->kind == X_FCN && k->e->args[0] == d->body) {
+                cov_inc(&k->count, 1);
+                return k;
+            }
+    return cov_at;
+}
+
 /* A definition's body under a call of it, once along a path. */
 static void cov_walk_def(Def *d, Cov *up, int kept) {
+    if (cov_let_fcn(d)) {
+        if (up->root->rel == 'N' && cov_names(d->body, d)) cov_walk_fcn(d, up);
+        return;
+    }
     if (!d || (d->kind != D_OP && d->kind != D_FCN) || d->native || !d->body || ncov_walking == 256) return;
     for (int i = 0; i < ncov_walking; i++) if (cov_walking[i] == d) return;
     cov_walking[ncov_walking++] = d;
@@ -29491,7 +29592,9 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
     kept = e->kind == K_UNCHANGED ? 1 : kept && (e->kind == X_TUPLE || (e->kind == K_CALL && !e->n)) ? (kept == 1 ? 1 : 3) : 0;
     switch (e->kind) {
     case X_LET:
-        for (int i = 0; i < e->ndefs; i++) cov_walk_def(e->defs[i], up, 0);
+        for (int i = 0; i < e->ndefs; i++)
+            if (!cov_let_fcn(e->defs[i])) cov_walk_def(e->defs[i], up, 0);
+            else if (up->root->rel != 'N') cov_walk_fcn(e->defs[i], up);
         cov_walk(e->args[0], up, 0);
         return;
     case K_INSTCALL:
@@ -29562,9 +29665,11 @@ static void cov_add_root(Cov *r) {
 
 static void cov_add_checks(Check *list, int n, char rel) {
     for (int i = 0; i < n; i++)
-        if (!list[i].possible && !(list == invariants && list[i].where))   /* PROPERTY []P is TLC's internal invariant */
+        if (!list[i].possible && !(list == invariants && list[i].where)) {   /* PROPERTY []P is TLC's internal invariant */
             cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, rel == 'P' && list != invariants ? NULL : list[i].def,
                                                 rel == 'P' && list != invariants ? 0 : list[i].name));
+            if (rel == 'P' && list[i].expr->made && list[i].expr->kind == K_INSTCALL) list[i].cov->at = list[i].where;   /* through an instance: its INSTANCE */
+        }
 }
 
 static int cov_loc_cmp(Expr *a, Expr *b) {
@@ -29575,6 +29680,9 @@ static int cov_loc_cmp(Expr *a, Expr *b) {
     if (!c) c = a->c2 - b->c2;
     return c;
 }
+
+/* Where TLC's action is, by which its report orders and merges them. */
+static Expr *cov_where(Cov *r) { return r->at ? r->at : r->pred; }
 
 /* The trees, in the order of TLC's report: Init's, the actions' by their
    location, the invariants', the action constraints', the constraints',
@@ -29595,9 +29703,10 @@ static void cov_build(void) {
         if (actions[a].cov) continue;
         Def *d = actions[a].op && actions[a].op->name == actions[a].name ? actions[a].op : cov_named(actions[a].name);
         Cov *r = actions[a].cov = cov_root(NULL, 'N', actions[a].e, d, d ? actions[a].name : 0);
+        if (actions[a].e->kind == K_INSTCALL && actions[a].loc != actions[a].e) r->at = actions[a].loc, r->name = actions[a].name;
         int at = ncov_roots;
-        for (; at > first && cov_loc_cmp(cov_roots[at - 1]->pred, r->pred) > 0; at--) ;
-        if (at > first && !cov_loc_cmp(cov_roots[at - 1]->pred, r->pred)) continue;   /* as TLC's TreeSet, one at a location */
+        for (; at > first && cov_loc_cmp(cov_where(cov_roots[at - 1]), cov_where(r)) > 0; at--) ;
+        if (at > first && !cov_loc_cmp(cov_where(cov_roots[at - 1]), cov_where(r))) continue;   /* as TLC's TreeSet, one at a location */
         cov_add_root(r);
         memmove(cov_roots + at + 1, cov_roots + at, sizeof(Cov *) * (size_t)(ncov_roots - 1 - at));
         cov_roots[at] = r;
@@ -29621,6 +29730,10 @@ static Cov *cov_find(Cov *n, Expr *e) {
         for (Cov *k = a->kids; k; k = k->next) {
             if (k->e == e) return k;
             if (!k->e || k->e->made == COV_PAIR) for (Cov *g = k->kids; g; g = g->next) if (g->e == e) return g;
+            /* a LET function's body and set, under its constructor, which
+               may itself be under the reference that applies it */
+            Cov *f = k->e && k->e->kind == K_CALL && cov_let_fcn(k->e->def) ? k->kids : k->e && k->e->kind == X_FCN ? k : NULL;
+            for (Cov *g = f ? f->kids : NULL; g; g = g->next) if (g->e == e) return g;
         }
     return NULL;
 }
@@ -29667,7 +29780,7 @@ static void cov_fcnset(Cov *n, Expr *e, Value *v) {
    another, evaluated once where the LET is. Returns 0 if neither. */
 static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
     Env *b = env_find(c.env, e->def);
-    if (!b || !b->e) return 0;
+    if (!b || !b->e || e->def->kind == D_FCN) return 0;   /* a function: made of its bounds, not its body */
     for (int i = 0; i < ncov_lets; i++) {
         Env *x = cov_lets[i].env;
         for (int j = 0; j < cov_lets[i].n && x != b; j++) x = x->next;
@@ -29871,18 +29984,21 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
    definition's where its name and parameters are, and where the part
    checked is if not its whole body. */
 static void cov_label(Buf *b, Cov *r) {
-    Expr *p = r->pred, *w = r->def ? r->def->where : NULL;
+    Expr *p = r->pred, *w = r->at && r->name ? r->at : r->def ? r->def->where : NULL;   /* an instance's action: at its name */
     if (!w) {
         buf_puts(b, "<Action ");
-        loc_text(b, p);
+        loc_text(b, r->at ? r->at : p);
         buf_puts(b, ">");
         return;
     }
     int l2 = w->l2, c2 = w->c2;
+    const char *bang = r->at ? strchr(S(r->name), '!') : NULL;
+    if (bang) l2 = w->l1, c2 = w->c1 + (int)(bang - S(r->name)) - 1;   /* I of I!A: the IR path has no tokens */
     Module *f = file_module(w->mod);
     for (int i = 0; f && i + 1 < f->ntoks; i++) {
         Tok *t = &f->toks[i];
         if (t->line != w->l1 || t->col != w->c1) continue;
+        if (r->at) l2 = t->eline, c2 = t->ecol;
         if (is_op(t + 1, "(") || is_op(t + 1, "["))
             for (int depth = 0, j = i + 1; j < f->ntoks; j++) {
                 depth += is_op(&f->toks[j], "(") || is_op(&f->toks[j], "[");
@@ -29892,7 +30008,7 @@ static void cov_label(Buf *b, Cov *r) {
         break;
     }
     buf_printf(b, "<%s line %d, col %d to line %d, col %d of module %s", S(r->name), w->l1, w->c1, l2, c2, S(file_module(w->mod)->name));
-    Expr *body = r->def->body;
+    Expr *body = r->at ? p : r->def->body;
     if (body->l1 != p->l1 || body->c1 != p->c1 || body->l2 != p->l2 || body->c2 != p->c2 || body->mod != p->mod)
         buf_printf(b, " (%d %d %d %d)", p->l1, p->c1, p->l2, p->c2);
     buf_puts(b, ">");
@@ -30171,6 +30287,20 @@ static Value *as_built(Value *ce) {
     return ce;
 }
 
+/* An action's record in a CounterExample, its fields as TLC builds it,
+   which TLC writes until something sorts it. */
+static Value *action_built(Value *a) {
+    static const char *names[] = {"name", "location", "context", "parameters"};
+    int *kept = NEWN(int, a->n), sorted = 1;
+    for (int i = 0, w = 0; i < 4 && w < a->n; i++) {
+        int at = fcn_index(a, mk_str(intern(names[i])));
+        if (at < 0) continue;
+        sorted &= (kept[w] = at) == w, w++;
+    }
+    if (!sorted) a->u.fcn.kept = kept;
+    return a;
+}
+
 static Value *counter_example(void) {
     if (!checking_posts || !post_trace.n || sim_drops(post_trace.loop)) {
         if (!empty_counter_example) {
@@ -30195,7 +30325,7 @@ static Value *counter_example(void) {
         int last = i + 1 == n;   /* the lasso's step back */
         step->u.fcn.vals[0] = node[i];
         int act = last ? post_trace.loop_act : post_trace.act[i + 1];
-        step->u.fcn.vals[1] = action_value(act < 0 ? -2 : act);   /* TLC knows no action of an initial state */
+        step->u.fcn.vals[1] = action_built(action_value(act < 0 ? -2 : act));   /* TLC knows no action of an initial state */
         step->u.fcn.vals[2] = node[last ? post_trace.loop - 1 : i + 1];
     }
     return as_built(post_trace.value = counter_example_record(set_normalize(states), set_normalize(steps)));
@@ -30263,9 +30393,15 @@ static Value *search_config(void) {
         for (int i = 0; i < 6; i++) intern(order[i]);
     }
     Value *mode = mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), *where = mk_str(intern(install));
-    if (!simulating)
-        return mk_record(6, (const char *[]){"mode", "deadlock", "worker", "seed", "fingerprint", "install"},
-                         (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)), mk_str(intern(poly)), where});
+    if (!simulating) {   /* until normalized, printed as TLC makes it, as where a field is not there */
+        const char *names[] = {"mode", "deadlock", "worker", "seed", "fingerprint", "install"};
+        Value *vals[] = {mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)), mk_str(intern(poly)), where};
+        List keys = {0}, l = {0};
+        for (int i = 0; i < 6; i++) list_add(&keys, mk_str(intern(names[i]))), list_add(&l, vals[i]);
+        Value *r = mk_fcn_kept(&keys, &l);
+        r->made = MADE_RECORD;
+        return r;
+    }
     return mk_record(9, (const char *[]){"mode", "deadlock", "worker", "seed", "traces", "depth", "aril", "install", "sched"},
                      (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)),
                                  mk_int(sim_traces_max), mk_int(sim_depth), mk_str(intern("0")), where, mk_str(intern("random"))});
@@ -33796,6 +33932,7 @@ static int *sim_trace_acts;
 static int known_states;   /* of the atoms' values kept */
 
 static void live_eval(int lo, int n, int own);
+static void sim_live_eval(const int *at, int n);
 static void decoded_reset(void);
 
 /* Whether a temporal property fails on the behavior, as TLC checks one:
@@ -33850,8 +33987,9 @@ static int sim_violates(States *trace) {
         view_expr = view, unmerged_view = NULL, nsymmetry = symmetries, sim_tlc = 0;
         raise_error();
     }
-    decoded_reset();   /* TLC evaluates the conditions on each state and step as it adds them */
-    live_eval(0, nstates, 0);
+    decoded_reset();
+    if (!sim_tlc) sim_live_eval(sim_pos, trace->n);   /* under a VIEW or SYMMETRY, TLC's check is of each position's state */
+    live_eval(0, nstates, 0);   /* the tableaux' literals, and what is left */
     int violated = live_violated();
     handler = outer;
     sim_n = 0;
@@ -33897,9 +34035,9 @@ static void sim_progress(void) {
 
 /* Behavior t, ended without an error, as TLC writes it for -simulate
    file=FILE: a module FILE_0_t (worker 0) that defines each state. */
-static void sim_write(const char *file, long t, States *trace) {
+static void sim_write(const char *file, long worker, long t, States *trace) {
     Buf name = {0};
-    buf_printf(&name, "%s_0_%ld", file, t);
+    buf_printf(&name, "%s_%ld_%ld", file, worker, t);
     FILE *f = fopen(name.s, "wb");
     if (!f) fail("Cannot write the behavior to %s.", name.s);
     fprintf(f, "---------------- MODULE %s -----------------\n", name.s);
@@ -33918,14 +34056,18 @@ static void sim_write(const char *file, long t, States *trace) {
 
 static States sim_init_states;   /* read after an error jumps back */
 static EvalState sim_fresh;
-/* Random simulation (§10.8): TLC's behaviors for the seed, from one worker.
-   The initial states are kept for good; a behavior, with all it
-   evaluates, until it ends. */
+/* Random simulation (§10.8): TLC's behaviors for the seed. TLC's workers
+   each generate num= behaviors from a seed of their own: here one process
+   generates each worker's in turn. The initial states are kept for good; a
+   behavior, with all it evaluates, until it ends. */
 static int sim_run(const ManyanOptions *o) {
     rng_seed(sim_seed = draw_seed);
     for (int64_t i = 0; i < o->aril; i++) rng_index(1);
     sim_aril = rng_aril;
-    rng_seed(jr_long(&rng));
+    long nwalkers = o->traces && o->workers > 1 ? o->workers : 1;
+    uint64_t *seeds = NEWN(uint64_t, nwalkers);
+    for (long w = 0; w < nwalkers; w++) seeds[w] = (uint64_t)jr_long(&rng);
+    rng_seed((int64_t)seeds[0]);
     long depth = sim_depth == -1 ? INT32_MAX : sim_depth < 0 ? 0 : sim_depth;   /* -1, TLC's Integer.MAX_VALUE */
     nimplied_inits = 0;   /* TLC's simulator ignores the properties that are state predicates */
     succ = NEWN(Value *, nvars);
@@ -34034,7 +34176,9 @@ static int sim_run(const ManyanOptions *o) {
     if (ntemporal_props) collect_fairnesses();
     arena = &scratch_arena;
     drawing = &draw_behaviors;   /* TLC's worker thread */
-    for (long t = 0; !o->traces || t < o->traces; t++) {
+    for (long t = 0; !o->traces || t / o->traces < nwalkers; t++) {
+        long worker = o->traces ? t / o->traces : 0;
+        if (worker && t % o->traces == 0) rng_seed((int64_t)seeds[worker]);
         arena_reset(&scratch_arena);
         trace->n = 0;
         sim_traces = t + 1;
@@ -34113,7 +34257,7 @@ static int sim_run(const ManyanOptions *o) {
             return post ? post : MANYAN_VIOLATION_LIVENESS;
         }
         sim_level(len < depth ? len : depth);
-        if (o->trace_file) sim_write(o->trace_file, t, sim_behavior(trace, NULL, 0));
+        if (o->trace_file) sim_write(o->trace_file, worker, t - worker * (o->traces ? o->traces : 0), sim_behavior(trace, NULL, 0));
     }
     handler = NULL;
     return check_posts(0);
@@ -35840,6 +35984,11 @@ static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
 
 static Expr *config_call(int name, const char *what, int args) { return config_sym_call(root_sym(name), name, what, args); }
 
+/* The definition e is of, as TLC resolves what the configuration names:
+   C <- R makes it R, whose level and name are then what is checked. */
+static Def *config_def(Expr *e) { return e->def->replacement ? e->def->replacement : e->def; }
+static int config_level(Expr *e) { return e->def->replacement ? def_level(e->def->replacement) : expr_level(e); }
+
 /* The body of a definition with no parameters, or the expression. */
 /* The definition a call without arguments is of. */
 static Def *named_def(Expr *e) {
@@ -37081,9 +37230,13 @@ static CtxNames context_enumeration(Module *m) {
     return out;
 }
 
-/* Puts the variables in TLC's order: its context's, reversed. */
+/* Puts the variables in TLC's order: its context's, reversed. The modules
+   a command line adds to the root's EXTENDS leave it as it was. */
 static void order_variables(void) {
+    int all = root->nextends;
+    root->nextends = own_extends;
     CtxNames c = context_enumeration(root);
+    root->nextends = all;
     Def **order = NEWN(Def *, nvars);
     int n = nvars;
     for (int i = 0; i < c.n; i++)
@@ -37652,10 +37805,10 @@ static int setup_model(void) {
             }
             e = config_call(it->name, "invariant", 'r');
             if (e->def->thm == 2) theorem_error("invariant", it->name);
-            if (expr_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
+            if (config_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
                 begin_message(2146, M_ERROR);
                 eprintf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n"
-                        "To check a temporal formula, use PROPERTY %s instead.\n", S(it->name), S(it->name));
+                        "To check a temporal formula, use PROPERTY %s instead.\n", S(config_def(e)->name), S(config_def(e)->name));
                 if (level_params(e))
                     eprintf("Note that a bug can cause TLC to incorrectly report this error.\n"
                            "If you believe your TLA+ or PlusCal specification to be correct,\n"
@@ -37667,7 +37820,7 @@ static int setup_model(void) {
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
             if (e->def->thm == 2 && e->def->body->kind == X_ASSUMEPROVE) theorem_error("property", it->name);   /* never evaluated: no expression (#452) */
-            if (expr_level(e) == 1 && e->def->thm != 2 && (strict || level_bound(e))) {   /* a theorem is checked as one */
+            if (config_level(e) == 1 && e->def->thm != 2 && (strict || level_bound(e))) {   /* a theorem is checked as one */
                 Buf b = {0};
                 const char *p = S(it->name);
                 buf_printf(&b, "The formula %s is a state-level formula, but it was used as a PROPERTY (or PROPERTIES), "
@@ -40211,6 +40364,13 @@ static void set_members(const int *nodes, int n) {
 
 static int is_member(int x) { return x < nstamps && stamps[x] == nsets; }
 
+/* A conjunct <>[]A \/ []<>B of the negated property, A a state predicate,
+   either side absent: checked on each component as fairness is, rather than
+   in the tableau, which grows as 2^n in such conjuncts (#275). */
+typedef struct { TF *a, *b; } LivePair;
+static LivePair *pairs;
+static int npairs;
+
 static int *accepted;   /* the accepted component */
 static int naccepted;
 
@@ -40222,6 +40382,32 @@ static TF *live_negated;   /* the negated property being checked */
 static int fair_edge(int f, int p, int k) {
     int to = pnode_act(&pnodes[p], k) == STUTTER ? STUTTER : pnodes[pnodes[p].succ[k]].state;
     return fair_step(&fairs[f], pnodes[p].state, to, pnodes[p].tnode, pnodes[pnodes[p].succ[k]].tnode) || (!fairs[f].strong && !fair_enabled(&fairs[f], pnodes[p].state));
+}
+
+/* The first node accepted in a component among roots, nodes of a component
+   the outer search is done with: searched afresh. mark tells them apart. */
+static int search_among(int *roots, int nroots, int mark) {
+    if (!nroots) return -1;
+    int *saved = search_ints(nroots, NULL, 0);
+    for (int i = 0; i < nroots; i++) {
+        saved[i] = psearch[roots[i]].index;
+        psearch[roots[i]].index = -1;
+        psearch[roots[i]].mark = mark;
+    }
+    int found = scc_search(roots, nroots, mark);
+    for (int i = 0; i < nroots; i++) psearch[roots[i]].index = saved[i], psearch[roots[i]].mark = 0;
+    return found;
+}
+
+/* f, of no temporal operator, in state s, or on the step from s to `to`. */
+static int pair_holds(TF *f, int s, int to) {
+    switch (f->op) {
+    case TF_TRUE: return 1;
+    case TF_FALSE: return 0;
+    case TF_AND: return pair_holds(f->a, s, to) && pair_holds(f->b, s, to);
+    case TF_OR: return pair_holds(f->a, s, to) || pair_holds(f->b, s, to);
+    default: return atom_holds_on(f, s, f->action ? state_values(to) : NULL);
+    }
 }
 
 static int accept_component(int *nodes, int n) {
@@ -40260,21 +40446,26 @@ static int accept_component(int *nodes, int n) {
         if (!enabled_any) continue;
         /* Strong fairness: drop the states where the action is enabled and
            look for components among the rest. */
-        int mark = f + 1;
         int *roots = search_ints(n, NULL, 0);
         int nroots = 0;
         for (int i = 0; i < n; i++)
-            if (!fair_enabled(fr, pnodes[nodes[i]].state)) { psearch[nodes[i]].mark = mark; roots[nroots++] = nodes[i]; }
-        int found = -1;
-        if (nroots) {
-            /* The outer search is done with these nodes; search them afresh. */
-            int *saved = search_ints(nroots, NULL, 0);
-            for (int i = 0; i < nroots; i++) { saved[i] = psearch[roots[i]].index; psearch[roots[i]].index = -1; }
-            found = scc_search(roots, nroots, mark);
-            for (int i = 0; i < nroots; i++) psearch[roots[i]].index = saved[i];
+            if (!fair_enabled(fr, pnodes[nodes[i]].state)) roots[nroots++] = nodes[i];
+        return search_among(roots, nroots, f + 1);
+    }
+    for (int p = 0; p < npairs; p++) {
+        int step = 0, kept = 0;
+        for (int i = 0; i < n && !step && pairs[p].b; i++) {
+            PNode *v = &pnodes[nodes[i]];
+            for (int k = 0; k < v->nsucc && !step; k++)
+                if (is_member(v->succ[k])) step = pair_holds(pairs[p].b, v->state, pnodes[v->succ[k]].state);
         }
-        for (int i = 0; i < nroots; i++) psearch[roots[i]].mark = 0;
-        return found;
+        if (step) continue;
+        if (!pairs[p].a) return -1;
+        int *roots = search_ints(n, NULL, 0);
+        for (int i = 0; i < n; i++)
+            if (pair_holds(pairs[p].a, pnodes[nodes[i]].state, -1)) roots[kept++] = nodes[i];
+        if (kept == n) continue;
+        return search_among(roots, kept, nfairs + 1 + p);
     }
     accepted = xmalloc(sizeof(int) * (size_t)n);
     memcpy(accepted, nodes, sizeof(int) * (size_t)n);
@@ -41396,7 +41587,36 @@ static void atom_cache_reset(void) {
     atoms_keep();
 }
 
-static TF *live_setup(int p) {
+/* Adds f, a disjunction of <>[]A and []<>B, to p; 0 if it is none, or has
+   two <>[]A, which a component would have to choose between. */
+static int pair_of(TF *f, LivePair *p) {
+    if (f->op == TF_OR) return pair_of(f->a, p) && pair_of(f->b, p);
+    if (f->op == TF_ALWAYS && f->a->op == TF_EVENTUALLY && !tf_has(f->a->a, 1))
+        p->b = p->b ? tf_new(TF_OR, p->b, f->a->a) : f->a->a;
+    else if (f->op == TF_EVENTUALLY && f->a->op == TF_ALWAYS && !tf_has(f->a->a, 1) && !tf_has(f->a->a, 0) && !p->a)
+        p->a = f->a->a;
+    else return 0;
+    return 1;
+}
+
+/* f without its conjuncts that are pairs, which go to pairs; NULL if all do. */
+static TF *take_pairs(TF *f) {
+    if (f->op == TF_AND) {
+        TF *a = take_pairs(f->a), *b = take_pairs(f->b);
+        return a && b ? tf_new(TF_AND, a, b) : a ? a : b;
+    }
+    LivePair p = {NULL, NULL};
+    if (!pair_of(f, &p)) return f;
+    pairs = xrealloc(pairs, sizeof(LivePair) * (size_t)(npairs + 1));
+    pairs[npairs++] = p;
+    return NULL;
+}
+
+static double tf_dnf_size(TF *f);
+
+/* split: the negation's pairs are left to the components, where its normal
+   form is past what an error model each would take. */
+static TF *live_setup(int p, int split) {
     tf_reset();
     tnodes_reset();
     product_reset();
@@ -41405,6 +41625,11 @@ static TF *live_setup(int p) {
     TF *neg = property_tf(p, 1);
     for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf_again(fair_rest[i], fair_rest_c[i], 0), neg);
     cur_level = level;
+    npairs = 0;
+    if (split && tf_dnf_size(neg) > 4096) {
+        neg = take_pairs(neg);
+        if (!neg) neg = tf_new(TF_TRUE, NULL, NULL);
+    }
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
     view_atoms = (List){0};
@@ -41412,6 +41637,23 @@ static TF *live_setup(int p) {
     view_first = view_expr && !strict && tf_tableau(neg);
     atom_cache_reset();
     return live_negated = neg;
+}
+
+/* Whether property p holds by a search that checks its negation's pairs on
+   each component. Where it does not, or has none, check_property decides,
+   and prints the counterexample. */
+static int pairs_hold(int p) {
+    if (sim_n || nsymmetry || view_expr) return 0;
+    TF *neg = live_setup(p, 1);
+    if (!npairs) return 0;
+    int *r, n = live_roots(neg, &r);
+    live_build(neg, 0, NULL);
+    if (tf_tableau(neg)) tnodes_check_all();
+    arena_reset(&search_arena);
+    int holds = scc_search(r, n, 0) < 0;
+    if (!holds) xfree(accepted), accepted = NULL;
+    npairs = 0;
+    return holds;
 }
 
 /* Whether a temporal property fails on the state graph; if so, its
@@ -41427,7 +41669,7 @@ static int live_cut_violated(void) {
         EvalState es = eval_save();
         handler = &one;
         if (!sigsetjmp(one, 0)) {
-            int node, s = live_cut_at(live_setup(p), &node);
+            int node, s = live_cut_at(live_setup(p, 0), &node);
             if (s >= 0 && (first < 0 || s <= live_cut)) { first = p; live_cut = s; at = node; }
         } else failed = p, eval_restore(es);
         handler = outer;
@@ -41438,7 +41680,7 @@ static int live_cut_violated(void) {
     if (failed >= 0 && (first < 0 || live_error_at < 0 || live_cut > live_error_at || (live_cut == live_error_at && first > failed))) return 0;
     if (first < 0) return 0;
     if (!strict) test_before_cut();   /* -strict: TLA+'s violation stands whatever a later state does */
-    if (first || !strict) live_cut_at(live_setup(first), &at);
+    if (first || !strict) live_cut_at(live_setup(first, 0), &at);
     print_cut(at);
     return MANYAN_VIOLATION_SAFETY;
 }
@@ -41906,6 +42148,81 @@ static void live_eval(int lo, int n, int own) {
             for (int i = 0; i < groups[g].st.n; i++)
                 eval_live(groups[g].st.v[i], state_values(n), NULL);
         }
+    }
+}
+
+/* f evaluated anew on state s, or on its step e to `to`, its atoms'
+   first values kept for the check after. */
+static int sim_holds(TF *f, int s, int e, int to) {
+    switch (f->op) {
+    case TF_TRUE: return 1;
+    case TF_FALSE: return 0;
+    case TF_AND: return sim_holds(f->a, s, e, to) && sim_holds(f->b, s, e, to);
+    case TF_OR: return sim_holds(f->a, s, e, to) || sim_holds(f->b, s, e, to);
+    default: {
+        int v = holds_at(f, s, f->action ? state_values(to) : NULL);
+        signed char *slot = f->action ? step_atom(f, s, e) : state_atom(f, s);
+        if (!*slot) *slot = (signed char)(v ? 2 : 1);
+        return v != f->neg;
+    }
+    }
+}
+
+/* f's atoms that no evaluation came to, each short-circuited past, held
+   false, so that the check after evaluates none anew. */
+static void sim_fill(TF *f) {
+    if (f->op == TF_AND || f->op == TF_OR) sim_fill(f->a), sim_fill(f->b);
+    else if (f->op != TF_TRUE && f->op != TF_FALSE)
+        for (int s = 0; s < nstates; s++)
+            for (int e = 0; e <= (f->action ? state_edges[s].nedges : 0); e++) {
+                signed char *slot = f->action ? step_atom(f, s, e) : state_atom(f, s);
+                if (!*slot) *slot = 1;
+            }
+}
+
+/* Which of s's edges goes to `to`: none, the stuttering step. */
+static int edge_to(int s, int to) {
+    Edges *r = &state_edges[s];
+    int e = 0;
+    while (e < r->nedges && r->edges[2 * e] != to) e++;
+    return e;
+}
+
+/* TLC evaluates a behavior's conditions as it builds each graph from it
+   (LiveCheck1.constructBEGraph), a state or step again each time the
+   behavior gets there, so what they draw and print comes as often and in
+   that order: at[0..n) are the behavior's states. */
+static void sim_live_eval(const int *at, int n) {
+    LiveGroup *groups;
+    int ngroups = live_groups(&groups);
+    atoms_keep();
+    size_t steps = step_atoms[nstates - 1] + (size_t)state_edges[nstates - 1].nedges + 1;
+    for (int g = 0; g < ngroups; g++) {
+        LiveGroup *x = &groups[g];
+        live_group = g;
+        char *met = xcalloc((size_t)nstates, 1), *stepped = xcalloc(steps, 1);
+        for (int i = 0; i < n; i++) {
+            int s = at[i ? i - 1 : 0], t = at[i], fresh = !met[t];
+            int e = edge_to(s, t), self = edge_to(t, t);
+            if (x->tf || fresh) {
+                for (int k = 0; k < x->st.n; k++) sim_holds(x->st.v[k], t, 0, t);
+                if (x->tf && i)
+                    for (int k = 0; k < x->act.n; k++) sim_holds(x->act.v[k], s, e, t);
+                for (int k = 0; k < x->act.n; k++) sim_holds(x->act.v[k], t, self, t);
+                stepped[step_atoms[t] + (size_t)self] = 1;
+            }
+            if (!x->tf && i && (fresh || !stepped[step_atoms[s] + (size_t)e])) {
+                for (int k = 0; k < x->act.n; k++) sim_holds(x->act.v[k], s, e, t);
+                stepped[step_atoms[s] + (size_t)e] = 1;
+            }
+            met[t] = 1;
+        }
+        xfree(met);
+        xfree(stepped);
+    }
+    for (int g = 0; g < ngroups; g++) {
+        for (int k = 0; k < groups[g].act.n; k++) sim_fill(groups[g].act.v[k]);
+        for (int k = 0; k < groups[g].st.n; k++) sim_fill(groups[g].st.v[k]);
     }
 }
 
@@ -43565,7 +43882,7 @@ static int live_violated(void) {
     if (pem > 0 && !shortest) message(1000, M_WARNING, "-minimize found no counterexample where there is one: a bug in Manyan.\n");
     if (pem >= 0) return pem ? MANYAN_VIOLATION_LIVENESS : 0;
     for (int p = 0; p < ntemporal_props; p++)
-        if (check_property(live_setup(p))) return MANYAN_VIOLATION_LIVENESS;
+        if (!pairs_hold(p) && check_property(live_setup(p, 0))) return MANYAN_VIOLATION_LIVENESS;
     return 0;
 }
 
@@ -51925,7 +52242,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(scan_acts); Z(scan_stack); Z(capscan_stack); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
     Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
@@ -51973,7 +52290,7 @@ static void reset_check(void) {
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_from); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(shapes); Z(nshapes); Z(capshapes); Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
-    Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted); Z(stamps); Z(nstamps); Z(nsets);
+    Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted); Z(stamps); Z(nstamps); Z(nsets); Z(pairs); Z(npairs);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at); Z(live_group); Z(live_lo); Z(live_hi); Z(live_own);
     Z(pem); Z(promises); Z(pem_in); Z(pem_job); Z(pem_njob); Z(pem_nroots);
@@ -52280,6 +52597,7 @@ static int check_model(const ManyanOptions *o) {
     int extra = ntraces / 2 + 2;   /* and -loadTrace's and -validateTrace's */
     for (const char *const *p = o->postconditions; p && *p; p++) extra++;
     int *extends = NEWN(int, root->nextends + extra + 1);
+    own_extends = root->nextends;
     if (root->nextends) memcpy(extends, root->extends, sizeof(int) * (size_t)root->nextends);
     root->extends = extends;
     for (const char *const *p = o->postconditions; p && *p; p++) {
@@ -52486,8 +52804,11 @@ static int *explore_invs, nexplore_invs;   /* the options' invariants, as writte
    {"#set": [...]}, a tuple a list; any other {"#tla": TLC's text of it},
    which no record is, as no name holds a #. */
 static void value_json(Buf *b, Value *v) {
-    size_t n = manyan_size(v);
-    switch (manyan_kind(v)) {
+    /* A lazy function has no pairs until it is computed, which one over an
+       infinite set cannot be: that one is its definition. */
+    if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
+    size_t n = v->kind == V_LAMBDA ? 0 : manyan_size(v);
+    switch (v->kind == V_LAMBDA ? MANYAN_OTHER : manyan_kind(v)) {
     case MANYAN_BOOL: buf_puts(b, manyan_is_true(v) ? "true" : "false"); return;
     case MANYAN_INT: buf_printf(b, "%" PRId64, manyan_int_value(v)); return;
     case MANYAN_STRING: itf_string(b, manyan_string_value(v, NULL)); return;
@@ -52578,6 +52899,7 @@ static const char *explore(void (*step)(long), long arg) {
     int status = sigsetjmp(here, 0);
     if (!status) step(arg);
     else {
+        arena = &perm_arena;   /* the error may have left an arena of a frame now gone (each_filtered) */
         Buf why = {0};
         if (status == 1) error_text(&why, 1);
         else if (status == MANYAN_ERROR_PARSE && step == explore_eval) buf_printf(&why, "Parsing or semantic analysis failed for %s", explore_expr);
@@ -52604,6 +52926,7 @@ static const char *explore(void (*step)(long), long arg) {
    a JSON array of them. */
 static void explore_step(long id) {
     if (id >= explored.n) fail("There is no state %ld.", id);
+    if (id < 0 && !init_expr) fail("The configuration names no behavior specification: there is no state to explore.");
     buf_puts(&explored_json, "[");
     gen_emit = explore_emit;
     if (id < 0) {

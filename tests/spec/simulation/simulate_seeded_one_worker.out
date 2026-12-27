@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Small is violated.
+Error: The behavior up to this point is:
+State 1: <Init line 7, col 9 to line 7, col 13 of module simulate_seeded_one_worker>
+x = 0
+
+State 2: <Next line 8, col 26 to line 8, col 35 of module simulate_seeded_one_worker>
+x = 42
+
+State 3: <Next line 8, col 26 to line 8, col 35 of module simulate_seeded_one_worker>
+x = 71
+
+State 4: <Next line 8, col 26 to line 8, col 35 of module simulate_seeded_one_worker>
+x = 74
+
+State 5: <Next line 8, col 26 to line 8, col 35 of module simulate_seeded_one_worker>
+x = 121
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+exit 12

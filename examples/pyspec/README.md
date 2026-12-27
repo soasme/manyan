@@ -228,7 +228,6 @@ file, line and column.
 
 ```console
 $ ./diehard -workers 4
-manyan version 0.35.1
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:

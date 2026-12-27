@@ -1,5 +1,5 @@
 ---- MODULE next_state_lambda ----
-\* The same through an operator given a LAMBDA, as fuzz_meta.py found it (#1174).
+\* The same through an operator given a LAMBDA, as fuzz_kept.py found it (#1174).
 EXTENDS Naturals, TLC
 VARIABLES x, y
 Ap6(O(_), a) == O(a)

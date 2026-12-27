@@ -79,7 +79,7 @@ those given, read and written in memory).
 | `-jit` | once the check has run about twice as long as compiling would take, compile the checks, guards and actions to native code with the system's C compiler (`cc`, or `MANYAN_JIT_CC`), the check going on meanwhile, and load it, in the workers too; the same report, faster where they dominate, and a short check compiles nothing. Without a compiler, or on Windows without Cygwin and WebAssembly, Manyan warns and checks as without it |
 | `-dump dot FILE` | write the state graph to `FILE.dot` (FILE if it ends in `.dot`) in Graphviz dot format, as TLC does, with one worker; `-dump dot,actionlabels FILE` labels each step with its action |
 | `-dump FILE` | write each state found to `FILE.dump` (FILE if it ends in `.dump`), `State N:` and the state as a trace prints it, numbered in the order written, as TLC does, with one worker; with temporal properties each state again after its successors |
-| `-simulate [num=N]` | check N random behaviors (no limit by default) instead of every state; N below 1 is 1, as TLC's |
+| `-simulate [num=N]` | check N random behaviors (no limit by default) instead of every state; N below 1 is 1, as TLC's. With `-workers W`, as TLC's, each of W workers generates N from a seed of its own, N×W in all, which one process does in turn |
 | `-generate` | simulate, building each successor by random choices instead of all of an action's successors, as TLC's `-generate`; takes `-simulate`'s `num=` and `file=` |
 | `-simulate file=FILE` | also write each behavior that ends without an error to `FILE_0_N`, a module defining its states `STATE_1`, `STATE_2`, ..., each after a comment naming its action, as TLC does |
 | `-depth D` | the length of each random behavior, in steps (100); 0 or below, the initial state alone; -1 (or 2147483647) no bound, an error then reported with its state alone, as TLC keeps no behavior |
@@ -661,7 +661,7 @@ process checks the model, ...`):
 
 | With | Why |
 |---|---|
-| `-simulate` | a simulation draws its behaviors one after another, from one seed |
+| `-simulate` | a simulation draws its behaviors one after another, each worker's from its seed |
 | `-dump` | the file is written as each state is found and each step taken, in one process's order, an `ALIAS` label evaluated there |
 | `-coverage` with `SYMMETRY`, `VIEW` or `-continue` | a worker may count a state's coverage that another finds again |
 | a build that cannot fork (WebAssembly, 32-bit, Windows without Cygwin) | there are no workers to fork |
@@ -801,6 +801,7 @@ own, as std.md shows. `make lib` builds the two as `libmanyan.so`
 make test              # tests/spec with 1 and with 4 workers, also checking each result against its report and each second check in a process against a first; recovery from checkpoints; a worker killed; the Python package
 make test-javascript   # tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)
 make site              # docs/ as the site's HTML pages, with the playground, in .obj/site (needs Python-Markdown)
+make test-corpus       # expressions over the module operators, against TLC's recorded answers (no Java)
 make test-spec-oracle  # also runs TLC on every test (downloads tla2tools 1.8.0)
 make test-sem          # builds lean/'s proofs and tests manyan-sem on tests/ref (needs Lean 4)
 make mutants-sem       # checks that manyan-sem's tests catch changes to it

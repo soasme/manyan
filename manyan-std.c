@@ -114,22 +114,16 @@ static void regfree(regex_t *r) { (void)r; }
 
 static ManyanValue *str(const char *s) { return manyan_string(s, strlen(s)); }
 
-static void *xmalloc(size_t n) {
-    void *p = malloc(n ? n : 1);
-    if (!p) { fputs("manyan: out of memory\n", stderr); exit(MANYAN_ERROR); }
-    return p;
-}
-
-static void *xrealloc(void *p, size_t n) {
-    p = realloc(p, n ? n : 1);
-    if (!p) { fputs("manyan: out of memory\n", stderr); exit(MANYAN_ERROR); }
-    return p;
-}
+/* Memory of the check's: freed here, or, where the check is cut short past
+   the free, as the next starts. */
+static void *xrealloc(void *p, size_t n) { return manyan_std_realloc(p, n ? n : 1); }
+static void *xmalloc(size_t n) { return xrealloc(NULL, n); }
+static void xfree(void *p) { manyan_std_free(p); }
 
 static void *xcalloc(size_t n, size_t size) {
-    void *p = calloc(n ? n : 1, size);
-    if (!p) { fputs("manyan: out of memory\n", stderr); exit(MANYAN_ERROR); }
-    return p;
+    n = n ? n : 1;
+    if (size && n > SIZE_MAX / size) { fputs("manyan: out of memory\n", stderr); exit(MANYAN_ERROR); }
+    return memset(xmalloc(n * size), 0, n * size);
 }
 
 /* A function whose keys are strings, as <<>> is: a record. */
@@ -161,7 +155,7 @@ static ManyanValue *to_tuple(ManyanValue *v) {
     ManyanValue **elems = xcalloc(n + 1, sizeof *elems);
     for (size_t i = 0; i < n; i++) elems[i] = manyan_value(v, i);
     ManyanValue *t = manyan_tuple(n, elems);
-    free(elems);
+    xfree(elems);
     return t;
 }
 
@@ -192,7 +186,7 @@ static ManyanValue *io_env(ManyanCall *call, ManyanValue **a) {
         add(&values, str(eq + 1));
     }
     ManyanValue *r = manyan_record(names.n, names.v, values.v);
-    free(names.v), free(values.v);
+    xfree(names.v), xfree(values.v);
     return r;
 }
 
@@ -273,7 +267,7 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
         _exit(127);
     }
     const char *program = argv[0];
-    free(argv);
+    xfree(argv);
     close(out[1]), close(err[1]), close(ex[1]);
     int e = 0;
     ssize_t failed = read(ex[0], &e, sizeof e);
@@ -301,7 +295,7 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     waitpid(pid, &status, 0);
     ManyanValue *r = exec_record(WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status),
                               text[0] ? text[0] : "", len[0], text[1] ? text[1] : "");
-    free(text[0]), free(text[1]);
+    xfree(text[0]), xfree(text[1]);
     return r;
 }
 #else
@@ -375,9 +369,9 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
         GetExitCodeProcess(pi.hProcess, &code);
         CloseHandle(pi.hProcess), CloseHandle(pi.hThread);
     } else e = GetLastError();
-    for (size_t i = 0; i < nenv; i++) SetEnvironmentVariableA(manyan_string_value(manyan_key(env, i), NULL), was[i]), free(was[i]);
+    for (size_t i = 0; i < nenv; i++) SetEnvironmentVariableA(manyan_string_value(manyan_key(env, i), NULL), was[i]), xfree(was[i]);
     const char *program = argv[0];
-    free(was), free(line), free(argv);
+    xfree(was), xfree(line), xfree(argv);
     CloseHandle(si.hStdInput);
     if (e) {   /* the error as POSIX names it, as on the other systems */
         int n = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? ENOENT : e == ERROR_ACCESS_DENIED ? EACCES : (int)e;
@@ -389,7 +383,7 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     char *out = si.hStdOutput == INVALID_HANDLE_VALUE ? NULL : written(si.hStdOutput, &nout);
     char *err = si.hStdError == INVALID_HANDLE_VALUE ? NULL : written(si.hStdError, &nerr);
     ManyanValue *r = exec_record(code, out ? out : "", nout, err ? err : "");
-    free(out), free(err);
+    xfree(out), xfree(err);
     return r;
 }
 #endif
@@ -845,7 +839,7 @@ static ManyanValue *set_to_seq(ManyanCall *call, ManyanValue **a) {
     Values l = {0};
     for (size_t i = 0; i < manyan_size(s); i++) add(&l, manyan_element(s, i));
     ManyanValue *t = manyan_tuple(l.n, l.v);
-    free(l.v);
+    xfree(l.v);
     return t;
 }
 
@@ -1005,7 +999,7 @@ static ManyanValue *set_to_seqs(ManyanCall *call, ManyanValue **a) {
         for (size_t l = i - 1, r = n - 1; l < r; l++, r--) t = at[l], at[l] = at[r], at[r] = t;
     }
     ManyanValue *r = manyan_set(out.n, out.v);
-    free(out.v);
+    xfree(out.v);
     return r;
 }
 
@@ -1251,6 +1245,21 @@ static int is_function(ManyanValue *f) { return manyan_kind(f) == MANYAN_TUPLE |
 
 ManyanValue *manyan_record_set_fields(ManyanValue *);   /* manyan.c's */
 
+/* SVG's NodesOfDirectedMultiGraph(nodes, edges, options): TLC lays the
+   graph out with a Java library, which Manyan has not; it gives TLC's
+   error for options without the view's size, and the empty function for no
+   nodes. */
+static ManyanValue *directed_multi_graph(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *nodes = manyan_elements(a[0]);
+    if (!nodes) manyan_fail(call, "Nodes must be a set. Value given is:\n%s", manyan_print(a[0]));
+    static const char *const view[] = {"view_width", "view_height"};
+    for (int i = 0; i < 2; i++)
+        if (!manyan_field(a[2], view[i]))
+            manyan_throw(call, "Attempted to access nonexistent field '%s' of record\n%s", view[i], manyan_size(a[2]) ? manyan_print(a[2]) : "[]");   /* TLC's empty record */
+    if (manyan_size(nodes)) manyan_fail(call, "Manyan cannot lay out a graph, as NodesOfDirectedMultiGraph asks.");
+    return manyan_tuple(0, NULL);
+}
+
 /* IsInjective(f): no two of its values equal. */
 static ManyanValue *is_injective(ManyanCall *call, ManyanValue **a) {
     ManyanValue *f = manyan_record_set_fields(a[0]);   /* as TLC, a set of records' sets by field */
@@ -1363,7 +1372,7 @@ static ManyanValue *svg_elem_to_string(ManyanCall *call, ManyanValue **a) {
     Text t = {0};
     svg_markup(call, &t, a[0], 0);
     ManyanValue *v = manyan_string(t.s ? t.s : "", t.n);
-    free(t.s);
+    xfree(t.s);
     return v;
 }
 
@@ -1494,7 +1503,7 @@ static ManyanValue *json_string(Json *j) {
     if (j->p == j->end) json_bad(j);
     j->p++;
     ManyanValue *v = manyan_string(t.s, t.n);
-    free(t.s);
+    xfree(t.s);
     return v;
 }
 
@@ -1541,7 +1550,7 @@ static ManyanValue *json_value(Json *j) {
         }
         j->depth--;
         ManyanValue *v = object ? manyan_record(keys.n, keys.v, values.v) : manyan_tuple(values.n, values.v);
-        free(keys.v), free(values.v);
+        xfree(keys.v), xfree(values.v);
         return v;
     }
     const char *word = j->p;
@@ -1582,7 +1591,7 @@ static ManyanValue *json_deserialize(ManyanCall *call, ManyanValue **a) {
     ManyanValue *v = json_value(&j);
     json_space(&j);
     if (j.p != j.end) json_bad(&j);
-    free(text);
+    xfree(text);
     return v;
 }
 
@@ -1604,7 +1613,7 @@ static ManyanValue *nd_json_deserialize(ManyanCall *call, ManyanValue **a) {
         p = eol ? eol + 1 : end;
     }
     ManyanValue *v = manyan_tuple(lines.n, lines.v);
-    free(lines.v), free(text);
+    xfree(lines.v), xfree(text);
     return v;
 }
 
@@ -1674,17 +1683,17 @@ static void json_fields(ManyanCall *call, Text *t, ManyanValue *v) {
         json_node(call, &value, manyan_value(v, at));
         size_t j = 0;
         while (j < m && strcmp(keys[j].s, key.s)) j++;
-        if (j < m) free(key.s), free(values[j].s), values[j] = value;
+        if (j < m) xfree(key.s), xfree(values[j].s), values[j] = value;
         else keys[m] = key, values[m++] = value;
     }
     put(t, "{", 1);
     for (size_t j = 0; j < m; j++) {
         if (j) put(t, ",", 1);
         put(t, keys[j].s, keys[j].n), put(t, ":", 1), put(t, values[j].s, values[j].n);
-        free(keys[j].s), free(values[j].s);
+        xfree(keys[j].s), xfree(values[j].s);
     }
     put(t, "}", 1);
-    free(keys), free(values);
+    xfree(keys), xfree(values);
 }
 
 static void json_fcn(ManyanCall *call, Text *t, ManyanValue *v) {   /* getObjectNode(FcnRcdValue) */
@@ -1721,7 +1730,7 @@ static void json_check(ManyanCall *call, ManyanValue *v) {
 
 static ManyanValue *json_result(Text *t) {
     ManyanValue *v = manyan_string(t->s ? t->s : "", t->n);
-    free(t->s);
+    xfree(t->s);
     return v;
 }
 
@@ -1767,12 +1776,12 @@ static void json_write(ManyanCall *call, ManyanValue *path, Text *t) {
     FILE *f = fopen(name, "wb");
     if (!f) {
         int e = errno;
-        free(t->s);
+        xfree(t->s);
         manyan_throw(call, "%s (%s)", name, strerror(e));
     }
     fwrite(t->s ? t->s : "", 1, t->n, f);
     fclose(f);
-    free(t->s);
+    xfree(t->s);
 }
 
 static ManyanValue *json_serialize(ManyanCall *call, ManyanValue **a) {
@@ -1804,14 +1813,29 @@ static ManyanValue *graph_set(ManyanValue *g, const char *field) {
     return v ? manyan_elements(v) : NULL;
 }
 
-/* G's nodes and edges, enumerated, if G is a graph record; else the error
-   TLC gives for argument POS of OP, a KIND. */
-static void to_graph(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g,
+/* G's nodes, enumerated, and edges, a set left as it is (graph_edges), if
+   G is a graph record; else the error TLC gives for argument POS of OP, a
+   KIND. */
+static void to_nodes(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g,
                      ManyanValue **nodes, ManyanValue **edges) {
     const char *bad = !is_record(g) ? "record with a node and an edge field"
                     : !(*nodes = graph_set(g, "node")) ? "record whose node field is a set"
-                    : !(*edges = graph_set(g, "edge")) ? "record whose edge field is a set" : NULL;
+                    : !(*edges = manyan_field(g, "edge")) || manyan_kind(*edges) != MANYAN_SET ? "record whose edge field is a set" : NULL;
     if (bad) manyan_fail(call, "The %s argument of %s should be a %s %s, but instead it is:\n%s", pos, op, kind, bad, manyan_print(g));
+}
+
+/* The edges enumerated, which compares them: only once one is looked at,
+   as TLC. */
+static ManyanValue *graph_edges(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g) {
+    ManyanValue *edges = graph_set(g, "edge");
+    if (!edges) manyan_fail(call, "The %s argument of %s should be a %s record whose edge field is a set, but instead it is:\n%s", pos, op, kind, manyan_print(g));
+    return edges;
+}
+
+static void to_graph(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g,
+                     ManyanValue **nodes, ManyanValue **edges) {
+    to_nodes(call, op, pos, kind, g, nodes, edges);
+    *edges = graph_edges(call, op, pos, kind, g);
 }
 
 static long position(ManyanValue *set, ManyanValue *v) {
@@ -1845,9 +1869,9 @@ static ManyanValue *connected_components(ManyanCall *call, ManyanValue **a) {
     Values *members = xcalloc(n + 1, sizeof(Values)), out = {0};
     for (size_t i = 0; i < n; i++) add(&members[root(parent, i)], manyan_element(nodes, i));
     for (size_t i = 0; i < n; i++)
-        if (members[i].n) add(&out, manyan_set(members[i].n, members[i].v)), free(members[i].v);
+        if (members[i].n) add(&out, manyan_set(members[i].n, members[i].v)), xfree(members[i].v);
     ManyanValue *r = manyan_set(out.n, out.v);
-    free(out.v), free(members), free(parent);
+    xfree(out.v), xfree(members), xfree(parent);
     return r;
 }
 
@@ -1877,11 +1901,11 @@ static Arcs arcs_of(ManyanValue *nodes, ManyanValue *edges, int transpose, int u
     }
     for (size_t i = 2; i <= n + 1; i++) a.start[i] += a.start[i - 1];
     for (size_t i = 0; i < k; i++) a.to[a.start[from[i] + 1]++] = (size_t)to[i];   /* start[f + 1]: f's next arc */
-    free(from), free(to);
+    xfree(from), xfree(to);
     return a;
 }
 
-static void arcs_free(Arcs a) { free(a.start), free(a.to); }
+static void arcs_free(Arcs a) { xfree(a.start), xfree(a.to); }
 
 /* How many nodes are reachable from node s, each marked in seen. */
 static size_t reach(Arcs a, size_t s, char *seen) {
@@ -1890,34 +1914,37 @@ static size_t reach(Arcs a, size_t s, char *seen) {
     while (head < tail)
         for (size_t i = queue[head++], k = a.start[i]; k < a.start[i + 1]; k++)
             if (!seen[a.to[k]]) seen[a.to[k]] = 1, queue[tail++] = a.to[k];
-    free(queue);
+    xfree(queue);
     return tail;
 }
 
 static ManyanValue *connected(ManyanCall *call, ManyanValue **a, int undirected) {
     ManyanValue *nodes, *edges;
-    to_graph(call, "AreConnectedIn", "third", undirected ? "undirected graph" : "graph", a[2], &nodes, &edges);
+    const char *kind = undirected ? "undirected graph" : "graph";
+    to_nodes(call, "AreConnectedIn", "third", kind, a[2], &nodes, &edges);
     long m = position(nodes, a[0]), n = position(nodes, a[1]);
     if (m < 0 || n < 0) return manyan_bool(0);
     if (m == n) return manyan_bool(1);
+    edges = graph_edges(call, "AreConnectedIn", "third", kind, a[2]);
     Arcs arcs = arcs_of(nodes, edges, 0, undirected);
     char *seen = xcalloc(arcs.n, 1);
     reach(arcs, (size_t)m, seen);
     int r = seen[n];
-    free(seen), arcs_free(arcs);
+    xfree(seen), arcs_free(arcs);
     return manyan_bool(r);
 }
 
 /* Every node reaches the first, and the first every node. */
 static ManyanValue *is_strongly_connected(ManyanCall *call, ManyanValue **a) {
     ManyanValue *nodes, *edges;
-    to_graph(call, "IsStronglyConnected", "first", "graph", a[0], &nodes, &edges);
+    to_nodes(call, "IsStronglyConnected", "first", "graph", a[0], &nodes, &edges);
+    if (manyan_size(nodes)) edges = graph_edges(call, "IsStronglyConnected", "first", "graph", a[0]);
     int r = 1;
     for (int transpose = 0; transpose < 2 && r && manyan_size(nodes); transpose++) {
         Arcs arcs = arcs_of(nodes, edges, transpose, 0);
         char *seen = xcalloc(arcs.n, 1);
         r = reach(arcs, 0, seen) == arcs.n;
-        free(seen), arcs_free(arcs);
+        xfree(seen), arcs_free(arcs);
     }
     return manyan_bool(r);
 }
@@ -1927,7 +1954,7 @@ static void simple_paths(Arcs a, size_t *path, size_t n, char *on, ManyanValue *
     ManyanValue **elems = xmalloc(sizeof(ManyanValue *) * n);
     for (size_t i = 0; i < n; i++) elems[i] = manyan_element(nodes, path[i]);
     add(out, manyan_tuple(n, elems));
-    free(elems);
+    xfree(elems);
     for (size_t k = a.start[path[n - 1]]; k < a.start[path[n - 1] + 1]; k++)
         if (!on[a.to[k]]) {
             on[path[n] = a.to[k]] = 1;
@@ -1945,7 +1972,7 @@ static ManyanValue *paths(ManyanCall *call, ManyanValue **a, int undirected) {
     Values out = {0};
     for (size_t s = 0; s < arcs.n; s++) on[path[0] = s] = 1, simple_paths(arcs, path, 1, on, nodes, &out), on[s] = 0;
     ManyanValue *r = manyan_set(out.n, out.v);
-    free(out.v), free(on), free(path), arcs_free(arcs);
+    xfree(out.v), xfree(on), xfree(path), arcs_free(arcs);
     return r;
 }
 
@@ -1987,7 +2014,7 @@ static void write_fields(ManyanCall *call, ManyanValue *file, ManyanValue *r, in
         puts_(&t, names ? manyan_string_value(manyan_key(r, i), NULL) : manyan_to_string(manyan_value(r, i)));
     }
     append_line(call, file, t.s);
-    free(t.s);
+    xfree(t.s);
 }
 
 /* CSVWriteRecord(record, delimiter, headers, file): its fields in order,
@@ -2029,7 +2056,7 @@ static ManyanValue *csv_records(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path_of(a[0]));
     size_t n = 0;
     char **lines = lines_of(call, a[0], &n);
-    if (lines) free(lines[n]), free(lines);
+    if (lines) xfree(lines[n]), xfree(lines);
     return manyan_int((int64_t)n);
 }
 
@@ -2082,11 +2109,11 @@ static ManyanValue *csv_read(ManyanCall *call, ManyanValue **a) {
         split(call, lines[i], manyan_string_value(a[1], NULL), &fields);
         if (fields.n < ncols) manyan_throw(call, "Index %zu out of bounds for length %zu", fields.n, fields.n);
         add(&records, manyan_record(ncols, names, fields.v));
-        free(fields.v);
+        xfree(fields.v);
     }
-    free(lines[n]), free(lines);
+    xfree(lines[n]), xfree(lines);
     ManyanValue *r = manyan_tuple(records.n, records.v);
-    free(records.v), free(names);
+    xfree(records.v), xfree(names);
     return r;
 }
 
@@ -2314,6 +2341,8 @@ int manyan_std_init(void) {
         {"SequencesExt", "AllSubSeqs", 1, all_sub_seqs, OVERRIDE("SequencesExt", "AllSubSeqs(" J_V ")")},
         {"FiniteSetsExt", "FoldSet", 3, fold_set, OVERRIDE("FiniteSetsExt", "foldSet(" J_OP "," J_V ",tlc2.value.impl.Enumerable)")},
         {"FiniteSetsExt", "Quantify", 2, quantify, OVERRIDE("FiniteSetsExt", "quantify(" J_V "," J_OP ")")},
+        {"SVG", "NodesOfDirectedMultiGraph", 3, directed_multi_graph,
+         OVERRIDE("SVG", "directedMultiGraph(" J_V "," J_V "," J_V ") throws java.lang.Exception")},
         {"Functions", "IsInjective", 1, is_injective,
          "public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(" J_V ")"},
         {"Functions", "AntiFunction", 1, anti_function, OVERRIDE("Functions", "antiFunction(" J_V ")")},
