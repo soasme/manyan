@@ -1600,6 +1600,143 @@ fn status_of(name: &str, family: Family, code: i32, deadlock: bool) -> u8 {
     ERROR
 }
 
+/* The project's tlasm packages, as far as -backend tlc needs them (docs/tlasm.md). */
+
+fn file_name(path: &[u8]) -> &[u8] {
+    path.rsplit(|&c| c == b'/').next().unwrap_or(path)
+}
+
+/// A package's file path, as tl_file has it.
+fn package_path(path: &[u8]) -> bool {
+    path.split(|&c| c == b'/').all(|n| !matches!(n, b"" | b"." | b"..") && !n.starts_with(b"-") && !n.contains(&b'\\'))
+}
+
+fn module_name(name: &[u8]) -> bool {
+    name.strip_suffix(b".tla")
+        .is_some_and(|m| m.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_') && m.iter().any(u8::is_ascii_alphabetic))
+}
+
+fn ends(s: &[u8], end: &[u8]) -> bool {
+    s.len() > end.len() && s.ends_with(end)
+}
+
+/// A URL tlasm takes from a lock, as tl_url with a file:// one.
+fn package_url(url: &[u8]) -> bool {
+    let dashed = (0..url.len()).any(|i| url[i] == b'-' && (i == 0 || b"/:@".contains(&url[i - 1])));
+    if dashed || url.contains(&b' ') || url.windows(2).any(|w| w == b"::") {
+        return false;
+    }
+    if [&b"https://"[..], b"ssh://", b"file://"].iter().any(|p| url.starts_with(p)) {
+        return true;
+    }
+    let at = |c: u8| url.iter().position(|&x| x == c);
+    match (at(b':'), at(b'@')) {
+        (Some(colon), Some(at)) => at < colon && !url.windows(3).any(|w| w == b"://") && !url[..colon].contains(&b'/'),
+        _ => false,
+    }
+}
+
+struct Package {
+    name: Vec<u8>,
+    files: Vec<Vec<u8>>,
+    hash: Vec<u8>,
+}
+
+/// tlasm.lock's packages.
+fn locked(lock: &Json) -> Result<Vec<Package>> {
+    let Some(Json::Object(all)) = lock.get(b"packages") else {
+        return Ok(Vec::new());
+    };
+    let mut ps = Vec::new();
+    for (name, j) in all {
+        let (Some(git), Some(commit), Some(hash), Some(Json::Array(listed))) =
+            (j.bytes("git"), j.bytes("commit"), j.bytes("hash"), j.get(b"files"))
+        else {
+            return tl_err(format_args!("tlasm.lock: a bad entry for {}", lossy(name)));
+        };
+        let commit_hex = commit.iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+        if !package_url(git) || commit.len() < 40 || !commit_hex || hash.len() != 71 {
+            return tl_err(format_args!("tlasm.lock: a bad entry for {}", lossy(name)));
+        }
+        let mut files = Vec::new();
+        for f in listed {
+            let f: &[u8] = match f {
+                Json::String(f) => f,
+                _ => b"",
+            };
+            if !package_path(f) || (ends(f, b".tla") && !module_name(file_name(f))) {
+                return tl_err(format_args!("{}: not a file's path: {}", lossy(name), lossy(f)));
+            }
+            files.push(f.to_vec());
+        }
+        ps.push(Package { name: name.clone(), files, hash: hash.to_vec() });
+    }
+    Ok(ps)
+}
+
+/// Whether dir holds ps's files, each package's of its hash, and no other module.
+fn synced_as(dir: &str, ps: &[Package]) -> bool {
+    let listed = |f: &[u8]| ps.iter().any(|p| p.files.iter().any(|x| file_name(x) == f));
+    let other = fs::read_dir(dir)
+        .is_ok_and(|entries| entries.flatten().any(|e| ends(e.file_name().as_bytes(), b".tla") && !listed(e.file_name().as_bytes())));
+    let digest = |data: &[u8]| Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    !other
+        && ps.iter().all(|p| {
+            let mut lines = Vec::new();
+            for f in &p.files {
+                let name = file_name(f);
+                let Ok(data) = fs::read(Path::new(dir).join(OsStr::from_bytes(name))) else {
+                    return false;
+                };
+                lines.extend_from_slice(digest(&data).as_bytes());
+                lines.extend_from_slice(b"  ");
+                lines.extend_from_slice(name);
+                lines.push(b'\n');
+            }
+            format!("sha256:{}", digest(&lines)).as_bytes() == p.hash
+        })
+}
+
+/// The jars tlasm_modules holds of the packages the project of the spec in from
+/// names itself, as tlasm.lock lists them, in name order, each after a ':' (#559).
+fn project_jars(from: &str) -> Result<String> {
+    let Some(r) = root(from) else {
+        return Ok(String::new());
+    };
+    let (Some(lock), Some(own)) = (manifest(&format!("{r}tlasm.lock"))?, manifest(&format!("{r}tlasm.json"))?) else {
+        return Ok(String::new());
+    };
+    let ps = locked(&parse_manifest(&lock, "tlasm.lock")?)?;
+    let own = parse_manifest(&own, "tlasm.json")?;
+    let named = |name: &[u8]| [&b"dependencies"[..], b"devDependencies"].iter().any(|k| own.get(k).and_then(|t| t.get(name)).is_some());
+    let mut jars: Vec<&[u8]> =
+        ps.iter().filter(|p| named(&p.name)).flat_map(|p| p.files.iter().filter(|f| ends(f, b".jar"))).map(|f| file_name(f)).collect();
+    if jars.is_empty() {
+        return Ok(String::new());
+    }
+    let modules = format!("{r}tlasm_modules");
+    if !synced_as(&modules, &ps) {
+        return err("tlasm_modules does not match tlasm.lock; run manyan -sync");
+    }
+    jars.sort_unstable();
+    let mut path = String::new();
+    for jar in jars {
+        if modules.contains(':') || jar.contains(&b':') {
+            return err(format_args!("a class path cannot hold {modules}/{}", lossy(jar)));
+        }
+        path.push_str(&format!(":{modules}/{}", lossy(jar)));
+    }
+    Ok(path)
+}
+
+/// The project's tlasm_modules, which TLC is to search as Manyan does, or None
+/// where there is none or the user names a TLA-Library (#1014).
+fn project_library(from: &str) -> Option<String> {
+    let modules = format!("{}tlasm_modules", root(from)?);
+    let given = std::env::var_os("JAVA_TOOL_OPTIONS").is_some_and(|o| o.as_bytes().windows(14).any(|w| w == b"-DTLA-Library="));
+    (!given && Path::new(&modules).is_dir()).then_some(modules)
+}
+
 /// Runs the checker on `args`, a `manyan` command line whose last argument is
 /// the module, and gives the exit status `manyan` would: `-backend`. The
 /// checker has this process's standard input, output and error. No signal is
@@ -1609,7 +1746,8 @@ pub fn run<S: AsRef<str>>(name: &str, version: Option<&str>, args: &[S]) -> Resu
     check_words(name, version)?;
     let args: Vec<String> = args.iter().map(|a| a.as_ref().to_owned()).collect();
     let module = args.last().map_or("", String::as_str);
-    let c = resolve_from(Some(directory(module)), name, version, true)?;
+    let from = directory(module);
+    let c = resolve_from(Some(from), name, version, true)?;
     let json = read_json(&c.dir.join(name).join("checker.json"));
     let run = match json.as_ref().and_then(|j| j.get(b"run")) {
         Some(Json::Array(run)) => &run[..],
@@ -1622,9 +1760,27 @@ pub fn run<S: AsRef<str>>(name: &str, version: Option<&str>, args: &[S]) -> Resu
     };
     let tmp = Scratch::tmp()?;
     let a = translate(name, family, run, &args, &tmp.0.to_string_lossy())?;
+    // TLC's own script gives it its jar alone and no property: with a project's
+    // jars or tlasm_modules, run its Java as the script does
+    let (mut exe, mut argv) = (c.dir.join(name).join("bin").join(name), a);
+    let (jars, library) = if name == "tlc" { (project_jars(from)?, project_library(from)) } else { (String::new(), None) };
+    if !jars.is_empty() || library.is_some() {
+        let dir = c.dir.join(name);
+        let mut java = vec!["-XX:+UseParallelGC".to_owned()];
+        if let Some(library) = library {
+            if library.contains(':') {
+                return err(format_args!("TLA-Library cannot name a directory with a ':': {library}"));
+            }
+            java.push(format!("-DTLA-Library={library}"));
+        }
+        java.push("-cp".to_owned());
+        java.push(format!("{}/lib/tla2tools.jar{jars}", dir.display()));
+        java.push("tlc2.TLC".to_owned());
+        java.append(&mut argv);
+        (exe, argv) = (dir.join("jre/bin/java"), java);
+    }
     say(format_args!("manyan: running {name} {}", c.version));
-    let exe = c.dir.join(name).join("bin").join(name);
-    let (code, tail) = execute(&exe, &a, family == Family::Apalache);
+    let (code, tail) = execute(&exe, &argv, family == Family::Apalache);
     let deadlock = tail.windows(24).any(|w| w == b"The outcome is: Deadlock");
     Ok(status_of(name, family, code, deadlock))
 }
