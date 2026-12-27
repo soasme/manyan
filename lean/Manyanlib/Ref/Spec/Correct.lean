@@ -163,6 +163,10 @@ theorem fcnE_rep {N : _root_.Nat} (n : _root_.Nat)
         hs r0 hl.hx hl.hxk hl.hxR hl.cs hl.cb hl.hself e5
       rw [den, h2]
       exact rf.canon h
+  | @lit _ _ y s body hx hxk hxR cs cb hself =>
+    exact fcn_eval_rep h hι (n := n) hnK hKN sb
+      (fun σ m hs ρ ρ' e v hr se i hi ev => ihSLow i hi K (by omega) hKN sb σ m hs ρ ρ' e v hr se ev)
+      hs hr hx hxk hxR cs cb hself ev
   | @except _ _ f us hat cf' hne ck cv =>
     obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 := by
       cases n with
@@ -779,6 +783,11 @@ theorem eval_rep {n N : _root_.Nat}
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.setExpr hx hxR cd hr hr) cb ev
+  | letFcn hx hfc hxR hy hyk hyR cs cd hself cb =>
+    rename_i x y s' e' body
+    simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
+    rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
+    exact ih σ m hs _ _ body v (.fcnLit hx hfc hxR ⟨hy, hyk, hyR, cs, cd, hself⟩ hr hr) cb ev
   | letRecNat hf hfc hx hxR hxf cI pa pb cb =>
     rename_i f x a b body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev

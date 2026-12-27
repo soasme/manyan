@@ -64,6 +64,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {w : World} {N O R
   | self _ ih => simp only [List.lookup, beq_self_eq_true] at e; cases e; exact ⟨_, rfl⟩
   | fcn hf _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | recNat hn _ _ _ ih => simp only [List.lookup, ne hn.hf] at e; exact ih e
+  | fcnLit hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
 
 /-- A name that stands for an operator is no name ref reserves. -/
 theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {w : World} {N O R} {ρ : Env}
@@ -298,6 +299,8 @@ theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N
   cases ce with
   | letIn hx hR cd cb => exact ⟨_, _, _, .expr hx hR cd hr hr, cb, by rw [den]; rfl⟩
   | letSet hx hR cd cb => exact ⟨_, _, _, .setExpr hx hR cd hr hr, cb, by rw [den]; rfl⟩
+  | letFcn hx hfc hR hy hyk hyR cs cd hself cb =>
+    exact ⟨_, _, _, .fcnLit hx hfc hR ⟨hy, hyk, hyR, cs, cd, hself⟩ hr hr, cb, by rw [den]; rfl⟩
   | letOp hx hps hp hpR hfo cd cr cs cb =>
     have e : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     refine ⟨_, _, _, ?_, cb, by rw [den, e]; rfl⟩
@@ -343,6 +346,9 @@ theorem FcnE.core_of_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' 
   cases cf with
   | core c => exact c
   | except _ _ _ _ _ => cases fuel with
+    | zero => cases hg
+    | succ f => simp [Gen.target] at hg
+  | lit _ _ _ _ _ _ => cases fuel with
     | zero => cases hg
     | succ f => simp [Gen.target] at hg
   | @name _ _ f hO hR hc =>

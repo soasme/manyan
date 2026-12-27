@@ -96,6 +96,24 @@ partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
   stdout.flush
   loop stdin stdout
 
+/-- `DOMAIN [x \in Nat |-> e]` (or `Int`, `STRING`): ref keeps the set unevaluated, so no value written out says
+what it is, and it means `Nat` (`Spec.Model.model_domain_same`). -/
+def domLazy (e : Expr) : String :=
+  let open_ := "not proved: manyan-sem leaves it open"
+  match e with
+  | .op "DOMAIN" [.bind .fcn x (.name n) b] =>
+    if hx : decide (x ∈ Spec.Model.reserved) = false ∧ (n == "Nat" || n == "Int" || n == "STRING") = true then
+      match evalE e, evalE (.name n) with
+      | .ok v, .ok v' =>
+        if v.code == v'.code then
+          Spec.Model.claim (Spec.Model.model_domain_same.{0} (θ := Spec.Model.letKinds e) (s := .name n) (b := b)
+            (by simpa using hx.1)) "proved"
+        else "not proved: not of the fragment"
+      | .error (.undef _), _ => "not proved: manyan-sem leaves it open"
+      | _, _ => open_
+    else "not proved: not of the fragment"
+  | _ => "not proved: not of the fragment"
+
 /-- Whether a theorem says `line`'s answer is right in every model of
 TLAPS's axioms (`Spec.Model.model_value`, `model_same`): each `proved`
 is made of the theorem, of the values `line` finds. -/
@@ -135,7 +153,7 @@ def proofLine (s : String) : String :=
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
             Spec.Model.claim (Spec.Model.model_setvalue.{0} hs hv hg) "proved"
-          else "not proved: not of the fragment"
+          else domLazy e
         | .error (.undef _) => undef e
         | .error _ => open_
       else if hp : Spec.Model.partE? (Spec.Model.letKinds e) [] [] e then
@@ -154,7 +172,7 @@ def proofLine (s : String) : String :=
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
-      else "not proved: not of the fragment"
+      else domLazy e
     | .error why => s!"error: {why}"
 
 def report (v : Verdict) : String :=
