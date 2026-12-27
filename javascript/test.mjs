@@ -1,7 +1,11 @@
 // The result run() gives beside the output: what the check found, as values.
 // `make test-javascript` runs it.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { run, IR, Model, Mismatch, replay, toItf, fromItf } from "./index.js";
 
 const example = (name) => readFileSync(new URL(`../examples/${name}`, import.meta.url), "utf8");
@@ -273,4 +277,25 @@ const counter = (fail) => {
   const v = await more.check();
   assert.deepEqual([v.status, v.error], [0, null]);
   console.log("PASS an IR's nested module, label, selector, numeral, AXIOM and row");
+}
+
+{   // cli.js reads a workspace's tlasm_modules, whose files are links to a member's
+  const dir = mkdtempSync(join(tmpdir(), "manyan-links-"));
+  try {
+    mkdirSync(join(dir, "lib"));
+    mkdirSync(join(dir, "tlasm_modules"));
+    writeFileSync(join(dir, "lib", "Lib.tla"), "---- MODULE Lib ----\nOne == 1\n====\n");
+    symlinkSync("../lib/Lib.tla", join(dir, "tlasm_modules", "Lib.tla"), "file");
+    symlinkSync("gone", join(dir, "broken"), "file");
+    symlinkSync(".", join(dir, "loop"), "dir");
+    writeFileSync(join(dir, "Main.tla"), "---- MODULE Main ----\nEXTENDS Lib\nASSUME One = 1\n====\n");
+    writeFileSync(join(dir, "Main.cfg"), "");
+    writeFileSync(join(dir, "tlasm.json"), '{"tlasm": 1}');
+    const cli = fileURLToPath(new URL("cli.js", import.meta.url));
+    const r = spawnSync(process.execPath, [cli, "Main"], { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    console.log("PASS cli.js reads linked modules");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

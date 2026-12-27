@@ -103,7 +103,9 @@ protocol. Proxies and trusted roots are as for `-backend`. An `ssh://` or
 `user@host:path` source is asked through the system's `ssh`, or what
 `GIT_SSH_COMMAND` or `GIT_SSH` names, which has your keys and known hosts.
 
-- Workspaces are there, `-add` of a member's directory too.
+- Workspaces are there, `-add` of a member's directory too. Run checks from
+  the workspace's root: `manyan-wasm` reads the current directory's files, so
+  one started in a member does not see the root's `tlasm_modules/`.
 - No git credential helper: a private https repository needs its user and
   token in the URL.
 - SHA-1 repositories only.

@@ -901,8 +901,8 @@ export function locked(lock) {
   const all = get(lock, "packages");
   if (!isObject(all)) return [];
   return all.o.map(([name, j]) => {
-    let [git, commit, hash, files, path] = ["git", "commit", "hash", "files", "path"].map((k) => str(j, k) ?? get(j, k));
-    path = str(j, "path");
+    let [git, commit, hash, files] = ["git", "commit", "hash", "files"].map((k) => get(j, k));
+    const path = str(j, "path");
     const bad = typeof hash !== "string" || hash.length !== 71 || !Array.isArray(files) || (path !== undefined
       ? path !== "." && !packagePath(path)
       : typeof git !== "string" || typeof commit !== "string" || !packageUrl(git) || !/^[0-9a-f]{40,}$/.test(commit));

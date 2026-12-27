@@ -5,17 +5,23 @@
 // outside WebAssembly, in backend.js; -add, -remove, -lock and -sync in
 // tlasm.js.
 
-import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { backend } from "./backend.js";
 import { run } from "./index.js";
 import { tlasm } from "./tlasm.js";
 
+/** Whether the link at path is to a file, as tlasm_modules' to a member's are.
+ *  One to a directory is not followed, which could loop. */
+function linksFile(path) {
+  try { return statSync(path).isFile(); } catch { return false; }
+}
+
 function walk(dir, files = {}) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) walk(path, files);
-    else if (entry.isFile()) files[relative(".", path)] = readFileSync(path);
+    else if (entry.isFile() || (entry.isSymbolicLink() && linksFile(path))) files[relative(".", path)] = readFileSync(path);
   }
   return files;
 }

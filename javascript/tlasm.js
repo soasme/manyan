@@ -225,7 +225,7 @@ const modulesOf = (entries) => entries.filter((e) => e.mode.startsWith("100") &&
  *  its modules/ directory or else its root. */
 async function files(p, given) {
   const m = p.path !== undefined ? peek(p.dir) : await packageManifest(p.git, p.commit), others = get(m, "files");
-  given ??= get(m, "modules");
+  if (given === undefined) given = get(m, "modules");
   if (given !== undefined) {
     for (const path of Array.isArray(given) ? given : []) {
       if (typeof path !== "string" || !packagePath(path) || !moduleName(fileName(path))) die(`${p.name}: not a module's path: ${typeof path === "string" ? path : ""}`);
@@ -327,7 +327,7 @@ async function resolve(w) {
     if (pin && top) {   // a version tag of the pinned commit that satisfies every range
       const named = tag;
       tag = undefined;
-      if (pin.member) die(`cannot read ${pin.git}`);
+      if (pin.member) die(`cannot read ${pin.git}`);   // a path has no tags
       for (const [t, commit] of await tags(pin.git)) {
         const v = version(t);
         if (commit !== pin.commit || !v || (named !== undefined && named !== t)) continue;
@@ -448,7 +448,7 @@ function change(sign, p, other) {
 }
 
 /** The manifest's table of this key, empty if it has none. */
-const table = (j, key) => get(j, key) ?? { o: [] };
+const table = (j, key) => { const t = get(j, key); return t === undefined ? { o: [] } : t; };
 
 const saveJson = (path, j) => save(path, `${write(j)}\n`);
 
@@ -458,7 +458,7 @@ const plural = (n) => `${n} package${n === 1 ? "" : "s"}`;
 function memberRequires(w) {
   const all = [];
   for (const { rel, manifest: m } of w.v.slice(1)) {
-    const e = [["requires", get(m, "dependencies")], ["devRequires", get(m, "devDependencies")]].filter(([, t]) => isObject(t) && t.o.length);
+    const e = [["requires", get(m, "dependencies")], ["devRequires", get(m, "devDependencies")]].filter(([, t]) => t?.o?.length ?? t?.length);
     if (e.length) all.push([rel, { o: e }]);
   }
   return { o: all };

@@ -179,6 +179,36 @@ def copies(manyan, base):
     check(copy.read_text() == module("Lib", "One == 1"), "a copy not renewed")
 
 
+def as_c(manyan, base):
+    """What is not the type it should be: the exit status and message of C's."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    nulls = Repo(base, "nulls")
+    nulls.commit({"N.tla": module("N")}, "v1.0.0", modules=["N.tla"])
+
+    def same(p, *args):
+        command, env = tlasm.SHIM
+        got = [subprocess.run([*c, *args], cwd=p.dir, env=e, capture_output=True, text=True, timeout=60)
+               for c, e in [([manyan], tlasm.ENV), (command, env)]]
+        a, b = [(r.returncode, r.stderr if r.returncode else r.stdout) for r in got]
+        check(a == b, f"{args} of {p.dir.name}: C gives {a}, js {b}")
+        check(a[0] == 255, f"{args} of {p.dir.name}: {a}")
+
+    same(Project(manyan, base, "given", {"a": {"git": nulls.url, "version": "1", "modules": None}}), "-sync")
+    for key in "dependencies", "devDependencies":
+        p = Project(manyan, base, f"root-{key}")
+        (p.dir / "tlasm.json").write_text('{"tlasm": 1, "%s": null}' % key)
+        same(p, "-sync")
+    p = Project(manyan, base, "member")
+    (p.dir / "lib").mkdir()
+    (p.dir / "tlasm.json").write_text('{"tlasm": 2, "workspace": {"members": ["lib"]}}')
+    (p.dir / "lib" / "tlasm.json").write_text('{"tlasm": 1}')
+    p.run("-sync")
+    (p.dir / "lib" / "tlasm.json").write_text('{"tlasm": 1, "dependencies": ["x"]}')
+    same(p, "-sync")
+
+
 def locked(p):
     """What p's lock pins and its directory holds, but where from."""
     entry = p.read("tlasm.lock")["packages"]["lib"]
@@ -237,7 +267,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         tlasm.use_shim("js", tmp)
-        for test in [cli, copies, packed, installed_ssh, corrupt, https, https_v0]:
+        for test in [cli, as_c, copies, packed, installed_ssh, corrupt, https, https_v0]:
             test(manyan, tmp / test.__name__)
     print("tlasm_js.py: passed")
 
