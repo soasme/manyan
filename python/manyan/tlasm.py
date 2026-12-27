@@ -1087,7 +1087,7 @@ def member_requires(w):
         entry = Obj()
         for key, to in (("dependencies", "requires"), ("devDependencies", "devRequires")):
             deps = get(manifest, key)
-            if isinstance(deps, list) and deps:
+            if isinstance(deps, (list, str)) and deps:   # C counts a string's length
                 entry.set(to, deps)
         if entry:
             all_.set(rel, entry)
