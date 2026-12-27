@@ -905,3 +905,10 @@ invariant Minus3 proved as written
 invariant Minus4 proved as written
 invariant Minus5 proved as written
 invariant OutsideCapFun not proved: <<SUBSET {n}>> is not of the fragment
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved

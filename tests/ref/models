@@ -243,3 +243,6 @@ FragPartLazy
 FragPartCup
 FragPartFun
 FragPartCap
+CfgReplaceInstance
+CfgReplaceNamed
+CfgOverrideInstance
