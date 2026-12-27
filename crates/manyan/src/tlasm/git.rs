@@ -1,15 +1,16 @@
 //! What tlasm reads of a git repository: its refs, and the objects of a
 //! commit. A `file://` repository is read where it lies; an https or SSH one is
-//! asked over git's smart HTTP protocol, version 2. SSH is the C program's
-//! alone. No `git` is run, and no object is written: each is kept under the
+//! asked in git's protocol, version 2, over its smart HTTP or through the
+//! system's `ssh`, which is the transport only. No `git` is run, and no object is written: each is kept under the
 //! SHA-1 computed from its bytes, so a commit asked for by name is the one had.
 //! What a server or a repository says is untrusted: sizes, counts and depths
 //! are bounded.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdout, Command, Stdio};
 
 use flate2::bufread::ZlibDecoder;
 use sha1::Sha1;
@@ -581,7 +582,127 @@ trait Transport {
 }
 
 fn transport(url: &str) -> Option<Box<dyn Transport>> {
-    url.starts_with("https://").then(|| Box::new(Https(url.trim_end_matches('/').to_owned())) as Box<dyn Transport>)
+    if url.starts_with("https://") {
+        return Some(Box::new(Https(url.trim_end_matches('/').to_owned())));
+    }
+    if url.starts_with("file://") {
+        return None;
+    }
+    Some(Box::new(Ssh::of(url)?))
+}
+
+/// The `%XX` of an `ssh://` URL's part.
+fn decoded(s: &str) -> Option<String> {
+    String::from_utf8(file_path(&format!("file://{s}")).into_os_string().into_encoded_bytes()).ok()
+}
+
+/// s as one word of the remote shell's, quoted as git quotes it.
+fn quoted(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''").replace('!', r"'\!'"))
+}
+
+/// `ssh://[user@]host[:port]/path` or `user@host:path`.
+struct Ssh {
+    port: Option<String>,
+    /// `[user@]host`
+    to: String,
+    path: String,
+}
+
+impl Ssh {
+    fn of(url: &str) -> Option<Ssh> {
+        let (to, port, path) = match url.strip_prefix("ssh://") {
+            Some(rest) => {
+                let (authority, path) = rest.split_at(rest.find('/')?);
+                let (user, host) = authority.rsplit_once('@').map_or((None, authority), |(u, h)| (Some(u), h));
+                let (host, port) = match host.strip_prefix('[') {
+                    Some(v6) => v6.split_once(']').map(|(h, p)| (h, p.strip_prefix(':')))?,
+                    None => host.split_once(':').map_or((host, None), |(h, p)| (h, Some(p))),
+                };
+                let to = match user {
+                    Some(user) => format!("{}@{}", decoded(user)?, decoded(host)?),
+                    None => decoded(host)?,
+                };
+                let path = decoded(path)?;
+                let path = if path.starts_with("/~") { path[1..].to_owned() } else { path };
+                (to, port.filter(|p| !p.is_empty()).map(str::to_owned), path)
+            }
+            None => {
+                let (to, path) = url.split_once(':')?;
+                (to.to_owned(), None, path.to_owned())
+            }
+        };
+        // neither a user, a host nor a port that ssh would take for an option
+        let option = |s: &str| s.starts_with('-');
+        let host = to.rsplit_once('@').map_or(to.as_str(), |(_, h)| h);
+        if host.is_empty() || option(&to) || option(host) || port.as_deref().is_some_and(option) {
+            return None;
+        }
+        Some(Ssh { port, to, path })
+    }
+
+    /// ssh, as git finds it: what `GIT_SSH_COMMAND` says, a command line of the
+    /// shell's, else the program `GIT_SSH` names, else `ssh`.
+    fn program() -> Command {
+        let env = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
+        match env("GIT_SSH_COMMAND") {
+            // the arguments are the shell's "$@", never part of the line
+            Some(line) => {
+                let mut c = Command::new("sh");
+                c.arg("-c").arg(format!("{line} \"$@\"")).arg(line);
+                c
+            }
+            None => Command::new(env("GIT_SSH").unwrap_or_else(|| "ssh".into())),
+        }
+    }
+}
+
+/// Whether there is an ssh to run.
+pub(super) fn has_ssh() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let runs = |p: PathBuf| fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    ["GIT_SSH_COMMAND", "GIT_SSH"].iter().any(|n| std::env::var_os(n).is_some_and(|v| !v.is_empty()))
+        || std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|d| runs(d.join("ssh"))))
+}
+
+/// An answer read from ssh, which is waited for once dropped.
+struct Piped {
+    out: Option<BufReader<ChildStdout>>,
+    child: Child,
+}
+
+impl Read for Piped {
+    fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+        self.out.as_mut().map_or(Ok(0), |o| o.read(to))
+    }
+}
+
+impl Drop for Piped {
+    fn drop(&mut self) {
+        self.out = None; // it writes no more
+        let _ = self.child.wait();
+    }
+}
+
+impl Transport for Ssh {
+    fn ask(&self, command: &[u8]) -> Option<Box<dyn Read>> {
+        let mut ssh = Ssh::program();
+        ssh.args(["-o", "SendEnv=GIT_PROTOCOL"]);
+        if let Some(port) = &self.port {
+            ssh.args(["-p", port]);
+        }
+        ssh.arg(&self.to).arg(format!("git-upload-pack {}", quoted(&self.path)));
+        let mut child = ssh.env("GIT_PROTOCOL", "version=2").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().ok()?;
+        let (to, out) = (child.stdin.take(), child.stdout.take());
+        let mut answer = Piped { out: out.map(BufReader::new), child };
+        // then nothing more: ssh's input ends here. It ends before the answer
+        // is dropped too, or a server that was not asked would wait for more
+        let mut to = to?;
+        let asked = greeted(&mut answer).and_then(|()| to.write_all(command));
+        drop(to);
+        asked.ok()?;
+        Some(Box::new(answer))
+    }
 }
 
 /// git's smart HTTP.
@@ -599,7 +720,7 @@ impl Transport for Https {
 }
 
 impl Repo {
-    /// The repository at a `file://` or `https://` URL.
+    /// The repository at a `file://`, `https://` or SSH URL.
     pub(super) fn new(url: &str) -> Repo {
         let local = url.starts_with("file://").then(|| Local::open(&file_path(url))).flatten();
         Repo { url: url.to_owned(), local, remote: transport(url), refs: None, objects: HashMap::new() }

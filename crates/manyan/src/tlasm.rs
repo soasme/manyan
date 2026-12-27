@@ -1,7 +1,7 @@
 //! The TLA+ spec manager, `manyan -add`, `-remove`, `-lock` and `-sync`
 //! (docs/tlasm.md), with no `git`: manyan.c's `tl_*`, function by function,
-//! with its messages. A repository is `file://` or `https://`; SSH sources are
-//! the C program's alone. `-test` is its too.
+//! with its messages. A repository is `file://`, `https://` or over SSH, which
+//! runs the system's `ssh`. `-test` is the C program's alone.
 //!
 //! [`command`] is the whole command line, as `manyan` runs it in the current
 //! directory:
@@ -67,14 +67,12 @@ impl Repos {
         let at = match self.0.iter().position(|(u, _)| u == url) {
             Some(at) => at,
             None => {
-                if !url.starts_with("file://") && !url.starts_with("https://") {
+                if !url.starts_with("file://") && !url.starts_with("https://") && !git::has_ssh() {
                     let source = source(url);
                     let (host, path) = source.split_once('/').unwrap_or((&source, ""));
                     // a port of ssh's is not one of https's
                     let host = host.rsplit_once(':').filter(|(_, p)| p.bytes().all(|c| c.is_ascii_digit())).map_or(host, |(h, _)| h);
-                    return die(format_args!(
-                        "{url}: this package does not do SSH: write it https://{host}/{path}, or use the manyan program"
-                    ));
+                    return die(format_args!("{url}: SSH needs an ssh program on PATH, or write it https://{host}/{path}"));
                 }
                 self.0.push((url.to_owned(), Repo::new(url)));
                 self.0.len() - 1

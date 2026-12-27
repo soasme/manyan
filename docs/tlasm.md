@@ -361,15 +361,20 @@ What must be the same:
   and from a server that gives none by name, all its branches and tags. A
   file is taken as git stores it.
 
-The C program fetches all three kinds of source, through `git`. The packages
-do `file://` and `https://` alone, the latter by git's smart HTTP protocol,
-version 2, of SHA-1 repositories, and ask no credential helper: a private
-repository takes the C program.
-So a private `https://` repository does not work in the Python, npm or Rust
-package: the `manyan` program covers it. For an SSH source they stop with
-`tlasm: URL: this package does not do SSH: write it https://HOST/PATH, or use
-the manyan program`, but only where they would have to fetch it: a project
-already installed syncs as it is.
+The C program fetches all three kinds of source through `git`. The packages
+speak git's protocol themselves, version 2, of SHA-1 repositories:
+
+- `https://` over smart HTTP, with no credential helper: a private `https://`
+  repository does not work in the Python, npm or Rust package, and the
+  `manyan` program covers it.
+- SSH through the system's `ssh` program, as transport only:
+  `ssh -o SendEnv=GIT_PROTOCOL [-p PORT] [USER@]HOST "git-upload-pack 'PATH'"`
+  with `GIT_PROTOCOL=version=2`, so your configuration, agent, keys and known
+  hosts apply as they do to git. `GIT_SSH_COMMAND` or `GIT_SSH` name another,
+  as for git. The server must take `GIT_PROTOCOL`, as GitHub and GitLab do
+  (`AcceptEnv GIT_PROTOCOL` of an OpenSSH server). With no `ssh` to run:
+  `tlasm: URL: SSH needs an ssh program on PATH, or write it https://HOST/PATH`.
+  In a browser there is no SSH.
 
 ## CommunityModules
 
