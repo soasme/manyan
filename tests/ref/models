@@ -181,6 +181,9 @@ DefValueInst
 CfgInst
 CfgInstEq
 CfgInstMod
+CfgReplaceInstance
+CfgReplaceNamed
+CfgOverrideInstance
 Diamond
 BoundSet
 BoundSetOk
@@ -244,12 +247,13 @@ module_override_scoped_first
 LandAfterList
 LandLor
 CfgRows
+InstRec
+RecursiveUnfixedNot
+RecursiveUnfixedMany
+MutualFcn
 CaseArg
 FragFcnLazy
 FragPart
-CfgReplaceInstance
-CfgReplaceNamed
-CfgOverrideInstance
 FragPartFcn
 FragPartIn
 FragPartLazy
