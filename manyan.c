@@ -20417,6 +20417,7 @@ typedef struct {
 static Hidden *hidden_props;
 static int nhidden_props;
 static Expr *view_expr;
+static Expr *unmerged_view;   /* view_expr while it merges no states: what -view still shows */
 static Expr *periodic_expr;   /* _PERIODIC: TLC evaluates it at its progress reports */
 static Value **symmetry;     /* permutations of model values */
 static int nsymmetry;
@@ -21039,17 +21040,20 @@ static void fprint_state(FILE *f, Value **st);
    tuple as long as the constants and variables the VIEW uses pairs its
    values with them in turn, `/\\ name = value`, unless the VIEW is a LET.
    Returns whether TLC follows it with a blank line. */
+static Expr *shown_view(void) { return view_expr ? view_expr : unmerged_view; }
+
 static int fprint_shown(FILE *f, Value **st) {
-    if (!view_trace || !view_expr) {
+    Expr *view = shown_view();
+    if (!view_trace || !view) {
         fprint_state(f, st);
         return 1;
     }
     Value **saved = cur_state;
     cur_state = st;
-    Value *v = eval(view_expr, root_ctx);
+    Value *v = eval(view, root_ctx);
     cur_state = saved;
     int n, kept;
-    Def **ps = v->kind == V_TUPLE && v->n && unfold(view_expr)->kind != X_LET ? view_params(&n, &kept) : NULL;
+    Def **ps = v->kind == V_TUPLE && v->n && unfold(view)->kind != X_LET ? view_params(&n, &kept) : NULL;
     if (!ps || n != v->n) { fprintf(f, "%s\n", pretty(v)); return 0; }
     for (int i = 0; i < kept; i++) fprintf(f, "/\\ %s = %s\n", S(ps[i]->name), pretty(v->u.fcn.vals[i]));
     return 1;
@@ -21060,7 +21064,7 @@ static int alias_name;   /* the ALIAS, 0 if none */
 /* With -view, a reported state as its view's value, but for an ALIAS, which
    TLC prints instead: returns whether it printed it. */
 static int print_shown(Value **st) {
-    if (!view_trace || !view_expr || alias_name) return 0;
+    if (!view_trace || !shown_view() || alias_name) return 0;
     if (fprint_shown(stdout, st)) puts("");
     return 1;
 }
@@ -21619,7 +21623,7 @@ static void print_numbered(int number, int action, Value **st, Value **prev, Val
     numbered_text.n = 0;
     if (numbered_text.s) numbered_text.s[0] = 0;
     /* With -difftrace TLC prints a state after another as what changed, not as the view. */
-    int diff = diff_trace && prev && !alias_name, shown = view_trace && view_expr && !alias_name && !diff;
+    int diff = diff_trace && prev && !alias_name, shown = view_trace && shown_view() && !alias_name && !diff;
     if (ready_text) buf_puts(&numbered_text, ready_text), ready_text = NULL;
     else if (!diff && !shown) trace_state_text(&numbered_text, st, next, number, diff_trace && prev);
     begin_message(2217, M_STATE);
@@ -33488,6 +33492,11 @@ static void sim_print_stopped(States *b, int counted) {
    state's values as the behavior made them, which TLC prints. */
 static int *sim_order, *sim_acts, sim_n;
 static Value ***sim_made;
+/* Under a VIEW or SYMMETRY, TLC's own check of a behavior (LiveCheck1), but
+   with -strict: the behavior's states and the state kept for each. */
+static int sim_tlc, *sim_pos, sim_npos;
+static Value ***sim_trace_values;
+static int *sim_trace_acts;
 static int known_states;   /* of the atoms' values kept */
 
 static void live_eval(int lo, int n, int own);
@@ -33508,20 +33517,31 @@ static int sim_violates(States *trace) {
     if (fp_size) memset(fp_table, 0, sizeof(FpSlot) * (size_t)fp_size);
     while (nfp_runs) fp_run_free(&fp_runs[--nfp_runs]);
     fp_spilled = 0;
+    /* With -strict neither a VIEW nor SYMMETRY merges a behavior's states:
+       each is checked as it is, so a counterexample is a behavior. The VIEW
+       is evaluated on each all the same, for its errors. */
+    sim_tlc = !strict && (view_expr || nsymmetry);
+    for (int i = 0; strict && view_expr && i < trace->n; i++) fingerprint(trace->a[i], i + 1);
+    Expr *view = view_expr;
+    int symmetries = nsymmetry;
+    if (strict) unmerged_view = view, view_expr = NULL, nsymmetry = 0;
     int prev = -1;
     sim_order = xrealloc(sim_order, sizeof(int) * (size_t)(trace->n + 1));
     sim_acts = xrealloc(sim_acts, sizeof(int) * (size_t)(trace->n + 1));
     sim_made = xrealloc(sim_made, sizeof(Value **) * (size_t)(trace->n + 1));
     sim_n = 0;
+    sim_pos = xrealloc(sim_pos, sizeof(int) * (size_t)(trace->n + 1));
+    sim_trace_values = trace->a, sim_trace_acts = trace->act, sim_npos = trace->n;
     for (int i = 0; i < trace->n; i++) {
         Value **st = trace->a[i];
         uint64_t fp = fingerprint(st, i + 1);
         int s = fp_find(fp);
-        if (s >= 0 && s == prev) continue;
+        if (s >= 0 && s == prev) { sim_pos[i] = s; continue; }
         if (s < 0) s = add_state(st, fp, prev, -1, sim_n + 1), sim_made[s] = st;
         sim_acts[sim_n] = prev < 0 ? STUTTER : trace->act[i];
         if (prev >= 0) add_edge(prev, s, sim_acts[sim_n]);
         sim_order[sim_n++] = s;
+        sim_pos[i] = s;
         prev = s;
     }
     sigjmp_buf here, *outer = handler;
@@ -33531,6 +33551,7 @@ static int sim_violates(States *trace) {
         ErrorState first = error_save();
         live_eval(0, nstates, 0);
         error_restore(&first);
+        view_expr = view, unmerged_view = NULL, nsymmetry = symmetries, sim_tlc = 0;
         raise_error();
     }
     decoded_reset();   /* TLC evaluates the conditions on each state and step as it adds them */
@@ -33538,6 +33559,7 @@ static int sim_violates(States *trace) {
     int violated = live_violated();
     handler = outer;
     sim_n = 0;
+    view_expr = view, unmerged_view = NULL, nsymmetry = symmetries, sim_tlc = 0;
     return violated;
 }
 
@@ -39928,7 +39950,7 @@ static int lasso_replay(Value **from, int p, int s, int64_t level, int fair) {
 static Value ***lasso_values(int *ls, int n, int *acts) {
     Value ***v = NEWN(Value **, n);
     for (int i = 0; i < n; i++) {
-        if (simulating) { v[i] = sim_made[ls[i]]; continue; }
+        if (simulating) { v[i] = sim_tlc && i < sim_npos ? sim_trace_values[i] : sim_made[ls[i]]; continue; }
         int a = lasso_replay(i ? v[i - 1] : NULL, i && lasso_nodes ? lasso_nodes[i - 1] : -1, ls[i], i, i > lasso_entry);
         if (i && a >= 0 && acts) acts[i] = a;
         v[i] = replay_match;
@@ -41668,6 +41690,104 @@ static void view_build(TF *negated) {
     live_expanded = counted;
 }
 
+/* Node p as TLC creates it in a behavior's state s of values vals. */
+static void sim_node(int p, int s, Value **vals) {
+    vnodes_room();
+    vnode[p] = variant(s, vals);
+    vnode[p]->n = 0;
+}
+
+/* The step of node p to node q, between the states of the variants given. */
+static void sim_step(int p, int q, Value **from, Value **to, int depth) {
+    char *h = variant_atoms(from, to, depth), *at = variant_atoms(from, NULL, depth);
+    for (int i = 0; i < natoms; i++)   /* TLC takes a <>[] state predicate on the step's first state */
+        if (atoms[i]->index == i && !atoms[i]->action) h[i] = at[i];
+    vnodes_room();
+    vedge_add(p, q, h);
+}
+
+static int sim_stepped(int p, int q) {
+    for (int i = 0; i < vedges[p].n; i++) if (vedges[p].to[i] == q) return 1;
+    return 0;
+}
+
+static void vedges_close(void) {
+    vnodes_room();
+    for (int p = 0; p < npnodes; p++) {
+        VEdges *r = &vedges[p];
+        PNode *pn = &pnodes[p];
+        pn->succ = product_raw(sizeof(int) * (size_t)(2 * r->n));
+        pn->nsucc = r->n;
+        if (r->n) memcpy(pn->succ, r->to, sizeof(int) * (size_t)r->n), memcpy(pn->succ + r->n, r->edge, sizeof(int) * (size_t)r->n);
+        xfree(r->to); xfree(r->edge);   /* act the search reads */
+    }
+}
+
+/* TLC's behavior graph of a behavior (LiveCheck1.constructBEGraph): a node
+   for each view and tableau node, of the state it was created in, and one
+   step between two of them, of the states it was first taken between.
+   Without a tableau every node steps to itself; with one, only the nodes
+   new at a position step on from the next. */
+static void sim_begraph(TF *negated, int *roots, int nroots) {
+    product_acts = 1;
+    variants = xcalloc((size_t)nstates, sizeof(Variant *));
+    for (int p = 0; p < nvnodes; p++) xfree(vedges[p].act);   /* the graph before */
+    nvnodes = 0;
+    Value **prev = sim_trace_values[0];
+    int depth = state_depth(sim_pos[0]);
+    for (int i = 0; i < nroots; i++) sim_node(roots[i], sim_pos[0], prev);
+    if (!negated) {
+        int src = roots[0];
+        sim_step(src, src, prev, prev, depth);
+        for (int i = 1; i < sim_npos; i++) {
+            Value **st = sim_trace_values[i];
+            int s = sim_pos[i], t = pnodes[roots[0]].tnode, q = pnode_find(s, t, 0);
+            if (q < 0) {
+                sim_node(q = pnode_find(s, t, 1), s, st);
+                sim_step(q, q, st, st, state_depth(s));
+                sim_step(src, q, prev, st, state_depth(s));
+            }
+            else if (!sim_stepped(src, q)) sim_step(src, q, prev, st, state_depth(s));
+            src = q, prev = st;
+        }
+    }
+    else {
+        for (int i = 0; i < nroots; i++) {
+            int t = pnodes[roots[i]].tnode;
+            tnode_expand(t);
+            for (int k = 0; k < tnodes[t].nsucc; k++) {
+                int q = pnode_find(sim_pos[0], tnodes[t].succ[k], 0);
+                if (q >= 0) sim_step(roots[i], q, prev, prev, depth);
+            }
+        }
+        int *from = roots, nfrom = nroots;
+        for (int i = 1; i < sim_npos; i++) {
+            Value **st = sim_trace_values[i];
+            int s = sim_pos[i], *fresh = NULL, nfresh = 0;
+            Variant *to = variant(s, st);
+            /* the nodes new at the position before, then those new here, which stutter */
+            for (int j = 0; j < nfrom + nfresh; j++) {
+                int p = j < nfrom ? from[j] : fresh[j - nfrom], t = pnodes[p].tnode;
+                tnode_expand(t);
+                for (int k = 0; k < tnodes[t].nsucc; k++) {
+                    int u = tnodes[t].succ[k], q = pnode_find(s, u, 0);
+                    if (q < 0) {
+                        if (!variant_admits(u, to)) continue;
+                        PUSH(fresh, nfresh, q = pnode_find(s, u, 1));
+                        sim_node(q, s, st);
+                    }
+                    else if (sim_stepped(p, q)) continue;
+                    sim_step(p, q, j < nfrom ? prev : st, st, state_depth(s));
+                }
+            }
+            from = fresh, nfrom = nfresh;
+            prev = st;
+        }
+    }
+    vedges_close();
+    xfree(variants);
+}
+
 /* The action t on node p's k-th step: a failing one raises its error. */
 static int view_step_holds(TF *t, int p, int k) {
     char *act = vedges[p].act[k];
@@ -41689,7 +41809,7 @@ static int pem_holds_view(TF *f, int p, int k) {
     case TF_AND: return pem_holds_view(f->a, p, k) && pem_holds_view(f->b, p, k);
     case TF_OR: return pem_holds_view(f->a, p, k) || pem_holds_view(f->b, p, k);
     default:
-        if (f->action) return view_step_holds(f, p, k);
+        if (f->action || (sim_tlc && k >= 0)) return view_step_holds(f, p, k);
         return vnode[p] && vnode[p]->st ? variant_holds(f, vnode[p]) : atom_holds_on(f, pnodes[p].state, NULL);
     }
 }
@@ -41801,7 +41921,7 @@ static int sim_nconds(void) { return pem->aes.n + pem->aea.n + promises.n; }
 static int sim_meet_node(int p, char *met) {
     int n = 0;
     for (int i = 0; i < pem->aes.n; i++)
-        if (!met[i] && pem_holds(pem->aes.v[i], pnodes[p].state, -1, -1)) met[i] = 1, n++;
+        if (!met[i] && pem_node_holds(pem->aes.v[i], p)) met[i] = 1, n++;
     for (int i = 0; i < promises.n; i++) {
         char *m = &met[pem->aes.n + pem->aea.n + i];
         if (!*m && pem_fulfils(p, i)) *m = 1, n++;
@@ -41815,7 +41935,7 @@ static int sim_meet_edge(int p, int k, char *met) {
     int n = 0;
     for (int j = 0; j < pem->aea.n; j++) {
         char *m = &met[pem->aes.n + j];
-        if (!*m && pem_holds(pem->aea.v[j], pn->state, pnode_step(pn, k), pnodes[pn->succ[k]].state)) *m = 1, n++;
+        if (!*m && (view_pem ? pem_holds_view(pem->aea.v[j], p, k) : pem_holds(pem->aea.v[j], pn->state, pnode_step(pn, k), pnodes[pn->succ[k]].state))) *m = 1, n++;
     }
     return n;
 }
@@ -42014,10 +42134,12 @@ static int sim_search(int *roots, int nroots) {
     /* TLC's StateTraceResolver: the lasso's nth state printed is the
        behavior's nth, stuttering where the root's state is the last, else
        back to the root's position by the behavior's next step. */
-    if (!strict && n <= sim_n && (n < sim_n || pnodes[sim_hit].state == sim_order[n - 1])) {
-        for (int i = 0; i < n; i++) ls[i] = sim_order[i], la[i] = i ? sim_acts[i] : -1;
+    /* Under a VIEW or SYMMETRY those are the behavior's own, stutters too. */
+    int *at = sim_tlc ? sim_pos : sim_order, *by = sim_tlc ? sim_trace_acts : sim_acts, count = sim_tlc ? sim_npos : sim_n;
+    if (!strict && n <= count && (n < count || pnodes[sim_hit].state == at[n - 1])) {
+        for (int i = 0; i < n; i++) ls[i] = at[i], la[i] = i ? by[i] : -1;
         if (pnodes[sim_hit].state == ls[n - 1]) print_lasso(ls, la, n, -1, -2, entry);
-        else print_lasso(ls, la, n, entry, sim_acts[n], entry);
+        else print_lasso(ls, la, n, entry, by[n], entry);
         return 1;
     }
     /* by no action, as TLC's simulator; TLC so too where it comes back into that state, -strict going back to it */
@@ -42376,7 +42498,8 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
     tnodes_reset();
     product_reset();
     int *roots, nroots = live_roots(tf, &roots);
-    if (view_pem) view_build(tf);
+    if (sim_tlc && view_pem) sim_begraph(tf, roots, nroots);
+    else if (view_pem) view_build(tf);
     else if (!sim_n) {
         live_build(tf, 0, NULL);
         if (tf) tnodes_check_all();
@@ -42391,7 +42514,7 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
         if (tfl_same(pems[j].tf.v, pems[j].tf.n, pems[i].tf.v, pems[i].tf.n)) pem_job[njob++] = j;
     if (sim_n) {
         sim_pems = pems, sim_models = pem_job, sim_nmodels = njob;
-        sim_eval();
+        if (!view_pem) sim_eval();
         return sim_search(roots, nroots);
     }
     int offered = prune && njob > 8 && !view_pem;   /* the pass costs a few searches */
@@ -42494,8 +42617,8 @@ static int view_hides(void) {
 
 static int pem_violated(void) {
     view_pem = 0;   /* left set by an error */
-    if (!ntemporal_props || (nsymmetry && (strict || sim_n || exit_requested))) return -1;
-    if (view_expr && (strict || sim_n || exit_requested)) return -1;
+    if (!ntemporal_props || (nsymmetry && !sim_tlc && (strict || sim_n || exit_requested))) return -1;
+    if (view_expr && !sim_tlc && (strict || sim_n || exit_requested)) return -1;
     decoded_reset();
     tf_reset();
     TF *f = NULL, *neg = NULL;
@@ -42529,7 +42652,7 @@ static int pem_violated(void) {
         pems[i].aea_bits = cond_bits(conds_e, pems[i].aea);
     }
     atom_cache_reset();
-    view_pem = (view_expr || nsymmetry) && view_hides();
+    view_pem = sim_tlc || ((view_expr || nsymmetry) && view_hides());
     live_negated = f;
     pem_filled = (TFList){0};
     int *first = NEWN(int, d.n), ngroups = 0;   /* each group's first error model */
@@ -51349,7 +51472,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
@@ -51368,7 +51491,7 @@ static void reset_check(void) {
     Z(w_at); Z(w_end); Z(wv_at); Z(wv_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
     Z(nforked); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
     Z(behavior_all); Z(behavior_b); Z(sim_failed); Z(sim_bad); Z(sim_defers); Z(sim_defers_cap);
-    Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_made); Z(sim_n); Z(sim_init_states); Z(sim_fresh);
+    Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_made); Z(sim_n); Z(sim_tlc); Z(sim_pos); Z(sim_npos); Z(sim_trace_values); Z(sim_trace_acts); Z(sim_init_states); Z(sim_fresh);
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(spec_call); Z(integers_read); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern); Z(while_f0); Z(while_g0); Z(nwhiles); Z(temporal_depth);
