@@ -430,13 +430,16 @@ theorem written_property_holds_model {mods : List Module} {m₀ fm m : Module} {
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ b : _root_.Nat → _root_.String → V, writtenInit M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b 0) →
       (∀ i, writtenStep M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b i) (b (i + 1))) →
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos =>
         M.holds (writtenAtom M ι (M.writtenScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ ops) (substLets mods m₀ fm) mods m₀ a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_model h3 hsub hw hmd hord hok hspec h hx
-  refine ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι b hi hs hsat => ?_⟩
+  refine ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι b hi hs => ?_⟩
   have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwm
-  refine hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι b ((written_init key).1 hi)
-    (fun i => (written_step key).1 (hs i)) ((Ltl.sat_congr _ (ha.imp fun a h k pos => ?_)).1 hsat)
+  obtain ⟨hcalm, hno⟩ := hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι b ((written_init key).1 hi)
+    (fun i => (written_step key).1 (hs i))
+  refine ⟨hcalm, fun hsat => hno ((Ltl.sat_congr _ (ha.imp fun a h k pos => ?_)).1 hsat)⟩
   rw [writtenAtom_eq (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h.2.2]
 
 universe u in
@@ -476,13 +479,15 @@ theorem written_property_violated_model {mods : List Module} {m₀ fm m : Module
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       writtenInit M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b 0) ∧
       (∀ i, writtenStep M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b i) (b (i + 1))) ∧
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos =>
         M.holds (writtenAtom M ι (M.writtenScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ ops) (substLets mods m₀ fm) mods m₀ a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := model_property_violated_model h3 hsub hw hmd hcon hacon hord hok hspec h hx
   refine ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => ?_⟩
   have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwm
-  obtain ⟨h1, h2, -, hsat⟩ := hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι
-  exact ⟨(written_init key).2 h1, fun i => (written_step key).2 (h2 i),
+  obtain ⟨h1, h2, hcalm, hsat⟩ := hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι
+  exact ⟨(written_init key).2 h1, fun i => (written_step key).2 (h2 i), hcalm,
     (Ltl.sat_congr _ (ha.imp fun a h k pos => by rw [writtenAtom_eq (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h.2.2])).2 hsat⟩
 
 universe u in

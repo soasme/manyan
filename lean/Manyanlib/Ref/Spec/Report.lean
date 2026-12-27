@@ -110,6 +110,18 @@ theorem pick_holds {x : _root_.String} {e : Expr} {f : Formula} {props : List (_
   have := toLtl_mono (c := c) (Z₁ := Z) (Z₂ := Calm.assumed) (fun _ _ _ _ => rfl) [] false e' 0 f' hf'
   rw [hf] at this; cases this; exact k ha
 
+/-- `pick_holds` of a theorem that says something of the `CASE`s the formula was written
+with too (`CalmIn`): said of those, not of all taken to leave no value open. -/
+theorem pick_calm {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)} {c : Ctx}
+    {A : Formula → Prop} {C : Expr → Calm → Formula → Prop}
+    (h : ∃ e' f' Z, (x, e') ∈ props ∧ toLtl c [] false e' 0 Z = .ok f' ∧ (A f' → C e' Z f'))
+    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : toLtl c [] false e 0 Calm.assumed = .ok f) (ha : A f) :
+    ∃ Z, toLtl c [] false e 0 Z = .ok f ∧ C e Z f := by
+  obtain ⟨e', f', Z, he', hf', k⟩ := h
+  obtain rfl := hu e' he'
+  have := toLtl_mono (c := c) (Z₁ := Z) (Z₂ := Calm.assumed) (fun _ _ _ _ => rfl) [] false e' 0 f' hf'
+  rw [hf] at this; cases this; exact ⟨Z, hf', k ha⟩
+
 /-- `pick_holds` of a theorem that gives a lasso too, whose formula was written with the
 `CASE`s it left no value open at. -/
 theorem pick_violated {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)} {md : Ref.Model}
@@ -280,7 +292,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           let ha := (Ltl.All_of_find hfa).imp fun a h => by simpa using h
           let A₀ : Formula → Prop := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
             propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true
-          let holds := fun r h hx => pick_holds (A := A₀)
+          let holds := fun r h hx => pick_calm (A := A₀)
             (model_property_holds_model.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha
           -- of the module as written, `writtenOkL?` of the model's expressions and `writtenAtomOk?` of each atom
           let aok (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) :=
@@ -294,7 +306,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               simp at h1
               exact ⟨h1.1, h1.2, List.all_eq_true.1 (Bool.and_eq_true _ _ ▸ hwr).2 a ha'⟩
           let wholds (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (hwr : aok W = true) :=
-            fun r h hx => pick_holds (A := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+            fun r h hx => pick_calm (A := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
                 propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true ∧
                 writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a = true) (written_property_holds_model.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub
               hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec (r := r) (x := x) h hx
