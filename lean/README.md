@@ -1229,12 +1229,25 @@ The open part of the semantics scoreboard's rows 15 (`f[x]`, `DOMAIN`), 16
 or set ref keeps unevaluated (`tests/ref`):
 
 - A function whose body is a set or a function, named or applied in place
-  (`Sub == [i \in Nat |-> SUBSET {i}]`, `[i \in Nat |-> [j \in Nat |-> i + j]]`:
-  `FragFcnLazy` Outside*, `FragPartLazy` OutsideBody and OutsideApart,
-  `FragPartFcn` OutsideMember, `ExceptLazy` 4 and 5, `FcnLazyOps` 6). `LazyFcnRep`
-  and `FcnValRep` give a `Rep` where the function is applied, which is a value written
-  out; the application of these is a set or a function kept unevaluated, which has
-  no rep yet (`SetRep` on application, `EnvRep` and `update_fcnValRep` for it).
+  (`Sub == [i \in Nat |-> SUBSET {i}]`, `[i \in Nat |-> [j \in Nat |-> i + j]]`).
+  `Spec/LazyRep.lean` gives such a value a rep, `LRep M ι w K d v u` (a value written out,
+  a set kept unevaluated, or a function kept unevaluated whose values are an `LRep` of depth
+  `d - 1`), and its closure under `f[x]`, `DOMAIN`, `EXCEPT` (nested keys, a literal value)
+  and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
+  literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
+  `EXCEPT`, `=` and `#` of what is written out), and `model_assume_lazy` is
+  `model_assume_holds` for it (`assumeReport`'s second branch, a plain `proved`, not `as
+  written`: the module as written is not read). Proved now: `ExceptLazy` 4 and 5, `FcnLazyOps` 6.
+  Open: an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; a body that is
+  a set (`Sub`: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept, OutsideCompared, and
+  `=` of two sets, which needs `lazyB?` to read set bodies and `DefsLRep` the definition);
+  `=` of a function kept unevaluated and a tuple or one written out (`FragPartLazy`
+  OutsideApart, `FragPartFcn` OutsideMember, whose `=` the evaluator answers where the
+  expressions are syntactically the same, `FragPartLazy` OutsideBody); these four are
+  invariants, which `proofReport` proves through `invariant_holds` (`Complete.lean`, `InvE`):
+  a `model_invariant_lazy` beside `model_invariant_holds` needs a version of `invariant_den`
+  for `lazyE?`, which is outside `Spec/LazyRep.lean`.
 - A recursive function `[fact EXCEPT ![0] = 5]` (`ExceptLazy` 6): `fact` is read only
   where it is applied inside its own body (`appSelf`), and `FcnE` names only the
   definitions `f == [x \in S |-> e]` (`θ.fcns`).
