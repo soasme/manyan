@@ -475,26 +475,75 @@ def Expr.expand (defs : List (String × List String × Expr)) (want : String →
     let e' := e'.unlet letWant s!"y{k}"
     if e'.same e then pure e else Expr.expand defs want letWant fuel e'
 
+/-- `UNCHANGED v`, `[A]_v` and `<<A>>_v` as the primes they are
+(`v' = v`), so that `Expr.primedTo` renames `v'` and not the `v` of the
+current state. -/
+def Expr.primesOut : Expr → Expr
+  | .op "UNCHANGED" [a] => let a := a.primesOut; .op "=" [.op "'" [a], a]
+  | .op "[A]_" [a, v] => let v := v.primesOut; .op "\\/" [a.primesOut, .op "=" [.op "'" [v], v]]
+  | .op "<<A>>_" [a, v] => let v := v.primesOut; .op "/\\" [a.primesOut, .op "~" [.op "=" [.op "'" [v], v]]]
+  | .op o args => .op o (args.attach.map fun ⟨a, _⟩ => a.primesOut)
+  | .bind b x s body => .bind b x s.primesOut body.primesOut
+  | .lambda ps body => .lambda ps body.primesOut
+  | .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.primesOut))
+  | .recordSet fs => .recordSet (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.primesOut))
+  | .except f us => .except f.primesOut
+      (us.attach.map fun ⟨q, _⟩ => (q.1.attach.map fun ⟨k, _⟩ => k.primesOut, q.2.primesOut))
+  | .letIn x ps d body => .letIn x ps d.primesOut body.primesOut
+  | .case arms other => .case (arms.attach.map fun ⟨a, _⟩ => (a.1.primesOut, a.2.primesOut))
+      (match other with | some o => some o.primesOut | none => none)
+  | e => e
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›; cases q;
+       simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
+
 /-- In the twin `e` of an `ENABLED`, each variable of `xs` where a prime
 reaches it, as `UNCHANGED` and `[A]_v`'s `v` do, written `x^j`. -/
-def Expr.primedTo (xs : List String) (j : String) : Bool → Nat → Expr → Expr
-  | _, 0, e => e
-  | pr, n + 1, e => match e with
-    | .name x => if pr && xs.contains x then .name (x ++ "^" ++ j) else e
-    | .op "'" [a] => .op "'" [a.primedTo xs j true n]
-    | .op "UNCHANGED" [a] => .op "UNCHANGED" [a.primedTo xs j true n]
-    | .op "[A]_" [a, v] => .op "[A]_" [a.primedTo xs j pr n, v.primedTo xs j true n]
-    | .op "<<A>>_" [a, v] => .op "<<A>>_" [a.primedTo xs j pr n, v.primedTo xs j true n]
-    | .op o args => if pr && xs.contains o then .op (o ++ "^" ++ j) (args.map (·.primedTo xs j pr n))
-      else .op o (args.map (·.primedTo xs j pr n))
-    | e => Id.run (e.mapKids (m := Id) (pure <| Expr.primedTo xs j pr n ·))
+def Expr.primedTo (xs : List String) (j : String) (pr : Bool) : Expr → Expr
+  | .name x => if pr && xs.contains x then .name (x ++ "^" ++ j) else .name x
+  | .op "'" [a] => .op "'" [a.primedTo xs j true]
+  | .op "UNCHANGED" [a] => .op "UNCHANGED" [a.primedTo xs j true]
+  | .op "[A]_" [a, v] => .op "[A]_" [a.primedTo xs j pr, v.primedTo xs j true]
+  | .op "<<A>>_" [a, v] => .op "<<A>>_" [a.primedTo xs j pr, v.primedTo xs j true]
+  | .op o args =>
+    let args := args.attach.map fun ⟨a, _⟩ => a.primedTo xs j pr
+    if pr && xs.contains o then .op (o ++ "^" ++ j) args else .op o args
+  | .bind b x s body => .bind b x (s.primedTo xs j pr) (body.primedTo xs j pr)
+  | .lambda ps body => .lambda ps (body.primedTo xs j pr)
+  | .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.primedTo xs j pr))
+  | .recordSet fs => .recordSet (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.primedTo xs j pr))
+  | .except f us => .except (f.primedTo xs j pr)
+      (us.attach.map fun ⟨q, _⟩ => (q.1.attach.map fun ⟨k, _⟩ => k.primedTo xs j pr, q.2.primedTo xs j pr))
+  | .letIn x ps d body => .letIn x ps (d.primedTo xs j pr) (body.primedTo xs j pr)
+  | .case arms other => .case (arms.attach.map fun ⟨a, _⟩ => (a.1.primedTo xs j pr, a.2.primedTo xs j pr))
+      (match other with | some o => some (o.primedTo xs j pr) | none => none)
+  | e => e
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›; cases q;
+       simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
 /-- Each `ENABLED A`, `WF_v(A)` and `SF_v(A)` of `e`, innermost first,
 marked `$in(A, <<<<x^j, x>>, ...>>, T)` (of `WF_v`, its `<<A>>_v`): `T`
 the action expanded (`defs`, those of `impure`), each `x` of `xs` a prime
 reaches written `x^j`. One an inner instance marked keeps its marks and
 gains this instance's. -/
-def Expr.markAt (xs : List String) (defs : List (String × List String × Expr)) (impure : List String) :
+def Expr.markAt (of_ : String) (xs : List String) (defs : List (String × List String × Expr)) (impure : List String) :
     Nat → Expr → StateM Nat Expr
   | 0, e => pure e
   | n + 1, e => do
@@ -504,13 +553,18 @@ def Expr.markAt (xs : List String) (defs : List (String × List String × Expr))
         | _ => (a, [], a)
       let t ← t.expand defs (fun x _ => impure.contains x)
         (fun ps d _ => primesHere xs ps d || d.uses.any impure.contains) 64
-      let t ← t.markAt xs defs impure n
+      let t ← t.markAt of_ xs defs impure n
       let j ← modifyGet fun k => (k, k + 1)
-      let j := toString j
-      let tup := tup.map (·.primedTo xs j false n) ++ xs.map fun x => .op "<<>>" [.name (x ++ "^" ++ j), .name x]
-      pure (.op "$in" [a, .op "<<>>" tup, t.primedTo xs j false n])
+      let j := toString j ++ "." ++ of_
+      let tup := tup.map (·.primedTo xs j false) ++ xs.map fun x => .op "<<>>" [.name (x ++ "^" ++ j), .name x]
+      pure (.op "$in" [a, .op "<<>>" tup, t.primesOut.primedTo xs j false])
     match e with
-    | .op "ENABLED" [a] => do pure (.op "ENABLED" [← mark a])
+    -- where no prime under it is renamed (a module already twinned), as written
+    | .op "ENABLED" [a] => do
+      match a, ← mark a with
+      | .op "$in" _, m => pure (.op "ENABLED" [m])
+      | _, m@(.op "$in" [_, _, t]) => pure (.op "ENABLED" [if t.same a then a else m])
+      | _, m => pure (.op "ENABLED" [m])
     | .op "WF_" [v, a] | .op "SF_" [v, a] => do
       let o := match e with | .op o _ => o | _ => ""
       match a with
@@ -518,42 +572,42 @@ def Expr.markAt (xs : List String) (defs : List (String × List String × Expr))
       | _ => do
         let m ← mark (.op "<<A>>_" [a, v])
         pure (.op o [v, match m with | .op "$in" (_ :: r) => .op "$in" (a :: r) | m => m])
-    | e => e.mapKids (Expr.markAt xs defs impure n)
+    | e => e.mapKids (Expr.markAt of_ xs defs impure n)
 
 /-- `e`, a definition of an instance whose module's variables are named
 `xs` in it and whose definitions are `defs`, as Specifying Systems has
 it (above): each call of a definition that reaches an `ENABLED`, or that
 is passed one, expanded, then each `ENABLED` marked (`markAt`). -/
-def Expr.instEnabledOf (xs : List String) (defs : List (String × List String × Expr)) (en impure : List String)
+def Expr.instEnabledOf (of_ : String) (xs : List String) (defs : List (String × List String × Expr)) (en impure : List String)
     (e : Expr) : Expr :=
   let carries (a : Expr) := !a.enabledActs.isEmpty || a.uses.any fun y => en.contains y || y == "$in"
   let want (x : String) (args : List Expr) := en.contains x || impure.contains x && args.any carries
   -- a LET's definition that primes, of a body with an `ENABLED`, is expanded too
   let letWant (ps : List String) (d body : Expr) :=
     carries d || !body.enabledActs.isEmpty && (primesHere xs ps d || d.uses.any impure.contains)
-  (do e.expand defs want letWant 64 >>= Expr.markAt xs defs impure 10000).run' 0
+  (do e.expand defs want letWant 64 >>= Expr.markAt of_ xs defs impure 10000).run' 0
 
-def Expr.instEnabled (xs : List String) (defs : List (String × List String × Expr)) (e : Expr) : Expr :=
+def Expr.instEnabled (of_ : String) (xs : List String) (defs : List (String × List String × Expr)) (e : Expr) : Expr :=
   if xs.isEmpty then e else
   let en := reaching defs fun _ e => !e.enabledActs.isEmpty || e.uses.contains "$in"
   let impure := reaching defs (primesHere xs)
-  e.instEnabledOf xs defs en impure
+  e.instEnabledOf of_ xs defs en impure
 
 /-- `instEnabled` of each definition of `ds`. -/
-def instEnabledAll (xs : List String) (defs ds : List (String × List String × Expr)) :
+def instEnabledAll (of_ : String) (xs : List String) (defs ds : List (String × List String × Expr)) :
     List (String × List String × Expr) :=
-  ds.map fun (d, ps, e) => (d, ps, e.instEnabled xs defs)
+  ds.map fun (d, ps, e) => (d, ps, e.instEnabled of_ xs defs)
 
 /-- As `instEnabledAll`, what `defs` reach read once for them all. -/
-def instEnabledAllFast (xs : List String) (defs ds : List (String × List String × Expr)) :
+def instEnabledAllFast (of_ : String) (xs : List String) (defs ds : List (String × List String × Expr)) :
     List (String × List String × Expr) :=
   if xs.isEmpty then ds else
   let en := reaching defs fun _ e => !e.enabledActs.isEmpty || e.uses.contains "$in"
   let impure := reaching defs (primesHere xs)
-  ds.map fun (d, ps, e) => (d, ps, e.instEnabledOf xs defs en impure)
+  ds.map fun (d, ps, e) => (d, ps, e.instEnabledOf of_ xs defs en impure)
 
 @[csimp] theorem instEnabledAll_fast : @instEnabledAll = @instEnabledAllFast := by
-  funext xs defs ds
+  funext of_ xs defs ds
   unfold instEnabledAll instEnabledAllFast Expr.instEnabled
   split <;> simp
 
