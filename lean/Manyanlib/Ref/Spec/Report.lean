@@ -65,7 +65,7 @@ structure Written (mods : List Module) (m : Module) (Ns : List _root_.String) (O
   hfl : flattenParts mods m [] (mods.length + 1) = .ok fm
   hcs : writtenConsts? val (Γ.map (·.1)) (valued val D Ns) O D = some (vs, D')
   hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D'')
-  hio : ops = [] ∨ m.instances = []
+  hio : ops = [] ∨ (m.instances = [] ∧ splicesWritten? mods m = false)
   hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true
   hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true
 
@@ -79,7 +79,7 @@ def written? (mods : List Module) (m : Module) (Ns : List _root_.String) (O S : 
   match hfl : flattenParts mods m [] (mods.length + 1), hcs : writtenConsts? val (Γ.map (·.1)) (valued val D Ns) O D with
   | .ok fm, some (vs, D') => match hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' with
     | some (ops, D'') =>
-      if hio : (ops.isEmpty || m.instances.isEmpty) = true then
+      if hio : (ops.isEmpty || (m.instances.isEmpty && !splicesWritten? mods m)) = true then
         if hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true then
           if hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true then
             some ⟨fm, vs, D', ops, D'', hfl, hcs, hops, by simpa [List.isEmpty_iff] using hio, hob, hlb⟩
