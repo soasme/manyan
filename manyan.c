@@ -38613,8 +38613,6 @@ static int setup_model(void) {
     Expr *spec = NULL, *init = NULL, *next = NULL, *e;
     int symmetry_name = 0, stray = 0, module_stray = 0, no_module = 0;   /* a name substituted for, or a module, the spec does not have */
     int *strays = NEWN(int, ncfg), nstrays = 0;
-    /* TLC takes the constants, then the invariants, then the rest but the
-       constraints, then the constraints, then the action constraints. */
     /* As TLC: the constants, the invariants, the specification, its
        properties, the constraints, the action constraints, _POSSIBLE, the
        view, the symmetry. */
