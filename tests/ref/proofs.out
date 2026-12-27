@@ -622,6 +622,9 @@ CfgReplaceInstance
 not proved: the substitution Tag <- Size is not of the fragment
 CfgReplaceNamed
 not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet

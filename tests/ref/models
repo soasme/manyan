@@ -183,6 +183,7 @@ CfgInstEq
 CfgInstMod
 CfgReplaceInstance
 CfgReplaceNamed
+CfgOverrideInstance
 Diamond
 BoundSet
 BoundSetOk

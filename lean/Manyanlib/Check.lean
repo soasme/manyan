@@ -64,14 +64,15 @@ def replacedInInstances (mods : List Module) (m : Module) (xs : List String) (fm
 
 /-- `fm`, `m` flattened, with TLC's reading of a configuration that replaces
 `x`, `x <- D` or `x = v`, a definition an instance without a name adds to
-`m`: it changes the root's references to `x`, not those of the instance's own
+`m`, one that is `LOCAL` or of a module with a constant or variable: it
+changes the root's references to `x`, not those of the instance's own
 definitions, which keep the instance's `x`, here `N$x` for the instance's module `N`. -/
 def ownInInstances (mods : List Module) (m : Module) (xs : List String) (fm : Module) : M Module := do
   let mut fm := fm
   for i in m.instances.filter (·.name.isEmpty) do
     let some n := mods.find? (·.name == i.module) | continue
     let n := hideLocals (← flatten mods n)
-    if n.consts.isEmpty && n.vars.isEmpty then continue   -- its definitions are shared (`sharedModules`)
+    if n.consts.isEmpty && n.vars.isEmpty && !i.isLocal then continue   -- its definitions are shared (`sharedModules`)
     let added := (instanceDefs i n).map (·.1)
     let kept := xs.filter fun x => added.contains x && n.defs.any (·.1 == x) && !m.defs.any (·.1 == x)
     let priv (x : String) := i.module ++ "$" ++ x
