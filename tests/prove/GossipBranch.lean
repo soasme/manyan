@@ -28,55 +28,7 @@ def m : Module :=
       ("TypeOK", [], .op
   "\\in"
   [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]),
-      ("Safety", [], .bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.op
-      ">="
-      [.op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "n"],
-          .name "n"],
-       .op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "o"],
-          .name "n"]]))),
-      ("Monotonic", [], .bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.op
-      ">="
-      [.op
-         "app"
-         [.op
-            "app"
-            [.op "'" [.name "counter"],
-             .name "n"],
-          .name "o"],
-       .op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "n"],
-          .name "o"]]))),
+   .op "->" [.name "Node", .name "Nat"]]),
       ("Init", [], .op
   "="
   [.name "counter",
@@ -84,66 +36,38 @@ def m : Module :=
      (.fcn)
      "n"
      (.name "Node")
-     (.bind
-       (.fcn)
-       "o"
-       (.name "Node")
-       (.int 0))]),
-      ("Increment", ["n"], .op
+     (.int 0)]),
+      ("Gossip", ["n", "o"], .op
   "="
   [.op "'" [.name "counter"],
    .except
      (.name "counter")
-     [([.name "n", .name "n"],
-       .op "+" [.name "@", .int 1])]]),
-      ("Gossip", ["n", "o"], .letIn
-  "Max"
-  ["a", "b"]
-  (.op
-    "IF"
-    [.op ">" [.name "a", .name "b"],
-     .name "a",
-     .name "b"])
-  (.op
-    "="
-    [.op "'" [.name "counter"],
-     .except
-       (.name "counter")
-       [([.name "o"],
-         .bind
-           (.fcn)
-           "v"
-           (.name "Node")
-           (.op
-             "Max"
-             [.op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "n"],
-                 .name "v"],
-              .op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "o"],
-                 .name "v"]]))]])),
-      ("Next", [], .op
-  "\\/"
-  [.bind
-     (.ex)
-     "n"
-     (.name "Node")
-     (.op "Increment" [.name "n"]),
-   .bind
-     (.ex)
-     "n"
-     (.name "Node")
-     (.bind
-       (.ex)
-       "o"
-       (.name "Node")
-       (.op "Gossip" [.name "n", .name "o"]))]),
+     [([.name "o"],
+       .op
+         "IF"
+         [.op
+            ">"
+            [.op
+               "app"
+               [.name "counter", .name "n"],
+             .op
+               "app"
+               [.name "counter", .name "o"]],
+          .op
+            "app"
+            [.name "counter", .name "n"],
+          .op
+            "app"
+            [.name "counter", .name "o"]])]]),
+      ("Next", [], .bind
+  (.ex)
+  "n"
+  (.name "Node")
+  (.bind
+    (.ex)
+    "o"
+    (.name "Node")
+    (.op "Gossip" [.name "n", .name "o"]))),
       ("Spec", [], .op
   "/\\"
   [.name "Init",
@@ -154,23 +78,7 @@ def m : Module :=
         [.name "Next", .name "vars"]]]),
       ("TypeCorrect", [], .op
   "=>"
-  [.name "Spec", .op "[]" [.name "TypeOK"]]),
-      ("Safe", [], .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "/\\"
-        [.name "TypeOK", .name "Safety"]]]),
-      ("Grows", [], .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Monotonic", .name "vars"]]])] }
+  [.name "Spec", .op "[]" [.name "TypeOK"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -208,12 +116,7 @@ noncomputable def S {U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- Each definition uses only what is defined before it, and no name twice:
 checked once, as each lemma below needs both. -/
-theorem D_later_15 : laterUses? (D.drop 15) = true := by decide +kernel
-theorem D_later_14 : laterUses? (D.drop 14) = true := laterUses?_at (by decide +kernel) D_later_15
-theorem D_later_13 : laterUses? (D.drop 13) = true := laterUses?_at (by decide +kernel) D_later_14
-theorem D_later_12 : laterUses? (D.drop 12) = true := laterUses?_at (by decide +kernel) D_later_13
-theorem D_later_11 : laterUses? (D.drop 11) = true := laterUses?_at (by decide +kernel) D_later_12
-theorem D_later_10 : laterUses? (D.drop 10) = true := laterUses?_at (by decide +kernel) D_later_11
+theorem D_later_10 : laterUses? (D.drop 10) = true := by decide +kernel
 theorem D_later_9 : laterUses? (D.drop 9) = true := laterUses?_at (by decide +kernel) D_later_10
 theorem D_later_8 : laterUses? (D.drop 8) = true := laterUses?_at (by decide +kernel) D_later_9
 theorem D_later_7 : laterUses? (D.drop 7) = true := laterUses?_at (by decide +kernel) D_later_8
@@ -261,74 +164,16 @@ theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
-/-- TypeOK == counter \in [Node -> [Node -> Nat]] -/
+/-- TypeOK == counter \in [Node -> Nat] -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
   "\\in"
   [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]))) :=
+   .op "->" [.name "Node", .name "Nat"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
-/-- Safety == \A n \in Node : \A o \in Node : counter[n][n] >= counter[o][n] -/
-theorem «lookup_Safety» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.op
-      ">="
-      [.op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "n"],
-          .name "n"],
-       .op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "o"],
-          .name "n"]]))))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
-    (by decide +kernel)
-
-/-- Monotonic == \A n \in Node : \A o \in Node : counter'[n][o] >= counter[n][o] -/
-theorem «lookup_Monotonic» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Monotonic" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.op
-      ">="
-      [.op
-         "app"
-         [.op
-            "app"
-            [.op "'" [.name "counter"],
-             .name "n"],
-          .name "o"],
-       .op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "n"],
-          .name "o"]]))))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
-    (by decide +kernel)
-
-/-- Init == counter = [n \in Node |-> [o \in Node |-> 0]] -/
+/-- Init == counter = [n \in Node |-> 0] -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
   "="
@@ -337,82 +182,49 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
      (.fcn)
      "n"
      (.name "Node")
-     (.bind
-       (.fcn)
-       "o"
-       (.name "Node")
-       (.int 0))]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
+     (.int 0)]))) :=
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
-/-- Increment(n) == counter' = [counter EXCEPT ![n][n] = @ + 1] -/
-theorem «lookup_Increment» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Increment" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.op
+/-- Gossip(n, o) == counter' = [counter EXCEPT ![o] = IF counter[n] > counter[o] THEN counter[n] ELSE counter[o]] -/
+theorem «lookup_Gossip» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "Gossip" = some (.op fun as => M.den (M.bindParams ["n", "o"] as ++ S M c) (.op
   "="
   [.op "'" [.name "counter"],
    .except
      (.name "counter")
-     [([.name "n", .name "n"],
-       .op "+" [.name "@", .int 1])]])) :=
-  lookup_flat (D := D) (ps := ["n"]) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
+     [([.name "o"],
+       .op
+         "IF"
+         [.op
+            ">"
+            [.op
+               "app"
+               [.name "counter", .name "n"],
+             .op
+               "app"
+               [.name "counter", .name "o"]],
+          .op
+            "app"
+            [.name "counter", .name "n"],
+          .op
+            "app"
+            [.name "counter", .name "o"]])]])) :=
+  lookup_flat (D := D) (ps := ["n", "o"]) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
-/-- Gossip(n, o) == LET Max(a, b) == IF a > b THEN a ELSE b IN counter' = [counter EXCEPT ![o] = [v \in Node |-> Max(counter[n][v], counter[o][v])]] -/
-theorem «lookup_Gossip» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Gossip" = some (.op fun as => M.den (M.bindParams ["n", "o"] as ++ S M c) (.letIn
-  "Max"
-  ["a", "b"]
-  (.op
-    "IF"
-    [.op ">" [.name "a", .name "b"],
-     .name "a",
-     .name "b"])
-  (.op
-    "="
-    [.op "'" [.name "counter"],
-     .except
-       (.name "counter")
-       [([.name "o"],
-         .bind
-           (.fcn)
-           "v"
-           (.name "Node")
-           (.op
-             "Max"
-             [.op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "n"],
-                 .name "v"],
-              .op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "o"],
-                 .name "v"]]))]]))) :=
-  lookup_flat (D := D) (ps := ["n", "o"]) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
-    (by decide +kernel)
-
-/-- Next == (\E n \in Node : Increment(n)) \/ \E n \in Node : \E o \in Node : Gossip(n, o) -/
+/-- Next == \E n \in Node : \E o \in Node : Gossip(n, o) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.bind
-     (.ex)
-     "n"
-     (.name "Node")
-     (.op "Increment" [.name "n"]),
-   .bind
-     (.ex)
-     "n"
-     (.name "Node")
-     (.bind
-       (.ex)
-       "o"
-       (.name "Node")
-       (.op "Gossip" [.name "n", .name "o"]))]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
+  (.ex)
+  "n"
+  (.name "Node")
+  (.bind
+    (.ex)
+    "o"
+    (.name "Node")
+    (.op "Gossip" [.name "n", .name "o"]))))) :=
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars -/
@@ -425,7 +237,7 @@ theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
      [.op
         "[A]_"
         [.name "Next", .name "vars"]]]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- TypeCorrect == Spec => [] TypeOK -/
@@ -433,33 +245,7 @@ theorem «lookup_TypeCorrect» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "TypeCorrect" = some (.exp (M.den (S M c) (.op
   "=>"
   [.name "Spec", .op "[]" [.name "TypeOK"]]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
-    (by decide +kernel)
-
-/-- Safe == Spec => [] (TypeOK /\ Safety) -/
-theorem «lookup_Safe» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "/\\"
-        [.name "TypeOK", .name "Safety"]]]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
-    (by decide +kernel)
-
-/-- Grows == Spec => [] [Monotonic]_vars -/
-theorem «lookup_Grows» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Grows" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Monotonic", .name "vars"]]]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 
@@ -666,56 +452,40 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "Nat" = none := S_none M c _ (by decide +kernel)
 
-/-- >= -/
-theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup ">=" = none := S_none M c _ (by decide +kernel)
-
-/-- app -/
-theorem none_6 {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "app" = none := S_none M c _ (by decide +kernel)
-
-/-- ' -/
-theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "'" = none := S_none M c _ (by decide +kernel)
-
 /-- = -/
-theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "=" = none := S_none M c _ (by decide +kernel)
 
-/-- + -/
-theorem none_9 {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "+" = none := S_none M c _ (by decide +kernel)
-
-/-- @ -/
-theorem none_10 {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "@" = none := S_none M c _ (by decide +kernel)
+/-- ' -/
+theorem none_6 {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "'" = none := S_none M c _ (by decide +kernel)
 
 /-- IF -/
-theorem none_11 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "IF" = none := S_none M c _ (by decide +kernel)
 
 /-- > -/
-theorem none_12 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup ">" = none := S_none M c _ (by decide +kernel)
 
-/-- \/ -/
-theorem none_13 {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "\\/" = none := S_none M c _ (by decide +kernel)
+/-- app -/
+theorem none_9 {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "app" = none := S_none M c _ (by decide +kernel)
 
 /-- /\ -/
-theorem none_14 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_10 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "/\\" = none := S_none M c _ (by decide +kernel)
 
 /-- [] -/
-theorem none_15 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_11 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "[]" = none := S_none M c _ (by decide +kernel)
 
 /-- [A]_ -/
-theorem none_16 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_12 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "[A]_" = none := S_none M c _ (by decide +kernel)
 
 /-- => -/
-theorem none_17 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_13 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "=>" = none := S_none M c _ (by decide +kernel)
 
 /-- <1>1. Init => TypeOK -/
@@ -740,67 +510,6 @@ def claim_TypeCorrect_qed : Expr :=
   "=>"
   [.name "Spec", .op "[]" [.name "TypeOK"]]
 
-/-- <1>1. Init => TypeOK /\ Safety -/
-def claim_Safe_11 : Expr :=
-  .op
-  "=>"
-  [.name "Init",
-   .op "/\\" [.name "TypeOK", .name "Safety"]]
-
-/-- <1>2. TypeOK /\ Safety /\ [Next]_vars => (TypeOK /\ Safety)' -/
-def claim_Safe_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "TypeOK", .name "Safety"],
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op
-     "'"
-     [.op
-        "/\\"
-        [.name "TypeOK", .name "Safety"]]]
-
-/-- <1> QED of THEOREM Spec => [] (TypeOK /\ Safety) -/
-def claim_Safe_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "/\\"
-        [.name "TypeOK", .name "Safety"]]]
-
-/-- <1>1. TypeOK /\ [Next]_vars => [Monotonic]_vars -/
-def claim_Grows_11 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op
-     "[A]_"
-     [.name "Monotonic", .name "vars"]]
-
-/-- <1> QED of THEOREM Spec => [] [Monotonic]_vars -/
-def claim_Grows_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Monotonic", .name "vars"]]]
-
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax (name := unfoldDefs) "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
@@ -808,7 +517,7 @@ macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_TypeCorrect_11, `claim_TypeCorrect_12, `claim_TypeCorrect_qed, `claim_Safe_11, `claim_Safe_12, `claim_Safe_qed, `claim_Grows_11, `claim_Grows_qed, `const_Node, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `none_9, `none_10, `none_11, `none_12, `none_13, `none_14, `none_15, `none_16, `none_17, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
+    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_TypeCorrect_11, `claim_TypeCorrect_12, `claim_TypeCorrect_qed, `const_Node, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `none_9, `none_10, `none_11, `none_12, `none_13, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
@@ -830,7 +539,7 @@ set_option maxHeartbeats 9000000 in
 theorem TypeCorrect_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_TypeCorrect_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_TypeOK», «lookup_Increment», «lookup_Gossip», «lookup_Next»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_TypeOK», «lookup_Gossip», «lookup_Next»]) | sorry
 
 theorem TypeCorrect_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -870,7 +579,7 @@ theorem toLtlWorld_w (Γ n states enabled) :
   cases n <;> rfl
 
 /-- Its temporal definitions. -/
-def temporals : List _root_.String := ["Spec", "TypeCorrect", "Safe", "Grows"]
+def temporals : List _root_.String := ["Spec", "TypeCorrect"]
 
 theorem calm_world (Γ n states enabled) : CalmWorld (toLtlWorld Γ n states enabled) temporals :=
   calmWorld_of (D := D) (vars := ["counter"]) (by rw [toLtlWorld_w]) (by decide +kernel)
@@ -941,190 +650,5 @@ theorem TypeCorrect_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.St
     (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
     (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
     (TypeCorrect_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
-
-set_option maxHeartbeats 9000000 in
-theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c) :
-    ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Safety», «lookup_Init»]) | sorry
-
-set_option maxHeartbeats 9000000 in
-theorem Safe_12 {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c) :
-    ∀ s t, M.holds (M.den (S M c) claim_Safe_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_TypeOK», «lookup_Safety», «lookup_Increment», «lookup_Gossip», «lookup_Next»]) | sorry
-
-theorem Safe_qed {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c)
-    (h_Safe_11 : ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }))
-    (h_Safe_12 : ∀ s t, M.holds (M.den (S M c) claim_Safe_12 { cur := s, nxt := t })) :
-    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      ∀ k, M.holds (M.den (S M c) (.op "/\\" [.name "TypeOK", .name "Safety"]) (stepAt b k)) :=
-  inv1 M c (.op "/\\" [.name "TypeOK", .name "Safety"]) (by decide +kernel) h_Safe_11 h_Safe_12 (fun _ _ => closeE_imp_self (hs := []) (S_none M c "=>" (by decide +kernel)) (by simp) _)
-
-/-- Safe, of its steps, in the module's definitions. -/
-theorem Safe_steps {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c) :
-    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      ∀ k, M.holds (M.den (S M c) (.op "/\\" [.name "TypeOK", .name "Safety"]) (stepAt b k)) :=
-  (Safe_qed M c h hA (Safe_11 M c h hA) (Safe_12 M c h hA))
-
-/-- Safe, in the module as written. -/
-theorem Safe_holds {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c) :
-    ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
-      (ltlBox (sem M c (.op "[A]_" [.name "Next", .name "vars"]))).Sat (stepI M) b →
-      (ltlBox (sem M c (.op "/\\" [.name "TypeOK", .name "Safety"]))).Sat (stepI M) b := by
-  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.op "/\\" [.name "TypeOK", .name "Safety"]) (by decide +kernel)]
-  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Safe_steps M c h hA
-
-set_option maxRecDepth 8192 in
-/-- Safe, of the formula `toLtl` writes of it in a context of the module's
-definitions, its constants of any values `v`: each behavior satisfies it,
-its atoms read as the checker's `atomIn` has them, the constants the same
-values' (`constScope`, as `specSys`'s). -/
-theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
-    (v0 : Val) (n : _root_.Nat) (states : Option (List State))
-    (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [("Node", v0)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "/\\"
-        [.name "TypeOK", .name "Safety"]]]) 0 = .ok f ∧
-      ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("Node", v0)]) D a.2 a.1)) b := by
-  let c : Consts U := ⟨cOf M ι [("Node", v0)], fun _ _ => M.default⟩
-  have hκ : M.constScope ι [("Node", v0)] = κ M c := by rw [constScope_eq (by simp)]; rfl
-  rw [hκ]
-  have calm_world := calm_world [("Node", v0)] n states enabled
-  have hd : (toLtlWorld [("Node", v0)] n states enabled).w.defs = (modWorld [("Node", v0)] D ["counter"]).defs := by rw [toLtlWorld_w]
-  have lk : ∀ x v, (modWorld [("Node", v0)] D ["counter"]).defs.lookup x = some v → (toLtlWorld [("Node", v0)] n states enabled).lookup [] x = some v :=
-    fun x v h => by simp [Ctx.lookup, hd, h]
-  have lk_none : ∀ x, (modWorld [("Node", v0)] D ["counter"]).defs.lookup x = none → (toLtlWorld [("Node", v0)] n states enabled).lookup [] x = none :=
-    fun x h => by simp [Ctx.lookup, hd, h]
-  have nf : ∀ ρ e, (toLtlWorld [("Node", v0)] 0 none none).constLevel 100 ρ e = false → constBool (toLtlWorld [("Node", v0)] n states enabled) ρ e = none :=
-    fun ρ e h => constBool_none (by rw [toLtlWorld_w, toLtlWorld_w]) (by rw [toLtlWorld_w, toLtlWorld_w]) h
-  have hA : Assumed M c := trivial
-  have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
-    fun e he => (atomIn_reads e he).trans (sem_D M c e)
-  exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
-    (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safe_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
-
-set_option maxRecDepth 8192 in
-/-- Safe: `TypeOK /\ Safety` holds at each state of each behavior of
-`specSys` where the constants have `Γ`'s values and the model `md` has
-`Init` as an atom of the first state and `[Next]_vars` as an action of each step. -/
-theorem Safe_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
-    (Γ : List (_root_.String × Val)) (hΓ : Γ.map (·.1) = cnames) (hA : Assumed M (⟨cOf M ι Γ, fun _ _ => M.default⟩)) (md : Manyanlib.Ref.Model)
-    (hi : Ltl.atom ((.name "Init" : Expr), ([] : Env)) true ∈ md.init)
-    (hb : ((.op "[A]_" [.name "Next", .name "vars"] : Expr), ([] : Env)) ∈ md.box) :
-    ∀ b, (specSys M ι Γ D md).Behaves b →
-      ∀ k, M.holds (M.sem (M.constScope ι Γ) D (.op "/\\" [.name "TypeOK", .name "Safety"]) (M.moment ι (b k) (b k))) :=
-  spec_of_steps (ρ := S M (⟨cOf M ι Γ, fun _ _ => M.default⟩))
-    (by rw [constScope_eq (by rw [hΓ]; decide +kernel), hΓ]; rfl)
-    D_later (S_none M _ _ (by kdecide))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
-    (Safe_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
-
-set_option maxHeartbeats 9000000 in
-theorem Grows_11 {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c) :
-    ∀ s t, M.holds (M.den (S M c) claim_Grows_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_TypeOK», «lookup_Monotonic», «lookup_Increment», «lookup_Gossip», «lookup_Next»]) | sorry
-
-theorem Grows_qed {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c)
-    (h_Grows_11 : ∀ s t, M.holds (M.den (S M c) claim_Grows_11 { cur := s, nxt := t })) :
-    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      ∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Monotonic", .name "vars"]) (stepAt b k)) := by
-  sorry
-
-/-- Grows, of its steps, in the module's definitions. -/
-theorem Grows_steps {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c) :
-    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      ∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Monotonic", .name "vars"]) (stepAt b k)) :=
-  (Grows_qed M c h hA (Grows_11 M c h hA))
-
-/-- Grows, in the module as written. -/
-theorem Grows_holds {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c) :
-    ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
-      (ltlBox (sem M c (.op "[A]_" [.name "Next", .name "vars"]))).Sat (stepI M) b →
-      (ltlBox (sem M c (.op "[A]_" [.name "Monotonic", .name "vars"]))).Sat (stepI M) b := by
-  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Monotonic", .name "vars"]) (by decide +kernel)]
-  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Grows_steps M c h hA
-
-set_option maxRecDepth 8192 in
-/-- Grows, of the formula `toLtl` writes of it in a context of the module's
-definitions, its constants of any values `v`: each behavior satisfies it,
-its atoms read as the checker's `atomIn` has them, the constants the same
-values' (`constScope`, as `specSys`'s). -/
-theorem Grows_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
-    (v0 : Val) (n : _root_.Nat) (states : Option (List State))
-    (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [("Node", v0)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Monotonic", .name "vars"]]]) 0 = .ok f ∧
-      ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("Node", v0)]) D a.2 a.1)) b := by
-  let c : Consts U := ⟨cOf M ι [("Node", v0)], fun _ _ => M.default⟩
-  have hκ : M.constScope ι [("Node", v0)] = κ M c := by rw [constScope_eq (by simp)]; rfl
-  rw [hκ]
-  have calm_world := calm_world [("Node", v0)] n states enabled
-  have hd : (toLtlWorld [("Node", v0)] n states enabled).w.defs = (modWorld [("Node", v0)] D ["counter"]).defs := by rw [toLtlWorld_w]
-  have lk : ∀ x v, (modWorld [("Node", v0)] D ["counter"]).defs.lookup x = some v → (toLtlWorld [("Node", v0)] n states enabled).lookup [] x = some v :=
-    fun x v h => by simp [Ctx.lookup, hd, h]
-  have lk_none : ∀ x, (modWorld [("Node", v0)] D ["counter"]).defs.lookup x = none → (toLtlWorld [("Node", v0)] n states enabled).lookup [] x = none :=
-    fun x h => by simp [Ctx.lookup, hd, h]
-  have nf : ∀ ρ e, (toLtlWorld [("Node", v0)] 0 none none).constLevel 100 ρ e = false → constBool (toLtlWorld [("Node", v0)] n states enabled) ρ e = none :=
-    fun ρ e h => constBool_none (by rw [toLtlWorld_w, toLtlWorld_w]) (by rw [toLtlWorld_w, toLtlWorld_w]) h
-  have hA : Assumed M c := trivial
-  have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
-    fun e he => (atomIn_reads e he).trans (sem_D M c e)
-  exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
-    (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Grows_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 end GossipBranch

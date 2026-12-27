@@ -635,6 +635,16 @@ elab "tla_branch" : tactic => do
   if leaves.length < 2 then throwError "tla_branch: the step has one branch"
   replaceMainGoal leaves
 
+open Lean Meta Elab Tactic _root_.TlaFrame in
+/-- `tla_goal_fcn`: fails unless the goal has `fapply` of an `update`, a `Fcn`, an `if` or a state
+variable `t "x"`: a goal `tla_read` can open. -/
+elab "tla_goal_fcn" : tactic => withMainContext do
+  let g ← instantiateMVars (← getMainTarget)
+  unless (g.find? fun e => e.isAppOfArity ``Model.fapply 4 &&
+      ((e.getArg! 2).getAppFn.isConstOf ``Model.update || (e.getArg! 2).getAppFn.isConstOf ``Model.Fcn ||
+        (e.getArg! 2).getAppFn.isConstOf ``ite || frameVar (e.getArg! 2))).isSome do
+    throwError "tla_goal_fcn: nothing to read"
+
 open Lean Meta Elab Tactic in
 /-- `tla_inst`: each hypothesis `∀ x, x \in S -> P x` at each `y` of the context with `y \in S`
 (and of the facts so made, the `∧` taken apart, up to six times over): the instances of a
@@ -724,13 +734,15 @@ macro_rules
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
          tla_grind $h)
       | tla_arith $h
-      | (tla_inst
+      | (tla_goal_fcn
+         tla_inst
          tla_arith $h)
       | tla_lo $h
       | (tla_branch
          all_goals first
            | tla_grind $h
-           | (tla_read $h
+           | (tla_goal_fcn
+              tla_read $h
               tla_close $h))))
 
 macro_rules
@@ -870,10 +882,12 @@ macro_rules
     all_goals first
       | tla_frame
       -- `fapply (update f [k] e) x`, `fapply (Fcn S e) x`: read, and the rest again.
-      | (tla_read $h
+      | (tla_goal_fcn
+         tla_read $h
          tla_close $h)
       -- Two functions, one of them said to differ: they do not.
-      | tla_ext $h
+      | (tla_goal_fcn
+         tla_ext $h)
       | tla_finish $h
       -- `[A]_v`: the step `A`, as a goal of its own.
       | (tla_stutter
