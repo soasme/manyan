@@ -33780,6 +33780,7 @@ static int *sim_trace_acts;
 static int known_states;   /* of the atoms' values kept */
 
 static void live_eval(int lo, int n, int own);
+static void sim_live_eval(const int *at, int n);
 static void decoded_reset(void);
 
 /* Whether a temporal property fails on the behavior, as TLC checks one:
@@ -33834,8 +33835,9 @@ static int sim_violates(States *trace) {
         view_expr = view, unmerged_view = NULL, nsymmetry = symmetries, sim_tlc = 0;
         raise_error();
     }
-    decoded_reset();   /* TLC evaluates the conditions on each state and step as it adds them */
-    live_eval(0, nstates, 0);
+    decoded_reset();
+    if (!sim_tlc) sim_live_eval(sim_pos, trace->n);   /* under a VIEW or SYMMETRY, TLC's check is of each position's state */
+    live_eval(0, nstates, 0);   /* the tableaux' literals, and what is left */
     int violated = live_violated();
     handler = outer;
     sim_n = 0;
@@ -41883,6 +41885,81 @@ static void live_eval(int lo, int n, int own) {
             for (int i = 0; i < groups[g].st.n; i++)
                 eval_live(groups[g].st.v[i], state_values(n), NULL);
         }
+    }
+}
+
+/* f evaluated anew on state s, or on its step e to `to`, its atoms'
+   first values kept for the check after. */
+static int sim_holds(TF *f, int s, int e, int to) {
+    switch (f->op) {
+    case TF_TRUE: return 1;
+    case TF_FALSE: return 0;
+    case TF_AND: return sim_holds(f->a, s, e, to) && sim_holds(f->b, s, e, to);
+    case TF_OR: return sim_holds(f->a, s, e, to) || sim_holds(f->b, s, e, to);
+    default: {
+        int v = holds_at(f, s, f->action ? state_values(to) : NULL);
+        signed char *slot = f->action ? step_atom(f, s, e) : state_atom(f, s);
+        if (!*slot) *slot = (signed char)(v ? 2 : 1);
+        return v != f->neg;
+    }
+    }
+}
+
+/* f's atoms that no evaluation came to, each short-circuited past, held
+   false, so that the check after evaluates none anew. */
+static void sim_fill(TF *f) {
+    if (f->op == TF_AND || f->op == TF_OR) sim_fill(f->a), sim_fill(f->b);
+    else if (f->op != TF_TRUE && f->op != TF_FALSE)
+        for (int s = 0; s < nstates; s++)
+            for (int e = 0; e <= (f->action ? state_edges[s].nedges : 0); e++) {
+                signed char *slot = f->action ? step_atom(f, s, e) : state_atom(f, s);
+                if (!*slot) *slot = 1;
+            }
+}
+
+/* Which of s's edges goes to `to`: none, the stuttering step. */
+static int edge_to(int s, int to) {
+    Edges *r = &state_edges[s];
+    int e = 0;
+    while (e < r->nedges && r->edges[2 * e] != to) e++;
+    return e;
+}
+
+/* TLC evaluates a behavior's conditions as it builds each graph from it
+   (LiveCheck1.constructBEGraph), a state or step again each time the
+   behavior gets there, so what they draw and print comes as often and in
+   that order: at[0..n) are the behavior's states. */
+static void sim_live_eval(const int *at, int n) {
+    LiveGroup *groups;
+    int ngroups = live_groups(&groups);
+    atoms_keep();
+    size_t steps = step_atoms[nstates - 1] + (size_t)state_edges[nstates - 1].nedges + 1;
+    for (int g = 0; g < ngroups; g++) {
+        LiveGroup *x = &groups[g];
+        live_group = g;
+        char *met = xcalloc((size_t)nstates, 1), *stepped = xcalloc(steps, 1);
+        for (int i = 0; i < n; i++) {
+            int s = at[i ? i - 1 : 0], t = at[i], fresh = !met[t];
+            int e = edge_to(s, t), self = edge_to(t, t);
+            if (x->tf || fresh) {
+                for (int k = 0; k < x->st.n; k++) sim_holds(x->st.v[k], t, 0, t);
+                if (x->tf && i)
+                    for (int k = 0; k < x->act.n; k++) sim_holds(x->act.v[k], s, e, t);
+                for (int k = 0; k < x->act.n; k++) sim_holds(x->act.v[k], t, self, t);
+                stepped[step_atoms[t] + (size_t)self] = 1;
+            }
+            if (!x->tf && i && (fresh || !stepped[step_atoms[s] + (size_t)e])) {
+                for (int k = 0; k < x->act.n; k++) sim_holds(x->act.v[k], s, e, t);
+                stepped[step_atoms[s] + (size_t)e] = 1;
+            }
+            met[t] = 1;
+        }
+        xfree(met);
+        xfree(stepped);
+    }
+    for (int g = 0; g < ngroups; g++) {
+        for (int k = 0; k < groups[g].act.n; k++) sim_fill(groups[g].act.v[k]);
+        for (int k = 0; k < groups[g].st.n; k++) sim_fill(groups[g].st.v[k]);
     }
 }
 
