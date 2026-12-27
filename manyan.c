@@ -13440,6 +13440,7 @@ static int is_noisy(Expr *e) {
     return e->noisy == 2;
 }
 
+static Cov *cov_forced(Def *d);
 static Value *force(Env *b) {
     if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
     if (b->v && !b->stateful) return b->v;
@@ -13450,7 +13451,10 @@ static Value *force(Env *b) {
     Arena *saved = keeping(b->perm);
     /* A LET's f[x \in S]: as TLC's LazyValue, its first use makes the value
        every later one reads, lazy if that applied it */
+    Cov *at = cov_at;
+    if (__builtin_expect(at != NULL, 0) && b->def && b->def->kind == D_FCN && b->def->local == 2) cov_at = cov_forced(b->def);
     Value *v = b->def && b->def->kind == D_FCN ? fcndef_value(b->def, c) : eval(b->e, c);
+    cov_at = at;
     if (b->perm == (arena == &perm_arena)) {
         held_by(b);
         if (lazies != lazies_made) {
@@ -29196,8 +29200,48 @@ static Tok *cov_tok_before(Expr *x, int back) {
 
 static void cov_walk(Expr *e, Cov *up, int kept);
 
+static int cov_let_fcn(Def *d) { return d && d->kind == D_FCN && d->local == 2; }
+
+/* Whether e names d. */
+static int cov_names(Expr *e, Def *d) {
+    if (!e) return 0;
+    if (e->kind == K_CALL && e->def == d) return 1;
+    for (int i = 0; e->kind == X_LET && i < e->ndefs; i++) if (cov_names(e->defs[i]->body, d)) return 1;
+    for (int i = 0; i < e->n; i++) if (cov_names(e->args[i], d)) return 1;
+    for (int i = 0; i < e->nb; i++) if (cov_names(e->bounds[i].set, d)) return 1;
+    return 0;
+}
+
+/* A LET's function d as TLC keeps it, a constructor from d's name, under
+   up: of an action, at each reference to a recursive one; else at the LET. */
+static void cov_walk_fcn(Def *d, Cov *up) {
+    if (ncov_walking == 256) return;
+    for (int i = 0; i < ncov_walking; i++) if (cov_walking[i] == d) return;
+    cov_walking[ncov_walking++] = d;
+    Expr *f = fcn_constructor(d), at = def_span(d);
+    f->mod = at.mod, f->l1 = at.l1, f->c1 = at.c1;
+    cov_walk(f, up, 0);
+    ncov_walking--;
+}
+
+/* d's value is made, under coverage: count its constructor, the reference's
+   or else its LET's, and return it for what making it evaluates. */
+static Cov *cov_forced(Def *d) {
+    for (Cov *a = cov_at; a; a = a->up)
+        for (Cov *k = a->kids; k; k = k->next)
+            if (k->e && k->e->kind == X_FCN && k->e->args[0] == d->body) {
+                cov_inc(&k->count, 1);
+                return k;
+            }
+    return cov_at;
+}
+
 /* A definition's body under a call of it, once along a path. */
 static void cov_walk_def(Def *d, Cov *up, int kept) {
+    if (cov_let_fcn(d)) {
+        if (up->root->rel == 'N' && cov_names(d->body, d)) cov_walk_fcn(d, up);
+        return;
+    }
     if (!d || (d->kind != D_OP && d->kind != D_FCN) || d->native || !d->body || ncov_walking == 256) return;
     for (int i = 0; i < ncov_walking; i++) if (cov_walking[i] == d) return;
     cov_walking[ncov_walking++] = d;
@@ -29224,7 +29268,9 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
     kept = e->kind == K_UNCHANGED ? 1 : kept && (e->kind == X_TUPLE || (e->kind == K_CALL && !e->n)) ? (kept == 1 ? 1 : 3) : 0;
     switch (e->kind) {
     case X_LET:
-        for (int i = 0; i < e->ndefs; i++) cov_walk_def(e->defs[i], up, 0);
+        for (int i = 0; i < e->ndefs; i++)
+            if (!cov_let_fcn(e->defs[i])) cov_walk_def(e->defs[i], up, 0);
+            else if (up->root->rel != 'N') cov_walk_fcn(e->defs[i], up);
         cov_walk(e->args[0], up, 0);
         return;
     case K_INSTCALL:
@@ -29354,6 +29400,10 @@ static Cov *cov_find(Cov *n, Expr *e) {
         for (Cov *k = a->kids; k; k = k->next) {
             if (k->e == e) return k;
             if (!k->e || k->e->made == COV_PAIR) for (Cov *g = k->kids; g; g = g->next) if (g->e == e) return g;
+            /* a LET function's body and set, under its constructor, which
+               may itself be under the reference that applies it */
+            Cov *f = k->e && k->e->kind == K_CALL && cov_let_fcn(k->e->def) ? k->kids : k->e && k->e->kind == X_FCN ? k : NULL;
+            for (Cov *g = f ? f->kids : NULL; g; g = g->next) if (g->e == e) return g;
         }
     return NULL;
 }
@@ -29400,7 +29450,7 @@ static void cov_fcnset(Cov *n, Expr *e, Value *v) {
    another, evaluated once where the LET is. Returns 0 if neither. */
 static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
     Env *b = env_find(c.env, e->def);
-    if (!b || !b->e) return 0;
+    if (!b || !b->e || e->def->kind == D_FCN) return 0;   /* a function: made of its bounds, not its body */
     for (int i = 0; i < ncov_lets; i++) {
         Env *x = cov_lets[i].env;
         for (int j = 0; j < cov_lets[i].n && x != b; j++) x = x->next;
