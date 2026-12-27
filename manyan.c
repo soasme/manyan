@@ -19377,8 +19377,7 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
             if (e->def->part) { add_action(e, c, qualified, in->where, NULL); return; }
             Ctx at = c;
             Def *op = instance_label(e, &at);
-            if (e->def->part) add_action(e, c, qualified, in->where, NULL);   /* TLC's Action, without arguments */
-            else if (op) add_action(e, at, qualified, in->where, op);
+            if (op) add_action(e, at, qualified, in->where, op);
             else add_action(e, c, qualified, e, NULL);
             return;
         }
