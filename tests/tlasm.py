@@ -1,7 +1,13 @@
 """The TLA+ spec manager, manyan -add, -remove, -lock and -sync (docs/tlasm.md),
 on git repositories made here and reached by file://.
 
-usage: tlasm.py MANYAN [--community DIR] [--net]
+usage: tlasm.py MANYAN [--impl c|python|js|rust] [--only TEST] [--community DIR] [--net]
+
+The conformance suite of docs/tlasm.md. With --impl, the tlasm commands
+(-add, -remove, -lock, -sync) go to that implementation's shim; specs are
+still checked, and -test run, by MANYAN. A shim is run with git, curl and tar
+failing on PATH, and each tlasm.lock it writes must be, byte for byte, the
+one MANYAN writes for the same project.
 
 With --community, also CommunityModules, from the module files in DIR.
 With --net, also CommunityModules from GitHub at its tag NET_TAG: the one
@@ -25,6 +31,28 @@ NET_TAG = "202611060952"
 ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
            GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org",
            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org")
+
+
+COMMANDS = ("-add", "-remove", "-lock", "-sync")
+# the shim of each implementation, and what its environment has besides ENV
+SHIMS = {"python": ([sys.executable, "-m", "manyan.tlasm"], {"PYTHONPATH": str(ROOT / "python")}),
+         "js": (["node", str(ROOT / "javascript" / "tlasm-cli.js")], {}),
+         "rust": ([str(ROOT / "crates" / "target" / "debug" / "examples" / "tlasm")], {})}
+SHIM = None   # (command, environment) of --impl, None for MANYAN itself
+
+
+def use_shim(impl, tmp):
+    """The shim of impl, with a PATH on which git, curl and tar fail."""
+    global SHIM
+    command, extra = SHIMS[impl]
+    check(shutil.which(command[0]), f"--impl {impl}: there is no {command[0]}")
+    stubs = tmp / "stubs"
+    stubs.mkdir()
+    for name in ("git", "curl", "tar"):
+        (stubs / name).write_text(f"#!/bin/sh\necho 'tlasm.py: {name} was run' >&2\nexit 99\n")
+        (stubs / name).chmod(0o755)
+    command = [shutil.which(command[0]), *command[1:]]
+    SHIM = command, dict(ENV, **extra, PATH=f"{stubs}{os.pathsep}{ENV['PATH']}")
 
 
 def check(cond, what):
@@ -65,6 +93,14 @@ class Repo:
         return self.git("rev-parse", "HEAD")
 
 
+def contents(path):
+    """path's bytes, or None where there are none to read."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 class Project:
     def __init__(self, manyan, base, name, deps=None):
         self.manyan, self.dir = manyan, base / name
@@ -79,13 +115,32 @@ class Project:
         def cap():   # a file-size limit, whose write fails as a full disk's does
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
             resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
-        p = subprocess.run([self.manyan, *args], cwd=cwd or self.dir, env=ENV, capture_output=True, text=True,
-                           preexec_fn=cap if limit else None)
+        shim = SHIM if args and args[0] in COMMANDS else None
+        command, env = shim or ([self.manyan], ENV)
+        lock = self.dir / "tlasm.lock"
+        had = contents(lock)
+        p = subprocess.run([*command, *args], cwd=cwd or self.dir, env=env, capture_output=True, text=True,
+                           preexec_fn=cap if limit else None, timeout=600)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
             check(s in out, f"{args}: no {s!r} in:\n{out}")
+        if shim:
+            check("tlasm.py: " not in out, f"{args}: a subprocess:\n{out}")
+            if not p.returncode and contents(lock) not in (None, had):
+                self.same_lock(args)
         return out
+
+    def same_lock(self, args):
+        """The lock just written is the one MANYAN writes."""
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "p"
+            copy.mkdir()
+            shutil.copyfile(self.dir / "tlasm.json", copy / "tlasm.json")
+            p = subprocess.run([self.manyan, "-lock"], cwd=copy, env=ENV, capture_output=True, text=True, timeout=600)
+            check(not p.returncode, f"{args}: manyan cannot lock its tlasm.json:\n{p.stdout}{p.stderr}")
+            mine, its = (self.dir / "tlasm.lock").read_text(), (copy / "tlasm.lock").read_text()
+            check(mine == its, f"{args}: tlasm.lock is not manyan's:\n{mine}\nmanyan's:\n{its}")
 
     def fails(self, *args, says, limit=None):
         """args fail saying says, and change nothing."""
@@ -693,6 +748,8 @@ def community_net(manyan, base):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
+    ap.add_argument("--impl", choices=["c", *SHIMS], default="c")
+    ap.add_argument("--only", action="append", help="run this test (repeatable)")
     ap.add_argument("--community")
     ap.add_argument("--net", action="store_true")
     args = ap.parse_args()
@@ -700,9 +757,14 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
+        if args.impl != "c":
+            use_shim(args.impl, tmp)
         tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files]
+        unknown = set(args.only or []) - {t.__name__ for t in tests}
+        check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
-            test(manyan, tmp / test.__name__)
+            if not args.only or test.__name__ in args.only:
+                test(manyan, tmp / test.__name__)
         if args.community:
             community_local(manyan, tmp / "community", args.community)
         if args.net:
