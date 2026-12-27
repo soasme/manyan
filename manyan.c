@@ -14849,6 +14849,14 @@ static int listable(Value *s) {
     return 1;
 }
 
+/* TLC looks at a set's operands only as it enumerates it, so one that is no
+   set goes unread after an empty one, which leaves the set empty. */
+static int known_empty(Value *s) { return is_set(s) && !set_is_infinite(s) && !set_size(s); }
+static int after_empty(Value **parts, int n) {
+    for (int i = 0; i < n; i++) if (known_empty(parts[i])) return 1;
+    return 0;
+}
+
 static Value *product(Expr *e, Ctx c) {
     Value *s = mk_lazy(L_TIMES);
     s->u.l.expr = source(e);
@@ -14857,7 +14865,10 @@ static Value *product(Expr *e, Ctx c) {
     int keep = 0;   /* a part to fail where TLC sorts it */
     for (int i = 0; i < e->n; i++) {
         Value *a = eval(e->args[i], c);
-        if (!is_set(a)) fail_at(e, "Attempted to compute the cartesian product with the non-set:\n%s", pretty(a));
+        if (!is_set(a)) {
+            if (!after_empty(s->u.l.names + e->n, i)) fail_at(e, "Attempted to compute the cartesian product with the non-set:\n%s", pretty(a));
+            a = mk_set(0);
+        }
         s->u.l.names[e->n + i] = a;
         keep |= unsorted(a);
     }
@@ -14908,7 +14919,10 @@ static Value *rcdset_of(Expr *e, Ctx c) {
     List keys = {0}, vals = {0};
     for (int i = 0; i < e->n; i++) {
         Value *s = eval(e->args[i], c);
-        if (!is_set(s)) fail_at(e, "Attempted to construct a set of records with the non-set:\n%s", pretty(s));
+        if (!is_set(s)) {
+            if (!after_empty(vals.v, vals.n)) fail_at(e, "Attempted to construct a set of records with the non-set:\n%s", pretty(s));
+            s = mk_set(0);
+        }
         list_add(&keys, mk_str(e->segs[i].name));
         list_add(&vals, s);
     }
@@ -14926,6 +14940,8 @@ static Value *fcnset_of(Expr *e, Ctx c) {
     s->u.l.expr = source(e);
     s->u.l.a = eval(e->args[0], c);
     s->u.l.b = eval(e->args[1], c);
+    /* from an empty domain, only the empty function, whatever the range */
+    if (!is_set(s->u.l.b) && known_empty(s->u.l.a)) s->u.l.b = mk_set(0);
     if (!is_set(s->u.l.a) || !is_set(s->u.l.b)) fail_at(e, "Attempted to construct a set of functions with a non-set.");
     return s;
 }
