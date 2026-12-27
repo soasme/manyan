@@ -205,8 +205,9 @@ def as_c(manyan, base):
     (p.dir / "tlasm.json").write_text('{"tlasm": 2, "workspace": {"members": ["lib"]}}')
     (p.dir / "lib" / "tlasm.json").write_text('{"tlasm": 1}')
     p.run("-sync")
-    (p.dir / "lib" / "tlasm.json").write_text('{"tlasm": 1, "dependencies": ["x"]}')
-    same(p, "-sync")
+    for table in '["x"]', '"x"':
+        (p.dir / "lib" / "tlasm.json").write_text('{"tlasm": 1, "dependencies": %s}' % table)
+        same(p, "-sync")
 
 
 def locked(p):
