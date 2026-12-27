@@ -18152,6 +18152,8 @@ static int orderable(List *l) {
     for (int i = 0; i < l->n; i++) {
         Value *v = l->v[i];
         if (v->kind != l->v[0]->kind) return 0;
+        /* model values of two types do not compare, nor sets holding them */
+        if (typed_models && (v->kind == V_SET || mv_type(v) != mv_type(l->v[0]))) return 0;
         if (v->kind != V_SET) {
             if (v->kind > V_MODEL) return 0;
             continue;
