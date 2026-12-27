@@ -530,6 +530,80 @@ theorem enabledArg_eq {e y : Expr} (h : enabledArg e = some y) : e = .op "ENABLE
   · simp only [Option.some.injEq] at h; subst h; rfl
   · cases h
 
+
+section Check
+variable (c : Ctx) (defs : List (_root_.String × List _root_.String × Expr)) (T Mb : _root_.String → Bool)
+
+/-- Where `ρ` binds a name to a closure, the names `temW?` takes as temporal: those the module's
+definitions give and `ρ` does not bind, and those `ρ` binds to an expression temporal wherever read. -/
+def temT (ρ : Env) (y : _root_.String) : Bool := (T y && (ρ.lookup y).isNone) || visTemE ρ y
+
+/-- The names that may be temporal where `ρ` binds some: the module's, and `ρ`'s temporal closures. -/
+def quietMb (ρ : Env) (y : _root_.String) : Bool := Mb y || visTemE ρ y
+
+/-- An expression a name is bound to by a closure: temporal wherever read, or quiet. -/
+def admit? (ρ : Env) (a : Expr) : Bool := quiet? (quietMb Mb ρ) a || temW? (fun _ => false) a
+
+/-- An argument that stays an expression (`toLtl` folds it to no value): an expression `admit?` finds
+temporal or quiet, that no operator can be read as: neither a `LAMBDA` nor the name of one. -/
+def stayArg? (ρ : Env) (a : Expr) : Bool :=
+  (match foldDef c (c.arg ρ a) with | .expr _ _ => true | _ => false) && admit? Mb ρ a &&
+    match a with
+    | .lambda .. => false
+    | .name g => (ρ.lookup g).isSome || (defs.lookup g).any (·.1.isEmpty)
+    | _ => true
+
+/-- A part not temporal that `toLtl` writes as an atom with the closures it names wrapped around it. -/
+def clLeafOk? (ρ : Env) (e : Expr) : Bool :=
+  (constBool c ρ e).isNone && quiet? (quietMb Mb ρ) e && clLeaf ρ e
+
+/-- Whether the bridge for closures covers `e` (`~e`, if not `pos`), as `toLtl` writes it of an environment `ρ` of
+closures: the connectives, `[]`, `<>`, `~>`, `WF`, `SF` and `IF`; a name of a temporal definition, or of a closure
+`ρ` binds to a temporal expression; an operator the module defines, its arguments expressions that stay so; a `LET`
+of an expression that is temporal or quiet, or of an operator of a quiet expression; each part it reads as an atom
+`clLeafOk?`. -/
+def clOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
+  if !temporal c ρ 64 e then clLeafOk? c Mb ρ e else
+  if _h : depth > 1000 then false else
+  temW? (temT T ρ) e && (match e with
+    | .op o _ => (ρ.lookup o).isNone
+    | _ => true) && match e with
+  | .op "~" [a] => clOk? ρ (!pos) a depth
+  | .op "/\\" [a, b] => clOk? ρ pos a depth && clOk? ρ pos b depth
+  | .op "\\/" [a, b] => clOk? ρ pos a depth && clOk? ρ pos b depth
+  | .op "=>" [a, b] => clOk? ρ (!pos) a depth && clOk? ρ pos b depth
+  | .op "<=>" [a, b] => clOk? ρ (!pos) a depth && clOk? ρ pos b depth &&
+      clOk? ρ (!pos) b depth && clOk? ρ pos a depth
+  | .op "[]" [a] => clOk? ρ pos a depth
+  | .op "<>" [a] => clOk? ρ pos a depth
+  | .op "~>" [a, b] => clOk? ρ (!pos) a depth && clOk? ρ pos b depth
+  | .op "WF_" [v, a] => clLeafOk? c Mb ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) &&
+      clLeafOk? c Mb ρ (.op "<<A>>_" [a.unmark, v])
+  | .op "SF_" [v, a] => clLeafOk? c Mb ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) &&
+      clLeafOk? c Mb ρ (.op "<<A>>_" [a.unmark, v])
+  | .op "IF" [p, a, b] => clLeafOk? c Mb ρ p && clOk? ρ pos a depth && clOk? ρ pos b depth
+  | .letIn x ps d body =>
+    if ps.isEmpty then
+      (match foldDef c (.expr d ρ) with | .expr _ _ => true | _ => false) && admit? Mb ρ d &&
+        clOk? ((x, .expr d ρ) :: ρ) pos body depth
+    else quiet? (quietMb Mb ρ) d && clOk? ((x, .op ps d ρ) :: ρ) pos body depth
+  | .name x => match ρ.lookup x with
+    | some (.expr d ρ') => clOk? ρ' pos d (depth + 1)
+    | some _ => false
+    | none => T x && match c.lookup ρ x with
+      | some (.expr d []) => clOk? [] pos d (depth + 1)
+      | _ => false
+  | .op f args => T f && match c.lookup ρ f with
+    | some (.op ps body []) =>
+      ps.length == args.length && args.all (stayArg? c defs Mb ρ) &&
+        clOk? (ps.zip (args.map (foldDef c ∘ c.arg ρ))) pos body (depth + 1)
+    | _ => false
+  | _ => false
+termination_by (1001 - depth, sizeOf e)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+
+end Check
+
 section ClLeaf
 variable {U : Type u} {M : Model U} {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
   {defs : List (_root_.String × List _root_.String × Expr)} {T Mb : _root_.String → Bool}
@@ -587,5 +661,269 @@ theorem leafAtom_cl {c : Ctx} {ρ : Env} {σ : Scope U} {τ : TScope U}
     | _ => simp at hy
 
 end ClLeaf
+
+section ClBridge
+open Model
+variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
+  {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+  {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+  {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+  {n : _root_.Nat} {T Mb : _root_.String → Bool}
+
+local notation "ρ0" => M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs
+
+/-- A closure that is temporal wherever it is read is a temporal name of the scope. -/
+theorem ClEnv.visTem_tflag {ρ : Env} {σ : Scope U} {τ : TScope U} (h : ClEnv M ρ0 defs T Mb ρ σ τ) {y : _root_.String}
+    (hv : visTemE ρ y = true) : Spec.tflag τ y = true := by
+  unfold visTemE at hv
+  cases hl : ρ.lookup y with
+  | none => simp [hl] at hv
+  | some d =>
+    cases d with
+    | val v => simp [hl] at hv
+    | op ps d ρ' => simp [hl] at hv
+    | expr d ρ' =>
+      rw [hl] at hv
+      obtain ⟨σ', τ', -, -, hτ, -, -⟩ := h.expr_lookup hl
+      have ht : tem τ' d = true := temW_sound (fun y hy => by simp at hy) hv
+      simp [Spec.tflag, hτ, ht]
+
+theorem clLeafOk?_iff {c : Ctx} {ρ : Env} {e : Expr} (h : clLeafOk? c Mb ρ e = true) :
+    constBool c ρ e = none ∧ quiet? (quietMb Mb ρ) e = true ∧ clLeaf ρ e = true := by
+  unfold clLeafOk? at h
+  simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+  exact ⟨h.1.1, h.1.2, h.2⟩
+
+include hM hι mo hw hwd hwv in
+/-- The formula `toLtl` writes of a formula `clOk?` covers, of an environment of closures, holds of a behavior just where
+`tden` says the formula does. -/
+theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ0 defs T Mb ρ σ τ) (pos : Bool) (e : Expr)
+    (depth : _root_.Nat) {f : Formula} {Z : Calm}
+    (h : toLtl (tie Oracle.exec w n) ρ pos e depth Z = .ok f)
+    (hb : clOk? (tie Oracle.exec w n) defs T Mb ρ pos e depth = true)
+    (hT : ∀ y, T y = true → ρ.lookup y = none → Mentions y e → tflag τ y = true) (b : Behavior U) :
+    f.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔ (M.tden σ τ e b ↔ pos = true) := by
+  have hMb : ∀ y, tflag τ y = true → quietMb Mb ρ y = true := fun y hy => by
+    rcases hc.tflag hy with ⟨-, hm⟩ | hv
+    · simp [quietMb, hm]
+    · simp [quietMb, hv]
+  unfold toLtl at h
+  unfold clOk? at hb
+  cases ht : temporal (tie Oracle.exec w n) ρ 64 e
+  · simp only [ht, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h hb
+    subst h
+    obtain ⟨hn, hq, hl⟩ := clLeafOk?_iff hb
+    rw [tden_quiet M (quiet_sound hMb hq)]
+    exact leafAtom_cl hc hn hl b
+  simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h hb
+  by_cases hd : depth > 1000
+  · simp [hd] at hb
+  simp only [hd, dite_false, Bool.and_eq_true] at h hb
+  obtain ⟨⟨hW, hop⟩, hb⟩ := hb
+  have htem : tem τ e = true := temW_sound (fun y hy hm => by
+      simp only [temT, Bool.or_eq_true, Bool.and_eq_true, Option.isNone_iff_eq_none] at hy
+      rcases hy with ⟨hy, hl⟩ | hv
+      · exact hT y hy hl hm
+      · exact hc.visTem_tflag hv) hW
+  have hcon : ∀ o args, e = .op o args → o ∈ connectives → τ.lookup o = none := by
+    rintro o args rfl ho
+    simp only [Option.isNone_iff_eq_none] at hop
+    obtain ⟨τb, hk, -, hτ⟩ := hc.lookup_none hop
+    rw [hτ]; obtain ⟨_, -, hcn, -⟩ := hk; exact hcn o ho
+  have sub : ∀ {o args a}, e = .op o args → a ∈ args →
+      ∀ y, T y = true → ρ.lookup y = none → Mentions y a → tflag τ y = true :=
+    fun he ha y hy hl hm => hT y hy hl (he ▸ .arg ha hm)
+  split at h
+  · -- ~a
+    next a =>
+    rw [toLtl_tden_cl ρ hc (!pos) a depth h hb (sub rfl (.head _)) b,
+      tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    cases pos <;> simp [Model.tprim]
+  · -- a /\ g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := toLtl_tden_cl ρ hc pos a depth hF hb.1 (sub rfl (.head _)) b
+    have iG := toLtl_tden_cl ρ hc pos g depth hG hb.2 (sub rfl (.tail _ (.head _))) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.disj_sat, iF, iG]
+      by_cases hA : M.tden σ τ a b <;> simp [hA]
+    · simp only [↓reduceIte, Ltl.conj_sat, iF, iG]; simp
+  · -- a \/ g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := toLtl_tden_cl ρ hc pos a depth hF hb.1 (sub rfl (.head _)) b
+    have iG := toLtl_tden_cl ρ hc pos g depth hG hb.2 (sub rfl (.tail _ (.head _))) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.conj_sat, iF, iG]; simp
+    · simp only [↓reduceIte, Ltl.disj_sat, iF, iG]; simp
+  · -- a => g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := toLtl_tden_cl ρ hc (!pos) a depth hF hb.1 (sub rfl (.head _)) b
+    have iG := toLtl_tden_cl ρ hc pos g depth hG hb.2 (sub rfl (.tail _ (.head _))) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.conj_sat, iF, iG]; simp
+    · simp only [↓reduceIte, Ltl.disj_sat, iF, iG]
+      by_cases hA : M.tden σ τ a b <;> simp [hA]
+  · -- a <=> g
+    next a g =>
+    obtain ⟨F1, hF1, h⟩ := bind_ok h
+    obtain ⟨G1, hG1, h⟩ := bind_ok h
+    obtain ⟨F2, hF2, h⟩ := bind_ok h
+    obtain ⟨G2, hG2, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have i1 := toLtl_tden_cl ρ hc (!pos) a depth hF1 hb.1.1.1 (sub rfl (.head _)) b
+    have i2 := toLtl_tden_cl ρ hc pos g depth hG1 hb.1.1.2 (sub rfl (.tail _ (.head _))) b
+    have i3 := toLtl_tden_cl ρ hc (!pos) g depth hF2 hb.1.2 (sub rfl (.tail _ (.head _))) b
+    have i4 := toLtl_tden_cl ρ hc pos a depth hG2 hb.2 (sub rfl (.head _)) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.conj_sat, Ltl.disj_sat, i1, i2, i3, i4]
+      by_cases hA : M.tden σ τ a b <;>
+        by_cases hB : M.tden σ τ g b <;> simp [hA, hB]
+    · simp only [↓reduceIte, Ltl.conj_sat, Ltl.disj_sat, i1, i2, i3, i4]
+      by_cases hA : M.tden σ τ a b <;>
+        by_cases hB : M.tden σ τ g b <;> simp [hA, hB]
+  · -- []a
+    next a =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    have i := fun j => toLtl_tden_cl ρ hc pos a depth hF hb (sub rfl (.head _)) (fun k => b (j + k))
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.Sat, i]; simp
+    · simp only [↓reduceIte, Ltl.Sat, i]; simp
+  · -- <>a
+    next a =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    have i := fun j => toLtl_tden_cl ρ hc pos a depth hF hb (sub rfl (.head _)) (fun k => b (j + k))
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.Sat, i]; simp
+    · simp only [↓reduceIte, Ltl.Sat, i]; simp
+  · -- a ~> g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := fun j => toLtl_tden_cl ρ hc (!pos) a depth hF hb.1 (sub rfl (.head _)) (fun k => b (j + k))
+    have iG := fun j l => toLtl_tden_cl ρ hc pos g depth hG hb.2 (sub rfl (.tail _ (.head _)))
+      (fun k => b (j + (l + k)))
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.Sat, Ltl.conj_sat, iF, iG]; simp
+    · simp only [↓reduceIte, Bool.not_true, Ltl.Sat, Ltl.disj_sat, iF, iG]
+      simp [Classical.or_iff_not_imp_left]
+  · -- WF_v(a)
+    next v a =>
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have ix : ∀ (X : Expr) p {i j}, clLeafOk? (tie Oracle.exec w n) Mb ρ X = true →
+        ((leafAtom (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
+          (M.atom σ X (fun k => b (i + (j + k))) ↔ p = true)) :=
+      fun X p i j hx => by obtain ⟨hn, -, hl⟩ := clLeafOk?_iff hx; exact leafAtom_cl hc hn hl _
+    have wf := wf_logic (fun m => M.atom σ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
+      (fun m => M.atom σ (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
+    have ha : ∀ X {i j}, M.atom σ X (fun k => b (i + (j + k))) ↔ M.atom σ X (fun k => b (i + j + k)) := by
+      intro X i j; simp only [Nat.add_assoc]
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.Sat, Ltl.conj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      rw [← wf]; simp
+    · simp only [↓reduceIte, Bool.not_true, Ltl.Sat, Ltl.disj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      rw [← wf]; simp
+  · -- SF_v(a)
+    next v a =>
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have ix : ∀ (X : Expr) p {i j}, clLeafOk? (tie Oracle.exec w n) Mb ρ X = true →
+        ((leafAtom (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
+          (M.atom σ X (fun k => b (i + (j + k))) ↔ p = true)) :=
+      fun X p i j hx => by obtain ⟨hn, -, hl⟩ := clLeafOk?_iff hx; exact leafAtom_cl hc hn hl _
+    have sf := sf_logic (fun m => M.atom σ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
+      (fun m => M.atom σ (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
+    have ha : ∀ X {i j}, M.atom σ X (fun k => b (i + (j + k))) ↔ M.atom σ X (fun k => b (i + j + k)) := by
+      intro X i j; simp only [Nat.add_assoc]
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.Sat, Ltl.conj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      simp only [iff_false]; rw [← sf]; simp only [not_or, Classical.not_forall, not_exists, Classical.not_not]
+      simp
+    · simp only [↓reduceIte, Bool.not_true, Ltl.Sat, Ltl.disj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      rw [← sf]; simp
+  · -- IF p THEN a ELSE g
+    next p a g =>
+    try simp only [Bool.and_eq_true] at hb
+    obtain ⟨⟨hp, hba⟩, hbg⟩ := hb
+    obtain ⟨hnp, -, hlp⟩ := clLeafOk?_iff hp
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    split at h
+    · next q hq => rw [hq] at hnp; cases hnp
+    · next hq =>
+      obtain ⟨A, hA, h⟩ := bind_ok h
+      obtain ⟨G, hG, h⟩ := bind_ok h
+      simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      have iA := toLtl_tden_cl ρ hc pos a depth hA hba (sub rfl (.tail _ (.head _))) b
+      have iG := toLtl_tden_cl ρ hc pos g depth hG hbg (sub rfl (.tail _ (.tail _ (.head _)))) b
+      have iP := fun p' => leafAtom_cl hc (pos := p') hnp hlp b
+      cases pos
+      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.conj_sat, Ltl.disj_sat, iA, iG, iP]
+        by_cases hq : M.atom σ p b <;> simp [hq]
+      · simp only [↓reduceIte, Bool.not_true, Ltl.conj_sat, Ltl.disj_sat, iA, iG, iP]
+        by_cases hq : M.atom σ p b <;> simp [hq]
+  · -- CASE
+    simp at hb
+  · -- LET
+    next x ps d body =>
+    sorry
+  · -- \A
+    simp at hb
+  · -- \E
+    simp at hb
+  · -- a name
+    next x =>
+    sorry
+  · -- an operator
+    next o args h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
+    sorry
+  · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+termination_by (1001 - depth, sizeOf e)
+decreasing_by
+  all_goals first
+    | (apply Prod.Lex.left; omega)
+    | (subst_vars; first | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) |
+        (apply Prod.Lex.right; simp; omega) |
+        (apply Prod.Lex.right; have := List.sizeOf_lt_of_mem hq; have := pair_snd_lt q; simp at *; omega))
+
+end ClBridge
 
 end Manyanlib.Ref.Spec
