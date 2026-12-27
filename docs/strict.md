@@ -356,7 +356,8 @@ table's order. Where it says "Manyan" alone, it means the default.
   own `FiniteSets.tla`: TLC loads its Java operators by the name, so
   `Cardinality` is TLC's whatever the module defines, and so it is in
   Manyan. With `-strict` the module's own definitions are its meaning.
-  A module of CommunityModules is not one of these names, and its Java
+  A module of CommunityModules is not one of these names (but `Json`,
+  which is built in), and its Java
   operators stand under `-strict`, as ways to evaluate what its
   definitions say, except where one gives another value than its
   definition, which `-strict` then takes: `BagsExt!FoldBag` (the
