@@ -874,3 +874,10 @@ property PCaseNestBad proved as written
 property PCaseNestBadY proved as written (tsem, spec)
 property POuter proved as written
 property POuterY proved as written (tsem, spec)
+LetLive
+deadlock proved as written
+property P3 proved as written (tsem, spec)
+property P4 proved as written (tsem, spec)
+property P5 proved as written (tsem, spec)
+property P12 proved as written (tsem, spec)
+property P12Bad proved as written (tsem, spec)

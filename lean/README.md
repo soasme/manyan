@@ -1211,6 +1211,13 @@ Not proved there yet:
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` in an invariant (`atomIn` reads
   only a property's atoms).
+- `(ENABLED A)'` as a conjunct of the next-state action (`PrimedEnabled`, deadlock
+  2): `manyan-sem proof` says "ENABLED A in the next-state action is not of the fragment".
+  `specOk?` requires the box's head (the action `Gen` enumerates next states from) and
+  `md.next` to be `Core`, which has no `ENABLED` (it is an `AtomE` constructor only), so
+  `ENABLED` would have to join `Core`, read at the primed state, with `Gen`'s enumeration
+  and the correspondence with `den` proved for it: a change to the fragment, not a case of
+  `BoxOk.atoms`.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
