@@ -13576,6 +13576,8 @@ static int bind_arg(Bound *bs, int nb, Value *dom, Value *a, Expr *body, Env **e
 static _Noreturn void lambda_outside(Value *f, Value *a, int why, int argno, Expr *where);
 
 static Value *lambda_body(Value *f, Value *a);
+static void *cov_enter(Expr *fcn);
+static void cov_leave(void *at);
 
 /* Lazy functions applied, with their values: a lambda is a value, its
    body pure where kept, so applied again it is the same, while the memory
@@ -13678,7 +13680,9 @@ static Value *lambda_body(Value *f, Value *a) {
     Expr *body = lambda_bind(f, a, &c, NULL);
     Value *saved = at_value;
     at_value = f->u.l.b;
+    void *at = coverage >= 0 ? cov_enter(f->u.l.expr) : NULL;
     Value *v = eval_body(body, c);
+    if (at) cov_leave(at);
     at_value = saved;
     return v;
 }
@@ -31229,6 +31233,24 @@ static Cov *cov_find(Cov *n, Expr *e) {
     return NULL;
 }
 
+static Cov *cov_under(Cov *n, Expr *e) {
+    if (n->e == e) return n;
+    for (Cov *k = n->kids, *f; k; k = k->next)
+        if ((f = cov_under(k, e))) return f;
+    return NULL;
+}
+
+/* As TLC, the body of a lazy function applied counts under its constructor,
+   fcn, where that is under the application. */
+static void *cov_enter(Expr *fcn) {
+    Cov *at = cov_at, *n = at && fcn ? cov_under(at, fcn) : NULL;
+    if (!n) return NULL;
+    cov_at = n;
+    return at;
+}
+
+static void cov_leave(void *at) { cov_at = at; }
+
 /* An operator's argument that is a bound name, which TLC evaluates when the
    operator first uses it and Manyan bound at once: cov_arg_used counts its
    node then. One passed on counts its caller's too. A stack, as a recursive
@@ -31377,8 +31399,8 @@ static Value *eval_cov(Expr *e, Ctx c) {
     if (tested) cov_looked_up = NULL;
     if (error_check && e == error_check->tracked) possible_held = 1;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
-    if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
-        cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end */
+    if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || (cov_bound_set(at->e, e) && !(keep_lazy && at->e->kind == X_FCN))) && is_set(v))
+        cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end; not the domain of a function it keeps lazy */
     if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, e, v);
     cov_at = at;
     return v;
