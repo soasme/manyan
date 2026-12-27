@@ -820,9 +820,10 @@ beyond checking a spec moves to a new implementation in another language.
   package manager, network code, `curl`, `tar` or `git`.
 - tlasm (`-add`, `-remove`, `-lock`, `-sync`, workspaces),
   `-backend-install` and the command line move to the new implementation,
-  which calls the checker through its API. The CLI, PyPI, npm and
-  crates.io all use it, in place of the copies of tlasm each has today.
-- The language is not chosen. Rust and Blood are the candidates.
+  which calls the checker through its API. It is written in Rust.
+- Its seed is the Rust tlasm of #1432 (`crates/manyan`). The Python and
+  npm packages and the CLI later become layers over it, in place of the
+  copies of tlasm each has today.
 
 The open questions are in #1435. This is not the next release: 0.37.0 and
 0.38.0 ship as planned.
