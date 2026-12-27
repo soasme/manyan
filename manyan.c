@@ -21948,7 +21948,7 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
         }
         /* As TLC made it from the state before, as sets it keeps as
            written; unless another has its fingerprint under a view. */
-        st[n] = s2 = view_expr || nsymmetry ? s2 : replay_match;
+        st[n] = s2 = next_as_made || view_expr || nsymmetry ? s2 : replay_match;
         if (print) print_numbered(n + 1, action, s2, NULL, s2);
     }
     int *acts = NEWN(int, n + 1);
@@ -33097,17 +33097,20 @@ static int search(void) {
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
             /* the successor SYMMETRY cannot compare, kept as printing the behavior fills succ again */
-            Value **next = outside && bad < 0 && nsymmetry ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
-            int found = next && !viewed && alias_finds(expanding, next);
+            /* With an ALIAS, TLC prints a successor it cannot fingerprint
+               as it made it, and does not report failing to seek it. */
+            int as_made = outside && alias_name && unfingerprintable;
+            Value **next = outside && bad < 0 && (nsymmetry || as_made) ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
+            int found = next && !viewed && nsymmetry && alias_finds(expanding, next);
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                if (k && nfp && !outside) ;   /* a constraint TLC cannot fingerprint: only the behavior again */
+                if (k && (as_made || (nfp && !outside))) ;   /* also a constraint TLC cannot fingerprint: only the behavior again */
                 else if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
                 else print_error_exception(cls, error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
-                if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
-                else next_as_made = found, print_trace(expanding, found ? next : error_state, cur_action), next_as_made = 0;
+                if (outside && !found && !as_made) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
+                else next_as_made = found || as_made, print_trace(expanding, found || as_made ? next : error_state, cur_action), next_as_made = 0;
                 /* between the two, the error printing it threw */
                 if (viewed && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
-                else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
+                else if (next && !found && !as_made && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
             int lost = bad >= 0 && states[expanding].parent >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
             if (lost && state_prints(succ)) unrecovered(5, -1, succ);
@@ -33119,7 +33122,7 @@ static int search(void) {
             }
             else if (outside) {
                 replay_error(decode_state(expanding), NULL);
-                if (found) ;
+                if (found || as_made) ;
                 else if (bad < 0) {   /* found again by equality, it fails again */
                     print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : cls, ": ");
                 } else {
