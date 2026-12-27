@@ -1,5 +1,24 @@
 Unreleased:
 
+2026-12-28 0.36.18:
+
+- -validateTrace explains why a trace failed, and -validateReport writes the
+  report; CI checks etcd/raft's trace example and records its time and
+  memory (#166, #173).
+- A property with many strong fairness conditions is split into up to 2^20
+  error models, as TLC does, instead of one tableau that ran out of memory
+  (#274).
+- A declared constant replaced by a definition can be a POSTCONDITION or an
+  ALIAS (#1186). -dump is written under -dfid, as TLC (#1369). A temporal
+  property's constant parts are printed as often as TLC prints them (#233).
+- Each I!x clash of a LET instance under an instance of another arity is
+  listed (#513).
+- Backends: an index whose release is not a plain word is refused (#638);
+  -backend-list -all marks only the installed versions (#325). A refused
+  manyan_check_ir has no error location (#639).
+- Tests: subset_bound_streamed does a quarter of the work (#730); the
+  release sweep masks a field on its own line.
+
 2026-12-28 0.36.17:
 
 - VectorClocks!CausalOrder sorts the log, and fails where TLC does; it
