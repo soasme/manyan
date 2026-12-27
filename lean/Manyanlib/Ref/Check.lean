@@ -522,6 +522,17 @@ def checkInstances (mods : List Module) (m : Module) : M Unit := do
       if k == 'c' && l > 0 then undef s!"{q} <- an expression of level {l}: {i.module} is not constant, and {q} a constant"
       if k == 'v' && l > 1 then undef s!"{q} <- an expression of level {l}: {q} a variable of {i.module}"
 
+/-- The names `e` binds anywhere in it. -/
+partial def Expr.binds : Expr → List String
+  | .op _ args => args.flatMap Expr.binds
+  | .bind _ x s b => x :: s.binds ++ b.binds
+  | .lambda ps b => ps ++ b.binds
+  | .letIn x ps d b => x :: ps ++ d.binds ++ b.binds
+  | .record fs | .recordSet fs => fs.flatMap (·.2.binds)
+  | .except f us => f.binds ++ us.flatMap fun u => u.1.flatMap Expr.binds ++ u.2.binds
+  | .case arms o => arms.flatMap (fun a => a.1.binds ++ a.2.binds) ++ o.toList.flatMap Expr.binds
+  | _ => []
+
 /-- `m`'s definitions use no built-in operator of a standard module it
 does not extend: TLA⁺ gives such an operator no meaning there. And, as
 SANY has it, `m` defines each name once, declares none it defines, has
@@ -529,7 +540,7 @@ none again from what it extends but a constant or variable declared
 again as one, declares none an instance without a name gives it, and
 defines none after such an instance gives it. (Such an instance may
 give a name `m` has already: SANY warns, and keeps the earlier.) -/
-def checkScope (mods : List Module) (m : Module) : M Unit := do
+def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
   let ext := m.extends_.flatMap (exportsOf mods [m.name] · true)
   let inst (i : Instance) := if i.name.isEmpty then exportsOf mods [m.name] i.module false else []
   let mine := m.consts.map (·, 'c') ++ m.vars.map (·, 'v') ++
@@ -574,6 +585,37 @@ def checkScope (mods : List Module) (m : Module) : M Unit := do
   let facts := m.theorems ++ mods.flatMap (·.theorems)
   let known := own ++ facts ++ m.instances.map (·.name) ++ scope.flatMap stdNames
   if let some why := refsError m known facts scope then undef why
+  -- each name is defined, as SANY has it: a lenient reading, which takes a name bound anywhere in the
+  -- definition, and leaves symbols and the parts of a definition (`D!1`) alone
+  let ident (x : String) := x.all (fun c => c.isAlphanum || c == '_') && x.any Char.isAlpha
+  let language := ["app", "IF", "ENABLED", "UNCHANGED", "SUBSET", "UNION", "DOMAIN", "BOOLEAN", "STRING",
+    "TRUE", "FALSE", "WF_", "SF_", "SelectSeq"]
+  -- a `LOCAL` definition of an operator declared `RECURSIVE` is the module's to see, as SANY has it, and
+  -- the parser keeps no such declaration: a name `LOCAL` in some module is left alone
+  let defined (x : String) := known.contains x || language.contains x || mods.any (·.locals.contains x)
+  if names then for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
+    let bound := ps ++ e.binds
+    for o in e.uses do
+      if bound.contains o then continue
+      match o.splitOn "!" with
+      | [x] => if ident x && !defined x then undef s!"{x}, which {m.name} does not define"
+      | d :: x :: _ =>   -- `I!x` of an instance: `x` a definition of its module
+        if let some i := m.instances.find? (·.name == d) then
+          let exported := exportsOf mods [m.name] i.module false
+          if !exported.isEmpty && ident x && !exported.any (fun p => p.1 == x) && !mods.any (·.locals.contains x) then
+            undef s!"{o}, which {i.module} does not define"
+      | [] => pure ()
+
+/-- `checkScope` with its names, of `m` and each module it uses. Not part of
+flattening: the module as written (`asWritten`) lacks the definitions a
+configuration replaces. -/
+def checkNames (mods : List Module) (m : Module) (fuel := mods.length + 1) : M Unit :=
+  match fuel with
+  | 0 => pure ()
+  | fuel + 1 => do
+    checkScope mods m true
+    for x in m.extends_ ++ m.instances.map (·.module) do
+      if let some n := mods.find? (·.name == x) then checkNames mods n fuel
 
 /-- `n` as a module that extends or instantiates it sees it: its `LOCAL`
 definitions under names no module can write, `N$x`. -/
@@ -647,6 +689,20 @@ def substDef : Expr → Nat → List String × Expr
     (opParams k, .op y ((opParams k).map fun p => .letIn "#z" [] (.name p) (.name "#z")))
   | e, _ => ([], e)
 
+/-- Whether an argument can reach an `ENABLED`, `WF` or `SF` of `n`: some
+definition with parameters has one, or uses a definition that does. -/
+def passesIn (n : Module) : Bool :=
+  let en := reaching n.defs fun _ e => !e.enabledActs.isEmpty || e.uses.contains "$in"
+  n.defs.any fun (d, ps, _) => !ps.isEmpty && en.contains d
+
+/-- The names `n`'s variables stand for, whose primes its `ENABLED` binds
+(`Expr.instEnabled`): a kept one of `INSTANCE N` matters only where an
+argument can bring in the instantiating module's own prime. -/
+def instXs (i : Instance) (n : Module) : List String :=
+  if (n.defs.all fun (_, _, e) => e.enabledActs.isEmpty) then []
+  else n.vars.filter fun v => !(i.name.isEmpty && match (i.substs.lookup v).getD (.name v) with
+    | .name y => y == v | _ => false) || passesIn n
+
 /-- The definitions an instance `i` of module `n` (flattened) adds: for each
 definition `D(q)` of `n`, `I!D(p, q)`, `n`'s names in it renamed to the
 instance's; for each constant or variable `c` of `n`, one for what it
@@ -678,12 +734,9 @@ def instanceDefs (i : Instance) (n : Module) : List (String × List String × Ex
     if p.isEmpty && trivial v then none else
     let (ps, e) := substDef ((i.substs.lookup v).getD (.name v)) ((n.arities.lookup v).getD 0)
     some (inner v, i.params ++ ps, e)
-  -- the names `N`'s variables stand for, whose primes its `ENABLED` binds
-  -- (`Expr.instEnabled`)
-  let xs := if (n.defs.all fun (_, _, e) => e.enabledActs.isEmpty) then []
-    else n.vars.filterMap fun v => if p.isEmpty && trivial v then none else some (inner v)
-  let defs := n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps)
-  substs ++ instEnabledAll xs defs defs
+  -- twinned in `N`'s own names, as the spec does (`twinOf`), then renamed
+  let defs := (instEnabledAll i.module (instXs i n) n.defs n.defs).map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps)
+  substs ++ defs
 
 /-- `xs` with each list of `adds` placed before the element at its index
 (after the last at `xs.length`). -/
@@ -997,30 +1050,28 @@ def leaf (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
   | none => .atom (e, ρ) pos
 
 /-- The arm a `CASE` whose guards are of constant level takes: that of
-the one guard TRUE, else `OTHER` if none is. (Of several TRUE, `CASE`
-chooses among them.) -/
+the true guards if they all have the same arm, else `OTHER` if none is.
+(Of true arms that differ, `CASE` chooses among them.) -/
 def caseArm (c : Ctx) (ρ : Env) (arms : List (Expr × Expr)) (other : Option Expr) : Option Expr :=
-  let gs := arms.map fun (p, a) => (constBool c ρ p, a)
-  if gs.any (·.1.isNone) then none else
-  match gs.filter (·.1 == some true), other with
-  | [(_, a)], _ => some a
+  if arms.any fun q => (constBool c ρ q.1).isNone then none else
+  match arms.filter fun q => constBool c ρ q.1 == some true, other with
+  | q :: t, _ => if t.all fun q' => q'.2.same q.2 then some q.2 else none
   | [], some o => some o
-  | _, _ => none
+  | [], none => none
 
 theorem caseArm_lt {c ρ arms other a} (h : caseArm c ρ arms other = some a) :
     sizeOf a < sizeOf (Expr.case arms other) := by
   unfold caseArm at h
-  dsimp only at h
   split at h; · simp at h
   split at h
-  · next p _ heq =>
-    cases h
-    have hm : (p, a) ∈ (arms.map fun (p, a) => (constBool c ρ p, a)) :=
-      (List.mem_filter.1 (heq ▸ List.mem_singleton_self _)).1
-    obtain ⟨⟨q, a'⟩, hq, e⟩ := List.mem_map.1 hm
-    cases e
-    have := List.sizeOf_lt_of_mem hq
-    simp at this ⊢; omega
+  · next q t heq =>
+    split at h
+    · cases h
+      have hm : q ∈ arms := (List.mem_filter.1 (heq ▸ List.mem_cons_self ..)).1
+      have := List.sizeOf_lt_of_mem hm
+      obtain ⟨p, a'⟩ := q
+      simp at this ⊢; omega
+    · simp at h
   · cases h; simp; omega
   · simp at h
 

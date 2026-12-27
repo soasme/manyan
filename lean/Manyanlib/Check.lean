@@ -69,6 +69,7 @@ reads it (`Spec.Model.overrides`). Every command checks these, so what
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
     cfg.modConsts.map (fun (n, x, _) => (n, x)))
+  checkNames mods m
   pure (Spec.Model.overrides (replacedInInstances mods m (cfg.substs.map (·.1) ++ cfg.consts.map (·.1)) fm) cfg)
 
 /-- What checking a model gives. -/

@@ -136,6 +136,18 @@ theorem lasso_of {T : Prop} {C : (trace : List State) → (j : _root_.Nat) → j
     ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C trace j hj :=
   let ⟨trace, j, hj, k⟩ := h; ⟨trace, j, hj, k ht⟩
 
+/-- Why `ref model` answers nothing, where it gives `e`. -/
+def says : Err → _root_.String
+  | .unknown why => s!"manyan-sem model says unknown: {why}"
+  | .undef why | .undefBool why => s!"manyan-sem model says undefined: {why}"
+
+/-- `line`, unless it claims a verdict of `subject` proved that `ref model` does not give, for `why`: a
+theorem says that what `ref` answers is right, and nothing where it answers nothing. -/
+def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _root_.String :=
+  match why with
+  | some why => if line.startsWith (subject ++ " proved") then s!"{subject} not proved: {why}" else line
+  | none => line
+
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
 right of it, TRUE or FALSE (`model_assume_holds`, as written
 `written_assume_holds`), one line each. -/
@@ -151,6 +163,9 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let val := worldVal? θ O' Rs w fuel
     m.assumes.zipIdx.map fun (a, i) =>
+      answeredOnly (match (world .exec w).ev .empty [] a >>= asBool with
+        | .error e => some (says e)
+        | .ok _ => none) s!"assumption {i + 1}" <|
       if ha : core? θ O' Rs a then
         let line := claim (fun n b ev => model_assume_holds.{0} h3 hsub hw hord hok ha (n := n) (b := b) ev)
           s!"assumption {i + 1} proved"
@@ -185,7 +200,33 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     -- whether `writtenOk?` holds of `es` and the model's expressions
     let wok (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (es : List Expr) :=
       (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O)
+    -- what `ref model` answers, as `Manyanlib.check` asks it: the assumptions first
+    let answer : Except _root_.String Manyanlib.Ref.Answer :=
+      match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
+      | .error e => .error (says e)
+      | .ok false => .error "an assumption is FALSE, so manyan-sem model answers no more"
+      | .ok true => (md.answer [16, 256, 4096, 65536]).mapError says
+    -- why it answers nothing of an invariant `x`, of deadlock (`none`), or of a property `x`
+    let cut : _root_.String := "manyan-sem model cuts its search short and does not answer it"
+    let noInvariant (x : _root_.String) : Option _root_.String := match answer with
+      | .error why => some why
+      | .ok (.cut _ invs _) => if invs.any (·.1 == x) then none else some cut
+      | .ok (.whole _) => none
+    let noDeadlock : Option _root_.String := match answer with
+      | .error why => some why
+      | .ok (.cut _ _ d) => if d.isSome then none else some cut
+      | .ok (.whole _) => none
+    let verdicts := match answer with
+      | .ok (.whole v) => (While.verdict md v).properties
+      | _ => []
+    let noProperty (x : _root_.String) : Option _root_.String := match answer with
+      | .error why => some why
+      | .ok (.cut ..) => some cut
+      | .ok (.whole _) => match verdicts.lookup x with
+        | some (.error e) => some (says e)
+        | _ => none
     (md.invariants.attach.map fun ⟨(x, e), hxe⟩ =>
+      answeredOnly (noInvariant x) s!"invariant {x}" <|
       if hinv : invOk? θ O' Rs defs e then
         let hinv' : ∀ e', (x, e') ∈ md.invariants → invOk? θ O' Rs defs e' = true := fun e' he' => by
           rw [hinvs x e' he', ← hinvs x e hxe]; exact hinv
@@ -209,7 +250,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         | none => line
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
-      [match hna : md.next with
+      [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
       | none => "deadlock not proved: there is no next-state action"
       | some a =>
         if hn : nextOk? θ O' Rs md then
@@ -234,6 +275,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         else if a.2.isEmpty then s!"deadlock not proved: {shortly (coreWhy θ defs O' Rs a.1)} is not of the fragment"
         else "deadlock not proved: the next-state action is evaluated with bindings"] else []) ++
     md.properties.attach.map fun ⟨(x, e), hxe⟩ =>
+      answeredOnly (noProperty x) s!"property {x}" <|
       let old := match hf : toLtl md.c [] false e with
       | .ok f =>
         match hfa : (md.fairness.foldl .and f).atoms.find?
@@ -307,23 +349,41 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
           else "a value it is evaluated with is not of the fragment"
       | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
-      -- `F -+-> G`, as `While.check` answers it (`While.verdict`), where `whileOk?` covers it
+      -- `F -+-> G`, as `While.solve` answers it
       match While.arrow md.c 100 [] e with
       | some ([], f, g) =>
-        if hwk : whileOk? md.c θ O' Rs defs f g then
-          match hck : While.check md [] f g with
-          | .ok .holds =>
+        -- where `G` holds of the specification, as a property of its own does, whatever `F` is
+        let viaG := match hp : While.propertyHolds md g with
+          | .ok true =>
+            match hG : toLtl md.c [] false g with
+            | .ok G =>
+              match hfa : (md.fairness.foldl .and G).atoms.find?
+                  (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with
+              | none =>
+                if ht : tsemOk? md.c θ O' Rs defs false g then
+                  claim (model_whilePlus_of_property.{0} h3 hsub hw hmd hord hok hspec (f := f) hp hG
+                    ((Ltl.All_of_find hfa).imp fun a h => by simpa using h) ht)
+                    s!"property {x} proved (tsem)"
+                else old
+              | some _ => old
+            | .error _ => old
+          | _ => old
+        match hck : While.check md [] f g with
+        | .ok .holds =>
+          if hwk : whileOk? md.c θ O' Rs defs f g then
             claim (fun r h => model_whilePlus_holds.{0} h3 hsub hw hmd hord hok hspec (r := r) h hck hwk)
               s!"property {x} proved (tsem)"
-          | .ok (.violated ..) =>
+          else viaG
+        | .ok (.violated ..) =>
+          if hwk : whileOk? md.c θ O' Rs defs f g then
             if hfa : (md.fairness.foldl Ltl.and Ltl.tt).atoms.all
                 (fun a => valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1) then
               claim ((model_whilePlus_violated.{0} h3 hsub hw hmd hord hok hspec hck hwk).imp fun _ hn =>
                 hn (Ltl.All_of_atoms fun a ha => by simpa using List.all_eq_true.1 hfa a ha))
                 s!"property {x} proved (tsem)"
             else old
-          | .error _ => old
-        else old
+          else old
+        | .error _ => viaG
       | _ => old
 
 /-- Of each line `ref trace` prints of `trace` (with no universe),

@@ -9,6 +9,6 @@ property Vac unknown: manyan-sem can neither prove -+-> nor find a behavior agai
 property Lag holds
 property Short violated
 property Longer violated
-property Live unknown: -+-> of other than state predicates, []P and [][A]_v
+property Live holds
 property NoValF unknown: manyan-sem can neither prove -+-> nor find a behavior against it
 property NoValG unknown: manyan-sem can neither prove -+-> nor find a behavior against it

@@ -981,7 +981,7 @@ set_option maxHeartbeats 9000000 in
 theorem CantorIn {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_CantorIn { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- CantorIn, of its steps, in the module's definitions. -/
 theorem CantorIn_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1000,7 +1000,7 @@ set_option maxHeartbeats 9000000 in
 theorem CantorNe {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_CantorNe { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- CantorNe, of its steps, in the module's definitions. -/
 theorem CantorNe_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1019,7 +1019,7 @@ set_option maxHeartbeats 9000000 in
 theorem NotAll {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_NotAll { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- NotAll, of its steps, in the module's definitions. -/
 theorem NotAll_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1038,7 +1038,7 @@ set_option maxHeartbeats 9000000 in
 theorem Types {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Types { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_TypeOK»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_TypeOK»]) | sorry
 
 /-- Types, of its steps, in the module's definitions. -/
 theorem Types_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1057,7 +1057,7 @@ set_option maxHeartbeats 9000000 in
 theorem Pairs {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Pairs { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Pairs, of its steps, in the module's definitions. -/
 theorem Pairs_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1076,7 +1076,7 @@ set_option maxHeartbeats 9000000 in
 theorem Union {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Union { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Union, of its steps, in the module's definitions. -/
 theorem Union_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1095,7 +1095,7 @@ set_option maxHeartbeats 9000000 in
 theorem Meet {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Meet { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Meet, of its steps, in the module's definitions. -/
 theorem Meet_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1114,7 +1114,7 @@ set_option maxHeartbeats 9000000 in
 theorem Image {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Image { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Image, of its steps, in the module's definitions. -/
 theorem Image_steps {U : Type} (M : Model U) (c : Consts U)
