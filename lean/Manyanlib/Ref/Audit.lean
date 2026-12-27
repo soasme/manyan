@@ -469,6 +469,11 @@ namespace Manyanlib.Ref
 -- itself in every model, written out or kept unevaluated (`Manyanlib/Ref/Spec/Correct.lean`, `FcnLazy.lean`).
 #assert_axioms Spec.Model.fcnE_rep Spec.Model.ev_fcn_sound Spec.Model.update_fcnValRep Spec.Model.FcnValRep.canon
 
+-- A function `[x \in S |-> e]` written where a function goes (`FcnE.lit`: `[[x \in Nat |-> x] EXCEPT ![2] = 7][3]`), a `LET` of
+-- one (`Core.letFcn`, `EnvRep.fcnLit`: `LET f == [x \in Nat |-> x] IN f[3]`; `ev_sound` and `fcnE_rep` above cover both), and
+-- `DOMAIN [x \in Nat |-> e]`, which means `Nat` whatever `e` is: ref keeps the set, no value written out says so.
+#assert_axioms Spec.Model.model_domain_same
+
 -- A whole tuple or record of set expressions as a value, compared (`Core.eqPart`): ref writes the function out and keeps a member
 -- unevaluated where its set is, `PartRep` (`Manyanlib/Ref/Spec/PartRep.lean`); where nothing is, it is `Rep`.
 #assert_axioms Spec.Model.PartRep.eq Spec.Model.PartRep.canon Spec.Model.PartRep.tuple Spec.Model.partRep_iff_rep
@@ -514,6 +519,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.fragment_set_rep Spec.Model.fragment_part_rep Spec.Model.partE?_sound'
 -- What `ref` gives such an expression read on standard input.
 #assert_axioms Spec.Model.model_setvalue Spec.Model.model_partvalue
+-- A set of set expressions, `{{1, 2} \X {3}}`, written out.
+#assert_axioms Spec.Model.SetsRep.rep_of_ground Spec.Model.sets_rep Spec.Model.setsE?_sound Spec.Model.model_setsvalue
+-- The arguments of a call that are set expressions, and the operators of a `LET` whose bodies are.
+#assert_axioms Spec.Model.argsKind?_get Spec.Model.OpBody.mk Spec.Model.EnvRep.callBound Spec.Model.EnvRep.zipCall
 
 
 end Manyanlib.Ref
