@@ -1,5 +1,5 @@
 ---- MODULE cm_strict_keeps ----
-\* semantics: an override of CommunityModules stands under -strict where it
+\* An override of CommunityModules stands under -strict where it
 \* agrees with its definition, here one TLC cannot enumerate (#1270).
 \* options: -strict
 EXTENDS Integers, UndirectedGraphs, TLC
