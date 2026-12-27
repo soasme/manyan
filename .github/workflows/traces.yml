@@ -23,7 +23,19 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - if: github.event_name == 'push' || github.event_name == 'pull_request'
-        run: make etcd-example MAX_TRACE=2000
-      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: make etcd-example
+      # TLC's figures: TLC 1.8.0 on the same kind of runner, the same commit
+      # and etcd's validate.sh options (#169).
+      - name: Check etcd/raft's log
+        env:
+          EVENTS: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && '2000' || '' }}
+        run: |
+          make etcd-example MAX_TRACE="$EVENTS" ETCD_TIME="/usr/bin/time -o $PWD/etcd.time -f '%e %M'"
+          read -r seconds kb < <(tail -n 1 etcd.time)
+          tlc='40 min 32 s | 4.44 GB'
+          if [ "$EVENTS" = 2000 ]; then tlc='2 min 20 s | 2.98 GB'; fi
+          {
+            echo "| etcd/raft, ${EVENTS:-all 4888} events | time | peak memory |"
+            echo "|---|---:|---:|"
+            echo "| Manyan | ${seconds} s | $((kb / 1000)) MB |"
+            echo "| TLC, as measured | $tlc |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

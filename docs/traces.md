@@ -123,6 +123,7 @@ Manyan's own job, `.github/workflows/traces.yml`, checks etcd/raft's spec on
 the log it ships, `tla/example.ndjson`, at the commit the Makefile pins, and
 fails if it does not pass: `make etcd-example`. A push that touches the
 engine checks the first 2000 events; each week, and by hand, the whole log.
+The run's summary gives the check's time and peak memory beside TLC's.
 
 ## Long logs
 
