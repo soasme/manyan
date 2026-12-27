@@ -6,8 +6,10 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { hasSsh, Repo } from "./git.js";
-import { Die, ends, fileName, get, isObject, locked, manifest, moduleName, packagePath, packageUrl,
-         parseManifest, put, read, root, save, str, strerror, syncedAs, text, bytes, tlDie, write } from "./backend.js";
+import { posix } from "node:path";
+import { Die, ends, fileName, get, isLink, isObject, linkTo, locked, manifest, memberDir, moduleName, nearest, noLinks,
+         packagePath, packageUrl, parseManifest, peek, put, read, realpath, save, str, strerror, symlinked, syncedAs,
+         tables, text, bytes, tlDie, workspaceOf, workspaceRoot, write } from "./backend.js";
 
 const ERROR = 255;
 const say = (line) => process.stdout.write(Buffer.from(`${line}\n`, "latin1"));
@@ -111,10 +113,43 @@ const dashed = (s) => /(^|[/:@])-/.test(s);
 const tlUrl = (url, local) => packageUrl(url) && (local || !url.startsWith("file://"));
 const isName = (s) => /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(s);
 
+function checkName(name, by) {
+  if (!isName(name)) die(`${by} requires a package of a bad name: ${name}`);
+}
+
+/** The member of w at the directory path, or -1. */
+function memberAt(w, path) {
+  const real = realpath(path);
+  return real === null ? -1 : w.v.findIndex((m) => realpath(memberDir(w, m.rel)) === real);
+}
+
+/** The requirement of {"path": ...}, of the member from (-1: a package's). */
+function pathDependency(w, from, name, d, by) {
+  checkName(name, by);
+  const path = str(d, "path");
+  if (from < 0) die(`${by}: ${name}: a package from git cannot take one by path`);
+  if (path === undefined || ["git", "tag", "commit"].some((k) => get(d, k) !== undefined)) die(`${by}: ${name} takes "path", with "version" if wanted`);
+  if (!w.workspace) die(`${by}: ${name}: a path dependency needs a workspace that lists both`);
+  const i = memberAt(w, `${memberDir(w, w.v[from].rel)}${text(path)}`);
+  if (i < 0) die(`${by}: ${name}: ${path} is not a member of the workspace`);
+  if (i === from) die(`${by}: ${name} is the package itself`);
+  const { manifest: m } = w.v[i], rel = w.v[i].rel || ".", is = str(m, "name");
+  if (is !== undefined && is !== name) die(`${by} requires ${name} of ${rel}, whose tlasm.json names it ${is}`);
+  if (!i && is === undefined) die(`${by}: ${name}: the workspace's root needs a "name" to be a dependency`);
+  const range = get(d, "version");
+  if (range !== undefined) {
+    const v = str(m, "version"), x = v !== undefined && version(v);
+    if (typeof range !== "string") die(`${by}: ${name}: "version" is not a string`);
+    if (!x || !inRange(range, x)) die(`${by} requires version ${range} of ${name}, which is ${v ?? "not given"}`);
+  }
+  const source = `path:${rel}`;
+  return { member: i + 1, name, by, git: source, how: "path", spec: rel, files: get(d, "modules"), commit: source };
+}
+
 /** The requirement of dependency name, checked. */
 function dependency(name, d, by, local) {
   const r = { name, by, git: str(d, "git"), files: get(d, "modules") };
-  if (!isName(name)) die(`${by} requires a package of a bad name: ${name}`);
+  checkName(name, by);
   const hows = ["version", "tag", "commit"].filter((k) => get(d, k) !== undefined);
   r.how = hows[0], r.spec = str(d, hows[0]);
   if (r.git === undefined || hows.length !== 1 || r.spec === undefined) die(`${by}: ${name} takes "git" and one of "version", "tag" and "commit"`);
@@ -125,15 +160,17 @@ function dependency(name, d, by, local) {
 }
 
 /** The requirements of from's table of this key, added to q. */
-function require(q, from, key, by, local) {
-  const deps = get(from, key);
+function require(q, own, key, by, local, w, from) {
+  const deps = get(own, key);
   if (deps === undefined) return;
   if (!isObject(deps)) die(`${by}: "${key}" is not an object`);
-  for (const [name, d] of deps.o) q.push(dependency(name, d, by, local));
+  for (const [name, d] of deps.o)
+    q.push(get(d, "path") !== undefined ? pathDependency(w, from, name, d, by) : dependency(name, d, by, local));
 }
 
 /** q's commit: a range's lowest version tag, a tag's or itself. */
 async function take(q) {
+  if (q.member) return;   // the working tree's
   if (q.how === "commit") q.commit = q.spec;
   else if (q.how === "tag") {
     q.commit = await tagCommit(q.git, q.spec);
@@ -155,7 +192,8 @@ async function take(q) {
 
 function conflict(q, name) {
   die(`conflicting requirements for ${name}:` +
-      q.filter((a) => a.name === name).map((a) => `\n  ${a.by} requires ${a.how} ${a.spec} of ${a.git}`).join(""));
+      q.filter((a) => a.name === name)
+        .map((a) => (a.member ? `\n  ${a.by} requires the member ${a.spec}` : `\n  ${a.by} requires ${a.how} ${a.spec} of ${a.git}`)).join(""));
 }
 
 /** Whether a and b are the same JSON, in any order of keys. */
@@ -178,19 +216,29 @@ function addFile(p, path) {
   p.files.push(path);
 }
 
+const isFile = (path) => { try { return fs.lstatSync(path).isFile(); } catch { return false; } };
+
 /** The names of the tree's regular files that are modules. */
 const modulesOf = (entries) => entries.filter((e) => e.mode.startsWith("100") && ends(e.name, ".tla") && moduleName(e.name)).map((e) => e.name);
 
 /** The files p gives: the dependency's "modules", its manifest's, or those of
  *  its modules/ directory or else its root. */
 async function files(p, given) {
-  const m = await packageManifest(p.git, p.commit), others = get(m, "files");
+  const m = p.path !== undefined ? peek(p.dir) : await packageManifest(p.git, p.commit), others = get(m, "files");
   given ??= get(m, "modules");
   if (given !== undefined) {
     for (const path of Array.isArray(given) ? given : []) {
       if (typeof path !== "string" || !packagePath(path) || !moduleName(fileName(path))) die(`${p.name}: not a module's path: ${typeof path === "string" ? path : ""}`);
       addFile(p, path);
     }
+  } else if (p.path !== undefined) {
+    let sub = "modules/", names = [];
+    try { names = fs.readdirSync(`${p.dir}modules`, { encoding: "latin1" }); } catch {
+      sub = "";
+      try { names = fs.readdirSync(p.dir || ".", { encoding: "latin1" }); } catch { /* none */ }
+    }
+    for (const name of names)
+      if (ends(name, ".tla") && moduleName(name) && isFile(`${p.dir}${sub}${text(name)}`)) addFile(p, sub + name);
   } else {
     const r = repo(p.git);
     let dir = "modules/", entries;
@@ -220,6 +268,14 @@ const hashOf = (p) => `sha256:${digest(p.files.map((f, i) => `${digest(p.text[i]
 
 async function readBlobs(p) {
   p.text = [];
+  if (p.path !== undefined) {
+    for (const f of p.files) {
+      const at = `${p.dir}${text(f)}`, data = isFile(at) ? read(at) : null;
+      if (data === null) die(`${p.name}: ${f} is not a file of ${p.path}`);
+      p.text.push(data);
+    }
+    return;
+  }
   for (const f of p.files) {
     const data = await blob(p.git, p.commit, f);
     if (data === null) die(`${p.name}: ${f} is not in ${p.git} at ${p.commit}`);
@@ -230,19 +286,24 @@ async function readBlobs(p) {
 /* ------------------------------------------------------------- resolution */
 
 /** The packages the manifest's dependencies take (docs/tlasm.md, Resolution). */
-async function resolve(own) {
+async function resolve(w) {
   const q = [];
-  require(q, own, "dependencies", "the project", true);
-  require(q, own, "devDependencies", "the project", true);   // the root's alone
-  const nroot = q.length;
+  let nroot = 0;
+  // the root's and its members', dev ones too: no package's dev ones
+  w.v.forEach((m, i) => {
+    const by = i ? `member ${m.rel}` : "the project";
+    require(q, m.manifest, "dependencies", by, true, w, i);
+    require(q, m.manifest, "devDependencies", by, true, w, i);
+    if (!i) nroot = q.length;
+  });
   for (let i = 0; i < q.length; i++) {
     const a = q[i], before = q.slice(0, i);
     for (const b of before) if (b.name === a.name && source(b.git) !== source(a.git)) conflict(q, a.name);
     await take(a);
-    if (before.some((b) => b.name === a.name && b.commit === a.commit)) continue;
+    if (before.some((b) => b.name === a.name && b.commit === a.commit) || a.member) continue;   // a member's are already in
     const m = await packageManifest(a.git, a.commit), name = str(m, "name");
     if (name !== undefined && name !== a.name) die(`${a.by} requires ${a.name} of ${a.git}, whose tlasm.json names it ${name}`);
-    if (m) require(q, m, "dependencies", `${a.name} ${a.tag !== undefined ? a.tag.slice(0, 64) : a.commit.slice(0, 12)}`, a.git.startsWith("file://"));
+    if (m) require(q, m, "dependencies", `${a.name} ${a.tag !== undefined ? a.tag.slice(0, 64) : a.commit.slice(0, 12)}`, a.git.startsWith("file://"), w, -1);
   }
   const ps = [];
   for (let i = 0; i < q.length; i++) {
@@ -266,6 +327,7 @@ async function resolve(own) {
     if (pin && top) {   // a version tag of the pinned commit that satisfies every range
       const named = tag;
       tag = undefined;
+      if (pin.member) die(`cannot read ${pin.git}`);
       for (const [t, commit] of await tags(pin.git)) {
         const v = version(t);
         if (commit !== pin.commit || !v || (named !== undefined && named !== t)) continue;
@@ -277,6 +339,10 @@ async function resolve(own) {
     } else if (top)
       for (const a of ranges) if (!inRange(a.spec, top.version)) conflict(q, name);
     const p = { name, git: s.git, commit: s.commit, tag, files: [] };
+    if (s.member) {
+      const m = w.v[s.member - 1];
+      Object.assign(p, { path: s.spec, dir: memberDir(w, m.rel), version: str(m.manifest, "version") });
+    }
     ps.push(p);
     await files(p, wanted);
   }
@@ -319,6 +385,12 @@ function stage(path, latin) {
   }
 }
 
+/** Makes staged(path) a link to target. */
+function link(target, path) {
+  removeAt(staged(path));
+  try { fs.symlinkSync(target, staged(path), "file"); return true; } catch { return false; }
+}
+
 /** Makes dir's .tla files those of ps. A file the lock already pinned that had
  *  other contents, or one of no package, is told. All the new files are written
  *  before one replaces an old: a failed write changes none; nor does a
@@ -338,10 +410,14 @@ function install(dir, ps, old, current) {
   const written = [];
   for (const p of ps)
     p.files.forEach((f, k) => {
-      const path = `${dir}/${text(fileName(f))}`, had = read(path);
-      if (had === p.text[k]) return;
-      if (current && had !== null) process.stdout.write(`tlasm: restored ${path}, which did not match tlasm.lock\n`);
-      if (!stage(path, p.text[k])) {
+      const path = `${dir}/${text(fileName(f))}`, target = p.path !== undefined ? linkTo(p, f) : null;
+      if (target !== null && isLink(path, target)) return;
+      const linked = symlinked(path), had = read(path), same = had === p.text[k];
+      const copy = target !== null && noLinks(dir);
+      if (same && !linked && (target === null || copy)) return;
+      if (current && had !== null && !same) process.stdout.write(`tlasm: restored ${path}, which did not match tlasm.lock\n`);
+      if (copy) say(bytes(`tlasm: copied ${path}, as this system makes no symlink: run manyan -sync after editing ${text(p.path)}`));
+      if (!(target !== null && !copy ? link(target, path) : stage(path, p.text[k]))) {
         written.forEach((w) => removeAt(staged(w)));
         tlDie(`cannot write ${path}`);
       }
@@ -368,7 +444,7 @@ function install(dir, ps, old, current) {
 /** A line of what a new lock adds or drops. */
 function change(sign, p, other) {
   if (other.some((o) => o.name === p.name && o.commit === p.commit)) return;
-  say(` ${sign} ${p.name} ${p.tag !== undefined ? p.tag.slice(0, 64) : p.commit.slice(0, 12)}`);
+  say(` ${sign} ${p.name} ${p.path ?? (p.tag !== undefined ? p.tag.slice(0, 64) : p.commit.slice(0, 12))}`);
 }
 
 /** The manifest's table of this key, empty if it has none. */
@@ -378,29 +454,68 @@ const saveJson = (path, j) => save(path, `${write(j)}\n`);
 
 const plural = (n) => `${n} package${n === 1 ? "" : "s"}`;
 
-/** docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
+/** A lock's "members": what each member requires, of those that require. */
+function memberRequires(w) {
+  const all = [];
+  for (const { rel, manifest: m } of w.v.slice(1)) {
+    const e = [["requires", get(m, "dependencies")], ["devRequires", get(m, "devDependencies")]].filter(([, t]) => isObject(t) && t.o.length);
+    if (e.length) all.push([rel, { o: e }]);
+  }
+  return { o: all };
+}
+
+/** Whether lock is of the manifests' dependencies and devDependencies. */
+function isCurrent(lock, w) {
+  const own = w.v[0].manifest;
+  return Number(get(lock, "tlasm")?.n) === (w.workspace ? 2 : 1) &&
+    same(get(lock, "requires"), table(own, "dependencies")) && same(table(lock, "devRequires"), table(own, "devDependencies")) &&
+    same(table(lock, "members"), memberRequires(w));
+}
+
+/** The "modules" the first requirement of name that has one gives. */
+const givenOf = (w, name) => tables(w).map((t) => get(get(t, name), "modules")).find((f) => f !== undefined);
+
+/** Whether the lock's members are as their directories now are. */
+async function pathsCurrent(w, ps) {
+  for (const p of ps) {
+    if (p.path === undefined) continue;
+    const m = w.v.find((m) => (m.rel || ".") === p.path);
+    if (!m) return false;
+    const name = str(m.manifest, "name");
+    if ((name !== undefined && name !== p.name) || str(m.manifest, "version") !== p.version) return false;
+    const q = { name: p.name, git: p.git, commit: p.commit, path: p.path, dir: p.dir, files: [] };
+    await files(q, givenOf(w, p.name));
+    if (q.files.length !== p.files.length || q.files.some((f, k) => f !== p.files[k])) return false;
+    await readBlobs(q);
+    if (hashOf(q) !== p.hash) return false;
+  }
+  return true;
+}
+
+/** docs/tlasm.md, Commands: writes the lock if it is not of the manifests'
  *  dependencies (never if frozen, an error if locked), then, to install, makes
- *  tlasm_modules match it; and the manifest, if edited. */
-async function sync(at, own, { edited, installing, onlyLocked, frozen }) {
-  const lockPath = `${at}tlasm.lock`, dir = `${at}tlasm_modules`;
+ *  tlasm_modules match it; and the manifest own, to edited, if given. */
+async function sync(w, edited, own, { installing, onlyLocked, frozen }) {
+  const at = w.root, lockPath = `${at}tlasm.lock`, dir = `${at}tlasm_modules`;
   const s = manifest(lockPath), lock = s === null ? undefined : parseManifest(s, lockPath);
-  const deps = table(own, "dependencies"), dev = table(own, "devDependencies");
-  const old = locked(lock);
-  const current = !!lock && (frozen || (same(get(lock, "requires"), deps) && same(table(lock, "devRequires"), dev)));
+  const deps = table(w.v[0].manifest, "dependencies"), dev = table(w.v[0].manifest, "devDependencies");
+  const old = locked(lock).map((p) => (p.path === undefined ? p : { ...p, dir: p.path === "." ? at : `${at}${text(p.path)}/` }));
+  const current = !!lock && (frozen || (isCurrent(lock, w) && await pathsCurrent(w, old)));
   if (frozen && !lock) tlDie("there is no tlasm.lock; run manyan -lock");
   // a lock is committed as a manifest is: one it is installed from names a
   // file:// package only where the manifest has a file:// dependency, the one
   // way to reach one
-  const local = [deps, dev].some((t) => isObject(t) && t.o.some(([, d]) => str(d, "git")?.startsWith("file://")));
+  const local = tables(w).some((t) => isObject(t) && t.o.some(([, d]) => str(d, "git")?.startsWith("file://")));
   if (current && !local)
     for (const p of old) if (p.git.startsWith("file://")) die(`tlasm.lock: ${p.name} is a file:// package, which tlasm.json has no way to reach`);
   if (onlyLocked && !current) tlDie(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
-  if (current && (!installing || syncedAs(dir, old))) {
-    if (edited) saveJson(`${at}tlasm.json`, own);
+  // -frozen is of the members as they are: a copy of one may be behind
+  if (current && (!installing || (syncedAs(dir, old) && (!frozen || await pathsCurrent(w, old))))) {
+    if (edited) saveJson(edited, own);
     say(installing ? `tlasm: ${plural(old.length)} up to date` : "tlasm: tlasm.lock is up to date");
     return;
   }
-  const ps = current ? old : await resolve(own);
+  const ps = current ? old : await resolve(w);
   for (let i = 0; i < ps.length; i++) {
     const p = ps[i];
     if (!current)
@@ -409,6 +524,7 @@ async function sync(at, own, { edited, installing, onlyLocked, frozen }) {
           die(`${p.name}: tag ${p.tag} of ${p.git} moved from ${o.commit} to ${p.commit}; to take it, delete tlasm.lock and run manyan -sync`);
     await readBlobs(p);
     const hash = hashOf(p);
+    if (current && p.path !== undefined && hash !== p.hash) die(`${p.name}: the files of ${p.path} do not have tlasm.lock's hash ${p.hash}, but ${hash}`);
     if (current && hash !== p.hash) die(`${p.name}: the files of ${p.git} at ${p.commit} do not have tlasm.lock's hash ${p.hash}, but ${hash}`);
     p.hash = hash;
     // one file name each, on a file system that ignores case too
@@ -424,12 +540,16 @@ async function sync(at, own, { edited, installing, onlyLocked, frozen }) {
   }
   if (installing) install(dir, ps, old, current);
   if (!current) {
-    const packages = ps.map((p) => [p.name, { o: [["git", p.git], ["commit", p.commit], ...(p.tag !== undefined ? [["tag", p.tag]] : []),
-                                                  ["files", p.files], ["hash", p.hash]] }]);
-    saveJson(lockPath, { o: [["tlasm", { n: "1" }], ["requires", deps], ...(isObject(dev) && dev.o.length ? [["devRequires", dev]] : []),
-                             ["packages", { o: packages }]] });
+    const packages = ps.map((p) => {
+      const from = p.path !== undefined ? [["path", p.path], ...(p.version !== undefined ? [["version", p.version]] : [])]
+        : [["git", p.git], ["commit", p.commit], ...(p.tag !== undefined ? [["tag", p.tag]] : [])];
+      return [p.name, { o: [...from, ["files", p.files], ["hash", p.hash]] }];
+    });
+    const members = memberRequires(w);
+    saveJson(lockPath, { o: [["tlasm", { n: w.workspace ? "2" : "1" }], ["requires", deps], ...(isObject(dev) && dev.o.length ? [["devRequires", dev]] : []),
+                             ...(members.o.length ? [["members", members]] : []), ["packages", { o: packages }]] });
   }
-  if (edited) saveJson(`${at}tlasm.json`, own);
+  if (edited) saveJson(edited, own);
   say(`tlasm: ${installing ? "installed" : "locked"} ${plural(ps.length)}`);
   if (!current) for (const o of old) change("-", o, ps);
   // what the lock gains, or all of a current one's, as it is installed
@@ -475,6 +595,24 @@ async function newDependency(url, tag) {
   return { d, name };
 }
 
+/** The dependency -add writes, from the member cur, for the member at the
+ *  directory dir (latin1); and its name. */
+function newPathDependency(w, cur, dir) {
+  if (!w.workspace) die(`${dir}: a path dependency needs a workspace that lists both`);
+  const i = memberAt(w, text(dir));
+  if (i < 0) die(`${dir} is not a member of the workspace`);
+  const { rel, manifest: m } = w.v[i];
+  const name = str(m, "name") ?? (rel ? fileName(rel) : undefined);
+  if (name === undefined) die(`${dir}: the workspace's root needs a "name" to be a dependency`);
+  const d = { o: [["path", posix.relative(`/${w.v[cur].rel}`, `/${rel}`) || "."]] };
+  const v = str(m, "version");
+  if (v !== undefined && version(v)) {
+    const digits = v.replace(/^v/, "");
+    put(d, "version", `${digits.split(".").length > 2 ? "^" : ">="}${digits}`);
+  }
+  return { d, name };
+}
+
 async function command(args) {
   const [verb, first] = args;
   const add = verb === "-add", removing = verb === "-remove", syncing = verb === "-sync";
@@ -482,14 +620,17 @@ async function command(args) {
   const flag = !add && !removing && args.length === 2;
   const onlyLocked = flag && first === "-locked", frozen = flag && syncing && first === "-frozen";
   if (args.length !== 1 + (add || removing) + (onlyLocked || frozen) + toDev) {
-    process.stderr.write("usage: manyan -add [-dev] URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n");
+    process.stderr.write("usage: manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n");
     return ERROR;
   }
-  let at = root("");
-  if (at === null && !add) tlDie("no tlasm.json here or above");
-  at ??= "";
-  const path = `${at}tlasm.json`, s = manifest(path);
-  const own = parseManifest(s ?? '{"tlasm": 1}', path);
+  let here = nearest("");
+  if (here === null && !add) tlDie("no tlasm.json here or above");
+  here ??= "";
+  const at = workspaceRoot(here, peek), path = `${here}tlasm.json`;
+  const w = workspaceOf(at, peek(at) ?? parseManifest('{"tlasm": 1}', path));
+  const cur = memberAt(w, here);
+  if (cur < 0) tlDie(`${path}: not a member of the workspace above it`);
+  const own = w.v[cur].manifest;
   if (get(own, "dependencies") === undefined) put(own, "dependencies", { o: [] });
   const deps = get(own, "dependencies");
   if (!isObject(deps)) tlDie(`${path}: "dependencies" is not an object`);
@@ -499,12 +640,16 @@ async function command(args) {
   if (add) {
     const into = toDev ? dev : deps;
     // an @ past the URL's host starts the tag
-    let url = bytes(args[toDev ? 2 : 1]), tag;
+    const given = bytes(args[toDev ? 2 : 1]);
+    let url = given, tag;
+    // a directory, written as one, is a member to take by path
+    const dir = /^(\/|\.\.?($|\/))/.test(given);
     const scheme = url.indexOf("://");
     const past = scheme >= 0 ? url.indexOf("/", scheme + 3) : url.indexOf(":");
     const sign = past < 0 ? -1 : url.indexOf("@", past);
-    if (sign >= 0) tag = url.slice(sign + 1), url = url.slice(0, sign);
-    const { d, name } = await newDependency(url, tag);
+    if (sign >= 0 && !dir) tag = url.slice(sign + 1), url = url.slice(0, sign);
+    const { d, name } = dir ? newPathDependency(w, cur, given) : await newDependency(url, tag);
+    if (dir && Number(get(own, "tlasm").n) !== 2) put(own, "tlasm", { n: "2" });
     const kept = get(get(into, name), "modules");
     if (kept !== undefined) put(d, "modules", kept);
     put(into, name, d);
@@ -516,7 +661,7 @@ async function command(args) {
   }
   for (const [name] of dev?.o ?? [])
     if (get(deps, name) !== undefined) tlDie(`${path}: ${text(name)} is in both "dependencies" and "devDependencies"`);
-  await sync(at, own, { edited: add || removing, installing: verb !== "-lock", onlyLocked, frozen });
+  await sync(w, add || removing ? path : null, own, { installing: verb !== "-lock", onlyLocked, frozen });
   return 0;
 }
 

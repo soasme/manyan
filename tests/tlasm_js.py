@@ -151,6 +151,34 @@ def installed_ssh(manyan, base):
     check(not r.returncode and "1 package up to date" in r.stdout, f"an installed ssh project:\n{r.stdout}{r.stderr}")
 
 
+def copies(manyan, base):
+    """Where no symlink can be made, as on Windows, a member's files are copies."""
+    base.mkdir()
+    refuse = base / "refuse.cjs"
+    refuse.write_text('require("fs").symlinkSync = () => { throw new Error("no symlinks"); };\n')
+    p = Project(manyan, base, "repo")
+    (p.dir / "lib").mkdir()
+    (p.dir / "tlasm.json").write_text('{"tlasm": 2, "workspace": {"members": ["lib"]}, "dependencies": {"lib": {"path": "lib"}}}')
+    (p.dir / "lib" / "tlasm.json").write_text('{"tlasm": 1, "name": "lib"}')
+    (p.dir / "lib" / "Lib.tla").write_text(module("Lib"))
+    command, env = tlasm.SHIM
+
+    def run(*args, says, status=0):
+        r = subprocess.run([*command, *args], cwd=p.dir, env=dict(env, NODE_OPTIONS=f"--require {refuse}"),
+                           capture_output=True, text=True, timeout=60)
+        check(r.returncode == status and says in r.stdout + r.stderr, f"{args} with no symlinks:\n{r.stdout}{r.stderr}")
+
+    copy = p.dir / "tlasm_modules" / "Lib.tla"
+    told = "copied tlasm_modules/Lib.tla, as this system makes no symlink: run manyan -sync after editing lib"
+    run("-sync", says=told)
+    check(not copy.is_symlink() and copy.read_text() == module("Lib"), "not a copy")
+    run("-sync", says="1 package up to date")
+    (p.dir / "lib" / "Lib.tla").write_text(module("Lib", "One == 1"))
+    run("-sync", "-frozen", says="do not have tlasm.lock's hash", status=255)
+    run("-sync", says=told)
+    check(copy.read_text() == module("Lib", "One == 1"), "a copy not renewed")
+
+
 def locked(p):
     """What p's lock pins and its directory holds, but where from."""
     entry = p.read("tlasm.lock")["packages"]["lib"]
@@ -209,7 +237,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         tlasm.use_shim("js", tmp)
-        for test in [cli, packed, installed_ssh, corrupt, https, https_v0]:
+        for test in [cli, copies, packed, installed_ssh, corrupt, https, https_v0]:
             test(manyan, tmp / test.__name__)
     print("tlasm_js.py: passed")
 

@@ -562,14 +562,79 @@ export const strerror = (e) => ({ EACCES: "Permission denied", EPERM: "Operation
 
 /* ----------------------------------------------------- the pin and locate */
 
-/** The directory of the tlasm.json at or above from, as tlasm_root builds it; null for none. */
-export function root(from) {
+/** The directory of the tlasm.json at or above from, as tlasm_nearest builds it; null for none. */
+export function nearest(from) {
   for (let p = from;; p += "../") {
     const stat = (path) => { try { return fs.statSync(path, { bigint: true }); } catch { return null; } };
     const found = stat(`${p}tlasm.json`), here = stat(`${p}.`), up = here && stat(`${p}..`);
     if (found) return p;
     if (!up || (here.dev === up.dev && here.ino === up.ino)) return null;
   }
+}
+
+/** path made absolute through its links, its separators /, or null. */
+export function realpath(path) {
+  try {
+    const real = fs.realpathSync(path || ".");
+    return process.platform === "win32" ? real.replace(/\\/g, "/") : real;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether pattern matches rel: * any characters of one component, but not the
+ *  "." that begins one; every other character itself. */
+function glob(pattern, rel, first = true) {
+  let p = 0, r = 0;
+  for (; p < pattern.length && pattern[p] !== "*"; p++, r++) {
+    if (pattern[p] !== rel[r]) return false;
+    first = rel[r] === "/";
+  }
+  if (p === pattern.length) return r === rel.length;
+  if (first && rel[r] === ".") return false;
+  for (;; r++) {
+    if (glob(pattern.slice(p + 1), rel.slice(r), false)) return true;
+    if (r >= rel.length || rel[r] === "/") return false;
+  }
+}
+
+/** Whether a pattern of list matches the directory rel. */
+export const matches = (list, rel) => Array.isArray(list) && list.some((p) => typeof p === "string" && glob(p, rel));
+
+/** The directory of the workspace that lists the project at from, else from:
+ *  the first "workspace" above it, as peek reads manifests, is the only one
+ *  asked. */
+export function workspaceRoot(from, peek) {
+  const real = realpath(from);
+  if (real === null) return from;
+  for (let p = from, below = "";;) {
+    const top = realpath(p);
+    if (top === null || top === below) break;   // the file system's root is its own parent
+    const ws = get(peek(p), "workspace");
+    if (ws !== undefined) {
+      if (top === real) return p;
+      const under = top.endsWith("/") ? top : `${top}/`;
+      const rel = real.startsWith(under) ? bytes(real.slice(under.length)) : null;
+      if (rel !== null && matches(get(ws, "members"), rel) && !matches(get(ws, "exclude"), rel)) return p;
+      break;
+    }
+    below = top, p += "../";
+  }
+  return from;
+}
+
+/** The manifest of the directory dir; one that cannot be read, or is no JSON
+ *  object, is none: a check does not fail for it. */
+function lenient(dir) {
+  const j = json(read(`${dir}tlasm.json`));
+  return isObject(j) ? j : undefined;
+}
+
+/** The project's directory: the nearest one with a tlasm.json, or the root of
+ *  the workspace that lists it (docs/tlasm.md, Workspaces); null for none. */
+export function root(from) {
+  const found = nearest(from);
+  return found === null ? null : workspaceRoot(found, lenient);
 }
 
 /** The manifest's text, or null if there is none: one that cannot be read is an error. */
@@ -593,7 +658,7 @@ export function parseManifest(text, what) {
   if (!isObject(j)) tlDie(`${what} is not a JSON object`);
   const v = get(j, "tlasm"), n = v?.n === undefined ? undefined : Number(v.n);
   if (n === undefined || n < 1) tlDie(`${what} has no "tlasm": 1`);
-  if (n !== 1) tlDie(`${what} is of tlasm ${Number(n.toPrecision(6))}, newer than this manyan's 1`);
+  if (n !== 1 && n !== 2) tlDie(`${what} is of tlasm ${Number(n.toPrecision(6))}, newer than this manyan's 2`);
   return j;
 }
 
@@ -830,23 +895,50 @@ export function packageUrl(url) {
   return colon >= 0 && at >= 0 && at < colon && !url.includes("://") && !url.slice(0, colon).includes("/");
 }
 
-/** tlasm.lock's packages: {name, git, commit, tag, files, hash}. */
+/** tlasm.lock's packages: {name, git, commit, tag, files, hash}, and of a
+ *  member's, taken by path, {path, version} too, its git and commit "path:PATH". */
 export function locked(lock) {
   const all = get(lock, "packages");
   if (!isObject(all)) return [];
   return all.o.map(([name, j]) => {
-    const [git, commit, hash, files] = ["git", "commit", "hash", "files"].map((k) => get(j, k));
-    if (typeof git !== "string" || typeof commit !== "string" || typeof hash !== "string" || !Array.isArray(files) ||
-        !packageUrl(git) || !/^[0-9a-f]{40,}$/.test(commit) || hash.length !== 71)
-      tlDie(`tlasm.lock: a bad entry for ${text(name)}`);
+    let [git, commit, hash, files, path] = ["git", "commit", "hash", "files", "path"].map((k) => str(j, k) ?? get(j, k));
+    path = str(j, "path");
+    const bad = typeof hash !== "string" || hash.length !== 71 || !Array.isArray(files) || (path !== undefined
+      ? path !== "." && !packagePath(path)
+      : typeof git !== "string" || typeof commit !== "string" || !packageUrl(git) || !/^[0-9a-f]{40,}$/.test(commit));
+    if (bad) tlDie(`tlasm.lock: a bad entry for ${text(name)}`);
+    if (path !== undefined) git = commit = `path:${path}`;
     for (const f of files)
       if (typeof f !== "string" || !packagePath(f) || (ends(f, ".tla") && !moduleName(fileName(f))))
         tlDie(`${text(name)}: not a file's path: ${typeof f === "string" ? text(f) : ""}`);
-    return { name, git, commit, tag: str(j, "tag"), files, hash };
+    return { name, git, commit, tag: str(j, "tag"), files, hash, path, version: str(j, "version") };
   });
 }
 
-/** Whether dir holds ps's files, each package's of its hash, and no other module. */
+/** What the link tlasm_modules/NAME of a member's file is to be. */
+export const linkTo = (p, file) => text(p.path === "." ? `../${file}` : `../${p.path}/${file}`);
+
+/** Whether dir takes no symlink, so a member's file there is a copy. */
+export function noLinks(dir) {
+  const probe = `${dir}/.tlasm-link${process.pid}`;
+  try { fs.symlinkSync("x", probe, "file"); } catch { return true; }
+  try { fs.unlinkSync(probe); } catch { /* gone */ }
+  return false;
+}
+
+export function isLink(path, target) {
+  try {
+    const got = fs.readlinkSync(path);
+    return (process.platform === "win32" ? got.replace(/\\/g, "/") : got) === target;
+  } catch {
+    return false;
+  }
+}
+
+export const symlinked = (path) => { try { return fs.lstatSync(path).isSymbolicLink(); } catch { return false; } };
+
+/** Whether dir holds ps's files, each package's of its hash, and no other
+ *  module: a member's as links, a git package's as files. */
 export function syncedAs(dir, ps) {
   const listed = new Set(ps.flatMap((p) => p.files.map((f) => text(fileName(f)))));
   if (list(dir).some((f) => f.length > 4 && f.endsWith(".tla") && !listed.has(f))) return false;
@@ -854,13 +946,99 @@ export function syncedAs(dir, ps) {
   return ps.every((p) => {
     let lines = "";
     for (const f of p.files) {
-      const data = read(`${dir}/${text(fileName(f))}`);
+      const at = `${dir}/${text(fileName(f))}`;
+      if (p.path !== undefined ? !isLink(at, linkTo(p, f)) && (symlinked(at) || !noLinks(dir)) : symlinked(at)) return false;
+      const data = read(at);
       if (data === null) return false;
       lines += `${digest(data)}  ${fileName(f)}\n`;
     }
     return `sha256:${digest(lines)}` === p.hash;
   });
 }
+
+/* ------------------------------------------------------------- workspaces */
+
+/** The manifest of the directory dir, or undefined. */
+export function peek(dir) {
+  const path = `${dir}tlasm.json`, s = manifest(path);
+  return s === null ? undefined : parseManifest(s, path);
+}
+
+/** The directory of member rel of w, as a prefix of a path. */
+export const memberDir = (w, rel) => (rel ? `${w.root}${text(rel)}/` : w.root);
+
+const isDirectory = (path) => { try { return fs.statSync(path).isDirectory(); } catch { return false; } };
+
+/** Adds to out the directories under the root that pattern names from rel. */
+function expand(at, rel, pattern, out) {
+  const slash = pattern.indexOf("/");
+  const part = slash < 0 ? pattern : pattern.slice(0, slash), rest = slash < 0 ? null : pattern.slice(slash + 1);
+  const take = (next) => (rest === null ? out.push(next) : expand(at, next, rest, out));
+  if (!part.includes("*")) return take(rel ? `${rel}/${part}` : part);
+  let names = [];
+  try { names = fs.readdirSync(`${at}${text(rel)}` || ".", { encoding: "latin1" }); } catch { /* none */ }
+  for (const name of names) {
+    const next = rel ? `${rel}/${name}` : name;
+    if (glob(part, name) && isDirectory(`${at}${text(next)}`)) take(next);
+  }
+}
+
+const isTwo = (j) => Number(get(j, "tlasm")?.n) === 2;
+
+/** A manifest with a path dependency says "tlasm": 2, checked as it is read:
+ *  a lock that is current resolves nothing. */
+function pathVersion(j, rel) {
+  for (const key of ["dependencies", "devDependencies"]) {
+    const t = get(j, key);
+    if (isObject(t) && t.o.some(([, d]) => get(d, "path") !== undefined) && !isTwo(j))
+      tlDie(`${text(rel)}${rel ? "/" : ""}tlasm.json: a path dependency needs "tlasm": 2`);
+  }
+}
+
+/** The project at at, its manifest given, and its workspace's members:
+ *  {root, workspace, v: [{rel, manifest}]}, the root's own first, its rel "". */
+export function workspaceOf(at, own) {
+  const w = { root: at, workspace: false, v: [{ rel: "", manifest: own }] };
+  pathVersion(own, "");
+  const ws = get(own, "workspace");
+  if (ws === undefined) return w;
+  w.workspace = true;
+  if (!isTwo(own)) tlDie('tlasm.json: a "workspace" needs "tlasm": 2');
+  const members = get(ws, "members"), exclude = get(ws, "exclude");
+  if (!Array.isArray(members) || (exclude !== undefined && !Array.isArray(exclude)))
+    tlDie('tlasm.json: "workspace" takes a "members" array, and an "exclude" one if wanted');
+  for (const p of [...members, ...(exclude ?? [])])
+    if (typeof p !== "string" || !packagePath(p)) tlDie('tlasm.json: "workspace" lists what is not a path under the root');
+  for (const pattern of members) {
+    const dirs = [];
+    expand(at, "", pattern, dirs);
+    for (const rel of dirs) {
+      if (matches(exclude, rel) || w.v.some((m) => m.rel === rel)) continue;
+      const dir = memberDir(w, rel), m = peek(dir);
+      if (m === undefined) {
+        if (pattern.includes("*")) continue;
+        tlDie(`workspace member ${text(rel)} has no tlasm.json`);
+      }
+      if (get(m, "workspace") !== undefined) tlDie(`${text(rel)}/tlasm.json: a workspace member cannot have a "workspace"`);
+      let locks = true;
+      try { fs.lstatSync(`${dir}tlasm.lock`); } catch { locks = false; }
+      if (locks) tlDie(`${text(rel)}/tlasm.lock: a workspace has one lock, at its root; delete this one`);
+      pathVersion(m, rel);
+      w.v.push({ rel, manifest: m });
+    }
+  }
+  w.v = [w.v[0], ...w.v.slice(1).sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))];
+  w.v.forEach((m, i) => {
+    for (const other of w.v.slice(0, i)) {
+      const name = str(m.manifest, "name");
+      if (name !== undefined && str(other.manifest, "name") === name) tlDie(`${text(other.rel) || "the root"} and ${text(m.rel)} are both named ${text(name)}`);
+    }
+  });
+  return w;
+}
+
+/** The dependencies and devDependencies of w's manifests, each a table. */
+export const tables = (w) => w.v.flatMap((m) => ["dependencies", "devDependencies"].map((k) => get(m.manifest, k)));
 
 /** The jars tlasm_modules holds of the packages the project of the spec in from
  *  names itself, as tlasm.lock lists them, in name order, each after a ":" (#559). */
@@ -869,8 +1047,8 @@ function projectJars(from) {
   if (r === null) return "";
   const lock = manifest(`${r}tlasm.lock`), own = manifest(`${r}tlasm.json`);
   if (lock === null || own === null) return "";
-  const ps = locked(parseManifest(lock, "tlasm.lock")), m = parseManifest(own, "tlasm.json");
-  const named = (name) => ["dependencies", "devDependencies"].some((k) => get(get(m, k), name) !== undefined);
+  const ps = locked(parseManifest(lock, "tlasm.lock")), w = workspaceOf(r, parseManifest(own, "tlasm.json"));
+  const named = (name) => tables(w).some((t) => get(t, name) !== undefined);
   const jars = ps.filter((p) => named(p.name)).flatMap((p) => p.files.filter((f) => ends(f, ".jar")).map(fileName));
   if (!jars.length) return "";
   const modules = `${r}tlasm_modules`;
