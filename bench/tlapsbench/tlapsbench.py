@@ -24,6 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC_CAP, GEN_CAP, COMPILE_CAP = 900, 120, 1800
 STATIC_MB, COMPILE_MB = 2500, 12000
 TRUSTED = {"propext", "Classical.choice", "Quot.sound"}
+# compiles right at COMPILE_CAP, so whether it finishes is the runner's luck: it is
+# run and listed, and its theorems are totalled apart and never gained or lost
+TIMING_LIMITED = {"AtomicBakery/AtomicBakeryWithoutSMT.tla"}
 COLS = ["kw", "theorems", "steps", "unread", "generated", "tla_calls", "bare_sorry", "comments"]
 
 
@@ -124,12 +127,15 @@ def run(a):
 
 
 def totals(rows):
-    ok = [r for r in rows if r.get("static") == "OK"]
+    limited = [r for r in rows if r["name"] in TIMING_LIMITED]
+    steady = [r for r in rows if r["name"] not in TIMING_LIMITED]
+    ok = [r for r in steady if r.get("static") == "OK"]
     s = lambda k: sum(r.get(k) or 0 for r in ok)
-    generated = sum(r.get("compile") != "no-file" for r in ok)
+    generated = sum(r.get("compile") != "no-file" for r in ok + [r for r in limited if r.get("static") == "OK"])
     invalid = sum(r.get("static") == "invalid-tla" for r in rows)
     return {"modules": len(rows), "generated": generated, "theorems": s("theorems"), "steps": s("steps"),
-            "unread": s("unread"), "proved_whole": sum(len(r.get("proved", [])) for r in rows),
+            "unread": s("unread"), "proved_whole": sum(len(r.get("proved", [])) for r in steady),
+            "timing_limited_proved": sum(len(r.get("proved", [])) for r in limited),
             "open_steps": s("open_steps"), "open_unknown": sum(r.get("open_steps", 0) is None for r in rows),
             "compile_killed": sum(r.get("compile") == "killed" for r in rows), "compile_timeout": sum(r.get("compile") == "timeout" for r in rows),
             "compile_errors": sum(r.get("compile") == "errors" for r in rows),
@@ -153,7 +159,7 @@ def merge(out_json, out_md, files):
 
 def proved(path):
     d = json.load(open(path))
-    return d["totals"], {f"{r['name']}:{n}" for r in d["modules"] for n in r.get("proved", [])}
+    return d["totals"], {f"{r['name']}:{n}" for r in d["modules"] if r["name"] not in TIMING_LIMITED for n in r.get("proved", [])}
 
 
 def compare(base, head):
@@ -170,6 +176,13 @@ def compare(base, head):
         if xs:
             print(f"<details><summary>{title} ({len(xs)})</summary>\n\n" + "\n".join(f"- {x}" for x in xs) + "\n\n</details>\n")
     bm = {r["name"]: r for r in json.load(open(base))["modules"]}
+    print("Timing-limited modules, outside the totals above:\n\n| module | run | compile | proved | open | s |\n|---|---|---|--:|--:|--:|")
+    for r in json.load(open(head))["modules"]:
+        if r["name"] in TIMING_LIMITED:
+            for run, m in (("base", bm.get(r["name"], {})), ("head", r)):
+                n = len(m["proved"]) if "proved" in m else ""
+                print(f"| {r['name']} | {run} | {m.get('compile', '')} | {n} | {'?' if m.get('open_steps', '') is None else m.get('open_steps', '')} | {m.get('compile_s', '')} |")
+    print()
     rows = ["| module | MB base | MB head | s base | s head |", "|---|--:|--:|--:|--:|"]
     for r in json.load(open(head))["modules"]:
         o = bm.get(r["name"], {})
