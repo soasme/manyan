@@ -36,6 +36,8 @@ variable {j : ZFSet}
 
 /-- `f x` where `f` has a pair for `x`; `j`, a value the axioms do not fix, where it has none. -/
 def fapply (j f x : ZFSet) : ZFSet := if ∃ y, kpair x y ∈ f then epsilon fun y => kpair x y ∈ f else j
+/-- `CHOOSE x : P x = TRUE`; `j`, a value the axioms do not fix, where nothing has it. -/
+@[irreducible] def choice (j : ZFSet) (P : ZFSet → ZFSet) : ZFSet := epsilon fun x => P x = T ∨ (¬ ∃ y, P y = T) ∧ x = j
 def FuncSet (j S T' : ZFSet) : ZFSet := sep (powerset (powerset (powerset (union S T')))) fun f =>
   f = Fcn (DOMAIN f) (fapply j f) ∧ DOMAIN f = S ∧ ∀ x, x ∈ S → fapply j f x ∈ T'
 
@@ -45,13 +47,17 @@ def base (j : ZFSet) : Model ZFSet where
   TRUE := T
   FALSE := empty
   cond A t e := if A = T then t else e
-  Choice P := epsilon fun x => P x = T
+  Choice := choice j
   refl _ := bool_eq_T.2 rfl
   eq_reflection _ _ := bool_eq_T.1
   falseE := empty_ne_T
   condI _ _ _ := ⟨fun h => by simp [h], fun h => by simp [h]⟩
   eqBoolean a b h := by unfold bool at *; split <;> simp_all
-  chooseI P t h := epsilon_spec (p := fun x => P x = T) ⟨t, h⟩
+  chooseI P t h := by
+    have hw : ∃ x, P x = T := ⟨t, h⟩
+    unfold choice
+    exact (epsilon_spec (p := fun x => P x = T ∨ (¬ ∃ y, P y = T) ∧ x = j) ⟨t, .inl h⟩).resolve_right
+      (fun h' => h'.1 hw)
   mem a S := bool (a ∈ S)
   emptyset := empty
   SUBSET := powerset
@@ -174,8 +180,11 @@ theorem axiomsAt (j : ZFSet) : (modelAt j).Axioms := by
   case eqTrueI => exact fun _ h => Model.holds_eq.2 h
   case choose_det =>
     intro P Q h
-    show epsilon _ = epsilon _
-    congr; funext x; exact propext (Model.holds_iff.1 (h x))
+    show choice j P = choice j Q
+    unfold choice
+    have hq : ∀ x, P x = T ↔ Q x = T := fun x => Model.holds_iff.1 (h x)
+    have hn : (∃ y, P y = T) ↔ ∃ y, Q y = T := ⟨fun ⟨y, hy⟩ => ⟨y, (hq y).1 hy⟩, fun ⟨y, hy⟩ => ⟨y, (hq y).2 hy⟩⟩
+    congr; funext x; exact propext (by rw [hq x, hn])
   case inIsBool =>
     intro x A
     apply Model.holds_eq.2
