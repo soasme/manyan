@@ -30145,6 +30145,9 @@ static void cov_tick(void) {
 static time_t started;   /* when checking began, for TLCGet("duration") */
 
 static long sim_traces_max = -1, sim_depth = 100;   /* a simulation's -simulate num= and -depth */
+/* -simulate stats=basic: the steps taken from each action to each, the
+   initial predicate's parts first, then the next-state relation's. */
+static long long *act_stats;
 
 /* A record of n fields, its names interned in this order, as TLC makes its own. */
 static Value *mk_record(int n, const char *const *names, Value *const *vals) {
@@ -34060,6 +34063,56 @@ static EvalState sim_fresh;
    each generate num= behaviors from a seed of their own: here one process
    generates each worker's in turn. The initial states are kept for good; a
    behavior, with all it evaluates, until it ends. */
+/* An action of the graph: an initial predicate's part, then the next-state
+   relation's. */
+static const Expr *graph_at(int i) { return i < ninits ? init_wheres[i] : actions[i - ninits].loc; }
+
+/* As TLC's writeActionFlowGraphBasic: ROOT_actions.dot, a vertex for each
+   definition that is an action, and an edge for each pair, dotted where no
+   behavior took that step, unless into a named initial predicate. */
+static void write_action_graph(void) {
+    int n = ninits + nactions, m = 0, *id = NEWN(int, n), *first = NEWN(int, n);
+    for (int i = 0; i < n; i++) {
+        const Expr *a = graph_at(i), *b;
+        int k = 0;
+        for (; k < m; k++)
+            if ((b = graph_at(first[k]))->mod == a->mod && b->l1 == a->l1 && b->c1 == a->c1 && b->l2 == a->l2 && b->c2 == a->c2) break;
+        if (k == m) first[m++] = i;
+        id[i] = k;
+    }
+    long long *sum = xcalloc((size_t)m * (size_t)m + 1, sizeof *sum);
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) sum[id[i] * m + id[j]] += act_stats[i * n + j];
+    Buf file = {0};
+    buf_printf(&file, "%s_actions.dot", S(root->name));
+    FILE *f = fopen(file.s, "w");
+    if (!f) { fprintf(stderr, "manyan: cannot write %s\n", file.s); return; }
+    fputs("digraph ActionGraph {\nnodesep=0.35;\nsubgraph cluster_legend {\nlabel = \"Coverage\";\nnode [shape=point] {\n"
+          "d0 [style = invis];\nd1 [style = invis];\np0 [style = invis];\np0 [style = invis];\n}\n"
+          "d0 -> d1 [label=unseen, color=\"green\", style=dotted]\np0 -> p1 [label=seen]\n}\n", f);
+    for (int k = 0; k < m; k++) {
+        int i = first[k], name = i < ninits ? init_names[i] : actions[i - ninits].name;
+        if (i >= ninits && name == intern("Action") && !next_named()) name = 0;
+        fprintf(f, "%d [shape=box,label=\"", k);
+        const Expr *l = graph_at(i);
+        if (name) fputs(S(name), f);
+        else fprintf(f, "<Action line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(file_module(l->mod)->name));
+        fputs(i < ninits && name ? "\",style = filled]\n" : "\"]\n", f);
+    }
+    for (int k = 0; k < m; k++)
+        for (int j = 0; j < m; j++) {
+            long long taken = sum[k * m + j];
+            if (!taken && first[j] < ninits && init_names[first[j]]) continue;
+            fprintf(f, "%d -> %d", k, j);
+            if (!taken) { fputs("[color=\"green\",style=dotted];\n", f); continue; }
+            int w = (int)floor(log10(log10((double)taken + 1) + 1) * 100 + 0.5);   /* two places, as Java writes a double */
+            if (w % 10) fprintf(f, "[penwidth=%d.%02d];\n", w / 100, w % 100);
+            else fprintf(f, "[penwidth=%d.%d];\n", w / 100, w % 100 / 10);
+        }
+    fputs("}", f);
+    fclose(f);
+}
+
 static int sim_run(const ManyanOptions *o) {
     rng_seed(sim_seed = draw_seed);
     for (int64_t i = 0; i < o->aril; i++) rng_index(1);
@@ -34174,6 +34227,10 @@ static int sim_run(const ManyanOptions *o) {
     sim_reporting = 1;
     arena = &perm_arena;
     if (ntemporal_props) collect_fairnesses();
+    if (o->action_stats) {
+        split_next();
+        act_stats = xcalloc((size_t)(ninits + nactions) * (size_t)(ninits + nactions) + 1, sizeof *act_stats);
+    }
     arena = &scratch_arena;
     drawing = &draw_behaviors;   /* TLC's worker thread */
     for (long t = 0; !o->traces || t / o->traces < nwalkers; t++) {
@@ -34242,6 +34299,10 @@ static int sim_run(const ManyanOptions *o) {
             }
             int k = rng_index(sim_found.n);
             sim_deferred(st, k);
+            if (act_stats) {   /* an initial state is the last part's, as TLC labels it */
+                int from = trace->act[trace->n - 1];
+                act_stats[(from < 0 ? ninits - 1 : ninits + from) * (ninits + nactions) + ninits + sim_found.act[k]]++;
+            }
             sim_push(trace, st = sim_found.a[k], sim_found.act[k]);
         }
         if (exit_requested) break;   /* TLCSet("exit"): the simulation ends after the step */
@@ -34270,6 +34331,7 @@ static int simulate(const ManyanOptions *o) {
     int status = sim_run(o);
     if (sim_reporting) sim_progress();
     if (sim_reporting && !status) sim_summary();
+    if (act_stats) write_action_graph();
     return status;
 }
 
@@ -52255,7 +52317,7 @@ static void reset_check(void) {
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
-    Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
+    Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker);
@@ -53685,7 +53747,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
         else if (strcmp(argv[i], "-simulate") == 0 || strcmp(argv[i], "-generate") == 0) {
             o->simulate = 1;
             o->generate = argv[i][1] == 'g';
-            if (i + 1 < argc && (strstr(argv[i + 1], "num=") || strstr(argv[i + 1], "file="))) {
+            if (i + 1 < argc && (strstr(argv[i + 1], "num=") || strstr(argv[i + 1], "file=") || strstr(argv[i + 1], "stats="))) {
                 for (char *arg = strtok(argv[++i], ","); arg; arg = strtok(NULL, ","))
                     if (strncmp(arg, "num=", 4) == 0) {   /* TLC's Long.parseLong; it makes at least one */
                         char *end;
@@ -53695,6 +53757,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
                         o->traces = n > 0 ? (long)n : 1;
                     }
                     else if (strncmp(arg, "file=", 5) == 0) o->trace_file = arg + 5;
+                    else if (strcmp(arg, "stats=basic") == 0) o->action_stats = 1;
                     else { fprintf(stderr, "manyan: %s %s is not supported\n", o->generate ? "-generate" : "-simulate", arg); return MANYAN_ERROR; }
             }
         }
