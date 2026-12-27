@@ -4365,7 +4365,8 @@ static Expr *mk_op(Tok *start, int op, int n, Expr **args) {
     return e;
 }
 
-static int is_junction(Tok *t) { return is_op(t, "/\\") || is_op(t, "\\/") || is_op(t, "\\land") || is_op(t, "\\lor"); }
+/* A bullet of a list: as SANY, not \land or \lor, which are infix alone. */
+static int is_junction(Tok *t) { return is_op(t, "/\\") || is_op(t, "\\/"); }
 
 /* LAMBDA x, y : e, where an operator argument may be. */
 static Expr *parse_lambda(void) {
@@ -4585,12 +4586,12 @@ static Expr *applied_constant(Tok *t, Expr *e) {
 
 static Expr *parse_junction(Tok *bullet) {
     int col = bullet->col;
-    int op = canonical(bullet->id);
+    int op = bullet->id;
     int saved = P->limit;
     Expr *list = mk_expr(X_OP, bullet);
     for (;;) {
         Tok *t = &P->t[P->pos];
-        if (t->kind != T_OP || canonical(t->id) != op || t->col != col) break;
+        if (!is_junction(t) || t->id != op || t->col != col) break;
         next();
         P->limit = col;
         PUSH(list->args, list->n, parse_expr());
