@@ -1,5 +1,18 @@
 Unreleased:
 
+2026-12-27 0.36.9:
+
+- Soundness: no value is kept of an expression that reads a variable, whatever
+  level SANY gives it; a violated invariant could pass (#1125).
+- Soundness: a constant substituted with TLCGet varies, as TLC's level bound
+  says; a violated invariant could pass (#1157).
+- Soundness: a constant is evaluated before the search at level 1, as TLC; an
+  invariant could be taken for a constant TRUE (#1169).
+- Soundness: no value is kept for a state of an expression that reads the next
+  one (#1174).
+- A crash rebuilding a liveness trace: a state's successors are drawn again as
+  the search drew them (#1127).
+
 2026-12-27 0.36.8:
 
 - Soundness: a temporal formula's constants are decided as before the search,
