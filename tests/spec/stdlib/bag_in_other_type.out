@@ -1,0 +1,8 @@
+<<TRUE, FALSE>>
+Error: Evaluating assumption line 6, col 8 to line 6, col 32 of module bag_in_other_type failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.IBoolValue tlc2.module.Bags.BagIn(tlc2.value.impl.Value,tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to check equality of string "one" with non-string:
+1
+exit 10
