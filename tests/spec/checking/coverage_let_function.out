@@ -1,0 +1,41 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<k line 7, col 10 to line 7, col 10 of module coverage_let_function>: 3
+<Init line 13, col 1 to line 13, col 4 of module coverage_let_function>: 1:1
+  line 13, col 9 to line 13, col 13 of module coverage_let_function: 1
+<Step line 14, col 1 to line 14, col 4 of module coverage_let_function>: 3:3
+  line 14, col 12 to line 14, col 16 of module coverage_let_function: 3
+  |line 14, col 12 to line 14, col 12 of module coverage_let_function: 4
+  line 12, col 6 to line 12, col 10 of module coverage_let_function: 3
+  |line 12, col 6 to line 12, col 7 of module coverage_let_function: 3
+  ||line 10, col 7 to line 11, col 62 of module coverage_let_function: 3
+  |||line 10, col 25 to line 11, col 62 of module coverage_let_function: 5
+  ||||line 10, col 28 to line 10, col 32 of module coverage_let_function: 5
+  ||||line 11, col 28 to line 11, col 62 of module coverage_let_function: 2
+  |||line 10, col 16 to line 10, col 19 of module coverage_let_function: 3
+  |line 12, col 9 to line 12, col 9 of module coverage_let_function: 3
+  line 15, col 20 to line 15, col 20 of module coverage_let_function: 3
+  line 18, col 18 to line 18, col 30 of module coverage_let_function: 3
+  |line 18, col 18 to line 18, col 25 of module coverage_let_function: 3
+  ||line 18, col 18 to line 18, col 22 of module coverage_let_function: 3
+  |||line 17, col 16 to line 17, col 78 of module coverage_let_function: 3
+  ||||line 17, col 37 to line 17, col 78 of module coverage_let_function: 6
+  |||||line 17, col 40 to line 17, col 44 of module coverage_let_function: 6
+  |||||line 17, col 58 to line 17, col 78 of module coverage_let_function: 3
+  ||||line 17, col 28 to line 17, col 31 of module coverage_let_function: 3
+  ||line 18, col 24 to line 18, col 24 of module coverage_let_function: 3
+  line 19, col 18 to line 19, col 29 of module coverage_let_function: 3
+  line 20, col 12 to line 20, col 21 of module coverage_let_function: 3
+<Sound line 21, col 1 to line 21, col 5 of module coverage_let_function>
+  line 21, col 14 to line 21, col 66 of module coverage_let_function: 4
+  |line 21, col 34 to line 21, col 66 of module coverage_let_function: 10
+  ||line 21, col 37 to line 21, col 41 of module coverage_let_function: 10
+  ||line 21, col 48 to line 21, col 51 of module coverage_let_function: 4
+  ||line 21, col 58 to line 21, col 66 of module coverage_let_function: 6
+  |line 21, col 25 to line 21, col 28 of module coverage_let_function: 4
+  line 22, col 13 to line 22, col 19 of module coverage_let_function: 4
+End of statistics.
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0
