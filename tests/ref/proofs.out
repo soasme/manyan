@@ -802,6 +802,11 @@ deadlock proved as written
 module_override_scoped_first
 invariant Uses proved as written
 deadlock proved as written
+LandAfterList
+assumption 1 proved as written
+assumption 2 proved as written
+LandLor
+assumption 1 proved as written
 FragFcnLazy
 assumption 1 proved as written
 invariant Applied proved as written
