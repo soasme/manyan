@@ -1178,9 +1178,11 @@ static int clock_before(ManyanValue *a, ManyanValue *b) {
    its own host's entry, or a clock naming events the log does not have. */
 static ManyanValue *causal_order(ManyanCall *call, ManyanValue **a) {
     ManyanValue *log = a[0];
-    if (manyan_kind(log) != MANYAN_TUPLE)
-        manyan_fail(call, "The first argument of CausalOrder should be a sequence, but instead it is:\n%s", manyan_print(log));
-    size_t n = manyan_size(log);
+    int seq = manyan_kind(log) == MANYAN_TUPLE || manyan_kind(log) == MANYAN_FUNCTION;
+    size_t n = seq ? manyan_size(log) : 0;
+    for (size_t i = 0; seq && i < n; i++)   /* a function on 1..n, its keys sorted */
+        seq = manyan_kind(manyan_key(log, i)) == MANYAN_INT && manyan_int_value(manyan_key(log, i)) == (int64_t)i + 1;
+    if (!seq) manyan_fail(call, "The first argument of CausalOrder should be a sequence, but instead it is:\n%s", manyan_print(log));
     ManyanValue **event = manyan_alloc(n * sizeof *event), **host = manyan_alloc(n * sizeof *host),
                 **clock = manyan_alloc(n * sizeof *clock), **out = manyan_alloc(n * sizeof *out);
     for (size_t i = 0; i < n; i++) {
