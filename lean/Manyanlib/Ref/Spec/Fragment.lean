@@ -387,6 +387,9 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       Core θ O R (.letIn x [] d body)
   | letSet {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → SetE θ O R d → Core θ (x :: O) R body →
       Core θ O R (.letIn x [] d body)
+  | letFcn {O R} {x y : _root_.String} {s e body : Expr} : x ∉ reserved → θ.fcns x = true → x ∉ R → y ∉ reserved →
+      y ∉ exceptNames → y ∉ R → SetE θ O R s → Core θ O R e → ¬ Mentions "$self" e → Core θ (x :: O) (x :: R) body →
+      Core θ O R (.letIn x [] (.bind .fcn y s e) body)
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
@@ -770,6 +773,10 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
       EnvRep M ι θ Δ w N O R ρ ρ' →
       EnvRep M ι θ Δ w N (f :: O) (f :: R) ((f, .expr (natRec f x a b) ρ₀) :: ρ)
         ((f, .exp (M.den ρ₀' (natRec f x a b))) :: ρ')
+  | fcnLit {O R O₀ R₀ f y s e ρ₀ ρ₀' ρ ρ'} : f ∉ reserved → θ.fcns f = true → f ∉ R → FcnLit θ O₀ R₀ y s e →
+      EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' → EnvRep M ι θ Δ w N O R ρ ρ' →
+      EnvRep M ι θ Δ w N (f :: O) (f :: R) ((f, .expr (.bind .fcn y s e) ρ₀) :: ρ)
+        ((f, .exp (M.den ρ₀' (.bind .fcn y s e))) :: ρ')
 
 omit h in
 /-- What a name bound to an operator, `ps` its parameters, `d` its body,
@@ -797,6 +804,7 @@ theorem EnvRep.mono {w N N' O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ
   | self _ ih => exact .self ih
   | fcn hf hfc hL hc hF _ ih => exact .fcn hf hfc hL hc (hF.mono hN) ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
+  | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
 
 /-- Each expression of the fragment ref evaluates at a depth below `K`
 stands for its value: what a set kept unevaluated asks of its
@@ -948,6 +956,27 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d₁, ρ₂, j1, fun hm => j2 (by simpa [e] using hm), .tail _ j3⟩)))))))
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6, .tail _ h7⟩)))))))
 
+  | @fcnLit O R O₀ R₀ f y s' e' ρ₀ ρ₀' ρ ρ' hf hfc hfR hl r0 _ _ ih =>
+    simp only [List.lookup]
+    by_cases e : x = f
+    · subst e; exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₀, R₀, y, s', e', ρ₀, ρ₀', by simp, by simp, hl, r0, hfc, .head _, .head _⟩)))))))
+    · have : (x == f) = false := by simp [e]
+      simp only [this]
+      rcases ih with ⟨h1, h2, h3⟩ | ⟨v, u, h1, h2, h3, h4⟩ | ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5⟩ |
+        ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩ |
+        ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨L', F', ρ₁, h1, h2, h2', h3, h4, h5, h6⟩ |
+        ⟨O₁, R₁, y₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨d₁, ρ₂, j1, j2, j3⟩ |
+        ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, h7⟩
+      · exact .inl ⟨h1, h2, by simp [e, h3]⟩
+      · exact .inr (.inl ⟨v, u, h1, h2, h3, by simp [e, h4]⟩)
+      · exact .inr (.inr (.inl ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, by simp [e, h5]⟩))
+      · exact .inr (.inr (.inr (.inl ⟨ps', d', ρ₁, G', h1, h2, h3, .tail _ h8⟩)))
+      · exact .inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, .tail _ h5, by simp [e, h6]⟩))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inl ⟨L', F', ρ₁, h1, h2, h2', h3, h4, .tail _ h5, .tail _ h6.1, h6.2⟩)))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, y₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, .tail _ h5, .tail _ h6⟩))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d₁, ρ₂, j1, fun hm => j2 (by simpa [e] using hm), .tail _ j3⟩)))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6, .tail _ h7⟩)))))))
+
 omit h in
 
 theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
@@ -975,6 +1004,9 @@ theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep 
     simp only [List.lookup, this]; exact ih
   | @recNat _ _ _ _ y _ _ _ _ _ _ _ hn _ _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hn.hf ho
+    simp only [List.lookup, this]; exact ih
+  | @fcnLit _ _ _ _ y _ _ _ _ _ _ _ hy _ _ _ _ _ _ ih =>
+    have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
 
 omit h in
@@ -1018,6 +1050,11 @@ theorem EnvRep.ops {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ 
     intro y hy
     rcases List.mem_cons.1 hy with rfl | hy
     · exact hn.hf
+    · exact ih y hy
+  | fcnLit hf _ _ _ _ _ _ ih =>
+    intro y hy
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact hf
     · exact ih y hy
 
 omit h in
@@ -1445,6 +1482,16 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
       rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
       rw [den_pred_set cd hd a]
       exact den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+  | @Core.letFcn _ _ _ y y' s' e' body hy _ _ hy' hyk hyR cs' cb' hself cb =>
+    cases hp with
+    | letIn h1 h2 _ _ hd hb =>
+      cases hd with
+      | bind g1 g2 hs hb' =>
+        have hS := den_pred_set cs' hs a
+        have hB : ∀ u : U, M.den ((y', .exp fun _ => u) :: ρ) e' = M.den ((y', .exp fun _ => u) :: ρ') e' :=
+          fun u => den_pred cb' hb' (a.cons _ g1 g2 (nr hy').1 (nr hy').2)
+        rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte, hS, hB]
+        exact den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
   | @Core.letOp _ _ _ y ps d body hy hps hpr _ _ cd _ cs cb =>
     cases hp with
     | letIn h1 h2 hfp hxp hd hb =>

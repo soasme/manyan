@@ -263,6 +263,8 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ R) && core? θ O R d && core? θ O R body) ||
       (!decide (x ∈ R) && setE? θ O R d && core? θ (x :: O) R body) ||
       match d with
+      | .bind .fcn y s' e' => !decide (x ∈ R) && θ.fcns x && !decide (y ∈ reserved) && !decide (y ∈ exceptNames) &&
+          !decide (y ∈ R) && setE? θ O R s' && core? θ O R e' && !mentions? "$self" e' && core? θ (x :: O) (x :: R) body
       | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
         nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !θ.fcns g && !decide (y ∈ reserved) && !decide (y ∈ R) &&
           y != x && core? θ (x :: O) (x :: R) i && core? θ (x :: O) (x :: R) body &&
@@ -678,6 +680,11 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           · exact .letIn hx hxR (ihc O R d hd h1) (ihc O R body hb h2)
           · exact .letSet hx hxR (ihs O R d hd h1) (ihc _ R body hb h2)
           · split at h
+            · rename_i y s' e'
+              simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+              obtain ⟨⟨⟨⟨⟨⟨⟨⟨hxR, hfc⟩, hy⟩, hyk⟩, hyR⟩, hs⟩, hce⟩, hm⟩, hcb⟩ := h
+              exact .letFcn hx hfc hxR hy hyk hyR (ihs O R s' (by simp at hd; omega) hs) (ihc O R e' (by simp at hd; omega) hce)
+                (fun h' => by rw [mentions?_complete h'] at hm; cases hm) (ihc _ _ body hb hcb)
             · rename_i y nat g qs self i
               simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
                 decide_eq_false_iff_not, bne_iff_ne, ne_eq] at h
@@ -1670,9 +1677,13 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
 (a `LET` operator's body does not see the operator itself). -/
 def letKinds (e : Expr) : Kinds :=
   -- the expression itself stands as a definition, whose calls are the calls of the operators
+  -- a `LET f == [x \in S |-> e]` is a function ref keeps unevaluated where `S` is a set it does not enumerate
+  let fcns := fun f => (subs e).any (fun
+    | .letIn y [] (.bind .fcn _ _ _) _ => y == f
+    | _ => false)
   { kindsOf (((subs e).filterMap fun
       | .letIn y ps d _ => some (y, ps, d)
-      | _ => none) ++ [("$main", [], e)]) with recs := fun _ => false, fcns := fun _ => false }
+      | _ => none) ++ [("$main", [], e)]) with recs := fun _ => false, fcns := fcns }
 
 universe u in
 /-- Where `ref model` finds an assumption of a module TRUE or FALSE, of
