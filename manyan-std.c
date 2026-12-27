@@ -1168,8 +1168,8 @@ static int clock_before(ManyanValue *a, ManyanValue *b) {
 
 /* VectorClocks' CausalOrder(log, clock, node, domain): each time the least
    event, in TLC's order of values, whose causes are placed, which is what the
-   definition's CHOOSE gives. It fails where TLC's Java does: an event without
-   its own host's entry, or a clock naming events the log does not have. */
+   definition's CHOOSE gives. It fails where TLC's Java does: a host of two
+   events and one without its own entry, or a clock naming events the log does not have. */
 static ManyanValue *causal_order(ManyanCall *call, ManyanValue **a) {
     ManyanValue *log = a[0];
     int seq = manyan_kind(log) == MANYAN_TUPLE || manyan_kind(log) == MANYAN_FUNCTION;
@@ -1197,7 +1197,9 @@ static ManyanValue *causal_order(ManyanCall *call, ManyanValue **a) {
                 manyan_fail(call, "CausalOrder: a clock's entries should be integers, but this one is not:\n%s", manyan_print(clock[i]));
             own |= manyan_equal(h, host[i]);
         }
-        if (!own) manyan_fail(call, "CausalOrder: this clock has no entry for its event's host:\n%s", manyan_print(clock[i]));
+        size_t same = 0;   /* TLC reads a host's own entries only to sort two or more */
+        for (size_t e = 0; !own && e < n; e++) same += (size_t)manyan_equal(host[i], host[e]);
+        if (same > 1) manyan_fail(call, "CausalOrder: this clock has no entry for its event's host:\n%s", manyan_print(clock[i]));
         for (size_t d = 0; d < manyan_size(keys); d++) {
             ManyanValue *h = manyan_element(keys, d);
             int64_t events = 0, time = 0;
