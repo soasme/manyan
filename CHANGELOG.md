@@ -1,5 +1,15 @@
 Unreleased:
 
+2026-12-27 0.36.12:
+
+- Soundness: the assumptions of every extended module are checked, at any
+  depth. Before, an ASSUME two or more EXTENDS below the root was skipped, so
+  ASSUME FALSE there passed with exit 0, where TLC exits 10 (#1295).
+- Soundness: a CommunityModules override no longer takes a function over an
+  infinite domain, such as one over Nat, as empty; it errors as TLC does.
+  Before, IsInjective, FoldLeft, ToJson and others answered TRUE or a value
+  there (#1318).
+
 2026-12-27 0.36.11:
 
 - Soundness: \land and \lor are infix only, not list bullets, as SANY; a
