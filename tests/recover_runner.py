@@ -70,6 +70,8 @@ EVERY = ["-checkpoint", "0.000001"]   # each 256 states and level
 COORD = ["-coordinator", "PORT"]
 CASES = [  # the config, the options checkpointing, the checkpoint killed after, the options recovering
     ("invariant", EVERY, 40, []),
+    ("invariant", EVERY + ["-continue"], 40, ["-continue"]),   # its violations are all past the checkpoint
+    ("invariant", EVERY + ["-continue", "-workers", "4"], 40, ["-continue", "-workers", "3"]),
     ("invariant", EVERY + ["-workers", "4"], 40, ["-workers", "3"]),
     ("invariant", EVERY, 40, ["-workers", "2"]),
     ("invariant", EVERY + ["-gzip"], 40, []),

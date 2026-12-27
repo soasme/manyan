@@ -218,6 +218,11 @@ A `run` with no `{module}` is refused, as is `-config` when it has no
 This is untested for most of the index: whether it runs depends on the
 checker, and its statuses may not mean what Manyan's do.
 
+`stla` is one that was tried: sTLA+ 1.0.0, a port of TLC to Blood, with a
+`linux-x86_64` archive only. `manyan -backend stla -config Spec.cfg Spec`
+exits 0 on a passing spec and 12 on an invariant violation, as TLC, and
+`-workers` is refused.
+
 ## Signals
 
 SIGTERM or SIGHUP sent to Manyan is passed on to the checker, which is killed if

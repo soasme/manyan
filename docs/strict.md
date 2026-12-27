@@ -221,6 +221,22 @@ A specification of no variables with `Init == TRUE` and
 `Spec == Init /\ [][Next]_<<>>` has 0 initial states by default and 1 under
 `-strict`; both report no error.
 
+### A refinement that fails (#155)
+
+When a property that is an `INSTANCE`'s specification, as `Refines == A!Spec`,
+is violated by an initial state or by a step, `-strict` adds under the behavior
+what the instance's mapping gives each variable of the instantiated module
+there:
+
+```
+Manyan: the variables of module Abs, as the INSTANCE's mapping gives them before and after the step that fails:
+  x = 0, then 2
+  q = <<>>, then <<0, 1>>
+```
+
+The verdict and the rest of the output are TLC's. A liveness violation and a
+run with `-continue` have no such note.
+
 ## Every difference
 
 The columns are the construct, what TLC does, what Manyan does by default,

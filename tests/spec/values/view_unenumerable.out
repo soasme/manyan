@@ -1,0 +1,21 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ u = STRING
+/\ w = {<<1, Nat>>, <<2, [a: Nat]>>}
+/\ x = 0
+
+State 2: <Next line 8, col 9 to line 8, col 69 of module view_unenumerable>
+/\ u = STRING
+/\ w = {<<1, [{1} -> Nat]>>}
+/\ x = 1
+
+State 3: <Next line 8, col 9 to line 8, col 69 of module view_unenumerable>
+/\ u = STRING
+/\ w = {<<2, [{2} -> Nat]>>}
+/\ x = 2
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
