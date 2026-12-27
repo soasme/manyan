@@ -354,7 +354,14 @@ on such a guard is the branch it takes, and a `CASE` on such guards the
 arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
 `LET` or an operator's argument of such is its value, as `\A` and `\E`
 bind one (`foldDef`); a `CASE` of several guards TRUE, which chooses among their arms, or of
-guards not constant, is unknown. So where `manyan-sem model` says a property holds, it
+guards not constant, is unknown. An operator the module defines applied to arguments that are not
+constants (`Lt(F, G) == F ~> G`, `Wf(a) == WF_v(a)`, `Sf(a) == SF_v(a)`: `Lt(x = 0, <>(x = 1))`,
+`Wf(Next)`) and a `LET` of an operator of a quiet expression (`LET F(a) == a = 1 IN []<>F(x)`) are read
+as well, where the arguments are expressions each in the scope it was written in (`ClEnv`, `toLtl_tden_cl`,
+`Spec/TemporalRun.lean`): `toLtl` writes an atom with the closures it names wrapped around it as `LET`s
+(`wrapEnv`, `leafAtom`), which mean what the environment binds (`wrapEnv_den`); an argument that is itself
+a name bound to a temporal argument (`Lt(F, G) == F ~> G` applied to `Lt2(A, B) == Lt(A, B)`), a `LAMBDA`,
+or a value a call folds is left to what the theorems said before (`tests/ref/LiveOps`). So where `manyan-sem model` says a property holds, it
 holds, so defined, of every fair behavior of the specification in every
 model (`model_property_holds_tsem`): it evaluates each atom on each step
 of the graph, and where one has no value, neither has the property

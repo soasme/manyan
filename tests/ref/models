@@ -102,6 +102,7 @@ AConstrEnabled
 QuantEnabled
 ActEnabled
 LiveArg
+LiveOps
 Override
 SetOp
 Extend

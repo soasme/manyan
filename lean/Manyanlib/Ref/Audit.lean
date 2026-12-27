@@ -434,4 +434,12 @@ namespace Manyanlib.Ref
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
 
+-- A temporal operator reached through an operator the module defines (its arguments expressions that stay so) or a `LET`
+-- operator (`Manyanlib/Ref/Spec/TemporalRun.lean`): `toLtl` wraps the closures an atom names around it as `LET`s (`wrapEnv`,
+-- `Check.lean`), which mean what the environment binds (`wrapEnv_den`); the formula it writes holds where `tden` says the
+-- formula does (`toLtl_tden_cl`), so `toLtl_tsem` covers it.
+#assert_axioms Spec.Model.wrapEnv_den Spec.Model.leafAtom_cl Spec.Model.toLtl_tden_cl Spec.Model.den_wraps
+#assert_axioms Spec.Model.ClEnv.params Spec.Model.mentions_namesIn Spec.Model.stay_args_plain
+#assert_axioms leafAtom_vals leafAtom_nil
+
 end Manyanlib.Ref
