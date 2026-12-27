@@ -440,7 +440,10 @@ jobs:
           if [ -n "$(npm view "@soasme/manyan@$VERSION" version 2>/dev/null)" ]; then
             echo "@soasme/manyan@$VERSION is already on npm"
           else
-            npm publish --access public
+            # latest only for the newest version: tags publish independently
+            latest=$(npm view @soasme/manyan version 2>/dev/null || echo 0)
+            tag=latest; [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] || tag=previous
+            npm publish --access public --tag $tag
           fi
 
   # The Rust crates (crates/): manyan-sys compiles manyan.c and manyan-std.c
