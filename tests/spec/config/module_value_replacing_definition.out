@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant P is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+a = 0
+
+State 2: <Action line 7, col 18 to line 7, col 36 of module module_value_replacing_definition>
+a = 1
+
+State 3: <Action line 7, col 18 to line 7, col 36 of module module_value_replacing_definition>
+a = 2
+
+State 4: <Action line 7, col 18 to line 7, col 36 of module module_value_replacing_definition>
+a = 3
+
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 12
