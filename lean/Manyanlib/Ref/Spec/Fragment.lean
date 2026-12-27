@@ -355,8 +355,8 @@ operators), the operators `coreOps`, operators defined by `LET` applied
 to expressions, and the binders over a set but recursive functions and
 `SelectSeq`; `\A`, `\E`, `CHOOSE` and `{e : x \in S}` over set
 expressions too; recursive functions `f[x \in S] == e`, `f` applied in
-`e`; `=` and `#` of tuples, records and functions of set expressions (`PartE`), and `\in`, `\notin` of one in
-`{p1, ..., pn}` of them. A name bound is no recursive function's, as TLA⁺ has no
+`e`; `=` and `#` of tuples, records and functions of set expressions (`PartL`), and `\in`, `\notin` of one in
+`{p1, ..., pn}` of them, or a `\cup` of such sets (`PartSetE`). A name bound is no recursive function's, as TLA⁺ has no
 name bound twice. -/
 inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
   | bool {O R} (b : Bool) : Core θ O R (.bool b)
@@ -408,9 +408,9 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | appSelf {O R f a} : f ∈ O → f ∈ R → θ.fcns f = false → Core θ O R a → Core θ O R (.op "app" [.name f, a])
   | appFcn {O R f a} : FcnE θ O R f → Core θ O R a → Core θ O R (.op "app" [f, a])
   | eqFcn {O R o a b} : (o = "=" ∨ o = "#") → FcnE θ O R a → FcnE θ O R b → Core θ O R (.op o [a, b])
-  | eqPart {O R o a b} : (o = "=" ∨ o = "#") → PartE θ O R a → PartE θ O R b → Core θ O R (.op o [a, b])
-  | memPart {O R o a} {bs : List Expr} : (o = "\\in" ∨ o = "\\notin") → PartE θ O R a → (∀ b ∈ bs, PartE θ O R b) →
-      Core θ O R (.op o [a, .op "{}" bs])
+  | eqPart {O R o a b} : (o = "=" ∨ o = "#") → PartL θ O R a → PartL θ O R b → Core θ O R (.op o [a, b])
+  | memPart {O R o a S} : (o = "\\in" ∨ o = "\\notin") → PartE θ O R a → PartSetE θ O R S →
+      Core θ O R (.op o [a, S])
   | appMap {O R} {x : _root_.String} {s body a : Expr} : x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R body →
       ¬ Mentions "$self" body → Core θ O R a → Core θ O R (.op "app" [.bind .fcn x s body, a])
   | letRecNat {O R} {f x : _root_.String} {a b body : Expr} : f ∉ reserved → θ.fcns f = false → x ∉ reserved → x ∉ R → x ≠ f →
@@ -434,6 +434,20 @@ inductive PartE (θ : Kinds) : List _root_.String → List _root_.String → Exp
   | record {O R} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, SetE θ O R fe.2) → PartE θ O R (.record fs)
   | fcn {O R} {x : _root_.String} {s body : Expr} : x ∉ reserved → x ∉ R → Core θ O R s → SetE θ O R body →
       PartE θ O R (.bind .fcn x s body)
+
+/-- The tuples, records and functions of set expressions, compared: `PartE`, or a function `[x \in S |-> e]`
+of set expressions `S` and `e` that ref keeps unevaluated where `S` is a set it does not enumerate (`Nat`,
+`SUBSET T`), as `[i \in Nat |-> SUBSET {i}]`, which `=` finds apart from a function written out (`PartValRep`). -/
+inductive PartL (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
+  | part {O R e} : PartE θ O R e → PartL θ O R e
+  | fcn {O R} {x : _root_.String} {s body : Expr} : x ∉ reserved → x ∉ R → SetE θ O R s → SetE θ O R body →
+      PartL θ O R (.bind .fcn x s body)
+
+/-- The sets of tuples, records and functions of set expressions that ref enumerates: `{p1, ..., pn}`, or the
+`\cup` of two of them. Their members stand for the members of a set of functions (`PartsRep`). -/
+inductive PartSetE (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
+  | enum {O R} {bs : List Expr} : (∀ b ∈ bs, PartE θ O R b) → PartSetE θ O R (.op "{}" bs)
+  | cup {O R} {a b : Expr} : PartSetE θ O R a → PartSetE θ O R b → PartSetE θ O R (.op "\\cup" [a, b])
 
 /-- The set expressions ref may keep unevaluated, of leaves `Core`: `Nat`,
 `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, and
@@ -1093,6 +1107,18 @@ theorem PartE.not_lambda {O R : List _root_.String} {e : Expr} (cp : PartE θ O 
   cases cp <;> nofun
 
 omit h in
+theorem PartL.not_lambda {O R : List _root_.String} {e : Expr} (cp : PartL θ O R e) (ps : List _root_.String) (b : Expr) :
+    e ≠ .lambda ps b := by
+  cases cp with
+  | part cp => exact cp.not_lambda ps b
+  | fcn => nofun
+
+omit h in
+theorem PartSetE.not_lambda {O R : List _root_.String} {e : Expr} (cs : PartSetE θ O R e) (ps : List _root_.String) (b : Expr) :
+    e ≠ .lambda ps b := by
+  cases cs <;> nofun
+
+omit h in
 theorem SetE.not_lambda {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) (ps : List _root_.String) (b : Expr) :
     e ≠ .lambda ps b := by
   cases cs with
@@ -1305,11 +1331,9 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
   | .eqFcn _ cf cg =>
     exact den_pred_op2 a hp (fun h' => den_pred_fcn cf h' a) (fun h' => den_pred_fcn cg h' a) cf.not_lambda cg.not_lambda
   | .eqPart _ cp cq =>
-    exact den_pred_op2 a hp (fun h' => den_pred_part cp h' a) (fun h' => den_pred_part cq h' a) cp.not_lambda cq.not_lambda
-  | .memPart _ cp cbs =>
-    exact den_pred_op2 a hp (fun h' => den_pred_part cp h' a)
-      (fun h' => den_pred_op a h' (fun hps e he => den_pred_part (cbs e he) (hps e he) a) fun e he => (cbs e he).not_lambda)
-      cp.not_lambda nofun
+    exact den_pred_op2 a hp (fun h' => den_pred_partL cp h' a) (fun h' => den_pred_partL cq h' a) cp.not_lambda cq.not_lambda
+  | .memPart _ cp cs =>
+    exact den_pred_op2 a hp (fun h' => den_pred_part cp h' a) (fun h' => den_pred_partSet cs h' a) cp.not_lambda cs.not_lambda
   | @Core.appMap _ _ _ y s body _ hy _ cs cb _ ca =>
     exact den_pred_op2 a hp (fun h' => by
         cases h' with
@@ -1613,6 +1637,30 @@ theorem den_pred_part {O R : List _root_.String} {e : Expr} (cp : PartE θ O R e
       have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
         fun u => den_pred_set cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
       rw [den, den]; simp only [hS, hB]
+
+/-- So does a tuple's, a record's or a function's of set expressions, or one kept unevaluated. -/
+theorem den_pred_partL {O R : List _root_.String} {e : Expr} (cp : PartL θ O R e) {k f x} (hp : PredOnly f x k e)
+    {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') : M.den ρ e = M.den ρ' e := by
+  match cp with
+  | .part cp => exact den_pred_part cp hp a
+  | @PartL.fcn _ _ _ y s body hy _ cs cb =>
+    have nr : ∀ {y}, y ∉ reserved → y ≠ "app" ∧ y ≠ "-" := fun hy =>
+      ⟨ne_of_reserved hy (reserved_of_core (by simp [coreOps])), ne_of_reserved hy (reserved_of_core (by simp [coreOps]))⟩
+    cases hp with
+    | bind h1 h2 hs hb =>
+      have hS := den_pred_set cs hs a
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred_set cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+      rw [den, den]; simp only [hS, hB]
+
+/-- So does a set of them. -/
+theorem den_pred_partSet {O R : List _root_.String} {e : Expr} (cs : PartSetE θ O R e) {k f x} (hp : PredOnly f x k e)
+    {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') : M.den ρ e = M.den ρ' e := by
+  match cs with
+  | .enum cbs =>
+    exact den_pred_op a hp (fun hps e he => den_pred_part (cbs e he) (hps e he) a) fun e he => (cbs e he).not_lambda
+  | .cup ca cb =>
+    exact den_pred_op2 a hp (fun h' => den_pred_partSet ca h' a) (fun h' => den_pred_partSet cb h' a) ca.not_lambda cb.not_lambda
 end
 
 omit h in
@@ -2194,20 +2242,14 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
       simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
       rw [den_coreOp ho l2, den_coreOp ho l2]
       simp only [List.map_cons, List.map_nil]
-      rw [const_den_part n hr cp (hk.2 a (by simp)) m₁ m₂, const_den_part n hr cq (hk.2 b (by simp)) m₁ m₂]
-    | @memPart _ _ o a bs ho' cp cbs =>
+      rw [const_den_partL n hr cp (hk.2 a (by simp)) m₁ m₂, const_den_partL n hr cq (hk.2 b (by simp)) m₁ m₂]
+    | @memPart _ _ o a S ho' cp cs =>
       have ho : o ∈ coreOps := by rcases ho' with rfl | rfl <;> simp [coreOps]
       have ⟨l1, l2⟩ := hr.lookup_core ho
       simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
       rw [den_coreOp ho l2, den_coreOp ho l2]
       simp only [List.map_cons, List.map_nil]
-      have hS : M.den ρ' (.op "{}" bs) m₁ = M.den ρ' (.op "{}" bs) m₂ := by
-        have hk' := hk.2 (.op "{}" bs) (by simp)
-        cases n with
-        | zero => simp [Ctx.constLevel] at hk'
-        | succ n' => exact const_set_args hw hr (show "{}" ∈ setOps by decide) hk' fun d hd hd'' =>
-            const_den_part n' hr (cbs d hd) hd'' m₁ m₂
-      rw [const_den_part n hr cp (hk.2 a (by simp)) m₁ m₂, hS]
+      rw [const_den_part n hr cp (hk.2 a (by simp)) m₁ m₂, const_den_partSet n hr cs (hk.2 S (by simp)) m₁ m₂]
     | appMap =>
       obtain ⟨l1, -⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
       cases n <;> simp [Ctx.constLevel, lookup_eq, hw, l1] at hk
@@ -2229,6 +2271,31 @@ theorem const_den_part {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : 
       exact List.map_congr_left fun b hb => const_den_set n' hr (cbs b hb) (hk.2 b hb) m₁ m₂
   | record _ | fcn _ _ _ _ => cases n <;> simp [Ctx.constLevel] at hk
 termination_by (n, 2)
+
+/-- So does one kept unevaluated too. -/
+theorem const_den_partL {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartL θ O R e)
+    (hk : (tie Oracle.exec w k).constLevel n ρ e = true) (m₁ m₂ : Moment U) : M.den ρ' e m₁ = M.den ρ' e m₂ := by
+  cases cp with
+  | part cp => exact const_den_part n hr cp hk m₁ m₂
+  | fcn _ _ _ _ => cases n <;> simp [Ctx.constLevel] at hk
+termination_by (n, 3)
+
+/-- So does a set of them. -/
+theorem const_den_partSet {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cs : PartSetE θ O R e)
+    (hk : (tie Oracle.exec w k).constLevel n ρ e = true) (m₁ m₂ : Moment U) : M.den ρ' e m₁ = M.den ρ' e m₂ := by
+  cases n with
+  | zero => cases cs <;> simp [Ctx.constLevel] at hk
+  | succ n' =>
+    cases cs with
+    | enum cbs =>
+      exact const_set_args hw hr (show "{}" ∈ setOps by decide) hk fun d hd hd'' => const_den_part n' hr (cbs d hd) hd'' m₁ m₂
+    | cup ca cb =>
+      refine const_set_args hw hr (show "\\cup" ∈ setOps by decide) hk fun d hd hd'' => ?_
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      rcases hd with rfl | rfl
+      · exact const_den_partSet n' hr ca hd'' m₁ m₂
+      · exact const_den_partSet n' hr cb hd'' m₁ m₂
+termination_by (n, 4)
 
 /-- So does a set expression. -/
 theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : EnvRep M ι θ Δ w N O R ρ ρ')

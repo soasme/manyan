@@ -1,7 +1,7 @@
 ---- MODULE FragPartFcn ----
 \* A whole function [x \in S |-> e] with e a set expression as a value, compared (PartE.fcn; Differs is violated, its verdict proved too): ref writes
 \* the function out over its enumerated domain and keeps a member unevaluated where its set is.
-\* OutsideDomain has a domain ref keeps unevaluated (Nat), which is not covered; OutsideMember a member that is no set expression.
+\* OutsideDomain has a domain ref keeps unevaluated (Nat), which PartL.fcn covers (FragPartLazy); OutsideMember a member that is no set expression.
 EXTENDS Naturals
 VARIABLE n
 Init == n = 1

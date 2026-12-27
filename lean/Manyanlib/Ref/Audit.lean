@@ -59,6 +59,7 @@ import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
 import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.PartRep
+import Manyanlib.Ref.Spec.PartLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -450,5 +451,16 @@ namespace Manyanlib.Ref
 -- stand for the members of a set of functions (`PartsRep`), and `\in` of one is as `=` says (`PartRep.eq`).
 #assert_axioms Spec.Model.mkFcn_part Spec.Model.mkSet_partsRep Spec.Model.PartsRep.canon Spec.Model.PartsRep.mem
 #assert_axioms Spec.Model.const_den_part
+
+-- A whole function `[x \in S |-> e]` of set expressions, `S` a set ref keeps unevaluated (`Nat`, `SUBSET T`), compared
+-- (`PartL.fcn`): ref keeps it unevaluated; `=` finds it apart from a function written out, whose domain is finite
+-- (`Manyanlib/Ref/Spec/PartLazy.lean`); of two such functions it answers nothing but `e = e`.
+#assert_axioms Spec.Model.equal_lazyFcn Spec.Model.LazyPartRep.ne_part Spec.Model.PartValRep.eq Spec.Model.PartValRep.canon
+#assert_axioms Spec.Model.part_fcn_rep Spec.Model.partL_rep Spec.Model.ev_part_sound
+#assert_axioms Spec.Model.const_den_partL
+
+-- `\in` of a tuple, a record or a function of set expressions in a `\cup` of sets `{p1, ..., pn}` of them (`PartSetE.cup`):
+-- ref enumerates the union, and its members stand for those of the set of functions (`partSet_rep`, `PartsRep`).
+#assert_axioms Spec.Model.partSet_rep Spec.Model.const_den_partSet
 
 end Manyanlib.Ref

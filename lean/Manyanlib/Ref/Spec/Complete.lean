@@ -210,7 +210,7 @@ theorem Core.sub_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
 of its tuples and records of set expressions. -/
 theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "=" ∨ o = "#") :
     (Core θ O R a ∧ Core θ O R b) ∨ (SetE θ O R a ∧ SetE θ O R b) ∨ (FcnE θ O R a ∧ FcnE θ O R b) ∨
-      (PartE θ O R a ∧ PartE θ O R b) := by
+      (PartL θ O R a ∧ PartL θ O R b) := by
   cases ce with
   | op _ hargs => exact .inl ⟨hargs a (by simp), hargs b (by simp)⟩
   | call ho' _ => exact absurd ho' hO
@@ -367,6 +367,15 @@ theorem PartE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : S
     rw [hw, (hr.lookup_core (show "<<>>" ∈ coreOps by decide)).1] at hl
     rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
   | record _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
+  | fcn _ _ _ _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
+
+omit h hι hv in
+/-- So does a function of set expressions ref keeps unevaluated. -/
+theorem PartL.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : Scope U} {e : Expr} {x : _root_.String}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartL θ O R e)
+    (hg : (Gen.mk (tie Oracle.exec w n) s).target fuel ρ e = some x) : False := by
+  cases cp with
+  | part cp => exact cp.not_target hw hr hg
   | fcn _ _ _ _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
 
 omit h hι in
