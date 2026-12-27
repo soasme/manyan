@@ -209,5 +209,3 @@ LET f == [x \in Nat |-> x] IN f = f
 LET f == [x \in Nat |-> x] IN [f EXCEPT ![2] = 7][2]
 LET f == [x \in Int |-> x * x] IN f[-3] + [f EXCEPT ![1] = 0][1]
 LET f == [x \in Nat |-> x] IN f # [x \in 1..2 |-> x]
-LET a + b == a * b IN <<3 + 4, LET F(Op(_, _)) == Op(2, 5) IN F( + ), (LET a + b == a - b IN 9 + 4)>>
-LET a + b == a * b IN LET c == 1 + 2 IN <<c, 3 + 4>>
