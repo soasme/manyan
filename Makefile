@@ -634,8 +634,9 @@ etcd-bench: manyan $(TLA_JAR) $(COMMUNITY) $(RAFT)
 
 # etcd's own trace spec on the trace it ships, tla/example.ndjson, which
 # must pass; MAX_TRACE=N keeps its first N events (the whole log: 9 minutes).
+# ETCD_TIME is put before the check, to time it alone.
 etcd-example: manyan $(COMMUNITY) $(RAFT)
-	cd $(RAFT)/tla && JSON=example.ndjson $(if $(MAX_TRACE),MAX_TRACE=$(MAX_TRACE)) $(abspath manyan) -allow-io \
+	cd $(RAFT)/tla && JSON=example.ndjson $(if $(MAX_TRACE),MAX_TRACE=$(MAX_TRACE)) $(ETCD_TIME) $(abspath manyan) -allow-io \
 		-DTLA-Library=$(abspath $(COMMUNITY)) -config Traceetcdraft.cfg Traceetcdraft.tla
 
 $(OBJDIR)/raft-%:
