@@ -48,8 +48,8 @@ GNext == \\/ w = 0 /\\ w' = 1 /\\ UNCHANGED <<x, y, z>>
          \\/ w = 2 /\\ y < 103 /\\ y' = y + 3 /\\ UNCHANGED <<x, w, z>>
 \\* what the checkpoint keeps beside the states: TLCSet's registers, and
 \\* whether a _POSSIBLE predicate was witnessed, here only before it
-CInit == Init /\\ TLCSet(1, 0)
-CNext == Next /\\ TLCSet(1, TLCGet(1) + 1)
+CInit == Init /\\ TLCSet(1, 0) /\\ TLCSet(2, <<Nat, SUBSET (1..40), Seq({1})>>)
+CNext == Next /\\ TLCSet(1, TLCGet(1) + 1) /\\ x \\in TLCGet(2)[1] /\\ {1} \\in TLCGet(2)[2]
 Early == x + y + w < 2
 Post == PrintT(<<"expansions", TLCGet(1)>>)
 \\* -strict's integers past 64 bits, in the states and their fingerprints

@@ -20100,9 +20100,9 @@ static inline void put_tagged(Buf *b, char tag, int64_t v) {
     b->s[b->n] = 0;
 }
 
-/* A set that cannot be enumerated, as STRING, which only a VIEW leaving
-   out its variable lets a state have (with SYMMETRY, TLC refuses it): its
-   kind and operands. */
+/* A set that cannot be enumerated, as STRING, which a register keeps and a
+   state has where a VIEW leaves out its variable (with SYMMETRY, TLC refuses
+   it): its kind and operands. */
 static void encode_lazy(Buf *b, Value *v) {
     char head[2] = {'L', (char)v->lazy};
     buf_add(b, head, 2);
@@ -20121,7 +20121,22 @@ static void encode_lazy(Buf *b, Value *v) {
     }
 }
 
+/* Whether a register keeps v as a lazy set, as TLC, where encode cannot
+   list it: Nat, Int, STRING, Seq(S), and a SUBSET too large to list. A
+   checkpoint carries a register's bytes to another process, so they hold
+   no address. A function over an infinite domain would need its
+   definition's, and is refused. */
+static int unlisted(Value *v) {
+    if (v->kind != V_LAZY) return 0;
+    switch (v->lazy) {
+    case L_NAT: case L_INT: case L_STRING: case L_SEQ: return 1;
+    case L_SUBSET: return set_is_infinite(v->u.l.a) || set_size(v->u.l.a) > 20;
+    default: return 0;
+    }
+}
+
 static void encode(Buf *b, Value *v) {
+    if (encoding_register && unlisted(v)) { encode_lazy(b, v); return; }
     if (v->kind == V_LAMBDA) v = realize(v);
     if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
         put_tagged(b, 'E', v->n);
