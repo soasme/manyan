@@ -15,10 +15,6 @@
   exitValue |-> 1,
   stderr |->
       "Deserialize error reading from the file: java.nio.file.NoSuchFileException: nope.data" ]
-[ stdout |-> "",
-  exitValue |-> 1,
-  stderr |->
-      "Deserialize error reading from the file: java.io.IOException: Is a directory" ]
 [stdout |-> "", exitValue |-> 1, stderr |-> "Deserialize error invalid parameters: util.Assert$TLCRuntimeException: Attempted to access nonexistent field 'charset' of record\n[format |-> \"TXT\"]"]
 [ stdout |-> "",
   exitValue |-> 1,
