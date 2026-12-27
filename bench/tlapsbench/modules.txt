@@ -1,4 +1,1 @@
-Consensus/Consensus.tla
 tlaplus_examples_MisraReachability/ReachableProofs.tla
-tlaplus_examples_PaxosHowToWinATuringAward/Voting_proof.tla
-tlaplus_examples_TeachingConcurrency/SimpleRegular_proof.tla
