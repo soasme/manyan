@@ -25,7 +25,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::backend::{Json, file_name, nearest, package_path, package_url, parse_manifest, string, workspace_of, write_json};
+use crate::backend::{Json, file_name, nearest, package_path, package_url, parse_manifest, string, version_two, workspace_of, write_json};
 pub use cli::command;
 pub use error::{Error, Event, Requirement};
 use git::Repo;
@@ -1291,7 +1291,7 @@ impl Project {
         if let Some(files) = manifest.get(key.as_bytes()).and_then(|t| t.get(name.as_bytes())).and_then(|d| d.get(b"modules")) {
             d.push((b"modules".to_vec(), files.clone()));
         }
-        if directory && !workspace::version_two(manifest) {
+        if directory && !version_two(manifest) {
             manifest.set(b"tlasm", Json::Number(b"2".to_vec()));
         }
         if let Some(table) = members(manifest, key, true, &path)? {

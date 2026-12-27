@@ -877,10 +877,8 @@ impl Repo {
                 let refs = local.refs().into_iter().map(|(name, id)| {
                     let (mut at, mut peeled) = (id.clone(), None);
                     // a chain of tags, each the object its name says, and so no loop
-                    for _ in 0..10 {
-                        let named = |o: &Object| o.kind == TAG && name_of(o.kind, &o.data) == at;
-                        let Some(o) = local.object(&at, 0).filter(named) else { break };
-                        let Some(to) = tagged(&o.data) else { break };
+                    let tag = |at: &str| local.object(at, 0).filter(|o| o.kind == TAG && name_of(o.kind, &o.data) == at);
+                    while let Some(to) = tag(&at).and_then(|o| tagged(&o.data)) {
                         at = to;
                         peeled = Some(at.clone());
                     }
@@ -1046,6 +1044,24 @@ mod tests {
         pack.extend((0..20).map(|i| u8::from_str_radix(&names[1][2 * i..2 * i + 2], 16).unwrap()));
         pack.extend(deflate(&delta));
         (pack, names)
+    }
+
+    /// A loose tag that names itself, under a name its contents do not have.
+    #[test]
+    fn peels_no_tag_that_names_itself() {
+        let dir = std::env::temp_dir().join(format!("manyan-tlasm-tag{}", std::process::id()));
+        let name = "1".repeat(40);
+        fs::create_dir_all(dir.join("refs/tags")).unwrap();
+        fs::create_dir_all(dir.join("objects").join(&name[..2])).unwrap();
+        fs::write(dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(dir.join("refs/tags/v1"), &name).unwrap();
+        let body = format!("object {name}\ntype tag\n");
+        let object = format!("tag {}\0{body}", body.len());
+        fs::write(dir.join("objects").join(&name[..2]).join(&name[2..]), deflate(object.as_bytes())).unwrap();
+        let mut repo = Repo::new(&format!("file://{}", dir.display()));
+        let peeled: Vec<_> = repo.refs().unwrap().iter().map(|r| r.peeled.clone()).collect();
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(peeled, [None]);
     }
 
     #[test]

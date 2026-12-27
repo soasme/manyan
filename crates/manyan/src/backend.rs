@@ -1004,7 +1004,7 @@ pub(crate) fn workspace_of<E>(near: &str, peek: impl Fn(&str) -> std::result::Re
 
 /// Whether the pattern matches rel: * any characters of one component, but not
 /// the '.' that begins one; every other character itself.
-pub(crate) fn glob(pattern: &[u8], rel: &[u8], first: bool) -> bool {
+fn glob(pattern: &[u8], rel: &[u8], first: bool) -> bool {
     match (pattern.first(), rel.first()) {
         (Some(b'*'), _) => {
             if first && rel.first() == Some(&b'.') {
@@ -1020,7 +1020,7 @@ pub(crate) fn glob(pattern: &[u8], rel: &[u8], first: bool) -> bool {
 }
 
 /// Whether a pattern of list matches the directory rel.
-pub(crate) fn matches(list: Option<&Json>, rel: &[u8]) -> bool {
+fn matches(list: Option<&Json>, rel: &[u8]) -> bool {
     let Some(Json::Array(list)) = list else {
         return false;
     };
@@ -1028,7 +1028,7 @@ pub(crate) fn matches(list: Option<&Json>, rel: &[u8]) -> bool {
 }
 
 /// Adds the directories under root that pattern names from rel.
-pub(crate) fn expand(root: &str, rel: &str, pattern: &str, out: &mut Vec<String>) {
+fn expand(root: &str, rel: &str, pattern: &str, out: &mut Vec<String>) {
     let (part, rest) = pattern.split_once('/').map_or((pattern, None), |(p, r)| (p, Some(r)));
     let join = |name: &str| if rel.is_empty() { name.to_owned() } else { format!("{rel}/{name}") };
     let found: Vec<String> = if part.contains('*') {
@@ -1049,6 +1049,97 @@ pub(crate) fn expand(root: &str, rel: &str, pattern: &str, out: &mut Vec<String>
             None => out.push(next),
         }
     }
+}
+
+/// The manifest of the directory dir, or None.
+pub(crate) fn peek(dir: &str) -> Result<Option<Json>> {
+    let path = format!("{dir}tlasm.json");
+    manifest(&path)?.map(|text| parse_manifest(&text, &path)).transpose()
+}
+
+pub(crate) fn version_two(manifest: &Json) -> bool {
+    matches!(manifest.get(b"tlasm"), Some(Json::Number(n)) if lossy(n).parse::<f64>().ok() == Some(2.0))
+}
+
+/// A manifest with a path dependency says "tlasm": 2, checked as it is read: a
+/// lock that is current resolves nothing.
+fn path_version(manifest: &Json, rel: &str) -> Result<()> {
+    for key in [&b"dependencies"[..], b"devDependencies"] {
+        if let Some(Json::Object(t)) = manifest.get(key) {
+            if t.iter().any(|(_, d)| d.get(b"path").is_some()) && !version_two(manifest) {
+                let slash = if rel.is_empty() { "" } else { "/" };
+                return tl_err(format_args!("{rel}{slash}tlasm.json: a path dependency needs \"tlasm\": 2"));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) struct Member {
+    /// Its directory from the root, "" the root's own.
+    pub rel: String,
+    pub manifest: Json,
+}
+
+/// The project at root, its manifest given, and its workspace's members: the
+/// root first, then they in the byte order of their directories (manyan.c's
+/// tl_workspace).
+pub(crate) fn members(root: &str, top: Json) -> Result<Vec<Member>> {
+    path_version(&top, "")?;
+    let ws = top.get(b"workspace").cloned();
+    let two = version_two(&top);
+    let mut members = vec![Member { rel: String::new(), manifest: top }];
+    let Some(ws) = ws else {
+        return Ok(members);
+    };
+    if !two {
+        return tl_err("tlasm.json: a \"workspace\" needs \"tlasm\": 2");
+    }
+    let (listed, excluded): (&[Json], &[Json]) = match (ws.get(b"members"), ws.get(b"exclude")) {
+        (Some(Json::Array(m)), None) => (m, &[]),
+        (Some(Json::Array(m)), Some(Json::Array(e))) => (m, e),
+        _ => return tl_err("tlasm.json: \"workspace\" takes a \"members\" array, and an \"exclude\" one if wanted"),
+    };
+    if !listed.iter().chain(excluded).all(|p| matches!(p, Json::String(p) if package_path(p))) {
+        return tl_err("tlasm.json: \"workspace\" lists what is not a path under the root");
+    }
+    for p in listed {
+        let Json::String(pattern) = p else { continue };
+        let pattern = lossy(pattern);
+        let mut dirs = Vec::new();
+        expand(root, "", &pattern, &mut dirs);
+        for rel in dirs {
+            if matches(ws.get(b"exclude"), rel.as_bytes()) || members.iter().any(|m| m.rel == rel) {
+                continue;
+            }
+            let dir = format!("{root}{rel}/");
+            let Some(manifest) = peek(&dir)? else {
+                if pattern.contains('*') {
+                    continue;
+                }
+                return tl_err(format_args!("workspace member {rel} has no tlasm.json"));
+            };
+            if manifest.get(b"workspace").is_some() {
+                return tl_err(format_args!("{rel}/tlasm.json: a workspace member cannot have a \"workspace\""));
+            }
+            if fs::symlink_metadata(format!("{dir}tlasm.lock")).is_ok() {
+                return tl_err(format_args!("{rel}/tlasm.lock: a workspace has one lock, at its root; delete this one"));
+            }
+            path_version(&manifest, &rel)?;
+            members.push(Member { rel, manifest });
+        }
+    }
+    members[1..].sort_by(|a, b| a.rel.cmp(&b.rel));
+    for i in 0..members.len() {
+        for k in 0..i {
+            let (a, b) = (members[k].manifest.str("name"), members[i].manifest.str("name"));
+            if let Some(name) = a.filter(|a| Some(a) == b.as_ref()) {
+                let first = if members[k].rel.is_empty() { "the root" } else { &members[k].rel };
+                return tl_err(format_args!("{first} and {} are both named {name}", members[i].rel));
+            }
+        }
+    }
+    Ok(members)
 }
 
 /// The manifest's text, None if there is none: one that cannot be read is an error.
@@ -1822,23 +1913,10 @@ fn project_jars(from: &str) -> Result<String> {
     };
     let ps = locked(&parse_manifest(&lock, "tlasm.lock")?)?;
     let own = parse_manifest(&own, "tlasm.json")?;
-    let mut manifests = vec![own];
-    if let Some(ws) = manifests[0].get(b"workspace") {
-        let mut dirs = Vec::new();
-        if let Some(Json::Array(members)) = ws.get(b"members") {
-            for p in members {
-                if let Json::String(p) = p {
-                    expand(&r, "", &lossy(p), &mut dirs);
-                }
-            }
-        }
-        let exclude = ws.get(b"exclude").cloned();
-        dirs.retain(|d| !matches(exclude.as_ref(), d.as_bytes()));
-        manifests.extend(dirs.iter().filter_map(|d| read_json(Path::new(&format!("{r}{d}/tlasm.json")))));
-    }
+    let members = members(&r, own)?;
     let named = |name: &[u8]| {
         let names = |m: &Json| [&b"dependencies"[..], b"devDependencies"].iter().any(|k| m.get(k).and_then(|t| t.get(name)).is_some());
-        manifests.iter().any(names)
+        members.iter().any(|m| names(&m.manifest))
     };
     let mut jars: Vec<&[u8]> =
         ps.iter().filter(|p| named(&p.name)).flat_map(|p| p.files.iter().filter(|f| ends(f, b".jar"))).map(|f| file_name(f)).collect();

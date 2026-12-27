@@ -1,21 +1,11 @@
 //! A project's manifest and, of a workspace, its members' (docs/tlasm.md,
 //! Workspaces): manyan.c's `tl_workspace` and what asks it.
 
-use std::fs;
-
-use super::{
-    Error, How, Package, Repos, Req, Result, chars_of_a_name, in_range, name_of, parsed, read_manifest, same, size, table, version,
-};
-use crate::backend::{Json, expand, matches, package_path, real, string};
+use super::{Error, How, Package, Repos, Req, Result, chars_of_a_name, in_range, name_of, same, size, table, version};
+use crate::backend::{self, Json, Member, real, string};
 
 /// The members of a JSON object, in order.
 type Object = Vec<(Vec<u8>, Json)>;
-
-pub(super) struct Member {
-    /// Its directory from the root, "" the root's own.
-    pub rel: String,
-    pub manifest: Json,
-}
 
 pub(super) struct Workspace {
     pub root: String,
@@ -27,26 +17,7 @@ pub(super) struct Workspace {
 
 /// The manifest of the directory dir, or None.
 pub(super) fn peek(dir: &str) -> Result<Option<Json>> {
-    let path = format!("{dir}tlasm.json");
-    read_manifest(&path)?.map(|text| parsed(&text, &path)).transpose()
-}
-
-pub(super) fn version_two(manifest: &Json) -> bool {
-    matches!(manifest.get(b"tlasm"), Some(Json::Number(n)) if std::str::from_utf8(n).ok().and_then(|n| n.parse::<f64>().ok()) == Some(2.0))
-}
-
-/// A manifest with a path dependency says "tlasm": 2, checked as it is read: a
-/// lock that is current resolves nothing.
-fn path_version(manifest: &Json, rel: &str) -> Result<()> {
-    for key in [&b"dependencies"[..], b"devDependencies"] {
-        if let Some(Json::Object(t)) = manifest.get(key) {
-            if t.iter().any(|(_, d)| d.get(b"path").is_some()) && !version_two(manifest) {
-                let slash = if rel.is_empty() { "" } else { "/" };
-                return Err(Error::PathNeedsTwo { manifest: format!("{rel}{slash}tlasm.json") });
-            }
-        }
-    }
-    Ok(())
+    backend::peek(dir).map_err(|e| Error::Manifest(e.to_string()))
 }
 
 /// The path from the directory from to to, both from the workspace's root.
@@ -74,68 +45,9 @@ fn relative(from: &str, to: &str) -> String {
 impl Workspace {
     /// The project at root, its manifest given, and its workspace's members.
     pub fn load(root: &str, manifest: Json) -> Result<Workspace> {
-        path_version(&manifest, "")?;
-        let ws = manifest.get(b"workspace").cloned();
-        let mut w = Workspace { root: root.to_owned(), workspace: ws.is_some(), members: Vec::new() };
-        let two = version_two(&manifest);
-        w.members.push(Member { rel: String::new(), manifest });
-        let Some(ws) = ws else {
-            return Ok(w);
-        };
-        if !two {
-            return Err(Error::WorkspaceNeedsTwo);
-        }
-        let exclude = ws.get(b"exclude");
-        let Some(Json::Array(listed)) = ws.get(b"members") else {
-            return Err(Error::BadWorkspace);
-        };
-        let excluded: &[Json] = match exclude {
-            None => &[],
-            Some(Json::Array(a)) => a,
-            Some(_) => return Err(Error::BadWorkspace),
-        };
-        for p in listed.iter().chain(excluded) {
-            if !matches!(p, Json::String(p) if package_path(p)) {
-                return Err(Error::NotUnderRoot);
-            }
-        }
-        for p in listed {
-            let Json::String(pattern) = p else { continue };
-            let pattern = String::from_utf8_lossy(pattern);
-            let mut dirs = Vec::new();
-            expand(root, "", &pattern, &mut dirs);
-            for rel in dirs {
-                if matches(exclude, rel.as_bytes()) || w.members.iter().any(|m| m.rel == rel) {
-                    continue;
-                }
-                let dir = w.dir(&rel);
-                let Some(manifest) = peek(&dir)? else {
-                    if pattern.contains('*') {
-                        continue;
-                    }
-                    return Err(Error::NoMemberManifest { dir: rel });
-                };
-                if manifest.get(b"workspace").is_some() {
-                    return Err(Error::NestedWorkspace { dir: rel });
-                }
-                if fs::symlink_metadata(format!("{dir}tlasm.lock")).is_ok() {
-                    return Err(Error::MemberLock { dir: rel });
-                }
-                path_version(&manifest, &rel)?;
-                w.members.push(Member { rel, manifest });
-            }
-        }
-        w.members[1..].sort_by(|a, b| a.rel.cmp(&b.rel));
-        for i in 0..w.members.len() {
-            for k in 0..i {
-                let (a, b) = (w.members[k].manifest.str("name"), w.members[i].manifest.str("name"));
-                if let Some(name) = a.filter(|a| Some(a) == b.as_ref()) {
-                    let first = if w.members[k].rel.is_empty() { "the root".to_owned() } else { w.members[k].rel.clone() };
-                    return Err(Error::SameName { first, second: w.members[i].rel.clone(), name });
-                }
-            }
-        }
-        Ok(w)
+        let members = backend::members(root, manifest).map_err(|e| Error::Manifest(e.to_string()))?;
+        let workspace = members[0].manifest.get(b"workspace").is_some();
+        Ok(Workspace { root: root.to_owned(), workspace, members })
     }
 
     /// The directory of member rel, as a prefix of a path.

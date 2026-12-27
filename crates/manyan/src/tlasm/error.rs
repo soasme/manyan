@@ -180,27 +180,6 @@ pub enum Error {
         found: String,
     },
 
-    /// Of a workspace: manyan.c's words, under docs/tlasm.md, Workspaces.
-    WorkspaceNeedsTwo,
-    PathNeedsTwo {
-        manifest: String,
-    },
-    BadWorkspace,
-    NotUnderRoot,
-    NoMemberManifest {
-        dir: String,
-    },
-    NestedWorkspace {
-        dir: String,
-    },
-    MemberLock {
-        dir: String,
-    },
-    SameName {
-        first: String,
-        second: String,
-        name: String,
-    },
     PathInPackage {
         by: String,
         name: String,
@@ -340,14 +319,6 @@ impl fmt::Display for Error {
             Hash { package, url, commit, locked, found } => {
                 write!(f, "{package}: the files of {url} at {commit} do not have tlasm.lock's hash {locked}, but {found}")
             }
-            WorkspaceNeedsTwo => f.write_str("tlasm.json: a \"workspace\" needs \"tlasm\": 2"),
-            PathNeedsTwo { manifest } => write!(f, "{manifest}: a path dependency needs \"tlasm\": 2"),
-            BadWorkspace => f.write_str("tlasm.json: \"workspace\" takes a \"members\" array, and an \"exclude\" one if wanted"),
-            NotUnderRoot => f.write_str("tlasm.json: \"workspace\" lists what is not a path under the root"),
-            NoMemberManifest { dir } => write!(f, "workspace member {dir} has no tlasm.json"),
-            NestedWorkspace { dir } => write!(f, "{dir}/tlasm.json: a workspace member cannot have a \"workspace\""),
-            MemberLock { dir } => write!(f, "{dir}/tlasm.lock: a workspace has one lock, at its root; delete this one"),
-            SameName { first, second, name } => write!(f, "{first} and {second} are both named {name}"),
             PathInPackage { by, name } => write!(f, "{by}: {name}: a package from git cannot take one by path"),
             BadPathDependency { by, name } => write!(f, "{by}: {name} takes \"path\", with \"version\" if wanted"),
             PathNeedsWorkspace { by, name } => write!(f, "{by}: {name}: a path dependency needs a workspace that lists both"),
