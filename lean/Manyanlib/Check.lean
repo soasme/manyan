@@ -70,6 +70,7 @@ by rows as a definition (`Spec.Model.rowsAsDefs`). Every command checks these, s
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
     cfg.modConsts.map (fun (n, x, _) => (n, x)))
+  checkNames mods m
   let (m, cfg) := Spec.Model.overrides (replacedInInstances mods m (cfg.substs.map (·.1) ++ cfg.consts.map (·.1)) fm) cfg
   pure (Spec.Model.rowsAsDefs m cfg)
 

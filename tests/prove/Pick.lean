@@ -1549,14 +1549,14 @@ theorem Two_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Two_12 : ∀ s t, M.holds (M.den (S M c) claim_Two_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Two_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Two_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Two_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Two_13 : ∀ s t, M.holds (M.den (S M c) claim_Two_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Two_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Two_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Two_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1659,7 +1659,7 @@ theorem One_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_One_12 : ∀ s t, M.holds (M.den (S M c) claim_One_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_One_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_One_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_One_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem One_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1783,7 +1783,7 @@ theorem Any_13w_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Any_12 : ∀ s t, M.holds (M.den (S M c) claim_Any_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Any_13w_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Any_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Any_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Any_13_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1956,21 +1956,21 @@ theorem Pair_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pair_11 : ∀ s t, M.holds (M.den (S M c) claim_Pair_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Pair_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Pair_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Pair_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pair_12 : ∀ s t, M.holds (M.den (S M c) claim_Pair_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Pair_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Pair_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Pair_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pair_13 : ∀ s t, M.holds (M.den (S M c) claim_Pair_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Pair_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Pair_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Pair_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

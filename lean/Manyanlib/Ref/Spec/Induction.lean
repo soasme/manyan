@@ -31,7 +31,7 @@ def StatePred (e : Exp U) : Prop :=
   ∀ m m' : Moment U, m.cur = m'.cur → e m = e m'
 
 /-- The operators of actions. -/
-def actOps : List _root_.String := ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"]
+def actOps : List _root_.String := ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED", "\\cdot"]
 
 /-- An argument of state predicates: one, or an operator that of state
 predicates gives one. -/
