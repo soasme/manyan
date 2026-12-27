@@ -462,4 +462,50 @@ theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_roo
 
 end Walk
 
+/-- A definition `defsLF?` reads at depth `2` is, where ref evaluates its name, a function kept unevaluated. -/
+theorem setFcn_shape {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
+    {Ls : List (_root_.String × _root_.Nat)}
+    (h : M.Axioms) (hι : M.Fresh ι) (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+    (hL : defsLF? θ (opsOf defs S) Rs defs Ls = true) :
+    ∀ p ∈ Ls, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
+      ∃ L x e ρ σ', v = .lazy (.fcn (.lazy L) x e ρ σ') := by
+  intro p hp h2 n σ v ev
+  obtain ⟨q, hq, hq'⟩ := List.any_eq_true.1 (List.all_eq_true.1 hL p hp)
+  simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.or_eq_true] at hq'
+  obtain ⟨⟨hqn, hqp⟩, hk⟩ := hq'
+  obtain ⟨q1, q2, q3⟩ := q
+  simp only at hqn hqp
+  subst hqn hqp
+  have hf : setFcn? θ (opsOf defs S) Rs q3 = true := by
+    rcases hk with ⟨-, hf⟩ | ⟨hp1, -⟩
+    · exact hf
+    · omega
+  have hmem : (p.1, [], q3) ∈ defs := hq
+  obtain ⟨hl0, -⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
+  have hD := (mo.defsRep hw (N := n)).congr fun x => (hwd x).symm
+  have hr := EnvRep.nil (w := w) hD
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hwv]; exact mo.hv
+  obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
+  have hlk : (tie Oracle.exec w j).lookup [] p.1 = some (.expr q3 []) := by
+    rw [lookup_eq]; simp [hwd p.1, hl0]
+  have ev' : (tie Oracle.exec w j).ev σ [] q3 = .ok v₀ := by
+    simpa [Ctx.eval, hlk] using e5
+  cases q3 with
+  | bind b x s' body =>
+    cases b <;> simp [setFcn?] at hf
+    cases s' <;> simp at hf
+    rename_i s
+    obtain ⟨⟨⟨⟨⟨hs', hx⟩, hxk⟩, hxR⟩, hself⟩, hbody⟩ := hf
+    obtain ⟨i, v₁, rfl, e6, rfl⟩ := ev_eval ev'
+    simp only [Ctx.eval] at e6
+    obtain ⟨S', eS, e6⟩ := bind_ok e6
+    obtain ⟨S₀, es, ef⟩ := bind_ok eS
+    obtain ⟨L, rfl, -, rS⟩ := ev_builtin (w := w) rfl hv' h hι hr hs' es (m := M.moment ι [] [])
+    rw [(rS 0).force] at ef; cases ef
+    cases binder_fcn_lazy e6
+    exact ⟨L, x, body, [], σ, by unfold Val.canon; unfold Val.canon; rfl⟩
+  | _ => simp [setFcn?] at hf
+
 end Manyanlib.Ref.Spec.Model

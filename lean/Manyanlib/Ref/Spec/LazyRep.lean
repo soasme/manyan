@@ -681,9 +681,10 @@ theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
 
 /-! ## `lazyE`: what the walk reads of an expression -/
 
-/-- A literal. -/
+/-- A literal, or `{}`. -/
 def litE : Expr → Bool
   | .bool _ | .int _ | .str _ => true
+  | .op o args => o == "{}" && args.isEmpty
   | _ => false
 
 theorem litE_core {θ : Kinds} {O R : List _root_.String} {e : Expr} (h : litE e = true) : Core θ O R e := by
@@ -691,19 +692,47 @@ theorem litE_core {θ : Kinds} {O R : List _root_.String} {e : Expr} (h : litE e
   · exact .bool _
   · exact .int _
   · exact .str _
+  · obtain ⟨rfl, rfl⟩ := h; exact .op (by decide) (by simp)
 
-/-- A literal means the same in whatever scope. -/
-theorem den_litE {e : Expr} (hl : litE e = true) {ρ₁ ρ₂ : Scope U} {m : Moment U} : M.den ρ₁ e m = M.den ρ₂ e m := by
-  cases e <;> simp [litE] at hl <;> simp [den]
+theorem litE_core? {θ : Kinds} {O R : List _root_.String} {e : Expr} (h : litE e = true) : core? θ O R e = true := by
+  cases e with
+  | op o args => simp only [litE, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h; obtain ⟨rfl, rfl⟩ := h; simp [core?, coreOps]
+  | bool _ => simp [core?]
+  | int _ => simp [core?]
+  | str _ => simp [core?]
+  | _ => simp [litE] at h
+
+/-- A literal means the same under `@`. -/
+theorem den_litE {e : Expr} (hl : litE e = true) {old : U} {ρ : Scope U} {m : Moment U} :
+    M.den (("@", .exp fun _ => old) :: ρ) e m = M.den ρ e m := by
+  cases e with
+  | op o args =>
+    simp only [litE, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    simp [den, List.lookup, Model.denArgs, Model.denList]
+  | bool _ => simp [den]
+  | int _ => simp [den]
+  | str _ => simp [den]
+  | _ => simp [litE] at hl
 
 omit M in
-/-- A literal is what ref gives it, in whatever scope. -/
-theorem litE_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ : St} {ρ₁ ρ₂ : Env} {r : Val}
-    (ev : (tie Oracle.exec w n).ev σ ρ₁ e = .ok r) : (tie Oracle.exec w n).ev σ ρ₂ e = .ok r := by
+/-- A literal is what ref gives it, with `@` bound or not. -/
+theorem litE_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ : St} {old : Val} {ρ : Env} {r : Val}
+    (ev : (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = .ok r) : (tie Oracle.exec w n).ev σ ρ e = .ok r := by
   cases n with
   | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
   | succ j =>
-    cases e <;> simp [litE] at hl <;> simpa [tie, Ctx.ev, Ctx.eval] using ev
+    cases e with
+    | op o args =>
+      simp only [litE, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at hl
+      obtain ⟨rfl, rfl⟩ := hl
+      have hlk : (tie Oracle.exec w j).lookup (("@", .val old) :: ρ) "{}" = (tie Oracle.exec w j).lookup ρ "{}" := by
+        simp [lookup_eq, List.lookup]
+      simpa [tie, Ctx.ev, Ctx.eval, Ctx.op, Ctx.op.strictOp, hlk] using ev
+    | bool _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
+    | int _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
+    | str _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
+    | _ => simp [litE] at hl
 
 /-- A function literal `[x \in S |-> e]`. -/
 def fcnLit : Expr → Bool
@@ -790,13 +819,13 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
             (fun k hk0 v' e' => ihj k v' (hk k hk0) e') eks
           rcases ks with _ | ⟨k1, ks1⟩
           · exact absurd (List.map_eq_nil_iff.1 hk') hne
-          have hcq : core? θ O R q.2 = true := by revert hlit; cases q.2 <;> simp [litE, core?]
+          have hcq : core? θ O R q.2 = true := litE_core? hlit
           have hE : ∀ (old : Val) (r : Val), part ((tie Oracle.exec w j).ev σ (("@", .val old) :: []) q.2) = .ok r →
               Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (litE_ev hlit (soft_ok e'))
           have rF' := LRep.update h hι hw (K := K) (n := j) (by omega) hr
             (E := fun old => M.den (("@", .exp fun _ => old) :: ρ') q.2 m)
-            (fun old _ _ r e' => by rw [den_litE hlit (ρ₂ := ρ')]; exact hE old r e')
-            (fun _ old _ _ r e' => .ground (by rw [den_litE hlit (ρ₂ := ρ')]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
+            (fun old _ _ r e' => by rw [den_litE hlit]; exact hE old r e')
+            (fun _ old _ _ r e' => .ground (by rw [den_litE hlit]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
           rw [List.map_cons, List.foldl_cons, List.map_map]
           rw [← hk'] at rF'
           exact ihu (fun q' hq' => hus q' (.tail _ hq')) F' ev' _ rF'
