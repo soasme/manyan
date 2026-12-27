@@ -933,7 +933,7 @@ theorem eval_rep {n N : _root_.Nat}
     simp only [Ctx.eval, hne, Bool.false_eq_true, ↓reduceIte] at ev
     rw [den]; simp only [hne, Bool.false_eq_true, ↓reduceIte]
     exact ih σ m hs _ _ body v (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr) cb ev
-  | @call _ _ o args ho hargs hlam hka hoR hos =>
+  | @call _ _ o args ho hargs hsets hnames hlam hka hoR hos =>
     generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev
     rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨v', u, h1, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ |
@@ -966,7 +966,7 @@ theorem eval_rep {n N : _root_.Nat}
       split at ev
       · simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
       rename_i hlen
-      obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
+      obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
         (by simpa using hlen)
       subst hc
       rcases e with e | ⟨-, -, i, T, H, hG, hf, hv⟩
@@ -1840,7 +1840,7 @@ theorem finSet_pinned : ∀ (n : _root_.Nat), SoundBelow M ι θ Δ w (n + 1) �
         split at e1
         · simp [undef, throw, throwThe, MonadExceptOf.throw] at e1
         rename_i hlen
-        obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
+        obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw (.of_core hargs) hlam hka h2 hb
           (by simpa using hlen)
         subst hc
         rcases e with e | ⟨-, -, i, T, H, hG, hf, hv⟩
@@ -2354,7 +2354,7 @@ theorem eval_set_rep {n N : _root_.Nat}
       rw [tuple_eq h, show (((i + 1 : _root_.Nat) : _root_.Int)) = (i : _root_.Int) + 1 by omega, seqOf_apply h (by simpa using hib)]
       simp only [List.getElem_map]
       exact ihj σ m hs ρ ρ' bs[i] vs'[i] hr (cbs _ (List.getElem_mem hib)) (hget i hib)
-  | @call _ _ o args ho hargs hlam hka hoR =>
+  | @call _ _ o args ho hargs hsets hnames hlam hka hoR =>
     generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev
     rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨v', u, h1, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ |
@@ -2387,7 +2387,7 @@ theorem eval_set_rep {n N : _root_.Nat}
       split at ev
       · simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
       rename_i hlen
-      obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
+      obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
         (by simpa using hlen)
       subst hc
       rcases e with e | ⟨-, hrc, i, T, H, hG, hf, hvs⟩

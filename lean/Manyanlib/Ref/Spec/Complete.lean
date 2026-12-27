@@ -76,12 +76,12 @@ theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {w : World} {N O R}
 
 /-- The arguments of a call of what no name ref reserves are of the fragment. -/
 theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args)) (hf : f ∉ reserved) :
-    (∀ a ∈ args, opArgLike O a = false → Core θ O R a) ∧ (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) ∧
+    ArgFit θ O R f args ∧ (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) ∧
     (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ f j = true ∧ OpArgOk θ R a) ∧ f ∉ R ∧
     θ.sets f = false := by
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
-  | call _ hargs hlam hk hfR hfs => exact ⟨hargs, hlam, hk, hfR, hfs⟩
+  | call _ hargs hsets hnames hlam hk hfR hfs => exact ⟨⟨hargs, hsets, hnames⟩, hlam, hk, hfR, hfs⟩
   | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
   | subSet => exact absurd (reserved_of_core (by decide)) hf
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
@@ -438,7 +438,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
     | unionMap | unionEnum | unionSet _ | domMap | domFcn | mapApp | tupleApp | recApp => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | prime => rw [viaOp (by simp [reserved]) (by decide) (by decide)] at hg; cases hg
     | letIn | letSet | letOp => simp [Gen.var] at hg
-    | @call _ _ f args _ hargs hlam hka hfR =>
+    | @call _ _ f args _ hargs hsets hnames hlam hka hfR =>
       simp only [Gen.var] at hg
       split at hg
       · rename_i ps d ρ₀ hlk
@@ -451,7 +451,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
             ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
-          obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
+          obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
             (by simpa using hlen)
           rcases e with e | ⟨-, -, i, T, H, hc, hf, hvs⟩
           · rw [e]
@@ -622,8 +622,8 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
           simp only [mom, Bool.false_eq_true, ↓reduceIte]
           exact var_M_set hw hv fuel e x (by omega) hr ce hg _
       · cases hg
-    | @call _ _ f args ho hargs hlam hka hfR =>
-      have cs : SetE θ O R (.op f args) := .call ho hargs hlam hka hfR
+    | @call _ _ f args ho hargs hsets hnames hlam hka hfR =>
+      have cs : SetE θ O R (.op f args) := .call ho hargs hsets hnames hlam hka hfR
       unfold Gen.target at hg
       split at hg
       next => cases hg
