@@ -1585,6 +1585,14 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
   let O := opsOf defs S
   { θ with fcns := fun x => defs.any fun q => q.1 == x && q.2.1.isEmpty && !core? θ O Rs q.2.2 && fcnLit? θ O Rs q.2.2 }
 
+/-- The kinds of the operators an expression's `LET`s define, as a module's definitions have them
+(`kindsOf`), but for the recursive operators and the functions kept unevaluated, which no `LET` makes
+(a `LET` operator's body does not see the operator itself). -/
+def letKinds (e : Expr) : Kinds :=
+  { kindsOf ((subs e).filterMap fun
+      | .letIn y ps d _ => some (y, ps, d)
+      | _ => none) with recs := fun _ => false, fcns := fun _ => false }
+
 universe u in
 /-- Where `ref model` finds an assumption of a module TRUE or FALSE, of
 such a configuration, and the checkers find the module and the
@@ -1947,12 +1955,12 @@ universe u in
 /-- The value ref gives an expression read on standard input, of the
 fragment with no module, is its meaning in every model of TLAPS's
 axioms, at every moment not primed. -/
-theorem model_value {e : Expr} (hc : core? (kindsOf []) [] [] e = true) {v : Val}
+theorem model_value {θ : Kinds} {e : Expr} (hc : core? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -1964,13 +1972,13 @@ universe u in
 /-- Where ref finds two expressions read on standard input, of the
 fragment with no module, `same` or not, every model of TLAPS's axioms
 has them equal or not. -/
-theorem model_same {e₁ e₂ : Expr} (hc₁ : core? (kindsOf []) [] [] e₁ = true) (hc₂ : core? (kindsOf []) [] [] e₂ = true)
+theorem model_same {θ : Kinds} {e₁ e₂ : Expr} (hc₁ : core? θ [] [] e₁ = true) (hc₂ : core? θ [] [] e₂ = true)
     {a b : Val} (ea : (world .exec {}).ev .empty [] e₁ = .ok a) (eb : (world .exec {}).ev .empty [] e₂ = .ok b)
     {r : Bool} (h : (world .exec {}).eq a b = .ok r) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → (r = true ↔ M.sem [] [] e₁ m = M.sem [] [] e₂ m) := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
