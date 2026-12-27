@@ -651,8 +651,20 @@ is the one value of `S` that `P` holds of, or `= CHOOSE x \in S' : P(x)`, `SetMa
 with the members of `S`. -/
 syntax "tla_choose " term : tactic
 
-/-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
+open Lean Elab Tactic in
+/-- `tla_probe t`: `t` within 50000 thousand heartbeats, for a `grind` on unknowns to instantiate
+a `∀` with has a search that may not end; as it is in `tla_capped`, which bounds it. -/
+elab "tla_probe " t:tacticSeq : tactic => do
+  if (← readThe Core.Context).maxHeartbeats ≤ 400000 * 1000 then evalTactic t
+  else evalTactic (← `(tactic| tla_bounded 50000 ($t)))
+
+/-- `tla_close_plain h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
+syntax "tla_close_plain " term : tactic
+
+/-- `tla_close h`: `tla_close_plain h` of each operator no `DEF` opens as an unknown
+(`tla_opaque`), else of the operators as they are: a step that reads an operator's
+meaning has `grind` match on it, not on an unknown. -/
 syntax "tla_close " term : tactic
 macro_rules
   | `(tactic| tla_choose $h) => `(tactic| (
@@ -664,7 +676,13 @@ macro_rules
       | (refine Model.bChoose_eq $h ?_ ?_ ?_ <;> tla_close $h)))
 macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
-    tla_opaque
+    first
+      | tla_probe (
+          tla_opaque
+          tla_close_plain $h)
+      | tla_close_plain $h))
+macro_rules
+  | `(tactic| tla_close_plain $h) => `(tactic| (
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
     disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin, not_holds_false, imp_false, not_exists,
       holds_ofProp',
