@@ -150,13 +150,14 @@ impl Workspace {
         Ok((name, d))
     }
 
-    /// A lock's "members": what each member requires, of those that require.
+    /// A lock's "members": what each member requires, of those that require. A
+    /// string counts by its length, as in manyan.c, so it is resolved, and refused.
     pub fn member_requires(&self) -> Json {
         let mut all = Vec::new();
         for m in &self.members[1..] {
             let mut e = Vec::new();
             for (key, as_key) in [("dependencies", &b"requires"[..]), ("devDependencies", b"devRequires")] {
-                if let Some(t) = m.manifest.get(key.as_bytes()).filter(|t| size(t) > 0) {
+                if let Some(t) = m.manifest.get(key.as_bytes()).filter(|t| size(t) > 0 || matches!(t, Json::String(s) if !s.is_empty())) {
                     e.push((as_key.to_vec(), t.clone()));
                 }
             }
