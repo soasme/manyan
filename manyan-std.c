@@ -1151,6 +1151,81 @@ static ManyanValue *fold_set(ManyanCall *call, ManyanValue **a) {
     return acc;
 }
 
+/* Whether clock a happened before clock b: an entry one lacks is 0. Their
+   keys come sorted. */
+static int clock_before(ManyanValue *a, ManyanValue *b) {
+    size_t i = 0, j = 0, n = manyan_size(a), m = manyan_size(b);
+    int less = 0;
+    while (i < n || j < m) {
+        int c = i == n ? 1 : j == m ? -1 : manyan_compare(manyan_key(a, i), manyan_key(b, j));
+        int64_t x = c <= 0 ? manyan_int_value(manyan_value(a, i++)) : 0;
+        int64_t y = c >= 0 ? manyan_int_value(manyan_value(b, j++)) : 0;
+        if (x > y) return 0;
+        less |= x < y;
+    }
+    return less;
+}
+
+/* VectorClocks' CausalOrder(log, clock, node, domain): each time the least
+   event, in TLC's order of values, whose causes are placed, which is what the
+   definition's CHOOSE gives. It fails where TLC's Java does: a host of two
+   events and one without its own entry, or a clock naming events the log does not have. */
+static ManyanValue *causal_order(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *log = a[0];
+    int seq = manyan_kind(log) == MANYAN_TUPLE || manyan_kind(log) == MANYAN_FUNCTION;
+    size_t n = seq ? manyan_size(log) : 0;
+    for (size_t i = 0; seq && i < n; i++)   /* a function on 1..n, its keys sorted */
+        seq = manyan_kind(manyan_key(log, i)) == MANYAN_INT && manyan_int_value(manyan_key(log, i)) == (int64_t)i + 1;
+    if (!seq) manyan_fail(call, "The first argument of CausalOrder should be a sequence, but instead it is:\n%s", manyan_print(log));
+    ManyanValue **event = manyan_alloc(n * sizeof *event), **host = manyan_alloc(n * sizeof *host),
+                **clock = manyan_alloc(n * sizeof *clock), **out = manyan_alloc(n * sizeof *out);
+    for (size_t i = 0; i < n; i++) {
+        event[i] = manyan_value(log, i);
+        host[i] = manyan_apply(call, a[2], 1, &event[i]);
+        clock[i] = manyan_apply(call, a[1], 1, &event[i]);
+    }
+    for (size_t i = 0; i < n; i++) {
+        ManyanKind k = manyan_kind(clock[i]);
+        if (k != MANYAN_FUNCTION && k != MANYAN_TUPLE)
+            manyan_fail(call, "CausalOrder: a clock should be a function, but instead it is:\n%s", manyan_print(clock[i]));
+        ManyanValue *keys = manyan_elements(manyan_apply(call, a[3], 1, &clock[i]));
+        if (!keys) manyan_fail(call, "CausalOrder: the domain of this clock is not a set:\n%s", manyan_print(clock[i]));
+        int own = 0;
+        for (size_t j = 0; j < manyan_size(clock[i]); j++) {
+            ManyanValue *h = manyan_key(clock[i], j), *t = manyan_value(clock[i], j);
+            if (manyan_kind(t) != MANYAN_INT)
+                manyan_fail(call, "CausalOrder: a clock's entries should be integers, but this one is not:\n%s", manyan_print(clock[i]));
+            own |= manyan_equal(h, host[i]);
+        }
+        size_t same = 0;   /* TLC reads a host's own entries only to sort two or more */
+        for (size_t e = 0; !own && e < n; e++) same += (size_t)manyan_equal(host[i], host[e]);
+        if (same > 1) manyan_fail(call, "CausalOrder: this clock has no entry for its event's host:\n%s", manyan_print(clock[i]));
+        for (size_t d = 0; d < manyan_size(keys); d++) {
+            ManyanValue *h = manyan_element(keys, d);
+            int64_t events = 0, time = 0;
+            for (size_t e = 0; e < n; e++) events += manyan_equal(h, host[e]);
+            for (size_t j = 0; j < manyan_size(clock[i]); j++)
+                if (manyan_equal(h, manyan_key(clock[i], j))) time = manyan_int_value(manyan_value(clock[i], j));
+            if (!events || (time > events && !manyan_equal(h, host[i])))
+                manyan_fail(call, "CausalOrder: the log lacks events this clock names:\n%s", manyan_print(clock[i]));
+        }
+    }
+    size_t *waits = manyan_alloc(n * sizeof *waits);   /* causes not placed; n once placed */
+    char *before = manyan_alloc(n * n);
+    for (size_t i = 0; i < n; i++)
+        for (size_t j = 0; j < n; j++)
+            if (clock_before(clock[i], clock[j])) before[i * n + j] = 1, waits[j]++;
+    for (size_t k = 0; k < n; k++) {
+        size_t next = n;
+        for (size_t i = 0; i < n; i++)
+            if (!waits[i] && (next == n || manyan_compare(event[i], event[next]) < 0)) next = i;
+        out[k] = event[next];
+        waits[next] = n;
+        for (size_t j = 0; j < n; j++) waits[j] -= (size_t)before[next * n + j];
+    }
+    return manyan_tuple(n, out);
+}
+
 /* Quantify(S, P): how many elements of S P holds for. */
 static ManyanValue *quantify(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = manyan_elements(a[0]);
@@ -2283,6 +2358,8 @@ int manyan_std_init(void) {
         {"Functions", "FoldFunction", 3, fold_function, OVERRIDE("Functions", "foldFunction(" J_OP "," J_V "," J_V ")")},
         {"Functions", "FoldFunctionOnSet", 4, fold_function_on_set,
          OVERRIDE("Functions", "foldFunctionOnSet(" J_OP "," J_V "," J_V "," J_V ")")},
+        {"VectorClocks", "CausalOrder", 4, causal_order,
+         OVERRIDE("VectorClocks", "causalOrder(" J_V "," J_OP "," J_OP "," J_OP ")")},
         {"SVG", "SVGElemToString", 1, svg_elem_to_string, OVERRIDE("SVG", "SVGElemToString(" J_V ")")},
         {"SVG", "NodeOfRingNetwork", 5, ring_network, OVERRIDE("SVG", "ringNetwork(" J_I "," J_I "," J_I "," J_I "," J_I ")")},
         {"SVG", "PointOnLine", 3, point_on_line, OVERRIDE("SVG", "pointOnLine(tlc2.value.impl.RecordValue,tlc2.value.impl.RecordValue," J_I ") throws java.lang.Exception")},

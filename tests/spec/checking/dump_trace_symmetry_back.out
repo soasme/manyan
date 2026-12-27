@@ -1,0 +1,33 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal properties Recovers and OftenOff were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+lamp = (x :> "off" @@ y :> "off")
+
+State 2: <Light(x) line 11, col 13 to line 11, col 64 of module dump_trace_symmetry_back>
+lamp = (x :> "on" @@ y :> "off")
+
+State 3: <Light(y) line 11, col 13 to line 11, col 64 of module dump_trace_symmetry_back>
+lamp = (x :> "on" @@ y :> "on")
+
+State 4: <Fade(x) line 12, col 12 to line 12, col 63 of module dump_trace_symmetry_back>
+lamp = (x :> "dim" @@ y :> "on")
+
+State 5: <Fade(y) line 12, col 12 to line 12, col 63 of module dump_trace_symmetry_back>
+lamp = (x :> "dim" @@ y :> "dim")
+
+State 6: <Douse(x) line 13, col 13 to line 13, col 65 of module dump_trace_symmetry_back>
+lamp = (x :> "off" @@ y :> "dim")
+
+Back to state 4: <Light(x) line 11, col 13 to line 11, col 64 of module dump_trace_symmetry_back>
+
+"CounterExample written: trace.json"
+13 states generated, 6 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 13
+--- trace.json
+{"counterexample":{"action":[[[1,{"lamp":{"x":"off","y":"off"}}],{"name":"Light","location":{"beginLine":11,"beginColumn":13,"endLine":11,"endColumn":64,"module":"dump_trace_symmetry_back"},"context":{"l":"x"},"parameters":["l"]},[2,{"lamp":{"x":"on","y":"off"}}]],[[2,{"lamp":{"x":"on","y":"off"}}],{"name":"Light","location":{"beginLine":11,"beginColumn":13,"endLine":11,"endColumn":64,"module":"dump_trace_symmetry_back"},"context":{"l":"y"},"parameters":["l"]},[3,{"lamp":{"x":"on","y":"on"}}]],[[3,{"lamp":{"x":"on","y":"on"}}],{"name":"Fade","location":{"beginLine":12,"beginColumn":12,"endLine":12,"endColumn":63,"module":"dump_trace_symmetry_back"},"context":{"l":"x"},"parameters":["l"]},[4,{"lamp":{"x":"dim","y":"on"}}]],[[4,{"lamp":{"x":"dim","y":"on"}}],{"name":"Fade","location":{"beginLine":12,"beginColumn":12,"endLine":12,"endColumn":63,"module":"dump_trace_symmetry_back"},"context":{"l":"y"},"parameters":["l"]},[5,{"lamp":{"x":"dim","y":"dim"}}]],[[5,{"lamp":{"x":"dim","y":"dim"}}],{"name":"Douse","location":{"beginLine":13,"beginColumn":13,"endLine":13,"endColumn":65,"module":"dump_trace_symmetry_back"},"context":{"l":"x"},"parameters":["l"]},[6,{"lamp":{"x":"off","y":"dim"}}]],[[6,{"lamp":{"x":"off","y":"dim"}}],{"name":"Light","location":{"beginLine":11,"beginColumn":13,"endLine":11,"endColumn":64,"module":"dump_trace_symmetry_back"},"context":{"l":"x"},"parameters":["l"]},[4,{"lamp":{"x":"dim","y":"on"}}]]],"state":[[1,{"lamp":{"x":"off","y":"off"}}],[2,{"lamp":{"x":"on","y":"off"}}],[3,{"lamp":{"x":"on","y":"on"}}],[4,{"lamp":{"x":"dim","y":"on"}}],[5,{"lamp":{"x":"dim","y":"dim"}}],[6,{"lamp":{"x":"off","y":"dim"}}]]},"vars":["lamp"]}

@@ -3441,9 +3441,9 @@
 {"module": "Graphs", "op": "AllPredecessors", "expr": "AllPredecessors([node |-> {1,2}, edge |-> {1}], {1})", "exit": 10, "out": []}
 {"module": "Graphs", "op": "AllPredecessors", "expr": "AllPredecessors([node |-> {1,2}, edge |-> {1}], {})", "exit": 0, "out": ["<<\"v\", {}>>"]}
 {"module": "Graphs", "op": "AllPredecessors", "expr": "AllPredecessors([node |-> {1,2}, edge |-> {1}], 1)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 74 of module Case failed.\nTLC encountered a non-enumerable quantifier bound\n1.\nline 187, col 59 to line 187, col 59 of module Graphs"}
-{"module": "Graphs", "op": "IsDirectedGraph", "expr": "IsDirectedGraph([node |-> 1, edge |-> {}])", "exit": 0, "out": ["<<\"v\", TRUE>>"], "known": {"why": "#1320: TLC does not read the non-set here", "exit": 10, "out": []}}
+{"module": "Graphs", "op": "IsDirectedGraph", "expr": "IsDirectedGraph([node |-> 1, edge |-> {}])", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "Graphs", "op": "Transpose", "expr": "Transpose([node |-> 1, edge |-> {}])", "exit": 0, "out": ["<<\"v\", [node |-> 1, edge |-> {}]>>"]}
-{"module": "Graphs", "op": "IsUndirectedGraph", "expr": "IsUndirectedGraph([node |-> 1, edge |-> {}])", "exit": 0, "out": ["<<\"v\", TRUE>>"], "known": {"why": "#1320: TLC does not read the non-set here", "exit": 10, "out": []}}
+{"module": "Graphs", "op": "IsUndirectedGraph", "expr": "IsUndirectedGraph([node |-> 1, edge |-> {}])", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "Graphs", "op": "IsStronglyConnected", "expr": "IsStronglyConnected([node |-> 1, edge |-> {}])", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 70 of module Case failed.\nThe first argument of IsStronglyConnected should be a graph record whose node field is a set, but instead it is:\n[node |-> 1, edge |-> {}]"}
 {"module": "Graphs", "op": "ConnectionsIn", "expr": "ConnectionsIn([node |-> 1, edge |-> {}])", "exit": 10, "out": []}
 {"module": "Graphs", "op": "HasCycle", "expr": "HasCycle([node |-> 1, edge |-> {}])", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 59 of module Case failed.\nTLC encountered a non-enumerable quantifier bound\n1.\nline 140, col 17 to line 140, col 22 of module Graphs"}
