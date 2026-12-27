@@ -19,6 +19,8 @@ use manyan_sys as sys;
 #[cfg(all(feature = "backend", unix))]
 pub mod backend;
 mod ir;
+#[cfg(all(feature = "tlasm", unix))]
+pub mod tlasm;
 pub use ir::{Binder, Ir, Location, Node, Op, Statement, Step};
 
 /// How a check ended: the exit statuses TLC reports.

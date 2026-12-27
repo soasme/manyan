@@ -42,7 +42,7 @@ const ERROR: u8 = 255;
 
 /// Why nothing was done: the line `manyan` prints, which `Display` gives.
 #[derive(Debug)]
-pub struct Error(String);
+pub struct Error(pub(crate) String);
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -191,7 +191,7 @@ fn save(path: &Path, data: &[u8]) -> Result<()> {
 // manyan.c's json_parse and tl_write: keys keep their order, repeats and all,
 // and numbers are written back as read.
 #[derive(Debug, Clone)]
-enum Json {
+pub(crate) enum Json {
     Null,
     Bool(bool),
     Number(Vec<u8>),
@@ -201,7 +201,7 @@ enum Json {
 }
 
 impl Json {
-    fn get(&self, key: &[u8]) -> Option<&Json> {
+    pub(crate) fn get(&self, key: &[u8]) -> Option<&Json> {
         match self {
             Json::Object(o) => o.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
@@ -215,12 +215,12 @@ impl Json {
         }
     }
 
-    fn str(&self, key: &str) -> Option<String> {
+    pub(crate) fn str(&self, key: &str) -> Option<String> {
         self.bytes(key).map(lossy)
     }
 
     /// The value of key, in its place, put there if there is none.
-    fn entry(&mut self, key: &[u8], otherwise: Json) -> Option<&mut Json> {
+    pub(crate) fn entry(&mut self, key: &[u8], otherwise: Json) -> Option<&mut Json> {
         let Json::Object(o) = self else { return None };
         let at = o.iter().position(|(k, _)| k == key).unwrap_or_else(|| {
             o.push((key.to_vec(), otherwise));
@@ -236,7 +236,7 @@ impl Json {
     }
 }
 
-fn string(s: &str) -> Json {
+pub(crate) fn string(s: &str) -> Json {
     Json::String(s.as_bytes().to_vec())
 }
 
@@ -312,8 +312,13 @@ impl Parser<'_> {
                                 u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00);
                                 self.at += 6;
                             }
-                            let c = char::from_u32(u).unwrap_or(char::REPLACEMENT_CHARACTER);
-                            out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                            match char::from_u32(u) {
+                                Some(c) => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+                                // a lone surrogate, as its three bytes: manyan.c's
+                                None => {
+                                    out.extend_from_slice(&[0xe0 | (u >> 12) as u8, 0x80 | (u >> 6 & 0x3f) as u8, 0x80 | (u & 0x3f) as u8])
+                                }
+                            }
                             self.at += 1;
                             continue;
                         }
@@ -379,7 +384,7 @@ fn quote(out: &mut Vec<u8>, s: &[u8]) {
 type Items<'a> = Vec<(Option<&'a [u8]>, &'a Json)>;
 
 /// j on lines of their own, but an array of scalars on one.
-fn write_json(out: &mut Vec<u8>, j: &Json, depth: usize) {
+pub(crate) fn write_json(out: &mut Vec<u8>, j: &Json, depth: usize) {
     let (open, close, items): (u8, u8, Items) = match j {
         Json::Null => return out.extend_from_slice(b"null"),
         Json::Bool(b) => return out.extend_from_slice(b.to_string().as_bytes()),
@@ -415,7 +420,7 @@ fn write_json(out: &mut Vec<u8>, j: &Json, depth: usize) {
 /* -------------------------------------------------------------- downloads */
 
 /// The proxy host is reached through, as curl takes it from the environment.
-fn proxy_of(host: &str) -> std::result::Result<Option<ureq::Proxy>, ureq::Error> {
+pub(crate) fn proxy_of(host: &str) -> std::result::Result<Option<ureq::Proxy>, ureq::Error> {
     let Some(proxy) = env(&["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]) else {
         return Ok(None);
     };
@@ -439,7 +444,7 @@ fn proxy_of(host: &str) -> std::result::Result<Option<ureq::Proxy>, ureq::Error>
 }
 
 /// The roots curl would trust: the file the environment names, else the system's.
-fn roots() -> std::result::Result<RootCerts, ureq::Error> {
+pub(crate) fn roots() -> std::result::Result<RootCerts, ureq::Error> {
     let Some(file) = env(&["CURL_CA_BUNDLE", "SSL_CERT_FILE"]) else {
         return Ok(RootCerts::PlatformVerifier);
     };
@@ -486,7 +491,7 @@ fn download(url: &str, file: &Path) -> std::result::Result<(), ureq::Error> {
 }
 
 /// Where a Location of `to` leads from `from`.
-fn redirect(from: &Uri, to: &str) -> Option<Uri> {
+pub(crate) fn redirect(from: &Uri, to: &str) -> Option<Uri> {
     let origin = format!("{}://{}", from.scheme_str()?, from.authority()?);
     let url = if to.contains("://") {
         to.to_owned()
@@ -502,7 +507,7 @@ fn redirect(from: &Uri, to: &str) -> Option<Uri> {
 }
 
 /// A file:// URL's path.
-fn file_path(url: &str) -> PathBuf {
+pub(crate) fn file_path(url: &str) -> PathBuf {
     let s = &url.as_bytes()["file://".len()..];
     let mut path = Vec::with_capacity(s.len());
     let mut i = 0;
@@ -938,7 +943,7 @@ fn access(path: &Path, mode: libc::c_int) -> bool {
 
 /// The directory of the tlasm.json at or above from, as tlasm_root builds it:
 /// "", "../" and so on after from.
-fn root(from: &str) -> Option<String> {
+pub(crate) fn root(from: &str) -> Option<String> {
     let mut p = from.to_owned();
     loop {
         let found = fs::metadata(format!("{p}tlasm.json")).is_ok();
@@ -1051,7 +1056,7 @@ fn json_valid(s: &[u8], depth: u32) -> Option<&[u8]> {
     }
 }
 
-fn parse_manifest(text: &[u8], what: &str) -> Result<Json> {
+pub(crate) fn parse_manifest(text: &[u8], what: &str) -> Result<Json> {
     if text.starts_with(b"\xef\xbb\xbf") {
         return tl_err(format_args!("{what} starts with a byte order mark"));
     }
@@ -1602,16 +1607,16 @@ fn status_of(name: &str, family: Family, code: i32, deadlock: bool) -> u8 {
 
 /* The project's tlasm packages, as far as -backend tlc needs them (docs/tlasm.md). */
 
-fn file_name(path: &[u8]) -> &[u8] {
+pub(crate) fn file_name(path: &[u8]) -> &[u8] {
     path.rsplit(|&c| c == b'/').next().unwrap_or(path)
 }
 
 /// A package's file path, as tl_file has it.
-fn package_path(path: &[u8]) -> bool {
+pub(crate) fn package_path(path: &[u8]) -> bool {
     path.split(|&c| c == b'/').all(|n| !matches!(n, b"" | b"." | b"..") && !n.starts_with(b"-") && !n.contains(&b'\\'))
 }
 
-fn module_name(name: &[u8]) -> bool {
+pub(crate) fn module_name(name: &[u8]) -> bool {
     name.strip_suffix(b".tla")
         .is_some_and(|m| m.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_') && m.iter().any(u8::is_ascii_alphabetic))
 }
@@ -1621,7 +1626,7 @@ fn ends(s: &[u8], end: &[u8]) -> bool {
 }
 
 /// A URL tlasm takes from a lock, as tl_url with a file:// one.
-fn package_url(url: &[u8]) -> bool {
+pub(crate) fn package_url(url: &[u8]) -> bool {
     let dashed = (0..url.len()).any(|i| url[i] == b'-' && (i == 0 || b"/:@".contains(&url[i - 1])));
     if dashed || url.contains(&b' ') || url.windows(2).any(|w| w == b"::") {
         return false;

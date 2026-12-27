@@ -15,6 +15,8 @@ keywords.workspace = true
 [features]
 # manyan::backend: other TLA+ checkers, downloaded and run as `manyan -backend` does.
 backend = ["dep:flate2", "dep:sha2", "dep:tar", "dep:ureq"]
+# manyan::tlasm: the TLA+ spec manager, with no git. sha1 names git's objects.
+tlasm = ["backend", "dep:sha1"]
 
 [dependencies]
 manyan-sys = { workspace = true }
@@ -23,10 +25,15 @@ flate2 = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 tar = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
+sha1 = { workspace = true, optional = true }
 
 [[example]]
 name = "backend"
 required-features = ["backend"]
+
+[[example]]
+name = "tlasm"
+required-features = ["tlasm"]
 
 [package.metadata.docs.rs]
 all-features = true

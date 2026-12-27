@@ -361,6 +361,14 @@ What must be the same:
   and from a server that gives none by name, all its branches and tags. A
   file is taken as git stores it.
 
+The C program fetches all three kinds of source, through `git`. The packages
+do `file://` and `https://` alone, the latter by git's smart HTTP protocol,
+version 2, of SHA-1 repositories, and ask no credential helper: a private
+repository takes the C program. For an SSH source they stop with
+`tlasm: URL: this package does not do SSH: write it https://HOST/PATH, or use
+the manyan program`, but only where they would have to fetch it: a project
+already installed syncs as it is.
+
 ## CommunityModules
 
 [CommunityModules](https://github.com/tlaplus/CommunityModules) is a tlasm

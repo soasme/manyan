@@ -1,11 +1,11 @@
-# The language packages' own -backend commands against manyan's (#1013).
+# The language packages' own -backend and tlasm commands against manyan's (#1013, #1432).
 name: bindings
 
 on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ["crates/**", "manyan.c", "tests/backends.py", "tests/backends_parity.py", ".github/workflows/bindings.yml"]
+    paths: ["crates/**", "manyan.c", "tests/backends.py", "tests/backends_parity.py", "tests/tlasm.py", ".github/workflows/bindings.yml"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -29,3 +29,6 @@ jobs:
       - run: cargo build --manifest-path crates/Cargo.toml -p manyan --features backend --example backend
       - run: python3 tests/backends.py --binding crates/target/debug/examples/backend
       - run: python3 tests/backends_parity.py ./manyan crates/target/debug/examples/backend
+      - run: cargo build --manifest-path crates/Cargo.toml -p manyan --features tlasm --example tlasm
+      - run: python3 tests/tlasm.py ./manyan --impl rust --net
+      - run: cargo test --manifest-path crates/Cargo.toml -p manyan --features tlasm --lib
