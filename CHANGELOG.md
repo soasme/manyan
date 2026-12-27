@@ -1,5 +1,14 @@
 Unreleased:
 
+2026-12-27 0.36.14:
+
+- Soundness: no value of TLCEvalDefinition is kept, as TLC; a definition read
+  through it, even one that reads TLCGet or comes through an operator
+  argument, was taken for a constant, and a violated invariant could pass
+  (#1305, #1330). Under -strict it has the level of the state.
+- Soundness: IOExec, IOEnvExec and their Template forms run in each state, as
+  TLC, which gives them a level of at least 1; they ran once (#1305).
+
 2026-12-27 0.36.13:
 
 - -simulate and -generate under a VIEW or SYMMETRY check a behavior's
