@@ -662,6 +662,172 @@ theorem leafAtom_cl {c : Ctx} {ρ : Env} {σ : Scope U} {τ : TScope U}
 
 end ClLeaf
 
+theorem foldDef_stay {c : Ctx} {ρ : Env} {d : Expr} (h : (match foldDef c (.expr d ρ) with | .expr _ _ => true | _ => false) = true) :
+    foldDef c (.expr d ρ) = .expr d ρ := by
+  by_cases hl : c.constLevel 100 ρ d = true
+  · cases hv : c.ev .empty ρ d with
+    | ok v => simp [foldDef, hl, hv] at h
+    | error e => simp [foldDef, hl, hv]
+  · simp [foldDef, hl]
+
+section Params
+open Model
+variable {U : Type u} {M : Model U} {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
+  {defs : List (_root_.String × List _root_.String × Expr)} {T Mb : _root_.String → Bool}
+
+/-- No name an environment of closures binds is bound to a value. -/
+theorem ClEnv.no_val {ρ : Env} {σ : Scope U} {τ : TScope U}
+    (h : ClEnv M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs T Mb ρ σ τ) {g : _root_.String} {v : Val} :
+    ρ.lookup g ≠ some (.val v) := by
+  induction h with
+  | nil _ => simp [List.lookup]
+  | @expr x d ρ' σ' τ' ρ σ τ _ _ _ _ _ ih =>
+    by_cases e : g = x
+    · subst e; simp [List.lookup]
+    · simpa [List.lookup, beq_false_of_ne e] using ih
+  | @op x ps d ρ' σ' τ' ρ σ τ _ _ _ _ _ ih =>
+    by_cases e : g = x
+    · subst e; simp [List.lookup]
+    · simpa [List.lookup, beq_false_of_ne e] using ih
+
+theorem arg_stay_expr {c : Ctx} {ρ : Env} {a : Expr}
+    (h : (match foldDef c (c.arg ρ a) with | .expr _ _ => true | _ => false) = true) :
+    c.arg ρ a = .expr a ρ ∧ foldDef c (.expr a ρ) = .expr a ρ := by
+  rcases arg_cases c ρ a with e | ⟨ps, d, ρ', e⟩
+  · rw [e] at h ⊢; exact ⟨rfl, foldDef_stay h⟩
+  · rw [e] at h; simp [foldDef] at h
+
+theorem denArgs_stay {σ : Scope U} : ∀ {args : List Expr},
+    (∀ a ∈ args, (∀ ps b, a ≠ .lambda ps b) ∧ ∀ g, a = .name g → ∀ f, σ.lookup g ≠ some (.op f)) →
+    M.denArgs σ args = args.map fun a => Arg.exp (M.den σ a)
+  | [], _ => rfl
+  | a :: args, h => by
+    have ih := denArgs_stay (fun a' ha' => h a' (.tail _ ha'))
+    obtain ⟨hl, hn⟩ := h a (.head _)
+    rw [List.map_cons, ← ih]
+    cases a with
+    | lambda ps b => exact absurd rfl (hl ps b)
+    | name g =>
+      cases hσ : σ.lookup g with
+      | none => simp [Model.denArgs, hσ]
+      | some m =>
+        cases m with
+        | exp e => simp [Model.denArgs, hσ]
+        | op f => exact absurd hσ (hn g rfl f)
+    | _ => simp [Model.denArgs]
+
+theorem targ_stay {σ : Scope U} {τ : TScope U} {a : Expr} {te : TProp U} {tb : Scope U → TScope U → TProp U}
+    (hl : ∀ ps b, a ≠ .lambda ps b) (hn : ∀ g, a = .name g → ∀ f, σ.lookup g ≠ some (.op f)) :
+    M.targ σ τ a te tb = if tem τ a then some (true, fun _ _ => te) else none := by
+  unfold Model.targ
+  cases a with
+  | lambda ps b => exact absurd rfl (hl ps b)
+  | name g =>
+    cases hσ : σ.lookup g with
+    | none => simp [hσ]
+    | some m =>
+      cases m with
+      | exp e => simp [hσ]
+      | op f => exact absurd hσ (hn g rfl f)
+  | _ => rfl
+
+theorem bindTemporal_stay {σ : Scope U} {τ : TScope U} : ∀ (ps : List _root_.String) (args : List Expr),
+    ps.length = args.length →
+    (∀ a ∈ args, (∀ ps b, a ≠ .lambda ps b) ∧ ∀ g, a = .name g → ∀ f, σ.lookup g ≠ some (.op f)) →
+    bindTemporal ps (args.map fun e => M.targ σ τ e (M.tden σ τ e) (fun ρ τ => M.tdenLam ρ τ e)) =
+      ps.zip (args.map fun a => (if tem τ a then some (true, fun _ _ => M.tden σ τ a) else none))
+  | [], args, hl, _ => by
+    cases args with
+    | nil => rfl
+    | cons => simp at hl
+  | p :: ps, args, hl, h => by
+    cases args with
+    | nil => simp at hl
+    | cons a args =>
+      obtain ⟨h1, h2⟩ := h a (.head _)
+      simp only [List.map_cons, Model.bindTemporal, List.zip_cons_cons]
+      rw [targ_stay h1 h2, bindTemporal_stay ps args (by simpa using hl) (fun a' ha' => h a' (.tail _ ha'))]
+      by_cases ht : tem τ a = true <;> simp [ht]
+
+theorem zip_lookup_not_mem {α : Type _} {y : _root_.String} : ∀ {ps : List _root_.String} {l : List α}, y ∉ ps →
+    (ps.zip l).lookup y = none
+  | [], _, _ => rfl
+  | p :: ps, [], _ => rfl
+  | p :: ps, d :: l, h => by
+    simp only [List.mem_cons, not_or] at h
+    simp only [List.zip_cons_cons, List.lookup, beq_false_of_ne h.1]
+    exact zip_lookup_not_mem h.2
+
+/-- The parameters of an operator of the module bound to expressions that stay so. -/
+theorem ClEnv.params {ρ : Env} {σ : Scope U} {τ : TScope U} {τo : TScope U}
+    (hc : ClEnv M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs T Mb ρ σ τ)
+    (hb : Model.WScope M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs T Mb τo) :
+    ∀ (ps : List _root_.String) (args : List Expr), ps.length = args.length →
+      (∀ a ∈ args, (tem τ a = true → temW? (fun _ => false) a = true) ∧
+        ∀ y, T y = true → ρ.lookup y = none → Mentions y a → Spec.tflag τ y = true) →
+      ClEnv M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs T Mb
+        (ps.zip (args.map fun a => Def.expr a ρ))
+        (ps.zip (args.map fun a => Meaning.exp (M.den σ a)) ++ M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
+        (ps.zip (args.map fun a => (if tem τ a then some (true, fun _ _ => M.tden σ τ a) else none)) ++ τo)
+  | [], args, hl, _ => by
+    cases args with
+    | nil => exact .nil hb
+    | cons => simp at hl
+  | p :: ps, args, hl, h => by
+    cases args with
+    | nil => simp at hl
+    | cons a args =>
+      obtain ⟨h1, h2⟩ := h a (.head _)
+      have ih := ClEnv.params hc hb ps args (by simpa using hl) (fun a' ha' => h a' (.tail _ ha'))
+      simp only [List.map_cons, List.zip_cons_cons, List.cons_append]
+      exact ClEnv.expr hc ih h1 h2
+
+/-- Arguments `stayArg?` accepts are neither `LAMBDA`s nor names that the scope reads as operators. -/
+theorem stay_args_plain {θ : Kinds} {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {c : Ctx} {ρ : Env}
+    {σ : Scope U} {τ : TScope U}
+    (hc : ClEnv M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs T Mb ρ σ τ) {args : List Expr}
+    (hs : ∀ a ∈ args, stayArg? c defs Mb ρ a = true) :
+    ∀ a ∈ args, (∀ ps b, a ≠ .lambda ps b) ∧ ∀ g, a = .name g → ∀ f, σ.lookup g ≠ some (.op f) := by
+  intro a ha
+  have h := hs a ha
+  unfold stayArg? at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨⟨hA, -⟩, hC⟩ := h
+  refine ⟨fun ps b e => by subst e; simp at hC, fun g e f hf => ?_⟩
+  subst e
+  by_cases hρ : (ρ.lookup g).isSome = true
+  · obtain ⟨d0, hd0⟩ := Option.isSome_iff_exists.1 hρ
+    cases d0 with
+    | val v => exact hc.no_val hd0
+    | expr d ρ' =>
+      obtain ⟨σ', τ', -, hσ, -⟩ := hc.expr_lookup hd0
+      rw [hσ] at hf; cases hf
+    | op ps d ρ' =>
+      obtain ⟨hps, -⟩ := hc.op_lookup hd0
+      have := (arg_stay_expr hA).1
+      unfold Ctx.arg at this
+      simp only [hd0, Option.some_or] at this
+      cases ps with
+      | nil => exact hps rfl
+      | cons p ps => simp at this
+  · have hn : ρ.lookup g = none := by
+      cases hh : ρ.lookup g with
+      | none => rfl
+      | some _ => simp [hh] at hρ
+    simp only [hρ, Bool.false_or, Bool.false_eq_true] at hC
+    cases hl : defs.lookup g with
+    | none => simp [hl] at hC
+    | some q =>
+      obtain ⟨ps', d'⟩ := q
+      simp only [hl, Option.any_some, List.isEmpty_iff] at hC
+      subst hC
+      have hm : (g, [], d') ∈ defs := mem_of_lookup hl
+      obtain ⟨-, Δ₀, hlk, -⟩ := mo.lookup_def hm (M.constScope ι Γ ++ M.preludeScope)
+      obtain ⟨τb, -, hσ, -⟩ := hc.lookup_none hn
+      rw [hσ, hlk] at hf; cases hf
+
+end Params
+
 section ClBridge
 open Model
 variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
@@ -687,14 +853,6 @@ theorem ClEnv.visTem_tflag {ρ : Env} {σ : Scope U} {τ : TScope U} (h : ClEnv 
       obtain ⟨σ', τ', -, -, hτ, -, -⟩ := h.expr_lookup hl
       have ht : tem τ' d = true := temW_sound (fun y hy => by simp at hy) hv
       simp [Spec.tflag, hτ, ht]
-
-theorem foldDef_stay {c : Ctx} {ρ : Env} {d : Expr} (h : (match foldDef c (.expr d ρ) with | .expr _ _ => true | _ => false) = true) :
-    foldDef c (.expr d ρ) = .expr d ρ := by
-  by_cases hl : c.constLevel 100 ρ d = true
-  · cases hv : c.ev .empty ρ d with
-    | ok v => simp [foldDef, hl, hv] at h
-    | error e => simp [foldDef, hl, hv]
-  · simp [foldDef, hl]
 
 theorem admit_tem {ρ : Env} {σ : Scope U} {τ : TScope U} (h : ClEnv M ρ0 defs T Mb ρ σ τ) {a : Expr}
     (ha : admit? Mb ρ a = true) : tem τ a = true → temW? (fun _ => false) a = true := by
@@ -1015,9 +1173,85 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
         | expr d1 ρ1 =>
           simp only [Ctx.lookup, hρx, Option.some_or] at hl; cases hl
     · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
-  · -- an operator
+  · -- an operator's definition applied
     next o args h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
-    sorry
+    split at hb
+    all_goals try (exfalso; first
+      | (obtain ⟨rfl, rfl⟩ := Expr.op.inj ‹Expr.op o args = Expr.op _ _›
+         first
+         | exact h1 _ rfl rfl
+         | exact h2 _ _ rfl rfl
+         | exact h3 _ _ rfl rfl
+         | exact h4 _ _ rfl rfl
+         | exact h5 _ _ rfl rfl
+         | exact h6 _ rfl rfl
+         | exact h7 _ rfl rfl
+         | exact h8 _ _ rfl rfl
+         | exact h9 _ _ rfl rfl
+         | exact h10 _ _ rfl rfl
+         | exact h11 _ _ _ rfl rfl)
+      | exact Expr.noConfusion ‹Expr.op o args = _›)
+    · next f' args' _ _ _ _ _ _ _ _ _ _ _ heq =>
+      obtain ⟨rfl, rfl⟩ := Expr.op.inj heq
+      simp only [Bool.and_eq_true] at hb
+      obtain ⟨hTf, hb⟩ := hb
+      simp only [Option.isNone_iff_eq_none] at hop
+      split at h
+      · next ps body ρ' hl =>
+        rw [hl] at hb
+        cases ρ' with
+        | cons => simp at hb
+        | nil =>
+          simp only [Bool.and_eq_true, beq_iff_eq] at hb
+          obtain ⟨⟨hlen, hargs⟩, hb⟩ := hb
+          split at h
+          · next hne => simp [hlen] at hne
+          rw [List.append_nil] at h
+          obtain ⟨hm, hps⟩ : (o, ps, body) ∈ defs ∧ ps ≠ [] := by
+            simp only [Ctx.lookup, hop, tie_w] at hl; rw [hwd] at hl; exact world_op hl
+          obtain ⟨τb, hk, -, hτ⟩ := hc.lookup_none hop
+          have hfl : tflag τb o = true := by
+            have := hT o hTf hop .op
+            unfold tflag at this ⊢; rwa [hτ] at this
+          obtain ⟨sc, -, -, hent, hmen, hsc⟩ := hk
+          have he := hent o ps body hm hTf hfl
+          have hstay : ∀ a ∈ args, stayArg? (tie Oracle.exec w n) defs Mb ρ a = true := fun a ha =>
+            List.all_eq_true.1 hargs a ha
+          have hplain := stay_args_plain mo hc hstay
+          have hds : args.map (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) =
+              args.map fun a => Def.expr a ρ := by
+            refine List.map_congr_left fun a ha => ?_
+            have hh := hstay a ha
+            unfold stayArg? at hh
+            simp only [Bool.and_eq_true] at hh
+            obtain ⟨e1, e2⟩ := arg_stay_expr hh.1.1
+            simp only [Function.comp_apply, e1, e2]
+          rw [hds] at h hb
+          have hadm : ∀ a ∈ args, (tem τ a = true → temW? (fun _ => false) a = true) ∧
+              ∀ y, T y = true → ρ.lookup y = none → Mentions y a → tflag τ y = true := fun a ha => by
+            have hh := hstay a ha
+            unfold stayArg? at hh
+            simp only [Bool.and_eq_true] at hh
+            exact ⟨admit_tem hc hh.1.2, fun y hy hl' hm' => hT y hy hl' (.arg ha hm')⟩
+          have hnew := ClEnv.params hc (hsc o ps body hm hTf hfl) ps args hlen hadm
+          let ts := args.map fun e => M.targ σ τ e (M.tden σ τ e) (fun ρ τ => M.tdenLam ρ τ e)
+          obtain ⟨k, t, het, hta⟩ := M.entry_apply (ρ := ρ0) (τ := sc o) (d := body) hps (M.denArgs σ args) ts b
+          have hlk : τ.lookup o = some (some (k, t)) := by rw [hτ, he, het]
+          have hbp : M.bindParams ps (args.map fun a => Arg.exp (M.den σ a)) =
+              ps.zip (args.map fun a => Meaning.exp (M.den σ a)) := by
+            have := bindParams_exps (M := M) ps (args.map (M.den σ)) (by simpa using hlen)
+            simpa [List.map_map, Function.comp_def] using this
+          rw [tden_entry M htem hlk ⟨fun e => (mo.hr _ hm).1 (by rw [e]; simp [reserved]),
+            fun e => (mo.hr _ hm).1 (by rw [e]; simp [reserved])⟩ b, hta, denArgs_stay hplain, hbp,
+            bindTemporal_stay ps args hlen hplain]
+          exact toLtl_tden_cl _ hnew pos body (depth + 1) h hb
+            (fun y hy hl' hm' => by
+              have hyp : y ∉ ps := zip_lookup_none (by simp [hlen]) hl'
+              have := hmen o ps body hm hTf hfl y hy hyp hm'
+              unfold tflag at this ⊢
+              rw [List.lookup_append, zip_lookup_not_mem hyp]; simpa using this) b
+      · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+    · simp at hb
   · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
 termination_by (1001 - depth, sizeOf e)
 decreasing_by
