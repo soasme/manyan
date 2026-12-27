@@ -1242,17 +1242,29 @@ or set ref keeps unevaluated (`tests/ref`):
   written`: the module as written is not read). `model_invariant_lazy` is `model_invariant_holds` for an invariant
   `invL?` accepts (`lazyE?` of it, or of the body of a name for it), the same conclusion, differing only in that premise;
   `proofReport` falls back to it where `invOk?` fails, and prints `proved` through it only where `ref model` does not
-  report the invariant violated (the theorem is the holds half: there is no `model_invariant_violated` twin). Proved now:
-  `ExceptLazy` 4, 5 and 6, `FcnLazyOps` 6, `FragPartLazy` OutsideBody, `FragPartFcn` OutsideMember.
+  report the invariant violated (the theorem is the holds half: there is no `model_invariant_violated` twin of this one).
+  Proved by it: `ExceptLazy` 4, 5 and 6, `FcnLazyOps` 6, `FragPartLazy` OutsideBody, `FragPartFcn` OutsideMember.
+- A function whose body is a set expression (`Sub == [i \in Nat |-> SUBSET {i}]`), and a definition of a set expression:
+  `Spec/LazyFcn.lean`. `defsLRep_of_checkF` gives such a definition an `LRep`: a function of sets at depth `2` (its value at each
+  argument a set written out or kept unevaluated, `LRep.of_setRep`, from `ev_both`'s `SetRep` of a `SetE` body), a set at
+  depth `1`; `setFcn_shape` says the function is one kept unevaluated. `LRep.eq_any` is `=` of any two values of ref's, each
+  written out, a set kept unevaluated or a function kept unevaluated (`eq_setRep`, `LRep.eq_lazy_ground`, `equal_lazyFcn`, and
+  that ref leaves a set and a function kept unevaluated open, `equal_lazySet_lazyFcn`). `topF?` is what the second walk reads
+  where a verdict is asked: `a = b` and `a # b` of operands `lazyE?` reads at depth `1` or set expressions, or of a name of a
+  function of sets and a function `[x \in S |-> e]` of set expressions (`PartValRep.eq`); `a \in DOMAIN f` and `a \notin DOMAIN f`
+  of an expression `a` of the fragment and a function `lazyE?` reads (`domain_setRep`, `inTop_rep`). `lazyE?`'s `EXCEPT` takes `{}`
+  as a value too (`litE`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
+  `model_invariant_lazy` for it (`assumeReport` and `proofReport`'s invariant branch fall back to them after `lazyE?` and
+  `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
+  prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
+  OutsideCompared.
   Open: an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
-  to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; a body that is
-  a set (`Sub`: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept, OutsideCompared), which needs `lazyB?` to read
-  set bodies, a set-bodied function to be a `DefsLRep` of depth 2, `=` of a set kept unevaluated and one
-  written out (false where its set is infinite, else nothing), and `\in` and `DOMAIN` in `lazyE?`;
-  `=` of a function kept unevaluated and a tuple (`FragPartLazy` OutsideApart): `LRep.eq_fcn` has it, but
+  to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
+  definition's or `f[a]`'s (only `\in DOMAIN f`); `=` of a function kept unevaluated and a tuple (`FragPartLazy` OutsideApart): `LRep.eq_fcn` has it, but
   needs both operands known to be functions, which an `LRep` of a value written out does not say. The
   same-expression `=` is limited to a function literal (`fcnLit`): it would also prove `FragPart` OutsideMember
-  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`.
+  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`. The violated half
+  of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
 
