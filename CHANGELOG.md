@@ -1,5 +1,11 @@
 Unreleased:
 
+2026-12-28 0.36.20:
+
+- With -recover and several workers, a worker's chunk of the state store
+  below the let-go boundary was not checkpointed, so a recovered check
+  could lose states and miss a violation (#1441).
+
 2026-12-28 0.36.19:
 
 - A record literal keeps its written field order in ToString and in what
