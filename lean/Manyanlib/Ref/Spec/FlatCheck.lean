@@ -606,7 +606,7 @@ def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N 
   decl.all (fun c => !instKept i c || declaredArity mods n N c == 0) &&
   rest.all (fun c => (substNames i n').all fun z => (instSub i n' c).1.contains z || !mentions? z (instSub i n' c).2) &&
   rest.all (subOk? mods n N i n' D Θ) &&
-  n'.defs.all (fun q => !mentions? q.1 q.2.2) && laterUses? n'.defs &&
+  laterUses? n'.defs &&
   freeAll (fun y => decl.contains y || (!(decl.map (instInner i n')).contains y && bare? D (Γ ++ Θ) y)) [] n'.defs &&
   untouched? i n' ["@", "$self", "$any", "SelectSeq"] &&
   n'.defs.all fun q => untouched? i n' q.2.2.binders && untouched? i n' q.2.1 &&
@@ -619,7 +619,7 @@ theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' :
     M.InstOk mods n i N n' (M.scopeOf (κ ++ M.preludeScope) D) := by
   simp only [instOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq, List.isEmpty_iff,
     Bool.not_eq_true', bne_iff_ne, ne_eq, and_assoc] at h
-  obtain ⟨hp, hsrc, hen, hdn, hdfn, hdis, hap, hkp, hka, hsub, hval, hrec, hlat, hfree, hspec, hbind⟩ := h
+  obtain ⟨hp, hsrc, hen, hdn, hdfn, hdis, hap, hkp, hka, hsub, hval, hlat, hfree, hspec, hbind⟩ := h
   have hflat : M.FlatOf mods n i N n' := by
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hsrc
     rcases hsrc with ⟨h | h, htw⟩ | h
@@ -635,7 +635,7 @@ theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' :
       rcases hy with (hy | hy) | hy
       · exact scopeOf_bound hy
       · exact scopeOf_prelude hy
-      · exact scopeOf_op hκ hy) (hval c hc), fun q hq hm => ?_,
+      · exact scopeOf_op hκ hy) (hval c hc),
     laterUses?_sound hlat, fun pre q post e y hy => ?_, untouched?_sound hspec, fun q hq => ?_⟩
   · have := hdis c hc; rw [List.contains_iff_mem.2 hm] at this; cases this
   · have := hkp c hc
@@ -669,7 +669,6 @@ theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' :
     rcases this with h | h
     · exact hp h
     · rw [mentions?_complete hz] at h; cases h
-  · have := hrec q hq; rw [mentions?_complete hm] at this; cases this
   · rcases freeAll_sound hfree pre q post e y hy with h | h | h
     · simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', List.contains_iff_mem] at h
       rcases h with h | ⟨h1, h2⟩
@@ -1262,7 +1261,7 @@ theorem instOk?_parts {mods : List Module} {n : _root_.Nat} {nt : Bool} {i : Ins
     (h3 : (((n'.vars ++ n'.consts).filter (!instKept i ·)).all (fun c => (substNames i n').all fun z =>
         (instSub i n' c).1.contains z || !mentions? z (instSub i n' c).2) &&
       ((n'.vars ++ n'.consts).filter (!instKept i ·)).all (subOk? mods n N i n' D Θ)) = true)
-    (hself : n'.defs.all (fun q => !mentions? q.1 q.2.2) = true) (hl : laterUses? n'.defs = true)
+    (hl : laterUses? n'.defs = true)
     (hf : freeAll (fun y => (n'.vars ++ n'.consts).contains y ||
       (!((n'.vars ++ n'.consts).map (instInner i n')).contains y && bare? D (Γ ++ Θ) y)) [] n'.defs = true)
     (hu : untouched? i n' ["@", "$self", "$any", "SelectSeq"] = true)
@@ -1273,7 +1272,7 @@ theorem instOk?_parts {mods : List Module} {n : _root_.Nat} {nt : Bool} {i : Ins
   rw [← scoped?_fast] at hs
   simp only [Bool.and_eq_true] at h1 h2 h3
   unfold instOk?
-  simp only [hi, hp, hs, hen, decide_eq_true hd, decide_eq_true hdn, h1.1, h1.2, h2.1, h2.2, h3.1, h3.2, hself, hl,
+  simp only [hi, hp, hs, hen, decide_eq_true hd, decide_eq_true hdn, h1.1, h1.2, h2.1, h2.2, h3.1, h3.2, hl,
     hf, hu, ha, htw, Bool.and_self, Bool.true_and, Bool.and_true, Bool.true_or]
 
 omit M in
