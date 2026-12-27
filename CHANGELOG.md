@@ -1,5 +1,24 @@
 Unreleased:
 
+2026-12-28 0.36.17:
+
+- VectorClocks!CausalOrder sorts the log, and fails where TLC does; it
+  returned a log TLC rejects, in factorial time (#1365).
+- {} \subseteq a product, record set or function set with a non-set part is
+  TRUE, as TLC (#1364).
+- The next-state action is asked for before the assumptions and temporal
+  formulas, as TLC (#1370).
+- -coverage, as TLC: actions through an unnamed INSTANCE are headed by its
+  statement, fixing 0.36.15's one-word header (#1376); an instanced call's
+  substitutes and arguments are counted once (part of #1300); [A]_v and
+  UNCHANGED compares of a variable are counted (part of #1077).
+- A liveness counterexample under SYMMETRY records the replayed closing
+  action (#1371). -dump dot labels an unnamed action UnnamedAction (#1373).
+  -tool frames TLC's temporal checking stages (#1279).
+- Tests: make test-verdicts, 1551 specifications' exit statuses against
+  TLC's. CI: the release run checks the release sweep; gates' fuzz-model
+  takes manyan-sem from a hosted job.
+
 2026-12-28 0.36.16:
 
 - TLC is re-pinned to 52a6ba2, and a \div by a negative number stops with
