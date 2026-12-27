@@ -35,14 +35,14 @@ jobs:
           "$d/manyan" -version | grep 0.36.17
       - name: corrupted checksum fails
         run: |
-          # A curl that flips the first digit of every SHA256SUMS it fetches.
+          # A curl that changes the first digit of every SHA256SUMS it fetches.
           real=$(command -v curl)
           shim=$(mktemp -d)
           cat > "$shim/curl" <<SH
           #!/bin/sh
           "$real" "\$@" || exit \$?
           for a in "\$@"; do
-            case "\$a" in */SHA256SUMS) if [ -f "\$a" ]; then sed 's/^./0/;s/^00/01/' "\$a" > "\$a.x"; mv "\$a.x" "\$a"; fi ;; esac
+            case "\$a" in */SHA256SUMS) if [ -f "\$a" ]; then sed 's/^0/f/;t;s/^./0/' "\$a" > "\$a.x"; mv "\$a.x" "\$a"; fi ;; esac
           done
           exit 0
           SH
