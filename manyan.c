@@ -941,6 +941,7 @@ enum { VAC_DISJUNCT, VAC_IMPLIES, VAC_LEADSTO, VAC_FAIR };
 static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did);
 static Cov *cov_at;    /* with coverage, the node the expression evaluated now counts at */
 static int cov_stop;   /* with coverage, a step's continuation, met evaluating, asked to stop */
+static int cov_comparing;   /* evaluating [A]_v's v or UNCHANGED v to compare them, which TLC counts, kept or not */
 static int coverage = -1;   /* minutes between TLC's coverage statistics (-coverage), -1 for none */
 static void cov_report(void);
 static Expr **frames, **frozen;
@@ -14858,7 +14859,12 @@ static int kept(Expr *e, Ctx c) {
     return veq(now, eval_primed(e, c));
 }
 
-static __attribute__((noinline)) Value *ev_unchanged(Expr *e, Ctx c) { return BOOLV(kept(e->args[0], c)); }
+static __attribute__((noinline)) Value *ev_unchanged(Expr *e, Ctx c) {
+    cov_comparing++;
+    int same = kept(e->args[0], c);
+    cov_comparing--;
+    return BOOLV(same);
+}
 
 /* Whether e has one value wherever it is evaluated outside an instance:
    it is made of literals, constants, constant definitions and the
@@ -15330,8 +15336,10 @@ static __attribute__((noinline)) Value *ev_sqact(Expr *e, Ctx c) {
     Value *a = eval(e->args[0], c);
     if (a->kind != V_BOOL) fail_at(e, "Attempted to evaluate an expression of form %s, but A was not a boolean.", sq ? "[A]_e" : "<A>_e");
     if (a->u.i == sq) return a;
-    Value *now = eval(e->args[1], c);
-    return BOOLV(veq(now, eval_primed(e->args[1], c)) == sq);
+    cov_comparing++;
+    Value *now = eval(e->args[1], c), *then = eval_primed(e->args[1], c);
+    cov_comparing--;
+    return BOOLV(veq(now, then) == sq);
 }
 
 #define EVAL(name) static Value *name(Expr *e, Ctx c)
@@ -21976,7 +21984,7 @@ static int trace_states(int s1, Value **s2, int action, int print) {
     int failed = 0;
     sigjmp_buf here;
     handler = &here;
-    cov_at = NULL;   /* an evaluation error left -coverage inside its expression */
+    cov_at = NULL, cov_comparing = 0;   /* an evaluation error left -coverage inside its expression */
     const EvalFn *fns = eval_fns;
     if (!sigsetjmp(here, 0)) print_trace_states(s1, s2, action, print);
     else {
@@ -29691,7 +29699,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
     Cov *n = cov_find(at, e);
     /* As TLC, an operator's application stepped through is not evaluated,
        nor what UNCHANGED keeps. */
-    if (n && !n->kept && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) cov_inc(&n->count, 1);
+    if (n && (!n->kept || cov_comparing) && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) cov_inc(&n->count, 1);
     cov_at = n ? n : at;
     Value *v;
     switch (e->kind) {
@@ -51920,7 +51928,7 @@ static void reset_check(void) {
     Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(names_bound); Z(nnames_bound); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
-    Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
+    Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(cov_comparing); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
