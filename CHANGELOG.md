@@ -1,5 +1,16 @@
 Unreleased:
 
+2026-12-27 0.36.8:
+
+- Soundness: a temporal formula's constants are decided as before the search,
+  as TLC; a property could pass that TLC finds violated (#1132).
+- Soundness: -dfid checks the _POSSIBLE predicates, where it passed one never
+  witnessed (#1119).
+- Security: -backend-install refuses archive entries that are links leading
+  outside the install, or FIFOs (#1037).
+- A configuration's c <- [M] op on a declared constant is refused, as TLC
+  (#1138, #1137).
+
 2026-12-27 0.36.7:
 
 - Soundness: an invariant or property could pass that TLC finds violated, when
