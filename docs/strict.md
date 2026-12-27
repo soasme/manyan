@@ -364,7 +364,9 @@ table's order. Where it says "Manyan" alone, it means the default.
   stuttering at the last if the lasso's cycle starts in its state, else
   back to the cycle's position by the behavior's next step; it names the
   properties those states violate, or none ("Temporal properties were
-  violated."). So does Manyan; with `-strict` it prints the lasso.
+  violated."). So does Manyan; with `-strict` it prints the lasso. Where
+  that lasso is longer than the behavior TLC crashes, and Manyan prints it,
+  naming each step past the behavior's end by an action that takes it.
 - constant parts of a temporal formula: TLC evaluates each, under `/\`,
   `\/`, `~`, `=>`, `<=>` and an `IF` whose guard needs a state, as it
   builds its tableau, and fails if one does, as Manyan does: `<>(FALSE /\
