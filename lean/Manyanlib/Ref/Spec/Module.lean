@@ -599,7 +599,9 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
-      (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S))) :
+      (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
+      (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ θ.fcns q.1 = true ∧
+        ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)) :
     ∀ N {Δ'}, Built M N (fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
       (M.constScope ι Γ ++ M.preludeScope) defs Δ' →
       DefsRep M ι θ (constEnv Γ ++ defsEnv defs) N Δ' (opsOf defs S) Rs := by
@@ -646,8 +648,8 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       cases ps with
       | nil => exact .inl ⟨by simpa using hd', rfl⟩
       | cons => exact .inr ⟨by simpa using hd', nofun⟩
-    refine .inr (.inr (.inr (.inr (.inr (.inr ⟨d, hcase.elim (fun h => .inl h.1) fun h => .inr ⟨ps, h.1⟩,
-      fun ho => ?_, hxR⟩)))))
+    refine .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d, hcase.elim (fun h => .inl h.1) fun h => .inr ⟨ps, h.1⟩,
+      fun ho => ?_, hxR⟩))))))
     rcases hcase with ⟨h0, rfl⟩ | ⟨h1, hne⟩
     · obtain ⟨⟨x'', ps', d'⟩, hq', e⟩ := List.mem_map.1 ho
       obtain ⟨hq', hf⟩ := List.mem_filter.1 hq'
@@ -672,7 +674,8 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       have : (y == x') = false := by
         rw [beq_eq_false_iff_ne]; rintro rfl; exact hmq _ (.head _) hy
       simp only [List.lookup, this]
-    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hxR, hS⟩
+    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hxR, hS⟩ |
+        ⟨hps, hS, hxR, hfc, y, s, e, hdq, hl'⟩
     · by_cases hps : ps = []
       · subst hps
         replace cd : Core θ (opsOf defs S) Rs d := cd.resolve_right fun h => h.1 rfl
@@ -694,6 +697,10 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       · rw [hl]; simp only [plainMeaning, List.isEmpty_nil, ↓reduceIte, den_agree _ agree]
       · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
     · exact absurd ⟨hxR, hS⟩ hu
+    · simp only at hps hS hxR hdq; subst hps hdq
+      refine .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨y, s, e, by rw [defsEnv_some hn hq]; rfl, ?_, hl', hfc,
+        List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩, hxR⟩))))))
+      rw [hl]; simp only [plainMeaning, List.isEmpty_nil, ↓reduceIte, den_agree _ agree]
   · -- in a run: `H` at its index, the body `knotBody` there
     simp only at hps hθ
     have hn' := hsplit ▸ hn
@@ -714,7 +721,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
         rw [M.knotScope_names, List.mem_reverse]
         rw [M.runMean_names, List.mem_reverse] at hz
         simp only [List.map_append, List.mem_append]; exact .inl hz)]
-    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps', -, -, -⟩ | ⟨hps', -⟩ | ⟨hxR, hS⟩
+    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps', -, -, -⟩ | ⟨hps', -⟩ | ⟨hxR, hS⟩ | ⟨hps', -⟩
     · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
       replace cd : OpBody θ x' (opsIn ps (θ x') ++ opsOf defs S) Rs d :=
         cd.elim .of_core fun ⟨_, hs, c, cf⟩ => by unfold OpBody; simp only [hs, ↓reduceIte]; exact ⟨c, cf⟩
@@ -728,6 +735,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
     · exact absurd hps' hps
     · exact absurd hps' hps
     · exact absurd ⟨hxR, hS⟩ hu
+    · exact absurd hps' hps
 
 /-- A module of the fragment: its definitions have distinct names none
 reserved, are of the fragment (those `S` names, without parameters, may
@@ -753,7 +761,9 @@ structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_r
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
-    (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S))
+    (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
+    (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ θ.fcns q.1 = true ∧
+      ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)
   /-- Each run of definitions that apply each other (`runsBy`), as
   `RECURSIVE` lets them, is of operators of `θ.recs`, each applying
 itself through the others (`cyclic?`, which ref reads). -/
