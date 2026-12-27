@@ -181,9 +181,6 @@ DefValueInst
 CfgInst
 CfgInstEq
 CfgInstMod
-CfgReplaceInstance
-CfgReplaceNamed
-CfgOverrideInstance
 Diamond
 BoundSet
 BoundSetOk
@@ -250,3 +247,12 @@ CfgRows
 OverrideOpInstSeq
 CfgNamesArg
 CaseArg
+FragFcnLazy
+FragPart
+CfgReplaceInstance
+CfgReplaceNamed
+CfgOverrideInstance
+FragPartFcn
+FragPartIn
+FragPartLazy
+FragPartCup
