@@ -33661,17 +33661,18 @@ static int search(void) {
             /* the successor, which an ALIAS or SYMMETRY may have printed as made,
                kept as printing the behavior fills succ again */
             Value **next = outside && bad < 0 && (nsymmetry || alias_name) ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
-            int found = next && !viewed && alias_finds(expanding, next);
+            int found = next && (!viewed || !nsymmetry) && alias_finds(expanding, next);
             if (!found && !nsymmetry) next = NULL;
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                if (k && nfp && (!outside || (found && !nsymmetry))) ;   /* a constraint TLC cannot fingerprint,
-                    or a successor its ALIAS printed: only the behavior again */
+                /* a constraint TLC cannot fingerprint, or a successor its ALIAS
+                   printed: only the behavior again */
+                if (k && nfp && (!outside || (found && !nsymmetry))) ;
                 else if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
                 else print_error_exception(cls, error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
                 else next_as_made = found, print_trace(expanding, found ? next : error_state, cur_action), next_as_made = 0;
                 /* between the two, the error printing it threw */
-                if (viewed && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
+                if (viewed && !(found && !nsymmetry) && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
                 else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
             int lost = bad >= 0 && states[expanding].parent >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
