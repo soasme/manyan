@@ -42,7 +42,7 @@ jobs:
           #!/bin/sh
           "$real" "\$@" || exit \$?
           for a in "\$@"; do
-            case "\$a" in */SHA256SUMS) if [ -f "\$a" ]; then sed 's/^0/f/;t;s/^./0/' "\$a" > "\$a.x"; mv "\$a.x" "\$a"; fi ;; esac
+            case "\$a" in */SHA256SUMS) if [ -f "\$a" ]; then sed -e 's/^0/f/' -e t -e 's/^./0/' "\$a" > "\$a.x"; mv "\$a.x" "\$a"; fi ;; esac
           done
           exit 0
           SH
