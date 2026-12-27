@@ -16215,9 +16215,8 @@ NATIVE(n_div) {
     int64_t x, y;
     if (!int_pair(a, &x, &y)) return big_op(a[0], a[1], 'd');
     if (y == 0) fail_module("The second argument of \\div is 0.");
-    /* TLC floors; Specifying Systems defines a \div b only for b > 0 */
-    if (y < 0 && strict) fail_module("The second argument of \\div should be a positive number, but instead it is:\n%lld", (long long)y);
-    if (x == INT64_MIN && y == -1) fail_module("Overflow when computing %lld \\div %lld", (long long)x, (long long)y);
+    /* Specifying Systems defines a \div b only for b > 0, and TLC 52a6ba2 stops at b < 0 too */
+    if (y < 0) fail_module("The second argument of \\div should be a positive number, but instead it is:\n%lld", (long long)y);
     int64_t q = x / y;
     if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
     return mk_int(check_int(q, x, y, " \\div "));
@@ -27732,7 +27731,7 @@ static int64_t ly_id(Ln *x) {
             v = a % b;
             return v < 0 ? v + b : v;
         case '/':   /* \div, as n_div */
-            if (b == 0 || (b < 0 && strict) || (a == INT64_MIN && b == -1)) ly_fail();
+            if (b <= 0) ly_fail();
             v = a / b;
             if (a % b != 0 && (a < 0) != (b < 0)) v--;
             if (!int_fits(v)) ly_fail();
@@ -30519,8 +30518,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1798143094), mk_str(intern("2026-12-24T20:11:34.242Z")), mk_int(9131),
-                     mk_str(intern("cc8aa01")), mk_str(intern("2026.12.24.201134"))};
+    Value *vals[] = {mk_int(1798335789), mk_str(intern("2026-12-27T01:43:09.721Z")), mk_int(9136),
+                     mk_str(intern("52a6ba2")), mk_str(intern("2026.12.27.014309"))};
     return mk_record(5, names, vals);
 }
 

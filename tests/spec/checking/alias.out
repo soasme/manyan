@@ -2,11 +2,9 @@ Finished computing initial states: 1 distinct state generated.
 Error: Deadlock reached.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
-/\ double = 0
 /\ x = 0
-/\ next = 1
-/\ level = 1
-/\ bad = -1
+/\ y = 0
+/\ _ALIASEvalError = "The second argument of \\div should be a positive number, but instead it is:\n-1"
 
 State 2: <Next line 9, col 9 to line 9, col 37 of module alias>
 /\ x = 1

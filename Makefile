@@ -30,17 +30,17 @@ endif
 PREFIX ?= /usr/local
 OBJDIR = .obj
 
-# TLA+ tools 1.8.0, the oracle: commit cc8aa015febd (its manifest's
-# X-Git-Revision), released 2026-12-24. The v1.8.0 release's jar is rebuilt
+# TLA+ tools 1.8.0, the oracle: commit 52a6ba2d8259 (its manifest's
+# X-Git-Revision), released 2026-12-27. The v1.8.0 release's jar is rebuilt
 # in place at upstream commits, so tests/tla_jar.py assembles it from parts
 # at fixed URLs, each pinned by checksum: Central's snapshot of the commit
-# (TLC's classes; kept until 2027-03-24, 90 days from its timestamp) and the
+# (TLC's classes; kept until 2027-03-27, 90 days from its timestamp) and the
 # libraries the release's jar bundles, from the commit's lib/.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
-TLA_REV = cc8aa015febd8504d74f19b475da489848af9de9
+TLA_REV = 52a6ba2d8259ab43c365cc525d4f36e4da2986c9
 TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
 TLA_PARTS = \
-  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261224.202613-149.jar=a98382595d9ed128e6e49e43fa9ec2165f961636409e4e0a4e242e991ab50edd \
+  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261227.015413-151.jar=80ad3e6dc574d27d7596f3ac53fe973ffcb34c16d0199906856b09304ccf6060 \
   $(TLA_LIB)/gson/gson-2.14.0.jar=2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f \
   $(TLA_LIB)/javax.mail/mailapi-1.6.8.jar=7e48062979926440efc304514035bff83199d9fbb34470fbc6355f0827755914 \
   $(TLA_LIB)/javax.mail/smtp-1.6.8.jar=a4279756e05745caf682e89079516056d2be4fd4199590a508e498a4e8da9379 \

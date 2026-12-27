@@ -263,7 +263,6 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 28 | No variables, `Init == TRUE`, or a constant `INIT` or `NEXT` † | no initial state; refuses a constant `INIT` or `NEXT` | as TLC | the one state of no variables; a constant is a predicate | `TRUE` holds of that state |
 | 29 | An instance's constant as a conjunct of `SPECIFICATION` or `PROPERTY` | stops, "cannot be used as a spec" | as TLC | the conjunct is the substitute | substitution replaces the constant |
 | 30 | `DOMAIN "ab"`, `Seq({})` | fails | as TLC | `1..2`, `{<<>>}` | §16.1.10 |
-| 31 | `a \div b`, `b <= 0` | floors | as TLC | stops, as at `b = 0` | Integers defines it by `CHOOSE`; the value is unknown |
 | 33 | A string compared with a function or record † | fails | as TLC | `FALSE` | a string is a sequence, §16.1.10 |
 | 34 | A non-Boolean operand of `/\`, `\/`, `=>` | fails | as TLC | a later `FALSE` or `TRUE` decides | TLAPS defines `A /\ B` by `IF` |
 | 35 | A finite set compared with an infinite one | fails | as TLC | unequal | they have different members |
@@ -497,10 +496,7 @@ table's order. Where it says "Manyan" alone, it means the default.
 - values *Specifying Systems* defines and TLC does not: a string is a
   sequence of characters (§16.1.10), so `DOMAIN "ab"` is `1..2`, and
   `Seq({})` is `{<<>>}`, so `Seq({}) = {<<>>}`; TLC fails on both, as
-  Manyan does but with `-strict`. Integers defines `a \div b` by a
-  `CHOOSE` with no value for `b <= 0`, so every such quotient is one
-  value no one knows; TLC floors it, `7 \div (-2) = -4`, and so does
-  Manyan, but with `-strict` it stops there, as it does at `b = 0`.
+  Manyan does but with `-strict`.
 - a string and a function: TLC fails on any comparison of the two, as
   Manyan does. A string is a sequence (§16.1.10), so with `-strict` it
   differs from a function whose domain is not `1..Len`, a record too:
