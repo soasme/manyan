@@ -839,7 +839,10 @@ def workspaces(manyan, base):
     check(lock["packages"]["common"] == {"path": "specs/common", "version": "1.2.0", "files": ["Common.tla"],
                                          "hash": sha(common, ["Common.tla"])}, lock["packages"]["common"])
     link = root / "tlasm_modules/Common.tla"
-    check(os.readlink(link) == "../specs/common/Common.tla", "the member's link")
+    linked = link.is_symlink()   # on Windows it may be a copy
+    check(linked or sys.platform in ("cygwin", "win32"), "the member is not linked")
+    check(os.readlink(link) == "../specs/common/Common.tla" if linked else link.read_bytes() == (common / "Common.tla").read_bytes(),
+          "the member's link")
     check(not (root / "tlasm_modules/Util.tla").is_symlink() and p.installed() == ["Common.tla", "Util.tla"], "installed")
 
     # from a member: the same project, and no lock of its own
@@ -853,18 +856,20 @@ def workspaces(manyan, base):
     p.run("Paxos", cwd=paxos, says=["<<4, 8>>"])
     p.run("-test", says=["ok    specs/raft/Raft.tla", "1 model, 0 failed"])
 
-    # an edit of the member is read at once, and locked by the next sync
+    # an edit of the member is read at once through a link, and locked by the next sync
     (common / "Common.tla").write_text(module("Common", "Four == 5"))
-    p.run("Paxos", cwd=paxos, says=["<<5, 10>>"])
+    p.run("Paxos", cwd=paxos, says=["<<5, 10>>" if linked else "<<4, 8>>"])
     p.fails("-lock", "-locked", says=["out of date"])
     p.fails("-sync", "-frozen", says=["do not have tlasm.lock's hash"])
-    p.run("-sync", cwd=paxos, says=["installed 2 packages"])
+    p.run("-sync", cwd=paxos, says=["installed 2 packages"] + ([] if linked else ["copied tlasm_modules", "run manyan -sync after editing specs/common"]))
+    p.run("Paxos", cwd=paxos, says=["<<5, 10>>"])
     check(p.read("tlasm.lock")["packages"]["common"]["hash"] == sha(common, ["Common.tla"]), "the new hash")
     p.run("-sync", "-locked", says=["up to date"])
-    link.unlink()
-    link.write_text((common / "Common.tla").read_text())   # a copy where a link belongs
-    p.run("-sync", says=["installed 2 packages"])
-    check(link.is_symlink(), "the link is back")
+    if linked:
+        link.unlink()
+        link.write_text((common / "Common.tla").read_text())   # a copy where a link belongs
+        p.run("-sync", says=["installed 2 packages"])
+        check(link.is_symlink(), "the link is back")
 
     # -add and -remove edit the manifest of where they run
     top_text, paxos_text = (root / "tlasm.json").read_text(), (paxos / "tlasm.json").read_text()

@@ -55317,8 +55317,12 @@ static char *tl_link_to(const TlPackage *p, const char *file) {
     return strcmp(p->path, ".") ? tl_cat("../%s/%s", p->path, file) : tl_cat("../%s", file);
 }
 
-/* Whether dir takes no symlink, so a member's file there is a copy. */
+/* Whether dir takes no symlink, so a member's file there is a copy. On
+   Cygwin, too: it makes links that Windows' own programs cannot open. */
 static int tl_no_links(const char *dir) {
+#ifdef __CYGWIN__
+    return (void)dir, 1;
+#endif
     char *probe = tl_cat("%s/.tlasm-link%ld", dir, (long)getpid());
     if (symlink("x", probe)) return 1;
     remove(probe);

@@ -193,8 +193,9 @@ whose target is the text `../PATH/FILE`, or `../FILE` where `PATH` is `.`:
 `PATH` is the member's directory from the root, `FILE` the file's path in
 it, both with `/`. An edit of the member is so read at once. Where the
 system makes no symbolic link (Windows without Developer Mode or
-administrator rights), the client writes a copy of the file instead and
-says, on each sync that writes one:
+administrator rights), or makes only one that Windows programs cannot open
+(Cygwin's, so the `manyan` program on Windows always copies), the client
+writes a copy of the file instead and says, on each sync that writes one:
 
 ```
 tlasm: copied tlasm_modules/NAME, as this system makes no symlink: run manyan -sync after editing PATH

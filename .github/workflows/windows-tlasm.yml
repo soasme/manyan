@@ -40,5 +40,5 @@ jobs:
           printf -- '---- MODULE Common ----\n====\n' > common/Common.tla
           "$OLDPWD/manyan" -sync
           ls -l tlasm_modules
-          cmd /c "type tlasm_modules\\Common.tla" || true
+          cmd /c "type tlasm_modules\\Common.tla" | grep "MODULE Common"
       - run: python3 tests/tlasm.py ./manyan --only workspaces
