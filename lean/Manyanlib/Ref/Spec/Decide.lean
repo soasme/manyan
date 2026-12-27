@@ -308,7 +308,13 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
           | .bind .fcn y s b => !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && core? θ O R b
           | _ => false
     | [a, b] => (o == "->" && setE? θ O R a && setE? θ O R b) ||
-        (decide (o ∈ ["\\cup", "\\cap", "\\"]) && setE? θ O R a && setE? θ O R b)
+        (decide (o ∈ ["\\cup", "\\cap", "\\"]) && setE? θ O R a && setE? θ O R b) ||
+        match a with
+        | .bind .fcn y s' body => o == "app" && !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s' &&
+            setE? θ O R body && !mentions? "$self" body && core? θ O R b
+        | .op "<<>>" bs => o == "app" && (bs.attach.all fun ⟨e, _⟩ => setE? θ O R e) && core? θ O R b
+        | .record fs => o == "app" && (fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2) && core? θ O R b
+        | _ => false
     | [p, a, b] => o == "IF" && core? θ O R p && setE? θ O R a && setE? θ O R b
     | _ => false
   | .recordSet fs => fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2
@@ -551,9 +557,28 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · cases h
         · rename_i a b
           simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-          rcases h with ⟨⟨rfl, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩
+          rcases h with (⟨⟨rfl, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩) | h
           · exact .funSet (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
           · exact .setBin ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
+          · split at h
+            · rename_i y s' body
+              simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_false_iff_not] at h
+              obtain ⟨⟨⟨⟨⟨⟨rfl, hy⟩, hyR⟩, hs⟩, hb'⟩, hm⟩, hb⟩ := h
+              exact .mapApp hy hyR (ihs O R s' (by simp at hn; omega) hs) (ihs O R body (by simp at hn; omega) hb')
+                (fun h' => by rw [mentions?_complete h'] at hm; cases hm) (hc O R b (by simp at hn; omega) hb)
+            · rename_i bs
+              simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
+                Subtype.forall] at h
+              obtain ⟨⟨rfl, hbs⟩, hb⟩ := h
+              exact .tupleApp (fun e hm => ihs O R e (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (hbs e hm))
+                (hc O R b (by simp at hn; omega) hb)
+            · rename_i fs
+              simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
+                Subtype.forall] at h
+              obtain ⟨⟨rfl, hfs⟩, hb⟩ := h
+              exact .recApp (fun fe hm => ihs O R fe.2 (by have := List.sizeOf_lt_of_mem hm; cases fe; simp at *; omega)
+                (hfs fe hm)) (hc O R b (by simp at hn; omega) hb)
+            · cases h
         · rename_i p a b
           simp only [Bool.and_eq_true, beq_iff_eq] at h
           obtain ⟨⟨⟨rfl, hp⟩, ha⟩, hb⟩ := h

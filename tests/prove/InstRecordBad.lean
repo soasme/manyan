@@ -299,8 +299,9 @@ theorem F0_flat : flattenParts mods N0 [] mods.length false = .ok F0 :=
 theorem I0_nodup : ((hideLocals F0).vars ++ (hideLocals F0).consts).Nodup := nodup_of_keys (by kdecide)
 theorem I0_names : ((hideLocals F0).defs.map (·.1)).Nodup := nodup_of_keys (by kdecide)
 theorem I0_plain : plain? mods mods.length N0 = true := by kdecide
+theorem I0_twin : untwinned? mods mods.length N0 = true := by kdecide
 theorem I0_scoped : scopedFast? mods ((flatPlain mods mods.length N0).map (·.1)) mods.length N0 = true := by kdecide
-theorem I0_enabled : ((hideLocals F0).defs.all (fun q => q.2.2.enabledActs.isEmpty) || (hideLocals F0).vars.all (instKept I0 ·)) = true := by kdecide
+theorem I0_enabled : sameDefs? (instEnabledAll I0.module (instXs I0 (hideLocals F0)) (hideLocals F0).defs (hideLocals F0).defs) (hideLocals F0).defs = true := by kdecide
 theorem I0_apart : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !((hideLocals F0).defs.map (·.1)).contains c) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => ((hideLocals F0).defs.map (·.1)).all fun x => instInner I0 (hideLocals F0) c != instPre I0 ++ x)) = true := by kdecide
 theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 7).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 7).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
 theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 7).flatMap (unitDefs mods mods.length m)) onames)) = true := by kdecide
@@ -314,7 +315,7 @@ theorem I0_args : (declared mods mods.length N0).all (fun c => avoids? bad (inst
 theorem I0_drop : dropOk? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 7).flatMap (unitDefs mods mods.length m)) (earlier m I0) (instanceDefs I0 (hideLocals F0)) [] (instanceDefs I0 (hideLocals F0)) = true := by kdecide
 theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 7).flatMap (unitDefs mods mods.length m)) cnames onames (.inr I0) = true :=
   unitOk?_inst (N := N0) (by rfl) F0_flat
-    (instOk?_parts (by kdecide) I0_plain I0_scoped I0_enabled I0_nodup I0_names I0_apart
+    (instOk?_parts (by kdecide) I0_plain I0_twin I0_scoped I0_enabled I0_nodup I0_names I0_apart
       I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames onames (extFlat mods mods.length m) (units m) = true := by
@@ -920,43 +921,43 @@ set_option maxHeartbeats 9000000 in
 theorem Refines_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Init»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Init»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_T», «lookup_TypeOK», «lookup_Init», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_T», «lookup_TypeOK», «lookup_Init», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_T», «lookup_TypeOK», «lookup_Set», «lookup_Next», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_T», «lookup_TypeOK», «lookup_Set», «lookup_Next», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14_21 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14_21 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14_22_3 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_3 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Next»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Next», «lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Next»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14_22_31 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_31 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Set», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14_22_32 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_32 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_T», «lookup_TypeOK», «lookup_Set», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_T», «lookup_TypeOK», «lookup_Set», «lookup_m», «lookup_C!$m», «lookup_C!$P»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14_22_3_qed {U : Type} (M : Model U) (c : Consts U)
@@ -964,7 +965,7 @@ theorem Refines_14_22_3_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Refines_14_22_31 : ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_31 { cur := s, nxt := t }))
     (h_Refines_14_22_32 : ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_32 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_3_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Raise»]) | (intro s t; have := h_Refines_14_22_31 s t; have := h_Refines_14_22_32 s t; tla_bounded 4000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Raise»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Raise»]) | (intro s t; have := h_Refines_14_22_31 s t; have := h_Refines_14_22_32 s t; tla_bounded 2000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P», «lookup_C!Raise»])) | sorry
 
 theorem Refines_14_22_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -998,7 +999,7 @@ theorem Refines_14_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Refines_14_21 : ∀ s t, M.holds (M.den (S M c) claim_Refines_14_21 { cur := s, nxt := t }))
     (h_Refines_14_22_qed : ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P»]) | (intro s t; have := h_Refines_14_21 s t; have := h_Refines_14_22_qed s t; tla_bounded 4000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P»]) | (intro s t; have := h_Refines_14_21 s t; have := h_Refines_14_22_qed s t; tla_bounded 2000000 (tla [«lookup_m», «lookup_C!$m», «lookup_C!$P»])) | sorry
 
 theorem Refines_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

@@ -231,3 +231,6 @@ CaseClash
 CaseGap
 CaseSame
 CaseReach
+FragMapApp
+FragTupleApp
+FragRecApp

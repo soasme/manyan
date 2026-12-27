@@ -1345,14 +1345,14 @@ set_option maxHeartbeats 9000000 in
 theorem Plain_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Plain_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Plain_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Plain_12 : ∀ s t, M.holds (M.den (S M c) claim_Plain_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Plain_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Plain_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Plain_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Plain_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1416,13 +1416,13 @@ set_option maxHeartbeats 9000000 in
 theorem Two_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Two_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1462,13 +1462,13 @@ set_option maxHeartbeats 9000000 in
 theorem Bad_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Bad_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Bad_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Bad_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 theorem Bad_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1531,13 +1531,13 @@ set_option maxHeartbeats 9000000 in
 theorem Cases_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Cases_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Cases_11_qed {U : Type} (M : Model U) (c : Consts U)
@@ -1545,7 +1545,7 @@ theorem Cases_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Cases_12 : ∀ s t, M.holds (M.den (S M c) claim_Cases_12 { cur := s, nxt := t }))
     (h_Cases_13 : ∀ s t, M.holds (M.den (S M c) claim_Cases_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Cases_12 s t; have := h_Cases_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Cases_12 s t; have := h_Cases_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Cases_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1609,13 +1609,13 @@ set_option maxHeartbeats 9000000 in
 theorem Cases2_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases2_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Cases2_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases2_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Cases2_11_qed {U : Type} (M : Model U) (c : Consts U)
@@ -1623,7 +1623,7 @@ theorem Cases2_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Cases2_12 : ∀ s t, M.holds (M.den (S M c) claim_Cases2_12 { cur := s, nxt := t }))
     (h_Cases2_13 : ∀ s t, M.holds (M.den (S M c) claim_Cases2_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases2_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Cases2_12 s t; have := h_Cases2_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Cases2_12 s t; have := h_Cases2_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Cases2_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1692,14 +1692,14 @@ set_option maxHeartbeats 9000000 in
 theorem Pick_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Pick_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Pick_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pick_13 : ∀ s t, M.holds (M.den (S M c) claim_Pick_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pick_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Pick_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Pick_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Pick_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1776,13 +1776,13 @@ set_option maxHeartbeats 9000000 in
 theorem PickBad_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_PickBad_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem PickBad_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_PickBad_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 theorem PickBad_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1843,14 +1843,14 @@ set_option maxHeartbeats 9000000 in
 theorem Take_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Take_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Take_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Take_13 : ∀ s t, M.holds (M.den (S M c) claim_Take_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Take_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Take_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Take_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Take, of its steps, in the module's definitions. -/
 theorem Take_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1875,7 +1875,7 @@ theorem Have_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Have_12 : ∀ s t, M.holds (M.den (S M c) claim_Have_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Have_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Have_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Have_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Have, of its steps, in the module's definitions. -/
 theorem Have_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1894,13 +1894,13 @@ set_option maxHeartbeats 9000000 in
 theorem HaveBad_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_HaveBad_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem HaveBad_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_HaveBad_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- HaveBad, of its steps, in the module's definitions. -/
 theorem HaveBad_steps {U : Type} (M : Model U) (c : Consts U)
