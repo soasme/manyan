@@ -35827,6 +35827,11 @@ static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
 
 static Expr *config_call(int name, const char *what, int args) { return config_sym_call(root_sym(name), name, what, args); }
 
+/* The definition e is of, as TLC resolves what the configuration names:
+   C <- R makes it R, whose level and name are then what is checked. */
+static Def *config_def(Expr *e) { return e->def->replacement ? e->def->replacement : e->def; }
+static int config_level(Expr *e) { return e->def->replacement ? def_level(e->def->replacement) : expr_level(e); }
+
 /* The body of a definition with no parameters, or the expression. */
 /* The definition a call without arguments is of. */
 static Def *named_def(Expr *e) {
@@ -37637,10 +37642,10 @@ static int setup_model(void) {
             }
             e = config_call(it->name, "invariant", 'r');
             if (e->def->thm == 2) theorem_error("invariant", it->name);
-            if (expr_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
+            if (config_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
                 begin_message(2146, M_ERROR);
                 eprintf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n"
-                        "To check a temporal formula, use PROPERTY %s instead.\n", S(it->name), S(it->name));
+                        "To check a temporal formula, use PROPERTY %s instead.\n", S(config_def(e)->name), S(config_def(e)->name));
                 if (level_params(e))
                     eprintf("Note that a bug can cause TLC to incorrectly report this error.\n"
                            "If you believe your TLA+ or PlusCal specification to be correct,\n"
@@ -37652,7 +37657,7 @@ static int setup_model(void) {
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
             if (e->def->thm == 2 && e->def->body->kind == X_ASSUMEPROVE) theorem_error("property", it->name);   /* never evaluated: no expression (#452) */
-            if (expr_level(e) == 1 && e->def->thm != 2 && (strict || level_bound(e))) {   /* a theorem is checked as one */
+            if (config_level(e) == 1 && e->def->thm != 2 && (strict || level_bound(e))) {   /* a theorem is checked as one */
                 Buf b = {0};
                 const char *p = S(it->name);
                 buf_printf(&b, "The formula %s is a state-level formula, but it was used as a PROPERTY (or PROPERTIES), "
