@@ -499,7 +499,7 @@ RecursiveGen
 invariant Inv proved as written
 deadlock proved as written
 RecursiveUnfixed
-assumption 1 not proved: R(n + 1) is not of the fragment
+assumption 1 proved
 RecursiveSubset
 assumption 1 proved as written
 assumption 2 proved as written
@@ -928,3 +928,14 @@ invariant Cup9 proved as written
 invariant OutsideCap not proved: <<Nat>> is not of the fragment
 invariant OutsideMinus not proved: <<Nat>> is not of the fragment
 invariant OutsideFunSet not proved: <<SUBSET {n}>> is not of the fragment
+InstRec
+invariant Inv proved as written
+invariant Ok proved as written
+RecursiveUnfixedNot
+assumption 1 not proved: R(n + 1) is not of the fragment
+RecursiveUnfixedMany
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+MutualFcn
+not proved: fact1, which mentions fact defined after it is not of the fragment

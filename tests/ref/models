@@ -256,3 +256,7 @@ FragPartFcn
 FragPartIn
 FragPartLazy
 FragPartCup
+InstRec
+RecursiveUnfixedNot
+RecursiveUnfixedMany
+MutualFcn
