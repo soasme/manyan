@@ -14,6 +14,7 @@ int main(void) {
     int bad = 0;
 #if UINTPTR_MAX == UINT64_MAX
     SIZE(ManyanOptions, 432); AT(ManyanOptions, spec, 0); AT(ManyanOptions, config, 8); AT(ManyanOptions, check_deadlock, 16);
+    AT(ManyanOptions, lncheck_end, 20);
     AT(ManyanOptions, dump, 24); AT(ManyanOptions, dump_actions, 32); AT(ManyanOptions, dump_text, 36);
     AT(ManyanOptions, nowarning, 40); AT(ManyanOptions, difftrace, 44); AT(ManyanOptions, view, 48);
     AT(ManyanOptions, keep_going, 52); AT(ManyanOptions, stack, 56); AT(ManyanOptions, user_file, 64);

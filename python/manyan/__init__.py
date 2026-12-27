@@ -120,7 +120,7 @@ class _Location(ctypes.Structure):   # manyan.h's ManyanLocation
 
 
 class _Options(ctypes.Structure):   # manyan.h's ManyanOptions, in its order
-    _fields_ = [("spec", ctypes.c_char_p), ("config", ctypes.c_char_p), ("check_deadlock", ctypes.c_int),
+    _fields_ = [("spec", ctypes.c_char_p), ("config", ctypes.c_char_p), ("check_deadlock", ctypes.c_int), ("lncheck_end", ctypes.c_int),
                 ("dump", ctypes.c_char_p), ("dump_actions", ctypes.c_int), ("dump_text", ctypes.c_int), ("nowarning", ctypes.c_int),
                 ("difftrace", ctypes.c_int), ("view", ctypes.c_int), ("keep_going", ctypes.c_int),
                 ("stack", ctypes.c_int), ("user_file", ctypes.c_char_p), ("workers", ctypes.c_int),

@@ -43,6 +43,7 @@ typedef struct {
     const char *spec;    /* path of the root module, with or without .tla */
     const char *config;  /* path of the model configuration; NULL for SPEC.cfg */
     int check_deadlock;  /* 0 turns deadlock checking off, as -deadlock does */
+    int lncheck_end;     /* check liveness once the search ends, but for finite counterexamples (-lncheck final) */
     const char *dump;    /* write the state graph in dot format to this file, or NULL */
     int dump_actions;    /* label the dump's steps with their actions (-dump dot,actionlabels) */
     int dump_text;       /* write the dump's states as a trace prints them instead, as -dump FILE */
