@@ -24228,12 +24228,35 @@ static int fast_holds(Check *c) {
 
 /* e in c, of the states cur_state and next_state, as its fast form finds
    it, or NULL if it has none or cannot tell. Each e and c compiled once. */
-static struct { Expr *e; Env *env; Inst *inst; Fast *f; } formulas[256];
-static int nformulas;
+/* A table that grows: a property over a set has an instance, with its own
+   env, for each element, and one not kept is compiled, and its memory lost,
+   at every state. */
+typedef struct { Expr *e; Env *env; Inst *inst; Fast *f; } Formula;
+static Formula *formulas;
+static size_t nformulas, formula_cap;
+
+/* The slot of e in c: its own, or the free one it would take. */
+static Formula *formula_slot(Expr *e, Ctx c) {
+    size_t i = (size_t)fmix((uint64_t)(uintptr_t)e ^ fmix((uint64_t)(uintptr_t)c.env ^ fmix((uint64_t)(uintptr_t)c.inst)));
+    for (;; i++) {
+        Formula *x = &formulas[i & (formula_cap - 1)];
+        if (!x->e || (x->e == e && x->env == c.env && x->inst == c.inst)) return x;
+    }
+}
+
+static void formulas_grow(void) {
+    Formula *old = formulas;
+    size_t n = formula_cap;
+    formula_cap = n ? 2 * n : 256;
+    formulas = xcalloc(formula_cap, sizeof *formulas);
+    for (size_t i = 0; i < n; i++)
+        if (old[i].e) *formula_slot(old[i].e, (Ctx){old[i].env, old[i].inst}) = old[i];
+    xfree(old);
+}
+
 static Value *fast_value(Expr *e, Ctx c) {
-    Fast *f = NULL;
-    for (int i = 0; i < nformulas && !f; i++)
-        if (formulas[i].e == e && formulas[i].env == c.env && formulas[i].inst == c.inst) f = formulas[i].f;
+    if (2 * (nformulas + 1) > formula_cap) formulas_grow();
+    Fast *f = formula_slot(e, c)->f;
     if (!f) {
         f = &fast_none;
         if (fast_instance(c.inst) && coverage < 0 && !tracking && !(expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS))) {
@@ -24242,7 +24265,11 @@ static Value *fast_value(Expr *e, Ctx c) {
             fast_open = 0, fast_inst = NULL;
             if (g && g->run != fr_interp && g->run != fr_unchanged && fast_slots <= 256) f = g;
         }
-        if (nformulas < 256) formulas[nformulas].e = e, formulas[nformulas].env = c.env, formulas[nformulas].inst = c.inst, formulas[nformulas++].f = f;
+        /* sought again: compiling may have added to the table */
+        if (2 * (nformulas + 1) > formula_cap) formulas_grow();
+        Formula *x = formula_slot(e, c);
+        if (!x->e) nformulas++;
+        *x = (Formula){e, c.env, c.inst, f};
     }
     if (f == &fast_none) return NULL;
     Value *slots[256];
@@ -52887,7 +52914,7 @@ static void reset_check(void) {
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
-    Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_from); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
+    Z(formulas); Z(nformulas); Z(formula_cap); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_from); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(shapes); Z(nshapes); Z(capshapes); Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted); Z(stamps); Z(nstamps); Z(nsets); Z(pairs); Z(npairs);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
