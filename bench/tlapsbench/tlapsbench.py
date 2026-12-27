@@ -102,6 +102,10 @@ def module(rel, corpus, lib, tmp):
         f.writelines(f"#print axioms {ns.group(1) + '.' if ns else ''}{n}_holds\n" for n in names)
     code, row["compile_s"], row["compile_mb"] = sh(["lean", "-M", str(COMPILE_MB), gen], COMPILE_CAP, os.path.join(tmp, "compile"))
     log = read(os.path.join(tmp, "compile"))
+    lines = text.splitlines()
+    at = [int(n) for n in re.findall(r"^\S+:(\d+):\d+: warning: declaration uses ['`]sorry", log, re.M)]
+    print("OPEN", len(at), [next((l.split()[1] for l in reversed(lines[:n]) if l.startswith("theorem ")), "?") for n in at], flush=True)
+    print("HOLDS", names, flush=True)
     row["theorem_names"] = names
     row |= compiled(code, log, names)
     if row["compile"] != "ok":
