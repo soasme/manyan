@@ -250,3 +250,10 @@ CfgRows
 InstRec
 RecursiveUnfixedNot
 RecursiveUnfixedMany
+CaseArg
+FragFcnLazy
+FragPart
+FragPartFcn
+FragPartIn
+FragPartLazy
+FragPartCup

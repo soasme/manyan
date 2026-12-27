@@ -58,6 +58,8 @@ import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
 import Manyanlib.Ref.Spec.FcnLazy
+import Manyanlib.Ref.Spec.PartRep
+import Manyanlib.Ref.Spec.PartLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -438,10 +440,37 @@ namespace Manyanlib.Ref
 -- as `tden` reads it (`caseSat`, which `caseSat_first` takes where they leave none open).
 #assert_axioms Spec.Model.caseSat_first caseFormula_sat settledF_sat settledF_all
 #assert_axioms Spec.Model.settledE_caseSettled toLtl_mono Model.unsat_run Graph.settledAt_sound
-#assert_axioms Spec.Model.model_property_holds_calm Spec.Model.CalmIn.never
+#assert_axioms Spec.Model.model_property_holds_model Spec.Model.CalmIn.never
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
 -- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
 #assert_axioms Spec.Model.rowsAsDefs_rows
+
+-- A definition `f == [x \in S |-> e]` ref keeps unevaluated, named where a function goes: applied (`Core.appFcn`), under
+-- `DOMAIN` (`SetE.domFcn`), `EXCEPT`ed (`FcnE.except`) and compared (`Core.eqFcn`): the function stands for
+-- itself in every model, written out or kept unevaluated (`Manyanlib/Ref/Spec/Correct.lean`, `FcnLazy.lean`).
+#assert_axioms Spec.Model.fcnE_rep Spec.Model.ev_fcn_sound Spec.Model.update_fcnValRep Spec.Model.FcnValRep.canon
+
+-- A whole tuple or record of set expressions as a value, compared (`Core.eqPart`): ref writes the function out and keeps a member
+-- unevaluated where its set is, `PartRep` (`Manyanlib/Ref/Spec/PartRep.lean`); where nothing is, it is `Rep`.
+#assert_axioms Spec.Model.PartRep.eq Spec.Model.PartRep.canon Spec.Model.PartRep.tuple Spec.Model.partRep_iff_rep
+#assert_axioms Spec.Model.partE_rep Spec.Model.ev_part_sound
+
+-- A whole function `[x \in S |-> e]` with `e` a set expression, `S` of `Core` (`PartE.fcn`): `mkFcn_part`, in `partE_rep`.
+-- `\in` of a tuple, record or function of set expressions in `{p1, ..., pn}` of them (`Core.memPart`): the set's members
+-- stand for the members of a set of functions (`PartsRep`), and `\in` of one is as `=` says (`PartRep.eq`).
+#assert_axioms Spec.Model.mkFcn_part Spec.Model.mkSet_partsRep Spec.Model.PartsRep.canon Spec.Model.PartsRep.mem
+#assert_axioms Spec.Model.const_den_part
+
+-- A whole function `[x \in S |-> e]` of set expressions, `S` a set ref keeps unevaluated (`Nat`, `SUBSET T`), compared
+-- (`PartL.fcn`): ref keeps it unevaluated; `=` finds it apart from a function written out, whose domain is finite
+-- (`Manyanlib/Ref/Spec/PartLazy.lean`); of two such functions it answers nothing but `e = e`.
+#assert_axioms Spec.Model.equal_lazyFcn Spec.Model.LazyPartRep.ne_part Spec.Model.PartValRep.eq Spec.Model.PartValRep.canon
+#assert_axioms Spec.Model.part_fcn_rep Spec.Model.partL_rep Spec.Model.ev_part_sound
+#assert_axioms Spec.Model.const_den_partL
+
+-- `\in` of a tuple, a record or a function of set expressions in a `\cup` of sets `{p1, ..., pn}` of them (`PartSetE.cup`):
+-- ref enumerates the union, and its members stand for those of the set of functions (`partSet_rep`, `PartsRep`).
+#assert_axioms Spec.Model.partSet_rep Spec.Model.const_den_partSet
 
 end Manyanlib.Ref
