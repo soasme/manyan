@@ -15874,6 +15874,7 @@ Value *manyan_field(Value *r, const char *name) {
 }
 
 Value *manyan_std_at(Value *f, Value *x) { return realize(fcn_apply(f, x, NULL)); }
+Value *manyan_std_infinite(Value *f) { return f->kind == V_LAMBDA && try_realize(f)->kind == V_LAMBDA ? f->u.l.a : NULL; }
 
 Value *manyan_elements(Value *s) { return is_set(s) && enumerable(s) ? enumerate(s) : NULL; }
 Value *manyan_element(Value *s, size_t i) { return realize(s->u.set.elems[i]); }
@@ -16822,6 +16823,8 @@ NATIVE(n_emptybag) { UNUSED; return mk_fcn(0); }
 NATIVE(n_isabag) {
     UNUSED;
     Value *f = bag_fcn(a[0]);
+    if (a[0]->kind == V_LAMBDA && try_realize(a[0])->kind == V_LAMBDA)
+        fail("Attempted to compute the number of elements in the overridden value %s.", pretty(a[0]->u.l.a));
     return BOOLV(f && is_bag(f));
 }
 
@@ -36914,7 +36917,12 @@ static int check_assumption(Unit *u) {
 static Unit **sym_assumes;   /* -cinit's: left to symbolic checking, which chooses the constants they assume of */
 static int nsym_assumes;
 
+/* m's assumptions, after those of the modules it extends, in their order:
+   as TLC, at any depth, and again for each way to a module; an instance
+   brings none. */
 static void check_assumptions(Module *m, int *done_status) {
+    for (int i = 0; i < m->nextends && !*done_status; i++) check_assumptions(extendee(m, i), done_status);
+    if (*done_status) return;
     for (int i = 0; i < m->nunits; i++) {
         if (m->units[i].kind == 2 && sym_cinit_name) {
             sym_assumes = xrealloc(sym_assumes, sizeof(Unit *) * (size_t)(nsym_assumes + 1));
@@ -52377,12 +52385,6 @@ static int check_model(const ManyanOptions *o) {
                many ? "multiple workers" : "checking liveness properties",
                many ? "run TLC with a single worker" : "check liveness properties in Breadth-First-Search mode");
         return MANYAN_ERROR;
-    }
-    for (int i = 0; i < nmodules && !status; i++) {
-        Module *m = modules[i];
-        int used = m == root;
-        for (int k = 0; k < root->nextends && !used; k++) used = extendee(root, k) == m;
-        if (used && m != root) check_assumptions(m, &status);
     }
     if (!status) check_assumptions(root, &status);
     if (status) return status;

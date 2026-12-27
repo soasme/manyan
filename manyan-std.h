@@ -13,4 +13,8 @@ int manyan_std_init(void);
    no table to search. manyan.c's. */
 ManyanValue *manyan_std_at(ManyanValue *f, ManyanValue *x);
 
+/* The domain of a function over an infinite one; NULL for another value.
+   manyan.c's. */
+ManyanValue *manyan_std_infinite(ManyanValue *f);
+
 #endif
