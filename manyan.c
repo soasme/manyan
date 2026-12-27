@@ -29183,8 +29183,9 @@ static void dump_close(void) {
     /* TLC copies the graph to the snapshot after each line: at the end, the whole of it. */
     if (!dump_text && !dump_unclosed && dump_actions & MANYAN_DUMP_SNAPSHOT) {
         size_t n = strlen(dump_path);
-        char *copy = xmalloc(n + 10);
-        sprintf(copy, "%.*s_snapshot.dot", (int)(n - 4), dump_path);
+        if (n >= 4 && !strcmp(dump_path + n - 4, ".dot")) n -= 4;   /* a library's path need not end so */
+        char *copy = xmalloc(n + sizeof "_snapshot.dot");
+        sprintf(copy, "%.*s_snapshot.dot", (int)n, dump_path);
         FILE *to = fopen(copy, "wb");
         if (to) {
             char block[4096];
