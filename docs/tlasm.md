@@ -317,6 +317,50 @@ Tools that know nothing of tlasm take the directory as a library path:
 Apalache 0.63.0 has no option for a library directory: it looks beside the
 spec and among its own modules. Copy the files beside the spec.
 
+## Conformance
+
+Manyan's C program and its Python, npm and Rust packages each implement
+this standard, and behave as one: a project is moved from one to another
+with no file changed. The packages run no `git`, `curl` or `tar`; the C
+program does. `tests/tlasm.py MANYAN --impl c|python|js|rust` is the suite
+each must pass.
+
+What must be the same:
+
+- **Arguments**: the [commands](#commands) above and no others. Anything
+  else prints a line that starts `usage:`, or has it.
+- **Exit status**: 0, or 255 for any error. A command that fails changes
+  nothing.
+- **Messages**: the C program's, word for word. An error is a line
+  `tlasm: ...` on standard error. What a command did goes to standard
+  output:
+  `tlasm: installed N packages`, `tlasm: locked N packages`,
+  `tlasm: N packages up to date`, `tlasm: tlasm.lock is up to date`
+  (`1 package`), then ` + NAME TAG` for each package a new lock gains and
+  ` - NAME TAG` for each it drops (the first 12 characters of the commit
+  where there is no tag), and `tlasm: restored PATH, which did not match
+  tlasm.lock` and `tlasm: removed PATH, which is not in tlasm.lock` as a
+  sync does them.
+- **Reading JSON**: RFC 8259, to a depth of 64. A byte order mark, anything
+  after the value, or a value that is not an object is an error.
+- **Writing JSON**: `tlasm.json` and `tlasm.lock` are written with two
+  spaces a level and a newline at the end; each member or element on its own
+  line, but an array with no object or array in it, an empty object and an
+  empty array on one line and with no spaces, as `["a.tla","b.tla"]`. A
+  manifest keeps its members' order and the fields a client does not know.
+  Numbers are written as they were read. Strings are written in UTF-8 with
+  `\b \t \n \f \r \" \\` for those characters, `\u00XX` for other
+  control characters, and no other escape.
+- **The lock's order**: `tlasm`, `requires`, `devRequires` if not empty,
+  `packages`; in a package `git`, `commit`, `tag` if there is one, `files`,
+  `hash`. Packages are in the order their first requirement was reached: the
+  manifest's `dependencies`, then its `devDependencies`, then those of each
+  requirement in turn. `files` are in the byte order of their file names.
+- **Resolution** and **the hash**: as [above](#resolution).
+- **Fetching**: `file://`, `https://` and SSH sources, a commit by its name,
+  and from a server that gives none by name, all its branches and tags. A
+  file is taken as git stores it.
+
 ## CommunityModules
 
 [CommunityModules](https://github.com/tlaplus/CommunityModules) is a tlasm
