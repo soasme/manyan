@@ -2,7 +2,8 @@
 \* `\in` and `\notin` of a whole tuple, record or function of set expressions in a `\cup` of sets `{p1, ..., pn}` of them
 \* (PartSetE.cup; Cup8 is violated, its verdict proved too): ref enumerates the union, each member written out with a member kept
 \* unevaluated where its set is (Nat), and answers as `=` of two of them does.
-\* OutsideCap and OutsideMinus have a set ref enumerates that is no union; OutsideFunSet a set of functions, [A -> B].
+\* OutsideCap, OutsideMinus and OutsideFunSet were outside the fragment: a `\cap` or `\` of such sets is PartSetE.cap, PartSetE.minus
+\* (FragPartCap), and a set of functions [A -> B] is PartMemE.funSubset (FragPartFun).
 EXTENDS Naturals
 VARIABLE n
 Init == n = 1

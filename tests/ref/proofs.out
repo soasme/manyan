@@ -742,15 +742,6 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
-ExtOwnInst
-invariant Inv proved as written
-deadlock proved as written
-ExtOwnInstMore
-invariant Inv proved as written
-deadlock proved as written
-ExtOwnInstParams
-invariant Inv proved as written
-deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
@@ -784,25 +775,6 @@ invariant OfSubset proved as written
 invariant OfDef proved as written
 invariant OfUnion proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
-CaseGuard
-deadlock proved as written
-property Cycle proved as written (tsem, spec)
-property Wrong proved as written (tsem, spec)
-property Other proved as written (tsem, spec)
-property NotOther proved as written (tsem, spec)
-CaseClash
-deadlock proved as written
-property Clash not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
-CaseGap
-deadlock proved as written
-property Gap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
-CaseSame
-deadlock proved as written
-property Same proved as written (tsem, spec)
-property SameBad proved as written (tsem, spec)
-CaseReach
-deadlock proved as written
-property Reach proved as written (tsem, spec)
 FragMapApp
 assumption 1 proved as written
 invariant Enumerated proved as written
@@ -838,19 +810,6 @@ assumption 1 proved as written
 assumption 2 proved as written
 LandLor
 assumption 1 proved as written
-CfgRows
-invariant Inv proved
-invariant Bad proved
-deadlock proved
-OverrideOpInstSeq
-invariant Short proved
-deadlock proved
-CfgNamesArg
-invariant Inv proved
-deadlock proved
-CaseArg
-deadlock proved as written
-property Turns proved as written
 FragFcnLazy
 assumption 1 proved as written
 invariant Applied proved as written
@@ -870,13 +829,6 @@ invariant OtherTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
 invariant OutsideIn proved as written
-CfgReplaceInstance
-not proved: the substitution Tag <- Size is not of the fragment
-CfgReplaceNamed
-not proved: the substitution Tag <- Size is not of the fragment
-CfgOverrideInstance
-invariant Kept proved
-deadlock proved
 FragPartFcn
 assumption 1 proved as written
 assumption 2 proved as written
@@ -925,9 +877,85 @@ invariant Cup6 proved as written
 invariant Cup7 proved as written
 invariant Cup8 proved as written
 invariant Cup9 proved as written
-invariant OutsideCap not proved: <<Nat>> is not of the fragment
-invariant OutsideMinus not proved: <<Nat>> is not of the fragment
-invariant OutsideFunSet not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideCap proved as written
+invariant OutsideMinus proved as written
+invariant OutsideFunSet proved as written
+FragPartFun
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Fun1 proved as written
+invariant Fun2 proved as written
+invariant Fun3 proved as written
+invariant Fun4 proved as written
+invariant Fun5 proved as written
+invariant Fun6 proved as written
+invariant Fun7 proved as written
+invariant Fun8 proved as written
+invariant Fun9 proved as written
+invariant OutsideSeq not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
+FragPartCap
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Cap1 proved as written
+invariant Cap2 proved as written
+invariant Cap3 proved as written
+invariant Cap4 proved as written
+invariant Cap5 proved as written
+invariant Minus1 proved as written
+invariant Minus2 proved as written
+invariant Minus3 proved as written
+invariant Minus4 proved as written
+invariant Minus5 proved as written
+invariant OutsideCapFun not proved: <<SUBSET {n}>> is not of the fragment
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
+ExtOwnInst
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstMore
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstParams
+invariant Inv proved as written
+deadlock proved as written
+CaseGuard
+deadlock proved as written
+property Cycle proved as written (tsem, spec)
+property Wrong proved as written (tsem, spec)
+property Other proved as written (tsem, spec)
+property NotOther proved as written (tsem, spec)
+CaseClash
+deadlock proved as written
+property Clash not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseGap
+deadlock proved as written
+property Gap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseSame
+deadlock proved as written
+property Same proved as written (tsem, spec)
+property SameBad proved as written (tsem, spec)
+CaseReach
+deadlock proved as written
+property Reach proved as written (tsem, spec)
+CfgRows
+invariant Inv proved
+invariant Bad proved
+deadlock proved
+OverrideOpInstSeq
+invariant Short proved
+deadlock proved
+CfgNamesArg
+invariant Inv proved
+deadlock proved
+CaseArg
+deadlock proved as written
+property Turns proved as written
 InstRec
 invariant Inv proved as written
 invariant Ok proved as written
