@@ -170,6 +170,17 @@ theorem box_sat {P : Exp U} {b : _root_.Nat → _root_.String → U} :
     (ltlBox P).Sat (stepI M) b ↔ ∀ k, M.holds (P (stepAt b k)) := by
   simp [ltlBox, Ltl.Sat, stepI, stepAt]
 
+/-- `[]P` holds of `b`, and `P => Q` is valid: `Q` holds at the first step of `b`. -/
+theorem now_of_box {ρ : Scope U} {P Q : Expr} (hρ : ρ.lookup "=>" = none)
+    (h : ∀ s t, M.holds (M.den ρ (.op "=>" [P, Q]) { cur := s, nxt := t }))
+    {b : _root_.Nat → _root_.String → U} (H : (ltlBox (M.den ρ P)).Sat (stepI M) b) :
+    M.holds (M.den ρ Q (stepAt b 0)) := by
+  have l : M.den ρ (.op "=>" [P, Q]) (stepAt b 0) = M.prim "=>" [M.den ρ P, M.den ρ Q] (stepAt b 0) := by
+    rw [den, hρ]; rfl
+  have := h (b 0) (b 1)
+  rw [show ({ cur := b 0, nxt := b 1 } : Moment U) = stepAt b 0 from rfl, l] at this
+  exact holds_imp.1 this (box_sat.1 H 0)
+
 theorem leadsTo_sat {P Q : Exp U} {b : _root_.Nat → _root_.String → U} :
     (ltlLeadsTo P Q).Sat (stepI M) b ↔ ∀ k, M.holds (P (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (Q (stepAt b j)) := by
   simp only [ltlLeadsTo, Ltl.Sat, stepI, Nat.add_zero, Bool.false_eq_true, iff_false, iff_true]

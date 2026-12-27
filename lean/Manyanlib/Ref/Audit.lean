@@ -354,7 +354,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.law_tCase_agree Spec.Model.law_tCase_one
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
-#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
+#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.inv_side_den Spec.Model.now_of_box Spec.Model.den_state Spec.Model.stateOkR?_sound
 #assert_axioms Spec.Model.den_frame Spec.Model.prime_frame Spec.Model.prim_frame Spec.Model.twin_reads Spec.Model.preludeScope_frame
 #assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
 #assert_axioms Spec.Model.spec_of_steps Spec.Model.constScope_eq Spec.Model.statePred_of_check

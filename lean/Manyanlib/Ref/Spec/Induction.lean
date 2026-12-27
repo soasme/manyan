@@ -638,4 +638,36 @@ theorem imp_and_comm {ρ : Scope U} {A B C : Expr} (hρ : ∀ o ∈ ["=>", "/\\"
   rw [l "=>" (hρ "=>" (by decide))]
   exact holds_imp.2 fun hc => imp _ _ _ (h s t) ((conj _ _ _).2 (And.symm ((conj _ _ _).1 hc)))
 
+/-- INV1 with a side invariant: where `J` holds at each step of the behavior `b`
+(`[]J`, as a cited theorem of `Init /\\ [][Next]_v` gives it), `Init => Inv`,
+`J /\\ Inv /\\ [Next]_v => Inv'` and `Inv => Safe` are valid, `Safe` holds at
+each step of `b`. -/
+theorem inv_side_den {ρ : Scope U} {Init Next v J Inv Safe : Expr}
+    (hρ : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], ρ.lookup o = none) (hI : StatePred (M.den ρ Inv))
+    (h1 : ∀ s t, M.holds (M.den ρ (.op "=>" [Init, Inv]) { cur := s, nxt := t }))
+    (h2 : ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [.op "/\\" [J, Inv], .op "[A]_" [Next, v]], .op "'" [Inv]])
+      { cur := s, nxt := t }))
+    (h3 : ∀ s t, M.holds (M.den ρ (.op "=>" [Inv, Safe]) { cur := s, nxt := t }))
+    (b : _root_.Nat → _root_.String → U) (hb0 : M.holds (M.den ρ Init (stepAt b 0)))
+    (hb : ∀ i, M.holds (M.den ρ (.op "[A]_" [Next, v]) (stepAt b i)))
+    (hJ : ∀ k, M.holds (M.den ρ J (stepAt b k))) :
+    ∀ k, M.holds (M.den ρ Safe (stepAt b k)) := by
+  have l : ∀ o, ρ.lookup o = none → ∀ a b m, M.den ρ (.op o [a, b]) m = M.prim o [M.den ρ a, M.den ρ b] m :=
+    fun o ho a b m => by rw [den, ho]; rfl
+  have imp : ∀ a b m, M.holds (M.den ρ (.op "=>" [a, b]) m) → M.holds (M.den ρ a m) → M.holds (M.den ρ b m) :=
+    fun a b m h => holds_imp.1 (by rw [l _ (hρ _ (by decide))] at h; exact h)
+  have conj : ∀ a b m, M.holds (M.den ρ a m) → M.holds (M.den ρ b m) → M.holds (M.den ρ (.op "/\\" [a, b]) m) :=
+    fun a b m ha hb => by rw [l _ (hρ _ (by decide))]; exact holds_conj.2 ⟨ha, hb⟩
+  have inv : ∀ k, M.holds (M.den ρ Inv (stepAt b k)) := fun k => by
+    induction k with
+    | zero => exact imp _ _ _ (h1 _ _) hb0
+    | succ k ih =>
+      have := imp _ _ _ (h2 (b k) (b (k + 1))) (conj _ _ _ (conj _ _ _ (hJ k) ih) (by
+        have := hb k; rwa [l _ (hρ _ (by decide))] at this ⊢))
+      rwa [show M.den ρ (.op "'" [Inv]) { cur := b k, nxt := b (k + 1) } = M.prim "'" [M.den ρ Inv] { cur := b k, nxt := b (k + 1) } by
+        rw [den, hρ _ (by decide)]; rfl,
+        show M.prim "'" [M.den ρ Inv] { cur := b k, nxt := b (k + 1) } = M.den ρ Inv { cur := b (k + 1), nxt := b (k + 1), primed := true } from rfl,
+        hI { cur := b (k + 1), nxt := b (k + 1), primed := true } (stepAt b (k + 1)) rfl] at this
+  exact fun k => imp _ _ _ (h3 _ _) (inv k)
+
 end Manyanlib.Ref.Spec.Model

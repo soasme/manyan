@@ -573,6 +573,18 @@ partial def conjuncts (m : Module) (ok : String → Bool) (e : Expr) : List Expr
   | e'@(.op "/\\" [a, b]) => if hasTemporal e' then conjuncts m ok a ++ conjuncts m ok b else [e]
   | e' => if hasTemporal e' then [e'] else [e]
 
+/-- `S => q` of a state formula `q` and a `[]P` that `S` has, `P => q` being one of the cited
+steps `(name, claim)`: `(P, q, name)`. `q` holds at the first state of a behavior of `[]P`. -/
+def nowOf (m : Module) (ok : String → Bool) (facts : List (String × Expr)) (claim : Expr) :
+    Option (Expr × Expr × String) :=
+  match unfoldTop m ok claim with
+  | .op "=>" [a, q] => if hasTemporal q then none else
+    (conjuncts m ok a).findSome? fun
+      | .op "[]" [P] => if hasTemporal P then none else
+        (facts.find? fun (_, c) => sameE c (.op "=>" [P, q])).map fun (f, _) => (P, q, f)
+      | _ => none
+  | _ => none
+
 /-- A fairness condition: strong or weak, `v`, `A`, and the `x \in s` it
 is of each of, if any. -/
 structure Fair where
@@ -947,23 +959,53 @@ def refOf (facts : List (String × Expr)) (i n v ai an w : Expr) : Option (Expr 
       pure (I, f1, f2, f3, f4)
     | _ => none
 
+/-- `e` with the names `ok` of definitions of no parameters replaced by their bodies. -/
+def unfoldNames (m : Module) (ok : String → Bool) (e : Expr) : Expr :=
+  (List.range 4).foldl (fun e _ => e.rename fun x => if !ok x then none else match m.defs.find? (·.1 == x) with
+    | some (_, [], d) => some fun | none => d | some as => .op x as
+    | _ => none) e
+
+/-- The proof of a step of the claim `e`: a cited step that says it, or says it unfolded
+(`norm`), `lookups` being what `tla` unfolds to show it so. -/
+def proveStep (norm : Expr → Expr) (lookups : String) (facts : List (String × Expr)) (e : Expr) : Option String :=
+  match facts.find? fun (_, c) => sameE c e with
+  | some (f, _) => some s!"h_{f}"
+  | none => (facts.find? fun (_, c) => sameE (norm c) (norm e)).map fun (f, _) =>
+      s!"(fun s t => by have := h_{f} s t; tla [{lookups}])"
+
 /-- Of the cited steps `(name, claim)`, the three INV1 needs for
 `i /\\ [][n]_v => []p`: `i => I`, `I /\\ [n]_v => I'`, `I => p`. Where `p` is
-`I` itself the third need not be a step. Gives `I` and the three proofs. -/
-def inv1Of (facts : List (String × Expr)) (i n v p : Expr) : Option (Expr × String × String × String) :=
+`I` itself the third need not be a step. Gives `I` and the three proofs. A step
+that says `vars` where the claim says what `vars` is, the definitions `norm`
+unfolds, is taken as it is: `lookups` is what `tla` unfolds to show it so. -/
+def inv1Of (norm : Expr → Expr) (lookups : String) (facts : List (String × Expr)) (i n v p : Expr) :
+    Option (Expr × String × String × String) :=
   let same := sameE
+  let prove := proveStep norm lookups facts
   facts.findSome? fun (f1, c1) => match c1 with
     | .op "=>" [i', I] => if !same i' i then none else do
       -- `[N]_v /\ I => I'` is read too, as `I /\ [N]_v => I'` is
-      let step2 ← (facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "'" [I]])).map
-          (fun (f, _) => s!"h_{f}") <|>
+      let step2 ← prove (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "'" [I]]) <|>
         (facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [.op "[A]_" [n, v], I], .op "'" [I]])).map
           (fun (f, _) => s!"(imp_and_comm (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ [\"=>\", \"/\\\\\"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) h_{f})")
-      let f3 ← (facts.find? fun (_, c) => same c (.op "=>" [I, p])).map (s!"h_{·.1}") <|>
+      let f3 ← prove (.op "=>" [I, p]) <|>
         if same I p then some "(fun _ _ => closeE_imp_self (hs := []) (S_none M c \"=>\" (by decide +kernel)) (by simp) _)"
         else none
       pure (I, s!"h_{f1}", step2, f3)
     | _ => none
+
+/-- Of the cited steps `(name, claim)` and the cited theorems `sides` (`Init /\\ [][n]_v => []J`,
+as `invShape` reads it: their `J`), what `inv_side_den` needs for `i /\\ [][n]_v => []p`
+of the invariant `p` itself: `i => p`, `J /\\ p /\\ [n]_v => p'`. Gives `p`, the two
+proofs, and the theorem of `J`. -/
+def invSideOf (norm : Expr → Expr) (lookups : String) (facts : List (String × Expr)) (sides : List (String × Expr))
+    (i n v p : Expr) : Option (String × String × String) :=
+  let find := proveStep norm lookups facts
+  do
+    let f1 ← find (.op "=>" [i, p])
+    sides.findSome? fun (f, j) => do
+      let f2 ← find (.op "=>" [.op "/\\" [.op "/\\" [j, p], .op "[A]_" [n, v]], .op "'" [p]])
+      pure (f1, f2, s!"h_{f}")
 
 /-- A goal: its Lean name, the TLA⁺ step, the facts it may use (the Lean
 names of the goals they are), the definitions it may unfold, and its
@@ -2020,7 +2062,11 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         ∀ k, M.holds (SEM{box an w} (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit ai})", box an w],
               s!"∀ b, {atom s!"({exprLit i})"} →\n      {bx (box n v)} →\n      " ++
                 sat s!"Ltl.and (.atom (SEM({exprLit ai})) true) (ltlBox (SEM{box an w}))")
-            | none => if hasTemporal g.claim then none else
+            | none => match nowOf fm (unfolds g) (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) g.claim with
+              | some (p, q, _) =>
+                let st := s!"∀ b, {bx s!"({exprLit p})"} →\n      M.holds (SEM({exprLit q}) (stepAt b 0))"
+                some (st, [s!"({exprLit p})", s!"({exprLit q})"], st)
+              | none => if hasTemporal g.claim then none else
               let st := s!"∀ s t, M.holds (SEMclaim_{g.name} \{ cur := s, nxt := t })"
               some (st, [s!"claim_{g.name}"], st)
       let stmt := shape.map fun (st, _) => st.replace "SEM" "M.den (S M c) "
@@ -2041,13 +2087,27 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           !unfolds g x && D.any (fun q => q.1 == x && q.2.1.isEmpty) &&
           (reach [x] fun _ => true).all fun y => !vars.contains y && y != "'"
       let lookups := ", ".intercalate ((D.map (·.1)).filter (fun x => unfolds g x || substituted D x || rigids.contains x) |>.map lookupName)
-      let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
-        | some (i, n, v, p) => match inv1Of (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
+      let formOf (facts_ : List String) : Option String :=
+        match nowOf fm (unfolds g) (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) g.claim with
+        | some (_, _, f) => some s!" :=\n  fun b H => now_of_box (S_none M c \"=>\" (by decide +kernel)) h_{f} H\n"
+        | none => match invShape fm g.claim (unfolds g) with
+        | some (i, n, v, p) => match inv1Of (unfoldNames fm (unfolds g)) lookups (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
           | some (inv, h1, h2, h3) =>
             -- else the file would not build, the premise false
             if Spec.Model.stateOkR? D.reverse inv then some <| s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
             else some " := by\n  sorry\n"
-          | none => some " := by\n  sorry\n"
+          | none =>
+            -- else under a cited `[]J`
+            let sides := facts_.filterMap fun f => (claimOf.lookup f).bind fun c => (invShape fm c (unfolds g)).bind fun (i', n', v', j) =>
+              if sameE i' i && sameE n' n && sameE v' v then some (f, j) else none
+            match invSideOf (unfoldNames fm (unfolds g)) lookups (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) sides i n v p with
+            | some (f1, f2, fj) =>
+              if Spec.Model.stateOkR? D.reverse p then
+                some <| s!" :=\n  fun b h0 hb => inv_side_den (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ [\"=>\", \"/\\\\\", \"'\", \"[A]_\"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho))\n" ++
+                  s!"    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) {f1} {f2}\n" ++
+                  s!"    (fun _ _ => closeE_imp_self (hs := []) (S_none M c \"=>\" (by decide +kernel)) (by simp) _) b h0 hb ({fj} b h0 hb)\n"
+              else some " := by\n  sorry\n"
+            | none => some " := by\n  sorry\n"
         | none => match (liveShape fm g.claim (unfolds g)).bind fun _ => liveShape fm g.claim with
           | some l =>
             let facts := facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)
