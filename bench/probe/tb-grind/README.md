@@ -27,7 +27,7 @@ absolute numbers are inflated.
   Typing_holds proved in both, 18 open steps in both. At the base step cap 2000000 Typing is not proved (Typing_12).
 - Typing_12's grinds at K unset (thousand heartbeats): 249031, 113640, 112119, and ONE of 2327215-2327262 that succeeds. K does not need to exceed it:
   under K in {100000, 200000, 400000, 1000000} that grind fails at the cap and `tla_finish` goes on to `tla_branch; all_goals tla_grind`, which closes the step.
-  Typing_12 alone, step cap 3000000: K unset 554 s, K=100000 (see below), 200000 323 s, 400000 404 s, 1000000 567 s; proved at each. At K=100000 it also proves at step cap 3000000 but not at 1000000 / 500000 / 250000.
+  Typing_12 alone, step cap 3000000: K unset 554 s, K=100000 not timed alone, 200000 323 s, 400000 404 s, 1000000 567 s; proved at each. At K=100000 it also proves at step cap 3000000 but not at 1000000 / 500000 / 250000.
 - Largest grind that succeeded (thousand heartbeats): tests/prove 80689 (TwoPhase), LamportMutex 81213, Peterson 68204. K below ~85000 would lose proofs; K=100000 is the smallest of {100000, 200000, 400000, 1000000} and loses none, so the larger K were not run over tests/prove or Peterson whole.
 - LamportMutex_proofs (profiler, -DElab.async=false, 3000 s cap, 3 lean processes at once): K=100000 did NOT finish: timeout at 3000 s, after 419 of 658 theorems
   (it was in BasicInvariant_12_21_3a/32, line ~22767 of 25074; 3a alone took 471 s); 30 steps fell to sorry by then. K unset: probe/lamport-full also timed out at 3000 s.
