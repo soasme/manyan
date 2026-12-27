@@ -290,6 +290,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 56 | A temporal property in a simulation, under a `VIEW` or `SYMMETRY` † | merges the behavior's states that either makes one: a behavior that satisfies it may be reported | as TLC | checks every state, neither merging any | a counterexample is a behavior; #1207 |
 | 57 | A refusal of TLA+: an unbounded quantifier or `CHOOSE`, one over `Nat`, a real, `\EE`, `\AA`, `-+->` † | its error | as TLC | TLC's error and a line saying what the construct is and what to do | the construct is TLA⁺; #165 |
 | 58 | A violation whose next states, past `-maxSetSize`, are too many to rebuild the trace among † | the trace without its last state, then `Too many possible next states` | as TLC | the whole trace | the behavior has that state; #962 |
+| 55 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -297,6 +298,7 @@ covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
 Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840, row 54 with #962. Row 10, a cycle back into its first state, went
+Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840, row 55 with #827. Row 10, a cycle back into its first state, went
 with TLC 8650790 (tlaplus#1559), which prints it as `-strict` did.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.
