@@ -55394,7 +55394,7 @@ static void tl_install(const char *dir, TlPackages ps, TlPackages old, int curre
             int copy = target && tl_no_links(dir);
             if (same && !linked && (!target || copy)) continue;
             if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
-            if (copy) printf("tlasm: copied %s, as this system makes no symlink: run manyan -sync after editing %s\n", path, ps.v[i].path);
+            if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", tl_name(ps.v[i].files[k]), ps.v[i].path);
             if (target && !copy) remove(tl_staged(path));
             if (target && !copy ? symlink(target, tl_staged(path)) != 0 : !tl_stage(path, text->s, text->n)) {
                 while (nstaged) remove(tl_staged(staged[--nstaged]));
