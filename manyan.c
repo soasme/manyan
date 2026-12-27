@@ -29695,7 +29695,10 @@ static void cov_build(void) {
     int n = init_expr ? inits == &init_expr ? 1 : init_expr->n : 0;
     for (int i = 0; i < n; i++) {
         Def *d = ninits == n ? cov_named(init_names[i]) : NULL;
-        cov_add_root(cov_root(cov_inits, 'I', inits[i], d, d ? d->name : 0));
+        Cov *r = cov_root(cov_inits, 'I', inits[i], d, d ? d->name : 0);
+        /* through a substituting instance: TLC's suffix is its INSTANCE statement */
+        if (d && init_wheres[i] && init_wheres[i]->mod != r->pred->mod) r->pred = init_wheres[i];
+        cov_add_root(r);
     }
     int first = ncov_roots;
     for (int a = 0; a < nactions; a++) {
@@ -29998,7 +30001,7 @@ static void cov_label(Buf *b, Cov *r) {
     for (int i = 0; f && i + 1 < f->ntoks; i++) {
         Tok *t = &f->toks[i];
         if (t->line != w->l1 || t->col != w->c1) continue;
-        if (r->at) l2 = t->eline, c2 = t->ecol;
+        if (bang) l2 = t->eline, c2 = t->ecol;
         if (is_op(t + 1, "(") || is_op(t + 1, "["))
             for (int depth = 0, j = i + 1; j < f->ntoks; j++) {
                 depth += is_op(&f->toks[j], "(") || is_op(&f->toks[j], "[");

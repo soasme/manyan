@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<level line 6, col 10 to line 6, col 14 of module coverage_unnamed_instance>: 2
+<Init line 4, col 1 to line 4, col 4 of module Meter (7 1 7 14)>: 1:1
+  line 4, col 9 to line 4, col 17 of module Meter: 1
+<Action line 7, col 1 to line 7, col 14 of module coverage_unnamed_instance>: 2:2
+  line 7, col 1 to line 7, col 14 of module coverage_unnamed_instance: 5
+  line 5, col 9 to line 5, col 17 of module Meter: 2
+  |line 5, col 9 to line 5, col 13 of module Meter: 3
+  line 5, col 22 to line 5, col 39 of module Meter: 2
+End of statistics.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0
