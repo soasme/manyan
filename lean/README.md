@@ -1224,6 +1224,23 @@ Not proved there yet:
   open, as a value kept unevaluated stands for a set only as `\in` answers
   of it.
 
+The open part of the semantics scoreboard's rows 15 (`f[x]`, `DOMAIN`), 16
+(`[x \in S |-> e]`), 28 (`LET`) and 44 (higher-order operators), each a function
+or set ref keeps unevaluated (`tests/ref`):
+
+- A function whose body is a set or a function, named or applied in place
+  (`Sub == [i \in Nat |-> SUBSET {i}]`, `[i \in Nat |-> [j \in Nat |-> i + j]]`:
+  `FragFcnLazy` Outside*, `FragPartLazy` OutsideBody and OutsideApart,
+  `FragPartFcn` OutsideMember, `ExceptLazy` 4 and 5, `FcnLazyOps` 6). `LazyFcnRep`
+  and `FcnValRep` give a `Rep` where the function is applied, which is a value written
+  out; the application of these is a set or a function kept unevaluated, which has
+  no rep yet (`SetRep` on application, `EnvRep` and `update_fcnValRep` for it).
+- A recursive function `[fact EXCEPT ![0] = 5]` (`ExceptLazy` 6): `fact` is read only
+  where it is applied inside its own body (`appSelf`), and `FcnE` names only the
+  definitions `f == [x \in S |-> e]` (`θ.fcns`).
+- An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
+  (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
+
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it
 checks first (`model_assume_holds`, `assumeReport`), for each invariant,
