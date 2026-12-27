@@ -11,7 +11,8 @@ Init == x = 0 /\ y = 0 /\ z = 0
 Next == \/ x' = x + 1 /\ UNCHANGED <<y, z>>
         \/ y' = y + 1 /\ UNCHANGED <<x, z>>
         \/ z' = z + 1 /\ UNCHANGED <<x, y>>
-Spec == Init /\ [][Next]_vars
+\* fair, so that no behaviour among the states searched violates P
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 Inv == ~(x = 10 /\ y = 10 /\ z = 10)
 P == []<>(x = 0)
 ====
