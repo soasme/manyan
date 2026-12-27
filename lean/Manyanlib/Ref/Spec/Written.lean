@@ -428,7 +428,7 @@ theorem written_property_holds_model {mods : List Module} {m₀ fm m : Module} {
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties)
     (hwm : (modelExprs md).all (writtenOkL? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O) = true) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+    ∃ e f Z, (x, e) ∈ md.properties ∧ toLtl md.c [] false e 0 Z = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true ∧
           writtenAtomOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O a = true) →
@@ -437,8 +437,8 @@ theorem written_property_holds_model {mods : List Module} {m₀ fm m : Module} {
       (∀ i, writtenStep M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b i) (b (i + 1))) →
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos =>
         M.holds (writtenAtom M ι (M.writtenScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ ops) (substLets mods m₀ fm) mods m₀ a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨e, f, hxe, hf, hn⟩ := model_property_holds_model h3 hsub hw hmd hord hok hspec h hx
-  refine ⟨e, f, hxe, hf, fun ha V M hM ι hι b hi hs hsat => ?_⟩
+  obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_model h3 hsub hw hmd hord hok hspec h hx
+  refine ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι b hi hs hsat => ?_⟩
   have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hio hob hlb (writtenConsts?_later hcs) hwm
   refine hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι b ((written_init key).1 hi)
     (fun i => (written_step key).1 (hs i)) ((Ltl.sat_congr _ (ha.imp fun a h k pos => ?_)).1 hsat)
@@ -473,8 +473,8 @@ theorem written_property_violated_model {mods : List Module} {m₀ fm m : Module
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties)
     (hwm : (modelExprs md).all (writtenOkL? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O) = true) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+    ∃ e f, (x, e) ∈ md.properties ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), toLtl md.c [] false e 0 (md.settledOn trace j hj) = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true ∧
           writtenAtomOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O a = true) →
@@ -484,10 +484,10 @@ theorem written_property_violated_model {mods : List Module} {m₀ fm m : Module
       (∀ i, writtenStep M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b i) (b (i + 1))) ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos =>
         M.holds (writtenAtom M ι (M.writtenScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ ops) (substLets mods m₀ fm) mods m₀ a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := model_property_violated_model h3 hsub hw hmd hcon hacon hord hok hspec h hx
-  refine ⟨e, f, hxe, hf, trace, j, hj, fun ha V M hM ι hι => ?_⟩
+  obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := model_property_violated_model h3 hsub hw hmd hcon hacon hord hok hspec h hx
+  refine ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => ?_⟩
   have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hio hob hlb (writtenConsts?_later hcs) hwm
-  obtain ⟨h1, h2, hsat⟩ := hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι
+  obtain ⟨h1, h2, -, hsat⟩ := hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι
   exact ⟨(written_init key).2 h1, fun i => (written_step key).2 (h2 i),
     (Ltl.sat_congr _ (ha.imp fun a h k pos => by rw [writtenAtom_eq (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hio hob hlb (writtenConsts?_later hcs) h.2.2])).2 hsat⟩
 

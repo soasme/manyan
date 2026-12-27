@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What tlapsbench.py counts as built and as proved.  Run from the repository root."""
 import os, subprocess, tempfile
-from tlapsbench import compiled, counted, sh, totals
+from tlapsbench import TIMING_LIMITED, compiled, counted, sh, totals
 
 PANIC = "INTERNAL PANIC: out of memory\n"
 OK = "'M.Safety_holds' depends on axioms: [propext, Classical.choice, Quot.sound]\n"
@@ -37,10 +37,14 @@ for args, want in CASES:
     row = compiled(*args)
     got = (row["compile"], row["proved"], row["open_steps"])
     assert got == want, (args, got)
-    rows.append(row | {"static": "OK"})
-rows.append({"static": "OK", "compile": "no-file", "open_steps": None})
+    rows.append(row | {"name": "M.tla", "static": "OK"})
+rows.append({"name": "M.tla", "static": "OK", "compile": "no-file", "open_steps": None})
 t = totals(rows)
 assert (t["open_steps"], t["open_unknown"], t["generated"], t["not_generated"]) == (1, 5, 10, 1), t
+
+limited = {"name": next(iter(TIMING_LIMITED)), "static": "OK", "theorems": 2, "proved": ["A", "B"], "compile": "ok", "open_steps": 3}
+u = totals(rows + [limited])
+assert u == t | {"modules": t["modules"] + 1, "generated": t["generated"] + 1, "timing_limited_proved": 2}, u
 
 # a real process killed
 with tempfile.TemporaryDirectory() as tmp:
