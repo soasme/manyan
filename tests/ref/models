@@ -248,6 +248,8 @@ LandAfterList
 LandLor
 CfgRows
 InstRec
+RecursiveUnfixedNot
+RecursiveUnfixedMany
 CaseArg
 FragFcnLazy
 FragPart
