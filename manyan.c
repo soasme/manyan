@@ -41656,7 +41656,7 @@ static void live_prefix(int n) {
     int saved_expanded = expanded;
     sigjmp_buf *outer = handler, live;
     EvalState es = eval_save();
-    Arena step = scratch_arena;
+    Arena step = scratch_arena, *saved = arena;
     scratch_arena = (Arena){0};
     arena = &perm_arena;
     collect_fairnesses();
@@ -41680,6 +41680,7 @@ static void live_prefix(int n) {
     arena_free(&scratch_arena);
     scratch_arena = step;
     eval_restore(es);
+    arena = saved;
     expanded = saved_expanded;
 }
 
@@ -41691,11 +41692,13 @@ static void live_watch(int n) {
             stop(live_report(failed == 2));
         }
     }
-    /* The violations from 2^20 states, so that a smaller state space ends
-       as TLC ends it, before its first check, then at each four times as
-       many, the checks costing together a third of the last; not with -minimize, whose
-       shortest counterexample is the whole graph's. */
-    if (ntemporal_props && !minimize && n >= 1 << 20 && n >= 4 * live_checked) {
+    /* The violations from 1024 states, as TLC's first progress report finds
+       one long before a slow search ends, then at each four times as many,
+       the checks costing together a third of the last. By the states and
+       not the clock, so that a model reports the same violation each time.
+       Not with -minimize, whose shortest counterexample is the whole
+       graph's. */
+    if (ntemporal_props && !minimize && n >= 1024 && n >= 4 * (int64_t)live_checked) {
         live_checked = expanding = n;
         live_prefix(n);
     }
