@@ -65,7 +65,8 @@ property Done proved as written (tsem, spec)
 Nested
 property Done proved as written (tsem, spec)
 Table
-not proved: an operator the configuration defines by rows is not of the fragment
+invariant Inv proved
+deadlock proved
 Primed
 not proved: Next in the next-state action is not of the fragment
 Forms
@@ -618,6 +619,13 @@ deadlock proved
 CfgInstMod
 invariant Inv proved
 deadlock proved
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet
@@ -690,8 +698,8 @@ OpenCycle
 deadlock proved as written
 property P proved (tsem)
 Spliced
-invariant Here proved
-deadlock proved
+invariant Here proved as written
+deadlock proved as written
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
 SetVal
@@ -739,12 +747,15 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
-RecursiveUnfixedNot
-assumption 1 not proved: R(n + 1) is not of the fragment
-RecursiveUnfixedMany
-assumption 1 proved
-assumption 2 proved
-assumption 3 proved
+ExtOwnInst
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstMore
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstParams
+invariant Inv proved as written
+deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
@@ -778,6 +789,25 @@ invariant OfSubset proved as written
 invariant OfDef proved as written
 invariant OfUnion proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+CaseGuard
+deadlock proved as written
+property Cycle proved as written (tsem, spec)
+property Wrong proved as written (tsem, spec)
+property Other proved as written (tsem, spec)
+property NotOther proved as written (tsem, spec)
+CaseClash
+deadlock proved as written
+property Clash not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseGap
+deadlock proved as written
+property Gap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseSame
+deadlock proved as written
+property Same proved as written (tsem, spec)
+property SameBad proved as written (tsem, spec)
+CaseReach
+deadlock proved as written
+property Reach proved as written (tsem, spec)
 FragMapApp
 assumption 1 proved as written
 invariant Enumerated proved as written
@@ -796,3 +826,33 @@ invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+module_override_constraint
+invariant C2 proved as written
+deadlock proved as written
+module_override_invariant
+invariant CF proved as written
+deadlock proved as written
+module_override_unscoped
+invariant Uses proved as written
+deadlock proved as written
+module_override_scoped_first
+invariant Uses proved as written
+deadlock proved as written
+LandAfterList
+assumption 1 proved as written
+assumption 2 proved as written
+LandLor
+assumption 1 proved as written
+CfgRows
+invariant Inv proved
+invariant Bad proved
+deadlock proved
+InstRec
+invariant Inv proved as written
+invariant Ok proved as written
+RecursiveUnfixedNot
+assumption 1 not proved: R(n + 1) is not of the fragment
+RecursiveUnfixedMany
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
