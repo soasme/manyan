@@ -455,13 +455,13 @@ set_option maxHeartbeats 9000000 in
 theorem Safety_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Inv», «lookup_Init», «lookup_NAssumption»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_Inv», «lookup_Init», «lookup_NAssumption»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Inv», «lookup_Init», «lookup_NAssumption»]) | (intro s t; have := hA s t; tla_bounded 2000000 (tla [«lookup_Inv», «lookup_Init», «lookup_NAssumption»])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safety_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Inv», «lookup_Next», «lookup_NAssumption»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_Inv», «lookup_Next», «lookup_NAssumption»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Inv», «lookup_Next», «lookup_NAssumption»]) | (intro s t; have := hA s t; tla_bounded 2000000 (tla [«lookup_Inv», «lookup_Next», «lookup_NAssumption»])) | sorry
 
 theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :

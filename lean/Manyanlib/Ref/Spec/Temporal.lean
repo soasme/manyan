@@ -4,8 +4,9 @@ import Manyanlib.Ref.Spec.Den
 # What a temporal formula means
 
 `tden` says what a temporal formula means of a behavior of a model:
-`[]` as *Specifying Systems* defines it, and `<>`, `~>`, `WF` and `SF` as
-Lamport defines them from it. A part that is not temporal means what `den`
+`[]` as *Specifying Systems* defines it, `<>`, `~>`, `WF` and `SF` as
+Lamport defines them from it, `\EE` and `\AA` as *The Temporal Logic
+of Actions* defines them, and `-+->` as *Specifying Systems* does. A part that is not temporal means what `den`
 says of the behavior's first step. This file, with `Den.lean` and
 `Logic.lean`, is what a reader trusts of a property.
 
@@ -16,12 +17,14 @@ temporal scope gives each name that means a temporal formula what it means
 of a behavior, of its arguments; a name bound to no temporal formula is
 `none` there, and `den` reads it.
 
+A `CASE` is read as TLA⁺ defines it, `CHOOSE v : (p1 /\ v = e1) \/ ...`
+(`caseSat`): the arm's value where its true arms agree, open where they
+differ or none is true and there is no `OTHER`.
+
 Where TLA⁺ leaves the value open, `tden` is `False` (so its negation
-`True`): a `CASE` of several guards true, or of none and no `OTHER`; a
-`RECURSIVE` temporal operator no finite expansion fixes; an operator it
-does not read (`-+->`, `\EE`); an operator not temporal applied to a
+`True`): a `RECURSIVE` temporal operator no finite expansion fixes; an operator not temporal applied to a
 temporal argument; an atom of no Boolean value. Every bridge excludes
-these (`caseArm`, `tsemOk?`, `valsOk?`, `propAtomOk?`).
+these (`tsemOk?`, `valsOk?`, `propAtomOk?`).
 -/
 namespace Manyanlib.Ref.Spec
 universe u
@@ -65,7 +68,27 @@ def TEntry.arg {U : Type u} : TEntry U → Bool × TOp U := fun (k, t) => (k, fu
 abbrev TScope (U : Type u) := List (_root_.String × Option (TEntry U))
 
 /-- The operators that make a formula temporal. -/
-def temporalOps : List _root_.String := ["[]", "<>", "~>", "WF_", "SF_"]
+def temporalOps : List _root_.String := ["[]", "<>", "~>", "WF_", "SF_", "\\EE", "\\AA", "-+->"]
+
+/-- `σ` is `τ` with stuttering steps added: each state of `τ` in turn, each
+one or more times, finitely many. (`f` is unbounded: a behavior that ends
+stuttering forever stretches a `τ` that repeats its last state forever,
+as `♮` keeps it.) -/
+def Stretches {S : Type _} (σ τ : Nat → S) : Prop :=
+  ∃ f : Nat → Nat, f 0 = 0 ∧ (∀ k, f (k + 1) = f k ∨ f (k + 1) = f k + 1) ∧
+    (∀ n, ∃ k, f k = n) ∧ ∀ k, σ k = τ (f k)
+
+/-- `♮σ = ♮ρ`: both are one behavior with stuttering steps added. -/
+def StutterEq {S : Type _} (σ ρ : Nat → S) : Prop := ∃ τ, Stretches σ τ ∧ Stretches ρ τ
+
+/-- `\EE hs : P`: of the behavior `σ`, `P` of some behavior `r` with `σ`'s
+stuttering added and removed (`StutterEq`) and each variable of `hs` given
+values of its own, one name at a time (`\EE h, g : P` is `\EE h : \EE g : P`). -/
+def hide {U : Type u} (hs : List _root_.String) (P : Behavior U → Prop) (σ : Behavior U) : Prop :=
+  match hs with
+  | [] => P σ
+  | h :: hs => ∃ (r : Behavior U) (v : _root_.Nat → U), StutterEq σ r ∧
+      hide hs P fun k x => if x = h then v k else r k x
 
 mutual
 /-- `e` is temporal: it applies a temporal operator, or names a temporal
@@ -97,38 +120,83 @@ def temArms {U : Type u} (τ : TScope U) : List (Expr × Expr) → Bool
   termination_by structural l => l
 end
 
+/-- A formula not temporal applies neither `\EE` nor `\AA`. -/
+theorem tem_op_ne {τ : TScope U} {o : _root_.String} {args : List Expr} (h : tem τ (.op o args) = false) :
+    o ≠ "\\EE" ∧ o ≠ "\\AA" := by
+  unfold tem at h
+  simp only [Bool.or_eq_false_iff] at h
+  constructor <;> rintro rfl <;> simp [temporalOps] at h
+
+/-- Whether `ENABLED A` where an instance marks `A` (`enabledMarks`) is
+`e`, or one of the parts of `e` joined by `~`, `/\`, `\/`, `=>` and `<=>`. -/
+def marksIn : Expr → Bool
+  | .op "ENABLED" [y] => (enabledMarks y).isSome
+  | .op "~" [a] => marksIn a
+  | .op "/\\" [a, c] | .op "\\/" [a, c] | .op "=>" [a, c] | .op "<=>" [a, c] => marksIn a || marksIn c
+  | _ => false
+
 namespace Model
 variable {U : Type u} (M : Model U)
 
-/-- `e` is true of `b`'s first step, as `den` reads it; but `ENABLED A`
+/-- `e` is true at the moment `m`, as `den` reads it; but `ENABLED A`
 where an instance marks `A` (`enabledMarks`, as `Expr.markAt` writes
 it), as Specifying Systems has `I!(ENABLED A)` (§17.8): `ENABLED` of `A`'s
 twin `t`, each variable `x` the instance takes as its own valued `z` in
-the current state, as `atomIn` reads it. Only an `ENABLED` that is the
-whole atom: one inside a larger atom (`ENABLED I!A /\ P`) `den` reads with
-a value TLAPS's axioms leave open, which is sound but not complete, and
-the bridges exclude it (#289). -/
-def atom (ρ : Scope U) (e : Expr) (b : Behavior U) : Prop :=
+the current state, as `atomIn` reads it. So too one in a larger atom, if
+only `~`, `/\`, `\/`, `=>` and `<=>` join it to the rest (`marksIn`): they
+are read as connectives of the parts, which `den` reads as those of the
+atom's. One deeper (under a quantifier, `IF`, `CASE` or an operator
+applied to it) `den` reads with a value TLAPS's axioms leave open, which
+is sound but not complete, and the bridges exclude it (#289). -/
+def atomAt (ρ : Scope U) (e : Expr) (m : Moment U) : Prop :=
   match e with
   | .op "ENABLED" [y] => match enabledMarks y with
     | some (xs, t) => ∃ n, M.holds (M.den ρ t
         { cur := fun x => match xs.lookup x with
-            | some z => M.den ρ (.name z) ⟨b 0, b 1, false⟩
-            | none => b 0 x,
+            | some z => M.den ρ (.name z) m
+            | none => m.cur x,
           nxt := n })
-    | none => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)
-  | _ => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)
+    | none => M.holds (M.den ρ e m)
+  | .op "~" [a] => if marksIn a then ¬ atomAt ρ a m else M.holds (M.den ρ e m)
+  | .op "/\\" [a, c] => if marksIn a || marksIn c then atomAt ρ a m ∧ atomAt ρ c m else M.holds (M.den ρ e m)
+  | .op "\\/" [a, c] => if marksIn a || marksIn c then atomAt ρ a m ∨ atomAt ρ c m else M.holds (M.den ρ e m)
+  | .op "=>" [a, c] => if marksIn a || marksIn c then (atomAt ρ a m → atomAt ρ c m) else M.holds (M.den ρ e m)
+  | .op "<=>" [a, c] => if marksIn a || marksIn c then (atomAt ρ a m ↔ atomAt ρ c m) else M.holds (M.den ρ e m)
+  | _ => M.holds (M.den ρ e m)
+
+/-- `e` is true of `b`'s first step. -/
+def atom (ρ : Scope U) (e : Expr) (b : Behavior U) : Prop := M.atomAt ρ e ⟨b 0, b 1, false⟩
+
+/-- An atom in which no instance marks `ENABLED` is what `den` says of the first step. -/
+theorem atom_plain {ρ : Scope U} {e : Expr} (h : marksIn e = false) (b : Behavior U) :
+    M.atom ρ e b ↔ M.holds (M.den ρ e ⟨b 0, b 1, false⟩) := by
+  unfold atom atomAt
+  split
+  · next y => cases hm : enabledMarks y <;> simp_all [marksIn]
+  · next a => simp_all [marksIn]
+  · next a c => simp_all [marksIn]
+  · next a c => simp_all [marksIn]
+  · next a c => simp_all [marksIn]
+  · next a c => simp_all [marksIn]
+  · exact Iff.rfl
 
 /-- `u` is in the bound `s` of a quantifier, as `den` reads it at `b`'s
 first step: any value, where `s` is `$any` (an unbounded one). -/
 def inBound (ρ : Scope U) (s : Expr) (u : U) (b : Behavior U) : Prop :=
   s = .name "$any" ∨ M.holds (M.mem u (M.den ρ s ⟨b 0, b 1, false⟩))
 
-/-- `CASE`: the arm of the one guard that holds, else `OTHER` if no guard
-holds; else nothing is true. -/
+/-- `CASE p1 -> e1 [] ... [] pn -> en [] OTHER -> o`, as TLA⁺ defines it
+(CaseExpressions.thy): the value the choice function picks among the true
+arms (and `OTHER`, where no guard is true), each arm as the truth value it
+means of the behavior. It is the arm's value where one guard, or every
+true arm, says the same; open (as `CHOOSE x : FALSE` is) where the true
+arms differ, or none is true and there is no `OTHER`. -/
 def caseSat (arms : List (Prop × Prop)) (other : Option Prop) : Prop :=
-  (∃ i : Fin arms.length, arms[i].1 ∧ (∀ j : Fin arms.length, j ≠ i → ¬ arms[j].1) ∧ arms[i].2) ∨
-    ((∀ g ∈ arms, ¬ g.1) ∧ ∃ p, other = some p ∧ p)
+  let ps := M.tuple (arms.map (M.ofProp ·.1))
+  let es := M.tuple (arms.map (M.ofProp ·.2))
+  M.holds (match other with
+    | none => M.Case ps es
+    | some o => M.CaseOther ps es (M.ofProp o))
 
 /-- An operator's parameters bound to its arguments' temporal meanings;
 one given none, or no argument, is not temporal. -/
@@ -169,6 +237,10 @@ def tprim (ρ : Scope U) : _root_.String → List Expr → List (TProp U) → TP
   -- `SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v`
   | "SF_", [v, a], _ => fun b => (∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (i + (j + k))) →
       ∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (i + (j + k))
+  -- `F -+-> G`, *Specifying Systems* §16.2.4 (`WhilePlus`, `Open.lean`): `F` true of a prefix is `F` true of
+  -- some behavior that starts with it
+  | "-+->", _, [a, g] => fun b => (a b → g b) ∧
+      ∀ n, (∃ t : Behavior U, (∀ i < n, t i = b i) ∧ a t) → ∃ t : Behavior U, (∀ i < n + 1, t i = b i) ∧ g t
   | "IF", [p, _, _], [_, a, g] => fun b => (M.atom ρ p b → a b) ∧ (¬ M.atom ρ p b → g b)
   | _, _, _ => fun _ => False
 
@@ -184,6 +256,9 @@ def targ (ρ : Scope U) (τ : TScope U) (e : Expr) (te : TProp U) (tb : Scope U 
     | _ => t
   | _ => t
 
+/-- The scope that reads each name of `hs` as the variable it is. -/
+def hidden (hs : List _root_.String) (ρ : Scope U) : Scope U := hs.map (fun h => (h, Meaning.exp (M.free h))) ++ ρ
+
 mutual
 /-- What the temporal formula `e` means of the behavior `b`, its names
 read in `ρ` and, those that are temporal, in `τ`. -/
@@ -192,6 +267,10 @@ noncomputable def tden (ρ : Scope U) (τ : TScope U) (e : Expr) (b : Behavior U
   | .name x => match τ.lookup x with
     | some (some (true, t)) => t [] [] b
     | _ => M.atom ρ (.name x) b
+  -- `\EE h : F`, as Lamport defines it (`Hidden`, `Open.lean`); `h` is a variable of `F`
+  | .op "\\EE" [.lambda hs body] => hide hs (tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) body) b
+  -- `\AA h : F` is `~\EE h : ~F`
+  | .op "\\AA" [.lambda hs body] => ¬ hide hs (fun b => ¬ tden (M.hidden hs ρ) (hs.map ((·, none)) ++ τ) body b) b
   | .op o args => if !tem τ (.op o args) then M.atom ρ (.op o args) b else match τ.lookup o with
     | some (some (_, t)) => tdenArgs ρ τ args fun ts => t (M.denArgs ρ args) ts b
     | some none => False
@@ -207,7 +286,7 @@ noncomputable def tden (ρ : Scope U) (τ : TScope U) (e : Expr) (b : Behavior U
       else (x, .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ
     tden ρ' ((x, M.entry ρ τ ps d fun ρ τ => tden ρ τ d) :: τ) body b
   | .case arms other => if !tem τ (.case arms other) then M.atom ρ (.case arms other) b else
-    tdenArms ρ τ arms b fun gs => tdenOther ρ τ other b (caseSat gs)
+    tdenArms ρ τ arms b fun gs => tdenOther ρ τ other b (M.caseSat gs)
   | e => if !tem τ e then M.atom ρ e b else False
   termination_by structural e
 
@@ -246,6 +325,51 @@ noncomputable def tdenOther (ρ : Scope U) (τ : TScope U) : Option Expr → Beh
   termination_by structural o => o
 
 end
+
+/-- An operator other than `\EE` and `\AA` is read by its scope's entry, else as a connective. -/
+theorem tden_op {ρ : Scope U} {τ : TScope U} {o : _root_.String} {args : List Expr} {b : Behavior U}
+    (ho : o ≠ "\\EE" ∧ o ≠ "\\AA") :
+    M.tden ρ τ (.op o args) b = (if !tem τ (.op o args) then M.atom ρ (.op o args) b else match τ.lookup o with
+      | some (some (_, t)) => M.tdenArgs ρ τ args fun ts => t (M.denArgs ρ args) ts b
+      | some none => False
+      | none => M.tdenList ρ τ args fun ps => M.tprim ρ o args ps b) := by
+  rw [tden]
+  all_goals first
+    | rfl
+    | exact fun _ _ h _ => absurd h ho.1
+    | exact fun _ _ h _ => absurd h ho.2
+
+section
+variable {M}
+
+theorem tdenArms_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
+    ∀ (l : List (Expr × Expr)) (k : List (Prop × Prop) → Prop), M.tdenArms ρ τ l b k ↔
+      k (l.map fun q => (M.atom ρ q.1 b, M.tden ρ τ q.2 b))
+  | [], k => by unfold tdenArms; rfl
+  | (p, e) :: as, k => by unfold tdenArms; rw [tdenArms_eq b as]; rfl
+
+theorem tdenOther_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
+    ∀ (o : Option Expr) (k : Option Prop → Prop), M.tdenOther ρ τ o b k ↔ k (o.map fun e => M.tden ρ τ e b)
+  | none, k => by unfold tdenOther; rfl
+  | some e, k => by unfold tdenOther; rfl
+
+end
+
+/-- A part `tem` finds not temporal is its atom. -/
+theorem tden_quiet {ρ : Scope U} {τ : TScope U} {e : Expr} (h : tem τ e = false) (b : Behavior U) :
+    M.tden ρ τ e b ↔ M.atom ρ e b := by
+  cases e with
+  | name x =>
+    unfold tem at h; unfold tden
+    split
+    · next t ht => rw [ht] at h; cases h
+    · rfl
+  | op o args => rw [M.tden_op (tem_op_ne h)]; simp only [h]; rfl
+  | bind k x s body =>
+    cases k <;> (unfold tden; rw [h]; rfl)
+  | letIn x ps d body => unfold tden; rw [h]; rfl
+  | case arms o => unfold tden; rw [h]; rfl
+  | _ => unfold tden; rw [h]; rfl
 
 /-- Entries for the names `ks`, each with whether it is temporal of
 itself, its meaning read off `H` by position, from `i`. -/

@@ -65,7 +65,7 @@ theorem Clean.cons {y : _root_.String} (hy : y ∉ posOps) {ρ : Scope U} (c : C
   simp only [List.lookup, this]; exact c o ho
 
 theorem mf_den_conn {o : _root_.String} {ρ : Scope U} (ho : ρ.lookup o = none) (a b : Expr)
-    (ho' : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"]) (m : Moment U) :
+    (ho' : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED", "\\cdot"]) (m : Moment U) :
     M.den ρ (.op o [a, b]) m = M.op o [M.den ρ a m, M.den ρ b m] := by
   rw [den, ho]; simp only; rw [prim_op ho']; rfl
 
@@ -324,7 +324,7 @@ termination_by e => sizeOf e
 decreasing_by all_goals (simp_wf; omega)
 
 theorem mf_den_conn1 {o : _root_.String} {ρ : Scope U} (ho : ρ.lookup o = none) (a : Expr)
-    (ho' : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"]) (m : Moment U) :
+    (ho' : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED", "\\cdot"]) (m : Moment U) :
     M.den ρ (.op o [a]) m = M.op o [M.den ρ a m] := by
   rw [den, ho]; simp only; rw [prim_op ho']; rfl
 

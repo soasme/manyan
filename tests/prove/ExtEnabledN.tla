@@ -1,0 +1,3 @@
+---- MODULE ExtEnabledN ----
+EXTENDS ExtEnabledE
+====
