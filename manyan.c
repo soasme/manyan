@@ -29898,6 +29898,8 @@ struct Cov {
     char primed;          /* in an action, an assignment or what is kept: printed though never reached */
     char unchanged;       /* UNCHANGED e, printed with the count of what it keeps */
     char once;            /* a substitute TLC caches: counted at most once per count of the node above */
+    char cached;          /* a property's substitute, whose unprimed reads TLC caches */
+    int64_t read;         /* the evaluation a cached one last counted an unprimed read in */
     char kept;            /* a variable UNCHANGED or [A]_e keeps: counts the steps that keep it */
     int name;             /* a root's: the name of its definition, 0 for none */
     Def *def;             /* a root's: that definition, NULL for none */
@@ -29922,6 +29924,7 @@ static struct { Env *env; int n; } cov_lets[256];   /* the definitions of the LE
 static int ncov_lets;
 static Expr *cov_enumerated;   /* the set gen enumerates once it is evaluated */
 static Expr *cov_tested, *cov_looked_up;   /* a step's = or \in on an assigned variable, and its left side: not counted */
+static int64_t cov_evals;   /* evaluations of checks begun */
 static EvalFn eval_cov_fns[K_WHILE + 1];
 
 static Cov **cov_all;   /* every node, in the order made: the same in every worker */
@@ -30127,7 +30130,12 @@ static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name) {
     if ((pred->kind == K_CALL || pred->kind == K_INSTCALL) && !pred->n && pred->def->kind == D_OP && !pred->def->native && pred->def->body) {
         if (pred->kind == K_INSTCALL)
             for (int i = 0; i < pred->ndefs; i++)
-                for (int j = 0; j < pred->defs[i]->nsubst; j++) cov_walk(pred->defs[i]->subst_expr[j], r, 0);
+                for (int j = 0; j < pred->defs[i]->nsubst; j++) {
+                    Expr *x = pred->defs[i]->subst_expr[j];
+                    Cov *before = r->last;
+                    cov_walk(x, r, 0);
+                    if (rel == 'P' && x->kind == K_DECL && r->last != before) r->last->cached = 1;
+                }
         if (!r->def && rel != 'P') r->def = pred->def, r->name = pred->def->name;
         pred = pred->def->body;
     }
@@ -30298,6 +30306,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
         Cov *r = error_check ? error_check->cov : NULL;
         if (!r) return eval_kind[e->kind](e, c);
         cov_at = r;
+        cov_evals++;
         Value *v = eval_cov(e, c);
         cov_at = NULL;
         if (r->rel == 'C' && v->kind == V_BOOL) cov_inc(v->u.i ? &r->cost : &r->count, 1);
@@ -30305,6 +30314,10 @@ static Value *eval_cov(Expr *e, Ctx c) {
     }
     if (e == cov_looked_up) return eval_kind[e->kind](e, c);
     Cov *n = cov_find(at, e);
+    if (n && n->cached && !prime_now) {
+        if (n->read == cov_evals) return eval_kind[e->kind](e, c);
+        n->read = cov_evals;
+    }
     /* As TLC, an operator's application stepped through is not evaluated,
        nor what UNCHANGED keeps. */
     int tested = e == cov_tested;
@@ -53378,7 +53391,7 @@ static void reset_check(void) {
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
     Z(cov_at); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1;
-    Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
+    Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(cov_evals); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
