@@ -9,7 +9,7 @@ in `ref`'s flattening of it, its constants each a configuration's value.
 `manyan-sem prove` needs it of constants of any values, and of the
 flattening without its static checks, which the kernel can compute:
 `flatOk?_at` gives it of any `ValScope`, which the constants `xs`, each
-`c`'s value, are. -/
+`c`'s value, and the operator constants `ys`, each `c`'s operator, are. -/
 
 namespace Manyanlib.Ref.Spec.Model
 variable {U : Type _} {M : Model U}
@@ -19,35 +19,13 @@ compute it) the goal is left open as `sorry`, as a step it cannot prove is:
 what the file builds on stays checked, and no theorem rests on that goal. -/
 macro "kdecide" : tactic => `(tactic| first | decide +kernel | sorry)
 
-/-- The constants `xs`, each `c`'s value, are a `ValScope`. -/
-theorem valScope_consts (xs : List _root_.String) (c : _root_.String → U) :
-    ValScope (xs.map fun y => (y, Meaning.exp fun _ => c y)) xs := fun y => by
-  by_cases hy : y ∈ xs
-  · refine .inl ⟨hy, fun _ => c y, ?_⟩
-    induction xs with
-    | nil => simp at hy
-    | cons x xs ih =>
-      by_cases e : y = x
-      · subst e; simp
-      · have hb : (y == x) = false := beq_false_of_ne e
-        simp only [List.map_cons, List.lookup, hb]
-        exact ih ((List.mem_cons.1 hy).resolve_left e)
-  · refine .inr ⟨hy, ?_⟩
-    induction xs with
-    | nil => rfl
-    | cons x xs ih =>
-      have e : y ≠ x := fun e => hy (e ▸ List.mem_cons_self)
-      have hb : (y == x) = false := beq_false_of_ne e
-      simp only [List.map_cons, List.lookup, hb]
-      exact ih (fun h => hy (List.mem_cons_of_mem _ h))
-
 /-- `flatOk?` of one expression gives it of each that avoids the names
 the flattening makes: the rest of it is of the module. -/
 theorem flatOk?_avoids {mods : List Module} {k : _root_.Nat} {m fm : Module}
-    {D : List (_root_.String × List _root_.String × Expr)} {Γ : List _root_.String} {e e' : Expr}
-    (h : flatOk? mods k m fm D Γ e = true)
+    {D : List (_root_.String × List _root_.String × Expr)} {Γ Θ : List _root_.String} {e e' : Expr}
+    (h : flatOk? mods k m fm D Γ Θ e = true)
     (ha : avoids? (m.instances.flatMap (instSubsts mods k) ++ hidExt mods k m) e' = true) :
-    flatOk? mods k m fm D Γ e' = true := by
+    flatOk? mods k m fm D Γ Θ e' = true := by
   unfold flatOk? at h ⊢
   simp only [Bool.and_eq_true] at h ⊢
   exact ⟨h.1, ha⟩
@@ -55,8 +33,8 @@ theorem flatOk?_avoids {mods : List Module} {k : _root_.Nat} {m fm : Module}
 /-- `modSem` of a module with instances, of constants a `ValScope`: its
 meaning in `ref`'s flattening. -/
 theorem modSem_flatOk {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : Scope U}
-    {Γ : List _root_.String} {chk : Bool} (hκ : ValScope κ Γ) {e : Expr} (hfl : flattenParts mods m [] (k + 1) chk = .ok fm)
-    {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D Γ e = true) :
+    {Γ Θ : List _root_.String} {chk : Bool} (hκ : ValScope κ Γ Θ) {e : Expr} (hfl : flattenParts mods m [] (k + 1) chk = .ok fm)
+    {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D Γ Θ e = true) :
     M.modSem mods (k + 1) m κ e = M.sem κ D e := by
   have hlf : Later D := by
     simp only [flatOk?, Bool.and_eq_true] at h
@@ -268,10 +246,6 @@ theorem constsScope_state (xs ys : List _root_.String) (c : Consts U) : AllState
     | exp e => exact has _ ha m m' hm
     | op _ => rfl
 
-theorem constsScope_nil (xs : List _root_.String) (c : Consts U) :
-    M.constsScope xs [] c = xs.map fun y => (y, Meaning.exp fun _ => c.val y) := by
-  simp [constsScope]
-
 /-- `statePred_of_check`, of any scope of state meanings. -/
 theorem statePred_of_scope {κ : Scope U} (hκ : AllState κ)
     {D : List (_root_.String × List _root_.String × Expr)} {e : Expr} (h : stateOkR? D.reverse e = true) :
@@ -339,6 +313,20 @@ theorem constsScope_op {xs ys : List _root_.String} {c : Consts U} {D : List (_r
   rw [scopeOf_lookup hD, constsScope, List.append_assoc, List.lookup_append, hn, List.lookup_append,
     lookup_map_mem (fun y => M.opConst c y) (List.contains_iff_mem.1 hy)]
   rfl
+
+/-- The constants `xs`, each `c`'s value, and the operator constants `ys`,
+each `c`'s operator, are a `ValScope`. -/
+theorem valScope_constsScope (xs ys : List _root_.String) (c : Consts U) : ValScope (M.constsScope xs ys c) xs ys :=
+  fun y => by
+  by_cases hy : y ∈ xs
+  · exact .inl ⟨hy, _, by rw [constsScope, List.lookup_append,
+      lookup_map_mem (fun y => Meaning.exp fun _ => c.val y) hy]; rfl⟩
+  · have hn : (xs.map fun y => (y, Meaning.exp fun _ => c.val y)).lookup y = none :=
+      lookup_of_not_mem (by simpa using hy)
+    by_cases hy' : y ∈ ys
+    · exact .inr (.inl ⟨hy', hy, _, by rw [constsScope, List.lookup_append, hn, Option.none_or,
+        lookup_map_mem (fun y => M.opConst c y) hy']⟩)
+    · exact .inr (.inr ⟨hy, hy', by rw [constsScope, List.lookup_append, hn, Option.none_or]; exact lookup_of_not_mem (by simpa using hy')⟩)
 
 end Manyanlib.Ref.Spec.Model
 

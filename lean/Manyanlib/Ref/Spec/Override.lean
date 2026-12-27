@@ -572,9 +572,9 @@ def writtenFlat? (mods : List Module) (m fm : Module) (D : List (_root_.String �
     (Γ : List _root_.String) (e : Expr) : Bool :=
   if splicesWritten? mods m then
     match flattenParts mods (splice mods m) [] (mods.length + 1) false with
-    | .ok fm' => flatOk? mods mods.length (splice mods m) fm' D Γ e && fm.defs.all (hasDef? D)
+    | .ok fm' => flatOk? mods mods.length (splice mods m) fm' D Γ [] e && fm.defs.all (hasDef? D)
     | .error _ => false
-  else flatOk? mods mods.length m fm D Γ e
+  else flatOk? mods mods.length m fm D Γ [] e
 
 /-- A module `m` that is read spliced means the same as its splice. -/
 theorem defined_splicesWritten {mods : List Module} {m : Module} (h : splicesWritten? mods m = true)
@@ -617,7 +617,7 @@ theorem writtenFlat?_defs {mods : List Module} {m fm : Module} {D : List (_root_
 constants `κ` (each of `Γ` a value, or any meaning where `m` is read as it is
 and has no instances), what it means in the definitions `D`. -/
 theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ : List _root_.String} {e : Expr}
-    (hκ : ValScope κ Γ ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
+    (hκ : ValScope κ Γ [] ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
     (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
     {D : List (_root_.String × List _root_.String × Expr)} (h : writtenFlat? mods m fm D Γ e = true) (P : Scope U) :
     M.den (P ++ ((M.defined mods (mods.length + 1) m (κ ++ M.preludeScope)).map (·.2) ++ κ ++ M.preludeScope)) e =
@@ -630,7 +630,7 @@ theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ 
     | ok fm' =>
       rw [hf'] at h
       simp only [Bool.and_eq_true] at h
-      have hκ' : ValScope κ Γ := hκ.resolve_right fun h' => by rw [hs] at h'; exact absurd h'.2 (by simp)
+      have hκ' : ValScope κ Γ [] := hκ.resolve_right fun h' => by rw [hs] at h'; exact absurd h'.2 (by simp)
       rw [defined_splicesWritten hs]
       exact flatOk?_at (.inl hκ') hf' h.1 P
   · have hs' : splicesWritten? mods m = false := by simpa using hs

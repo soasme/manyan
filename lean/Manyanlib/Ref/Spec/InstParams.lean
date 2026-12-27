@@ -483,7 +483,7 @@ def instK (n : Module) (x : _root_.String) : _root_.Nat :=
   ((n.defs.find? (·.1 == x)).map (·.2.1.length)).getD ((n.arities.lookup x).getD 0)
 
 theorem instanceDefs_params {i : Instance} {n : Module} (hp : i.params ≠ [])
-    (he : (∀ q ∈ n.defs, q.2.2.enabledActs = []) ∨ ∀ v ∈ n.vars, instKept i v) :
+    (he : instEnabledAll i.module (instXs i n) n.defs n.defs = n.defs) :
     instanceDefs i n = ((n.vars ++ n.consts).filter (!instKept i ·)).map
         (fun v => (instInner i n v, i.params ++ (instSub i n v).1, (instSub i n v).2)) ++
       n.defs.map fun q => (instPre i ++ q.1, instFresh i ++ q.2.1,
@@ -491,37 +491,29 @@ theorem instanceDefs_params {i : Instance} {n : Module} (hp : i.params ≠ [])
   have hpre : (instFresh i).map Expr.name ≠ [] := by simp [instFresh, hp]
   unfold instanceDefs
   dsimp only
-  rw [show ∀ (P : Prop) [Decidable P] (b : List _root_.String), (¬ P → b = []) → (if P then [] else b) = [] from
-    fun P _ b h => ite_eq_left_iff.2 h]
-  · simp only [instEnabledAll, instEnabled_nil, List.map_map]
-    congr 1
-    · exact filterMap_ite fun v _ _ => rfl
-    · refine List.map_congr_left fun q _ => ?_
-      refine congrArg (fun f => (instPre i ++ q.1, instFresh i ++ q.2.1, Expr.rename f q.2.1 q.2.2)) (funext fun x => ?_)
-      obtain ⟨m, hm⟩ : ∃ m, i.params.length = m + 1 := Nat.exists_eq_succ_of_ne_zero (by simpa using hp)
-      unfold curryRen instR instInner instFresh instK instPre
-      rw [hm, List.range_succ_eq_map]
-      by_cases hown : (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x = true
-      · simp only [hown, Bool.not_true, Bool.false_eq_true, ite_false, ite_true, Option.map_some, List.map_cons, List.map_map]
-        congr 1; funext a; cases a
-        · dsimp only
-          split
-          · next heq => cases heq
-          · next _ _ h0 _ =>
-            rw [if_pos h0]; rfl
-          · next k' heq =>
-            have : ¬ ((Option.map (fun x => x.snd.fst.length) (List.find? (fun x_2 => x_2.fst == x) n.defs)).getD
-                ((List.lookup x n.arities).getD 0) = 0) := fun h => by simp_all
-            rw [if_neg this]; rfl
-        · rfl
-      · simp only [Bool.not_eq_true] at hown
-        simp only [hown, Bool.not_false, ite_true, Bool.false_eq_true, ite_false, Option.map_none]
-  · intro hP
-    rcases he with he | he
-    · exact absurd (by simp only [List.all_eq_true]; intro q hq; simp [he q hq]) hP
-    · refine List.filterMap_eq_nil_iff.2 fun v hv => ?_
-      have := he v hv
-      simp only [instKept, instPre, instEs] at this
-      exact if_pos this
+  rw [he]
+  simp only [List.map_map]
+  congr 1
+  · exact filterMap_ite fun v _ _ => rfl
+  · refine List.map_congr_left fun q _ => ?_
+    refine congrArg (fun f => (instPre i ++ q.1, instFresh i ++ q.2.1, Expr.rename f q.2.1 q.2.2)) (funext fun x => ?_)
+    obtain ⟨m, hm⟩ : ∃ m, i.params.length = m + 1 := Nat.exists_eq_succ_of_ne_zero (by simpa using hp)
+    unfold curryRen instR instInner instFresh instK instPre
+    rw [hm, List.range_succ_eq_map]
+    by_cases hown : (n.vars ++ n.consts ++ n.defs.map (·.1)).contains x = true
+    · simp only [hown, Bool.not_true, Bool.false_eq_true, ite_false, ite_true, Option.map_some, List.map_cons, List.map_map]
+      congr 1; funext a; cases a
+      · dsimp only
+        split
+        · next heq => cases heq
+        · next _ _ h0 _ =>
+          rw [if_pos h0]; rfl
+        · next k' heq =>
+          have : ¬ ((Option.map (fun x => x.snd.fst.length) (List.find? (fun x_2 => x_2.fst == x) n.defs)).getD
+              ((List.lookup x n.arities).getD 0) = 0) := fun h => by simp_all
+          rw [if_neg this]; rfl
+      · rfl
+    · simp only [Bool.not_eq_true] at hown
+      simp only [hown, Bool.not_false, ite_true, Bool.false_eq_true, ite_false, Option.map_none]
 
 end Manyanlib.Ref.Spec.Model
