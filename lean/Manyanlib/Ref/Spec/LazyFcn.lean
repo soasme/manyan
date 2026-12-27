@@ -102,4 +102,90 @@ theorem LRep.eq_any (h : M.Axioms) (hι : M.Fresh ι) {K k da db : _root_.Nat} {
           (.inr ⟨L', hS'.elim (fun g => nomatch g.1) (·.2.1), x', b'', ρ', σ', rfl⟩) (.inl e)
         cases hg
 
+/-! ## Definitions of sets, and of functions whose values are sets -/
+
+section Walk
+variable {Δ : Env} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+include hw hv
+
+/-- Each expression of the fragment ref evaluates stands for its value, at every depth. -/
+theorem soundBelow_all (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} (K : _root_.Nat) : SoundBelow M ι θ Δ w K :=
+  fun j _ N' hj' {_ _} _ _ hs _ _ _ _ hr ce ev => ev_sound h hι hw hv hs hr hj' ce ev
+
+end Walk
+
+/-- Whether `d` is a function `[x \in Nat |-> e]` (or over `Int`) of a set expression `e`, whose argument is none of
+the names ref binds. -/
+def setFcn? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .bind .fcn x (.name s) b => (s == "Nat" || s == "Int") && !decide (x ∈ reserved) && !decide (x ∈ exceptNames) &&
+      !decide (x ∈ R) && !mentions? "$self" b && setE? θ O R b
+  | _ => false
+
+/-- Whether each definition of `Ls` (name, depth) is a function of a set expression at depth `2`, or a set expression at
+depth `1`. -/
+def defsLF? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (Ls : List (_root_.String × _root_.Nat)) : Bool :=
+  Ls.all fun p => defs.any fun q => q.1 == p.1 && q.2.1.isEmpty &&
+    ((p.2 == 2 && setFcn? θ O R q.2.2) || (p.2 == 1 && setE? θ O R q.2.2))
+
+/-- The definitions `defsLF?` reads: the set-bodied functions at depth `2`, the sets at depth `1`. -/
+def lazyDefsF (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × _root_.Nat) :=
+  (defs.filter fun q => q.2.1.isEmpty && setFcn? θ O R q.2.2).map (fun q => (q.1, 2)) ++
+  (defs.filter fun q => q.2.1.isEmpty && setE? θ O R q.2.2).map fun q => (q.1, 1)
+
+theorem defsLF?_lazyDefsF (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) :
+    defsLF? θ O R defs (lazyDefsF θ O R defs) = true := by
+  simp only [defsLF?, lazyDefsF, List.all_eq_true, List.mem_append, List.mem_map, List.mem_filter, List.any_eq_true,
+    Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq]
+  rintro p (⟨q, ⟨hq, h1⟩, rfl⟩ | ⟨q, ⟨hq, h1⟩, rfl⟩)
+  · exact ⟨q, hq, ⟨rfl, h1.1⟩, .inl ⟨rfl, h1.2⟩⟩
+  · exact ⟨q, hq, ⟨rfl, h1.1⟩, .inr ⟨rfl, h1.2⟩⟩
+
+/-- The definitions `defsLF?` accepts are `LRep`s, in every model: a function whose values are sets (`Sub == [i \in Nat |-> SUBSET {i}]`)
+at depth `2`, a set at depth `1`, each read by the scope of a definition without parameters (`ModOk.lookup_def`). -/
+theorem defsLRep_of_checkF {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
+    {Ls : List (_root_.String × _root_.Nat)}
+    (h : M.Axioms) (hι : M.Fresh ι) (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+    (hL : defsLF? θ (opsOf defs S) Rs defs Ls = true) : DefsLRep M ι Γ defs w Ls := by
+  intro p hp n K σ m hnK hs v ev
+  obtain ⟨q, hq, hq'⟩ := List.any_eq_true.1 (List.all_eq_true.1 hL p hp)
+  simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.or_eq_true] at hq'
+  obtain ⟨⟨hqn, hqp⟩, hk⟩ := hq'
+  obtain ⟨q1, q2, q3⟩ := q
+  simp only at hqn hqp
+  subst hqn hqp
+  have hmem : (p.1, [], q3) ∈ defs := hq
+  obtain ⟨hl0, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
+  have hD := (mo.defsRep hw (N := K)).congr fun x => (hwd x).symm
+  have hr := EnvRep.nil (w := w) hD
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hwv]; exact mo.hv
+  obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
+  have hlk : (tie Oracle.exec w j).lookup [] p.1 = some (.expr q3 []) := by
+    rw [lookup_eq]; simp [hwd p.1, hl0]
+  have ev' : (tie Oracle.exec w j).ev σ [] q3 = .ok v₀ := by
+    simpa [Ctx.eval, hlk] using e5
+  refine LRep.canon h ?_
+  show LRep M ι w K p.2 v₀ (M.den (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) (.name p.1) m)
+  rw [den, hl', den_agree _ ag]
+  rcases hk with ⟨hp2, hf⟩ | ⟨hp2, hs'⟩
+  · rw [hp2]
+    cases q3 with
+    | bind b x s' body =>
+      cases b <;> simp [setFcn?] at hf
+      cases s' <;> simp at hf
+      rename_i s
+      obtain ⟨⟨⟨⟨⟨hs', hx⟩, hxk⟩, hxR⟩, hself⟩, hbody⟩ := hf
+      refine lit_lrep (w := w) rfl hv' h hι hr hs' hx hxk hxR (fun e => ?_) (d := 1) (N := K) (K := K) ?_ ev'
+      · exact absurd (mentions?_complete e) (by simp [hself])
+      · intro i hi ρ₁ ρ₁' hr₁ r er
+        exact LRep.of_setRep ((ev_both h hι (w := w) rfl hv' i).2 K K _ _ σ m hs ρ₁ ρ₁' body r hr₁ (by omega) (Nat.le_refl _)
+          (soundBelow_all (w := w) rfl hv' h hι K) (setE?_sound hbody) er)
+    | _ => simp [setFcn?] at hf
+  · rw [hp2]
+    exact LRep.of_setRep ((ev_both h hι (w := w) rfl hv' j).2 K K _ _ σ m hs [] _ q3 v₀ hr (by omega) (Nat.le_refl _)
+      (soundBelow_all (w := w) rfl hv' h hι K) (setE?_sound hs') ev')
+
 end Manyanlib.Ref.Spec.Model
