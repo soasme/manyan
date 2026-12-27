@@ -947,23 +947,75 @@ def refOf (facts : List (String × Expr)) (i n v ai an w : Expr) : Option (Expr 
       pure (I, f1, f2, f3, f4)
     | _ => none
 
+/-- The names `e` is defined through, and what they define it as: `vars`, of `vars == <<x, y>>`,
+is `[vars]` and `<<x, y>>`. -/
+partial def defChain (m : Module) : Expr → List String × Expr
+  | .name x => match m.defs.find? (·.1 == x) with
+    | some (_, [], d) => let (xs, e) := defChain m d; (x :: xs, e)
+    | _ => ([], .name x)
+  | e => ([], e)
+
+/-- `ρ` gives none of the operators `os` another meaning: the scope's, of the generated file. -/
+def noOps (os : List String) : String :=
+  s!"(fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ {strsLit os}, (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho))"
+
+/-- The proof that `den w = den v`, of the names `ls` the definitions unfold through. -/
+def meantPf (ls : List String) : String :=
+  if ls.isEmpty then "rfl" else s!"(by unfold_defs [{", ".intercalate (ls.map fun x => s!"«lookup_{x}»")}])"
+
+/-- Of the cited steps `(name, claim)`, one `a /\\ [n]_v => q`, or `[n]_v /\\ a => q`, of a `q` that `ok`
+takes: its proof read at `v`, and `q`. The subscript `w` of the step may be another name of `v` (`meant w v`:
+the names they unfold through). -/
+def boxStep (meant : Expr → Expr → Option (List String)) (facts : List (String × Expr)) (a n v : Expr)
+    (ok : Expr → Bool) : Option (String × Expr) :=
+  facts.findSome? fun (f, c) => match c with
+    | .op "=>" [.op "/\\" [x, y], q] =>
+      if !ok q then none else
+      let (box, h) := if sameE x a then (y, s!"h_{f}") else (x, s!"(imp_and_comm {noOps ["=>", "/\\"]} h_{f})")
+      match box with
+      | .op "[A]_" [n', w] =>
+        if (!sameE x a && !sameE y a) || !sameE n' n then none
+        else if sameE w v then some (h, q)
+        else (meant w v).map fun ls => (s!"(imp_box_sub {noOps ["=>", "/\\", "[A]_"]} {meantPf ls} {h})", q)
+      | _ => none
+    | _ => none
+
 /-- Of the cited steps `(name, claim)`, the three INV1 needs for
 `i /\\ [][n]_v => []p`: `i => I`, `I /\\ [n]_v => I'`, `I => p`. Where `p` is
 `I` itself the third need not be a step. Gives `I` and the three proofs. -/
-def inv1Of (facts : List (String × Expr)) (i n v p : Expr) : Option (Expr × String × String × String) :=
-  let same := sameE
+def inv1Of (meant : Expr → Expr → Option (List String)) (facts : List (String × Expr)) (i n v p : Expr) :
+    Option (Expr × String × String × String) :=
   facts.findSome? fun (f1, c1) => match c1 with
-    | .op "=>" [i', I] => if !same i' i then none else do
-      -- `[N]_v /\ I => I'` is read too, as `I /\ [N]_v => I'` is
-      let step2 ← (facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "'" [I]])).map
-          (fun (f, _) => s!"h_{f}") <|>
-        (facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [.op "[A]_" [n, v], I], .op "'" [I]])).map
-          (fun (f, _) => s!"(imp_and_comm (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ [\"=>\", \"/\\\\\"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) h_{f})")
-      let f3 ← (facts.find? fun (_, c) => same c (.op "=>" [I, p])).map (s!"h_{·.1}") <|>
-        if same I p then some "(fun _ _ => closeE_imp_self (hs := []) (S_none M c \"=>\" (by decide +kernel)) (by simp) _)"
+    | .op "=>" [i', I] => if !sameE i' i then none else do
+      let (step2, _) ← boxStep meant facts I n v (sameE · (.op "'" [I]))
+      let f3 ← (facts.find? fun (_, c) => sameE c (.op "=>" [I, p])).map (s!"h_{·.1}") <|>
+        if sameE I p then some "(fun _ _ => closeE_imp_self (hs := []) (S_none M c \"=>\" (by decide +kernel)) (by simp) _)"
         else none
       pure (I, s!"h_{f1}", step2, f3)
     | _ => none
+
+/-- Where `js` (a cited step and its `J`) are invariants of `i /\\ [][n]_v`, of the cited steps the proof of
+`i /\\ [][n]_v => []p` needs, `p` of states: `i => p` and `J /\\ p /\\ [n]_v => p'`. Gives `J`'s step and the two proofs. -/
+def invCiteOf (meant : Expr → Expr → Option (List String)) (js facts : List (String × Expr)) (i n v p : Expr) :
+    Option (String × String × String) :=
+  js.findSome? fun (j, J) => do
+    let (f1, _) ← facts.find? fun (_, c) => sameE c (.op "=>" [i, p])
+    let (step2, _) ← boxStep meant facts (.op "/\\" [J, p]) n v (sameE · (.op "'" [p]))
+    pure (j, s!"h_{f1}", step2)
+
+/-- `a` and `b` are the same action, of subscripts meaning the same: the names they unfold through. -/
+def meantAction (meant : Expr → Expr → Option (List String)) : Expr → Expr → Option (List String)
+  | .op "[A]_" [a, v], .op "[A]_" [b, w] => if sameE a b then meant v w else none
+  | a, b => if sameE a b then some [] else none
+
+/-- Where `js` are invariants of `Init /\\ [][n]_v`, of the cited steps the proof of `[]a` needs, `a` the action
+`[A]_w` of a cited `J /\\ [n]_v => [A]_w`. Gives `J`'s step, the step and the proof that its action is `a`. -/
+def boxCiteOf (meant : Expr → Expr → Option (List String)) (js facts : List (String × Expr)) (n v a : Expr) :
+    Option (String × String × String) :=
+  js.findSome? fun (j, J) => do
+    let (step, q) ← boxStep meant facts J n v fun q => (meantAction meant q a).isSome
+    let ls ← meantAction meant q a
+    pure (j, step, meantPf ls)
 
 /-- A goal: its Lean name, the TLA⁺ step, the facts it may use (the Lean
 names of the goals they are), the definitions it may unfold, and its
@@ -2001,14 +2053,16 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let cites := g.facts.filter fun f => !named.any (·.1 == f) && !libs.any (·.1 == f)
       -- the goal, `SEM` each expression's meaning; and the expressions
       let box (n v : Expr) := s!"(.op \"[A]_\" [{exprLit n}, {exprLit v}])"
+      -- INV1's statement: `p` at each step of a behavior of `i` and `[n]_v`
+      let invText (i n v p : Expr) := s!"∀ b, M.holds (SEM({exprLit i}) (stepAt b 0)) →
+      (∀ k, M.holds (SEM{box n v} (stepAt b k))) →
+      ∀ k, M.holds (SEM({exprLit p}) (stepAt b k))"
       -- and the theorem's statement, of `Ltl.Sat` as the checker reads a temporal formula
       let sat (f : String) := s!"({f}).Sat (stepI M) b"
       let atom (e : String) := sat s!"Ltl.atom (SEM{e}) true"
       let bx (e : String) := sat s!"ltlBox (SEM{e})"
       let shape : Option (String × List String × String) := match invShape fm g.claim with
-        | some (i, n, v, p) => some (s!"∀ b, M.holds (SEM({exprLit i}) (stepAt b 0)) →
-      (∀ k, M.holds (SEM{box n v} (stepAt b k))) →
-      ∀ k, M.holds (SEM({exprLit p}) (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit p})"],
+        | some (i, n, v, p) => some (invText i n v p, [s!"({exprLit i})", box n v, s!"({exprLit p})"],
           s!"∀ b, {atom s!"({exprLit i})"} →\n      {bx (box n v)} →\n      {bx s!"({exprLit p})"}")
         | none => match (liveShape fm g.claim).map (fun l => (l.stmt, l.exprs, l.satStmt)) <|>
               (evShape fm g.claim).map (fun l => (l.stmt, l.exprs, l.satStmt)) with
@@ -2041,13 +2095,31 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           !unfolds g x && D.any (fun q => q.1 == x && q.2.1.isEmpty) &&
           (reach [x] fun _ => true).all fun y => !vars.contains y && y != "'"
       let lookups := ", ".intercalate ((D.map (·.1)).filter (fun x => unfolds g x || substituted D x || rigids.contains x) |>.map lookupName)
+      let meant (w v : Expr) : Option (List String) :=
+        let (xs, e) := defChain fm w
+        let (ys, e') := defChain fm v
+        if sameE e e' then some (xs ++ ys) else none
       let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
-        | some (i, n, v, p) => match inv1Of (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
+        | some (i, n, v, p) =>
+          let facts := facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)
+          -- the cited invariants of `i /\\ [][n]_v`, each as the statement `invText` writes it
+          let js := facts.filterMap fun (f, c) => match invShape fm c (unfolds g) with
+            | some (i', n', v', J) =>
+              if sameE i' i && sameE n' n && sameE v' v && (stmts.find? (·.1 == f)).any (fun (_, st, _, _) =>
+                st == (invText i n v J).replace "SEM" "M.den (S M c) ") then some (f, J) else none
+            | none => none
+          let stateOk (e : Expr) := Spec.Model.stateOkR? D.reverse e
+          match inv1Of meant facts i n v p with
           | some (inv, h1, h2, h3) =>
             -- else the file would not build, the premise false
-            if Spec.Model.stateOkR? D.reverse inv then some <| s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
+            if stateOk inv then some <| s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
             else some " := by\n  sorry\n"
-          | none => some " := by\n  sorry\n"
+          | none => match invCiteOf meant js facts i n v p, boxCiteOf meant js facts n v p with
+            | some (j, h1, h2), _ =>
+              if stateOk p then some <| s!" :=\n  inv_cite {noOps ["=>", "/\\", "'", "[A]_"]} h_{j} (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) {h1} {h2}\n"
+              else some " := by\n  sorry\n"
+            | none, some (j, h2, hA) => some <| s!" :=\n  box_of_inv {noOps ["=>", "/\\"]} {hA} h_{j} {h2}\n"
+            | none, none => some " := by\n  sorry\n"
         | none => match (liveShape fm g.claim (unfolds g)).bind fun _ => liveShape fm g.claim with
           | some l =>
             let facts := facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)

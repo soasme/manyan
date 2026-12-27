@@ -1354,7 +1354,12 @@ Each step is tried at once. A step whose `BY` cites the three premises
 of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`; the third not
 needed where `P` is `I`) is proved by `inv1`, also where `I` applies operators that take parameters,
 none applying itself (`tests/prove/InvOp`; where `I` is not known to be a state predicate it is left open
-and no `<Thm>_spec` is written); any other is tried with `tla`, which unfolds the definitions,
+and no `<Thm>_spec` is written). A subscript may be another name of the same one (`vars == x`, a step's `[Next]_vars`
+for the property's `[Next]_x`; `tests/prove/InvVars`). A `QED` that cites an earlier `Spec => []J` is proved too: of
+`J /\ I /\ [Next]_v => I'` for `[]I`, of `J /\ [Next]_v => [A]_w` for `[][A]_w` (`tests/prove/InvCite`).
+A step `BY PTL` that reads `[]P` of a hypothesis as `P` stays open where its claim names the temporal formula
+(`Spec => Inv`): that is read of one moment, where `[]` is `default`, which the axioms do not fix
+(`tests/prove/PtlBox`). Any other step is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 2000000
 thousand heartbeats (ten times Lean's default); a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
