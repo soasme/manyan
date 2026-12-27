@@ -1235,22 +1235,24 @@ or set ref keeps unevaluated (`tests/ref`):
   `d - 1`), and its closure under `f[x]`, `DOMAIN`, `EXCEPT` (nested keys, a literal value)
   and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
-  `EXCEPT`, `=` and `#` of what is written out), and `model_assume_lazy` is
-  `model_assume_holds` for it (`assumeReport`'s second branch, a plain `proved`, not `as
-  written`: the module as written is not read). Proved now: `ExceptLazy` 4 and 5, `FcnLazyOps` 6.
+  `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
+  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == ...`,
+  `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values), and
+  `model_assume_lazy` is `model_assume_holds` for it (`assumeReport`'s second branch, a plain `proved`, not `as
+  written`: the module as written is not read). `model_invariant_lazy` is `model_invariant_holds` for an invariant
+  `invL?` accepts (`lazyE?` of it, or of the body of a name for it), the same conclusion, differing only in that premise;
+  `proofReport` falls back to it where `invOk?` fails, and prints `proved` through it only where `ref model` does not
+  report the invariant violated (the theorem is the holds half: there is no `model_invariant_violated` twin). Proved now:
+  `ExceptLazy` 4, 5 and 6, `FcnLazyOps` 6, `FragPartLazy` OutsideBody, `FragPartFcn` OutsideMember.
   Open: an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; a body that is
-  a set (`Sub`: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept, OutsideCompared, and
-  `=` of two sets, which needs `lazyB?` to read set bodies and `DefsLRep` the definition);
-  `=` of a function kept unevaluated and a tuple or one written out (`FragPartLazy`
-  OutsideApart, `FragPartFcn` OutsideMember, whose `=` the evaluator answers where the
-  expressions are syntactically the same, `FragPartLazy` OutsideBody); these four are
-  invariants, which `proofReport` proves through `invariant_holds` (`Complete.lean`, `InvE`):
-  a `model_invariant_lazy` beside `model_invariant_holds` needs a version of `invariant_den`
-  for `lazyE?`, which is outside `Spec/LazyRep.lean`.
-- A recursive function `[fact EXCEPT ![0] = 5]` (`ExceptLazy` 6): `fact` is read only
-  where it is applied inside its own body (`appSelf`), and `FcnE` names only the
-  definitions `f == [x \in S |-> e]` (`θ.fcns`).
+  a set (`Sub`: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept, OutsideCompared), which needs `lazyB?` to read
+  set bodies, a set-bodied function to be a `DefsLRep` of depth 2, `=` of a set kept unevaluated and one
+  written out (false where its set is infinite, else nothing), and `\in` and `DOMAIN` in `lazyE?`;
+  `=` of a function kept unevaluated and a tuple (`FragPartLazy` OutsideApart): `LRep.eq_fcn` has it, but
+  needs both operands known to be functions, which an `LRep` of a value written out does not say. The
+  same-expression `=` is limited to a function literal (`fcnLit`): it would also prove `FragPart` OutsideMember
+  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
 
