@@ -361,7 +361,15 @@ What must be the same:
   and from a server that gives none by name, all its branches and tags. A
   file is taken as git stores it.
 
-The C program fetches all three kinds of source through `git`. The packages
+The C program fetches all three kinds of source through `git`. Three things
+it does through git that the packages do not, and a project that needs one
+takes the `manyan` program:
+
+- **No credential helpers**, so no private `https://` repository.
+- **No SHA-256 repositories**, only SHA-1 ones.
+- **No `core.sshCommand`**, or any other git configuration.
+
+The packages
 speak git's protocol themselves, of SHA-1 repositories. They ask for version 2
 (the `Git-Protocol: version=2` header, or `GIT_PROTOCOL` over SSH). A server
 that answers with a list of refs speaks version 0, and is spoken to in it,
