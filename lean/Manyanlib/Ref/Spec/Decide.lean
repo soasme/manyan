@@ -235,6 +235,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && setE? θ O R a && setE? θ O R b) ||
         ((o == "[A]_" || o == "<<A>>_") && core? θ O R a && (core? θ O R b || builtinSet b)) ||
         ((o == "=" || o == "#") && fcnE? θ O R a && fcnE? θ O R b) ||
+        ((o == "=" || o == "#") && partE? θ O R a && partE? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b
@@ -357,15 +358,28 @@ decreasing_by
     | (apply Prod.Lex.left; have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›;
        cases q; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+
+/-- Whether `e` is a tuple or a record of set expressions, `PartE θ O R`. -/
+def partE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "<<>>" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
+  | .record fs => fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2
+  | _ => false
+termination_by e => (sizeOf e, 3)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
 end
 
 theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? θ O R e = true → Core θ O R e) ∧
     (∀ O R (e : Expr), sizeOf e < n → setE? θ O R e = true → SetE θ O R e) ∧
-    (∀ O R (e : Expr), sizeOf e < n → fcnE? θ O R e = true → FcnE θ O R e)
+    (∀ O R (e : Expr), sizeOf e < n → fcnE? θ O R e = true → FcnE θ O R e) ∧
+    (∀ O R (e : Expr), sizeOf e < n → partE? θ O R e = true → PartE θ O R e)
   | 0 => ⟨fun _ _ _ hn => absurd hn (Nat.not_lt_zero _), fun _ _ _ hn => absurd hn (Nat.not_lt_zero _),
-    fun _ _ _ hn => absurd hn (Nat.not_lt_zero _)⟩
+    fun _ _ _ hn => absurd hn (Nat.not_lt_zero _), fun _ _ _ hn => absurd hn (Nat.not_lt_zero _)⟩
   | n + 1 => by
-    obtain ⟨ihc, ihs, ihf⟩ := fragment?_sound_n n
+    obtain ⟨ihc, ihs, ihf, ihp⟩ := fragment?_sound_n n
     have hc : ∀ O R (e : Expr), sizeOf e < n + 1 → core? θ O R e = true → Core θ O R e := by
       intro O R e hn h
       cases e with
@@ -404,7 +418,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .preSet (by rcases ho with (h | h) | h <;> simp [h]) (ihs O R a (by simp at hn; omega) ha)
           · rename_i a b
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-            rcases h with ((((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
+            rcases h with (((((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
             · exact .memSet ho (ihc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .subSet (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .eqSet ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
@@ -419,6 +433,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 · exact .boxSet ca hx
                 · exact .angleSet ca hx
             · exact .eqFcn ho (ihf O R a (by simp at hn; omega) ha) (ihf O R b (by simp at hn; omega) hb)
+            · exact .eqPart ho (ihp O R a (by simp at hn; omega) ha) (ihp O R b (by simp at hn; omega) hb)
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -535,7 +550,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         · cases hoo; exact ihc O R o (by simp at hn; omega) ho
       | recordSet fs => unfold core? at h; cases h
       | lambda ps body => unfold core? at h; cases h
-    refine ⟨hc, fun O R e hn h => ?_, fun O R e hn h => ?_⟩
+    refine ⟨hc, fun O R e hn h => ?_, fun O R e hn h => ?_, fun O R e hn h => ?_⟩
     cases e with
     | name x =>
       unfold setE? at h
@@ -668,6 +683,18 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           (fun q hq => ihc O R q.2 (by have := List.sizeOf_lt_of_mem hq; cases q; simp at *; omega) (hu q hq).2)
       · exact .core (hc O R _ hn h)
     | _ => unfold fcnE? at h; exact .core (hc O R _ hn h)
+    cases e with
+    | op o bs =>
+      by_cases ho : o = "<<>>"
+      · subst ho
+        simp only [partE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
+        exact .tuple fun b hb => ihs O R b (by have := List.sizeOf_lt_of_mem hb; simp at hn; omega) (h b hb)
+      · simp [partE?, ho] at h
+    | record fs =>
+      simp only [partE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
+      exact .record fun fe hfe => ihs O R fe.2 (by
+        have := List.sizeOf_lt_of_mem hfe; cases fe; simp at *; omega) (h fe hfe)
+    | _ => simp [partE?] at h
 
 theorem core?_sound {O R : List _root_.String} {e : Expr} (h : core? θ O R e = true) : Core θ O R e :=
   (fragment?_sound_n _).1 O R e (Nat.lt_succ_self _) h
@@ -676,7 +703,7 @@ theorem setE?_sound {O R : List _root_.String} {e : Expr} (h : setE? θ O R e = 
   (fragment?_sound_n _).2.1 O R e (Nat.lt_succ_self _) h
 
 theorem fcnE?_sound {O R : List _root_.String} {e : Expr} (h : fcnE? θ O R e = true) : FcnE θ O R e :=
-  (fragment?_sound_n _).2.2 O R e (Nat.lt_succ_self _) h
+  (fragment?_sound_n _).2.2.1 O R e (Nat.lt_succ_self _) h
 
 /-- Whether `e` is of `FinSet θ O R`. -/
 def finSet? (θ : Kinds) (O R : List _root_.String) : Expr → Bool

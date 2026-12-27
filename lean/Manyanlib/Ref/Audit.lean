@@ -53,6 +53,7 @@ import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
 import Manyanlib.Ref.Spec.FcnLazy
+import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -410,5 +411,10 @@ namespace Manyanlib.Ref
 -- `DOMAIN` (`SetE.domFcn`), `EXCEPT`ed (`FcnE.except`) and compared (`Core.eqFcn`): the function stands for
 -- itself in every model, written out or kept unevaluated (`Manyanlib/Ref/Spec/Correct.lean`, `FcnLazy.lean`).
 #assert_axioms Spec.Model.fcnE_rep Spec.Model.ev_fcn_sound Spec.Model.update_fcnValRep Spec.Model.FcnValRep.canon
+
+-- A whole tuple or record of set expressions as a value, compared (`Core.eqPart`): ref writes the function out and keeps a member
+-- unevaluated where its set is, `PartRep` (`Manyanlib/Ref/Spec/PartRep.lean`); where nothing is, it is `Rep`.
+#assert_axioms Spec.Model.PartRep.eq Spec.Model.PartRep.canon Spec.Model.PartRep.tuple Spec.Model.partRep_iff_rep
+#assert_axioms Spec.Model.partE_rep Spec.Model.ev_part_sound
 
 end Manyanlib.Ref

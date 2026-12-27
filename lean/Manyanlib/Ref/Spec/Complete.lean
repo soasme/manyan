@@ -82,7 +82,7 @@ theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args))
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
   | call _ hargs hlam hk hfR hfs => exact ⟨hargs, hlam, hk, hfR, hfs⟩
-  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
+  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
   | subSet => exact absurd (reserved_of_core (by decide)) hf
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
   | preSet ho _ => exact absurd (by rcases ho with rfl | rfl | rfl <;> decide) hf
@@ -145,7 +145,7 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   cases ce with
   | op _ hargs => exact hargs
   | call ho _ => exact absurd ho hO
-  | memSet ho' _ _ | eqSet ho' _ _ | eqFcn ho' _ _ => rcases ho' with rfl | rfl <;> simp at hm
+  | memSet ho' _ _ | eqSet ho' _ _ | eqFcn ho' _ _ | eqPart ho' _ _ => rcases ho' with rfl | rfl <;> simp at hm
   | subSet => simp at hm
   | pre _ hargs => exact hargs
   | preSet ho => rcases ho with rfl | rfl | rfl <;> simp at hm
@@ -160,7 +160,7 @@ theorem Core.act_inv {O R o} {a v : Expr} (ce : Core θ O R (.op o [a, v])) (hO 
     Core θ O R a ∧ (Core θ O R v ∨ ∃ x ∈ ["Nat", "Int", "STRING"], v = .name x) := by
   cases ce with
   | op ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
-  | memSet ho' | eqSet ho' | eqFcn ho' => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
+  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
   | pre ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
   | call ho' _ => exact absurd ho' hO
   | subSet | appSelf | appMap | appFcn => simp at ho
@@ -173,7 +173,7 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   cases ce with
   | op ho _ => exact .inl ho
   | call ho _ => exact absurd ho hO
-  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ => exact .inl (by rcases ho with rfl | rfl <;> decide)
+  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ => exact .inl (by rcases ho with rfl | rfl <;> decide)
   | subSet => exact .inl (by decide)
   | pre ho _ => exact .inr (.inl ho)
   | preSet ho _ => exact .inr (.inl (by rw [List.length_singleton]; rcases ho with rfl | rfl | rfl <;> decide))
@@ -191,7 +191,7 @@ theorem Core.set_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
   | call ho' _ => exact absurd ho' hO
   | memSet _ ca cs => exact ⟨ca, cs⟩
   | pre _ hargs => exact ⟨hargs a (by simp), .core (hargs S (by simp))⟩
-  | eqSet ho' | eqFcn ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
+  | eqSet ho' | eqFcn ho' | eqPart ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => exact absurd ho (by decide)
 
 /-- `a \subseteq S`: `a` and `S` of the fragment's sets. -/
@@ -202,17 +202,20 @@ theorem Core.sub_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
   | call ho' _ => exact absurd ho' hO
   | subSet ca cs => exact ⟨ca, cs⟩
   | pre _ hargs => exact ⟨.core (hargs a (by simp)), .core (hargs S (by simp))⟩
-  | memSet ho' | eqSet ho' | eqFcn ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
+  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
   | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => exact absurd ho (by decide)
 
-/-- `a = b` and `a # b`: both of the fragment, or both of its sets, or both of its functions. -/
+/-- `a = b` and `a # b`: both of the fragment, or both of its sets, or both of its functions, or both
+of its tuples and records of set expressions. -/
 theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "=" ∨ o = "#") :
-    (Core θ O R a ∧ Core θ O R b) ∨ (SetE θ O R a ∧ SetE θ O R b) ∨ (FcnE θ O R a ∧ FcnE θ O R b) := by
+    (Core θ O R a ∧ Core θ O R b) ∨ (SetE θ O R a ∧ SetE θ O R b) ∨ (FcnE θ O R a ∧ FcnE θ O R b) ∨
+      (PartE θ O R a ∧ PartE θ O R b) := by
   cases ce with
   | op _ hargs => exact .inl ⟨hargs a (by simp), hargs b (by simp)⟩
   | call ho' _ => exact absurd ho' hO
   | eqSet _ ca cb => exact .inr (.inl ⟨ca, cb⟩)
-  | eqFcn _ ca cb => exact .inr (.inr ⟨ca, cb⟩)
+  | eqFcn _ ca cb => exact .inr (.inr (.inl ⟨ca, cb⟩))
+  | eqPart _ ca cb => exact .inr (.inr (.inr ⟨ca, cb⟩))
   | pre ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
   | memSet ho' => rcases ho with rfl | rfl <;> rcases ho' with h | h <;> exact absurd h (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => rcases ho with h | h <;> exact absurd h (by decide)
@@ -351,6 +354,18 @@ theorem FcnE.core_of_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' 
       | cons =>
         rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl, h1] at hg
     · rcases fuel with _ | _ | _ | fuel <;> simp [Gen.target, Gen.var, hl, h1] at hg
+
+omit h hι hv in
+/-- A tuple or a record of set expressions names no variable. -/
+theorem PartE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : Scope U} {e : Expr} {x : _root_.String}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartE θ O R e)
+    (hg : (Gen.mk (tie Oracle.exec w n) s).target fuel ρ e = some x) : False := by
+  cases cp with
+  | tuple _ =>
+    have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ "<<>>"
+    rw [hw, (hr.lookup_core (show "<<>>" ∈ coreOps by decide)).1] at hl
+    rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
+  | record _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
 
 omit h hι in
 /-- `var_M` of a set expression: the names it adds stand for set definitions. -/
@@ -1047,7 +1062,7 @@ theorem states_none (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s
                   cases hg
                   have he' : (tie Oracle.exec w n).ev (nextAt s t) ρ r = .ok rv := he
                   have r1 : Rep M ι rv (M.den ρ' r (mom M ι s m)) := by
-                    rcases cs with ⟨-, cr⟩ | ⟨-, cr⟩ | ⟨-, cr⟩
+                    rcases cs with ⟨-, cr⟩ | ⟨-, cr⟩ | ⟨-, cr⟩ | ⟨-, cr⟩
                     · exact ev_sound h hι hw hv hst hr (by omega) cr he'
                     · rcases ev_set_sound h hι hw hv hst hr (by omega) cr he' with r1 | ⟨⟨L, rfl⟩, -⟩
                       · exact r1
@@ -1055,13 +1070,15 @@ theorem states_none (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s
                     · rcases ev_fcn_sound h hι hw hv hst hr (by omega) cr he' with r1 | ⟨-, L, x, e, ρ₀, σ₀, rfl, -⟩
                       · exact r1
                       · simp [Val.ground] at hgr
+                    · exact (ev_part_sound h hι hw hv hst hr (by omega) cr he').rep h (ground_of_canon rv (ev_canon he') hgr)
                   rw [den_coreOp (by decide) (hr.lookup_core (by decide)).2] at hh
                   have e1 : M.den ρ' l (mom M ι s m) = M.den ρ' r (mom M ι s m) := holds_eq.1 hh
                   have e2 : M.den ρ' l (mom M ι s m) = m x := by
-                    rcases cs with ⟨cl, -⟩ | ⟨cl, -⟩ | ⟨cl, -⟩
+                    rcases cs with ⟨cl, -⟩ | ⟨cl, -⟩ | ⟨cl, -⟩ | ⟨cl, -⟩
                     · exact target_M hw hv fuel l x (by omega) hr cl hx
                     · exact target_M_set hw hv fuel l x (by omega) hr cl hx
                     · exact target_M hw hv fuel l x (by omega) hr (cl.core_of_target hw hr hx) hx
+                    · exact (cl.not_target hw hr hx).elim
                   rw [e2] at e1
                   refine ⟨_, .head _, part_put hp _ (e1 ▸ r1), Gen.sub_put _ ?_ hxn _, put_ordered_tie _ _ _ _ _⟩
                   rw [show (Gen.mk (tie Oracle.exec w n) s).c.w = w from tie_w _ _ _]; exact ho
@@ -1544,7 +1561,7 @@ theorem states_ok (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 
                   cases hg
                   have he' : (tie Oracle.exec w n).ev (nextAt s t) ρ r = .ok rv := he
                   have r1 : Rep M ι rv (M.den ρ' r (mom M ι s (stateOf M ι t))) := by
-                    rcases cs with ⟨-, cr⟩ | ⟨-, cr⟩ | ⟨-, cr⟩
+                    rcases cs with ⟨-, cr⟩ | ⟨-, cr⟩ | ⟨-, cr⟩ | ⟨-, cr⟩
                     · exact ev_sound h hι hw hv hst hr (Nat.le_refl _) cr he'
                     · rcases ev_set_sound h hι hw hv hst hr (Nat.le_refl _) cr he' with r1 | ⟨⟨L, rfl⟩, -⟩
                       · exact r1
@@ -1552,6 +1569,7 @@ theorem states_ok (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 
                     · rcases ev_fcn_sound h hι hw hv hst hr (Nat.le_refl _) cr he' with r1 | ⟨-, L, x, e, ρ₀, σ₀, rfl, -⟩
                       · exact r1
                       · simp [Val.ground] at hgr
+                    · exact (ev_part_sound h hι hw hv hst hr (Nat.le_refl _) cr he').rep h (ground_of_canon rv (ev_canon he') hgr)
                   intro u hu
                   rw [List.mem_singleton.1 hu]
                   exact hp.put _ r1.1 r1.2.1
