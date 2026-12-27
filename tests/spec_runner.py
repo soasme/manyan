@@ -113,6 +113,7 @@ DIFF_LINES = 40        # of a failing test's difference, without --verbose
 ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
 # Tests the oracle cannot run whatever their options, and why.
 NO_ORACLE = {
+    "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
 
@@ -352,12 +353,13 @@ def cross_check(reference, expected, path):
 def place(command, options):
     """command with options: TLC takes Java's -Dk=v and -X before its class, and
     with CommunityModules does what Manyan does with -allow-io. Its
-    fingerprint polynomial and seed are fixed where the test gives none, as
-    they pick a liveness counterexample: else it differs from run to run."""
+    fingerprint polynomial and seed are fixed where neither the test nor the
+    command gives one, as they pick a liveness counterexample: else it differs
+    from run to run."""
     if "tlc2.TLC" not in command:
         return command + options
     options = [o for o in options if o != "-allow-io"]
-    options += [o for k in ("-fp", "-seed") if k not in options for o in (k, "0")]
+    options += [o for k in ("-fp", "-seed") if k not in command + options for o in (k, "0")]
     at = command.index("tlc2.TLC")
     java = [o for o in options if o.startswith(("-D", "-X"))]
     return command[:at] + java + command[at:] + [o for o in options if o not in java]
@@ -374,6 +376,19 @@ IR_KNOWN = {
 IR_OUTSIDE = re.compile(r"^Outside the IR: (.*)$", re.M)
 
 
+def one_worker(command, named):
+    """command without its -workers, for a test that simulates. The passes
+    with "-workers 4" hold model checking to printing what one worker prints.
+    Simulation is exempt, as TLC makes no such promise: each worker generates
+    num= behaviors from a seed of its own, so N workers make N times as many,
+    which what is printed, counted or dumped shows. A test that means several
+    workers names -workers in its own options."""
+    if "-workers" not in command or not {"-simulate", "-generate"} & set(named):
+        return command
+    at = command.index("-workers")
+    return command[:at] + command[at + 2:]
+
+
 def run(command, path, memory):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp).resolve()
@@ -383,7 +398,7 @@ def run(command, path, memory):
         # The configuration is also the engine's standard input, a pipe for
         # `-config /dev/stdin`, but for a test that gives its own.
         given = path.with_suffix(".in")
-        _, output, code, killed = guarded(place(command, named) + config + [path.stem], directory, 300, memory,
+        _, output, code, killed = guarded(place(one_worker(command, named), named) + config + [path.stem], directory, 300, memory,
                                           (given if given.exists() else directory / (path.stem + ".cfg")).read_bytes())
         if killed:
             output, code = f"{killed}\n", "killed"

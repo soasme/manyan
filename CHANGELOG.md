@@ -1,5 +1,167 @@
 Unreleased:
 
+2026-12-28 0.36.15:
+
+- An invariant or property that a configuration's <- replaces by an action
+  is refused, as TLC; the model ran (#1200).
+- Liveness: a property's fairness pairs are checked on each strongly
+  connected component when its normal form is too large to build (#275).
+- -simulate: a behavior's liveness conditions are evaluated in TLC's order,
+  so a spec using RandomElement walks as TLC's (#1263); with -workers W,
+  num= behaviors are generated for each worker, as TLC (#1261).
+- -coverage, as TLC: a variable applied as a function is counted (#1294); a
+  function defined in a LET no longer fails (#1334); a property through
+  INSTANCE is headed (#1340), and an action through INSTANCE is listed as
+  I!A (#1342).
+- -dumpTrace: the variables keep their order when a module is added
+  (#1336); tla action records come in TLC's field order (#1302).
+- As TLC: a constant TLCEval keeps its first value (#1106); sets of mixed
+  kinds raise comparison errors where TLC raises them (#832); a non-set
+  operand after an empty one is not read (#1320); an interval of more than
+  100 million elements fails at once (#1321); TLCGet("config") in a
+  missing-field error is printed as made (#1347); two junk-input cases
+  answer as TLC (#1350).
+- Library: manyan_explore no longer crashes without a behavior spec or keeps
+  a dead arena after an error (#1296); a check cut short inside a manyan-std
+  operator leaks none of its arrays (#1315); manyan_eval's JSON writes a lazy
+  function's pairs (#1256).
+- Tests: make test-corpus, 4706 module-operator expressions with TLC's
+  answers; make test-parser, generated modules read or refused as SANY;
+  make test-release-sweep; a metamorphic test of kept values and levels; and
+  MapThenSumSet and MapThenFoldSet over 1000 elements, where TLC crashes.
+
+2026-12-27 0.36.14:
+
+- Soundness: no value of TLCEvalDefinition is kept, as TLC; a definition read
+  through it, even one that reads TLCGet or comes through an operator
+  argument, was taken for a constant, and a violated invariant could pass
+  (#1305, #1330). Under -strict it has the level of the state.
+- Soundness: IOExec, IOEnvExec and their Template forms run in each state, as
+  TLC, which gives them a level of at least 1; they ran once (#1305).
+
+2026-12-27 0.36.13:
+
+- -simulate and -generate under a VIEW or SYMMETRY check a behavior's
+  temporal properties on the graph TLC builds of it, and report what TLC
+  reports; before, Manyan merged states its own way and could pass a behavior
+  TLC finds violating. -strict checks the behavior's own states, merging none
+  (#1207; docs/strict.md, row 56).
+- A configuration's replacement or value for an instanced name changes only
+  the root's references, as TLC (#822); D = [M]v is ignored where D also
+  replaces another name (#847); a replaced definition is checked as its
+  replacement (#1072); a constant replaced by an operator of another arity is
+  refused (#431).
+- The search stops at a violating successor before the rest of a wide action
+  is built (#962).
+- -dfid: a second initial state's error is traced from that state alone
+  (#1024); the initial states line is printed for a module with no variables
+  (#1027); its messages are framed under -tool (#1025); TLCGet's search counts
+  are -1 (#1054); -coverage is counted and printed (#1061); an invariant error
+  on an initial state keeps exit 75, documented (#1062).
+- -simulate keeps what is bound making an initial state, as the search does
+  (#1118).
+- SYMMETRY is evaluated where TLC evaluates it, and its errors are worded as
+  TLC (#1033, #1034, #1051); a comparison error prints the successor it stops
+  at by the ALIAS (#1038); an error met generating a symmetric state's
+  successors is reported as TLC (#868).
+- -coverage counts as TLC while rebuilding a trace and for the conjuncts of a
+  violating step (#1077).
+- Errors as TLC: a configuration's lexical errors, keeping the subscript
+  warning (#864); error positions for constraints, instanced actions and LET
+  conjuncts (#861); five evaluation errors worded as TLC, and the definition a
+  Java method leaves a call to evaluated in its frame (#860); a labelled
+  non-Boolean constant constraint rejected and its value written on one line
+  (#1031, #1032); a record set or product past -maxSetSize exits 75 (#1063);
+  a missing INIT reported before the ASSUMEs run (#1056); a nested module's
+  locations name the file's module (#1096); a definition whose last parameter
+  is an operator refused under RECURSIVE, as SANY (#1087).
+- As TLC: a constant drawn inside TLCEval is kept for the name it replaces
+  (#845); actions are located as TLC splits them (#846); Any is unequal to a
+  typed model value when Any is asked (#821); strings are ordered as TLC
+  orders them (#855); kSubset of an infinite set answers for k <= 0 (#970)
+  and refuses a second argument that is no set (#1015); [{} -> R] is counted
+  without asking R (#1044); no constant POSTCONDITION message follows a
+  finite counterexample (#1073); the POSTCONDITION is checked when a temporal
+  violation follows an invariant error (#1057); a property named twice is
+  evaluated for each (#1052); -tool -generateSpecTE writes the trace spec
+  (#1064); the sets a filter or a union is of print sorted (#1251);
+  IsInjective takes a set of records, and -strict refuses it (#827); an
+  error in an action's \A is met, but with -strict (#1126).
+- Parsing as SANY: []ASSUME ... []PROVE is accepted, and it and primed
+  recursive arguments are reported (#450); a parametrised instance's
+  subscript of WF_ and SF_ parses (#1112).
+- -strict: a refusal of TLA+ says what the construct is and what to do
+  (#165).
+- TXT: Deserialize, and TLC's ClassCastException text for it and Serialize
+  (#168).
+- tlasm: manyan -test checks a package's models (#304); devDependencies
+  (#301); a package's other files come with it, and its jars go to -backend
+  tlc (#559); -backend tlc searches the project's tlasm_modules (#1014).
+- Tests and docs: TLC's runs get -fp 0 and -seed 0 only where the command has
+  none (#1067); make lint-reset passes on macOS (#1076); TLC's handing of
+  instance arguments to Java operators (#1099); docs/specular.md's status
+  columns (#1049).
+
+2026-12-27 0.36.12:
+
+- Soundness: the assumptions of every extended module are checked, at any
+  depth. Before, an ASSUME two or more EXTENDS below the root was skipped, so
+  ASSUME FALSE there passed with exit 0, where TLC exits 10 (#1295).
+- Soundness: a CommunityModules override no longer takes a function over an
+  infinite domain, such as one over Nat, as empty; it errors as TLC does.
+  Before, IsInjective, FoldLeft, ToJson and others answered TRUE or a value
+  there (#1318).
+
+2026-12-27 0.36.11:
+
+- Soundness: \land and \lor are infix only, not list bullets, as SANY; a
+  formula could be read with the wrong grouping (#1235).
+- Soundness: a configuration giving rows to what takes no arguments fails, as
+  TLC; a model TLC rejects with exit 75 could pass (#1192).
+- -strict -simulate checks temporal properties without SYMMETRY, as -strict
+  does (#1120); docs/strict.md says the same for action properties with
+  fairness.
+- A formula's level is bounded through operator arguments, LAMBDAs and
+  junctions, as TLC; a valid property was rejected (#1183).
+- As TLC: a constant computed twice is warned about once (#1189); no instance
+  argument labels the action of an instanced specification (#1154); BagIn
+  fails where the element does not compare (#1214); TLCGet("config")'s fields
+  come in TLC's order (#1215); -continue names the replayed successor's action
+  in its trace (#1233); a liveness counterexample evaluates every state's
+  ALIAS before printing (#1230); Json orders a function's keys only where all
+  are integers (#1250).
+- Python: NUL bytes are refused, and run's output is read as UTF-8 (#1197,
+  #1202). Rust: a record, a tuple and a string display as TLC prints them
+  (#1198).
+- Tests: make test runs test-metamorphic, the liveness checker against
+  rewrites of the tests' models, and test-examples, which pins verdicts, state
+  counts and time budgets of 19 tlaplus/Examples models (#1144); TLC's ignored
+  options and -deadlock with a violation's trace outputs (#451).
+- Docs: mbt sample searches no further than a state its test holds in
+  (#1223).
+
+2026-12-27 0.36.10:
+
+- Soundness: a temporal property reads TLCGet's counters as the search did; a
+  violated property could pass (#1136).
+- Soundness: a configuration's [M] line no longer changes the definition the
+  configuration names, as TLC; a model TLC rejects could pass (#1194).
+- Crashes: restoring levels after a walk within a walk (#1176); a recursive
+  fairness with no end under -simulate stops as TLC does (#1117); with -dfid, a
+  stack overflow in an invariant is TLC's StackOverflowError, exit 255, and an
+  error met while expanding a state again exits with its status (#1121).
+- TLC is re-pinned to cc8aa015f, and its hint after an invariant that is not a
+  state predicate is printed: "To check a temporal formula, use PROPERTY ..."
+  (#580).
+- Nested fairness is checked without a tableau for the nesting (#277), and a
+  fairness component's nodes are looked up in constant time.
+- As TLC: the VIEW is named where a value it leaves out cannot be stored
+  (#400); Json writes a function's non-string keys in order (#828); states are
+  counted as TLC counts them in three cases (#865); JSON and CSV records are
+  printed as records whatever their fields (#1004); actions are labelled and
+  located, and a fingerprinted record's fields ordered (#863); an ALIAS is
+  shown as TLC shows it in five cases (#862).
+
 2026-12-27 0.36.9:
 
 - Soundness: no value is kept of an expression that reads a variable, whatever

@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 45 of module infinite_is_injective failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(tlc2.value.impl.Value),
+but it produced the following error:
+To convert a function of form [x \in S |-> f(x)] to a tuple, the set S must be enumerable.
+exit 10

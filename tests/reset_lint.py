@@ -34,9 +34,9 @@ def mutable(obj):
     out = subprocess.run(["objdump", "-t", obj], capture_output=True, text=True, check=True).stdout
     found = re.findall(r"\s(?:\.t?bss|\.t?data(?:\.rel(?:\.local)?)?|__DATA,__(?:bss|data|common|thread_\w+)|\*COM\*)"
                        r"\s+(?:\S+\s+)?(\S+)$", out, re.M)
-    if sys.platform == "darwin":
-        found = [name.removeprefix("_") for name in found]
-    return {name for name in found if "." not in name and not re.match(r"ltmp\d+$", name)}   # not a section, a function's static or a label
+    if sys.platform == "darwin":   # C's names start with _ there; a label, as l_constinit, does not
+        found = [name[1:] for name in found if name.startswith("_")]
+    return {name for name in found if "." not in name}   # not a section or a function's static
 
 
 def reset(source):

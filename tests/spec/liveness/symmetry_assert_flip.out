@@ -1,0 +1,21 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"b got to 2"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ who = a
+/\ n = 0
+
+State 2: <Walk line 10, col 9 to line 10, col 80 of module symmetry_assert_flip>
+/\ who = a
+/\ n = 1
+
+State 3: <Walk line 10, col 9 to line 10, col 80 of module symmetry_assert_flip>
+/\ who = a
+/\ n = 2
+
+8 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 14

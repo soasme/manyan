@@ -26,6 +26,10 @@ CALLS = [  # (tool, arguments, what its text holds)
     ("explore", {"spec": "queue"}, '[{"id":0,"state":{"q":[],"sent":0,"got":{"#set":[]}}}]'),
     ("next_states", {"id": 0}, '[{"id":1,"action":"Send","state":{"q":[1],"sent":1,"got":{"#set":[]}}}]'),
     ("evaluate", {"id": 1, "expression": "<<Len(q), sent>>"}, "[1,1]"),
+    ("evaluate", {"id": 1, "expression": "[p \\in (0..1) \\X {1} |-> p[1]]"}, '{"#map":[[[0,1],0],[[1,1],1]]}'),
+    ("evaluate", {"id": 1, "expression": "[p \\in SUBSET {1} |-> 1]"}, '{"#map":[[{"#set":[]},1],[{"#set":[1]},1]]}'),
+    ("evaluate", {"id": 1, "expression": "[p \\in [a : {1}] |-> 1]"}, '{"#map":[[{"a":1},1]]}'),
+    ("evaluate", {"id": 1, "expression": "[p \\in Nat |-> 1]"}, '{"#tla":"[p \\\\in Nat |-> '),
     ("simulate", {"spec": "queue", "traces": 2, "depth": 4, "seed": 7, "args": ["-deadlock"]}, "2 traces generated"),
 ]
 

@@ -1,0 +1,13 @@
+Error: A non-function (an integer) was applied as a function.
+line 8, col 8 to line 8, col 11 of module dfid_invariant_initial_error
+While working on the initial state:
+x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 6, column 13 in dfid_invariant_initial_error
+1. Line 8, column 8 to line 8, column 15 in dfid_invariant_initial_error
+2. Line 8, column 8 to line 8, column 11 in dfid_invariant_initial_error
+
+1 states generated, 1 distinct states found.
+exit 75

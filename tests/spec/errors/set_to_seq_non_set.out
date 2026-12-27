@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 26 of module set_to_seq_non_set failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.SequencesExt.SetToSeq(tlc2.value.impl.Value),
+but it produced the following error:
+Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null
+exit 10

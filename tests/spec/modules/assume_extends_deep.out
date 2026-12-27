@@ -1,0 +1,2 @@
+Error: Assumption line 2, col 8 to line 2, col 12 of module F is false.
+exit 10

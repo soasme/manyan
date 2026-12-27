@@ -599,6 +599,18 @@ class TestIR(unittest.TestCase):
 
 
 @unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
+class TestConfigRecord(unittest.TestCase):
+    def test_written_order(self):
+        """TLCGet("config") lists its fields as made until normalized, as TLC
+        does where a field it lacks is selected; its values vary by run."""
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "C.tla").write_text('---- MODULE C ----\nEXTENDS TLC\nASSUME TLCGet("config").depth = 0\n====\n')
+            Path(d, "C.cfg").write_text("")
+            run = manyan.check(str(Path(d, "C")))
+        self.assertEqual(re.findall(r"(\w+) \|->", run.output), ["mode", "deadlock", "worker", "seed", "fingerprint", "install"])
+
+
+@unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
 class TestMBT(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -640,6 +652,22 @@ class TestMBT(unittest.TestCase):
         with self.assertRaises(mbt.Mismatch):
             for seed in range(20):
                 self.model.walk(Queue(bug=True), depth=8, seed=seed)
+
+    def test_error_in_a_filtered_set(self):   # #1296: its arena was a gone frame's
+        Path(self.dir.name, "F.tla").write_text(
+            "---- MODULE F ----\nEXTENDS Naturals\nVARIABLE x\n"
+            'Init == x \\in {y \\in {1, 2} : y > "a"}\nNext == x\' = x\n====\n')
+        Path(self.dir.name, "F.cfg").write_text("INIT Init\nNEXT Next\n")
+        model = mbt.Model(str(Path(self.dir.name, "F")))
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "integer"):
+                model.initial()
+
+    def test_no_behavior_spec(self):   # #1296
+        Path(self.dir.name, "A.tla").write_text("---- MODULE A ----\nASSUME TRUE\n====\n")
+        Path(self.dir.name, "A.cfg").write_text("")
+        with self.assertRaisesRegex(ValueError, "no behavior specification"):
+            mbt.Model(str(Path(self.dir.name, "A"))).initial()
 
     def test_ended(self):
         manyan.check(str(Path(self.dir.name, "Q")))
