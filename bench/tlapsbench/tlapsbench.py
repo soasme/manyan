@@ -55,7 +55,13 @@ def counted(log):
     return sorted(n for n, a in axioms.items() if set(a.split(", ")) <= TRUSTED)
 
 
-def compiled(code, log, names):
+def owned(decl, names, own):
+    """Whether `decl`, a theorem or a step of one, is of the module's own theorems, not an extended one's."""
+    of = max((n for n in names if decl == n or decl.startswith(n + "_")), key=len, default=None)
+    return of is None or of in own
+
+
+def compiled(code, log, names, text="", own=None):
     """A row's compile fields, from lean's exit, its log and the theorems asked about."""
     printed = all(re.search(r"[.']%s_holds' (depends|does not depend) on" % re.escape(n), log) for n in names)
     if code == "timeout":
@@ -66,8 +72,11 @@ def compiled(code, log, names):
         status = "ok" if code == 0 and printed else "errors"
     ended = status in ("ok", "errors")
     errors = len(re.findall(r"^\S+:\d+:\d+: error", log, re.M))
-    opened = log.count("declaration uses 'sorry'") + log.count("declaration uses `sorry`")
-    return {"proved": counted(log), "open_steps": opened if ended else None, "errors": errors, "compile": status}
+    at = [int(n) for n in re.findall(r"^\S+:(\d+):\d+: warning: declaration uses ['`]sorry", log, re.M)]
+    lines = text.splitlines()
+    decl = lambda n: next((m[1] for l in reversed(lines[:n]) if (m := re.match(r"theorem (\S+)", l))), "")
+    opened = sum(own is None or owned(decl(n), names, own) for n in at)
+    return {"proved": [n for n in counted(log) if own is None or n in own], "open_steps": opened if ended else None, "errors": errors, "compile": status}
 
 
 def module(rel, corpus, lib, tmp):
@@ -92,6 +101,7 @@ def module(rel, corpus, lib, tmp):
         return row | {"reason": r[3] if len(r) > 3 else ""}
     row |= dict(zip(COLS, map(int, r[2:10])))
     row["kinds"] = r[10] if len(r) > 10 else ""
+    own = set(r[11].split(",")) if len(r) > 11 else set()
     # the Lean file of its goals
     gen = os.path.join(tmp, "m.lean")
     code, row["gen_s"], _ = sh([".lake/build/bin/manyan-sem", "-DTLA-Library=" + lib, "prove", src], GEN_CAP, gen)
@@ -105,8 +115,8 @@ def module(rel, corpus, lib, tmp):
         f.writelines(f"#print axioms {ns.group(1) + '.' if ns else ''}{n}_holds\n" for n in names)
     code, row["compile_s"], row["compile_mb"] = sh(["lean", "-M", str(COMPILE_MB), gen], COMPILE_CAP, os.path.join(tmp, "compile"))
     log = read(os.path.join(tmp, "compile"))
-    row["theorem_names"] = names
-    row |= compiled(code, log, names)
+    row["theorem_names"] = [n for n in names if n in own]
+    row |= compiled(code, log, names, text, own)
     if row["compile"] != "ok":
         row["reason"] = next((l for l in log.splitlines() if "error" in l), "exit %s" % code)[:300]
     return row

@@ -248,3 +248,10 @@ LandAfterList
 LandLor
 CfgRows
 InstRec
+CaseArg
+FragFcnLazy
+FragPart
+FragPartFcn
+FragPartIn
+FragPartLazy
+FragPartCup
