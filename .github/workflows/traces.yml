@@ -28,7 +28,7 @@ jobs:
     # A branch of this repository runs on the self-hosted `do` boxes, as quick.yml does,
     # to leave GitHub's job slots to releases: it needs a C compiler and git only. A fork,
     # main and the schedule run on GitHub's.
-    runs-on: ${{ (inputs.full || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","do"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || inputs.full && github.event_name != 'pull_request') && fromJSON('["self-hosted","do"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
