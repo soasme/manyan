@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // manyan on the command line, run by the WebAssembly build: the files of the
 // current directory in, its standard input, what it wrote back out. The
-// conformance suite runs it as an engine (make test-javascript).
+// conformance suite runs it as an engine (make test-javascript). -backend runs
+// outside WebAssembly, in backend.js.
 
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { backend } from "./backend.js";
 import { run } from "./index.js";
 
 function walk(dir, files = {}) {
@@ -21,12 +23,17 @@ function input() {   // read to its end first
   try { return readFileSync(0, "utf8"); } catch { return ""; }   // a terminal's, non-blocking
 }
 
-const given = walk("."), stdin = input();
-const { status, output, files } = await run(process.argv.slice(2), { files: given, stdin });
-process.stdout.write(output);
-for (const [path, data] of Object.entries(files))
-  if (!given[path] || Buffer.compare(given[path], data)) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, data);
-  }
-process.exitCode = status;
+async function check(args) {
+  const given = walk("."), stdin = input();
+  const { status, output, files } = await run(args, { files: given, stdin });
+  process.stdout.write(output);
+  for (const [path, data] of Object.entries(files))
+    if (!given[path] || Buffer.compare(given[path], data)) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, data);
+    }
+  return status;
+}
+
+const args = process.argv.slice(2);
+process.exitCode = args[0]?.startsWith("-backend") ? await backend(args) : await check(args);
