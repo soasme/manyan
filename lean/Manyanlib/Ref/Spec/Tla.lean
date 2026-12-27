@@ -602,7 +602,7 @@ elab "tla_grind_k " t:tacticSeq : tactic => do
       if log then IO.eprintln s!"GRINDHB {((← IO.getNumHeartbeats) - hb0) / 1000} ok")
     fun e => do
       if log then IO.eprintln s!"GRINDHB {((← IO.getNumHeartbeats) - hb0) / 1000} fail"
-      s.restore; throw e
+      s.restore; throwError "tla_grind: out of heartbeats or depth"
 
 macro_rules
   | `(tactic| tla_grind $h) => `(tactic| tla_grind_k
