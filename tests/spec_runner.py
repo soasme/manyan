@@ -276,6 +276,7 @@ def normalize(output, directory, traced=False, nested=True):
             continue
         line = re.sub(r" at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?=\.$| \(see )", "", line)
         line = re.sub(r"(__Debugger(Module|Expr)__)\d+", r"\1N", line)
+        line = re.sub(r"(_Possible(?:Module|AC_\w*)_)\d+", r"\1N", line)
         if COUNTED.match(line):
             line = re.sub(r"-?\d+", "N", line)
         if line.strip() == "" and (not lines or lines[-1] == ""):
