@@ -29312,6 +29312,9 @@ static int cov_loc_cmp(Expr *a, Expr *b) {
     return c;
 }
 
+/* Where TLC's action is, by which its report orders and merges them. */
+static Expr *cov_where(Cov *r) { return r->at ? r->at : r->pred; }
+
 /* The trees, in the order of TLC's report: Init's, the actions' by their
    location, the invariants', the action constraints', the constraints',
    and the implied properties'. */
@@ -29331,9 +29334,10 @@ static void cov_build(void) {
         if (actions[a].cov) continue;
         Def *d = actions[a].op && actions[a].op->name == actions[a].name ? actions[a].op : cov_named(actions[a].name);
         Cov *r = actions[a].cov = cov_root(NULL, 'N', actions[a].e, d, d ? actions[a].name : 0);
+        if (actions[a].e->kind == K_INSTCALL && actions[a].loc != actions[a].e) r->at = actions[a].loc, r->name = actions[a].name;
         int at = ncov_roots;
-        for (; at > first && cov_loc_cmp(cov_roots[at - 1]->pred, r->pred) > 0; at--) ;
-        if (at > first && !cov_loc_cmp(cov_roots[at - 1]->pred, r->pred)) continue;   /* as TLC's TreeSet, one at a location */
+        for (; at > first && cov_loc_cmp(cov_where(cov_roots[at - 1]), cov_where(r)) > 0; at--) ;
+        if (at > first && !cov_loc_cmp(cov_where(cov_roots[at - 1]), cov_where(r))) continue;   /* as TLC's TreeSet, one at a location */
         cov_add_root(r);
         memmove(cov_roots + at + 1, cov_roots + at, sizeof(Cov *) * (size_t)(ncov_roots - 1 - at));
         cov_roots[at] = r;
@@ -29605,7 +29609,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
    definition's where its name and parameters are, and where the part
    checked is if not its whole body. */
 static void cov_label(Buf *b, Cov *r) {
-    Expr *p = r->pred, *w = r->def ? r->def->where : NULL;
+    Expr *p = r->pred, *w = r->at && r->name ? r->at : r->def ? r->def->where : NULL;   /* an instance's action: at its name */
     if (!w) {
         buf_puts(b, "<Action ");
         loc_text(b, r->at ? r->at : p);
@@ -29617,6 +29621,7 @@ static void cov_label(Buf *b, Cov *r) {
     for (int i = 0; f && i + 1 < f->ntoks; i++) {
         Tok *t = &f->toks[i];
         if (t->line != w->l1 || t->col != w->c1) continue;
+        if (r->at) l2 = t->eline, c2 = t->ecol;
         if (is_op(t + 1, "(") || is_op(t + 1, "["))
             for (int depth = 0, j = i + 1; j < f->ntoks; j++) {
                 depth += is_op(&f->toks[j], "(") || is_op(&f->toks[j], "[");
@@ -29626,7 +29631,7 @@ static void cov_label(Buf *b, Cov *r) {
         break;
     }
     buf_printf(b, "<%s line %d, col %d to line %d, col %d of module %s", S(r->name), w->l1, w->c1, l2, c2, S(w->mod->name));
-    Expr *body = r->def->body;
+    Expr *body = r->at ? p : r->def->body;
     if (body->l1 != p->l1 || body->c1 != p->c1 || body->l2 != p->l2 || body->c2 != p->c2 || body->mod != p->mod)
         buf_printf(b, " (%d %d %d %d)", p->l1, p->c1, p->l2, p->c2);
     buf_puts(b, ">");
