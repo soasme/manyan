@@ -3,10 +3,11 @@
 \* searching every arrangement of it, which a dozen events never ended. (#1365)
 EXTENDS Naturals, Sequences, TLC, VectorClocks
 \* one chain: each event has seen all before it, so only one order is causal
-Chain == [i \in 1..24 |->
+\* SubSeq: TLC's Java takes a tuple, and fails on a function written otherwise
+Chain == SubSeq([i \in 1..24 |->
             LET k == 25 - i IN
             [n |-> k, who |-> IF k % 2 = 1 THEN "a" ELSE "b",
-             clock |-> "a" :> (k + 1) \div 2 @@ (IF k = 1 THEN <<>> ELSE "b" :> k \div 2)]]
+             clock |-> "a" :> (k + 1) \div 2 @@ (IF k = 1 THEN <<>> ELSE "b" :> k \div 2)]], 1, 24)
 Sorted(L) == CausalOrder(L, LAMBDA m : m.clock, LAMBDA m : m.who, LAMBDA c : DOMAIN c)
 ASSUME PrintT([i \in 1..24 |-> Sorted(Chain)[i].n])
 \* concurrent events: what holds of every causal order
