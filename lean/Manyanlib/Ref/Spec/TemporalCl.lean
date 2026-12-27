@@ -688,6 +688,26 @@ theorem ClEnv.visTem_tflag {ρ : Env} {σ : Scope U} {τ : TScope U} (h : ClEnv 
       have ht : tem τ' d = true := temW_sound (fun y hy => by simp at hy) hv
       simp [Spec.tflag, hτ, ht]
 
+theorem foldDef_stay {c : Ctx} {ρ : Env} {d : Expr} (h : (match foldDef c (.expr d ρ) with | .expr _ _ => true | _ => false) = true) :
+    foldDef c (.expr d ρ) = .expr d ρ := by
+  by_cases hl : c.constLevel 100 ρ d = true
+  · cases hv : c.ev .empty ρ d with
+    | ok v => simp [foldDef, hl, hv] at h
+    | error e => simp [foldDef, hl, hv]
+  · simp [foldDef, hl]
+
+theorem admit_tem {ρ : Env} {σ : Scope U} {τ : TScope U} (h : ClEnv M ρ0 defs T Mb ρ σ τ) {a : Expr}
+    (ha : admit? Mb ρ a = true) : tem τ a = true → temW? (fun _ => false) a = true := by
+  intro ht
+  unfold admit? at ha
+  rcases Bool.or_eq_true_iff.1 ha with hq | hq
+  · have hMb : ∀ y, Spec.tflag τ y = true → quietMb Mb ρ y = true := fun y hy => by
+      rcases h.tflag hy with ⟨-, hm⟩ | hv
+      · simp [quietMb, hm]
+      · simp [quietMb, hv]
+    rw [quiet_sound hMb hq] at ht; cases ht
+  · exact hq
+
 theorem clLeafOk?_iff {c : Ctx} {ρ : Env} {e : Expr} (h : clLeafOk? c Mb ρ e = true) :
     constBool c ρ e = none ∧ quiet? (quietMb Mb ρ) e = true ∧ clLeaf ρ e = true := by
   unfold clLeafOk? at h
@@ -904,14 +924,97 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
     simp at hb
   · -- LET
     next x ps d body =>
-    sorry
+    have hTb : ∀ (t : Option (TEntry U)) (d' : Def), (∀ y, T y = true → ρ.lookup y = none → Mentions y (.letIn x ps d body) →
+        tflag τ y = true) → ∀ y, T y = true → ((x, d') :: ρ).lookup y = none → Mentions y body →
+        tflag ((x, t) :: τ) y = true := fun t d' hT' y hy hl hm => by
+      have hne : y ≠ x := by rintro rfl; simp [List.lookup] at hl
+      have hl' : ρ.lookup y = none := by simpa [List.lookup, beq_false_of_ne hne] using hl
+      rw [tflag_cons_ne hne]; exact hT' y hy hl' (.letBody hne hm)
+    by_cases hps : ps.isEmpty = true
+    · have hps' : ps = [] := List.isEmpty_iff.1 hps
+      subst hps'
+      simp only [List.isEmpty_nil, ↓reduceIte, Bool.and_eq_true] at hb h
+      obtain ⟨⟨hfd, hadm⟩, hb⟩ := hb
+      rw [foldDef_stay hfd] at h
+      have hcl := ClEnv.expr (x := x) hc hc (admit_tem hc hadm) (fun y hy hl hm => hT y hy hl (.letDef hm))
+      rw [Model.tden]
+      simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil, Model.entry]
+      exact toLtl_tden_cl _ hcl pos body depth h hb (hTb _ _ hT) b
+    · have hps' : ps ≠ [] := by rintro rfl; simp at hps
+      simp only [hps, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hb h
+      obtain ⟨hq, hb⟩ := hb
+      have hfd : foldDef (tie Oracle.exec w n) (.op ps d ρ) = .op ps d ρ := rfl
+      rw [hfd] at h
+      have hq' : tem (ps.map ((·, (none : Option (TEntry U)))) ++ τ) d = false :=
+        quiet_sound (fun y hy => hMb y (tflag_params_none hy)) hq
+      have hcl := ClEnv.op (x := x) hps' hc hc hq'
+      rw [Model.tden]
+      simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hps]
+      exact toLtl_tden_cl _ hcl pos body depth h hb (hTb _ _ hT) b
   · -- \A
     simp at hb
   · -- \E
     simp at hb
   · -- a name
     next x =>
-    sorry
+    split at h
+    · next d ρ' hl =>
+      cases hρx : ρ.lookup x with
+      | none =>
+        simp only [hρx, Bool.and_eq_true] at hb
+        obtain ⟨hTx, hb⟩ := hb
+        rw [hl] at hb
+        cases ρ' with
+        | cons => simp at hb
+        | nil =>
+          simp only at hb
+          have hm : (x, [], d) ∈ defs := by
+            simp only [Ctx.lookup, hρx, tie_w] at hl; rw [hwd] at hl; exact world_expr hl
+          obtain ⟨τb, hk, -, hτ⟩ := hc.lookup_none hρx
+          have hfl : tflag τb x = true := by
+            have := hT x hTx hρx .name
+            unfold tflag at this ⊢; rwa [hτ] at this
+          obtain ⟨sc, -, -, hent, hmen, hsc⟩ := hk
+          have he := hent x [] d hm hTx hfl
+          have ht' : tem (sc x) d = true := by
+            unfold tflag at hfl; rw [he] at hfl; revert hfl; simp only [Model.entry]; split <;> simp_all
+          have hn : M.tden σ τ (.name x) b ↔ M.tden ρ0 (sc x) d b := by
+            rw [Model.tden, hτ, he]; simp only [Model.entry, ht', ↓reduceIte]
+          rw [hn]
+          exact toLtl_tden_cl [] (ClEnv.nil (hsc x [] d hm hTx hfl)) pos d (depth + 1) h hb
+            (fun y hy _ hm' => hmen x [] d hm hTx hfl y hy (by simp) hm') b
+      | some d0 =>
+        cases d0 with
+        | val v => simp [hρx] at hb
+        | op ps d1 ρ1 => simp [hρx] at hb
+        | expr d1 ρ1 =>
+          simp only [Ctx.lookup, hρx, Option.some_or, Option.some.injEq, Def.expr.injEq] at hl
+          obtain ⟨rfl, rfl⟩ := hl
+          simp only [hρx] at hb
+          obtain ⟨σ', τ', hc', hσ, hτ, hv3, hT4⟩ := hc.expr_lookup hρx
+          have hvis : temW? (fun _ => false) d = true := by
+            simp only [temW?, temT, hρx, visTemE, Bool.or_eq_true, Bool.and_eq_true] at hW
+            rcases hW with ⟨-, hn⟩ | hv
+            · simp at hn
+            · exact hv
+          have ht' : tem τ' d = true := temW_sound (fun y hy => by simp at hy) hvis
+          have hn : M.tden σ τ (.name x) b ↔ M.tden σ' τ' d b := by
+            rw [Model.tden, hτ]; simp [ht']
+          rw [hn]
+          exact toLtl_tden_cl _ hc' pos d (depth + 1) h hb hT4 b
+    · next d ρ' hl =>
+      cases hρx : ρ.lookup x with
+      | none =>
+        simp only [hρx, Bool.and_eq_true] at hb
+        rw [hl] at hb; simp at hb
+      | some d0 =>
+        simp only [hρx] at hb
+        cases d0 with
+        | val v => simp at hb
+        | op ps d1 ρ1 => simp at hb
+        | expr d1 ρ1 =>
+          simp only [Ctx.lookup, hρx, Option.some_or] at hl; cases hl
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
   · -- an operator
     next o args h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
     sorry
