@@ -175,4 +175,93 @@ theorem LRep.update (h : M.Axioms) (hι : M.Fresh ι) (hw : w.defs = Δ) {K n N 
             rw [cond_pos rfl, hbt rfl]
             exact LRep.canon h hv
 
+/-- A function kept unevaluated over an infinite set is not a value written out. -/
+theorem LRep.ne_ground (h : M.Axioms) {K : _root_.Nat} {F G : U} {L : Lazy} {x : _root_.String} {b : Expr} {ρ : Env}
+    {σ : St} (rf : LRep M ι w K (.lazy (.fcn (.lazy L) x b ρ σ)) F) (hL : L.infinite = true) {g : List (Val × Val)}
+    (rg : Rep M ι (.fcn g) G) : ¬ M.holds (M.eq F G) := by
+  intro hq
+  cases rf with
+  | ground rf => cases rf.1
+  | lazySet hs _ => simp [Val.isSet] at hs
+  | lazyFcn hF L' x' e' ρ' σ' hx hk hS hA =>
+    have hi := SetRep.infinite hS hL
+    rw [holds_eq.1 hq, rg.2.2, ofVal_fcn, DOMAIN_Fcn h] at hi
+    exact not_infinite_enum h _ hi
+
+/-- `=` of two functions of ref's, each kept unevaluated or not: it answers only where one is written
+out (and the other is not, over an infinite set). -/
+theorem LRep.eq_fcn (h : M.Axioms) (hι : M.Fresh ι) {K k : _root_.Nat} {a b : Val} {F G : U} {r : Bool}
+    (ra : LRep M ι w K a F) (rb : LRep M ι w K b G) (fa : a.isFcn = true) (fb : b.isFcn = true)
+    (e : (tie Oracle.exec w k).eq a b = .ok r) : Rep M ι (.bool r) (M.eq F G) := by
+  cases ra with
+  | ground ra =>
+    cases rb with
+    | ground rb => exact eq_rep h hι ra rb e
+    | @lazySet L' _ hs _ => cases L' <;> simp_all [Val.isFcn, Val.isSet]
+    | lazyFcn hF L x b' ρ σ hx hk hS hA =>
+      cases k with
+      | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+      | succ j =>
+        obtain ⟨hr, g, rfl, hL⟩ := equal_lazyFcn (w := w) (k := j) (hS.elim (fun g => nomatch g.1) (·.2.1))
+          (.inl (groundKeys ra.1)) (.inr e)
+        subst hr
+        refine rep_of_holds isBool_eq ?_
+        simp only [Bool.false_eq_true, iff_false]
+        exact fun hq => LRep.ne_ground h (.lazyFcn hF L x b' ρ σ hx hk hS hA) hL ra (holds_eq.2 (holds_eq.1 hq).symm)
+  | @lazySet L' _ hs _ => cases L' <;> simp_all [Val.isFcn, Val.isSet]
+  | lazyFcn hF L x b' ρ σ hx hk hS hA =>
+    cases rb with
+    | ground rb =>
+      cases k with
+      | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+      | succ j =>
+        obtain ⟨hr, g, rfl, hL⟩ := equal_lazyFcn (w := w) (k := j) (hS.elim (fun g => nomatch g.1) (·.2.1))
+          (.inl (groundKeys rb.1)) (.inl e)
+        subst hr
+        refine rep_of_holds isBool_eq ?_
+        simp only [Bool.false_eq_true, iff_false]
+        exact fun hq => LRep.ne_ground h (.lazyFcn hF L x b' ρ σ hx hk hS hA) hL rb hq
+    | @lazySet L'' _ hs' _ => cases L'' <;> simp_all [Val.isFcn, Val.isSet]
+    | lazyFcn hF' L' x' b'' ρ' σ' hx' hk' hS' hA' =>
+      cases k with
+      | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+      | succ j =>
+        obtain ⟨-, g, hg, -⟩ := equal_lazyFcn (w := w) (k := j) (hS.elim (fun g => nomatch g.1) (·.2.1))
+          (.inr ⟨L', hS'.elim (fun g => nomatch g.1) (·.2.1), x', b'', ρ', σ', rfl⟩) (.inl e)
+        cases hg
+
+/-- `[x \in S |-> body]` ref keeps unevaluated over a set it does not enumerate, whatever its body
+is: where `ihB` says the body's value at each argument is an `LRep` (as `fcn_lazyRep` has it of a
+`Core` body, `Rep`). -/
+theorem fcn_lrep (h : M.Axioms) (hι : M.Fresh ι) {K N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U}
+    {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {x : _root_.String} {s body : Expr}
+    (hx : x ∉ reserved) (hxk : x ∉ exceptNames) (hxR : x ∉ R) (hself : ¬ Mentions "$self" body) {L : Lazy}
+    (rS : SetRep M ι w K (.lazy L) (M.den ρ' s m))
+    (ihB : ∀ j < K, ∀ (ρ₁ : Env) (ρ₁' : Scope U), EnvRep M ι θ Δ w N O R ρ₁ ρ₁' → ∀ r,
+      (tie Oracle.exec w j).ev σ ρ₁ body = .ok r → LRep M ι w K r (M.den ρ₁' body m)) :
+    LRep M ι w K (.lazy (.fcn (.lazy L) x body ρ σ)) (M.den ρ' (.bind .fcn x s body) m) := by
+  refine .lazyFcn ?_ L x body ρ σ hx hxk ?_ ?_
+  · rw [den]; exact h.fcnIsAFcn _ _
+  · rw [den, holds_eq.1 (h.DOMAIN _ _)]; exact rS
+  · intro k hk a A r ra e
+    cases k with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+    | succ j =>
+      obtain ⟨em, eb⟩ := app_lazy_ok e
+      have hm := ((rS.memRep h hι) j (by omega) a true ra.1 ra.2.1 em).1 rfl
+      rw [← ra.2.2] at hm
+      have rb := ihB j (by omega) _ _ (.val hx hxR ra (.self (F := M.default) hr)) r eb
+      have hd : M.den ((x, .exp fun _ => A) :: ("$self", .exp fun _ => M.default) :: ρ') body m =
+          M.den ((x, .exp fun _ => A) :: ρ') body m := by
+        rw [den_agree body fun y hy => ?_]
+        by_cases hyx : y = x
+        · subst hyx; simp [List.lookup]
+        · have hys : y ≠ "$self" := by rintro rfl; exact hself hy
+          have h1 : (y == x) = false := by simpa using hyx
+          have h2 : (y == "$self") = false := by simpa using hys
+          simp only [List.lookup, h1, h2]
+      rw [hd] at rb
+      rw [den, holds_eq.1 (h.fapply _ _ _ hm)]
+      exact rb
+
 end Manyanlib.Ref.Spec.Model
