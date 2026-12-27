@@ -15509,6 +15509,7 @@ static Value *def_value(Def *d, Ctx c);
 static unsigned long effects;   /* the prints, draws, TLCSets and reads of the run so far */
 static unsigned long tlcsets;
 static int precomputing;   /* evaluate_constant's attempt, which TLCSet fails */
+static int no_checker;     /* evaluate_constants, which TLCEvalDefinition fails (#1330) */
 
 /* Constant definition d, computed and kept; whether it had an effect,
    kept too. One whose computing reached a TLCSet, TLC does not keep: it is
@@ -17448,6 +17449,9 @@ NATIVE(n_tlcdefer) {
 static Value *fcndef_value(Def *d, Ctx c);
 static Module *root;
 NATIVE(n_tlcevaldefinition) {
+    /* TLC looks the name up in its checker, which it has not while it computes
+       the constants: what reaches this is none */
+    if (no_checker) fail("TLCEvalDefinition, as TLC starts, has no checker to look the definition up in.");
     UNUSED;
     if (a) return TRUEV;
     Value *v = eval(call->args[0], c);
@@ -36489,6 +36493,7 @@ static void evaluate_constants(Module *m) {
     arena = &perm_arena;
     int64_t level = cur_level;
     cur_level = 1;   /* as TLC, a constant definition is computed at level 1 (#1086) */
+    no_checker = 1;
     for (int i = 0; i < m->ndecls; i++) {
         Def *c = m->decls[i];
         if (c->kind != D_CONST || !c->replacement || c->replacement->nparams) continue;
@@ -36521,6 +36526,7 @@ static void evaluate_constants(Module *m) {
     }
     arena = saved;
     cur_level = level;
+    no_checker = 0;
     for (int i = 0; i < m->nnested; i++) evaluate_constants(m->nested[i]);
 }
 
@@ -51358,7 +51364,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(no_checker); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
