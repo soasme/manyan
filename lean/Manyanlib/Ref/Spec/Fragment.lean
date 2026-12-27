@@ -355,7 +355,7 @@ operators), the operators `coreOps`, operators defined by `LET` applied
 to expressions, and the binders over a set but recursive functions and
 `SelectSeq`; `\A`, `\E`, `CHOOSE` and `{e : x \in S}` over set
 expressions too; recursive functions `f[x \in S] == e`, `f` applied in
-`e`. A name bound is no recursive function's, as TLA⁺ has no
+`e`; `=` and `#` of tuples and records of set expressions (`PartE`). A name bound is no recursive function's, as TLA⁺ has no
 name bound twice. -/
 inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
   | bool {O R} (b : Bool) : Core θ O R (.bool b)
@@ -407,6 +407,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | appSelf {O R f a} : f ∈ O → f ∈ R → θ.fcns f = false → Core θ O R a → Core θ O R (.op "app" [.name f, a])
   | appFcn {O R f a} : FcnE θ O R f → Core θ O R a → Core θ O R (.op "app" [f, a])
   | eqFcn {O R o a b} : (o = "=" ∨ o = "#") → FcnE θ O R a → FcnE θ O R b → Core θ O R (.op o [a, b])
+  | eqPart {O R o a b} : (o = "=" ∨ o = "#") → PartE θ O R a → PartE θ O R b → Core θ O R (.op o [a, b])
   | appMap {O R} {x : _root_.String} {s body a : Expr} : x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R body →
       ¬ Mentions "$self" body → Core θ O R a → Core θ O R (.op "app" [.bind .fcn x s body, a])
   | letRecNat {O R} {f x : _root_.String} {a b body : Expr} : f ∉ reserved → θ.fcns f = false → x ∉ reserved → x ∉ R → x ≠ f →
@@ -421,6 +422,12 @@ inductive FcnE (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | name {O R f} : f ∈ O → f ∈ R → θ.fcns f = true → FcnE θ O R (.name f)
   | except {O R} {f : Expr} {us : List (List Expr × Expr)} : "@" ∉ R → FcnE θ O R f → (∀ q ∈ us, q.1 ≠ []) →
       (∀ q ∈ us, ∀ k ∈ q.1, Core θ O R k) → (∀ q ∈ us, Core θ O R q.2) → FcnE θ O R (.except f us)
+
+/-- The tuples and records of set expressions: ref writes out the function and keeps a member
+unevaluated where the set is (`PartRep`). Where every member is of `Core`, `Core` has it too. -/
+inductive PartE (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
+  | tuple {O R} {bs : List Expr} : (∀ b ∈ bs, SetE θ O R b) → PartE θ O R (.op "<<>>" bs)
+  | record {O R} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, SetE θ O R fe.2) → PartE θ O R (.record fs)
 
 /-- The set expressions ref may keep unevaluated, of leaves `Core`: `Nat`,
 `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, and
@@ -1075,6 +1082,11 @@ theorem FcnE.not_lambda {O R : List _root_.String} {e : Expr} (cf : FcnE θ O R 
   | _ => nofun
 
 omit h in
+theorem PartE.not_lambda {O R : List _root_.String} {e : Expr} (cp : PartE θ O R e) (ps : List _root_.String) (b : Expr) :
+    e ≠ .lambda ps b := by
+  cases cp <;> nofun
+
+omit h in
 theorem SetE.not_lambda {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) (ps : List _root_.String) (b : Expr) :
     e ≠ .lambda ps b := by
   cases cs with
@@ -1286,6 +1298,8 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
     exact den_pred_op2 a hp (fun h' => den_pred_fcn cf h' a) (fun h' => den_pred ca h' a) cf.not_lambda ca.not_lambda
   | .eqFcn _ cf cg =>
     exact den_pred_op2 a hp (fun h' => den_pred_fcn cf h' a) (fun h' => den_pred_fcn cg h' a) cf.not_lambda cg.not_lambda
+  | .eqPart _ cp cq =>
+    exact den_pred_op2 a hp (fun h' => den_pred_part cp h' a) (fun h' => den_pred_part cq h' a) cp.not_lambda cq.not_lambda
   | @Core.appMap _ _ _ y s body _ hy _ cs cb _ ca =>
     exact den_pred_op2 a hp (fun h' => by
         cases h' with
@@ -1569,6 +1583,17 @@ theorem den_pred_fcn {O R : List _root_.String} {e : Expr} (cf : FcnE θ O R e) 
       rw [List.map_congr_left fun k' hk' => den_pred (ck q hq k' hk') (hk q hq k' hk') a]
       congr 1; funext old
       rw [den_pred (cv q hq) (hv q hq) (a.cons _ h1 h2 (by decide) (by decide))]
+
+/-- So does a tuple's or a record's of set expressions. -/
+theorem den_pred_part {O R : List _root_.String} {e : Expr} (cp : PartE θ O R e) {k f x} (hp : PredOnly f x k e)
+    {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') : M.den ρ e = M.den ρ' e := by
+  match cp with
+  | .tuple cbs => exact den_pred_op a hp (fun hps e he => den_pred_set (cbs e he) (hps e he) a) fun e he => (cbs e he).not_lambda
+  | .record cfs =>
+    cases hp with
+    | record hf =>
+      rw [den, den, denFields_eq, denFields_eq,
+        List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe => den_pred_set (cfs fe hfe) (hf fe hfe) a]
 end
 
 omit h in
@@ -2144,6 +2169,26 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
       simp only [List.map_cons, List.map_nil]
       rw [const_den n hr (cf.core_of_const hw hr (hk.2 a (by simp))) (hk.2 a (by simp)) m₁ m₂,
         const_den n hr (cg.core_of_const hw hr (hk.2 b (by simp))) (hk.2 b (by simp)) m₁ m₂]
+    | @eqPart _ _ o a b ho' cp cq =>
+      have ho : o ∈ coreOps := by rcases ho' with rfl | rfl <;> simp [coreOps]
+      have ⟨l1, l2⟩ := hr.lookup_core ho
+      simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
+      rw [den_coreOp ho l2, den_coreOp ho l2]
+      simp only [List.map_cons, List.map_nil]
+      have part : ∀ {e}, PartE θ O R e → (tie Oracle.exec w k).constLevel n ρ e = true →
+          M.den ρ' e m₁ = M.den ρ' e m₂ := fun {e} cp hk' => by
+        cases cp with
+        | @tuple _ _ bs cbs =>
+          have ⟨t1, t2⟩ := hr.lookup_core (show "<<>>" ∈ coreOps by decide)
+          cases n with
+          | zero => simp [Ctx.constLevel] at hk'
+          | succ n' =>
+            simp only [Ctx.constLevel, lookup_eq, hw, t1, Bool.and_eq_true, List.all_eq_true] at hk'
+            rw [den_coreOp (by decide) t2, den_coreOp (by decide) t2]
+            congr 1
+            exact List.map_congr_left fun b hb => const_den_set n' hr (cbs b hb) (hk'.2 b hb) m₁ m₂
+        | record _ => cases n <;> simp [Ctx.constLevel] at hk'
+      rw [part cp (hk.2 a (by simp)), part cq (hk.2 b (by simp))]
     | appMap =>
       obtain ⟨l1, -⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
       cases n <;> simp [Ctx.constLevel, lookup_eq, hw, l1] at hk

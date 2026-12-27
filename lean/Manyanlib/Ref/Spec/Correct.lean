@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.FcnLazy
+import Manyanlib.Ref.Spec.PartRep
 
 
 /-!
@@ -31,7 +32,8 @@ a value or a set expression such as `SUBSET T` (`recfcnSet`: where ref
 answers, it enumerated `S`);
 `LET f[x \in Nat] == IF x = 0 THEN a ELSE b IN e`, `f` applied in `a`
 nowhere and in `b` only at `x - 1` (`natRec_rep`); `SelectSeq(s, LAMBDA x : P)` of a sequence (`selectOf_seq`); `STRING` as a set; records
-`[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; and `CASE`,
+`[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; a tuple or a record of set expressions, compared (`partE_rep`: a
+member kept unevaluated where its set is, `PartRep`); and `CASE`,
 with `OTHER` or not. `sem_sound` states it at a step between two states.
 -/
 namespace Manyanlib.Ref.Spec.Model
@@ -60,6 +62,54 @@ theorem eval_setOp {n N O R σ ρ ρ' o args v} (hr : EnvRep M ι θ Δ w N O R 
     rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   exact ⟨l2, strictOp_vals hne ev hf⟩
 
+
+omit h hι hw hv in
+theorem foldFcn_eq (c : Ctx) : ∀ (g out out' : List (Val × Val)), g.foldlM (fcnStep c) out = .ok out' →
+    out' = out ++ g
+  | [], out, out', e => by cases e; simp
+  | (k, v) :: g, out, out', e => by
+    rw [List.foldlM_cons] at e
+    obtain ⟨out₁, e1, e⟩ := bind_ok e
+    unfold fcnStep at e1
+    obtain ⟨b, -, e1⟩ := bind_ok e1
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure] at e1
+      cases e1
+      simpa using foldFcn_eq c g _ _ e
+    · simp [undef, throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map] at e1
+
+omit h hι hw hv in
+/-- A function ref makes is of the pairs it is given. -/
+theorem mkFcn_fcn {c : Ctx} {g : List (Val × Val)} {r : Val} (e : c.mkFcn g = .ok r) : r = .fcn g := by
+  rw [mkFcn_eq] at e
+  obtain ⟨g', eg', e⟩ := bind_ok (show (do let g' ← g.foldlM (fcnStep c) []; pure (Val.fcn g')) = .ok r from e)
+  cases e
+  simpa using foldFcn_eq c g [] g' eg'
+
+omit hw hv in
+/-- A function ref makes from a graph of keys it knows has keys no two equal in any model. -/
+theorem mkFcn_nodup {n : _root_.Nat} {c : Ctx} (hc : c = tie Oracle.exec w n) {g : List (Val × Val)} {r : Val}
+    (hk : ∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1) (e : c.mkFcn g = .ok r) : (g.map fun p => M.ofVal ι p.1).Nodup := by
+  rw [mkFcn_eq] at e
+  obtain ⟨g', eg', -⟩ := bind_ok (show (do let g' ← g.foldlM (fcnStep c) []; pure (Val.fcn g')) = .ok r from e)
+  obtain ⟨e', nd⟩ := fcn_fold h hι hc g [] g' (fun p hp => hk p (by simpa using hp)) (by simp) eg'
+  simp only [List.nil_append] at e'; subst e'; exact nd
+
+omit hι hw hv in
+/-- A record's function, at the name of a field, gives the field's set. -/
+theorem record_fapply {ρ' : Scope U} {m : Moment U} {fs : List (_root_.String × Expr)}
+    (nd : (fs.map fun fe => M.str fe.1).Nodup) {i : _root_.Nat} (hi : i < fs.length) :
+    M.fapply (M.Fcn (M.enum (fs.map fun fe => M.str fe.1)) fun y =>
+      M.Case (M.tuple ((fs.map fun fe => M.str fe.1).map (M.eq y))) (M.tuple ((M.denFields ρ' fs).map (· m))))
+      (M.str fs[i].1) = M.den ρ' fs[i].2 m := by
+  rw [Fcn_apply h ((holds_mem_enum h).2 (List.mem_map.2 ⟨fs[i], List.getElem_mem hi, rfl⟩))]
+  refine Case_eq h (by simp [denFields_eq]) ⟨i, by simp [hi], by simp only [List.getElem_map]; exact holds_eq.2 rfl⟩
+    (fun j hj hp => ?_)
+  simp only [List.getElem_map] at hp hj
+  have := nd.eq_of_getElem_eq (i := i) (j := j) (by simp [hi]) (by simpa using hj)
+    (by simp only [List.getElem_map]; exact holds_eq.1 hp)
+  subst this
+  simp only [denFields_eq, List.getElem_map]
 
 /-- A function of the fragment, where ref gives a value of it at depth `n`, stands for the function in every
 model, written out or kept unevaluated: a definition `f == [x \in S |-> e]` is evaluated again where it is
@@ -140,6 +190,87 @@ theorem fcnE_rep {N : _root_.Nat} (n : _root_.Nat)
       rw [← hk] at rF'
       exact ihu (fun q' hq' => hne q' (.tail _ hq')) (fun q' hq' => ck q' (.tail _ hq')) (fun q' hq' => cv q' (.tail _ hq')) F' ev' _ rF'
 termination_by n
+
+/-- A tuple or a record of set expressions, where ref gives a value of it at depth `n`, stands for the
+function in every model: written out, a member kept unevaluated where its set is (`PartRep`). -/
+theorem partE_rep {N : _root_.Nat} (n : _root_.Nat)
+    (ihSLow : ∀ j < n, ∀ K, j ≤ K → K ≤ N → SoundBelow M ι θ Δ w K → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+      (tie Oracle.exec w j).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m))
+    {K : _root_.Nat} (hnK : n ≤ K) (hKN : K ≤ N) (sb : SoundBelow M ι θ Δ w K)
+    {O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartE θ O R e)
+    (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) : PartRep M ι w K v (M.den ρ' e m) := by
+  obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 := by
+    cases n with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+    | succ j => exact ⟨j, rfl⟩
+  have ihj : ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+      (tie Oracle.exec w j).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m) :=
+    fun σ m hs ρ ρ' e v hr ce ev => ihSLow j (by omega) K (by omega) hKN sb σ m hs ρ ρ' e v hr ce ev
+  cases cp with
+  | @tuple _ _ bs cbs =>
+    have ⟨t1, t2⟩ := hr.lookup_core (show "<<>>" ∈ coreOps by decide)
+    change Val.canon <$> (tie Oracle.exec w j).eval σ ρ (.op "<<>>" bs) = .ok v at ev
+    rcases e5 : (tie Oracle.exec w j).eval σ ρ (.op "<<>>" bs) with _ | v₀
+    · rw [e5] at ev; cases ev
+    rw [e5] at ev; cases ev
+    have hlt : (tie Oracle.exec w j).lookup ρ "<<>>" = none := by rw [lookup_eq, hw, t1]
+    simp only [Ctx.eval] at e5
+    rcases op_shape (tie Oracle.exec w j) (σ := σ) (args := bs) hlt (by decide) with
+      e1' | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
+    rotate_left
+    · exact absurd h' (by decide)
+    · rcases h' with h' | h' <;> exact absurd h' (by decide)
+    · rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
+    rw [e1'] at e5
+    obtain ⟨vs', e6, e7⟩ := strictOp_vals (by decide) e5 fun b hb vb eb => (ihj σ m hs ρ ρ' b vb hr (cbs b hb) eb).force _
+    have er : v₀ = Manyanlib.Ref.tuple vs' := by
+      unfold Ctx.strict at e7; simp only [pure, Except.pure] at e7; exact (Except.ok.inj e7).symm
+    subst er
+    obtain ⟨hlen, hget⟩ := mapM_getElem e6
+    rw [den_coreOp (show "<<>>" ∈ coreOps by decide) t2]
+    show PartRep M ι w K _ (M.tuple (bs.map fun b => M.den ρ' b m))
+    refine (PartRep.tuple h (Us := bs.map fun b => M.den ρ' b m) (by simp [hlen]) fun i hi => ?_).canon h
+    have hib : i < bs.length := hlen ▸ hi
+    simp only [List.getElem_map]
+    exact ihj σ m hs ρ ρ' bs[i] vs'[i] hr (cbs _ (List.getElem_mem hib)) (hget i hib)
+  | @record _ _ fs cfs =>
+    change Val.canon <$> (tie Oracle.exec w j).eval σ ρ (.record fs) = .ok v at ev
+    rcases e5 : (tie Oracle.exec w j).eval σ ρ (.record fs) with _ | v₀
+    · rw [e5] at ev; cases ev
+    rw [e5] at ev; cases ev
+    simp only [Ctx.eval] at e5
+    obtain ⟨g, eg, e6⟩ := bind_ok e5
+    obtain ⟨vs', evs, rfl⟩ := mapM_keyed (k := fun (fe : _root_.String × Expr) => Val.str fe.1)
+      (f := fun fe => part ((tie Oracle.exec w j).ev σ ρ fe.2)) eg
+    obtain ⟨hlen, hget⟩ := mapM_getElem evs
+    have hk : ∀ p ∈ (fs.map fun fe => Val.str fe.1).zip vs', Ground p.1 ∧ M.Wf ι p.1 := fun p hp => by
+      obtain ⟨f, -, e⟩ := List.mem_map.1 (List.of_mem_zip hp).1
+      rw [← e]; exact ⟨.str _, by rw [Wf] <;> simp⟩
+    have nd := mkFcn_nodup h hι rfl hk e6
+    obtain rfl := mkFcn_fcn e6
+    have hkeys : (((fs.map fun fe => Val.str fe.1).zip vs').map fun p => M.ofVal ι p.1) = fs.map fun fe => M.str fe.1 := by
+      rw [show (fun p : Val × Val => M.ofVal ι p.1) = M.ofVal ι ∘ Prod.fst from rfl, ← List.map_map,
+        List.map_fst_zip (by simp [hlen])]
+      simp
+    have rv : ∀ i (hi : i < fs.length), SetRep M ι w K (vs'[i]'(by omega)) (M.den ρ' fs[i].2 m) := fun i hi =>
+      ihj σ m hs ρ ρ' fs[i].2 _ hr (cfs _ (List.getElem_mem hi)) (soft_ok (hget i hi))
+    rw [hkeys] at nd
+    refine PartRep.canon h ⟨_, rfl, wf_fcn.2 ⟨fun p hp => ⟨(hk p hp).2, ?_⟩, by rw [hkeys]; exact nd⟩,
+      fun p hp => (hk p hp).1, ?_, ?_, fun p hp => ?_⟩
+    · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+      have hi' : i < fs.length := by simpa [hlen] using hi
+      simp only [List.getElem_zip, List.getElem_map]
+      exact setRep_wf (rv i hi')
+    · simp only [den]; exact h.fcnIsAFcn _ _
+    · simp only [den]; rw [DOMAIN_Fcn h, hkeys]
+    · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+      have hi' : i < fs.length := by simpa [hlen] using hi
+      simp only [List.getElem_zip, List.getElem_map, ofVal_str]
+      simp only [den]
+      rw [record_fapply h nd hi']
+      exact rv i hi'
 
 theorem eval_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
@@ -964,6 +1095,48 @@ theorem eval_rep {n N : _root_.Nat}
         show M.holds (M.not (M.eq _ _)) ↔ _
         rw [holds_not, holds_of_rep re]; cases r <;> simp
     · rw [e2] at ev; cases ev
+  | @eqPart _ _ o a b ho' cp cq =>
+    have ho : o ∈ coreOps := by rcases ho' with rfl | rfl <;> simp [coreOps]
+    have ⟨l1, l2⟩ := hr.lookup_core ho
+    have hl : (tie Oracle.exec w n).lookup ρ o = none := by rw [lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [den_coreOp ho l2]
+    simp only [List.map_cons, List.map_nil]
+    rw [op_eq _ hl ho'] at ev
+    split at ev
+    · rename_i hs
+      cases Expr.eq_of_same a hs
+      cases ev
+      rcases ho' with rfl | rfl
+      · show Rep M ι _ (M.eq _ _); rw [M.refl]; exact rep_ofBool (by simp)
+      · show Rep M ι _ (M.not (M.eq _ _)); rw [M.refl, not, cond_pos rfl]; exact rep_ofBool (by simp)
+    replace ev := predicate_ok ev
+    rcases bothOpen_eq (operand o ((tie Oracle.exec w n).ev σ ρ a)) (operand o ((tie Oracle.exec w n).ev σ ρ b))
+      (fun x y => do (tie Oracle.exec w n).strict o (← [x, y].mapM (tie Oracle.exec w n).force)) with e2 | ⟨why, e2⟩
+    · rw [e2] at ev
+      rcases ea : operand o ((tie Oracle.exec w n).ev σ ρ a) with _ | va
+      · rw [ea] at ev; cases ev
+      rcases eb : operand o ((tie Oracle.exec w n).ev σ ρ b) with _ | vb
+      · rw [ea, eb] at ev; cases ev
+      rw [ea, eb] at ev; simp only [bind, Except.bind] at ev
+      have sbn : SoundBelow M ι θ Δ w n := fun j hj N' hN' {O R} σ m hs ρ ρ' e v hr ce ev => ihLow j hj N' hN' σ m hs ρ ρ' e v hr ce ev
+      have ra := partE_rep h hι hw hv n ihSLow (Nat.le_refl _) (by omega) sbn hs hr cp (operand_ok_iff.1 ea)
+      have rb := partE_rep h hι hw hv n ihSLow (Nat.le_refl _) (by omega) sbn hs hr cq (operand_ok_iff.1 eb)
+      rw [mapM_forced _ (by simp; exact ⟨ra.force _, rb.force _⟩)] at ev
+      dsimp only at ev
+      rcases ho' with rfl | rfl
+      · rw [strict_eq] at ev
+        obtain ⟨r, er, rfl⟩ := bool_map_ok ev
+        exact ra.eq h hι rb er
+      · rw [strict_ne] at ev
+        rcases er : (tie Oracle.exec w n).eq va vb with _ | r
+        · rw [er] at ev; cases ev
+        rw [er] at ev; cases ev
+        have re := ra.eq h hι rb er
+        refine rep_of_holds isBool_not ?_
+        show M.holds (M.not (M.eq _ _)) ↔ _
+        rw [holds_not, holds_of_rep re]; cases r <;> simp
+    · rw [e2] at ev; cases ev
   | @appMap _ _ x s body a hx hxR cs cb hself ca =>
     have ⟨l1, l2⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
     have hl : (tie Oracle.exec w n).lookup ρ "app" = none := by rw [lookup_eq, hw, l1]
@@ -1090,14 +1263,6 @@ theorem memRep_filter {K N O R} {S : Val} {A : U} {x : _root_.String} {p : Expr}
       exact ⟨fun hp => ⟨ht, hp⟩, And.right⟩
 
 omit hι hw hv in
-/-- A value in canonical form stands for the set the value does. -/
-theorem SetRep.canon {K : _root_.Nat} {v : Val} {Y : U} (r : SetRep M ι w K v Y) : SetRep M ι w K v.canon Y := by
-  rcases r with r | ⟨⟨L, rfl⟩, hL, r, hi⟩
-  · exact .inl (rep_canon h r)
-  · exact .inr ⟨⟨L, by unfold Val.canon; rfl⟩, by unfold Val.canon; exact hL, by unfold Val.canon; exact r,
-      by unfold Val.canon; exact hi⟩
-
-omit hι hw hv in
 /-- A set of values standing for sets, in canonical form: `canon` keeps one
 of the values of each code, and each value kept unevaluated. -/
 theorem setsRep_canon {K : _root_.Nat} {out : List Val} {X : U} (rs : SetsRep M ι w K out X) :
@@ -1119,54 +1284,6 @@ theorem setsRep_canon {K : _root_.Nat} {out : List Val} {X : U} (rs : SetsRep M 
         · rfl
       exact ⟨b, hb, by rw [code_inj gb hg e]; exact rv.canon h⟩
     · exact ⟨_, mem_sortBy_six Val.code hc (by simp [Val.code, hg]), rv.canon h⟩
-
-omit h hι hw hv in
-theorem foldFcn_eq (c : Ctx) : ∀ (g out out' : List (Val × Val)), g.foldlM (fcnStep c) out = .ok out' →
-    out' = out ++ g
-  | [], out, out', e => by cases e; simp
-  | (k, v) :: g, out, out', e => by
-    rw [List.foldlM_cons] at e
-    obtain ⟨out₁, e1, e⟩ := bind_ok e
-    unfold fcnStep at e1
-    obtain ⟨b, -, e1⟩ := bind_ok e1
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure] at e1
-      cases e1
-      simpa using foldFcn_eq c g _ _ e
-    · simp [undef, throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map] at e1
-
-omit h hι hw hv in
-/-- A function ref makes is of the pairs it is given. -/
-theorem mkFcn_fcn {c : Ctx} {g : List (Val × Val)} {r : Val} (e : c.mkFcn g = .ok r) : r = .fcn g := by
-  rw [mkFcn_eq] at e
-  obtain ⟨g', eg', e⟩ := bind_ok (show (do let g' ← g.foldlM (fcnStep c) []; pure (Val.fcn g')) = .ok r from e)
-  cases e
-  simpa using foldFcn_eq c g [] g' eg'
-
-omit hw hv in
-/-- A function ref makes from a graph of keys it knows has keys no two equal in any model. -/
-theorem mkFcn_nodup {n : _root_.Nat} {c : Ctx} (hc : c = tie Oracle.exec w n) {g : List (Val × Val)} {r : Val}
-    (hk : ∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1) (e : c.mkFcn g = .ok r) : (g.map fun p => M.ofVal ι p.1).Nodup := by
-  rw [mkFcn_eq] at e
-  obtain ⟨g', eg', -⟩ := bind_ok (show (do let g' ← g.foldlM (fcnStep c) []; pure (Val.fcn g')) = .ok r from e)
-  obtain ⟨e', nd⟩ := fcn_fold h hι hc g [] g' (fun p hp => hk p (by simpa using hp)) (by simp) eg'
-  simp only [List.nil_append] at e'; subst e'; exact nd
-
-omit hι hw hv in
-/-- A record's function, at the name of a field, gives the field's set. -/
-theorem record_fapply {ρ' : Scope U} {m : Moment U} {fs : List (_root_.String × Expr)}
-    (nd : (fs.map fun fe => M.str fe.1).Nodup) {i : _root_.Nat} (hi : i < fs.length) :
-    M.fapply (M.Fcn (M.enum (fs.map fun fe => M.str fe.1)) fun y =>
-      M.Case (M.tuple ((fs.map fun fe => M.str fe.1).map (M.eq y))) (M.tuple ((M.denFields ρ' fs).map (· m))))
-      (M.str fs[i].1) = M.den ρ' fs[i].2 m := by
-  rw [Fcn_apply h ((holds_mem_enum h).2 (List.mem_map.2 ⟨fs[i], List.getElem_mem hi, rfl⟩))]
-  refine Case_eq h (by simp [denFields_eq]) ⟨i, by simp [hi], by simp only [List.getElem_map]; exact holds_eq.2 rfl⟩
-    (fun j hj hp => ?_)
-  simp only [List.getElem_map] at hp hj
-  have := nd.eq_of_getElem_eq (i := i) (j := j) (by simp [hi]) (by simpa using hj)
-    (by simp only [List.getElem_map]; exact holds_eq.1 hp)
-  subst this
-  simp only [denFields_eq, List.getElem_map]
 
 omit hw hv in
 /-- A function ref makes, in canonical form, of keys it knows, its values standing for what `F`
@@ -2035,6 +2152,19 @@ theorem ev_fcn_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m 
     hN (Nat.le_refl _) hN
     (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     hs hr cf ev
+
+/-- A tuple or a record of set expressions' value stands for the function, written out, a member kept
+unevaluated where its set is. -/
+theorem ev_part_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U}
+    (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    (hN : n ≤ N) (cp : PartE θ O R e) (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
+    PartRep M ι w n v (M.den ρ' e m) :=
+  partE_rep h hι hw hv n
+    (fun j hj K hK hKN sb {_ _} σ m hs ρ ρ' e v hr cs ev =>
+      (ev_both h hι hw hv j).2 N K _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
+    (Nat.le_refl _) hN
+    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
+    hs hr cp ev
 
 omit h hι hw hv in
 theorem mem_of_lookup {α} {l : List (_root_.String × α)} {x : _root_.String} {a : α} (e : l.lookup x = some a) :

@@ -181,9 +181,6 @@ DefValueInst
 CfgInst
 CfgInstEq
 CfgInstMod
-CfgReplaceInstance
-CfgReplaceNamed
-CfgOverrideInstance
 Diamond
 BoundSet
 BoundSetOk
@@ -248,3 +245,7 @@ LandAfterList
 LandLor
 CaseArg
 FragFcnLazy
+FragPart
+CfgReplaceInstance
+CfgReplaceNamed
+CfgOverrideInstance
