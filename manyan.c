@@ -14944,7 +14944,7 @@ static Value *apply_parts(Expr *e, Ctx c, int lazy, const char *in, Value **key,
     Expr *fe = e->args[0];
     Value *f = NULL;
     *dom = NULL;
-    if (fe->kind == K_DECL && fe->def->kind == D_VAR && !c.inst) f = decl_value(fe->def, c, fe);   /* a variable: no laziness to keep */
+    if (fe->kind == K_DECL && fe->def->kind == D_VAR && !c.inst && coverage < 0) f = decl_value(fe->def, c, fe);   /* a variable: no laziness to keep, unless -coverage counts it */
     else if (lazy && fe->kind == K_CALL && fe->def->kind == D_FCN && fe->def->local != 2 && !fe->def->replacement && !fe->def->cache) *dom = fcndef_domain(fe->def, c);
     else {
         int keep = keep_lazy;
