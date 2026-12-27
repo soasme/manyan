@@ -291,6 +291,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 57 | A refusal of TLA+: an unbounded quantifier or `CHOOSE`, one over `Nat`, a real, `\EE`, `\AA`, `-+->` † | its error | as TLC | TLC's error and a line saying what the construct is and what to do | the construct is TLA⁺; #165 |
 | 58 | A violation whose next states, past `-maxSetSize`, are too many to rebuild the trace among † | the trace without its last state, then `Too many possible next states` | as TLC | the whole trace | the behavior has that state; #962 |
 | 59 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
+| 55 | `\A` as a condition of an action, a later member raising an error † | reports the error: it takes the first member, then the others from the last | as TLC | no step, where a member it takes first is `FALSE` | a conjunction with a `FALSE` conjunct is `FALSE`; #1126 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -322,6 +323,10 @@ table's order. Where it says "Manyan" alone, it means the default.
   is `TRUE`, `\E` `FALSE` and `{e : a \in {}, b \in S}` empty whatever `S`
   is, as their definitions say. TLC evaluates `S` first and reports its
   error, and so does Manyan; with `-strict` it stops at the empty set.
+- `\A` as a condition of an action: TLC takes it as the conjunction of its
+  members, the first, then the others from the last, and so does Manyan.
+  With `-strict` the condition is a formula: where a member before the
+  failing one is `FALSE`, there is no step and no error.
 - `@'` in `[f EXCEPT ![d] = e]`: `@` is `f[d]`, so `@'` is `(f[d])'`. TLC
   takes it as `@`, `f[d]` in the current state
   ([tlaplus#1521](https://github.com/tlaplus/tlaplus/issues/1521)), and
