@@ -33303,7 +33303,7 @@ static void miss_collect(Value *event, int lo, int hi) {
     error_restore(&er);
 }
 
-static const char *action_name(int action) { return action < 0 ? "Initial predicate" : S(actions[action].name); }
+static const char *validated_action_name(int action) { return action < 0 ? "Initial predicate" : S(actions[action].name); }
 
 /* The variables of the state a step reached that its event does not name: what the spec chose. */
 static void chosen_text(Buf *b, Value *event, Value **st) {
@@ -33320,13 +33320,13 @@ static void miss_text(Value *trace, int *path, int n, int level) {
     for (int i = 0; i < n; i++) {
         b.n = 0, b.s[0] = 0;
         chosen_text(&b, trace->u.fcn.vals[i], decode_state(path[i]));
-        printf("%s  %d %s%s%s\n", i ? "" : "Steps matched, and what the spec chose:\n", i + 1, action_name(state_action(path[i])), *b.s ? ": " : "", b.s);
+        printf("%s  %d %s%s%s\n", i ? "" : "Steps matched, and what the spec chose:\n", i + 1, validated_action_name(state_action(path[i])), *b.s ? ": " : "", b.s);
     }
     xfree(b.s);
     if (!miss.nsucc) printf(level ? "No matched state has a successor.\n" : "The specification has no initial state.\n");
     for (int a = 0; a <= nactions; a++) {
         if (!miss.succs[a]) continue;
-        printf("%s, %d %s%s, the closest differing in", action_name(a == nactions ? -1 : a), miss.succs[a], a == nactions ? "initial state" : "successor", miss.succs[a] == 1 ? "" : "s");
+        printf("%s, %d %s%s, the closest differing in", validated_action_name(a == nactions ? -1 : a), miss.succs[a], a == nactions ? "initial state" : "successor", miss.succs[a] == 1 ? "" : "s");
         const char *sep = " ";
         for (int i = 0; i < miss.event->n; i++)
             if (miss.var[i] >= 0 && !veq(miss_wanted(i, miss.closest[a]), miss.closest[a][miss.var[i]]))
@@ -33349,7 +33349,7 @@ static void miss_json(Value *trace, int *path, int n, int level, int valid) {
     for (int i = 0; i < n; i++) {
         Value **st = decode_state(path[i]);
         buf_printf(&b, "%s{\"state\":%d,\"action\":", i ? "," : "", i + 1);
-        value_json(&b, mk_str(intern(action_name(state_action(path[i])))));
+        value_json(&b, mk_str(intern(validated_action_name(state_action(path[i])))));
         buf_puts(&b, ",\"chosen\":{");
         const char *sep = "";
         for (int k = 0; k < nvars; k++)
@@ -33368,7 +33368,7 @@ static void miss_json(Value *trace, int *path, int n, int level, int valid) {
         sep = "";
         for (int a = 0; a <= nactions; a++) {
             if (!miss.succs[a]) continue;
-            buf_printf(&b, "%s{\"action\":", sep), value_json(&b, mk_str(intern(action_name(a == nactions ? -1 : a)))), buf_printf(&b, ",\"successors\":%d,\"differs\":[", miss.succs[a]);
+            buf_printf(&b, "%s{\"action\":", sep), value_json(&b, mk_str(intern(validated_action_name(a == nactions ? -1 : a)))), buf_printf(&b, ",\"successors\":%d,\"differs\":[", miss.succs[a]);
             const char *dsep = "";
             for (int i = 0; i < miss.event->n; i++) {
                 int k = miss.var[i];
