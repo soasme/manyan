@@ -21613,13 +21613,15 @@ static void te_end(int back) {
     te.back = back <= te.n ? back : 0;
 }
 
+static const char *ready_text;   /* the next state's text, made before */
 static Buf numbered_text;   /* TLC makes the state's text before it prints its number; an error may end it */
 static void print_numbered(int number, int action, Value **st, Value **prev, Value **next) {
     numbered_text.n = 0;
     if (numbered_text.s) numbered_text.s[0] = 0;
     /* With -difftrace TLC prints a state after another as what changed, not as the view. */
     int diff = diff_trace && prev && !alias_name, shown = view_trace && view_expr && !alias_name && !diff;
-    if (!diff && !shown) trace_state_text(&numbered_text, st, next, number, diff_trace && prev);
+    if (ready_text) buf_puts(&numbered_text, ready_text), ready_text = NULL;
+    else if (!diff && !shown) trace_state_text(&numbered_text, st, next, number, diff_trace && prev);
     begin_message(2217, M_STATE);
     printf("%d: ", number);
     action_label(action);
@@ -40158,10 +40160,19 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     stutter_number = 0;
     Value ***v = lasso_values(ls, n, la);
     lasso_back = !stutter && lasso_nodes ? lasso_step(v[n - 1], lasso_nodes[n - 1], ls[entry], n, 1) : NULL;
+    /* TLC evaluates the ALIAS of every state before it prints any: what that
+       prints comes before the error. */
+    Buf *texts = alias_name ? NEWN(Buf, n) : NULL;
+    for (int i = 0; texts && i < n; i++) {
+        texts[i] = (Buf){0};
+        trace_state_text(&texts[i], v[i], v[i + 1 < n ? i + 1 : stutter ? i : entry], i + 1, diff_trace && i);
+    }
     print_violated(v, n, cyc);
     message(2264, M_ERROR, "The following behavior constitutes a counter-example:\n\n");
     for (int i = 0; i < n; i++) {
+        if (texts) ready_text = texts[i].s ? texts[i].s : "";
         print_numbered(i + 1, i ? la[i] : -1, v[i], i ? v[i - 1] : NULL, v[i + 1 < n ? i + 1 : stutter ? i : entry]);
+        if (texts) xfree(texts[i].s);
         if (i == entry) post_behavior(v, la, n, entry + 1, back, 0);
     }
     if (stutter) {
@@ -51346,7 +51357,7 @@ static void reset_check(void) {
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
     Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
-    Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
+    Z(shown_record); Z(shown_state); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);

@@ -1,0 +1,24 @@
+Finished computing initial states: 1 distinct state generated.
+<<"shown", 0>>
+<<"shown", 1>>
+<<"shown", 2>>
+Error: Temporal property Reaches was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ n = 0
+/\ seen = TRUE
+
+State 2: <Step line 6, col 9 to line 6, col 27 of module alias_print_before_counterexample>
+/\ n = 1
+/\ seen = TRUE
+
+State 3: <Step line 6, col 9 to line 6, col 27 of module alias_print_before_counterexample>
+/\ n = 2
+/\ seen = TRUE
+
+State 4: Stuttering
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 13
