@@ -195,3 +195,15 @@ LET F(S) == {x \in SUBSET S : x # {}} IN F({1,2})
 {[{1,2} -> {3}]}
 {[a : {1,2}, b : {3}]}
 {{1,2} \X {3}}
+DOMAIN [x \in Nat |-> x]
+DOMAIN [x \in Int |-> SUBSET {x}]
+DOMAIN [x \in STRING |-> 1 \div 0]
+3 \in DOMAIN [x \in Nat |-> x]
+[[x \in Nat |-> x] EXCEPT ![2] = 7][3]
+[[x \in Nat |-> x] EXCEPT ![2] = 7][2]
+LET f == [x \in Nat |-> x] IN f[3]
+LET f == [x \in Nat |-> x] IN 3 \in DOMAIN f
+LET f == [x \in Nat |-> x] IN f = f
+LET f == [x \in Nat |-> x] IN [f EXCEPT ![2] = 7][2]
+LET f == [x \in Int |-> x * x] IN f[-3] + [f EXCEPT ![1] = 0][1]
+LET f == [x \in Nat |-> x] IN f # [x \in 1..2 |-> x]
