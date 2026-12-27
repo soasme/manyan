@@ -658,7 +658,7 @@ process checks the model, ...`):
 
 | With | Why |
 |---|---|
-| `-simulate` | a simulation draws its behaviors one after another, from one seed |
+| `-simulate` | a simulation draws its behaviors one after another, each worker's from its seed |
 | `-dump` | the file is written as each state is found and each step taken, in one process's order, an `ALIAS` label evaluated there |
 | `-coverage` with `SYMMETRY`, `VIEW` or `-continue` | a worker may count a state's coverage that another finds again |
 | a build that cannot fork (WebAssembly, 32-bit, Windows without Cygwin) | there are no workers to fork |
