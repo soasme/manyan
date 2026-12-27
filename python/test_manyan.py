@@ -433,6 +433,18 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
                 self.assertEqual(r.status, 255, (option, value))
                 self.assertIn(f"manyan: {option} takes an integer, not {value}", r.output)
 
+    def test_tool_temporal_stages(self):
+        # -tool frames the stages of temporal checking, as TLC does (#1279);
+        # tests/spec_runner.py drops them
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in cycle("<>(x = 5)", True).items():
+                Path(d, name).write_text(text)
+            out = manyan.run(["-tool", "L"], cwd=d).output
+        codes = [int(c) for c in re.findall(r"STARTMSG (\d+):", out)]
+        self.assertEqual([c for c in codes if c in (2212, 2189, 2192, 2116, 2267)], [2212, 2189, 2192, 2116, 2267])
+        self.assertIn("Implied-temporal checking--satisfiability problem has 1 branches.\n", out)
+        self.assertIn("Checking temporal properties for the complete state space with 3 total distinct states at (", out)
+
     def test_suppress_messages_refused(self):
         # As TLC, -suppressMessages refuses a SANY error, -nowarning beside,
         # a code also made an error, and what is no code

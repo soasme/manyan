@@ -21124,6 +21124,7 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
 static int replay_fresh, replay_queued;   /* the states it finds and queues */
 static uint64_t *replay_fps;
 static void live_init_lits(void);
+static int live_branches;   /* TLC's, one for each order of solution */
 static void live_init(Value **st);
 static void eval_init_lits(Value **st);
 static uint64_t live_init_fp;   /* the initial state whose properties failed first to evaluate */
@@ -33107,7 +33108,22 @@ static int search(void) {
         sigjmp_buf live;
         handler = &live;
         if (sigsetjmp(live, 0)) return live_error();
+        int64_t started = run_ms();
+        if (live_branches) {
+            char of[32] = "";
+            if (live_branches > 1) snprintf(of, sizeof of, "%d branches of ", live_branches);
+            tool_message(2192, "Checking %stemporal properties for the complete state space with %lld total distinct states at (%s)\n",
+                         of, (long long)nstates * live_branches, now_text());
+        }
         int violated = live_violated();
+        if (live_branches) {
+            long long s = (long long)(run_ms() - started) / 1000;
+            char took[48];
+            if (s > 3600) snprintf(took, sizeof took, "%02lldh %02lldmin", s / 3600, s / 60 % 60);
+            else if (s > 60) snprintf(took, sizeof took, "%02lldmin %02llds", s / 60, s % 60);
+            else snprintf(took, sizeof took, "%02llds", s);
+            tool_message(2267, "Finished checking temporal properties in %s at %s\n", took, now_text());
+        }
         if (violated == MANYAN_VIOLATION_SAFETY) return cut_reported(violated);
         if (violated) {
             int post = check_posts(2);
@@ -40546,6 +40562,8 @@ static int steps_print(LiveGroup *groups, int n) {
 static void live_init_lits(void) {
     LiveGroup *groups;
     int ngroups = live_groups(&groups);
+    live_branches = ngroups;
+    if (ngroups) tool_message(2212, "Implied-temporal checking--satisfiability problem has %d branches.\n", ngroups);
     for (int g = 0; g < ngroups; g++)
         for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].tab[groups[g].init[u]].v, groups[g].tab[groups[g].init[u]].n);
     if (!simulating && (groups_print(groups, ngroups) || steps_print(groups, ngroups))) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
