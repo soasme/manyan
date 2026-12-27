@@ -30398,7 +30398,7 @@ static Value *as_built(Value *ce) {
 /* An action's record in a CounterExample, its fields as TLC builds it,
    which TLC writes until something sorts it. */
 static Value *action_built(Value *a) {
-    static const char *names[] = {"name", "location", "context", "parameters"};
+    static const char *const names[] = {"name", "location", "context", "parameters"};
     int *kept = NEWN(int, a->n), sorted = 1;
     for (int i = 0, w = 0; i < 4 && w < a->n; i++) {
         int at = fcn_index(a, mk_str(intern(names[i])));
