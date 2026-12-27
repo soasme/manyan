@@ -2683,7 +2683,9 @@ static void subset_of_atom(Value *s) {
 
 static Value *enumerate_other(Value *s) {
     if (s->kind == V_INTERVAL) {
-        Value *r = mk_set(interval_size(s));
+        /* gigabytes of elements: an error at once, not memory until it runs out */
+        if (interval_size(s) > 100000000 && s->n > set_bound) too_many_elements();
+        Value *r = mk_set(s->n);
         for (int i = 0; i < s->n; i++) r->u.set.elems[i] = mk_int(s->u.range.lo + i);
         return r;
     }
