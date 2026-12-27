@@ -15089,7 +15089,13 @@ static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     if (r->made == MADE_RECORD) {
         int i = e->field;
         if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) e->field = i = fcn_index(r, field);
-        if (i < 0) fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), pretty(r));
+        if (i < 0) {
+            int kept = r->u.fcn.kept != NULL;   /* one that knows the order it was made in, as TLC prints it here */
+            printing_kept += kept;
+            const char *text = pretty(r);
+            printing_kept -= kept;
+            fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), text);
+        }
         return r->u.fcn.vals[i];
     }
     if (r->kind == V_TUPLE || r->range) fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(field));
@@ -30383,9 +30389,15 @@ static Value *search_config(void) {
         for (int i = 0; i < 6; i++) intern(order[i]);
     }
     Value *mode = mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), *where = mk_str(intern(install));
-    if (!simulating)
-        return mk_record(6, (const char *[]){"mode", "deadlock", "worker", "seed", "fingerprint", "install"},
-                         (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)), mk_str(intern(poly)), where});
+    if (!simulating) {   /* until normalized, printed as TLC makes it, as where a field is not there */
+        const char *names[] = {"mode", "deadlock", "worker", "seed", "fingerprint", "install"};
+        Value *vals[] = {mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)), mk_str(intern(poly)), where};
+        List keys = {0}, l = {0};
+        for (int i = 0; i < 6; i++) list_add(&keys, mk_str(intern(names[i]))), list_add(&l, vals[i]);
+        Value *r = mk_fcn_kept(&keys, &l);
+        r->made = MADE_RECORD;
+        return r;
+    }
     return mk_record(9, (const char *[]){"mode", "deadlock", "worker", "seed", "traces", "depth", "aril", "install", "sched"},
                      (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)),
                                  mk_int(sim_traces_max), mk_int(sim_depth), mk_str(intern("0")), where, mk_str(intern("random"))});

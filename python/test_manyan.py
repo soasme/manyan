@@ -599,6 +599,18 @@ class TestIR(unittest.TestCase):
 
 
 @unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
+class TestConfigRecord(unittest.TestCase):
+    def test_written_order(self):
+        """TLCGet("config") lists its fields as made until normalized, as TLC
+        does where a field it lacks is selected; its values vary by run."""
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "C.tla").write_text('---- MODULE C ----\nEXTENDS TLC\nASSUME TLCGet("config").depth = 0\n====\n')
+            Path(d, "C.cfg").write_text("")
+            run = manyan.check(str(Path(d, "C")))
+        self.assertEqual(re.findall(r"(\w+) \|->", run.output), ["mode", "deadlock", "worker", "seed", "fingerprint", "install"])
+
+
+@unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
 class TestMBT(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
