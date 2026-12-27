@@ -10,7 +10,7 @@ made in. -/
 
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref
-open Model (Mentions)
+open Model (Mentions AtomSat atomIn semIn_nil atomIn_of_none)
 universe u
 
 theorem lookup_none_of' {α : Type _} {l : List (_root_.String × α)} {y : _root_.String} (h : y ∉ l.map (·.1)) :
@@ -434,6 +434,158 @@ theorem wrapEnv_den : ∀ (f : _root_.Nat) {ρ : Env} {σ : Scope U} {τ : TScop
         simp only [List.map_reverse, List.mem_reverse, List.map_map] at hm
         simpa [Function.comp_def, letEntry] using hm
 
+
+theorem wrapEnv_nil (f : _root_.Nat) (e : Expr) : wrapEnv (f + 1) [] e = some e := by
+  have h1 : valNamed [] e = false := by simp [valNamed, List.lookup]
+  have hf : ∀ l : List _root_.String, l.filter (fun _ => false) = [] := fun l => by
+    induction l <;> simp_all [List.filter]
+  have h2 : closureNames [] e = [] := by simp [closureNames, List.lookup, dedupNames, hf]
+  simp [wrapEnv, h1, h2, wrapSafe]
+
+/-- What `wrapEnv` makes of an expression is it or a `LET`. -/
+theorem wrapEnv_shape {f : _root_.Nat} {ρ : Env} {e E : Expr} (h : wrapEnv f ρ e = some E) :
+    E = e ∨ ∃ n ps w b, E = .letIn n ps w b := by
+  cases f with
+  | zero => simp [wrapEnv] at h
+  | succ f =>
+    unfold wrapEnv at h
+    split at h
+    · cases h
+    · obtain ⟨ws, -, h⟩ := Option.bind_eq_some_iff.1 h
+      split at h
+      · simp only [Option.some.injEq] at h; subst h
+        cases ws with
+        | nil => exact .inl rfl
+        | cons q ws => obtain ⟨n, ps, w⟩ := q; exact .inr ⟨n, ps, w, _, rfl⟩
+      · cases h
+
+/-- No instance marks what `wrapEnv` makes of an expression no instance marks. -/
+theorem enabledMarks_wrapEnv {f : _root_.Nat} {ρ : Env} {y y' : Expr} (h : wrapEnv f ρ y = some y')
+    (hy : enabledMarks y = none) : enabledMarks y' = none := by
+  rcases wrapEnv_shape h with rfl | ⟨n, ps, w, b, rfl⟩
+  · exact hy
+  · rfl
+
+/-- An environment with no closure is empty. -/
+theorem ClEnv.any_closure {ρ : Env} {σ : Scope U} {τ : TScope U} (h : ClEnv M ρ0 defs T Mb ρ σ τ)
+    (hc : ρ.any (·.2.isClosure) = false) : ρ = [] := by
+  cases h with
+  | nil _ => rfl
+  | expr _ _ _ _ => simp [Def.isClosure] at hc
+  | op _ _ _ _ => simp [Def.isClosure] at hc
+
+theorem leafAtomOf_enabled {ρ : Env} {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ0 defs T Mb ρ σ τ) {y y' : Expr}
+    (h : wrapEnv 64 ρ y = some y') : leafAtomOf ρ (.op "ENABLED" [y]) = (.op "ENABLED" [y'], []) := by
+  unfold leafAtomOf
+  by_cases ha : ρ.any (·.2.isClosure) = true
+  · simp [ha, h, enabledArg]
+  · have ha' : ρ.any (·.2.isClosure) = false := by simpa using ha
+    obtain rfl := hc.any_closure ha'
+    rw [wrapEnv_nil] at h
+    simp only [Option.some.injEq] at h; subst h
+    simp [List.any, enabledArg]
+
+theorem leafAtomOf_plain {ρ : Env} {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ0 defs T Mb ρ σ τ) {e e' : Expr}
+    (hne : enabledArg e = none) (h : wrapEnv 64 ρ e = some e') : leafAtomOf ρ e = (e', []) := by
+  unfold leafAtomOf
+  by_cases ha : ρ.any (·.2.isClosure) = true
+  · simp [ha, hne, h]
+  · have ha' : ρ.any (·.2.isClosure) = false := by simpa using ha
+    obtain rfl := hc.any_closure ha'
+    rw [wrapEnv_nil] at h
+    simp only [Option.some.injEq] at h; subst h
+    simp [List.any]
+
 end Wrap
+
+/-- A part of a temporal formula the bridge reads as an atom: no instance marks an `ENABLED` in it,
+and `wrapEnv` wraps the closures it names around it (of `ENABLED`, around an operator it applies). -/
+def clLeaf (ρ : Env) (e : Expr) : Bool :=
+  !marksIn e && match enabledArg e with
+    | some y => (match y with | .op _ _ => true | _ => false) && (wrapEnv 64 ρ y).isSome && (ρ.lookup "ENABLED").isNone
+    | none => (wrapEnv 64 ρ e).isSome
+
+/-- An operator applied to the same arguments, read in scopes that look it up alike, means alike where the
+arguments do and are neither names nor `LAMBDA`s. -/
+theorem den_op_args {U : Type u} {M : Model U} {ρ ρ' : Scope U} {o : _root_.String} {y y' : Expr}
+    (ho : ρ.lookup o = ρ'.lookup o) (hy : M.den ρ y = M.den ρ' y')
+    (n1 : ∀ g, y ≠ .name g) (n2 : ∀ g, y' ≠ .name g) (l1 : ∀ ps b, y ≠ .lambda ps b) (l2 : ∀ ps b, y' ≠ .lambda ps b) :
+    M.den ρ (.op o [y]) = M.den ρ' (.op o [y']) := by
+  have e1 : M.denArgs ρ [y] = [.exp (M.den ρ y)] := by
+    cases y with
+    | name g => exact absurd rfl (n1 g)
+    | lambda ps b => exact absurd rfl (l1 ps b)
+    | _ => simp [Model.denArgs]
+  have e2 : M.denArgs ρ' [y'] = [.exp (M.den ρ' y')] := by
+    cases y' with
+    | name g => exact absurd rfl (n2 g)
+    | lambda ps b => exact absurd rfl (l2 ps b)
+    | _ => simp [Model.denArgs]
+  rw [Model.den, Model.den, ho, e1, e2, Model.denList_eq, Model.denList_eq]
+  simp [hy]
+
+theorem enabledArg_eq {e y : Expr} (h : enabledArg e = some y) : e = .op "ENABLED" [y] := by
+  unfold enabledArg at h
+  split at h
+  · simp only [Option.some.injEq] at h; subst h; rfl
+  · cases h
+
+section ClLeaf
+variable {U : Type u} {M : Model U} {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
+  {defs : List (_root_.String × List _root_.String × Expr)} {T Mb : _root_.String → Bool}
+
+/-- A part of a temporal formula that `clLeaf` accepts, as `toLtl` writes it, is its atom: it holds of a step
+where `tden` reads the part as an atom of the scope the environment makes. -/
+theorem leafAtom_cl {c : Ctx} {ρ : Env} {σ : Scope U} {τ : TScope U}
+    (hc : ClEnv M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs T Mb ρ σ τ) {pos : Bool} {e : Expr}
+    (hn : constBool c ρ e = none) (hl : clLeaf ρ e = true) (b : Behavior U) :
+    (leafAtom c ρ pos e).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔ (M.atom σ e b ↔ pos = true) := by
+  unfold leafAtom
+  rw [hn]
+  simp only [Ltl.Sat, AtomSat]
+  unfold clLeaf at hl
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hl
+  obtain ⟨hmk, hl⟩ := hl
+  rw [M.atom_plain hmk]
+  suffices key : M.holds (atomIn M ι (M.constScope ι Γ) defs (leafAtomOf ρ e).2 (leafAtomOf ρ e).1 ⟨b 0, b 1, false⟩) ↔
+      M.holds (M.den σ e ⟨b 0, b 1, false⟩) by rw [key]
+  cases hea : enabledArg e with
+  | none =>
+    rw [hea] at hl
+    obtain ⟨e', he'⟩ := Option.isSome_iff_exists.1 hl
+    rw [leafAtomOf_plain hc hea he']
+    have hnE : ∀ z, e' = .op "ENABLED" [z] → enabledMarks z = none := by
+      intro z hz
+      rcases wrapEnv_shape he' with rfl | ⟨n, ps, w', b', rfl⟩
+      · rw [hz] at hea; simp [enabledArg] at hea
+      · cases hz
+    rw [atomIn_of_none hnE, semIn_nil, Model.sem, wrapEnv_den 64 hc he']
+  | some y =>
+    rw [hea] at hl
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hl
+    obtain ⟨⟨hy, hw⟩, hE⟩ := hl
+    obtain ⟨y', hy'⟩ := Option.isSome_iff_exists.1 hw
+    obtain rfl := enabledArg_eq hea
+    rw [leafAtomOf_enabled hc hy']
+    have hm : enabledMarks y = none := by
+      simpa [marksIn] using hmk
+    have hm' := enabledMarks_wrapEnv hy' hm
+    rw [atomIn_of_none (fun z hz => by
+      simp only [Expr.op.injEq, List.cons.injEq, and_true, true_and] at hz; subst hz; exact hm'),
+      semIn_nil, Model.sem]
+    obtain ⟨τb, -, hσ, -⟩ := hc.lookup_none hE
+    have hden := wrapEnv_den 64 hc hy'
+    cases y with
+    | op o args =>
+      have hshape : (∀ g, y' ≠ .name g) ∧ (∀ ps b', y' ≠ .lambda ps b') := by
+        rcases wrapEnv_shape hy' with rfl | ⟨n', ps', w', b', rfl⟩
+        · exact ⟨fun g h => Expr.noConfusion h, fun ps b h => Expr.noConfusion h⟩
+        · exact ⟨fun g h => Expr.noConfusion h, fun ps b h => Expr.noConfusion h⟩
+      exact Iff.of_eq (congrArg (fun f => M.holds (f ⟨b 0, b 1, false⟩))
+        (den_op_args hσ.symm hden hshape.1 (fun g h => Expr.noConfusion h) hshape.2
+          (fun ps b' h => Expr.noConfusion h)))
+    | _ => simp at hy
+
+end ClLeaf
 
 end Manyanlib.Ref.Spec

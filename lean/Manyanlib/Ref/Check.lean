@@ -1091,16 +1091,21 @@ def wrapEnv : Nat → Env → Expr → Option Expr
     (((closureNames ρ e).mapM (wrapDef (wrapEnv f) ρ)).bind fun ws =>
       if wrapSafe (closureNames ρ e) ws then some (ws.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e) else none)
 
+/-- `ENABLED y`'s `y`. -/
+def enabledArg : Expr → Option Expr
+  | .op "ENABLED" [y] => some y
+  | _ => none
+
 /-- What a part not temporal is an atom of: itself with `ρ`, or, where `ρ` has closures,
 the part with them wrapped around it (`wrapEnv`; of `ENABLED`, its argument) in the empty
 environment, so that the atom has no closure. -/
 def leafAtomOf (ρ : Env) (e : Expr) : Expr × Env :=
   if ρ.any (·.2.isClosure) then
-    match e with
-    | .op "ENABLED" [y] => match wrapEnv 64 ρ y with
+    match enabledArg e with
+    | some y => match wrapEnv 64 ρ y with
       | some y' => (.op "ENABLED" [y'], [])
       | none => (e, ρ)
-    | _ => match wrapEnv 64 ρ e with
+    | none => match wrapEnv 64 ρ e with
       | some e' => (e', [])
       | none => (e, ρ)
   else (e, ρ)
