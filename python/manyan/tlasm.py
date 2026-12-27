@@ -9,6 +9,7 @@ import hashlib
 import http.client
 import json
 import os
+import posixpath
 import re
 import stat
 import sys
@@ -104,8 +105,8 @@ def parse(data, what):
     number = float(version.raw) if isinstance(version, Num) else 0
     if number < 1:
         die(f'{what} has no "tlasm": 1')
-    if number != 1:
-        die(f"{what} is of tlasm {number:g}, newer than this manyan's 1")
+    if number not in (1, 2):
+        die(f"{what} is of tlasm {number:g}, newer than this manyan's 2")
     return j
 
 
@@ -180,6 +181,16 @@ def remove_quietly(path):
         pass
 
 
+def stage_link(path, target):
+    """A link to target, at staged(path)."""
+    remove_quietly(staged(path))
+    try:
+        os.symlink(target, staged(path))
+        return True
+    except OSError:
+        return False
+
+
 def stage(path, data):
     """Writes staged(path), of path's mode, which a failure removes."""
     tmp = staged(path)
@@ -211,7 +222,7 @@ def save_json(path, j):
         die(f"cannot write {at}")
 
 
-def find_root():
+def find_nearest():
     """The nearest directory at or above this one with a tlasm.json, as a
     prefix of its files' names, or None."""
     at = ""
@@ -312,6 +323,159 @@ def url_ok(url, local):
         return local
     colon, at = url.find(":"), url.find("@")
     return 0 <= at < colon and "://" not in url and "/" not in url[:colon]
+
+
+# ------------------------------------------------------------- workspaces
+
+class Workspace:
+    """A project's manifest and, of a workspace, its members': members is
+    [directory from the root, manifest], "" and the root's own first."""
+
+    def __init__(self, root, manifest):
+        self.root, self.members, self.workspace = root, [("", manifest)], False
+
+    def dir(self, rel):
+        """The directory of member rel, as a prefix of a path."""
+        return f"{self.root}{rel}/" if rel else self.root
+
+    def member_at(self, path):
+        """The member at the directory path, or None."""
+        try:
+            here = os.stat(path or ".")
+        except OSError:
+            return None
+        for i, (rel, _) in enumerate(self.members):
+            try:
+                if os.path.samestat(here, os.stat(self.dir(rel) or ".")):
+                    return i
+            except OSError:
+                pass
+        return None
+
+    def dependencies(self):
+        """Each member's "dependencies" and "devDependencies" that is an object."""
+        for _, manifest in self.members:
+            for key in ("dependencies", "devDependencies"):
+                if isinstance(get(manifest, key), Obj):
+                    yield get(manifest, key)
+
+
+def glob(pattern, rel):
+    """Whether pattern names the directory rel: "*" is the one wildcard, any
+    characters of a component but not the "." that begins one."""
+    parts = [(r"(?!\.)" if part.startswith("*") else "") + "[^/]*".join(map(re.escape, part.split("*")))
+             for part in pattern.split("/")]
+    return re.fullmatch("/".join(parts), rel) is not None
+
+
+def matches(patterns, rel):
+    return type(patterns) is list and any(isinstance(p, str) and glob(p, rel) for p in patterns)
+
+
+def peek(directory):
+    """The manifest of the directory, or None."""
+    path = directory + "tlasm.json"
+    text = read_manifest(path)
+    return None if text is None else parse(text, path)
+
+
+def workspace_of(root):
+    """The directory of the workspace that lists the project at root, else
+    root: the first "workspace" above it is the only one asked."""
+    if not os.path.exists(root or "."):
+        return root
+    real, below, at = os.path.realpath(root or "."), None, root
+    while os.path.exists(at or "."):
+        top = os.path.realpath(at or ".")
+        if top == below:   # the file system's root is its own parent
+            break
+        manifest = peek(at)
+        if has(manifest, "workspace"):
+            if top == real:
+                return at
+            prefix, ws = os.path.join(top, ""), manifest.get("workspace")
+            if real.startswith(prefix):
+                rel = real[len(prefix):].replace(os.sep, "/")
+                if matches(get(ws, "members"), rel) and not matches(get(ws, "exclude"), rel):
+                    return at
+            break
+        below, at = top, at + "../"
+    return root
+
+
+def version_2(manifest):
+    v = get(manifest, "tlasm")
+    return isinstance(v, Num) and float(v.raw) == 2
+
+
+def path_version(manifest, rel):
+    """A manifest with a path dependency says "tlasm": 2, checked as it is
+    read: a lock that is current resolves nothing."""
+    for key in ("dependencies", "devDependencies"):
+        t = get(manifest, key)
+        if isinstance(t, Obj) and any(has(d, "path") for _, d in t) and not version_2(manifest):
+            die(f'{rel}{"/" if rel else ""}tlasm.json: a path dependency needs "tlasm": 2')
+
+
+def expand(root, rel, pattern):
+    """The directories under the root that pattern names from rel."""
+    part, slash, rest = pattern.partition("/")
+    if "*" not in part:
+        names = [part]
+    else:
+        try:
+            names = [n for n in os.listdir((root + rel) or ".") if glob(part, n)
+                     and os.path.isdir(root + (f"{rel}/{n}" if rel else n))]
+        except OSError:
+            names = []
+    for name in names:
+        at = f"{rel}/{name}" if rel else name
+        if slash:
+            yield from expand(root, at, rest)
+        else:
+            yield at
+
+
+def load_workspace(root, manifest):
+    """The project at root, its manifest given, and its workspace's members."""
+    w = Workspace(root, manifest)
+    path_version(manifest, "")
+    if not has(manifest, "workspace"):
+        return w
+    w.workspace = True
+    if not version_2(manifest):
+        die('tlasm.json: a "workspace" needs "tlasm": 2')
+    ws = manifest.get("workspace")
+    members, exclude = get(ws, "members"), get(ws, "exclude")
+    if type(members) is not list or (has(ws, "exclude") and type(exclude) is not list):
+        die('tlasm.json: "workspace" takes a "members" array, and an "exclude" one if wanted')
+    if any(not isinstance(p, str) or not file_name(p) for p in members + (exclude or [])):
+        die('tlasm.json: "workspace" lists what is not a path under the root')
+    seen = {""}
+    for pattern in members:
+        for rel in expand(root, "", pattern):
+            if rel in seen or matches(exclude, rel):
+                continue
+            directory = w.dir(rel)
+            m = peek(directory)
+            if m is None and "*" in pattern:
+                continue
+            if m is None:
+                die(f"workspace member {rel} has no tlasm.json")
+            if has(m, "workspace"):
+                die(f'{rel}/tlasm.json: a workspace member cannot have a "workspace"')
+            if os.path.lexists(directory + "tlasm.lock"):
+                die(f"{rel}/tlasm.lock: a workspace has one lock, at its root; delete this one")
+            path_version(m, rel)
+            seen.add(rel)
+            w.members.append((rel, m))
+    w.members[1:] = sorted(w.members[1:], key=lambda m: encode(m[0]))
+    for i, (rel, m) in enumerate(w.members):
+        for other, before in w.members[:i]:
+            name = string(m, "name")
+            if name is not None and string(before, "name") == name:
+                die(f"{other or 'the root'} and {rel} are both named {name}")
+    return w
 
 
 # -------------------------------------------------------------------- git
@@ -465,13 +629,19 @@ class Repo:
 
 # ------------------------------------------------------------- resolution
 
+def check_name(name, by):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
+        die(f"{by} requires a package of a bad name: {name}")
+
+
 class Requirement:
+    member = None   # the one a "path" names
+
     def __init__(self, name, dependency, by, local):
         self.name, self.by, self.git = name, by, string(dependency, "git")
         self.files = get(dependency, "modules")
         self.commit, self.tag, self.version = None, None, (0, 0, 0)
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
-            die(f"{by} requires a package of a bad name: {name}")
+        check_name(name, by)
         given = [h for h in HOW if has(dependency, h)]
         self.how = given[-1] if given else None
         self.spec = string(dependency, self.how) if self.how else None
@@ -486,6 +656,8 @@ class Requirement:
 
     def take(self):
         """The commit: a range's lowest version tag, a tag's or itself."""
+        if self.member is not None:   # the working tree's
+            return
         repo = Repo.of(self.git)
         if self.how == "commit":
             self.commit = self.spec
@@ -508,13 +680,48 @@ class Requirement:
                 die(f"{self.name}: no version tag of {self.git} satisfies {self.spec}")
 
 
-def requirements(manifest, key, by, local):
+class PathRequirement(Requirement):
+    """{"path": ...}, of the member number source (None: a git package)."""
+
+    def __init__(self, name, dependency, by, w, source_member):
+        check_name(name, by)
+        path = string(dependency, "path")
+        if source_member is None:
+            die(f"{by}: {name}: a package from git cannot take one by path")
+        if path is None or any(has(dependency, k) for k in ("git", "tag", "commit")):
+            die(f'{by}: {name} takes "path", with "version" if wanted')
+        if not w.workspace:
+            die(f"{by}: {name}: a path dependency needs a workspace that lists both")
+        i = w.member_at(w.dir(w.members[source_member][0]) + path)
+        if i is None:
+            die(f"{by}: {name}: {path} is not a member of the workspace")
+        if i == source_member:
+            die(f"{by}: {name} is the package itself")
+        rel, manifest = w.members[i]
+        rel, named = rel or ".", string(manifest, "name")
+        if named is not None and named != name:
+            die(f"{by} requires {name} of {rel}, whose tlasm.json names it {named}")
+        if i == 0 and named is None:
+            die(f'{by}: {name}: the workspace\'s root needs a "name" to be a dependency')
+        if has(dependency, "version"):
+            spec, v = string(dependency, "version"), string(manifest, "version")
+            if spec is None:
+                die(f'{by}: {name}: "version" is not a string')
+            if v is None or version_of(v) is None or not in_range(spec, version_of(v)):
+                die(f"{by} requires version {spec} of {name}, which is {'not given' if v is None else v}")
+        self.member, self.name, self.by, self.how, self.spec = i, name, by, "path", rel
+        self.git = self.commit = f"path:{rel}"
+        self.files, self.tag, self.version = get(dependency, "modules"), None, (0, 0, 0)
+
+
+def requirements(manifest, key, by, local, w=None, source_member=None):
     deps = get(manifest, key)
     if not has(manifest, key):
         return []
     if not isinstance(deps, Obj):
         die(f'{by}: "{key}" is not an object')
-    return [Requirement(name, d, by, local) for name, d in deps]
+    return [PathRequirement(name, d, by, w, source_member) if has(d, "path") else Requirement(name, d, by, local)
+            for name, d in deps]
 
 
 def manifest_at(repo, commit):
@@ -524,11 +731,16 @@ def manifest_at(repo, commit):
 
 def conflict(reqs, name):
     lines = [f"tlasm: conflicting requirements for {name}:"]
-    lines += [f"  {r.by} requires {r.how} {r.spec} of {r.git}" for r in reqs if r.name == name]
+    lines += [f"  {r.by} requires the member {r.spec}" if r.member is not None
+              else f"  {r.by} requires {r.how} {r.spec} of {r.git}" for r in reqs if r.name == name]
     raise Error("\n".join(lines))
 
 
 class Package:
+    # a member's, taken by path: from the root ("." the root), as a prefix,
+    # and as its manifest says
+    path = dir = version = None
+
     def __init__(self, name, git, commit, tag, hash=""):
         self.name, self.git, self.commit, self.tag, self.hash = name, git, commit, tag, hash
         self.files, self.text = [], []
@@ -541,8 +753,8 @@ class Package:
     def find_files(self, given):
         """The files the package gives: the dependency's "modules", its
         manifest's, or those of its modules/ directory or else its root."""
-        repo = Repo.of(self.git)
-        manifest = manifest_at(repo, self.commit)
+        repo = None if self.path else Repo.of(self.git)
+        manifest = peek(self.dir) if self.path else manifest_at(repo, self.commit)
         more = get(manifest, "files")
         if given is None:
             given = get(manifest, "modules")
@@ -552,6 +764,15 @@ class Package:
                 if not module_file(path):
                     die(f"{self.name}: not a module's path: {path}")
                 self.add_file(path)
+        elif self.path:
+            sub = "modules/"
+            try:
+                names = os.listdir(self.dir + "modules")
+            except OSError:
+                sub, names = "", os.listdir(self.dir or ".")
+            for name in names:
+                if len(name) > 4 and module_file(name) and is_regular(self.dir + sub + name):
+                    self.add_file(sub + name)
         else:
             directory, entries = repo.listing(self.commit)
             for raw, (mode, _) in entries.items():
@@ -570,8 +791,17 @@ class Package:
         self.files.sort(key=lambda p: encode(base_name(p)))
 
     def read_blobs(self):
-        repo = Repo.of(self.git)
         self.text = []
+        if self.path:
+            for path in self.files:
+                try:
+                    if not is_regular(self.dir + path):
+                        raise OSError
+                    self.text.append(read(self.dir + path))
+                except OSError:
+                    die(f"{self.name}: {path} is not a file of {self.path}")
+            return
+        repo = Repo.of(self.git)
         for path in self.files:
             data = repo.blob(self.commit, path)
             if data is None:
@@ -584,15 +814,26 @@ class Package:
                          for path, data in zip(self.files, self.text))
         return "sha256:" + hashlib.sha256(lines).hexdigest()
 
+    def link_to(self, file):
+        """What tlasm_modules' link to a member's file is to be."""
+        return f"../{file}" if self.path == "." else f"../{self.path}/{file}"
+
     def label(self):
+        if self.path:
+            return self.path
         return self.tag[:64] if self.tag else self.commit[:12]
 
 
-def resolve(manifest):
-    """The packages the manifest's dependencies take (docs/tlasm.md, Resolution)."""
-    reqs = requirements(manifest, "dependencies", "the project", True)
-    reqs += requirements(manifest, "devDependencies", "the project", True)   # the root's alone
-    nroot = len(reqs)
+def resolve(w):
+    """The packages the manifests' dependencies take (docs/tlasm.md, Resolution)."""
+    reqs, nroot = [], 0
+    # the root's and its members', dev ones too: no package's dev ones
+    for i, (rel, manifest) in enumerate(w.members):
+        by = f"member {rel}" if i else "the project"
+        for key in ("dependencies", "devDependencies"):
+            reqs += requirements(manifest, key, by, True, w, i)
+        if not i:
+            nroot = len(reqs)
     i = 0
     while i < len(reqs):
         a = reqs[i]
@@ -600,14 +841,14 @@ def resolve(manifest):
         if any(source(r.git) != source(a.git) for r in before):
             conflict(reqs, a.name)
         a.take()
-        if not any(r.commit == a.commit for r in before):
+        if a.member is None and not any(r.commit == a.commit for r in before):   # a member's are already in
             m = manifest_at(Repo.of(a.git), a.commit)
             name = string(m, "name")
             if name is not None and name != a.name:
                 die(f"{a.by} requires {a.name} of {a.git}, whose tlasm.json names it {name}")
             if m is not None:
                 by = f"{a.name} {a.tag[:64] if a.tag else a.commit[:12]}"
-                reqs += requirements(m, "dependencies", by, a.git.startswith("file://"))
+                reqs += requirements(m, "dependencies", by, a.git.startswith("file://"), w)
         i += 1
     packages = []
     for i, first in enumerate(reqs):
@@ -652,20 +893,33 @@ def resolve(manifest):
                 if not in_range(spec, top.version):
                     conflict(reqs, name)
         package = Package(name, chosen.git, chosen.commit, tag)
+        if chosen.member is not None:
+            rel, member = w.members[chosen.member]
+            package.path, package.dir, package.version = chosen.spec, w.dir(rel), string(member, "version")
         package.find_files(files)
         packages.append(package)
     return packages
 
 
-def locked_packages(lock):
+def locked_packages(lock, root):
     packages = []
     all_ = get(lock, "packages")
     for name, j in all_ if isinstance(all_, Obj) else []:
         git, commit, hash, files = string(j, "git"), string(j, "commit"), string(j, "hash"), get(j, "files")
-        if (git is None or commit is None or hash is None or type(files) is not list or not url_ok(git, True)
-                or len(commit) < 40 or not set(commit) <= HEX or len(encode(hash)) != 71):
+        path = string(j, "path")
+        bad = hash is None or type(files) is not list or len(encode(hash)) != 71
+        if path is not None:
+            bad = bad or (path != "." and not file_name(path))
+            git = commit = f"path:{path}"
+        else:
+            bad = bad or (git is None or commit is None or not url_ok(git, True)
+                          or len(commit) < 40 or not set(commit) <= HEX)
+        if bad:
             die(f"tlasm.lock: a bad entry for {name}")
         package = Package(name, git, commit, string(j, "tag"), hash)
+        if path is not None:
+            package.path, package.version = path, string(j, "version")
+            package.dir = root if path == "." else f"{root}{path}/"
         for path in files:
             package.add_file(path if isinstance(path, str) else "")
         packages.append(package)
@@ -685,12 +939,48 @@ def modules_in(directory):
         return []
 
 
+def is_regular(path):
+    """Whether path is a regular file, and no link to one."""
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def no_links(directory):
+    """Whether directory takes no symlink, so a member's file there is a copy.
+    On Windows too, as the manyan program there always copies."""
+    if sys.platform in ("win32", "cygwin"):
+        return True
+    probe = f"{directory}/.tlasm-link{os.getpid()}"
+    try:
+        os.symlink("x", probe)
+    except OSError:
+        return True
+    remove_quietly(probe)
+    return False
+
+
+def is_link(path, target):
+    try:
+        return os.readlink(path) == target
+    except OSError:
+        return False
+
+
 def installed(directory, packages):
     """Whether tlasm_modules holds the files, each package's of its hash, and
-    no other .tla file."""
+    no other .tla file: a member's as links, a git package's as files."""
     if not set(modules_in(directory)) <= names_of(packages):
         return False
     for p in packages:
+        for f in p.files:
+            path = f"{directory}/{base_name(f)}"
+            if p.path:
+                if not is_link(path, p.link_to(f)) and (os.path.islink(path) or not no_links(directory)):
+                    return False
+            elif os.path.islink(path):
+                return False
         try:
             p.text = [read(f"{directory}/{base_name(f)}") for f in p.files]
         except OSError:
@@ -728,15 +1018,22 @@ def install(directory, packages, old, current):
         for p in packages:
             for f, data in zip(p.files, p.text):
                 path = f"{directory}/{base_name(f)}"
+                target = p.link_to(f) if p.path else None
+                if target and is_link(path, target):
+                    continue
+                linked = os.path.islink(path)
                 try:
                     before = read(path)
                 except OSError:
                     before = None
-                if before == data:
+                copy = target is not None and no_links(directory)
+                if before == data and not linked and (target is None or copy):
                     continue
-                if current and before is not None:
+                if current and before is not None and before != data:
                     print(f"tlasm: restored {path}, which did not match tlasm.lock")
-                if not stage(path, data):
+                if copy:
+                    print(f"tlasm: copied {path}, as this system makes no symlink: run manyan -sync after editing {p.path}")
+                if not (stage_link(path, target) if target and not copy else stage(path, data)):
                     die(f"cannot write {path}")
                 stagedfiles.append(path)
         while stagedfiles:
@@ -783,23 +1080,65 @@ def plural(n):
     return f"{n} package{'' if n == 1 else 's'}"
 
 
-def sync(root, manifest, edited, installing, locked, frozen):
+def member_requires(w):
+    """A lock's "members": what each member requires, of those that require."""
+    all_ = Obj()
+    for rel, manifest in w.members[1:]:
+        entry = Obj()
+        for key, to in (("dependencies", "requires"), ("devDependencies", "devRequires")):
+            deps = get(manifest, key)
+            if isinstance(deps, list) and deps:
+                entry.set(to, deps)
+        if entry:
+            all_.set(rel, entry)
+    return all_
+
+
+def is_current(lock, w):
+    """Whether lock is of the manifests' dependencies and devDependencies."""
+    version, root = get(lock, "tlasm"), w.members[0][1]
+    return (isinstance(version, Num) and float(version.raw) == (2 if w.workspace else 1)
+            and same(get(lock, "requires"), table(root, "dependencies"))
+            and same(table(lock, "devRequires"), table(root, "devDependencies"))
+            and same(table(lock, "members"), member_requires(w)))
+
+
+def paths_current(w, packages):
+    """Whether the lock's members are as their directories now are."""
+    for p in packages:
+        if not p.path:
+            continue
+        m = next((manifest for rel, manifest in w.members if (rel or ".") == p.path), None)
+        if m is None or string(m, "name") not in (None, p.name) or string(m, "version") != p.version:
+            return False
+        q = Package(p.name, p.git, p.commit, None)
+        q.path, q.dir = p.path, p.dir
+        # the "modules" the first requirement of it that has one gives
+        q.find_files(next((get(t.get(p.name), "modules") for t in w.dependencies()
+                           if has(t.get(p.name), "modules")), None))
+        if q.files != p.files:
+            return False
+        q.read_blobs()
+        if q.digest() != p.hash:
+            return False
+    return True
+
+
+def sync(w, manifest, edited, installing, locked, frozen):
     """docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
     dependencies (never if frozen, an error if locked), then, to install,
     makes tlasm_modules match it; and the manifest, if edited."""
-    lock_path, directory = root + "tlasm.lock", root + "tlasm_modules"
+    lock_path, directory = w.root + "tlasm.lock", w.root + "tlasm_modules"
     text = read_manifest(lock_path)
     lock = None if text is None else parse(text, lock_path)
-    deps, dev = table(manifest, "dependencies"), table(manifest, "devDependencies")
-    old = locked_packages(lock)
-    current = lock is not None and (frozen or (same(get(lock, "requires"), deps)
-                                               and same(table(lock, "devRequires"), dev)))
+    deps, dev = table(w.members[0][1], "dependencies"), table(w.members[0][1], "devDependencies")
+    old = locked_packages(lock, w.root)
+    current = lock is not None and (frozen or (is_current(lock, w) and paths_current(w, old)))
     if frozen and lock is None:
         die("there is no tlasm.lock; run manyan -lock")
     # a lock is committed as a manifest is: one it is installed from names a
     # file:// package only where the manifest has a file:// dependency
-    local = any((string(d, "git") or "").startswith("file://")
-                for t in (deps, dev) if isinstance(t, Obj) for _, d in t)
+    local = any((string(d, "git") or "").startswith("file://") for t in w.dependencies() for _, d in t)
     if current and not local:
         for p in old:
             if p.git.startswith("file://"):
@@ -809,10 +1148,10 @@ def sync(root, manifest, edited, installing, locked, frozen):
             else "there is no tlasm.lock; run manyan -lock")
     if current and (not installing or installed(directory, old)):
         if edited:
-            save_json(root + "tlasm.json", manifest)
+            save_json(edited, manifest)
         print(f"tlasm: {plural(len(old))} up to date" if installing else "tlasm: tlasm.lock is up to date")
         return
-    packages = old if current else resolve(manifest)
+    packages = old if current else resolve(w)
     seen = {}   # a file name in lower case: its package and name
     for p in packages:
         for o in [] if current else old:
@@ -821,6 +1160,8 @@ def sync(root, manifest, edited, installing, locked, frozen):
                     "to take it, delete tlasm.lock and run manyan -sync")
         p.read_blobs()
         digest = p.digest()
+        if current and p.path and digest != p.hash:
+            die(f"{p.name}: the files of {p.path} do not have tlasm.lock's hash {p.hash}, but {digest}")
         if current and digest != p.hash:
             die(f"{p.name}: the files of {p.git} at {p.commit} do not have tlasm.lock's hash {p.hash}, but {digest}")
         p.hash = digest
@@ -838,13 +1179,19 @@ def sync(root, manifest, edited, installing, locked, frozen):
     if not current:
         entries = Obj()
         for p in packages:
-            entry = Obj([("git", p.git), ("commit", p.commit)] + ([("tag", p.tag)] if p.tag else []))
+            if p.path:
+                entry = Obj([("path", p.path)] + ([] if p.version is None else [("version", p.version)]))
+            else:
+                entry = Obj([("git", p.git), ("commit", p.commit)] + ([("tag", p.tag)] if p.tag else []))
             entry += [["files", list(p.files)], ["hash", p.hash]]
             entries.set(p.name, entry)
-        out = Obj([("tlasm", Num("1")), ("requires", deps)] + ([("devRequires", dev)] if dev else []) + [("packages", entries)])
+        members = member_requires(w)
+        out = Obj([("tlasm", Num("2" if w.workspace else "1")), ("requires", deps)]
+                  + ([("devRequires", dev)] if dev else []) + ([("members", members)] if members else [])
+                  + [("packages", entries)])
         save_json(lock_path, out)
     if edited:
-        save_json(root + "tlasm.json", manifest)
+        save_json(edited, manifest)
     print(f"tlasm: {'installed' if installing else 'locked'} {plural(len(packages))}")
 
     def change(sign, p, others):
@@ -891,8 +1238,30 @@ def new_dependency(url, tag):
     return Obj([("git", url), how]), name
 
 
+def new_path_dependency(w, cur, directory):
+    """The dependency -add writes, from the member cur, for the member at
+    directory; and its name."""
+    if not w.workspace:
+        die(f"{directory}: a path dependency needs a workspace that lists both")
+    i = w.member_at(directory)
+    if i is None:
+        die(f"{directory} is not a member of the workspace")
+    rel, manifest = w.members[i]
+    name = string(manifest, "name")
+    if name is None:
+        name = base_name(rel)
+    if not name:
+        die(f'{directory}: the workspace\'s root needs a "name" to be a dependency')
+    d = Obj([("path", posixpath.relpath("/" + rel, "/" + w.members[cur][0]))])
+    v = string(manifest, "version")
+    if v is not None and version_of(v) is not None:
+        digits = v[1:] if v.startswith("v") else v
+        d.set("version", ("^" if digits.count(".") >= 2 else ">=") + digits)
+    return d, name
+
+
 def usage():
-    print("usage: manyan -add [-dev] URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test",
+    print("usage: manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test",
           file=sys.stderr)
     return 255
 
@@ -906,14 +1275,18 @@ def command(argv):
     frozen = flag and syncing and argv[1] == "-frozen"
     if verb not in ("-add", "-remove", "-lock", "-sync") or len(argv) != 1 + (add or removing) + (locked or frozen) + to_dev:
         return usage()
-    root = find_root()
-    if root is None:
+    here = find_nearest()
+    if here is None:
         if not add:
             die("no tlasm.json here or above")
-        root = ""
-    path = root + "tlasm.json"
-    text = read_manifest(path)
-    manifest = parse(b'{"tlasm": 1}' if text is None else text, path)
+        here = ""
+    root, path = workspace_of(here), here + "tlasm.json"
+    top = peek(root)
+    w = load_workspace(root, parse(b'{"tlasm": 1}', path) if top is None else top)
+    cur = w.member_at(here)
+    if cur is None:
+        die(f"{path}: not a member of the workspace above it")
+    manifest = w.members[cur][1]
 
     def member(key, make):
         if not has(manifest, key):
@@ -930,11 +1303,17 @@ def command(argv):
     if add:
         target = dev if to_dev else deps
         url, tag = argv[-1], None   # an @ past the URL's host starts the tag
-        start = url.find("/", url.index("://") + 3) if "://" in url else url.find(":")
-        at = url.find("@", start) if start >= 0 else -1
-        if at >= 0:
-            url, tag = url[:at], url[at + 1:]
-        dependency, name = new_dependency(url, tag)
+        # a directory, written as one, is a member to take by path
+        if url.startswith(("/", "./", "../")) or url in (".", ".."):
+            dependency, name = new_path_dependency(w, cur, url)
+            if not version_2(manifest):
+                manifest.set("tlasm", Num("2"))
+        else:
+            start = url.find("/", url.index("://") + 3) if "://" in url else url.find(":")
+            at = url.find("@", start) if start >= 0 else -1
+            if at >= 0:
+                url, tag = url[:at], url[at + 1:]
+            dependency, name = new_dependency(url, tag)
         files = get(get(target, name), "modules")
         if files is not None:
             dependency.set("modules", files)
@@ -950,7 +1329,7 @@ def command(argv):
     for name, _ in dev or []:
         if has(deps, name):
             die(f'{path}: {name} is in both "dependencies" and "devDependencies"')
-    sync(root, manifest, add or removing, verb != "-lock", locked, frozen)
+    sync(w, manifest, path if add or removing else None, verb != "-lock", locked, frozen)
     return 0
 
 
