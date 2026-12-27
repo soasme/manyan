@@ -836,7 +836,7 @@ make test-sem          # builds lean/'s proofs and tests manyan-sem on tests/ref
 make mutants-sem       # checks that manyan-sem's tests catch changes to it
 make test-jit          # tests/spec with -jit, each check compiled as it starts: the same reports (needs cc)
 make bless ONLY=name   # writes a test's expected output from TLC
-make sanitize          # tests/spec, tests/lint and tests/fmt under UBSan (and Guard Malloc on macOS)
+make sanitize          # tests/spec, tests/lint, tests/fmt and -recover under UBSan (and Guard Malloc on macOS)
 make fuzz              # mutated tests/spec models under the sanitizer build
 make fuzz-fmt          # mutated modules formatted under the sanitizer build (idempotence + comments)
 make fuzz-lint         # mutated modules linted under the sanitizer build

@@ -32746,7 +32746,7 @@ static void cp_sum(const void *p, size_t n) {
 }
 static size_t cp_fwrite(const void *p, size_t size, size_t n, FILE *f) {
     cp_sum(p, size * n);
-    return fwrite(p, size, n, f);
+    return n ? fwrite(p, size, n, f) : 0;   /* an empty array may be NULL, which fwrite may not take */
 }
 
 static void checkpoint_write(int next) {
