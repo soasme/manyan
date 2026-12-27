@@ -619,6 +619,13 @@ deadlock proved
 CfgInstMod
 invariant Inv proved
 deadlock proved
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet
@@ -840,6 +847,9 @@ CfgRows
 invariant Inv proved
 invariant Bad proved
 deadlock proved
+InstRec
+invariant Inv proved as written
+invariant Ok proved as written
 CaseArg
 deadlock proved as written
 property Turns proved as written
@@ -862,13 +872,6 @@ invariant OtherTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
 invariant OutsideIn proved as written
-CfgReplaceInstance
-not proved: the substitution Tag <- Size is not of the fragment
-CfgReplaceNamed
-not proved: the substitution Tag <- Size is not of the fragment
-CfgOverrideInstance
-invariant Kept proved
-deadlock proved
 FragPartFcn
 assumption 1 proved as written
 assumption 2 proved as written
