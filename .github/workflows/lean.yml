@@ -30,11 +30,12 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/tla-tools
       # Lean's own action: the toolchain, lake build, lake test, and whether
       # Reservoir can list the package.
       - uses: leanprover/lean-action@v1

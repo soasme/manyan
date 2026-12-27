@@ -4,9 +4,9 @@
 #   gh workflow run tlapsbench.yml --ref BRANCH [-f base_run=RUN_ID]
 # A pull request on main that changes lean/ and has the label tlapsbench
 # (added when its other checks pass, so it runs once) is compared with the last
-# report of main (run here too if none is kept, as before the first push run), and fails if a theorem
-# proved there is not proved at the head. Each push to main runs it and keeps
-# the report (artifact tlapsbench-report), so a pull request builds only its head.
+# report of main (run here too if none is kept), and fails if a theorem proved there is not proved at
+# the head. A run on main each day keeps the report (artifact tlapsbench-report), so a
+# pull request builds only its head; a push to main no longer runs it (seven runner slots).
 # Build once, shard the modules.
 name: tlapsbench
 
@@ -20,9 +20,8 @@ on:
     types: [opened, synchronize, reopened, labeled]
     branches: [main]
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "bench/tlapsbench/**", ".github/workflows/tlapsbench.yml"]
-  push:
-    branches: [main]
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "bench/tlapsbench/**", ".github/workflows/tlapsbench.yml"]
+  schedule:
+    - cron: "37 4 * * *"
 
 # A newer push to a pull request cancels its older run. A newer push to main
 # replaces only a waiting one, so the running one finishes. A manual run has a

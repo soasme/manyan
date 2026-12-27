@@ -18,8 +18,8 @@ on:
     branches: ["next-*", "release-*"]
 
 concurrency:
-  group: gates-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: gates-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   RUNS: ${{ inputs.runs || '1000' }}
@@ -31,7 +31,7 @@ jobs:
   # A job without a matrix is skipped whole, which counts as passed for a required
   # check; a matrix job runs but skips its steps, so each check keeps its name.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
     outputs:
       code: ${{ steps.c.outputs.code }}
     steps:
@@ -43,10 +43,11 @@ jobs:
   fuzz-model:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/tla-tools
       - uses: leanprover/lean-action@v1
       - run: make manyan
       - run: make fuzz-model RUNS=$RUNS SEED=$SEED
@@ -77,6 +78,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/tla-tools
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -86,7 +88,7 @@ jobs:
 
   backends:   # -backend with the real checkers of soasme/tlaplus-mc-standalone (tests/backends.py --net)
     strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -95,8 +97,9 @@ jobs:
   sanitize:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/tla-tools
       - run: make sanitize fuzz RUNS=$RUNS SEED=$SEED
