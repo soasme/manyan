@@ -52,9 +52,16 @@ def unary : Tok → Option String
   | _ => none
 
 def words : List (String × String) :=
-  [("lnot", "~"), ("neg", "~"), ("land", "/\\"), ("lor", "\\/"), ("leq", "<="), ("geq", ">="),
+  [("lnot", "~"), ("neg", "~"), ("leq", "<="), ("geq", ">="),
    ("union", "\\cup"), ("intersect", "\\cap"), ("circ", "\\o"), ("times", "\\X"), ("equiv", "<=>"),
    ("neq", "#"), ("exists", "\\E"), ("forall", "\\A")]
+
+/-- `\land` and `\lor` are the infix operators `/\` and `\/` but never bullets:
+the token keeps its own name, and an operator is read by this one. -/
+def infixName : String → String
+  | "\\land" => "/\\"
+  | "\\lor" => "\\/"
+  | o => o
 
 partial def tokenize (s : String) : Except String (Array Token) :=
   go s.toList 1 #[]
@@ -523,7 +530,9 @@ def selector : P (Option String) := do
     | .id x => some x
     | .num n => some (toString n)
     | .sym "(" => some "()"
-    | .sym s => if ["<<", ">>", ":", "@"].contains s || (infixes.lookup s).isSome || postfixes.contains s then some s else none
+    | .sym s =>
+      let s := infixName s
+      if ["<<", ">>", ":", "@"].contains s || (infixes.lookup s).isSome || postfixes.contains s then some s else none
     | _ => none
   let some c := c | return none
   let _ ← next
@@ -535,7 +544,8 @@ def selector : P (Option String) := do
 definition `-. a == e` after this one, nor `<` of a proof's step `<1>2`
 or `<*>` after a theorem's statement (no expression has `<` then `>`). -/
 def infixAhead : P (Option (String × Nat)) := do
-  let .sym o ← peek | return none
+  let .sym t ← peek | return none
+  let o := infixName t
   let some p := infixes.lookup o | return none
   if o == "-" && (← peek 1) == .sym "." then return none
   if o == "<" && (← peek 2) == .sym ">" &&
@@ -675,7 +685,8 @@ partial def primary : P Expr := do
       let _ ← next; let _ ← next
       let [a] ← list ")" | throw s!"{o} applied to other than one argument"
       return ← suffix (.op o [a])
-  if let .sym o := ← peek then
+  if let .sym t := ← peek then
+    let o := infixName t
     if (infixes.lookup o).isSome then
       -- An infix operator as an argument, as in F(+, 1): LAMBDA a, b : a + b; not \X,
       -- which is a construct, not an operator (15.2.1)
@@ -1016,7 +1027,8 @@ partial def definition : P (String × List String × Expr) := do
     expect "=="
     return ("-.", [a], ← binding [a] expr)
   let f ← ident
-  if let .sym o := ← peek then
+  if let .sym t := ← peek then
+    let o := infixName t
     if postfixes.contains o && (← peek 1) == .sym "==" then   -- a ^+ == e
       let _ ← next; let _ ← next
       return (o, [f], ← binding [f] expr)
