@@ -1032,7 +1032,7 @@ def install(directory, packages, old, current):
                 if current and before is not None and before != data:
                     print(f"tlasm: restored {path}, which did not match tlasm.lock")
                 if copy:
-                    print(f"tlasm: copied {path}, as this system makes no symlink: run manyan -sync after editing {p.path}")
+                    print(f"tlasm: copied tlasm_modules/{base_name(f)}, as this system makes no symlink: run manyan -sync after editing {p.path}")
                 if not (stage_link(path, target) if target and not copy else stage(path, data)):
                     die(f"cannot write {path}")
                 stagedfiles.append(path)
@@ -1087,7 +1087,7 @@ def member_requires(w):
         entry = Obj()
         for key, to in (("dependencies", "requires"), ("devDependencies", "devRequires")):
             deps = get(manifest, key)
-            if isinstance(deps, list) and deps:
+            if isinstance(deps, (list, str)) and deps:   # C counts a string's length
                 entry.set(to, deps)
         if entry:
             all_.set(rel, entry)
@@ -1146,7 +1146,8 @@ def sync(w, manifest, edited, installing, locked, frozen):
     if locked and not current:
         die("tlasm.lock is out of date with tlasm.json; run manyan -lock" if lock is not None
             else "there is no tlasm.lock; run manyan -lock")
-    if current and (not installing or installed(directory, old)):
+    # -frozen is of the members as they are: a copy of one may be behind
+    if current and (not installing or (installed(directory, old) and (not frozen or paths_current(w, old)))):
         if edited:
             save_json(edited, manifest)
         print(f"tlasm: {plural(len(old))} up to date" if installing else "tlasm: tlasm.lock is up to date")
