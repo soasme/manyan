@@ -686,4 +686,73 @@ theorem model_invariant_lazyF {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     hinv hx V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
 
+universe u in
+/-- Where `ref model` reports an invariant violated, of invariants `invF?` accepts, a run of the specification ends at a state
+the invariant is false of, in every model where the module's constants and the run's states are as ref has them
+(`invariant_violated`, with `invariant_den_lazyF` for `invariant_den`). -/
+theorem invariant_violated_lazyF {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+    (hu : md.univ = none)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    {x d} (h : md.ReportsInvariant x d) (he : ∀ e, (x, e) ∈ md.invariants → invF? θ (opsOf defs S) Rs defs e = true) :
+    ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
+      M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
+      (specSys M ι Γ defs md).init (p 0) ∧ (∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1))) ∧
+      ¬ M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι (p k) (p k))) := by
+  obtain ⟨e, init, outside, hxe, hin, hw⟩ := Model.reports_invariant h
+  have run : ∃ is, md.initStates = .ok is ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), p 0 ∈ is ∧
+      (∀ i < k, ∃ ss, md.steps (p i) = .ok ss ∧ p (i + 1) ∈ ss) ∧ Ref.holds md.c (p k) none [] e = .ok false := by
+    rcases hw with ⟨k, s, -, hr, hf⟩ | ⟨-, t, is, his, ht, -, hf⟩ | ⟨k, s, ss, t, -, hr, hss, hts, -, -, hf⟩
+    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
+      exact ⟨is, his, k, p, h0, hs, hk ▸ hf⟩
+    · exact ⟨is, his, 0, fun _ => t, ht, fun _ h => absurd h (Nat.not_lt_zero _), hf⟩
+    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
+      refine ⟨is, his, k + 1, fun i => if i ≤ k then p i else t, by simpa using h0, fun i hi => ?_,
+        show Ref.holds md.c (if k + 1 ≤ k then p (k + 1) else t) none [] e = .ok false by rw [if_neg (by omega)]; exact hf⟩
+      by_cases e' : i + 1 ≤ k
+      · simp only [Nat.le_of_succ_le e', e', ↓reduceIte]; exact hs i (by omega)
+      · have : i = k := by omega
+        subst this
+        simp only [Nat.le_refl, ↓reduceIte, e', hk]
+        exact ⟨ss, hss, hts⟩
+  obtain ⟨is, his, k, p, h0, hs, hf⟩ := run
+  refine ⟨e, hxe, k, p, fun V M hM ι hι hΓw => ?_⟩
+  obtain ⟨ok, hinit, hstep⟩ := run_sound mo hc hwd hwv hu hi hb his h0 hs V M hM ι hι hΓw
+    fun i hik q hq => (run_ok mo hc hwd hwv hu hi hb his h0 hs hM hι hΓw i hik q hq).2.2
+  refine ⟨hinit, hstep, ?_⟩
+  intro hh
+  exact absurd ((invariant_den_lazyF mo hc hwd hwv hM hι hΓw (ok k (Nat.le_refl _)) (he _ hxe) hf).1 hh) Bool.false_ne_true
+
+universe u in
+/-- Where `ref model` reports an invariant violated, of a module and an invariant `invF?` accepts (functions whose values are sets,
+`\in DOMAIN`), a run of the specification ends at a state the invariant is false of, in every model of TLAPS's axioms
+where the constants are as ref has them: the violated half of `model_invariant_lazyF`. -/
+theorem model_invariant_violated_lazyF {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {x d} (h : md.ReportsInvariant x d) (hinv : ∀ e, (x, e) ∈ md.invariants → invF? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e = true) :
+    ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
+      M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (p 0) ∧
+      (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
+      ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated_lazyF (modOk?_sound hok) hc hwd hv hu hi hb h hinv
+  exact ⟨e, hxe, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
+
 end Manyanlib.Ref.Spec.Model

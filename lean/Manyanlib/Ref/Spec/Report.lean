@@ -270,9 +270,12 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         else claim (fun r h hx => model_invariant_lazy.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx)
           s!"invariant {x} proved"
       else if hl : invF? θ O' Rs defs e then
-        -- functions of sets, `\in DOMAIN` (`LazyFcn.lean`): as above, the theorem is the holds half
-        if violated x then s!"invariant {x} not proved: its violation, of functions kept unevaluated, is not covered"
-        else claim (fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx)
+        -- functions of sets, `\in DOMAIN` (`LazyFcn.lean`): both halves
+        let hinv' : ∀ e', (x, e') ∈ md.invariants → invF? θ O' Rs defs e' = true := fun e' he' => by
+          rw [hinvs x e' he', ← hinvs x e hxe]; exact hl
+        claim (P := _ ∧ _)
+          ⟨fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
+           fun d h => model_invariant_violated_lazyF.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
