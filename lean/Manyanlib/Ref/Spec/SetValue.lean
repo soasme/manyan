@@ -261,5 +261,24 @@ theorem model_setsvalue {θ : Kinds} {e : Expr} (hc : setsE? θ [] [] e = true) 
   have r' := rs.rep_of_ground hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
 
-end Manyanlib.Ref.Spec.Model
+universe u in
+/-- `DOMAIN [x \in S |-> e]` means what `S` does, whatever `e` is, in every model of TLAPS's axioms, at every
+moment not primed: where ref keeps `S` unevaluated (`Nat`, `Int`, `STRING`), so is `DOMAIN` of the function, and
+no value written out says so. -/
+theorem model_domain_same {θ : Kinds} {x : _root_.String} {s b : Expr} (hx : x ∉ reserved) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ m : Moment V, M.sem [] [] (.op "DOMAIN" [.bind .fcn x s b]) m = M.sem [] [] s m := by
+  intro V M hM ι hι m
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
+  have hr : EnvRep M ι θ ([] : Env) ({} : World) 0 (opsOf [] []) [] []
+      (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) :=
+    .nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)
+  have ⟨l1, l2⟩ := hr.lookup_core (show "DOMAIN" ∈ coreOps by decide)
+  show M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) (.op "DOMAIN" [.bind .fcn x s b]) m =
+    M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) s m
+  rw [den_coreOp (show "DOMAIN" ∈ coreOps by decide) l2]
+  simp only [List.map_cons, List.map_nil]
+  rw [den]
+  exact DOMAIN_Fcn hM _ _
 
+end Manyanlib.Ref.Spec.Model
