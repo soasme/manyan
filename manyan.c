@@ -55513,7 +55513,8 @@ static void tl_sync(const TlWorkspace *w, const char *edited, Json *manifest, in
     for (int i = 0; current && !local && i < old.n; i++)
         if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
     if (locked && !current) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
-    if (current && (!install || tl_installed(dir, old))) {
+    /* -frozen is of the members as they are: a copy of one may be behind */
+    if (current && (!install || (tl_installed(dir, old) && (!frozen || tl_paths_current(w, old))))) {
         if (edited) tl_save_json(edited, manifest);
         if (install) printf("tlasm: %d package%s up to date\n", old.n, old.n == 1 ? "" : "s");
         else printf("tlasm: tlasm.lock is up to date\n");
