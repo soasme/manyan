@@ -1,0 +1,11 @@
+python3 tests/ref_spec_mutants.py
+ENABLED A from any state: found 2 times: (a { cur := m.cur, nxt := t })
+ENABLED A of the primes it is under: found 2 times: (a { cur := m.cur, nxt := t })
+tden: an atom of the second step: found 0 times:   | _ => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)
+Traceback (most recent call last):
+  File "/home/user/manyan/tests/ref_spec_mutants.py", line 135, in <module>
+    assert not bad
+           ^^^^^^^
+AssertionError
+make: *** [Makefile:486: mutants-spec] Error 1
+EXIT 2

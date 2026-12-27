@@ -1,0 +1,69 @@
+the counterexample's loop one state late: model Live, model FairEach, model Stutter, model Flip, model ConstSub, model KeptStep, model CaseProp, model InstEnabled, model PropName, model ActionTemporal, model ActionStutter, model SpecEnabled, model CaseAgree, proofs
+the counterexample's cycle without the edges fulfilling each <>: model Live, model FairEach, model Weak, model Flip, model BookTaut, model ActionTemporal, model SpecEnabled, proofs
+an operator out of scope accepted: the proofs (lean/Manyanlib/Ref/Spec/Flatten.lean)
+evaluation errors lose their state: UndefInit partial.itf.json
+Permutations: one order only: exprs
+SortSeq: order reversed: exprs
+SortSeq: ties not allowed: exprs
+outside: []P read as P true: model ConstrainedProps, model ConstrainedFair, model ConstrainedParts, model OpenConstraint, proofs
+outside: [][A]_v never violated: model ConstrainedProps, model ConstrainedFair, model ConstrainedParts
+the states in the constraints not checked against []P: model ConstrainedFair, model ConstrainedParts
+ENABLED FALSE where the action leaves a variable open: the proofs (lean/Manyanlib/Ref/Spec/Complete.lean)
+an undefined name of constant level: the proofs (lean/Manyanlib/Ref/Const.lean, lean/Manyanlib/Ref/Spec/Correct.lean)
+named ASSUME not checked: model AssumeNamedFalse, proofs
+UNCHANGED Op(a): arguments dropped: the proofs (lean/Manyanlib/Ref/Check.lean)
+C <- [N] D: N's own definition kept: the proofs (lean/Manyanlib/Ref/Spec/Flatten.lean)
+LET I == INSTANCE N lifted under I itself: model Labels, model LetInstance, model LetInstances, model LetCapture, model LetImplicit, proofs
+LOCAL definitions seen by the modules extending theirs: the proofs (lean/Manyanlib/Ref/Spec/Hide.lean)
+a definition that uses itself, RECURSIVE not declaring it: model FwdInst, model FwdSelf, proofs
+LOCAL after a RECURSIVE: not LOCAL, as SANY: model Locals, model RecLocal, model RecLocalInst, proofs
+INSTANCE N WITH c <- e without a name: c one name for all: the proofs (lean/Manyanlib/Ref/Spec/InstanceFlat.lean)
+LET instance: the names bound around it not passed: model LetCapture, model LetImplicit, proofs
+$capture: M!D alone applied, though D has parameters: model LetCapture, proofs
+an instance's parameters named as those of the instances in its module: the proofs (lean/Manyanlib/Ref/Spec/InstParams.lean)
+Op <- F, F an operator: Op(a) the value of F, not F(a): the proofs (lean/Manyanlib/Ref/Spec/FlatCheck.lean)
+an operator constant alone as an argument: its arity 0: the proofs (lean/Manyanlib/Ref/Spec/InstParams.lean)
+THEOREM T == e defines nothing: model Theorems, model ProofSteps, proofs
+LET RECURSIVE: not lifted, so not in scope in itself: model recprimed/RecLetRec, model recprimed/RecCaptured, model LetRecursive, proofs
+LET RECURSIVE: passed the others RECURSIVE declares, which hide them: model LetRecursive, proofs
+a configuration's value: a name the module defines, that definition: model CfgNames, proofs
+a configuration's F(a) = e: a name in e the module defines, that definition: model CfgNames
+evaluation 2000 deep, not 10000: model Deep, proofs
+D <- K in a configuration, K a constant: nothing defines K: the proofs (lean/Manyanlib/Ref/Spec/Module.lean)
+printing: a left operand that would read on unparenthesized: prints, the specs read back
+printing: a + b + c as (a + b) + c: prints
+printing: a right operand of the same precedence unparenthesized: prints, the specs read back
+operators whose precedence ranges overlap read left to right: model SsPrecConflict, proofs, prints
+a theorem's statement read on into its proof's <1>1: model ProofSteps, proofs
+any escape in a string: model SsStringEscape, proofs
+EXTENDS anywhere: model SsExtendsNotFirst, proofs
+LOCAL CONSTANT: model SsLocalConstant, model SsLocalExtends, proofs
+two submodules of one name: model SsSubmoduleTwice, proofs
+printing: a prefix operator's operand never parenthesized: prints, the specs read back
+printing: ENABLED (A') as ENABLED A': prints, the specs read back
+a prefix operator and an infix one whose ranges overlap read: prints
+ENABLED A' read: prints
+@ bound: prints
+a module without ====: SANY's parse cases
+F(\X) as F(LAMBDA a, b : a \X b): prints
+a bad string after the module read as an error: SANY's parse cases
+INSTANCE N WITH D <- e, D N's definition: model SsInstNotDeclared, proofs
+INSTANCE N with N's c, which the module does not have: model SsInstImplicitMissing, proofs
+I(p) == INSTANCE N with p defined already: model SsInstParamDefined, proofs
+a constant of a module not constant given a variable: model SsInstConstVar, proofs
+(x' + y)': a prime of an action: model SsDoublePrime, proofs
+[] of an action: model SsBoxAction, model SsLetBox, proofs
+an action and a temporal formula under one operator: model SsActAndTemporal, proofs
+[][A]_v as [] of an action: Fair fair_stutter.itf.json U, Fair fair_cycle.itf.json U, Fair fair_cycle.itf.json, Live live.tlc U, Fair fair_bad_init.itf.json, Fair fair_bad_loop.itf.json, Fair fair_loop_range.itf.json, Stutter stutter.tlc, Weak weak.tlc, Strong weak.tlc, Guarded guarded_cycle.itf.json, Guarded guarded_cycle.itf.json U, ActionStutter action_stutter.tlc, model Live, model Fair, model FairEach, model EnabledNot, model OpArg, model FcnProduct, model RecOp, model Weak, model Strong, model Stutter, model Monolith, model Nested, model Flip, model ConstrainedProps, model ConstrainedFair, model ConstrainedParts, model ConstSub, model KeptStep, model OpenProperty, model CaseProp, model InstEnabled, model SubsetSet, model EnabledInv, model ParamApart, model StringSub, model ActEnabled, model LiveArg, model PropOut, model PropName, model InstEn, model InstEnSub, model BookTaut, model EnabledAny, model EnabledAny U, model TwoBox, model SsWfPrimed, model RefineMap, model Diamond, model ActionTemporal, model ActionStutter, model OpenArrow, model OpenUnfair, model OpenCycle, model SpecEnabled, model OpenHolds, model OpenConstraint, model OpArgHigher, model ActCdot, model InstEnabledAtom, proofs, trace proofs, validate ValidateOpen validate_same.itf.json, next ValidateOpen validate_same.itf.json, validate ValidateOpen validate_other.itf.json, next ValidateOpen validate_other.itf.json, validate ValidateOpen validate_empty_tuple.itf.json, next ValidateOpen validate_empty_tuple.itf.json, validate ValidateOpen validate_empty_set.itf.json, next ValidateOpen validate_empty_set.itf.json, validate ValidateCount validate_count.itf.json, next ValidateCount validate_count.itf.json, validate ValidateCount validate_count_wrong.itf.json, next ValidateCount validate_count_wrong.itf.json, validate proofs
+WF_v(A) of a primed v: model SsWfPrimed, proofs
+a call's parameters of level 0, not their arguments': model SsDoublePrime, proofs
+a LET operator's parameters of level 0, not their arguments': model SsLetBox, proofs
+a variable given a primed expression: model SsInstVarPrimed, proofs
+printing: F(*x) opens a comment: prints, the specs read back
+printing: a quote in a string unescaped: prints, the specs read back
+printing: a suffix's operand that would read on unparenthesized: prints, the specs read back
+printing: a CASE guard that would read on unparenthesized: prints
+a parameter named as a definition not named apart: proofs
+STRING not of constant level: the proofs (lean/Manyanlib/Ref/Spec/Correct.lean)
+67/67 mutants caught
+EXIT 0

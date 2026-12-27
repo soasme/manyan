@@ -1,0 +1,88 @@
+ENABLED A from any state: found 0 times: (a { cur := m.cur, nxt := t })
+ENABLED A of the primes it is under: found 0 times: (a { cur := m.cur, nxt := t })
+tden: an atom of the second step: found 0 times:   | _ => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)
+=> FALSE where its left side is: Facts.holds_imp
+\/ exclusive: Facts.holds_disj
+TRUE /\ x is x: Eval.isBool_conj, Eval.conj_false_right, Eval.conj_true_true
+<=> one way: Facts.holds_iff
+\E x : 5 is 5: Facts.holds_Ex
+\A read as \E: Facts.holds_All
+\A x \in S also asks x \in S: Facts.holds_bAll
+\E x \in S of any x: Facts.holds_bEx
+CHOOSE x \in S of any x: Peano.cpf_neg
+\subseteq turned round: Peano.peano_VN
+IF of a condition not a Boolean left open: Facts.cond_neg
+= of different values not said FALSE: Facts.eq_false
+CHOOSE with no witness satisfies its condition: Facts.holds_Ex
+CHOOSE of equivalent conditions may differ: Arith.bChoose_congr, Models.axiomsAt
+\in not said a Boolean: Facts.mem_bool
+sets of the same elements may differ: Sets.ext, Models.axiomsAt
+UNION asks for every set: Sets.holds_mem_UNION, Models.axiomsAt
+SUBSET the supersets: Sets.holds_mem_SUBSET, Models.axiomsAt
+{x \in S : P} of any x: Facts.holds_subsetOf
+{e : x \in S} of any x: Sets.holds_mem_setOfAll, Models.axiomsAt
+no infinite set: Peano.suc_mem_infinity, Models.axiomsAt
+no foundation: Facts.emptysetEmpty
+a function applied outside its domain: Sets.Fcn_apply, Models.axiomsAt
+functions equal whatever their domains: Tuples.Fcn_congr, Rep.feq_sound, Models.axiomsAt
+[S -> T] of any domain: Sets.holds_mem_FuncSet, Models.axiomsAt
+[S -> T] of what is not a function: Sets.holds_mem_FuncSet, Models.axiomsAt
+EXCEPT adds its key: Binders.update_rep, Types.ty_except, Types.except_app, Types.DOMAIN_except, Laws.law_except_domain, Laws.law_except_at, Laws.law_except_other
+EXCEPT at every key: Binders.update_rep, Types.ty_except, Types.except_app, Laws.law_except_at, Laws.law_except_other
+@@ prefers the right: Eval.extend_rep
+integers without induction: Peano.holds_ExtendedPeano
+a negative number may be natural: Peano.holds_ExtendedPeano
+< read as <=: TlaArith.mod_mem_intvl, Eval.less_ofInt
+a..b without b: Arith.holds_mem_intvl
+\div's remainder up to b: Arith.div_ofInt, Models.axiomsAt
+a % b is a + b * (a \div b): Arith.mod_ofInt
+Seq(S) of sequences not empty: Lazy.holds_mem_Seq
+\X without the last component's set: Lazy.holds_mem_Product
+[h : S] takes its first field's set for all: Lazy.holds_mem_EnumFuncSet
+OTHER where one guard is false: Tuples.CaseOther_none, Tuples.CaseOther_eq, Tuples.CaseOther_arm
+\subset of a set and itself: Eval.subset_rep
+\supset of a set and itself: Eval.supset_rep
+\supseteq read as \subseteq: Eval.supseteq_rep
+e' read in this state: Correct.unchanged_rep, Correct.eval_rep, Correct.eval_set_rep, Laws.law_divmod, Laws.law_prime, Laws.law_prime_op
+e'' read as e': Laws.law_prime_twice, Frame.prime_frame
+[A]_v without its stutter: Correct.eval_rep, Laws.law_box
+<<A>>_v without v changing: Correct.eval_rep, Laws.law_angle
+UNCHANGED v one way: Correct.eval_rep, Laws.law_unchanged
+ENABLED A of the step taken: Laws.law_enabled, Induction.prim_enabled, Complete.sem_enabled
+an operator's arguments read where it is applied: Correct.EnvRep.callBound, Correct.den_pre, Laws.law_let_op
+a definition without parameters captures the moment a value is: Laws.law_permutations, Correct.preludeScope_pre, Correct.preludeScope_select, Correct.const_den, Correct.const_den_set, Correct.eval_rep, Correct.eval_set_rep
+EXCEPT's path into f, not f[k]: Binders.update_rep, Laws.law_except_at
+EXCEPT's updates each of f: Correct.eval_rep
+@ is f, not f[k]: Correct.eval_rep
+a filter's condition a map: Laws.law_permutations, Correct.binder_rep, Correct.eval_set_rep
+a recursive function's own body at its own value: Correct.preludeScope_pre, Correct.preludeScope_select, Correct.natRec_rep, Correct.eval_rep
+0 ^ 0 is 1: Correct.preludeScope_pre
+Assert(FALSE, m) is FALSE: Correct.preludeScope_pre
+Tail(<<>>) is <<>>: Correct.preludeScope_pre
+Permutations of functions not onto: Laws.law_permutations
+a recursive operator's equation ignored: Recursive.knotFn_fixed, Runs.knotFn_const
+a recursive operator with no solution default: Recursive.knotFn_fixed
+definitions that apply each other read in turn: Runs.runFold_map, Runs.runFold_congr
+a mention in a binder's set missed: Correct.den_agree
+an instance's parameters after the definition's: Laws.law_inst_op, InstParams.instance_step_params
+an instance's LOCAL definitions exported: Sequential.defined_seq
+a LOCAL definition exported: Sequential.defined_seq
+a LOCAL instance exported: Sequential.defined_seq
+an instance's module sees the names here: Sequential.defined_seq
+an instance captures: its expressions read among the names it defines: Sequential.defined_seq
+an instance of a constant not substituted: Sequential.defined_seq
+the constants a module extends not substituted: Instances.flatten_decl
+a definition here replaced by an instance's: Sequential.defined_seq
+an instance after the definition below it: Instance.units_plain
+an operator constant given every argument: OpConst.subst_of_plain, OpConst.nameEntry_meaning
+tden: [] of the first step: Laws.law_tbox
+tden: <> read as []: Laws.law_tdiamond
+tden: ~> strictly later: Laws.law_tleadsto
+tden: ~> of the first step: Laws.law_tleadsto
+tden: SF defined as WF: Laws.law_tsf
+tden: WF defined as SF: Laws.law_twf
+tden: WF of ENABLED A, not ENABLED <<A>>_v: Laws.law_twf
+tden: SF of A, not <<A>>_v: Laws.law_tsf
+tden: a temporal \E of every value: Laws.law_texists
+83/83 mutants caught
+EXIT 0

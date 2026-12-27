@@ -1,0 +1,75 @@
+python3 tests/ref_mutants.py
+a definition the configuration replaces kept in the module as written: proofs
+an instance after a dropped definition not moved up: proofs
+a conjunction's parts not checked: the proofs (lean/Manyanlib/Ref/Graph.lean)
+an initial predicate checked at each state: model ConstrainedParts
+SF read as WF: the proofs (lean/Manyanlib/Ref/Spec/TemporalRun.lean, lean/Manyanlib/Ref/Spec/ToLtl.lean)
+WF read as <>[] in place of []<>: the proofs (lean/Manyanlib/Ref/Spec/TemporalRun.lean, lean/Manyanlib/Ref/Spec/ToLtl.lean)
+enumeration guesses an undecided condition false: the proofs (lean/Manyanlib/Ref/GenComplete.lean)
+enumeration takes one branch of an undecided IF: the proofs (lean/Manyanlib/Ref/Check.lean)
+enumeration skips CASE's OTHER where no guard is decided: the proofs (lean/Manyanlib/Ref/Check.lean)
+a set kept unevaluated at an unfinished state: the proofs (lean/Manyanlib/Ref/Walk.lean)
+(ENABLED A)' read in the current state: the proofs (lean/Manyanlib/Ref/Fast.lean)
+set sizes compared without each element apart from the others: the proofs (lean/Manyanlib/Ref/Walk.lean)
+sets of the same size taken to differ: the proofs (lean/Manyanlib/Ref/Walk.lean)
+operators that apply each other taken as of constant level: the proofs (lean/Manyanlib/Ref/Const.lean, lean/Manyanlib/Ref/Spec/Correct.lean)
+an operator argument's operands swapped: exprs, prints
+a subexpression's >> read as its first part: model Parts
+!(a) of a binder binding none of its names: model Parts, proofs
+a LET's definition selected without those before it: model Parts, proofs
+a LET's body selected without its definitions: model Parts, proofs
+a label selected without the LETs around it: model Parts, proofs
+CASE's OTHER arm its value first: model Parts, proofs
+a binder's !1 its last set: model Parts
+EXCEPT of a function kept unevaluated: the new value at every key: the proofs (lean/Manyanlib/Ref/Spec/FcnLazy.lean)
+EXCEPT of a function kept unevaluated: a key outside its domain applied: the proofs (lean/Manyanlib/Ref/Walk.lean)
+hexadecimal numerals read in base 10: exprs, exprs proofs
+a variable a state does not give undefined: the proofs (lean/Manyanlib/Ref/Ext.lean)
+enumeration skips CASE's OTHER: the proofs (lean/Manyanlib/Ref/Check.lean)
+enumeration takes one \E witness: the proofs (lean/Manyanlib/Ref/Check.lean)
+enumeration ignores the [A]_v stutter: the proofs (lean/Manyanlib/Ref/Check.lean)
+ENABLED not enumerated: the proofs (lean/Manyanlib/Ref/Spec/Decide.lean)
+action constraints ignored: the proofs (lean/Manyanlib/Ref/Spec/Complete.lean)
+-difftrace: a missing variable is undefined: Rich rich_diff_stale.tlc, DieHard diehard_diff.tlc, trace proofs
+Stuttering line read as no lasso: Stutter stutter.tlc, ActionStutter action_stutter.tlc, trace proofs
+a trace's state fits by how its values are written: the proofs (lean/Manyanlib/Ref/Spec/Complete.lean)
+the step back to the loop not checked: Fair fair_bad_loop.itf.json
+logic strict again: FALSE /\ Head(<<>>) = 1 undefined: the proofs (lean/Manyanlib/Ref/Walk.lean)
+a Boolean TLA⁺ leaves open decided as an operand: the proofs (lean/Manyanlib/Ref/Mono.lean)
+IF on a condition TLA⁺ leaves open undefined: the proofs (lean/Manyanlib/Ref/Walk.lean)
+a string's domain from 0: the proofs (lean/Manyanlib/Ref/Spec/Eval.lean)
+a string unequal to every function: the proofs (lean/Manyanlib/Ref/Lazy.lean, lean/Manyanlib/Ref/Spec/Equal.lean)
+a model value equal to a value of another kind: the proofs (lean/Manyanlib/Ref/Spec/Equal.lean)
+a model value a natural number: the proofs (lean/Manyanlib/Ref/Lazy.lean)
+any ALIAS read as the state: AliasHidden alias.tlc, trace proofs
+LAMBDA for an operator constant taken as nullary: the proofs (lean/Manyanlib/Ref/Spec/FlatCheck.lean)
+a string not a sequence for \o: the proofs (lean/Manyanlib/Ref/Spec/Eval.lean)
+enumeration not through an instance's parameter: the proofs (lean/Manyanlib/Ref/Check.lean)
+a fairness subscript's arguments taken as the action: model Monolith, proofs
+a configuration's rows not told apart by their arguments: model Table
+modules inside a module not read: model Nested, model scope/Inside, model scope/Deep, model Labels, model BookInstance, model SsSubmoduleTwice, model DefValueInst, proofs
+@' as @, its value in the current state: model Primed
+in a nested EXCEPT, the outer @ read as the inner one: model Primed
+ENABLED not given a value for a variable its action leaves alone: the proofs (lean/Manyanlib/Ref/Spec/Complete.lean)
+<<a, b>> \in S gives a and b each other's part: model Forms, model TupleBinders, exprs, prints
+a product's bounds named each the first part: model FcnProduct, model Forms, model FunDef, model ExceptLazy, proofs, exprs, exprs proofs, prints
+<<a, b>> \in S binds a tuple of another length: model TupleBinders, proofs, exprs, exprs proofs
+a ++ b defined as b ++ a: model Forms, model Bag, model Assumes, exprs, prints, the specs read back
+a module after the spec in its file read before the file beside it: Values values.itf.json, Values values_wrong_step.itf.json, Weak weak.tlc, AliasHidden alias.tlc, model Weak, model Steps, model OpSteps, model OpParams, model OpNest, model Nested, model scope/Trailing, model scope/Inside, model scope/Deep, model localstd/LocalStd, model recprimed/RecInst, model Bag, model Labels, model LetInstance, model InstanceParams, model InstanceDeclared, model OverrideIn, model LetInstances, model Locals, model Unnamed, model LetCapture, model NestedParams, model OpSubst, model LetImplicit, model Parts, model OverStd, model InstEnabled, model BookInstance, model OverNext, model InstConst, model LocalInst, model Cycle, model InstStd, model InstEarlier, model InstOwn, model InstVar, model InstEn, model InstEnSub, model InstTwice, model ExtTwice, model InstAlike, model RedefInst, model DeclInst, model SsInstConstVar, model SsInstImplicitMissing, model SsInstNotDeclared, model SsInstParamDefined, model SsInstVarPrimed, model OpBare, model ExtLocal, model RefineMap, model DefValueInst, model CfgInst, model CfgInstEq, model CfgInstMod, model Diamond, model ClashSame, model ClashDiffer, model ClashDecl, model Spliced, model OverrideOpInst, model InstLocal, model InstLocalHidden, model InstLocalNest, model InstLocalNestHidden, model InstEnabledAtom, model UndefInstName, model RecLocalInst, proofs, trace proofs
+a module inside the spec not seen from it: model Nested, model scope/Inside, model scope/Deep, model Labels, model BookInstance, model DefValueInst, proofs
+a module inside a module inside the spec seen from it: model scope/Inside, model scope/Deep, proofs
+x' = e given a value kept unevaluated: the proofs (lean/Manyanlib/Ref/Check.lean)
+UNCHANGED keeps only a tuple's first component: the proofs (lean/Manyanlib/Ref/Check.lean)
+x' \subseteq S not enumerated: the proofs (lean/Manyanlib/Ref/Check.lean)
+x' \subseteq S given a subset out of order: the proofs (lean/Manyanlib/Ref/Check.lean)
+a state with a value kept unevaluated searched: the proofs (lean/Manyanlib/Ref/GenComplete.lean)
+a rank rising along an edge of the tableau's product accepted: the proofs (lean/Manyanlib/Ref/Tableau.lean)
+a component's blocking <> one an edge inside it fulfils: model Fair, model FairEach, model EnabledNot, model OpArg, model Strong, model Monolith, model Nested, model ConstrainedProps, model ConstrainedFair, model ConstrainedParts, model ConstSub, model KeptStep, model CaseProp, model BookInstance, model ParamApart, model StringSub, model ActEnabled, model LiveArg, model PropOut, model PropName, model InstEn, model InstEnSub, model BookTaut, model EnabledAny, model EnabledAny U, model RefineMap, model ActionTemporal, model ActionStutter, model OpenArrow, model OpenUnfair, model OpenHolds, model OpenConstraint, model OpArgHigher, model InstEnabledAtom, model CaseAgree, proofs
+a <> put off and not left to the next step: the proofs (lean/Manyanlib/Ref/Tableau.lean)
+a primed name behind a LET not a target: the proofs (lean/Manyanlib/Ref/Check.lean)
+LOCAL INSTANCE seen from a module extending it: model BagScope, proofs
+BagCardinality counting a copy more of each element: model Bag
+a module's part D!p not defined: model Labels, model Parts, proofs
+an instance in a LET not the module's: model Labels, model LetInstance, model LetInstances, model LetCapture, model LetImplicit, proofs
+a module inside another without what the other has before it: model Labels, proofs
+the tableau accepting a cycle that leaves a <> unfulfilled: model Fair, model FairEach, model EnabledNot, model OpArg, model Strong, model Monolith, model Nested, model ConstrainedProps, model ConstrainedFair, model ConstrainedParts, model ConstSub, model KeptStep, model CaseProp, model BookInstance, model ParamApart, model StringSub, model ActEnabled, model LiveArg, model PropOut, model PropName, model InstEn, model InstEnSub, model BookTaut, model EnabledAny, model EnabledAny U, model RefineMap, model ActionTemporal, model ActionStutter, model OpenArrow, model OpenUnfair, model OpenHolds, model OpenConstraint, model OpArgHigher, model InstEnabledAtom, model CaseAgree, proofs

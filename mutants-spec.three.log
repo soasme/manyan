@@ -1,0 +1,4 @@
+ENABLED A from any state: Laws.law_enabled, Induction.prim_enabled, Complete.sem_enabled
+ENABLED A of the primes it is under: Laws.law_enabled, Induction.prim_enabled, Complete.sem_enabled
+tden: an atom of the second step: Temporal.atom_plain
+3/3 mutants caught
