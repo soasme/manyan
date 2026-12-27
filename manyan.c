@@ -40663,6 +40663,9 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     if (!simulating || strict) {   /* TLC's simulator takes it from the behavior */
         int a = replay(v[n - 1], v[entry], n);
         if (replay_found && !simulating) back = a;
+        /* the CounterExample's step too: under SYMMETRY the graph's action
+           may lead from another state of the orbit */
+        if (post_trace.n) post_trace.loop_act = back, post_trace.value = NULL;
     }
     replay_key = 0;
     lasso_back = NULL;
