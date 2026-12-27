@@ -15056,7 +15056,13 @@ static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     if (r->made == MADE_RECORD) {
         int i = e->field;
         if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) e->field = i = fcn_index(r, field);
-        if (i < 0) fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), pretty(r));
+        if (i < 0) {
+            int kept = r->u.fcn.kept != NULL;   /* one that knows the order it was made in, as TLC prints it here */
+            printing_kept += kept;
+            const char *text = pretty(r);
+            printing_kept -= kept;
+            fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), text);
+        }
         return r->u.fcn.vals[i];
     }
     if (r->kind == V_TUPLE || r->range) fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(field));
