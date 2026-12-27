@@ -85,7 +85,7 @@ export class Model {
   next(step: Step): Promise<Step[]>;
   /** The value of an expression of the root module in a state. */
   eval(step: Step, expr: string): Promise<Value>;
-  /** Up to n shortest behaviors to states where test, an expression or a function of a step, holds. */
+  /** Up to n shortest behaviors to states where test, an expression or a function of a step, holds. The search goes no further than such a state, so one reached only through another is not found. */
   sample(test: string | ((step: Step) => boolean | Promise<boolean>), options?: { n?: number; depth?: number }): Promise<Step[][]>;
   /** n random behaviors of up to depth states. */
   simulate(options?: { n?: number; depth?: number; seed?: number }): Promise<Step[][]>;
