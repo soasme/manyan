@@ -424,6 +424,50 @@ def bindP (k : String) (gs : List (List Expr × Expr)) (body : Expr) (rest : Lis
     throw s!"{rejected}{x}, named in a set of the bounds that bind it"
   pure (bindE k gs body rest)
 
+/-- The operator symbols the semantics gives a meaning of its own (`coreOps`, the prefix minus, `\o`, `^`):
+a `LET` that defines one reads, in its scope, as the user's definition. -/
+def builtinSyms : List String :=
+  ["~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "+", "-", "*", "<", "<=", ">", ">=", "-.", "..",
+   "\\subseteq", "\\cup", "\\cap", "\\", "\\div", "%", "\\supseteq", "\\subset", "\\supset", ":>", "@@",
+   "\\o", "^"]
+
+/-- The suffix a definition of a built-in symbol is written under, in its scope. -/
+def userSuffix : String := "$user"
+
+/-- The name `x`, a built-in symbol, a `LET` defines, as its definition and each use in its scope are written. -/
+def userName (x : String) : String := x ++ userSuffix
+
+/-- `x` as the source has it. -/
+def sourceName (x : String) : String :=
+  if x.endsWith userSuffix then (x.dropEnd userSuffix.length).toString else x
+
+/-- The first `n` definitions of a `LET`, those of a built-in symbol written under `userName`, as its uses in
+the later definitions and the body: the scope of the user's definition is the user's, never the built-in's
+(a `LET` that defines it again, or a `LAMBDA` or binder of its name, shadows it in turn). -/
+def userLets : Nat → Expr → Expr
+  | n + 1, .letIn x ps d e =>
+    if !ps.isEmpty && builtinSyms.contains x then
+      let f (z : String) : Option (Option (List Expr) → Expr) :=
+        if z == x then some fun | some args => .op (userName x) args | none => .name (userName x) else none
+      .letIn (userName x) ps d (userLets n (e.rename f))
+    else .letIn x ps d (userLets n e)
+  | _, e => e
+
+/-- `e` with each name `userName` made back as the source has it. -/
+def Expr.unuser : Expr → Expr
+  | .name x => .name (sourceName x)
+  | .op o args => .op (sourceName o) (args.map (·.unuser))
+  | .bind b x s body => .bind b x s.unuser body.unuser
+  | .lambda ps body => .lambda ps body.unuser
+  | .record fs => .record (fs.map fun ke => (ke.1, ke.2.unuser))
+  | .recordSet fs => .recordSet (fs.map fun ke => (ke.1, ke.2.unuser))
+  | .except g us => .except g.unuser (us.map fun u => (u.1.map (·.unuser), u.2.unuser))
+  | .letIn x ps d body => .letIn (sourceName x) ps d.unuser body.unuser
+  | .case arms o => .case (arms.map fun pe => (pe.1.unuser, pe.2.unuser)) (o.attach.map fun ⟨e, _⟩ => e.unuser)
+  | e => e
+termination_by e => sizeOf e
+decreasing_by expr_dec
+
 /-- A LET's definitions, in order, and its body. -/
 partial def peel : Expr → List (String × List String × Expr) × Expr
   | .letIn x ps d e => let (ds, b) := peel e; ((x, ps, d) :: ds, b)
@@ -822,7 +866,7 @@ partial def primary : P Expr := do
       | none => if caps.isEmpty then .name z' else .op "$capture" (.name z' :: caps.map .name)
     modify fun s => { s with liftedDefs := s.liftedDefs.extract 0 start ++
       (s.liftedDefs.extract start s.liftedDefs.size).map fun (y, ps, d) => (y, ps, d.rename ren ps) }
-    pure <| .op "$let" [(withParts.foldr (fun (x, ps, d) e => .letIn x ps d e) body).rename ren]
+    pure <| .op "$let" [(userLets withParts.length (withParts.foldr (fun (x, ps, d) e => .letIn x ps d e) body)).rename ren]
   | .id "LAMBDA" => do
     let mut ps := #[← ident]
     while ← isSym "," do

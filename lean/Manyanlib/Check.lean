@@ -106,7 +106,8 @@ def keepNamed (fm fm0 : Module) (cfg : Config) : Module :=
 
 /-- The module and configuration `manyan-sem` checks: `m` flattened, and each
 override of a built-in, `Nat <- D`, as `D` written in its place, as TLC
-reads it (`Spec.Model.overrides`). Every command checks these, so what
+reads it (`Spec.Model.overrides`), and each operator the configuration gives
+by rows as a definition (`Spec.Model.rowsAsDefs`). Every command checks these, so what
 `manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
@@ -115,7 +116,8 @@ def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Conf
     pure (keepNamed fm (← flatten mods m) cfg)
   checkNames mods m
   let xs := cfg.substs.map (·.1) ++ cfg.consts.map (·.1)
-  pure (Spec.Model.overrides (replacedInInstances mods m xs (← ownInInstances mods m xs fm)) cfg)
+  let (m, cfg) := Spec.Model.overrides (replacedInInstances mods m xs (← ownInInstances mods m xs fm)) cfg
+  pure (Spec.Model.rowsAsDefs m cfg)
 
 /-- What checking a model gives. -/
 inductive Result where
