@@ -1,7 +1,7 @@
 //! What tlasm reads of a git repository: its refs, and the objects of a
 //! commit. A `file://` repository is read where it lies; an https or SSH one is
-//! asked in git's protocol, version 2, over its smart HTTP or through the
-//! system's `ssh`, which is the transport only. No `git` is run, and no object is written: each is kept under the
+//! asked in git's protocol, version 2, or 0 where the server takes no 2, over
+//! its smart HTTP or through the system's `ssh`, which is the transport only. No `git` is run, and no object is written: each is kept under the
 //! SHA-1 computed from its bytes, so a commit asked for by name is the one had.
 //! What a server or a repository says is untrusted: sizes, counts and depths
 //! are bounded.
@@ -456,8 +456,14 @@ fn line(data: &[u8]) -> &[u8] {
     data.strip_suffix(b"\n").unwrap_or(data)
 }
 
-/// What a server says first: that it speaks version 2, of SHA-1 objects.
-fn greeted(r: &mut impl Read) -> io::Result<()> {
+/// What a server says first: that it speaks version 2, or, where it did not
+/// take that, its refs and what it can do, which is version 0.
+enum Greeting {
+    V2,
+    V0 { refs: Vec<Ref>, can: String },
+}
+
+fn greeted(r: &mut impl Read) -> io::Result<Greeting> {
     let mut first = read_packet(r)?;
     if matches!(&first, Packet::Data(d) if d.starts_with(b"# service=")) {
         if !matches!(read_packet(r)?, Packet::Flush) {
@@ -465,17 +471,98 @@ fn greeted(r: &mut impl Read) -> io::Result<()> {
         }
         first = read_packet(r)?;
     }
-    if !matches!(&first, Packet::Data(d) if line(d) == b"version 2") {
+    if matches!(&first, Packet::Data(d) if line(d) == b"version 2") {
+        for _ in 0..1000 {
+            match read_packet(r)? {
+                Packet::Flush => return Ok(Greeting::V2),
+                Packet::Data(d) if line(&d).starts_with(b"object-format=") && line(&d) != b"object-format=sha1" => break,
+                _ => {}
+            }
+        }
         return Err(invalid());
     }
-    for _ in 0..1000 {
+    let (mut refs, mut can): (Vec<Ref>, String) = (Vec::new(), String::new());
+    let mut next = first;
+    loop {
+        let data = match next {
+            Packet::Flush => break,
+            Packet::Delimiter => return Err(invalid()),
+            Packet::Data(d) => d,
+        };
+        let data = line(&data);
+        if !data.starts_with(b"version ") && !data.starts_with(b"shallow ") {
+            let mut parts = data.splitn(2, |&c| c == 0);
+            let first = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
+            if let Some(c) = parts.next() {
+                can = format!(" {} ", String::from_utf8_lossy(c));
+            }
+            let (id, name) = first.split_once(' ').ok_or_else(invalid)?;
+            // an empty repository names none but what it can do
+            if name != "capabilities^{}" {
+                if !is_name(id) || refs.len() >= MAX_REFS {
+                    return Err(invalid());
+                }
+                match name.strip_suffix("^{}") {
+                    Some(of) => {
+                        if let Some(last) = refs.last_mut().filter(|l| l.name == of) {
+                            last.peeled = Some(id.to_owned());
+                        }
+                    }
+                    None => refs.push(Ref { name: name.to_owned(), id: id.to_owned(), peeled: None }),
+                }
+            }
+        }
+        next = read_packet(r)?;
+    }
+    if can.contains(" object-format=") && !can.contains(" object-format=sha1 ") {
+        return Err(invalid());
+    }
+    Ok(Greeting::V0 { refs, can })
+}
+
+/// Version 0's request for the commits `wants`, of depth 1 if `shallow`.
+fn request(wants: &[String], can: &str, shallow: bool) -> Vec<u8> {
+    let with: String =
+        ["side-band-64k", "ofs-delta", "no-progress"].iter().filter(|c| can.contains(&format!(" {c} "))).map(|c| format!(" {c}")).collect();
+    let mut out = Vec::new();
+    for (i, want) in wants.iter().enumerate() {
+        packet(&mut out, &format!("want {want}{}\n", if i == 0 { &with } else { "" }));
+    }
+    if shallow {
+        packet(&mut out, "deepen 1\n");
+    }
+    out.extend_from_slice(b"0000");
+    packet(&mut out, "done\n");
+    out
+}
+
+/// The pack of version 0's answer, past what it says of shallow commits.
+fn answered(r: &mut impl Read, can: &str, shallow: bool) -> io::Result<Vec<u8>> {
+    if shallow {
+        while let Packet::Data(_) = read_packet(r)? {}
+    }
+    let Packet::Data(ack) = read_packet(r)? else {
+        return Err(invalid());
+    };
+    if !ack.starts_with(b"NAK") && !ack.starts_with(b"ACK") {
+        return Err(invalid());
+    }
+    let mut pack = Vec::new();
+    if !can.contains(" side-band-64k ") {
+        r.take(MAX_PACK as u64 + 1).read_to_end(&mut pack)?;
+        return if pack.len() > MAX_PACK { Err(invalid()) } else { Ok(pack) };
+    }
+    loop {
         match read_packet(r)? {
-            Packet::Flush => return Ok(()),
-            Packet::Data(d) if line(&d).starts_with(b"object-format=") && line(&d) != b"object-format=sha1" => break,
-            _ => {}
+            Packet::Flush => return Ok(pack),
+            Packet::Delimiter => return Err(invalid()),
+            Packet::Data(d) => match d.split_first() {
+                Some((1, more)) if pack.len() + more.len() <= MAX_PACK => pack.extend_from_slice(more),
+                Some((2, _)) => {}
+                _ => return Err(invalid()),
+            },
         }
     }
-    Err(invalid())
 }
 
 /// A command of the protocol and its arguments.
@@ -574,11 +661,15 @@ fn https(url: &str, post: Option<&[u8]>) -> Result<(Box<dyn Read>, String), ureq
     Err(ureq::Error::TooManyRedirects)
 }
 
-/// How a repository that is not on this disk is asked: one command of protocol
-/// version 2, and its answer. The URL's scheme decides which.
+/// What a server is asked, given its greeting; None where the greeting said it
+/// all, as version 0's refs.
+type Ask<'a> = dyn Fn(&Greeting) -> Option<Vec<u8>> + 'a;
+
+/// How a repository that is not on this disk is asked: once, of a server that
+/// greets first. The URL's scheme decides which.
 trait Transport {
-    /// The answer of a server that greets as `greeted` wants.
-    fn ask(&self, command: &[u8]) -> Option<Box<dyn Read>>;
+    /// The server's greeting and its answer to what `ask` makes of it.
+    fn ask(&self, ask: &Ask<'_>) -> Option<(Greeting, Box<dyn Read>)>;
 }
 
 fn transport(url: &str) -> Option<Box<dyn Transport>> {
@@ -685,7 +776,7 @@ impl Drop for Piped {
 }
 
 impl Transport for Ssh {
-    fn ask(&self, command: &[u8]) -> Option<Box<dyn Read>> {
+    fn ask(&self, ask: &Ask<'_>) -> Option<(Greeting, Box<dyn Read>)> {
         let mut ssh = Ssh::program();
         ssh.args(["-o", "SendEnv=GIT_PROTOCOL"]);
         if let Some(port) = &self.port {
@@ -696,12 +787,15 @@ impl Transport for Ssh {
         let (to, out) = (child.stdin.take(), child.stdout.take());
         let mut answer = Piped { out: out.map(BufReader::new), child };
         // then nothing more: ssh's input ends here. It ends before the answer
-        // is dropped too, or a server that was not asked would wait for more
+        // is dropped too, or a server not asked would wait for more
         let mut to = to?;
-        let asked = greeted(&mut answer).and_then(|()| to.write_all(command));
+        let asked = greeted(&mut answer).and_then(|greeting| {
+            // a flush ends a session that asks nothing
+            to.write_all(&ask(&greeting).unwrap_or_else(|| b"0000".to_vec()))?;
+            Ok(greeting)
+        });
         drop(to);
-        asked.ok()?;
-        Some(Box::new(answer))
+        Some((asked.ok()?, Box::new(answer)))
     }
 }
 
@@ -709,13 +803,16 @@ impl Transport for Ssh {
 struct Https(String);
 
 impl Transport for Https {
-    fn ask(&self, command: &[u8]) -> Option<Box<dyn Read>> {
+    fn ask(&self, ask: &Ask<'_>) -> Option<(Greeting, Box<dyn Read>)> {
         let tail = "/info/refs?service=git-upload-pack";
         let (mut body, at) = https(&format!("{}{tail}", self.0), None).ok()?;
-        greeted(&mut body).ok()?;
+        let greeting = greeted(&mut body).ok()?;
+        let Some(request) = ask(&greeting) else {
+            return Some((greeting, body));
+        };
         // where the server is, past its redirects
         let server = format!("{}/git-upload-pack", at.strip_suffix(tail).unwrap_or(&self.0));
-        Some(https(&server, Some(command)).ok()?.0)
+        Some((greeting, https(&server, Some(&request)).ok()?.0))
     }
 }
 
@@ -729,17 +826,34 @@ impl Repo {
     fn ls_refs(&self) -> Option<Vec<Ref>> {
         let arguments: Vec<String> =
             ["peel", "ref-prefix HEAD", "ref-prefix refs/heads/", "ref-prefix refs/tags/"].map(String::from).into();
-        listed(&mut self.remote.as_ref()?.ask(&command("ls-refs", &arguments))?).ok()
+        let ask = |g: &Greeting| matches!(g, Greeting::V2).then(|| command("ls-refs", &arguments));
+        match self.remote.as_ref()?.ask(&ask)? {
+            (Greeting::V0 { refs, .. }, _) => Some(refs),
+            (Greeting::V2, mut answer) => listed(&mut answer).ok(),
+        }
     }
 
     /// Has the objects of `wants`, of depth 1 if `shallow`.
     fn want(&mut self, wants: &[String], shallow: bool) -> Option<()> {
-        let mut arguments: Vec<String> = ["ofs-delta", "no-progress"].map(String::from).into();
-        arguments.extend(wants.iter().map(|w| format!("want {w}")));
-        arguments.extend(shallow.then(|| "deepen 1".to_owned()));
-        arguments.push("done".to_owned());
-        let mut body = self.remote.as_ref()?.ask(&command("fetch", &arguments))?;
-        unpack(&sent(&mut body).ok()?, &mut self.objects).ok()
+        // version 0's server is asked for no depth it does not know
+        let deepens = |can: &str| shallow && can.contains(" shallow ");
+        let ask = |g: &Greeting| {
+            Some(match g {
+                Greeting::V2 => {
+                    let mut arguments: Vec<String> = ["ofs-delta", "no-progress"].map(String::from).into();
+                    arguments.extend(wants.iter().map(|w| format!("want {w}")));
+                    arguments.extend(shallow.then(|| "deepen 1".to_owned()));
+                    arguments.push("done".to_owned());
+                    command("fetch", &arguments)
+                }
+                Greeting::V0 { can, .. } => request(wants, can, deepens(can)),
+            })
+        };
+        let pack = match self.remote.as_ref()?.ask(&ask)? {
+            (Greeting::V2, mut answer) => sent(&mut answer),
+            (Greeting::V0 { can, .. }, mut answer) => answered(&mut answer, &can, deepens(&can)),
+        };
+        unpack(&pack.ok()?, &mut self.objects).ok()
     }
 
     /// HEAD and the refs, in the order `git ls-remote` lists them; None if the

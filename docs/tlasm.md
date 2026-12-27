@@ -362,17 +362,28 @@ What must be the same:
   file is taken as git stores it.
 
 The C program fetches all three kinds of source through `git`. The packages
-speak git's protocol themselves, version 2, of SHA-1 repositories:
+speak git's protocol themselves, of SHA-1 repositories. They ask for version 2
+(the `Git-Protocol: version=2` header, or `GIT_PROTOCOL` over SSH). A server
+that answers with a list of refs speaks version 0, and is spoken to in it,
+over either transport: the commit is wanted with `deepen 1` if the server
+advertises `shallow`, else with its history; and as version 0 may give no
+commit that is no ref's, the fallback to all branches and tags does.
 
 - `https://` over smart HTTP, with no credential helper: a private `https://`
   repository does not work in the Python, npm or Rust package, and the
   `manyan` program covers it.
-- SSH through the system's `ssh` program, as transport only:
-  `ssh -o SendEnv=GIT_PROTOCOL [-p PORT] [USER@]HOST "git-upload-pack 'PATH'"`
-  with `GIT_PROTOCOL=version=2`, so your configuration, agent, keys and known
-  hosts apply as they do to git. `GIT_SSH_COMMAND` or `GIT_SSH` name another,
-  as for git. The server must take `GIT_PROTOCOL`, as GitHub and GitLab do
-  (`AcceptEnv GIT_PROTOCOL` of an OpenSSH server). With no `ssh` to run:
+- SSH through the system's `ssh` program, as transport only, so your
+  configuration, agent, keys and known hosts apply as they do to git. The
+  arguments are, each one word:
+  `-o`, `SendEnv=GIT_PROTOCOL`, then `-p`, `PORT` if the URL has a port, then
+  `[USER@]HOST`, then `git-upload-pack 'PATH'`, with `GIT_PROTOCOL=version=2`
+  in the environment. `PATH` is quoted as git quotes it (`'` as `'\''`, `!`
+  as `'\!'`); of an `ssh://` URL its `%XX` are decoded and `/~user` loses the
+  `/`. A user, host or port that starts with `-` is refused.
+  As for git, `GIT_SSH_COMMAND` is a line of the shell's, run by `sh` with the
+  arguments as `"$@"`, never put into the line; else `GIT_SSH` names the
+  program, run directly; else `ssh`. `core.sshCommand` is not read, and no
+  plink's options are given. With no `ssh` to run:
   `tlasm: URL: SSH needs an ssh program on PATH, or write it https://HOST/PATH`.
   In a browser there is no SSH.
 
