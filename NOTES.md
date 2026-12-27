@@ -12,6 +12,8 @@
   as `[]P` satisfied by `b` implies `q` at its first step; `now_of_box` (Spec/Liveness.lean) closes it.
   Pin: `PtlBox` (+ `PtlBoxBad`).
 
+CRDT_proof: open steps 30 before, 27 after (TypeCorrect_qed, Safe_qed, OGLiveness_15_qed closed); compile 14:44, 2.6 GiB.
+
 ## Not done
 
 * `holds (op "[]" [p]) -> holds p` was not added, because it is not provable. `Model.op` (Spec/Den.lean) gives every
