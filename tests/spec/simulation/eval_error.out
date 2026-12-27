@@ -3,7 +3,8 @@ Error: TLC threw an unexpected exception.
 This was probably caused by an error in the spec or model.
 See the User Output or TLC Console for clues to what happened.
 The exception was a tlc2.tool.EvalException
-: The second argument of \div is 0.
+: The second argument of \div should be a positive number, but instead it is:
+-1
 Error: The behavior up to this point is:
 State 1: <Init line 6, col 9 to line 6, col 13 of module eval_error>
 x = 3
@@ -13,6 +14,9 @@ x = 2
 
 State 3: <Next line 7, col 32 to line 7, col 41 of module eval_error>
 x = 1
+
+State 4: <Next line 7, col 32 to line 7, col 41 of module eval_error>
+x = 0
 
 The number of states generated: N
 Simulation using seed N and aril N

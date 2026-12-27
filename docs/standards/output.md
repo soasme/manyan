@@ -255,6 +255,7 @@ or as the first line of an action error:
 | Situation | Message |
 |---|---|
 | `a \div 0`, `a % 0` | `The second argument of \div is 0.` |
+| `a \div b` with `b < 0` | `The second argument of \div should be a positive number, but instead it is:` / `b` |
 | `0 ^ 0` | `0^0 is undefined.` |
 | result outside 32 bits | `Overflow when computing a+b` (the operator and operands) |
 | `f[a]` outside `DOMAIN f` | `Attempted to apply function:` / `f` / `to argument a, which is not in the domain of the function.` |

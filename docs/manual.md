@@ -251,6 +251,7 @@ temporal properties are checked under.
 ## What is checked
 
 - **Assumptions.** Each `ASSUME` must be true, or the run stops (exit 10).
+- **Division.** `a \div b` and `a % b` are errors for `b <= 0`, as TLC: the divisor must be positive.
 - **The next-state relation.** In `SPECIFICATION`, `[][Next]_v` allows
   every step that leaves `v` unchanged. Manyan explores `Next`'s steps,
   and that is the whole specification only when `v` is a tuple (through

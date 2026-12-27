@@ -505,7 +505,7 @@ functions: `<<1, 2>> = [i \in 1..2 |-> i]` and
 
 Integers are the signed 32-bit range of TLC. A result outside it is an
 error (Output §5.2). `\div` and `%` are floor division and its non-negative
-remainder; a zero divisor is an error.
+remainder; a divisor that is not positive is an error.
 
 ### 7.3 Equality
 
