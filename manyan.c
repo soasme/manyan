@@ -12563,6 +12563,15 @@ static int every_argument;
 static int is_oparg(Expr *e);
 static Value *n_tlcget(Expr *call, Value **a, Ctx c);
 static Value *n_counterexample(Expr *call, Value **a, Ctx c);
+static Value *n_tlcevaldefinition(Expr *call, Value **a, Ctx c);
+
+/* What TLC never keeps, whatever the arguments: TLCGet, CounterExample and
+   IOUtils' programs have its minLevel 1, and TLCEvalDefinition reads a
+   definition by name, which may be one of them. */
+static int never_kept(Def *d) {
+    return d->native == n_tlcget || d->native == n_counterexample || d->native == n_tlcevaldefinition ||
+           (d->api && !d->api_pure && (!strncmp(S(d->name), "IOExec", 6) || !strncmp(S(d->name), "IOEnvExec", 9)));
+}
 
 static int tlc_subbag;   /* bounding Bags' SubBag, the one standard operator TLC defines in TLA+ alone */
 
@@ -12574,8 +12583,8 @@ static int def_level(Def *d) {
     Def *probe = level_probe;   /* only a LET definition can use the parameter probed: another's level is its own */
     if (d->local != 2) level_probe = NULL;
     int l = 0;
-    if (d->kind == D_VAR || (every_argument && (d->native == n_tlcget || d->native == n_counterexample)))
-        l = 1;   /* the minLevel of TLCGet and CounterExample */
+    if (d->kind == D_VAR || (every_argument && never_kept(d)))
+        l = 1;
     else if (every_argument && d->replacement && d->replacement != d)
         l = def_level(d->replacement);   /* D <- R: TLC looks R up */
     else if ((d->kind == D_OP || d->kind == D_FCN) && !(every_argument && d->native)) {   /* TLC's Java override has no body */
@@ -12658,10 +12667,10 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
             }
         if (subst_reads && !substituted && e->def->kind == D_VAR) l = 1;
     }
-    /* what reads a state itself: ENABLED, and TLC's minLevel of TLCGet,
-       CounterExample and a name that is also a variable's */
+    /* what reads a state itself: ENABLED, what TLC never keeps and a name
+       that is also a variable's */
     if (subst_reads && (e->kind == K_ENABLED || (every_argument && (variable_named(e) ||
-        (e->def && (e->def->native == n_tlcget || e->def->native == n_counterexample)))))) l = 1;
+        (e->def && never_kept(e->def)))))) l = 1;
     if ((e->kind == K_CALL || e->kind == X_OPREF) && e->def->level_walk != walk) {
         Def *d = e->def;
         level_mark(d, walk);
@@ -12789,7 +12798,7 @@ static int substitutes_variable(Expr *e) {
 /* Whether what e calls still reads a state once substituted. */
 static int substituted_reads(Expr *e) {
     Def *def = e->def;
-    if (def->native == n_tlcget || def->native == n_counterexample) return 1;   /* itself, whatever its body */
+    if (never_kept(def)) return 1;   /* itself, whatever its body */
     unsigned walk = ++level_walks;
     int mark = nwalked;
     level_mark(def, walk);
@@ -19136,7 +19145,7 @@ static int impure_native(Def *d) {
     Native f = d->native;
     return (d->api && !d->api_pure) || f == n_print || f == n_printt || f == n_tlcset || f == n_randomelement || f == n_randomsubset ||
            f == n_randomsetofsubsets || f == n_javatime || f == n_tlcget || f == n_tlcgetordefault ||
-           f == n_counterexample || f == n_picksuccessor || f == n_tlcdefer;
+           f == n_counterexample || f == n_picksuccessor || f == n_tlcdefer || f == n_tlcevaldefinition;
 }
 
 static int def_scan(Def *d);
