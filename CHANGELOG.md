@@ -1,5 +1,54 @@
 Unreleased:
 
+2026-12-28 0.37.0:
+
+Features:
+
+- Trace validation: the trace event schema 0.1 (docs/standards/trace.md,
+  #181); TraceSpec, a module that trace specifications share (#183);
+  OpenTelemetry spans turned into trace events (python/manyan/otel.py,
+  #182); and the how-to, docs/trace-validation.md (#173).
+- Refinement with history, stuttering and prophecy variables, shown in
+  docs/refinement.md (#155); under -strict, a failed refinement shows the
+  mapped variables (#155).
+- Cancel a running check: manyan_cancel in the C API, which Python's check
+  calls on Ctrl-C (#1196). Rust: Options.properties, so a check finds
+  modules in a -DTLA-Library path (#1225); a new public field, so a struct
+  literal of Options must name it.
+- -lncheck final, as TLC: only a finite counterexample stops the search
+  (#1290; ManyanOptions.lncheck_end). -simulate stats=basic writes the
+  action graph, as TLC (#1280; ManyanOptions.action_stats). -dump dot
+  takes colorize, constrained and snapshot, as TLC (#1259).
+- -checkpoint and -recover with -continue, as TLC (#1265). -continue
+  reports the violations after an invariant fails to evaluate (#1258).
+- TLCSet("pause", guard) pauses the check until enter, as TLC (#438).
+- A VIEW that leaves out a variable keeps a state's sets that cannot be
+  enumerated, such as STRING, as TLC (#1221).
+
+Changes in what a check reports:
+
+- _POSSIBLE predicates are checked before the configuration's
+  POSTCONDITIONs (#572). A constant -inv is checked as any invariant
+  (#1276).
+- Where Next fails and TLC's liveness graph fails on it again, the exit
+  status is 255, as TLC (#1005).
+- ALIAS prints a successor the VIEW fails on, as TLC (#1378). Errors TLC's
+  text places nowhere, and the IR builder's errors, are located (#297).
+- -coverage, as TLC: the actions TLC takes again when checking temporal
+  properties are counted (#1299); a step's test of a variable it assigns
+  is not counted.
+
+Fixes and speed:
+
+- With -recover and several workers, a worker's chunk of the state store
+  below the let-go boundary was not checkpointed, so a recovered check could
+  lose states and miss a violation (#1441; also in 0.36.20).
+- A property over more than 256 values leaked its compiled formulas at
+  every state (3,000 states: 478 MB). A state's successors are generated
+  once for the liveness checks, and on glibc the memory a state's
+  evaluation frees is kept for the next (#169).
+- docs/backends.md: -backend stla runs a spec.
+
 2026-12-28 0.36.19:
 
 - A record literal keeps its written field order in ToString and in what
