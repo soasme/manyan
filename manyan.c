@@ -52372,6 +52372,10 @@ static int check_model(const ManyanOptions *o) {
         config_error("-strict checks \\EE by model checking, not with -simulate, -symbolic or -dfid.");
     if (!init_expr && nvars)   /* as TLC, before the assumptions */
         config_error("The configuration file did not specify the initial state predicate.");
+    /* With something to check on steps, TLC asks for them as early; with
+       nothing, it computes the initial states first. */
+    if (init_expr && !next_expr && (ninvariants || naction_props || ntemporal_props))
+        config_error("The configuration file did not specify the next state predicate.");
     if (validating) check_deadlock = 0;   /* the trace may end anywhere */
 
     starting = 0;
@@ -52419,9 +52423,6 @@ static int check_model(const ManyanOptions *o) {
         if (dump) fputs("}\n}", dump), fclose(dump);
         return MANYAN_OK;
     }
-    /* With nothing to check on steps, TLC computes the initial states first. */
-    if (!next_expr && (ninvariants || naction_props || ntemporal_props))
-        config_error("The configuration file did not specify the next state predicate.");
     arena = &perm_arena;
     sigjmp_buf here;
     handler = &here;
