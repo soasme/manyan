@@ -15009,7 +15009,18 @@ static int listable(Value *s) {
 
 /* TLC looks at a set's operands only as it enumerates it, so one that is no
    set goes unread after an empty one, which leaves the set empty. */
-static int known_empty(Value *s) { return is_set(s) && !set_is_infinite(s) && !set_size(s); }
+/* Whether a set, or a set it is made of, is built of a part that is no
+   set, which sizing it may then fail on. */
+static int holds_non_set(Value *s) {
+    if (s->kind != V_LAZY) return 0;
+    if (ill_formed(s)) return 1;
+    if (s->lazy == L_SUBSET) return holds_non_set(s->u.l.a);
+    if (s->lazy == L_FCNSET) return holds_non_set(s->u.l.a) || holds_non_set(s->u.l.b);
+    if (s->lazy == L_TIMES || s->lazy == L_RCDSET)
+        for (int i = 0; i < s->n; i++) if (holds_non_set(s->u.l.names[s->n + i])) return 1;
+    return 0;
+}
+static int known_empty(Value *s) { return is_set(s) && !holds_non_set(s) && !set_is_infinite(s) && !set_size(s); }
 static int after_empty(Value **parts, int n) {
     for (int i = 0; i < n; i++) if (known_empty(parts[i])) return 1;
     return 0;
