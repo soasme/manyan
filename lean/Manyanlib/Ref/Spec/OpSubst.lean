@@ -236,6 +236,7 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
     (hcs : writtenConsts? val (Γ.map (·.1)) Ns O D = some (vs, D'))
     (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D''))
+    (hi : ops = [] ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
     (hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) [] O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true)
     {e : Expr} (h : writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) (ops.map (·.1)) O (wrapLets (substLets mods m fm) e) = true)
@@ -278,15 +279,15 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     simp only [writtenOk?, Bool.and_eq_true] at hw
     obtain ⟨⟨hap, hfo⟩, hav⟩ := hw
     have hκ : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1))
-        ((Γ ++ vs).map (·.1)) ((D'.filter fun q => (substNamesOf S D').contains q.1).map (·.1)) :=
-      valScope_writtenScope fun q hq h' => by
+        ((Γ ++ vs).map (·.1)) ((D'.filter fun q => (substNamesOf S D').contains q.1).map (·.1)) ∨
+        (m.instances = [] ∧ splicesWritten? mods m = false) :=
+      .inl <| valScope_writtenScope fun q hq h' => by
         have := List.all_eq_true.1 hΓ q.1 ((hops' q).1 hq).2
         rw [List.contains_iff_mem.2 h'] at this; cases this
-    rw [flatOk?_at (.inl hκ) hfl hfo P]
+    rw [writtenFlat?_at hκ hfl hfo P]
     -- the `LET`s of the instances' substitutions mean nothing new in ref's definitions
-    have hfo' := hfo
-    simp only [flatOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hfo'
-    obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hndu⟩, -⟩, hfmD⟩, -⟩, hlu⟩, -⟩ := hfo'.1
+    obtain ⟨hndu, hfmD, hlu⟩ := writtenFlat?_defs hfo
+    simp only [List.all_eq_true] at hfmD
     simp only [letsOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hlb
     obtain ⟨⟨hlb1, hlbO⟩, hlb2⟩ := hlb
     -- what `e` mentions is overridden by none of `O`: a `LET`'s name by `letsOk?`, else by `writtenOk?`
@@ -331,7 +332,7 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
           (D'.filter fun q => !(substNamesOf S D').contains q.1)) q.2.2 := fun P => by
       have hw' := List.all_eq_true.1 hob q hqo
       simp only [writtenOk?, Bool.and_eq_true] at hw'
-      rw [flatOk?_at (.inl constScope_val) hfl hw'.1.2 P, ← scopeOf_unapart hap]
+      rw [writtenFlat?_at (.inl constScope_val) hfl hw'.1.2 P, ← scopeOf_unapart hap]
     refine ⟨hnm q.1 hqN, ?_, fun w hw => ?_⟩
     · have hqΓ : q.1 ∉ (M.constScope ι (Γ ++ vs)).map (·.1) := by
         rw [hκ0]; intro hm
