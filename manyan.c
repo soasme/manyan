@@ -40887,6 +40887,17 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     found_behavior(v, la, n, entry + 1, back);
 }
 
+/* The action that takes a simulated state to another, unmerged by a VIEW or
+   SYMMETRY; -1, no action, where none does. */
+static int sim_step_action(Value **from, Value **to, int level) {
+    Expr *view = view_expr;
+    int symmetries = nsymmetry;
+    view_expr = NULL, nsymmetry = 0;
+    int action = replay(from, to, level);
+    view_expr = view, nsymmetry = symmetries;
+    return replay_found ? action : -1;
+}
+
 static void print_counterexample(int *inits, int ninits) {
     List path = {0}, acts = {0};
     int entry = accepted[0];   /* as TLC, the root of the component in the search */
@@ -42954,9 +42965,18 @@ static int sim_search(int *roots, int nroots) {
         return 1;
     }
     /* by no action, as TLC's simulator; TLC so too where it comes back into that state, -strict going back to it */
-    if (n - 1 == entry || (!strict && ls[n - 1] == pnodes[sim_hit].state)) print_lasso(ls, la, n, -1, -2, entry);
-    else if (ls[n - 1] == pnodes[sim_hit].state) print_lasso(ls, la, n - 1, entry, la[n - 1], entry);   /* back into it */
-    else print_lasso(ls, la, n, entry, edge_act(cyc.v[cyc.n - 1], sim_hit), entry);
+    int printed = n, loop = entry, back;
+    if (n - 1 == entry || (!strict && ls[n - 1] == pnodes[sim_hit].state)) loop = -1, back = -2;
+    else if (ls[n - 1] == pnodes[sim_hit].state) printed = n - 1, back = la[n - 1];   /* back into it */
+    else back = edge_act(cyc.v[cyc.n - 1], sim_hit);
+    if (sim_tlc) {   /* TLC crashes */
+        /* The states printed are the behavior's as far as it goes, not the
+           merged graph's whose edges named the steps. */
+        Value ***v = lasso_values(ls, n, NULL);
+        for (int i = 1; i < n; i++) la[i] = i < sim_npos ? sim_trace_acts[i] : sim_step_action(v[i - 1], v[i], i);
+        if (loop >= 0) back = sim_step_action(v[printed - 1], v[loop], printed);
+    }
+    print_lasso(ls, la, printed, loop, back, entry);
     return 1;
 }
 
