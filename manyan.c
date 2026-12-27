@@ -21432,6 +21432,7 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
 static int replay_fresh, replay_queued;   /* the states it finds and queues */
 static uint64_t *replay_fps;
 static void live_init_lits(void);
+static int live_branches;   /* TLC's, one for each order of solution */
 static void live_init(Value **st);
 static void eval_init_lits(Value **st);
 static uint64_t live_init_fp;   /* the initial state whose properties failed first to evaluate */
@@ -33677,7 +33678,22 @@ static int search(void) {
         sigjmp_buf live;
         handler = &live;
         if (sigsetjmp(live, 0)) return live_error();
+        int64_t started = run_ms();
+        if (live_branches) {
+            char of[32] = "";
+            if (live_branches > 1) snprintf(of, sizeof of, "%d branches of ", live_branches);
+            tool_message(2192, "Checking %stemporal properties for the complete state space with %lld total distinct states at (%s)\n",
+                         of, (long long)nstates * live_branches, now_text());
+        }
         int violated = live_violated();
+        if (live_branches) {
+            long long s = (long long)(run_ms() - started) / 1000;
+            char took[48];
+            if (s > 3600) snprintf(took, sizeof took, "%02lldh %02lldmin", s / 3600, s / 60 % 60);
+            else if (s > 60) snprintf(took, sizeof took, "%02lldmin %02llds", s / 60, s % 60);
+            else snprintf(took, sizeof took, "%02llds", s);
+            tool_message(2267, "Finished checking temporal properties in %s at %s\n", took, now_text());
+        }
         if (violated == MANYAN_VIOLATION_SAFETY) return cut_reported(violated);
         if (violated) {
             int post = check_posts(2);
@@ -41405,6 +41421,8 @@ static int steps_print(LiveGroup *groups, int n) {
 static void live_init_lits(void) {
     LiveGroup *groups;
     int ngroups = live_groups(&groups);
+    live_branches = ngroups;
+    if (ngroups) tool_message(2212, "Implied-temporal checking--satisfiability problem has %d branches.\n", ngroups);
     for (int g = 0; g < ngroups; g++)
         for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].tab[groups[g].init[u]].v, groups[g].tab[groups[g].init[u]].n);
     if (!simulating && (groups_print(groups, ngroups) || steps_print(groups, ngroups))) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
@@ -52482,7 +52500,7 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(spec_call); Z(integers_read); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern); Z(while_f0); Z(while_g0); Z(nwhiles); Z(temporal_depth);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(met); Z(met_size); Z(nmet); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(live_branches); Z(met); Z(met_size); Z(nmet); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
     Z(nfairs); Z(fair_depth); Z(tf_copy); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
