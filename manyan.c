@@ -947,6 +947,7 @@ static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
 static void print_empty_stack(void);
 static void print_evaluating(void);
+static int tlc_fails_twice(int s);
 static void live_replay(void);
 static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
 
@@ -33287,7 +33288,8 @@ static int search(void) {
            that it catches, not one of a value it cannot fingerprint nor one
            of Java's, it reports by its nested expressions, and replays
            nothing: the status is the first error's. */
-        if (!keep_going && live_fails(1) && !error_java && stackless != 2) {
+        int property_fails = !keep_going && live_fails(1);
+        if (property_fails && !error_java && stackless != 2) {
             live_replay(), print_evaluating();
             print_counts(nstates - expanded);
             return status == MANYAN_VIOLATION_ASSERT ? status : MANYAN_ERROR;
@@ -33321,6 +33323,9 @@ static int search(void) {
         print_unfingerprinted(fps, nfp);
         print_counts(nstates - expanded);
         if (status == MANYAN_FAILURE_EVAL && error_module == 1 && !nfp) status = MANYAN_ERROR;
+        if (status == MANYAN_FAILURE_EVAL && !keep_going && ntemporal_props && !property_fails && !nfp && dfid_max < 0 &&
+            states[expanding].parent == -1 && tlc_fails_twice(expanding))
+            return MANYAN_ERROR;
         return status;
     }
     if (validating && !trace_named()) return MANYAN_ERROR;
@@ -41665,6 +41670,81 @@ static void test_before_cut(void) {
 static int lits_hold(TFList l, Value **st) {
     for (int i = 0; i < l.n; i++) if (lit_fails(l.v[i], st)) return 0;
     return 1;
+}
+
+/* TLC's graph adding a state on which Next fails: from the tableau node t,
+   met there anew, it takes the state's successors, Next failing again, after
+   the nodes it meets anew after t. A node after t with nothing left to do is
+   a finite counterexample, where it returns first. */
+static int tlc_takes_next(LiveGroup *x, Value **v, int t, char *met, int *list, int *nmet, int *cut) {
+    for (int k = 0; k < x->next[t].n; k++) {
+        int u = x->next[t].v[k];
+        if (!lits_hold(x->tab[u], v)) continue;
+        if (x->accepts[u] && x->empty && !*cut) { *cut = 1; return 0; }
+        if (met[u]) continue;
+        met[u] = 1, list[(*nmet)++] = u;
+        if (tlc_takes_next(x, v, u, met, list, nmet, cut)) return 1;
+    }
+    return 1;
+}
+
+/* Whether Next fails twice as TLC adds the initial state s, on which it
+   fails, to its graphs: it adds it, and on the error adds it again for the
+   call stack. It meets a node's successors only anew, so the second time
+   fails only where the first left one unmet; then TLC keeps the first
+   error's status, 255, and replays nothing. A node it added whole the
+   first time it cannot add again: that error, its own, it drops. */
+static int tlc_fails_twice(int s) {
+    LiveGroup *groups;
+    int n = live_groups(&groups), threw = 0, quiet = reprinting;
+    if (!n) return 0;
+    reprinting = 1;
+    Value **v = decode_state(s);
+    char **met = NEWN(char *, n), **whole = NEWN(char *, n);
+    int **list = NEWN(int *, n), *nmet = NEWN(int, n), *cut = NEWN(int, n);
+    for (int g = 0; g < n; g++) {
+        LiveGroup *x = &groups[g];
+        met[g] = memset(NEWN(char, x->ntab + 1), 0, (size_t)x->ntab + 1);
+        whole[g] = memset(NEWN(char, x->ntab + 1), 0, (size_t)x->ntab + 1);
+        list[g] = NEWN(int, x->ntab + 1);
+        nmet[g] = cut[g] = 0;
+        for (int i = 0; i < x->ninit; i++) {
+            int u = x->init[i];
+            if (!met[g][u] && lits_hold(x->tab[u], v)) met[g][u] = 1, list[g][nmet[g]++] = u;
+        }
+    }
+    int twice = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        threw = 0;
+        for (int g = 0; g < n && !threw; g++) {
+            LiveGroup *x = &groups[g];
+            if (!x->ntab) {   /* no tableau: added whole */
+                if (pass && whole[g][0]) goto done;
+                whole[g][0] = 1;
+                continue;
+            }
+            for (int i = 0, had = nmet[g]; i < had && !threw; i++) {
+                int t = list[g][i], steps = 0;
+                for (int k = 0; k < x->next[t].n && !threw; k++) {
+                    int u = x->next[t].v[k];
+                    if (!lits_hold(x->tab[u], v)) continue;
+                    steps = 1;
+                    if (met[g][u]) continue;
+                    met[g][u] = 1, list[g][nmet[g]++] = u;
+                    threw = tlc_takes_next(x, v, u, met[g], list[g], &nmet[g], &cut[g]);
+                }
+                if (threw || !steps) continue;
+                if (pass && whole[g][t]) goto done;
+                whole[g][t] = 1;
+            }
+            if (!threw && cut[g]) goto done;   /* the counterexample, reported instead */
+        }
+        if (!threw) goto done;
+    }
+    twice = 1;
+done:
+    reprinting = quiet;
+    return twice;
 }
 
 /* TLC's graph of each print group with a tableau, as the search builds
