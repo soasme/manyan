@@ -3147,6 +3147,42 @@ theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_roo
   exact absurd ((invariant_den mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (ok k (Nat.le_refl _)) (he _ hxe)
     hf).1 hh) Bool.false_ne_true
 
+/-- An atom `(e, ρ)` is `pos` of the step from `s` to `t` in a model: as
+`atomIn` reads it. -/
+abbrev AtomSat {U : Type _} (M : Model U) (ι : _root_.String → U) (κ : Scope U)
+    (defs : List (_root_.String × List _root_.String × Expr)) (a : Expr × Env) (s t : _root_.String → U) (pos : Bool) :
+    Prop :=
+  M.holds (atomIn M ι κ defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true
+
+/-- What a property's atom is of, for ref's value of it to be the model's
+(`propAtom_holds`). -/
+def AtomOkP (θ : Kinds) (O Rs vars : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (a : Expr × Env) : Prop :=
+  ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ O Rs vars defs a.2 a.1
+
+/-- Of a behavior, the guards of each `CASE` that `Z` says leave no value open leave
+none at any moment of it, the guards' atoms of `P`, read as the model reads them. -/
+def CalmIn {U : Type _} (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val))
+    (defs : List (_root_.String × List _root_.String × Expr)) (c : Ctx) (P : Expr × Env → Prop) (Z : Calm)
+    (b : _root_.Nat → _root_.String → U) : Prop :=
+  ∀ (ρ : Env) (arms : List (Expr × Expr)) (other : Bool), Z ρ arms other = .ok true →
+    (∀ q ∈ arms, (leaf c ρ true q.1).All P) →
+    ∀ k, (settledF c ρ other true arms).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun i => b (k + i))
+
+theorem CalmIn.shift {U : Type _} {M : Model U} {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {c : Ctx} {P : Expr × Env → Prop} {Z : Calm}
+    {b : _root_.Nat → _root_.String → U} (h : CalmIn M ι Γ defs c P Z b) (j : _root_.Nat) :
+    CalmIn M ι Γ defs c P Z (fun k => b (j + k)) :=
+  fun ρ arms other hz hp k => by
+    have := h ρ arms other hz hp (j + k)
+    rwa [show (fun i => b (j + k + i)) = fun i => b (j + (k + i)) from funext fun i => by rw [Nat.add_assoc]] at this
+
+/-- No `CASE` is known to leave no value open of any behavior. -/
+theorem CalmIn.never {U : Type _} (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val))
+    (defs : List (_root_.String × List _root_.String × Expr)) (c : Ctx) (P : Expr × Env → Prop)
+    (b : _root_.Nat → _root_.String → U) : CalmIn M ι Γ defs c P Calm.never b :=
+  fun _ _ _ h => by simp [Calm.never, pure, Except.pure] at h
+
 universe u in
 /-- Where `ref model` reports a property holds, of a module and
 specification of the fragment, its constraints too, and no universe, and
@@ -3165,32 +3201,66 @@ theorem property_holds_model {Γ : List (_root_.String × Val)}
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+    ∃ e f Z, (x, e) ∈ md.properties ∧ toLtl md.c [] false e 0 Z = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (∀ q ∈ Γ, M.Wf ι q.2) → 
       ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
       (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      CalmIn M ι Γ defs md.c (AtomOkP θ (opsOf defs S) Rs vars defs) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat
         (fun a s t pos => M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨levels, outside, e, hex, -, -⟩ := Model.check_property h hx
   obtain ⟨init, hin, hall⟩ := Model.explore_reachable hex
-  obtain ⟨e, init', outside', f, hxe, hin', hf, hn⟩ := Model.check_holds h hx
+  obtain ⟨levels', e, init', outside', f, hex', hxe, hin', hf, hn⟩ := Model.check_holds h hx
+  rw [hex] at hex'
+  cases hex'
   rw [hin] at hin'
   cases hin'
-  refine ⟨e, f, hxe, hf, fun hfc V M hM ι hι hΓw b hb0 hbs hsat => ?_⟩
+  suffices main : ∀ Z : Calm, (∀ ρ arms other, Z ρ arms other = .ok true → Graph.settledAt md.c (graph levels) ρ arms other = .ok true) →
+      toLtl md.c [] false e 0 Z = .ok f →
+      ∃ Z, toLtl md.c [] false e 0 Z = .ok f ∧
+      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      (∀ q ∈ Γ, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
+      (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      CalmIn M ι Γ defs md.c (AtomOkP θ (opsOf defs S) Rs vars defs) Z b ∧
+      ¬ (md.fairness.foldl .and f).Sat
+        (fun a s t pos => M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) by
+    obtain ⟨Z, hf, hZ⟩ : ∃ Z, toLtl md.c [] false e 0 Z = .ok f ∧
+        ∀ ρ arms other, Z ρ arms other = .ok true → Graph.settledAt md.c (graph levels) ρ arms other = .ok true := by
+      rcases Model.negated_ok hf with hf | hf
+      · exact ⟨Calm.never, hf, fun ρ arms other hz => by simp [Calm.never, pure, Except.pure] at hz⟩
+      · exact ⟨_, hf, fun _ _ _ hz => hz⟩
+    obtain ⟨Z', hf', hh⟩ := main Z hZ hf
+    exact ⟨e, f, Z', hxe, hf', hh⟩
+  intro Z hZ hf
+  refine ⟨Z, hf, fun hfc V M hM ι hι hΓw b hb0 hbs => ?_⟩
   obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hd₀ hv₀ hk hak hM hι hΓw
   obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hi hb hin
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hkM hakM hb0 hbs
+  -- what ref finds of an atom at a step of the run, the model finds
+  have hcong : ∀ a : Expr × Env, ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1 →
+      (∀ k, ∃ v, md.atom a (run k) (run (k + 1)) = .ok v) →
+      ∀ j pos, evalAtoms md.atom a (run j) (run (j + 1)) pos ↔ AtomSat M ι (M.constScope ι Γ) defs a (b j) (b (j + 1)) pos := by
+    intro a ⟨ha2, hap, ca⟩ hva j pos
+    obtain ⟨v, ev⟩ := hva j
+    show md.atom a (run j) (run (j + 1)) = .ok pos ↔
+      (M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨b j, b (j + 1), false⟩) ↔ pos = true)
+    have hm : M.moment ι (run j) (run (j + 1)) = ⟨b j, b (j + 1), false⟩ := by
+      rw [(hok j).2, (hok (j + 1)).2]; rfl
+    rw [ev, ← hm, propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (hok j).1 (hok (j + 1)).1 ⟨⟨ha2, ha2.wf hM hι hap⟩, ca⟩ ev]
+    cases v <;> cases pos <;> simp
   obtain ⟨hv, hns⟩ := hn run h0 hs
-  refine hns ((Ltl.sat_congr _ ?_).2 hsat)
-  refine (Ltl.All.and hv hfc).imp fun a ⟨hva, ha2, hap, ca⟩ j pos => ?_
-  obtain ⟨v, ev⟩ := hva j
-  show md.atom a (run j) (run (j + 1)) = .ok pos ↔ _
-  have hm : M.moment ι (run j) (run (j + 1)) = ⟨b j, b (j + 1), false⟩ := by
-    rw [(hok j).2, (hok (j + 1)).2]; rfl
-  rw [ev, ← hm, propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (hok j).1 (hok (j + 1)).1 ⟨⟨ha2, ha2.wf hM hι hap⟩, ca⟩ ev]
-  cases v <;> cases pos <;> simp
+  refine ⟨fun ρ arms other hz hP k => ?_, fun hsat => hns ((Ltl.sat_congr _ ?_).2 hsat)⟩
+  · obtain ⟨init2, hi2, hn2⟩ := Graph.settledAt_sound hex (hZ _ _ _ hz)
+    obtain rfl : init2 = init := (Prod.mk.inj (Except.ok.inj (hi2.symm.trans hin))).1
+    obtain ⟨hall2, hsat2⟩ := hn2 run h0 hs
+    refine (Ltl.sat_congr _ (r := fun i => run (k + i)) (b := fun i => b (k + i)) ?_).1 (hsat2 k)
+    refine (Ltl.All.and hall2 ((settledF_all (P := AtomOkP θ (opsOf defs S) Rs vars defs) other true arms).2 hP)).imp
+      fun a ⟨hva, hp⟩ j pos => hcong a hp hva (k + j) pos
+  · refine (Ltl.All.and hv hfc).imp fun a ⟨hva, hp⟩ j pos => hcong a hp hva j pos
 
 /-- A formula with no negation, its atoms each with its polarity, is
 satisfied wherever it is under a reading of its atoms that another
@@ -3224,8 +3294,8 @@ theorem property_violated_model_init {Γ : List (_root_.String × Val)}
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+    ∃ e f, (x, e) ∈ md.properties ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), toLtl md.c [] false e 0 (md.settledOn trace j hj) = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (∀ q ∈ Γ, M.Wf ι q.2) → 
@@ -3234,6 +3304,7 @@ theorem property_violated_model_init {Γ : List (_root_.String × Val)}
       (∀ e pos, Ltl.atom (e, ([] : Env)) pos ∈ md.init →
         (M.holds (M.sem (M.constScope ι Γ) defs e ⟨b 0, b 1, false⟩) ↔ pos = true)) ∧
       (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
+      CalmIn M ι Γ defs md.c (AtomOkP θ (opsOf defs S) Rs vars defs) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat
         (fun a s t pos => M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨levels, init, e, hex, hxe, hbox | ⟨trace, j, hpl, hv⟩⟩ := Model.check_violated h hx
@@ -3252,7 +3323,7 @@ theorem property_violated_model_init {Γ : List (_root_.String × Val)}
     obtain ⟨-, -, -, -, -, -, -, -, -, q, hm, -⟩ := boxViolates_true hbox
     exact none q hm
   obtain ⟨hj, f, hf, h0, hsteps, -, hsat⟩ := Model.validate_sound hv
-  refine ⟨e, f, hxe, hf, trace, j, hj, fun hfc V M hM ι hι hΓw => ?_⟩
+  refine ⟨e, f, hxe, trace, j, hj, hf, fun hfc V M hM ι hι hΓw => ?_⟩
   have ok : ∀ i, StateOk M ι vars (lasso trace j hj i) := by
     intro i q hq
     have hp := List.all_eq_true.1 hpl _ (List.getElem_mem _ : lasso trace j hj i ∈ trace)
@@ -3282,10 +3353,21 @@ theorem property_violated_model_init {Γ : List (_root_.String × Val)}
   refine ⟨⟨fun x hx => by simp only; rw [stateOk_none (ok 0) hx]; rfl, hinit rfl,
       fun e he => (by rw [hcon] at he; cases he)⟩, hinit rfl,
     fun i => ⟨fun x hx => by simp only; rw [stateOk_none (ok (i + 1)) hx]; rfl, fun e' hbe => ?_,
-      fun e he => (by rw [hcon] at he; cases he), fun e he => (by rw [hacon] at he; cases he)⟩, ?_⟩
+      fun e he => (by rw [hcon] at he; cases he), fun e he => (by rw [hacon] at he; cases he)⟩, ?_, ?_⟩
   · have h1 := allM_true (hsteps i) _ hbe
     simp only [Ref.holds, hc] at h1
     exact (fragment_holds hM hι mo hΓw hwd hwv (stRep_step (ok i) (ok (i + 1))) (hb _ hbe).2 h1).2 rfl
+  · intro ρ arms other hz hP k
+    unfold Model.settledOn at hz
+    have hI : ∀ a : Expr × Env, True → ∀ s ∈ trace, ∀ t ∈ trace, ∀ v, md.atom a s t = .ok v → ∀ pos,
+        (evalAtoms md.atom a s t pos ↔ v = pos) := fun a _ s _ t _ v hv pos => by simp [evalAtoms, hv]
+    have hsat := (holdsOnLasso_sat hj (I := evalAtoms md.atom) (P := fun _ => True) hI (.always (settledF md.c ρ other true arms))
+      (Ltl.all_true _) (by omega) hz).2 rfl k
+    simp only [Nat.zero_add] at hsat
+    exact Ltl.sat_mono (I := evalAtoms md.atom) (fun s x => ((s.lookup x).map (M.ofVal ι)).getD M.default) _
+      ((settledF_all (P := AtomOkP θ (opsOf defs S) Rs vars defs) other true arms).2 hP)
+      (fun a ha i pos hp => propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (ok (k + i)) (ok (k + i + 1))
+        ⟨⟨ha.1, ha.1.wf hM hι ha.2.1⟩, ha.2.2⟩ hp) hsat
   · refine Ltl.sat_mono (I := evalAtoms md.atom) (fun s x => ((s.lookup x).map (M.ofVal ι)).getD M.default)
       _ hfc (fun a ha i pos hp => ?_) hsat
     show M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 (M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)))) ↔ _
@@ -3310,18 +3392,19 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+    ∃ e f, (x, e) ∈ md.properties ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), toLtl md.c [] false e 0 (md.settledOn trace j hj) = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (∀ q ∈ Γ, M.Wf ι q.2) → 
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       modelInit M ι Γ defs vars md (b 0) ∧ (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
+      CalmIn M ι Γ defs md.c (AtomOkP θ (opsOf defs S) Rs vars defs) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat
         (fun a s t pos => M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model_init mo hc hwd hwv hcon hacon hst hen hd₀ hv₀ hi hb h hx
-  exact ⟨e, f, hxe, hf, trace, j, hj, fun hfc V M hM ι hι hΓw =>
-    let k := hn hfc V M hM ι hι hΓw; ⟨k.1, k.2.2⟩⟩
+  obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model_init mo hc hwd hwv hcon hacon hst hen hd₀ hv₀ hi hb h hx
+  exact ⟨e, f, hxe, trace, j, hj, hf, fun hfc V M hM ι hι hΓw =>
+    let k := hn hfc V M hM ι hι hΓw; ⟨k.1, k.2.2.1, k.2.2.2.1, k.2.2.2.2⟩⟩
 
 /-- Where `ref trace` finds whether a formula holds of a lasso
 (`holdsOnLasso`: `fair`, `property`), each of its atoms of `PropAtom`, it
