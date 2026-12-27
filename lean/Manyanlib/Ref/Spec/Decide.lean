@@ -225,8 +225,9 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .op o args =>
     ((decide (o ∈ coreOps) || decide ((o, args.length) ∈ preOps)) &&
       args.attach.all fun ⟨a, _⟩ => core? θ O R a) ||
-    (decide (o ∈ O) && !decide (o ∈ R) && !θ.sets o && kindsFit? θ O R o args && args.attach.all fun ⟨a, _⟩ =>
-      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else core? θ O R a) ||
+    (decide (o ∈ O) && !decide (o ∈ R) && !θ.sets o && kindsFit? θ O R o args && argsKind? θ O R o 0 args &&
+      args.attach.all fun ⟨a, _⟩ =>
+      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else setE? θ O R a) ||
     match args with
     | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) ||
         ((o == "Cardinality" || o == "IsFiniteSet" || o == "PrintT") && setE? θ O R a)
@@ -273,7 +274,8 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
           | _ => false
       | _ => false
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
-      core? θ (opsIn ps (θ x) ++ O) R d && core? θ (x :: O) R body
+      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+        core? θ (x :: O) R body
   | .record fs => fs.attach.all fun ⟨fe, _⟩ => core? θ O R fe.2
   | .except f us => !decide ("@" ∈ R) && core? θ O R f &&
       us.attach.all fun ⟨q, _⟩ => (q.1.attach.all fun ⟨k, _⟩ => core? θ O R k) && core? θ O R q.2
@@ -302,8 +304,9 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ reserved) && !decide (x ∈ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"]) && !decide (x ∈ R)) ||
       x == "Nat" || x == "Int" || x == "STRING"
   | .op o args => core? θ O R (.op o args) || (o == "\\X" && args.attach.all fun ⟨a, _⟩ => setE? θ O R a) ||
-    (decide (o ∈ O) && !decide (o ∈ R) && kindsFit? θ O R o args && args.attach.all fun ⟨a, _⟩ =>
-      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else core? θ O R a) ||
+    (decide (o ∈ O) && !decide (o ∈ R) && kindsFit? θ O R o args && argsKind? θ O R o 0 args &&
+      args.attach.all fun ⟨a, _⟩ =>
+      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else setE? θ O R a) ||
     match args with
     | [a] => (o == "SUBSET" || o == "Seq" || o == "'") && setE? θ O R a ||
         o == "UNION" && (match a with
@@ -331,7 +334,8 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ R) && core? θ O R d && setE? θ O R body) ||
       (!decide (x ∈ R) && setE? θ O R d && setE? θ (x :: O) R body)
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
-      core? θ (opsIn ps (θ x) ++ O) R d && setE? θ (x :: O) R body
+      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+        setE? θ (x :: O) R body
   | e => core? θ O R e
 termination_by e => (sizeOf e, 1)
 decreasing_by
@@ -363,6 +367,20 @@ decreasing_by
     | (apply Prod.Lex.left; have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›;
        cases q; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+
+/-- Whether the arguments `as` of a call of `o`, from the `j`th, that are no operators are as `ArgFit` has
+them: `Core` where `o`'s parameter is no operator's, else a set expression that is no name. -/
+def argsKind? (θ : Kinds) (O R : List _root_.String) (o : _root_.String) : _root_.Nat → List Expr → Bool
+  | _, [] => true
+  | j, a :: as => (opArgLike O a || core? θ O R a ||
+      ((match a with | .name _ => false | _ => true) && setE? θ O R a && kindAt θ o j)) &&
+    argsKind? θ O R o (j + 1) as
+termination_by _ as => (sizeOf as, 8)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
 
 /-- Whether `e` is a tuple, a record or a function of set expressions, `PartE θ O R`. -/
 def partE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
@@ -426,6 +444,28 @@ decreasing_by
     | (apply Prod.Lex.left; omega)
     | (apply Prod.Lex.left; simp at *; omega)
 end
+
+theorem argsKind?_get {θ : Kinds} {O R : List _root_.String} {o : _root_.String} :
+    ∀ (as : List Expr) (j : _root_.Nat), argsKind? θ O R o j as = true → ∀ k a, as[k]? = some a →
+      opArgLike O a = true ∨ core? θ O R a = true ∨
+        ((∀ g, a ≠ .name g) ∧ setE? θ O R a = true ∧ kindAt θ o (j + k) = true)
+  | [], _, _, k, a, hk => by simp at hk
+  | b :: as, j, h, 0, a, hk => by
+    obtain rfl : b = a := by simpa using hk
+    unfold argsKind? at h
+    simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+    rcases h.1 with (h1 | h1) | h1
+    · exact .inl h1
+    · exact .inr (.inl h1)
+    · refine .inr (.inr ⟨fun g e => ?_, h1.1.2, by simpa using h1.2⟩)
+      subst e; simp at h1
+  | b :: as, j, h, k + 1, a, hk => by
+    unfold argsKind? at h
+    simp only [Bool.and_eq_true] at h
+    rcases argsKind?_get as (j + 1) h.2 k a (by simpa using hk) with h1 | h1 | ⟨h2, h3, h4⟩
+    · exact .inl h1
+    · exact .inr (.inl h1)
+    · exact .inr (.inr ⟨h2, h3, by rw [show j + (k + 1) = j + 1 + k by omega]; exact h4⟩)
 
 theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? θ O R e = true → Core θ O R e) ∧
     (∀ O R (e : Expr), sizeOf e < n → setE? θ O R e = true → SetE θ O R e) ∧
@@ -518,17 +558,28 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         unfold core? at h
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_attach,
           true_implies, Subtype.forall] at h
-        rcases h with (⟨ho, ha⟩ | ⟨⟨⟨⟨hO, hoR⟩, hos⟩, hkf⟩, ha⟩) | h
+        rcases h with (⟨ho, ha⟩ | ⟨⟨⟨⟨⟨hO, hoR⟩, hos⟩, hkf⟩, hak⟩, ha⟩) | h
         · have hargs : ∀ a ∈ args, Core θ O R a := fun a hm =>
             ihc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (ha a hm)
           rcases ho with ho | ho
           · exact .op ho hargs
           · exact .pre ho hargs
-        · refine .call hO (fun a hm hl => ?_) (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR)
-            (by simpa using hos)
-          · have := ha a hm
+        · have hsz : ∀ a ∈ args, sizeOf a < n := fun a hm => by
+            have := List.sizeOf_lt_of_mem hm; simp at hn; omega
+          refine .call hO (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl => ?_)
+            (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR) (by simpa using hos)
+          · rcases argsKind?_get args 0 hak j a hj with h1 | h1 | ⟨-, -, h1⟩
+            · rw [hl] at h1; cases h1
+            · exact ihc O R a (hsz a (List.mem_of_getElem? hj)) h1
+            · rw [Nat.zero_add, hk0] at h1; cases h1
+          · have := ha a (List.mem_of_getElem? hj)
             simp only [hl, Bool.false_eq_true, ↓reduceIte] at this
-            exact ihc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) this
+            exact ihs O R a (hsz a (List.mem_of_getElem? hj)) this
+          · obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hm
+            rcases argsKind?_get args 0 hak k a hk with h1 | h1 | ⟨h2, -, -⟩
+            · rw [hl] at h1; cases h1
+            · exact ihc O R a (hsz a hm) h1
+            · exact absurd e (h2 g)
           · subst e
             have := ha _ hm
             simp only [opArgLike, ↓reduceIte] at this
@@ -653,7 +704,9 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
           obtain ⟨⟨⟨hp, hfo⟩, h1⟩, h2⟩ := h
           exact .letOp hx (by rintro rfl; exact hps rfl) (fun p hm => (hp p hm).1) (fun p hm => (hp p hm).2)
-            (fun p hm => firstOrder?_sound (hfo p hm)) (ihc _ R d hd h1) (ihc _ R body hb h2)
+            (fun p hm => firstOrder?_sound (hfo p hm)) (fun hs => ihc _ R d hd (by simpa [hs] using h1))
+            (fun hs => by have := h1; simp [hs] at this; exact this.1)
+            (fun hs => ihs _ R d hd (by have := h1; simp [hs] at this; exact this.2)) (ihc _ R body hb h2)
       | record fs =>
         unfold core? at h
         simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
@@ -695,14 +748,25 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
       unfold setE? at h
       simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
         Subtype.forall] at h
-      rcases h with ((h | ⟨rfl, ha⟩) | ⟨⟨⟨hO, hoR⟩, hkf⟩, ha⟩) | h
+      rcases h with ((h | ⟨rfl, ha⟩) | ⟨⟨⟨⟨hO, hoR⟩, hkf⟩, hak⟩, ha⟩) | h
       · exact .core (hc O R _ hn h)
       · exact .product fun a hm => ihs O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (ha a hm)
-      · refine .call (by simpa using hO) (fun a hm hl => ?_) (fun a hm qs b e => ?_) (kindsFit?_sound hkf)
-          (by simpa using hoR)
-        · have := ha a hm
+      · have hsz : ∀ a ∈ args, sizeOf a < n := fun a hm => by
+          have := List.sizeOf_lt_of_mem hm; simp at hn; omega
+        refine .call (by simpa using hO) (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl => ?_)
+          (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR)
+        · rcases argsKind?_get args 0 hak j a hj with h1 | h1 | ⟨-, -, h1⟩
+          · rw [hl] at h1; cases h1
+          · exact hc O R a (by have := hsz a (List.mem_of_getElem? hj); omega) h1
+          · rw [Nat.zero_add, hk0] at h1; cases h1
+        · have := ha a (List.mem_of_getElem? hj)
           simp only [hl, Bool.false_eq_true, ↓reduceIte] at this
-          exact hc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) this
+          exact ihs O R a (hsz a (List.mem_of_getElem? hj)) this
+        · obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hm
+          rcases argsKind?_get args 0 hak k a hk with h1 | h1 | ⟨h2, -, -⟩
+          · rw [hl] at h1; cases h1
+          · exact hc O R a (by have := hsz a hm; omega) h1
+          · exact absurd e (h2 g)
         · subst e
           have := ha _ hm
           simp only [opArgLike, ↓reduceIte] at this
@@ -792,7 +856,9 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
         obtain ⟨⟨⟨hp, hfo⟩, h1⟩, h2⟩ := h
         exact .letOp hx (by rintro rfl; exact hps rfl) (fun p hm => (hp p hm).1) (fun p hm => (hp p hm).2)
-          (fun p hm => firstOrder?_sound (hfo p hm)) (ihc _ R d hd h1) (ihs _ R body hb h2)
+          (fun p hm => firstOrder?_sound (hfo p hm)) (fun hs => ihc _ R d hd (by simpa [hs] using h1))
+          (fun hs => by have := h1; simp [hs] at this; exact this.1)
+          (fun hs => ihs _ R d hd (by have := h1; simp [hs] at this; exact this.2)) (ihs _ R body hb h2)
     | _ => unfold setE? at h; exact .core (hc O R _ hn h)
     cases e with
     | name f =>
@@ -1580,6 +1646,9 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
   let named := fixpoint (fun N => (all.filter fun q => let θ₀ : Kinds := { params := fun _ => [] }
     !q.2.1.isEmpty || !core? θ₀ N [] q.2.2 && setE? θ₀ N [] q.2.2).map (·.1)) (all.length + 1) []
   let calls := all.map fun (y, qs, d) => (y, qs, subs d)
+  -- an argument that is a set expression, no name: its parameter is bound to a set, one of the names that are sets
+  let isSetArg (a : Expr) : Bool := (match a with | .name _ | .lambda .. => false | _ => true) &&
+    !core? { params := fun _ => [] } named [] a && setE? { params := fun _ => [] } named [] a
   let params (ks : List (_root_.String × List Bool)) := all.map fun (x, ps, d) => (x, ps.zipIdx.map fun (p, i) =>
     (subs d).any (fun | .op o (_ :: _) => o == p | _ => false) ||
     calls.any fun (y, qs, es) => es.any fun
@@ -1587,6 +1656,7 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
         | some (.name q) =>
           (o == x && j == i && (named.contains q || (((ks.lookup y).getD []).zip qs).any fun (k, q') => k && q' == q)) ||
           (y == x && q == p && ((ks.lookup o).getD []).getD j false)
+        | some a => o == x && j == i && isSetArg a
         | _ => false
       | _ => false)
   let ks := fixpoint params (all.foldl (· + ·.2.1.length) 1) []

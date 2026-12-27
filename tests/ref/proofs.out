@@ -973,6 +973,12 @@ assumption 2 proved
 assumption 3 proved
 MutualFcn
 not proved: fact1, which mentions fact defined after it is not of the fragment
+FragLetFcn
+assumption 1 proved as written
+invariant Applied proved as written
+invariant Domain proved as written
+invariant Excepted proved as written
+invariant Compared proved as written
 Bad
 invariant Bad proved
 invariant Good proved
