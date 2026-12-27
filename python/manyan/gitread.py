@@ -470,21 +470,47 @@ def text_of(path):
         return f.read()
 
 
+def first_line(path, default=""):
+    try:
+        return text_of(path).decode("utf-8", "surrogateescape").strip()
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        return default
+
+
 class Local:
-    """A repository on this machine, bare or a work tree's."""
+    """A repository on this machine: bare or a work tree's, a linked worktree
+    or a submodule too, with the objects it borrows from others."""
 
     def __init__(self, path):
         for at in (os.path.join(path, ".git"), path, path + ".git"):
-            if os.path.isfile(os.path.join(at, "HEAD")) and os.path.isdir(os.path.join(at, "objects")):
+            if os.path.isfile(at):   # a .git that is a file names the directory
+                named = first_line(at)
+                if not named.startswith("gitdir:"):
+                    continue
+                at = os.path.join(os.path.dirname(at), named[len("gitdir:"):].strip())
+            if os.path.isfile(os.path.join(at, "HEAD")):
                 break
         else:
             raise Corrupt(f"{path} is not a git repository")
         self.dir, self.cache, self.packs = at, {}, None
+        # a linked worktree keeps its refs and objects in the common directory
+        common = first_line(os.path.join(at, "commondir"))
+        self.common = os.path.join(at, common) if common else at
+        self.stores = [os.path.join(self.common, "objects")]
+        for store in self.stores:   # and each one's alternates, which the loop reaches
+            if len(self.stores) >= 16:
+                break
+            for line in first_line(os.path.join(store, "info", "alternates")).splitlines():
+                other = os.path.join(store, line)
+                if line and not line.startswith("#") and os.path.isdir(other):
+                    self.stores.append(other)
+        if not os.path.isdir(self.stores[0]):
+            raise Corrupt(f"{path} is not a git repository")
 
     def refs(self):
         refs, last = {}, None
         try:
-            for line in text_of(os.path.join(self.dir, "packed-refs")).splitlines():
+            for line in text_of(os.path.join(self.common, "packed-refs")).splitlines():
                 if re.match(rb"[0-9a-f]{40} ", line):
                     last = line[41:]
                     refs[last] = line[:40].decode()
@@ -492,9 +518,9 @@ class Local:
                     refs[last + b"^{}"] = line[1:].decode()
         except FileNotFoundError:
             pass
-        for top, _, files in os.walk(os.path.join(self.dir, "refs")):
+        for top, _, files in os.walk(os.path.join(self.common, "refs")):
             for f in files:
-                name = os.fsencode(os.path.relpath(os.path.join(top, f), self.dir)).replace(os.sep.encode(), b"/")
+                name = os.fsencode(os.path.relpath(os.path.join(top, f), self.common)).replace(os.sep.encode(), b"/")
                 value = text_of(os.path.join(top, f)).strip()
                 if re.fullmatch(rb"[0-9a-f]{40}", value):
                     refs[name] = value.decode()
@@ -516,16 +542,17 @@ class Local:
 
     def open_packs(self):
         """(index, pack) of each pack, both mapped."""
-        self.packs, directory = [], os.path.join(self.dir, "objects", "pack")
-        for f in sorted(os.listdir(directory)) if os.path.isdir(directory) else []:
-            if f.endswith(".idx"):
-                maps = []
-                for path in (os.path.join(directory, f), os.path.join(directory, f[:-4] + ".pack")):
-                    with open(path, "rb") as opened:
-                        maps.append(mmap.mmap(opened.fileno(), 0, access=mmap.ACCESS_READ))
-                if maps[0][:8] != b"\xfftOc\0\0\0\2":
-                    raise Corrupt(f"{f} is not a pack's index of version 2")
-                self.packs.append(maps)
+        self.packs = []
+        for directory in (os.path.join(store, "pack") for store in self.stores):
+            for f in sorted(os.listdir(directory)) if os.path.isdir(directory) else []:
+                if f.endswith(".idx"):
+                    maps = []
+                    for path in (os.path.join(directory, f), os.path.join(directory, f[:-4] + ".pack")):
+                        with open(path, "rb") as opened:
+                            maps.append(mmap.mmap(opened.fileno(), 0, access=mmap.ACCESS_READ))
+                    if maps[0][:8] != b"\xfftOc\0\0\0\2":
+                        raise Corrupt(f"{f} is not a pack's index of version 2")
+                    self.packs.append(maps)
 
     def offset(self, index, name):
         """Where the pack of index has name, or None."""
@@ -552,18 +579,20 @@ class Local:
         return None
 
     def loose(self, name):
-        try:
-            data = text_of(os.path.join(self.dir, "objects", name[:2], name[2:]))
-        except FileNotFoundError:
-            return None
-        whole, _ = inflate(data, 0, limit=MAX_OBJECT + 64)
-        head, nul, content = whole.partition(b"\0")
-        m = re.fullmatch(rb"(commit|tree|blob|tag) ([0-9]+)", head)
-        if not nul or not m or int(m[2]) != len(content):
-            raise Corrupt(f"a bad object {name}")
-        return m[1], content
+        for store in self.stores:
+            try:
+                data = text_of(os.path.join(store, name[:2], name[2:]))
+            except FileNotFoundError:
+                continue
+            whole, _ = inflate(data, 0, limit=MAX_OBJECT + 64)
+            head, nul, content = whole.partition(b"\0")
+            m = re.fullmatch(rb"(commit|tree|blob|tag) ([0-9]+)", head)
+            if not nul or not m or int(m[2]) != len(content):
+                raise Corrupt(f"a bad object {name}")
+            return m[1], content
+        return None
 
-    def packed(self, name):
+    def packed(self, name, depth):
         if self.packs is None:
             self.open_packs()
         for index, pack in self.packs:
@@ -571,7 +600,7 @@ class Local:
             if at is None:
                 continue
             deltas = []
-            while True:
+            while True:   # the chain of deltas down to a whole object, then applied back up
                 kind, content, base, _ = entry(pack, at)
                 if base is None:
                     found = TYPES[kind], content
@@ -583,16 +612,21 @@ class Local:
                     at = base
                     continue
                 at = self.offset(index, bytes.fromhex(base))
-                if at is None:
-                    raise Corrupt("a delta's base is missing")
+                if at is None:   # in another pack, or loose
+                    found = self.get(base, depth + 1)
+                    if found is None:
+                        raise Corrupt("a delta's base is missing")
+                    break
             for delta in reversed(deltas):
                 found = found[0], apply_delta(found[1], delta)
             return found
         return None
 
-    def get(self, name):
+    def get(self, name, depth=0):
         if name not in self.cache:
-            found = self.loose(name) or self.packed(name)
+            if depth > 64:
+                raise Corrupt("too long a chain of deltas")
+            found = self.loose(name) or self.packed(name, depth)
             if found is not None and object_name(*found) != name:
                 raise Corrupt(f"object {name} holds something else")
             self.cache[name] = found

@@ -242,6 +242,26 @@ def smart_http(repo, want):
         check(remote.objects == want, f"https, version {version}: everything fetched")
 
 
+def borrowed(base, repo):
+    """A linked worktree, a submodule's work tree and a shared clone keep their
+    objects elsewhere: each reads as the repository it borrows them from."""
+    git(repo, "worktree", "add", "-q", str(base / "linked"), "HEAD")
+    git(base, "clone", "-q", "--shared", str(repo), str(base / "shared"))
+    git(base, "clone", "-q", "--shared", str(base / "shared"), str(base / "shared2"))
+    superproject = base / "super"
+    git(base, "init", "-q", str(superproject))
+    git(superproject, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(repo), "sub")
+    for where in "linked", "shared", "shared2", "super/sub":
+        where = base / where
+        head = git(where, "rev-parse", "HEAD").decode().strip()
+        local = gitread.Local(str(where))
+        refs = local.refs()
+        check(refs.get(b"HEAD") == head, f"{where}: HEAD is {refs.get(b'HEAD')}, not {head}")
+        want = objects_of(repo)
+        for name in want:
+            check(local.get(name) == want[name], f"{where}: object {name}")
+
+
 def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     with tempfile.TemporaryDirectory() as tmp:
@@ -260,6 +280,7 @@ def main():
         fuzz_pack(pack_of(repo), want, seeds)
         git(repo, "gc", "-q", "--aggressive")
         every_object(repo, want)   # packed, with packed-refs
+        borrowed(base, repo)
         fuzz_repo(repo, base, want, seeds // 3)
     print("gitread.py: passed")
 
