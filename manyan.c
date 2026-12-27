@@ -21779,6 +21779,9 @@ static int literal_body(Def *d) { return d->body && !d->value && !d->body->label
    its error in why. */
 static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
+    /* CONSTANT C with C <- R: R, which TLC evaluates for C. */
+    if (s && s->def->kind == D_CONST && s->def->replacement && !s->def->nparams && !s->def->replacement->nparams)
+        return s->def->replacement;
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
     if (d && d->own) d = d->own;   /* nor does a [M] line change it */
     if (s && s->def->kind == D_CONST && s->def->value && !s->def->nparams) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));
