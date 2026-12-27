@@ -14649,8 +14649,17 @@ static void set_op_error(Expr *e, Value *a, Value *b, Ctx c) {
 
 static Value *cup_written(Expr *e, Value *a, Value *b, Ctx c);
 
+static int known_empty(Value *s);
 static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
-    Value *a = eval(e->args[0], c), *b = eval(e->args[1], c);
+    Value *a = eval(e->args[0], c);
+    Expr *r2 = e->args[1];
+    /* TLC reads no element of T in {} \subseteq T, so a product, record set
+       or function set written there may have a part that is no set. */
+    if (e->kind == K_SUBSETEQ && (r2->kind == K_TIMES || r2->kind == X_RCDSET || r2->kind == X_FCNSET) && known_empty(a)) {
+        for (int i = 0; i < r2->n; i++) eval(r2->args[i], c);
+        return BOOLV(1);
+    }
+    Value *b = eval(r2, c);
     int sub = e->kind == K_SUBSETEQ, s = e->args[0]->kind == X_SETENUM, t = e->args[1]->kind == X_SETENUM;
     if ((e->kind == K_CUP ? s : sub ? t : s || t) && (sub ? enumerable(a) : reducible(a)) && reducible(b) && !unsorted(a) && !unsorted(b)) set_op_error(e, a, b, c);
     if ((e->kind == K_SETMINUS || e->kind == K_CAP) && t && unsorted(a) && reducible(b) && !unsorted(b))   /* each of S's, in T as written */
