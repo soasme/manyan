@@ -46,6 +46,12 @@ limited = {"name": next(iter(TIMING_LIMITED)), "static": "OK", "theorems": 2, "p
 u = totals(rows + [limited])
 assert u == t | {"modules": t["modules"] + 1, "generated": t["generated"] + 1, "timing_limited_proved": 2}, u
 
+# an extended module's theorem, `Ext`, is neither proved here nor its step open here
+text = "theorem Ext_1_2 : A := by\n  sorry\ntheorem Ext_holds : A := x\ntheorem Ext : A := by\n  sorry\ntheorem Own_3_4 : B := by\n  sorry\n"
+log = "m.lean:1:8: warning: declaration uses `sorry`\nm.lean:4:8: warning: declaration uses `sorry`\nm.lean:6:8: warning: declaration uses `sorry`\n'M.Ext_holds' depends on axioms: [propext]\n'M.Own_holds' depends on axioms: [propext]\n"
+row = compiled(0, log, ["Ext", "Own"], text, {"Own"})
+assert (row["proved"], row["open_steps"]) == (["Own"], 1), row
+
 # a real process killed
 with tempfile.TemporaryDirectory() as tmp:
     code, _, _ = sh(["sh", "-c", "kill -9 $$"], 10, os.path.join(tmp, "log"))

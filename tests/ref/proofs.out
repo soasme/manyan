@@ -847,3 +847,6 @@ CfgRows
 invariant Inv proved
 invariant Bad proved
 deadlock proved
+CaseArg
+deadlock proved as written
+property Turns proved as written
