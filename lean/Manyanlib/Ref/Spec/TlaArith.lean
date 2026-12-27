@@ -83,12 +83,27 @@ elab "tla_cases" : tactic => do
 open Lean Elab Tactic in
 /-- `tla_bounded n t`: `t` within `n` thousand heartbeats. Running out, of
 those or of depth, is a failure `first` goes on from, not an error of the
-file: `withoutRecover`, or `all_goals` would log it and admit the goal. -/
+file: `withoutRecover`, or `all_goals` would log it and admit the goal.
+
+A bound of a million or more is a step's, and all of the step's alternatives share it:
+the heartbeats the theorem has used so far, by an alternative that failed, are
+taken off it, so a step none of its alternatives closes costs `n` in all, not `n`
+for each. A smaller bound (a `grind`'s, inside a step) is of its own call. -/
 elab "tla_bounded " n:num t:tacticSeq : tactic => do
   let s ← saveState
+  let ctx ← readThe Core.Context
+  let total := n.getNat * 1000
+  let budget ←
+    if n.getNat < 1000000 || ctx.options.getBool `tla.bounded false then pure total
+    else
+      let used := (← IO.getNumHeartbeats) - ctx.initHeartbeats
+      if used ≥ total then throwError "tla_bounded: the step's heartbeats are spent"
+      pure (total - used)
   tryCatchRuntimeEx
     (withoutRecover <| withCurrHeartbeats <|
-      withTheReader Core.Context (fun c => { c with maxHeartbeats := n.getNat * 1000 }) <| evalTactic t)
+      withTheReader Core.Context
+        (fun c => { c with maxHeartbeats := budget, options := c.options.setBool `tla.bounded true }) <|
+        evalTactic t)
     fun _ => do s.restore; throwError "tla_bounded: out of heartbeats or depth"
 
 open Lean Meta Elab Tactic in
