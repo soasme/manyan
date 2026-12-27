@@ -31,7 +31,7 @@ jobs:
   # A job without a matrix is skipped whole, which counts as passed for a required
   # check; a matrix job runs but skips its steps, so each check keeps its name.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
     outputs:
       code: ${{ steps.c.outputs.code }}
     steps:
@@ -43,13 +43,20 @@ jobs:
   fuzz-model:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/tla-tools
       - uses: leanprover/lean-action@v1
       - run: make manyan
       - run: make fuzz-model RUNS=$RUNS SEED=$SEED
+      # On a self-hosted runner the workspace stays, and do2's disk is small: drop what this
+      # job built, but leave .obj/tla and CommunityModules for the cache's save.
+      - if: always() && runner.environment == 'self-hosted'
+        run: |
+          rm -rf .lake
+          [ -d .obj ] && find .obj -mindepth 1 -maxdepth 1 ! -name tla ! -name 'CommunityModules-*' -exec rm -rf {} + || true
 
   fuzz-ir:
     if: needs.changes.outputs.code == 'true'
@@ -77,6 +84,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/tla-tools
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -86,7 +94,7 @@ jobs:
 
   backends:   # -backend with the real checkers of soasme/tlaplus-mc-standalone (tests/backends.py --net)
     strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -99,4 +107,5 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/tla-tools
       - run: make sanitize fuzz RUNS=$RUNS SEED=$SEED

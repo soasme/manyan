@@ -1,0 +1,3 @@
+---- MODULE G ----
+EXTENDS F
+====
