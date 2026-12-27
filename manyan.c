@@ -2929,7 +2929,19 @@ static Value *enumerate_lazy(Value *s) {
         Arena *saved = keeping(s->perm);
         List out = {0};
         Value *in = s->u.l.a;
-        if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
+        int64_t k, n = k_subset_count(s, &k);
+        if (n >= 0 && n <= INT32_MAX) {   /* TLC's kSubset makes its k-subsets alone, not all of SUBSET S */
+            Value *base = enumerate(in->u.l.a);
+            if (n) {
+                int *c = NEWN(int, k + 1);
+                for (int i = 0; i < k; i++) c[i] = i;
+                do {
+                    Value *sub = mk_set((int)k);
+                    for (int i = 0; i < k; i++) sub->u.set.elems[i] = base->u.set.elems[c[i]];
+                    list_add(&out, sub), bounded(out.n);
+                } while (next_combination(c, (int)k, base->n));
+            }
+        } else if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
         else if (in->kind == V_INTERVAL) {   /* its integers in turn, as TLC: none held but those kept */
             for (int64_t i = in->u.range.lo, more = i <= in->u.range.hi; more; more = i < in->u.range.hi, i += more) {   /* to INT64_MAX, not past */
                 Value *v = mk_int(i);
