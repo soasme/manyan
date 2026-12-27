@@ -60,6 +60,29 @@ def initPlainA? (md : Ref.Model) : Bool :=
     | .atom (e, _) _ => marksFree e
     | _ => true) && md.box.all fun a => marksFree a.1
 
+/-- `fragmentOf?`, where an action of `[]` may be an atom (`specOkA?`). -/
+def fragmentOfA? (m : Module) (cfg : Config) (w : World) (md : Ref.Model) :
+    Option (List _root_.String × List _root_.String × List _root_.String) :=
+  (moduleOf? m cfg w).filter fun (order, S, Rs) =>
+    let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
+    specOkA? (kindsOf defs) (opsOf defs S) Rs defs md
+
+/-- What `fragmentOfA?` finds meets the premises the `model_..A` theorems share. -/
+theorem fragmentOfA?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Model} {order S Rs : List _root_.String}
+    (h : fragmentOfA? m cfg w md = some (order, S, Rs)) :
+    cfg.rows = [] ∧
+    cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
+    (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
+    modOk? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true ∧
+    specOkA? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true := by
+  unfold fragmentOfA? at h
+  obtain ⟨h, hp⟩ := Option.filter_eq_some_iff.1 h
+  exact ⟨(moduleOf?_sound h).1, (moduleOf?_sound h).2.1, (moduleOf?_sound h).2.2.1, (moduleOf?_sound h).2.2.2, hp⟩
+
 /-- A model's states of a behavior of the specification, of a module and
 specification of the fragment, its constraints too, are ref's: an initial
 one is a state ref finds initial, and a step from a state ref reaches is

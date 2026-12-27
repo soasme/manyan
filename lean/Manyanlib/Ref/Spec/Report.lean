@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
+import Manyanlib.Ref.Spec.EnabledBox
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -177,6 +178,88 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
         | none => line
       else s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
 
+/-- Of each verdict `ref model` gives of `m` and `cfg`, where an action of what the model checks is an
+atom (`specOkA?`) but not of `Core`, as `proofReport` says it: the invariants and deadlock are not
+proved, and a property, of the property's formula and the specification, as `tsem` reads them, by the
+theorems of `Manyanlib/Ref/Spec/EnabledBox.lean` (`model_property_holds_tsemA`,
+`model_property_violated_tsemA`, `model_property_holds_specA`, `model_property_violated_specA`). -/
+def enabledProofReport (m : Module) (cfg : Config) (w : World) (hw : mkWorld m cfg = .ok w) (md : Ref.Model)
+    (hmd : mkModel m cfg none = .ok md) (order S Rs : List _root_.String)
+    (hf : fragmentOfA? m cfg w md = some (order, S, Rs)) : List _root_.String :=
+  let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOfA?_sound hf
+  let ⟨hinvs, hprops⟩ := mkModel_names hmd
+  let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
+  let θ := kindsOf defs
+  let O' := opsOf defs S
+  let why := s!"{fragmentWhy m cfg w (some md)} is not of the fragment"
+    -- what `ref model` answers, as `Manyanlib.check` asks it: the assumptions first
+    let answer : Except _root_.String Manyanlib.Ref.Answer :=
+      match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
+      | .error e => .error (says e)
+      | .ok false => .error "an assumption is FALSE, so manyan-sem model answers no more"
+      | .ok true => (md.answer [16, 256, 4096, 65536]).mapError says
+    -- why it answers nothing of an invariant `x`, of deadlock (`none`), or of a property `x`
+    let cut : _root_.String := "manyan-sem model cuts its search short and does not answer it"
+    let noInvariant (x : _root_.String) : Option _root_.String := match answer with
+      | .error why => some why
+      | .ok (.cut _ invs _) => if invs.any (·.1 == x) then none else some cut
+      | .ok (.whole _) => none
+    let noDeadlock : Option _root_.String := match answer with
+      | .error why => some why
+      | .ok (.cut _ _ d) => if d.isSome then none else some cut
+      | .ok (.whole _) => none
+    let verdicts := match answer with
+      | .ok (.whole v) => (While.verdict md v).properties
+      | _ => []
+    let noProperty (x : _root_.String) : Option _root_.String := match answer with
+      | .error why => some why
+      | .ok (.cut ..) => some cut
+      | .ok (.whole _) => match verdicts.lookup x with
+        | some (.error e) => some (says e)
+        | _ => none
+  (md.invariants.map fun (x, _) => answeredOnly (noInvariant x) s!"invariant {x}" s!"invariant {x} not proved: {why}") ++
+  (if md.deadlock then [answeredOnly noDeadlock "deadlock" (match md.next with
+    | none => "deadlock not proved: there is no next-state action"
+    | some _ => s!"deadlock not proved: {why}")] else []) ++
+  md.properties.attach.map fun ⟨(x, e), hxe⟩ =>
+    answeredOnly (noProperty x) s!"property {x}" <|
+    let old := s!"property {x} not proved: {why}"
+    match hf : toLtl md.c [] false e 0 Calm.assumed with
+    | .ok f =>
+      match hfa : (md.fairness.foldl .and f).atoms.find?
+          (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with
+      | none =>
+        let hu : ∀ e', (x, e') ∈ md.properties → e' = e := fun e' he' => (hprops x e' he').trans (hprops x e hxe).symm
+        let ha := (Ltl.All_of_find hfa).imp fun a h => by simpa using h
+        let A₀ : Formula → Prop := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+          propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true
+        if ht : tsemOk? md.c θ O' Rs defs false e then
+          let tholds := fun r h hx => pick_holds (A := A₀)
+            (model_property_holds_tsemA.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha ht
+          let line := if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+            claim (P := _ ∧ _) ⟨tholds, fun r h hx => lasso_of (pick_violated (A := A₀) (model_property_violated_tsemA.{0}
+              (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
+              (r := r) (x := x) h hx) hu hf ha) ht⟩ s!"property {x} proved (tsem)"
+          else claim tholds s!"property {x} proved (tsem)"
+          match hs : cfg.spec with
+          | some sp =>
+            if hS : tsemOk? md.c θ O' Rs defs true (.name sp) then
+              let sholds := fun r h hx => pick_holds (A := A₀) (model_property_holds_specA.{0} h3 hsub hw hmd hord hok hspec
+                (r := r) (x := x) h hx hs) hu hf ha ht hS
+              if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+                if hi : initPlainA? md then
+                  claim (P := _ ∧ _) ⟨sholds, fun r h hx => lasso_of (lasso_of (lasso_of (pick_violated (A := A₀)
+                    (model_property_violated_specA.{0} (hcon := List.isEmpty_iff.1 hc.1)
+                      (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx hs)
+                    hu hf ha) ht) hS) hi⟩ s!"property {x} proved (tsem, spec)"
+                else line
+              else claim sholds s!"property {x} proved (tsem, spec)"
+            else line
+          | none => line
+        else old
+      | some _ => old
+    | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
+
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
 says it is right in every model of TLAPS's axioms: the assumptions,
 which it checks first, the invariants, deadlock and each property, one
@@ -187,7 +270,10 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     (hmd : mkModel m cfg none = .ok md) : List _root_.String :=
   (if (moduleOf? m cfg w).isSome then assumeReport mods₀ m₀ Ns O m cfg w hw else []) ++
   match hf : fragmentOf? m cfg w md with
-  | none => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
+  | none =>
+    match hfA : fragmentOfA? m cfg w md with
+    | some (order, S, Rs) => enabledProofReport m cfg w hw md hmd order S Rs hfA
+    | none => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let ⟨hinvs, hprops⟩ := mkModel_names hmd
