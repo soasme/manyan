@@ -33542,9 +33542,9 @@ static void sim_progress(void) {
 
 /* Behavior t, ended without an error, as TLC writes it for -simulate
    file=FILE: a module FILE_0_t (worker 0) that defines each state. */
-static void sim_write(const char *file, long t, States *trace) {
+static void sim_write(const char *file, long worker, long t, States *trace) {
     Buf name = {0};
-    buf_printf(&name, "%s_0_%ld", file, t);
+    buf_printf(&name, "%s_%ld_%ld", file, worker, t);
     FILE *f = fopen(name.s, "wb");
     if (!f) fail("Cannot write the behavior to %s.", name.s);
     fprintf(f, "---------------- MODULE %s -----------------\n", name.s);
@@ -33563,14 +33563,18 @@ static void sim_write(const char *file, long t, States *trace) {
 
 static States sim_init_states;   /* read after an error jumps back */
 static EvalState sim_fresh;
-/* Random simulation (§10.8): TLC's behaviors for the seed, from one worker.
-   The initial states are kept for good; a behavior, with all it
-   evaluates, until it ends. */
+/* Random simulation (§10.8): TLC's behaviors for the seed. TLC's workers
+   each generate num= behaviors from a seed of their own: here one process
+   generates each worker's in turn. The initial states are kept for good; a
+   behavior, with all it evaluates, until it ends. */
 static int sim_run(const ManyanOptions *o) {
     rng_seed(sim_seed = draw_seed);
     for (int64_t i = 0; i < o->aril; i++) rng_index(1);
     sim_aril = rng_aril;
-    rng_seed(jr_long(&rng));
+    long nwalkers = o->traces && o->workers > 1 ? o->workers : 1;
+    uint64_t *seeds = NEWN(uint64_t, nwalkers);
+    for (long w = 0; w < nwalkers; w++) seeds[w] = (uint64_t)jr_long(&rng);
+    rng_seed((int64_t)seeds[0]);
     long depth = sim_depth == -1 ? INT32_MAX : sim_depth < 0 ? 0 : sim_depth;   /* -1, TLC's Integer.MAX_VALUE */
     nimplied_inits = 0;   /* TLC's simulator ignores the properties that are state predicates */
     succ = NEWN(Value *, nvars);
@@ -33679,7 +33683,9 @@ static int sim_run(const ManyanOptions *o) {
     if (ntemporal_props) collect_fairnesses();
     arena = &scratch_arena;
     drawing = &draw_behaviors;   /* TLC's worker thread */
-    for (long t = 0; !o->traces || t < o->traces; t++) {
+    for (long t = 0; !o->traces || t / o->traces < nwalkers; t++) {
+        long worker = o->traces ? t / o->traces : 0;
+        if (worker && t % o->traces == 0) rng_seed((int64_t)seeds[worker]);
         arena_reset(&scratch_arena);
         trace->n = 0;
         sim_traces = t + 1;
@@ -33758,7 +33764,7 @@ static int sim_run(const ManyanOptions *o) {
             return post ? post : MANYAN_VIOLATION_LIVENESS;
         }
         sim_level(len < depth ? len : depth);
-        if (o->trace_file) sim_write(o->trace_file, t, sim_behavior(trace, NULL, 0));
+        if (o->trace_file) sim_write(o->trace_file, worker, t - worker * (o->traces ? o->traces : 0), sim_behavior(trace, NULL, 0));
     }
     handler = NULL;
     return check_posts(0);
