@@ -290,7 +290,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 56 | A temporal property in a simulation, under a `VIEW` or `SYMMETRY` † | merges the behavior's states that either makes one: a behavior that satisfies it may be reported | as TLC | checks every state, neither merging any | a counterexample is a behavior; #1207 |
 | 57 | A refusal of TLA+: an unbounded quantifier or `CHOOSE`, one over `Nat`, a real, `\EE`, `\AA`, `-+->` † | its error | as TLC | TLC's error and a line saying what the construct is and what to do | the construct is TLA⁺; #165 |
 | 58 | A violation whose next states, past `-maxSetSize`, are too many to rebuild the trace among † | the trace without its last state, then `Too many possible next states` | as TLC | the whole trace | the behavior has that state; #962 |
-| 55 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
+| 59 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
