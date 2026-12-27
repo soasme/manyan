@@ -38236,24 +38236,66 @@ static TF *to_tf_call(Expr *call, Def *d, Expr *body, Ctx at, int neg) {
 }
 
 /* TLC's tableau splits /\, \/, ~, => and IF, not <=>, and evaluates each
-   constant part, whatever the others are: a part that fails fails it.
-   An IF whose guard evaluates without a state is its branch (to_tf). */
+   constant part, whatever the others are: a part that fails fails it. It
+   expands a user-defined operator too, and translates the body before it
+   takes the application as one value or predicate, so it evaluates, and
+   prints, such a constant part again (Liveness.java's astToLive). An IF
+   whose guard evaluates without a state is its branch (to_tf). The parts of
+   e, not e itself, which the caller evaluates. */
 static Value *stateless_value(Expr *e, Ctx c);
+static void tf_constants(Expr *e, Ctx c);
+static void tf_constant_part(Expr *e, Ctx c) {
+    if (e->kind == X_IF && !e->label) {   /* its branch alone, where the guard chooses */
+        Value *g = stateless_value(e->args[0], c);
+        if (g && g->kind == V_BOOL) { tf_constant_part(e->args[g->u.i ? 1 : 2], c); return; }
+    }
+    tf_constants(e, c);
+    if (!level_in(e, c) && !level_in_bound(e, c) && eval(e, c)->kind != V_BOOL) not_boolean_formula(e);
+}
+
+/* The body of an operator e applies, which TLC drops an error of: it then
+   takes the application whole. */
+static void tf_expanded(Expr *body, Ctx at) {
+    EvalState s = eval_save();
+    sigjmp_buf here, *outer = handler;
+    handler = &here;
+    deeper();
+    if (!sigsetjmp(here, 0)) {
+        tf_constant_part(body, at);
+        eval_depth--;
+    } else error_reset();
+    handler = outer;
+    eval_restore(s);
+}
+
 static void tf_constants(Expr *e, Ctx c) {
+    if (e->label) return;
     switch (e->kind) {
+    case X_LET: tf_constants(e->args[0], temporal_let(e, c)); break;
     case X_IF: {
-        Value *g = e->label ? NULL : stateless_value(e->args[0], c);
-        if (g && g->kind == V_BOOL) { tf_constants(e->args[g->u.i ? 1 : 2], c); return; }
+        Value *g = stateless_value(e->args[0], c);
+        if (g && g->kind == V_BOOL) { tf_constants(e->args[g->u.i ? 1 : 2], c); break; }
     }   /* fall through */
     case K_AND: case K_OR: case K_NOT: case K_IMPLIES:
-        if (!e->label) {
-            for (int i = 0; i < e->n; i++) tf_constants(e->args[i], c);
-            return;
-        }
+        for (int i = 0; i < e->n; i++) tf_constant_part(e->args[i], c);
+        break;
+    case K_CALL: {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        if (d->kind == D_OP && !d->native && !d->recursive)
+            tf_expanded(d->body, call_ctx(d, d->local == 2 ? env_find(c.env, d)->ctx_env : NULL, c.inst, e->args, c));
+        break;
+    }
+    case K_PARAMCALL: {
+        Ctx at;
+        Def *d = param_op(e, c, &at);
+        if (d && !d->recursive) tf_expanded(d->body, at);
+        break;
+    }
+    case K_INSTCALL:
+        if (e->def->kind == D_OP && !e->def->native) tf_expanded(e->def->body, instance_ctx(e, c));
         break;
     default: break;
     }
-    if (!level_in(e, c) && !level_in_bound(e, c) && eval(e, c)->kind != V_BOOL) not_boolean_formula(e);
 }
 
 /* Whether e is \A or \E over a set with no elements, as TLC, which
@@ -38307,13 +38349,18 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         if (t) return t;
     }
     int level = level_in(e, c);
-    if (level <= 2) {
-        if (!strict) {   /* -strict: as TLA+ defines them */
-            int quiet = reprinting;
-            reprinting = 1;   /* printed as translated */
-            tf_constants(e, c);
-            reprinting = quiet;
+    /* an IF whose guard chooses its branch is that branch, not evaluated whole */
+    if (!strict && level <= 2 && e->kind == X_IF && !e->label) {
+        Value *g = stateless_value(e->args[0], c);
+        if (g && g->kind == V_BOOL) {
+            deeper();
+            TF *t = to_tf(e->args[g->u.i ? 1 : 2], c, neg);
+            eval_depth--;
+            return t;
         }
+    }
+    if (level <= 2) {
+        if (!strict) tf_constants(e, c);   /* -strict: as TLA+ defines them */
         if (level == 0) level = level_in_bound(e, c);
         if (level == 0) {   /* as TLC, a constant is its value */
             Value *v = eval(e, c);
