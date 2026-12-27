@@ -853,3 +853,10 @@ assumption 1 proved as written
 assumption 2 proved as written
 LandLor
 assumption 1 proved as written
+CaseOp
+deadlock proved as written
+property PTotal proved as written
+property PBad proved as written
+property POth proved as written
+property PGap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+property PDiffer not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
