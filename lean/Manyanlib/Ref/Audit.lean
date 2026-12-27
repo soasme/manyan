@@ -445,6 +445,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
 -- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
 #assert_axioms Spec.Model.rowsAsDefs_rows
+-- A row that names a model value reads it as the constant `$row!a`; and the module as written, with the operator constants
+-- of the configuration, is a `ValScope` of them (so a module with an INSTANCE is proved as written: no `hio`).
+#assert_axioms Spec.Model.valScope_writtenScope
 
 -- Functions over `Nat` that apply each other (`fact1[n] == fact[n]`, `fact[n] == ... fact1[n - 1]`): no finite expansion
 -- fixes a whole function, but every model has one solution of the run, by recursion on `(n, position)`, and any two are
