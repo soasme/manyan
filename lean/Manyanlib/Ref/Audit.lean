@@ -57,6 +57,7 @@ import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
+import Manyanlib.Ref.Spec.SetValue
 import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.PartLazy
@@ -495,5 +496,14 @@ namespace Manyanlib.Ref
 -- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` (`PartMemE.funCore`, `PartMemE.funSubset`), and in a
 -- `\cap` or `\` of sets `{p1, ..., pn}` of them (`PartSetE.cap`, `PartSetE.minus`).
 #assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_rep Spec.Model.const_den_partMem
+
+-- A finite set written out where a value is needed: one `Rep` lemma per operator (`\cup`, `\cap`, `\`, `SUBSET`,
+-- `[A -> B]`, `\X`, a record set), and the value of a set expression, a tuple, record or function of set expressions,
+-- where ref's value is written out (`Manyanlib/Ref/Spec/SetValue.lean`).
+#assert_axioms Spec.Model.cup_valRep Spec.Model.cap_valRep Spec.Model.setminus_valRep Spec.Model.subset_valRep
+  Spec.Model.funSet_valRep Spec.Model.product_valRep Spec.Model.recordSet_valRep
+#assert_axioms Spec.Model.fragment_set_rep Spec.Model.fragment_part_rep Spec.Model.partE?_sound'
+-- What `ref` gives such an expression read on standard input.
+#assert_axioms Spec.Model.model_setvalue Spec.Model.model_partvalue
 
 end Manyanlib.Ref
