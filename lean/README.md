@@ -178,6 +178,13 @@ instance's own definitions use the one it gives again, they mean its
 own (TLC), which flattening cannot keep apart: `unknown` unless the two
 are written alike (`InstOwn`).
 
+A `LET` of an expression read from standard input that redefines a symbol
+the prelude defines (`+`, `\supseteq`, `-.`, ...) means the user's definition,
+which `Parse` writes under `sym ++ "$user"` (`Print` writes the source name
+back). That is for expressions on standard input only: on a module, SANY
+rejects a `LET` that redefines a symbol its `EXTENDS` already defines
+(multiply-defined), so the renaming never applies there.
+
 What *Specifying Systems* calls illegal is an error too, as SANY has
 it. Two operators whose precedence ranges overlap (Table 6) are not
 written next to each other without parentheses: `a + b % c`, `a = b =

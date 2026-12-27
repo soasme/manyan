@@ -236,6 +236,7 @@ module_override_scoped_first
 LandAfterList
 LandLor
 FragFcnLazy
+FragLetFcn
 FragPart
 FragPartFcn
 FragPartIn
