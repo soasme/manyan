@@ -877,3 +877,10 @@ invariant Cup9 proved as written
 invariant OutsideCap not proved: <<Nat>> is not of the fragment
 invariant OutsideMinus not proved: <<Nat>> is not of the fragment
 invariant OutsideFunSet not proved: <<SUBSET {n}>> is not of the fragment
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
