@@ -151,6 +151,10 @@ int main(void) {
     EXPECT(at.module && at.line == 5 && at.col == 9 && at.end_col == 18, "Next's error at %s line %d, col %d to %d", at.module ? at.module : "NULL", at.line, at.col, at.end_col);
     manyan_ir_free(ir);
 
+    ir = manyan_ir_new(MANYAN_IR_VERSION);   /* refused: no error location of the check before */
+    EXPECT(quiet_check(ir, &o) == MANYAN_ERROR && manyan_error() && !manyan_error_at().module, "refused at %s", manyan_error_at().module ? manyan_error_at().module : "nowhere");
+    manyan_ir_free(ir);
+
     ir = counter(0);   /* stepped, as manyan_explore steps a model */
     fflush(stdout);
     int saved = dup(1);
