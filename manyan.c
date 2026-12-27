@@ -15752,6 +15752,7 @@ Value *manyan_field(Value *r, const char *name) {
 }
 
 Value *manyan_std_at(Value *f, Value *x) { return realize(fcn_apply(f, x, NULL)); }
+Value *manyan_std_infinite(Value *f) { return f->kind == V_LAMBDA && try_realize(f)->kind == V_LAMBDA ? f->u.l.a : NULL; }
 
 Value *manyan_elements(Value *s) { return is_set(s) && enumerable(s) ? enumerate(s) : NULL; }
 Value *manyan_element(Value *s, size_t i) { return realize(s->u.set.elems[i]); }
@@ -16698,6 +16699,8 @@ NATIVE(n_emptybag) { UNUSED; return mk_fcn(0); }
 NATIVE(n_isabag) {
     UNUSED;
     Value *f = bag_fcn(a[0]);
+    if (a[0]->kind == V_LAMBDA && try_realize(a[0])->kind == V_LAMBDA)
+        fail("Attempted to compute the number of elements in the overridden value %s.", pretty(a[0]->u.l.a));
     return BOOLV(f && is_bag(f));
 }
 
