@@ -1255,16 +1255,17 @@ and a configuration of `INIT` and `NEXT`:
 
 Known gaps, not decisions, each to be closed:
 
-- Under a `VIEW`, an infinite value the view leaves out is refused
-  (`non-enumerable`, or `fingerprint an operator` for a function over `Nat`),
-  where TLC accepts it: Manyan stores every variable's value (#400). With
-  `INIT`, `NEXT` and `VIEW Clock`, TLC passes this and Manyan exits 75:
+- Under a `VIEW`, a function, a filter or a union over an infinite set that
+  the view leaves out is refused (`fingerprint an operator` for a function
+  over `Nat`), where TLC accepts it; a set such as `STRING`, `SUBSET Nat` or
+  `[S -> Nat]` is kept (#400). With `INIT`, `NEXT` and `VIEW Clock`, TLC
+  passes this and Manyan exits 75:
 
   ```tla
   EXTENDS Integers
-  VARIABLES offsets, hour
-  Start == offsets = Int /\ hour = 9
-  Step == hour < 11 /\ hour' = hour + 1 /\ UNCHANGED offsets
+  VARIABLES price, hour
+  Start == price = [n \in Nat |-> 3 * n] /\ hour = 9
+  Step == hour < 11 /\ hour' = hour + 1 /\ UNCHANGED price
   Clock == hour
   ```
 - An `e` of `{e : <<a, b>> \in S}` or `[<<a, b>> \in S |-> e]` that names
