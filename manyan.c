@@ -755,6 +755,8 @@ static void parse_failed(void) {
 
 /* ---------------------------------------------------------------- strings */
 
+static int own_extends;   /* the root's EXTENDS as written, before the command line's modules */
+
 /* Every identifier and string is interned; strings compare by the order in
    which they were first interned (§7.5). With workers the strings, their
    table and their count are in shared memory, and a worker interns a
@@ -37058,9 +37060,13 @@ static CtxNames context_enumeration(Module *m) {
     return out;
 }
 
-/* Puts the variables in TLC's order: its context's, reversed. */
+/* Puts the variables in TLC's order: its context's, reversed. The modules
+   a command line adds to the root's EXTENDS leave it as it was. */
 static void order_variables(void) {
+    int all = root->nextends;
+    root->nextends = own_extends;
     CtxNames c = context_enumeration(root);
+    root->nextends = all;
     Def **order = NEWN(Def *, nvars);
     int n = nvars;
     for (int i = 0; i < c.n; i++)
@@ -51902,7 +51908,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(scan_acts); Z(scan_stack); Z(capscan_stack); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
     Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
@@ -52257,6 +52263,7 @@ static int check_model(const ManyanOptions *o) {
     int extra = ntraces / 2 + 2;   /* and -loadTrace's and -validateTrace's */
     for (const char *const *p = o->postconditions; p && *p; p++) extra++;
     int *extends = NEWN(int, root->nextends + extra + 1);
+    own_extends = root->nextends;
     if (root->nextends) memcpy(extends, root->extends, sizeof(int) * (size_t)root->nextends);
     root->extends = extends;
     for (const char *const *p = o->postconditions; p && *p; p++) {
