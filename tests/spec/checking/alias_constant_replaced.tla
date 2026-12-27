@@ -7,11 +7,11 @@ VARIABLE x
 Init == x = 0
 Next == x < 2 /\ x' = x + 1
 Inv == x < 2
-Twice == [double |-> 2 * x]
+Tag == [tag |-> 7]
 ====
 INIT Init
 NEXT Next
 CHECK_DEADLOCK FALSE
 INVARIANT Inv
 ALIAS Shown
-CONSTANT Shown <- Twice
+CONSTANT Shown <- Tag
