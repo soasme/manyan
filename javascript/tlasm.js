@@ -20,7 +20,7 @@ const repos = new Map();
 function repo(url) {
   if (!url.startsWith("https://") && !url.startsWith("file://")) {
     const at = source(url.startsWith("ssh://") ? url.replace(/^(ssh:\/\/[^/]*?):\d*(?=\/|$)/, "$1") : url);
-    die(`${url}: this package does not do SSH: write it https://${at}, or use the manyan program`);
+    die(`${url}: this package does not do SSH: write it https://${at.replace(/\/{2,}/g, "/")}, or use the manyan program`);
   }
   if (!repos.has(url)) repos.set(url, new Repo(url));
   return repos.get(url);
@@ -195,11 +195,10 @@ async function files(p, given) {
     const r = repo(p.git);
     let dir = "modules/", entries;
     try {
-      entries = r.tree(r.find(p.commit, "modules").id);
-    } catch {
-      dir = "";
-      try { entries = r.tree(r.root(p.commit)); } catch { die(`cannot list ${p.git}`); }
-    }
+      const sub = r.find(p.commit, "modules");
+      if (sub?.mode !== "40000") dir = "";
+      entries = r.tree(dir ? sub.id : r.root(p.commit));
+    } catch { die(`cannot list ${p.git}`); }
     for (const name of modulesOf(entries)) addFile(p, dir + name);
   }
   if (!p.files.length) die(`${p.name}: ${p.git} gives no module: no "modules", and no .tla file in modules/ or its root`);

@@ -164,7 +164,11 @@ function local(path) {
   });
 
   const get = (id, depth = 0) => {
-    if (!seen.has(id)) seen.set(id, load(id, depth));
+    if (!seen.has(id)) {
+      const o = load(id, depth);
+      if (o && oid(o.type, o.data) !== id) bad(`object ${id} is not of its id`);
+      seen.set(id, o);
+    }
     return seen.get(id);
   };
   const load = (id, depth) => {

@@ -131,17 +131,36 @@ def ssh(manyan, base):
         before = p.files()
         p.run("-sync", status=255, says=[f"tlasm: {url}: this package does not do SSH: write it https://example.invalid/o/lib, or use the manyan program"])
         check(p.files() == before, "a refused fetch changed the project")
+    # a project installed already syncs as it is
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "installed", {"lib": {"git": lib.url, "version": "1"}})
+    p.run("-sync")
+    for name in ["tlasm.json", "tlasm.lock"]:
+        (p.dir / name).write_text((p.dir / name).read_text().replace(lib.url, "git@example.invalid:o/lib.git"))
+    command, env = tlasm.SHIM
+    r = subprocess.run([*command, "-sync"], cwd=p.dir, env=env, capture_output=True, text=True, timeout=60)
+    check(not r.returncode and "1 package up to date" in r.stdout, f"an installed ssh project:\n{r.stdout}{r.stderr}")
+
+
+def locked(p):
+    """What p's lock pins and its directory holds, but where from."""
+    entry = p.read("tlasm.lock")["packages"]["lib"]
+    return {k: v for k, v in entry.items() if k != "git"}, {f.name: f.read_bytes() for f in (p.dir / "tlasm_modules").iterdir()}
 
 
 def corrupt(manyan, base):
     """Damaged objects and indexes are errors, never a crash."""
     base.mkdir()
     lib, old = history(base, "lib")
+    good = Project(manyan, base, "good", {"lib": {"git": lib.url, "version": "1"}})
+    good.run("-sync")
+    want = locked(good)
     loose = base / "loose.git"
     shutil.copytree(lib.bare, loose)
     lib.git("gc", "-q", cwd=lib.bare)
     rng = random.Random(1)
-    for i in range(120):
+    for i in range(400):
         source = loose if i % 3 == 0 else lib.bare
         repo = base / f"r{i}.git"
         shutil.copytree(source, repo)
@@ -160,6 +179,21 @@ def corrupt(manyan, base):
         out = r.stdout + r.stderr
         check(r.returncode in (0, 255) and "\n    at " not in out, f"{victim.name} of r{i}: exit {r.returncode}:\n{out}")
         check(r.returncode == 0 or "tlasm: " in out, f"r{i}: no tlasm error:\n{out}")
+        # what damage goes unseen changes nothing that is locked or installed
+        check(r.returncode or locked(p) == want, f"{victim.name} of r{i}: other content, and no error:\n{out}")
+
+
+def cli(manyan, base):
+    """The commands as npm's users run them."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    for args, says in [(("-add", lib.url), "installed 1 package"), (("-lock",), "up to date"), (("-sync",), "up to date"),
+                       (("-remove", "lib"), "installed 0 packages")]:
+        r = subprocess.run(["node", str(ROOT / "javascript" / "cli.js"), *args], cwd=p.dir, env=tlasm.SHIM[1],
+                           capture_output=True, text=True, timeout=60)
+        check(not r.returncode and says in r.stdout, f"cli.js {args}:\n{r.stdout}{r.stderr}")
 
 
 def main():
@@ -167,7 +201,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         tlasm.use_shim("js", tmp)
-        for test in [packed, ssh, corrupt, https]:
+        for test in [cli, packed, ssh, corrupt, https]:
             test(manyan, tmp / test.__name__)
     print("tlasm_js.py: passed")
 
