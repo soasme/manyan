@@ -1,5 +1,35 @@
 Unreleased:
 
+2026-12-28 0.36.15:
+
+- An invariant or property that a configuration's <- replaces by an action
+  is refused, as TLC; the model ran (#1200).
+- Liveness: a property's fairness pairs are checked on each strongly
+  connected component when its normal form is too large to build (#275).
+- -simulate: a behavior's liveness conditions are evaluated in TLC's order,
+  so a spec using RandomElement walks as TLC's (#1263); with -workers W,
+  num= behaviors are generated for each worker, as TLC (#1261).
+- -coverage, as TLC: a variable applied as a function is counted (#1294); a
+  function defined in a LET no longer fails (#1334); a property through
+  INSTANCE is headed (#1340), and an action through INSTANCE is listed as
+  I!A (#1342).
+- -dumpTrace: the variables keep their order when a module is added
+  (#1336); tla action records come in TLC's field order (#1302).
+- As TLC: a constant TLCEval keeps its first value (#1106); sets of mixed
+  kinds raise comparison errors where TLC raises them (#832); a non-set
+  operand after an empty one is not read (#1320); an interval of more than
+  100 million elements fails at once (#1321); TLCGet("config") in a
+  missing-field error is printed as made (#1347); two junk-input cases
+  answer as TLC (#1350).
+- Library: manyan_explore no longer crashes without a behavior spec or keeps
+  a dead arena after an error (#1296); a check cut short inside a manyan-std
+  operator leaks none of its arrays (#1315); manyan_eval's JSON writes a lazy
+  function's pairs (#1256).
+- Tests: make test-corpus, 4706 module-operator expressions with TLC's
+  answers; make test-parser, generated modules read or refused as SANY;
+  make test-release-sweep; a metamorphic test of kept values and levels; and
+  MapThenSumSet and MapThenFoldSet over 1000 elements, where TLC crashes.
+
 2026-12-27 0.36.14:
 
 - Soundness: no value of TLCEvalDefinition is kept, as TLC; a definition read
