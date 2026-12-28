@@ -34819,6 +34819,8 @@ static uint64_t cp_s1, cp_s2;   /* Fletcher sums of the bytes of a checkpoint, a
 static void cp_sum(const void *p, size_t n) {
     for (const unsigned char *b = p; n--; b++) cp_s2 += cp_s1 += *b;
 }
+static int tlc_graph_write(FILE *f);
+static void tlc_graph_read(FILE *f, const char *path);
 static size_t cp_fwrite(const void *p, size_t size, size_t n, FILE *f) {
     cp_sum(p, size * n);
     return n ? fwrite(p, size, n, f) : 0;   /* an empty array may be NULL, which fwrite may not take */
@@ -34877,6 +34879,7 @@ static void checkpoint_write(int next) {
             for (int64_t i = 0; i < ncov; i++)
                 ok &= cp_fwrite(&cov_all[i]->count, sizeof(int64_t), 1, f) == 1 && cp_fwrite(&cov_all[i]->cost, sizeof(int64_t), 1, f) == 1;
         }
+        ok &= tlc_graph_write(f);
         ok &= cp_fwrite(&npicked_explored, sizeof npicked_explored, 1, f) == 1;   /* PickSuccessor's states marked explored */
         ok &= cp_fwrite(picked_explored, sizeof *picked_explored, (size_t)npicked_explored, f) == (size_t)npicked_explored;
         uint64_t sums[2] = {cp_s1, cp_s2};
@@ -35061,6 +35064,7 @@ static int recover(void) {
         }
         xfree(hll);
     }
+    tlc_graph_read(f, path);
     checkpoint_read(f, &npicked_explored, sizeof npicked_explored, path);
     if (npicked_explored < 0) checkpoint_bad(path, "it is damaged");
     picked_explored = xrealloc(picked_explored, sizeof *picked_explored * (size_t)npicked_explored);
@@ -44857,6 +44861,7 @@ done:
    in the order it met them; whether it met a finite counterexample. */
 static Ints **tlc_met;
 static int tlc_room, tlc_cut;
+static int print_mult = 1;   /* its table of successors grows as theirs does */
 
 static Ints *tlc_nodes(int g, int s) {
     if (s >= tlc_room) {
@@ -44878,6 +44883,37 @@ static int tlc_meets(int g, int s, int t) {
     if (!(l->n & (l->n - 1))) l->v = xrealloc(l->v, sizeof(int) * (size_t)(l->n ? 2 * l->n : 1));
     l->v[l->n++] = t;
     return 1;
+}
+
+/* The graphs as they are go into a checkpoint: -recover does not add the
+   states expanded before it again, and TLC's counts of those it meets anew
+   depend on them (#1476). */
+static int tlc_graph_write(FILE *f) {
+    int n = tlc_met ? nprint_groups : 0;
+    int ok = cp_fwrite(&n, sizeof n, 1, f) == 1 && cp_fwrite(&print_mult, sizeof print_mult, 1, f) == 1;
+    for (int g = 0; g < n; g++)
+        for (int s = 0; s < nstates; s++) {
+            Ints *l = tlc_nodes(g, s);
+            ok &= cp_fwrite(&l->n, sizeof l->n, 1, f) == 1 && cp_fwrite(l->v, sizeof(int), (size_t)l->n, f) == (size_t)l->n;
+        }
+    return ok;
+}
+
+/* Kept if this check builds them as the checkpointed one did. */
+static void tlc_graph_read(FILE *f, const char *path) {
+    int n, mult;
+    checkpoint_read(f, &n, sizeof n, path), checkpoint_read(f, &mult, sizeof mult, path);
+    int keep = n && n == nprint_groups;
+    if (keep) tlc_met = xcalloc((size_t)n, sizeof(Ints *)), print_mult = mult;
+    for (int g = 0; g < n; g++)
+        for (int s = 0; s < nstates; s++) {
+            int count, t;
+            checkpoint_read(f, &count, sizeof count, path);
+            for (int i = 0; i < count; i++) {
+                checkpoint_read(f, &t, sizeof t, path);
+                if (keep) tlc_meets(g, s, t);
+            }
+        }
 }
 
 /* TLC meeting state s, expanded already (up to s0), with tableau node t
@@ -44954,7 +44990,6 @@ static Value ***tlc_vals;               /* and their values */
    they are, not the states kept with their fingerprints (-1 if none). Its
    multiplier grows as a state's successors grow the table. Into tlc_succ
    and tlc_vals, generated again quietly; their number. */
-static int print_mult = 1;
 static int *tlc_real, tlc_real_cap;   /* each entry's index among the successors generated, their number for s itself */
 static int tlc_real_succ(int s) {
     int quiet = reprinting;
