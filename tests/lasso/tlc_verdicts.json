@@ -1,0 +1,5909 @@
+{
+ "specs": {
+  "book/book_action_operators.tla": {
+   "A1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A10": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A3": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A4": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A5": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A6": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A7": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A8": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "A9": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "book/book_cdot_any_state.tla": {
+   "A5": {
+    "exit": 75,
+    "verdict": "exit 75"
+   },
+   "A6": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "book/book_even_spec.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "book/book_nice_formulas.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "R": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "book/book_not_machine_closed.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "book/book_not_machine_closed_tlc.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "book/book_subscript_state_function.tla": {
+   "Reach2": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "book/book_temporal_tautologies.tla": {
+   "T1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T11": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T12": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T13": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T15": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T16": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T17": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T2": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T20": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T21": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T22": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T23": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T3": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T4": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T5": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T6": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T7": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T8": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T9": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "book/book_temporal_tautologies_tlc.tla": {
+   "T1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T11": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T12": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T13": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T15": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T16": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T17": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T2": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T20": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T21": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T22": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T23": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T3": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T4": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T5": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T6": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "T7": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T8": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "T9": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "book/book_wf_disjunction.tla": {
+   "Conj": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "book/book_wf_not_sf.tla": {
+   "WFimpliesSF": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "book/strict_fair_action_constraint.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "book/strict_fair_constraint.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "book/strict_fair_constraint_state.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "book/strict_fair_safety.tla": {
+   "Safe": {
+    "exit": 12,
+    "verdict": "violated"
+   },
+   "Step": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/action_constraint_outside_property.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/action_location_cfg_operator.tla": {
+   "L": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/action_property_primed_error.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "checking/cdot.tla": {
+   "Grows": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "Step": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "checking/constant_operator_argument_property_tlc.tla": {
+   "D": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/continue.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/coverage_instance_property.tla": {
+   "Follows": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/coverage_properties.tla": {
+   "Mono": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Pos": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/coverage_subscript.tla": {
+   "Never": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/dfid_action_property.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/dfid_continue.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/dfid_liveness.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/dfid_property_error_continue.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "checking/dump_trace_symmetry_back.tla": {
+   "OftenOff": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Recovers": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Trivial": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/except_equal.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/gen_ho_let_fairness.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/implied_init.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/implied_init_conjunct.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/lazy_let_instance.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/lazy_let_step.tla": {
+   "Argument": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Filter": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Finite": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Infinite": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Nested": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/let_name_chain_primed.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/let_primed.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/nested_module_location.tla": {
+   "Refines": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/no_next_form.tla": {
+   "P": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "checking/property_box_false.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "checking/property_box_parameter.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "checking/property_counter_initial.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/property_counter_states.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/property_parts.tla": {
+   "Holds": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Refines": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/refine_seen.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/refine_subst.tla": {
+   "Refines": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/replay_checks_action_property.tla": {
+   "NoJump": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/spec_instance_call_args.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "checking/spec_operator_argument.tla": {
+   "Live": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/symmetry_warnings.tla": {
+   "Live": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/tlcget_counters.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/tlcget_level_primed.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/tlcget_spec.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/tlcget_spec_continue.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/tlcget_spec_dump_trace.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/tlcget_spec_instance.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/vacuity.tla": {
+   "Always": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Fine": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Leads": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/vacuity_implies.tla": {
+   "Boxed": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Leads": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Start": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Top": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "checking/vacuity_none.tla": {
+   "Back": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/assumption_name_property.tla": {
+   "Named": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/constant_checked_false.tla": {
+   "Switch": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/constant_checked_true.tla": {
+   "Switch": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/constraint_order.tla": {
+   "P": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/instance_fairness_replaced.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "config/instance_false_property.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/instance_next_replaced.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "config/instance_property_replaced.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "config/invariant_not_state.tla": {
+   "Undefined": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/missing_init_before_assume.tla": {
+   "P": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/postcondition_constant_temporal.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "config/properties.tla": {
+   "Bounded": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Visits": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/property_instance_constant.tla": {
+   "P": {
+    "exit": 151,
+    "verdict": "exit 151"
+   },
+   "Q": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/property_instance_constant_tlc.tla": {
+   "P": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/property_literal.tla": {
+   "Label": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "config/property_recursive_name.tla": {
+   "Again": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "config/property_replaced_state.tla": {
+   "T": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/property_spec_implies.tla": {
+   "Implied": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/replaced_constant_as_invariant.tla": {
+   "C": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/spec_always_state.tla": {
+   "Inv": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "config/spec_instance_constant.tla": {
+   "Live": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/spec_instance_constant_tlc.tla": {
+   "Live": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/spec_next_param_action.tla": {
+   "Done": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/specification_through_lambda.tla": {
+   "Live": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/symmetry_after_property.tla": {
+   "Sym": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/theorem_property.tla": {
+   "SpecTypeOK": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/theorem_property_assume_prove.tla": {
+   "SmallAP": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/theorem_property_assume_prove_constant.tla": {
+   "T": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/theorem_property_conjunction.tla": {
+   "Props": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/theorem_property_eventually.tla": {
+   "SpecReachesTwo": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/theorem_property_extends.tla": {
+   "SpecTypeOK": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "config/theorem_property_init_next.tla": {
+   "SpecTypeOK": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/theorem_property_instance.tla": {
+   "SpecSmall": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "config/theorem_property_invariant.tla": {
+   "SpecSmall": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "config/theorem_property_no_spec.tla": {
+   "BoxTypeOK": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/theorem_property_substituted.tla": {
+   "InstSmall": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "config/theorem_property_violated.tla": {
+   "SpecReachesFive": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "config/value_of_fairness.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "config/view_constant_after_properties.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "errors/action_property_alias_continue.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "errors/action_property_error.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/action_property_error_rerun.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/action_property_error_rerun_continue.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/action_property_error_rerun_next.tla": {
+   "Rule": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/action_property_error_rerun_next_case.tla": {
+   "Rule": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/action_property_error_rerun_next_continue.tla": {
+   "Rule": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/action_property_error_rerun_next_runtime.tla": {
+   "Rule": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/action_property_error_stack.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/action_property_error_stack_continue.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/action_property_eval_continue.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/action_property_not_boolean.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/action_property_on_excluded_state.tla": {
+   "Gentle": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "errors/as_error_liveness_symmetry.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "errors/as_error_state_property.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "errors/assert_action_property.tla": {
+   "Prop": {
+    "exit": 14,
+    "verdict": "exit 14"
+   }
+  },
+  "errors/assert_temporal.tla": {
+   "Prop": {
+    "exit": 14,
+    "verdict": "exit 14"
+   }
+  },
+  "errors/assert_temporal_initial.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/assert_temporal_unfingerprinted.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/constraint_error_initial_continue.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/implied_init_error.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/invariant_and_action_property_one_step.tla": {
+   "Skips": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "errors/postcondition_after_error_and_cut.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "errors/property_eventually_not_boolean.tla": {
+   "Someday": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/property_init_error.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/property_init_error_invariant.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/property_init_error_replay.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/property_invariant_error_stack.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "errors/property_let_false.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "errors/property_recursion_unending.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/recursive_fairness_endless.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/recursive_fairness_endless_simulate.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/refusal_forall_temporal.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/refusal_forall_temporal_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/refusal_hidden.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/refusal_hidden_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/refusal_whileplus.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/refusal_whileplus_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "errors/suppress_except.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "errors/suppress_state_property.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "expressions/prime_selected_fcn.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/action_form.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/action_property.tla": {
+   "Increasing": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/alias.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/alias_print_before_counterexample.tla": {
+   "Reaches": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/always_constant_not_boolean.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/always_eventually_action_or_true.tla": {
+   "Never": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "StepsAreNext": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/always_false_leads_to.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P4": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P5": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P6": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/always_property.tla": {
+   "Bounded": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/always_wf.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/always_wf_invariant_first.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/angle_action_property.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/angle_stutter_lazy.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/as_error_stuttering.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/as_error_stuttering_no_spec.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/back_into_root.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/back_symmetric_step.tla": {
+   "Prop0": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop1": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/back_symmetric_step_tlc.tla": {
+   "Prop0": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop1": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/bare_action_property.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/box_action_under_implies.tla": {
+   "Liveness": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/box_box_at_error.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/box_box_before_error.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/box_conjunction_fairness.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/box_conjunction_fairness_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/box_false_implies.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/box_forall_fairness.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/call_cannot_handle_case.tla": {
+   "L": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/call_cannot_handle_forall.tla": {
+   "L": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/call_cannot_handle_nested.tla": {
+   "L": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/call_cannot_handle_param.tla": {
+   "L": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/constant_error.tla": {
+   "Live": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/constant_eventually_error.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/constant_fairness_form.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/constant_not_boolean.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/constant_printed_once.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Prop2": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/constant_tableau.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/constant_under_equiv.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/constraint_nowarning.tla": {
+   "Live": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/constraint_true_warning.tla": {
+   "L": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/constraint_warning.tla": {
+   "Live": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/counter_example_box_action.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_cycle_repeat.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_lasso.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_nested_box.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_root.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_safety.tla": {
+   "Safe": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_strong_disabled.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_stuttering.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_stuttering_initial.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_stuttering_simulate.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_tableau_repeat.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counter_example_weak_disabled.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counterexample_nested_let.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/counterexample_subset_written.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/cut_later_state_error.tla": {
+   "Q": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/cut_later_state_error_tlc.tla": {
+   "Q": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/cut_param_instance_trace.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/cycle.tla": {
+   "Reach": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/difftrace.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/dnf_too_large.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/dnf_weak_fairness.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/double_negation_temporal.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P4": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P5": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P6": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/dump_action_property_stuttering.tla": {
+   "AP": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/dump_cut_continue.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/dump_error_closed.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/dump_error_cut.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/dump_error_stuttering.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/dump_invariant_stuttering.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/dump_stuttering.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/dump_trace_implied_init.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/dump_trace_json.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/dump_trace_tla.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/dump_unspecified_stuttering.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/enabled_param_prop.tla": {
+   "AlwaysReady": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Eventually3": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/enabled_primed.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/error_action.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_after_violation_order.tla": {
+   "Q": {
+    "exit": 12,
+    "verdict": "violated"
+   },
+   "R": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_before_invariant.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_before_invariant_continue.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_before_next.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_enabled_fingerprint.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_fairness_enabled.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_fairness_order.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_fairness_subscript_nested_tuple.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_fairness_subscript_unassigned.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_initial.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_initial_goes_on.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_initial_module.tla": {
+   "Asserted": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "Div": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_initial_status.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/error_initial_tableau.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_initial_tableau_continue.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_initial_then_invariant.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_initial_twice.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/error_initial_twice_continue.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/error_later_group.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_later_group_fingerprint.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_later_group_unreached.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_later_group_unreached_fingerprint.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_next_replay.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_next_replay_continue.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_next_replay_fingerprint.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/error_next_replay_fingerprint_continue.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/error_property_if_positions.tla": {
+   "E": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_property_quantifier_positions.tla": {
+   "E": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_property_unbounded.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_state_predicate.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_successor.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_successor_compare.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/error_tableau_later_group.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/eventually_always.tla": {
+   "Settles": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Unsettled": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/eventually_always_sqact_subscript.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/eventually_and_partial.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/eventually_and_partial_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/eventually_if_partial.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/eventually_if_partial_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/eventually_in_conjunction.tla": {
+   "Missed": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Valid": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "ValidToo": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/exists_temporal_bound.tla": {
+   "Holds": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Violated": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/exit_initial.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/exit_unexpanded.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/fair_actions_by_component.tla": {
+   "Goal": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fair_pairs_by_component.tla": {
+   "Goal": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fair_subscript_unassigned.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/fair_subscript_unassigned_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/fair_symmetry_same_step.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fair_view_same_step.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_after_next_error.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/fairness_any_form.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/fairness_chosen_by_if.tla": {
+   "Full": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_disjunction.tla": {
+   "Both": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Stirs": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_dropped_by_if.tla": {
+   "Full": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/fairness_implies.tla": {
+   "Zero": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_implies_false.tla": {
+   "Two": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/fairness_instance_subscript.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_level.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/fairness_primed_recursive.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_rest.tla": {
+   "Done": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_rest_violated.tla": {
+   "Done": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/fairness_safety_only.tla": {
+   "Act": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_step_no_error.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fairness_subscript_error.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/fairness_subscript_error_disjunct.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/fairness_subscript_spec.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/false_leads_to_undefined.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/fingerprint_order.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample.tla": {
+   "Stable": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_before_invariant.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_before_invariant_error.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_continue.tla": {
+   "Both": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_deadlock.tla": {
+   "NeverThree": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_deadlock_continue.tla": {
+   "NeverThree": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_deadlock_dump.tla": {
+   "NeverThree": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_deadlock_post.tla": {
+   "NeverThree": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_disjunct.tla": {
+   "Both": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_fairness.tla": {
+   "Stable": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_counterexample_search.tla": {
+   "Fine": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Small": {
+    "exit": 12,
+    "verdict": "violated"
+   },
+   "Stable": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/finite_cut_constant_postcondition.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/forall_empty_property.tla": {
+   "Prop": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/forall_empty_property_tlc.tla": {
+   "Prop": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/forall_fairness.tla": {
+   "Done": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/github1515_double_eval.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/if_branch_initial_error.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/if_condition_error_folded.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/if_guard_stateless.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/if_temporal.tla": {
+   "Fails": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Holds": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/ignored_op_arg_level.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P4": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P5": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P6": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P7": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/infinitely_often.tla": {
+   "Often": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/init_error_replay_continue.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/init_error_replay_continue_workers.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/initial_falsifies_conjunction.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/initial_falsifies_eventually.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/initial_falsifies_eventually_always.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/initial_falsifies_if.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/initial_falsifies_or.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/initial_property_error_replay.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/instance_fairness.tla": {
+   "Refines": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/instance_let_nested.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/instance_let_property.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/instance_let_sf.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/instance_let_step.tla": {
+   "Applied": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/instance_let_wf.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/instance_subscript.tla": {
+   "Live": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Never": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/instance_tableau.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/invariant_before_wf_error.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/invariant_error_then_finite_counterexample.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/invariant_error_with_property.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/invariant_strong_fairness.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/label_action_form.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/label_action_form_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/label_conjunction.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/label_false_location.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/label_let_property.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/label_temporal.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/labeled_box_action.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/labeled_box_action_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/labeled_box_action_violated.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/labeled_box_action_violated_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/labeled_box_next_error.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/labeled_box_tableau.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/labeled_box_tableau_initial.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/labeled_box_tableau_invariant.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/lazy_except_property.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/lazy_let.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/leads_to.tla": {
+   "Responds": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/leads_to_eager_tableau.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/leads_to_fcn_two_bounds.tla": {
+   "Holds": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Left": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Right": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/leadsto_exists_empty.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "R": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/let_chain_used_twice.tla": {
+   "Holds": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/let_enabled_level.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/let_level_bound.tla": {
+   "Enabled": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/let_of_parameter_level.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/let_primed.tla": {
+   "PBound": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "POne": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "POper": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "PPassed": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "PRecord": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "PTwo": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/let_temporal.tla": {
+   "P1": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "P2": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "P3": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "P4": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P5": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/level_of_junction.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/level_of_lambda_given_on.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/level_of_operator_given_on.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/live_error_after_violation.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/lncheck_final.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/load_trace_lasso.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/many_fair_pairs.tla": {
+   "Goal": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/many_fair_pairs_violated.tla": {
+   "Goal": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/mult_operator_argument.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/mult_operator_argument_recursive.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/mult_operator_argument_recursive_tlc.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/mult_under_eventually.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P4": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/nested_fairness.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/nested_leadsto.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/nested_temporal_forms.tla": {
+   "Deep": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Never": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "PerItem": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Recur": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Settles": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/next_error_fairness_enabled.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/next_error_fairness_subscript.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/next_error_fairness_successor.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/next_error_property_continue.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/no_fairness.tla": {
+   "Done": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/partial_fairness.tla": {
+   "Done": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/pem_entry.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/pem_pruned.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/pem_weak_property.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/pem_workers_cache.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/pem_workers_groups.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/pem_workers_offers.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/pem_workers_steps.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/postcondition.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/print_enabled.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/print_error_models.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_fairness.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_property_constants.tla": {
+   "L": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "M": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_strong_fairness.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_symmetry_each.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_tableau_again.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_tableau_consistency.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_tableau_cut.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/print_tableau_grouped.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_tableau_mixed.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "R": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "S": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/print_tableau_nodes.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/property_bound_constant.tla": {
+   "P": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_bound_false.tla": {
+   "P": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_case_box_action.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_case_box_action_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_case_two_true.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_constant_conjunct.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_constant_declared.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_constant_named_instance.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_constant_parameterized.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_constant_value.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_error_fairness_error.tla": {
+   "Cap": {
+    "exit": 75,
+    "verdict": "exit 75"
+   },
+   "Done": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_fairness_cycle.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_false_conjunct.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_forall.tla": {
+   "Property": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_forall_stateless_bound.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_guard_level.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_if_box_action.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_if_box_action_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_instance_operator.tla": {
+   "Property": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/property_lambda.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_let.tla": {
+   "Property": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_let_param_call.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_operator_false.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/property_operator_parameter.tla": {
+   "Property": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_param_call.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_param_lambda.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_param_temporal.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_parameter.tla": {
+   "Property": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_part_name.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/property_recursive_box_action.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_recursive_box_action_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/property_reuses_fairness_name.tla": {
+   "Progress": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/property_twice.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/recursive_fold_seq_eventually.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/recursive_fold_set_eventually.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/recursive_fold_set_leadsto.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/recursive_property.tla": {
+   "PropElseRec": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "PropIf": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/recursive_property_loops.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/recursive_property_violated.tla": {
+   "PropViolated": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/recursive_state_guard.tla": {
+   "Arrives": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/recursive_state_guard_wrapped.tla": {
+   "Arrives": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/recursive_state_operator_argument.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/reprint_counterexample.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/reprint_counterexample_simulate.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/reprint_tableau.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/reprint_tableau_constraints.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/reprint_tableau_each.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/reprint_tableau_view.tla": {
+   "Matched": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/scc_resize.tla": {
+   "Property": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/self_loop.tla": {
+   "Reaches2": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/sf_refine.tla": {
+   "Fired": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_stuttering_trace.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_symmetry.tla": {
+   "Lt": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_symmetry_tlc.tla": {
+   "Lt": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_trace_cycle.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_view.tla": {
+   "Lt": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_view_replicated.tla": {
+   "InSync": {
+    "exit": null,
+    "verdict": "timeout"
+   }
+  },
+  "liveness/simulate_view_replicated_tlc.tla": {
+   "InSync": {
+    "exit": null,
+    "verdict": "timeout"
+   }
+  },
+  "liveness/simulate_view_shown.tla": {
+   "Lt": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_view_shown_tlc.tla": {
+   "Lt": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_view_tlc.tla": {
+   "Lt": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/simulate_view_tlc_crash.tla": {
+   "FairLt": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/spec_conjunct_tautology.tla": {
+   "OK": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/spec_conjunct_tautology_tlc.tla": {
+   "OK": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/spec_let_operator.tla": {
+   "Live": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/spec_let_operator_violated.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/square_action_property.tla": {
+   "Prop": {
+    "exit": 151,
+    "verdict": "exit 151"
+   }
+  },
+  "liveness/square_action_subscript.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/state_property_constant_if.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/state_property_error_replay.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/stateless_condition_error.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/stateless_condition_error_leads_to.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/step_error_fairness_error.tla": {
+   "Done": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/step_evaluations_under_eventually_always.tla": {
+   "Always": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/step_evaluations_under_liveness.tla": {
+   "GreenAgain": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/strict_ee_cache.tla": {
+   "Good": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_cache_violated.tla": {
+   "Bad": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_called_name.tla": {
+   "PE": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_fair.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_fair_violated.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_forms.tla": {
+   "Good": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "Hist": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "Nest": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "Two": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_history.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_holds.tla": {
+   "Between": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "Toggle": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_liveness.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_nest.tla": {
+   "Nest": {
+    "exit": 255,
+    "verdict": "exit 255"
+   },
+   "Q": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_no_value.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_unclosed.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_unclosed_args.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_violated.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_ee_violated_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/strict_stuttering_action.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/strong_fairness.tla": {
+   "Finished": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/stutter_no_spec.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/stutter_promise.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/stutter_safety.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/stutter_subscript.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/stuttering_warning_error_model.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/successor_table_self.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/symmetry_action.tla": {
+   "Keeps": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/symmetry_action_constraint_error.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/symmetry_assert_flip.tla": {
+   "Settles": {
+    "exit": 14,
+    "verdict": "exit 14"
+   }
+  },
+  "liveness/symmetry_fair_cycle.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/symmetry_fair_each.tla": {
+   "EachLit": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/symmetry_fair_each_simulate.tla": {
+   "EachLit": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/symmetry_fair_each_tlc.tla": {
+   "EachLit": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/symmetry_lasso_action.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/symmetry_lasso_successor.tla": {
+   "Sees": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/symmetry_step_kept.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/symmetry_successor_violation.tla": {
+   "Home": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/symmetry_variant_error.tla": {
+   "Settles": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/tableau_always_twice.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/tableau_nested_temporal.tla": {
+   "R": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/tableau_particles.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/tableau_state_negation.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/tableau_true_root.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/tautology.tla": {
+   "Prop": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/tautology_always.tla": {
+   "AlwaysTrue": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/tautology_eventually.tla": {
+   "P1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P3": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P4": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P5": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/tautology_state_if.tla": {
+   "Prop": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/tautology_state_if_tlc.tla": {
+   "Prop": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/tautology_subbag.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/tautology_tlc.tla": {
+   "Prop": {
+    "exit": 77,
+    "verdict": "exit 77"
+   }
+  },
+  "liveness/temporal_after_invariant.tla": {
+   "Wanted": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/temporal_after_invariant_outside.tla": {
+   "Wanted": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/temporal_exists.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/temporal_exists_body_error.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/temporal_exists_domain_error.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/temporal_exists_non_set.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/temporal_forall.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/temporal_forall_nat.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/tlcget_queue.tla": {
+   "Found": {
+    "exit": 12,
+    "verdict": "violated"
+   },
+   "Matched": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/tlcget_queue_deadlock.tla": {
+   "Found": {
+    "exit": 12,
+    "verdict": "violated"
+   },
+   "Matched": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/tlcget_queue_violated.tla": {
+   "Matched": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "liveness/trace_spec_back.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/trace_spec_stuttering.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/unspecified_successor_temporal.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "liveness/untaken_branch_action.tla": {
+   "P0": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P1": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/untaken_branch_action_tlc.tla": {
+   "P0": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P1": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/used_op_arg_level.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/view_action.tla": {
+   "Grows": {
+    "exit": null,
+    "verdict": "timeout"
+   }
+  },
+  "liveness/view_action_constraint.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_action_error_report.tla": {
+   "Truthy": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/view_action_print.tla": {
+   "Steps": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/view_constraint_lasso.tla": {
+   "P0": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "P1": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_counterexample_rebuilt.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_error_report.tla": {
+   "Truthy": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/view_fair_step_elsewhere.tla": {
+   "Lit": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/view_fair_step_hidden.tla": {
+   "Lit": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_fair_step_second.tla": {
+   "Lit": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_fair_step_second_tlc.tla": {
+   "Lit": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_fair_subscript_unused.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "liveness/view_fairness.tla": {
+   "Exits": {
+    "exit": null,
+    "verdict": "timeout"
+   }
+  },
+  "liveness/view_hidden_constraints.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "P2": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_hidden_lasso.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_hidden_tautology.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/view_leadsto_hidden.tla": {
+   "Crosses": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/view_random_element.tla": {
+   "Moves": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_regenerate_memory.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/view_successor_atom_unused.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/view_successor_violation.tla": {
+   "Calm": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/view_symmetry_level.tla": {
+   "Fills": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/view_trace.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/violation_unbounded.tla": {
+   "Top": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/warning_before_assume.tla": {
+   "L": {
+    "exit": 10,
+    "verdict": "exit 10"
+   }
+  },
+  "liveness/weak_fails.tla": {
+   "Finished": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/wf_holds.tla": {
+   "Done": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/wf_never_enabled_subscript.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "liveness/wf_subscript_later_incomparable.tla": {
+   "Ends": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "liveness/wf_unprimed_subscript.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "minimize/disabled.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "minimize/fairness.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "minimize/holds.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "minimize/other_fairness.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "minimize/stuttering.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "minimize/symmetry.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "minimize/two_properties.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Q": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "modules/instance_config.tla": {
+   "Returns": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Steps": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "modules/instance_each_inline_start.tla": {
+   "All": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "modules/instance_each_named_start.tla": {
+   "All": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "modules/instance_mapping.tla": {
+   "Refines": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "modules/instance_mapping_violated.tla": {
+   "Refines": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "modules/instance_parameter_fairness.tla": {
+   "ReachesIsle": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Returns": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "modules/instance_property_nested.tla": {
+   "Refinement": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "modules/instance_quantified_checks.tla": {
+   "EveryRise": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "modules/instance_quantified_constant.tla": {
+   "AllPots": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "modules/instance_refinement_expr.tla": {
+   "Refines": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "modules/property_instance_call.tla": {
+   "Grows": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "modules/quantified_instance_init.tla": {
+   "Each": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "modules/quantified_instance_init_violated.tla": {
+   "Each": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "modules/substitution_in_quantifier.tla": {
+   "LSpec": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_01.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_02.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_03.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "pairs/pairs_04.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_06.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_07.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_08.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_09.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_10.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_11.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_12.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_13.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_14.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_17.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_18.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_20.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "pairs/pairs_21.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_22.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_23.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_24.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_26.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_27.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_29.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "pairs/pairs_30.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_31.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_32.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_34.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_35.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_36.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_37.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_38.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_39.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "pairs/pairs_40.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_41.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_42.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_43.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_44.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_45.tla": {
+   "Prop": {
+    "exit": 14,
+    "verdict": "exit 14"
+   }
+  },
+  "pairs/pairs_46.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "pairs/pairs_48.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_50.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_51.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_53.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_54.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_55.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "pairs/pairs_56.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "pairs/pairs_57.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "pairs/pairs_58.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "pairs/pairs_59.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "parsing/fairness_subscript_call.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "parsing/subscript_forms.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "parsing/subscript_keywords.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "simulation/action_property.tla": {
+   "Slow": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/action_property_error.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "simulation/box_action_generate_tlc.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/counter_example_lasso.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/counter_example_lasso_continue.tla": {
+   "Live": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/counter_example_lasso_step.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/counter_example_lasso_step_tlc.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/counterexample_subset_written.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/error_fairness_order.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "simulation/fairness_subscript_error.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "simulation/implied_init.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/live_eventually.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/live_leadsto.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/liveness.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/liveness_fair.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "simulation/liveness_last.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/liveness_self.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/postcondition_liveness.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/simulate_liveness_draws.tla": {
+   "Home": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/simulate_liveness_draws_view.tla": {
+   "Often": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/simulate_pem_action.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/strict_fair_safety.tla": {
+   "P": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "simulation/symmetry_property.tla": {
+   "Keeps": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "simulation/temporal_same_shape.tla": {
+   "Small": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "simulation/wf_not_sf_generate_tlc.tla": {
+   "WFimpliesSF": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "specs/chain.tla": {
+   "Climbs": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Ends": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Moves": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Rests": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "specs/gate_strong.tla": {
+   "Both": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Served": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Ticks": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/gate_weak.tla": {
+   "Both": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Served": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Ticks": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/grid.tla": {
+   "Climbs": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Corner": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Reached": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/lock_strong.tla": {
+   "First": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Free": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Some": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/lock_weak.tla": {
+   "First": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Free": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Some": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/queue.tla": {
+   "Busy": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Drains": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Gets": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Relieved": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/starved.tla": {
+   "Around": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Next4": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Stays": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Top": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "stdlib/tlc_ext_counter_example_property.tla": {
+   "InitProp": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "stdlib/tlcset_exit.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "strict_temporal/box_action_implies.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/box_action_implies_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/box_action_or_eventually.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/box_action_or_eventually_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/cycle_past_root.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/cycle_past_root_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/eventually_action.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/eventually_action_stutters.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/eventually_action_stutters_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/eventually_action_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/eventually_always_action.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/eventually_always_action_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/leadsto_action.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/leadsto_action_holds.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/leadsto_action_holds_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/leadsto_action_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/printing_box_action.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/spec_conjunct_form.tla": {
+   "OK": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/spec_conjunct_form_tlc.tla": {
+   "OK": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/symmetry_action.tla": {
+   "Ev": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/symmetry_action_tlc.tla": {
+   "Ev": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/too_many_disjuncts.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/two_properties.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/two_properties_tlc.tla": {
+   "P": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Q": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_ends_first.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_fair.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_false_assumption.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_false_assumption_invariant.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_holds.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_initial.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_initial_tlc.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_invariant.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_nested.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_no_behavior.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_step.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_unfair.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "strict_temporal/while_unsafe_form.tla": {
+   "P": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "tlc/test216.tla": {
+   "Prop1": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop2": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop3": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop4": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Prop5": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tlc/test52.tla": {
+   "Property": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tlc/test55.tla": {
+   "InitProperty": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tlc/test56.tla": {
+   "Property": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tlc/test57.tla": {
+   "Property": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tlc/test57_tlc.tla": {
+   "Property": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tlc/test59.tla": {
+   "Liveness": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tlc/test63.tla": {
+   "Property": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "tool/liveness.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "tool/stuttering.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/and_multi_line_not.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/and_not.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/and_prop_one_line_comment_reduced.tla": {
+   "Prop": {
+    "exit": 12,
+    "verdict": "violated"
+   }
+  },
+  "validation/assume_bool_false.tla": {
+   "Prop": {
+    "exit": 10,
+    "verdict": "exit 10"
+   }
+  },
+  "validation/assume_named_bool_false.tla": {
+   "Prop": {
+    "exit": 10,
+    "verdict": "exit 10"
+   }
+  },
+  "validation/bag_add_bag_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/bag_bag_cardinality_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_bag_in_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/bag_bag_of_all_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_bag_sub_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_bag_to_set_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_bag_union_set_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_copies_in_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_set_to_bag_set_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_sub_bag_constant_rank1.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_sub_bag_instance.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/bag_sub_bag_let_def0.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/boxed_bag_subset_eq_bag.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/boxed_multi_line_comment.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/boxed_not.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/choose_in_def_in_def2.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/choose_not.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "validation/constant_rank1_let_def0.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/constant_rank1_seq_select_seq.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/cross2_cross2.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def0_tlc_permute_fun_reduced.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def1_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def1_recursive_constant_rank1.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def1_recursive_def_fun_recursive.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def1_recursive_seq_select_seq.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def1_recursive_subset.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def2_constant_model_value.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def2_enabled.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def2_unchanged.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/def_fun_in_def_in_def0.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/domain_prime.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/enabled_extends.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/enabled_let_def1.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/eq_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/eq_num_one.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/eq_string.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/equivalence_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/except0_record.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/except1_fun_bag_sub_bag.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/except1_fun_with_at_string_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/except1_rec_string_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/except1_rec_with_at_string_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/except2_fun_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/except2_fun_tuple_constant.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/exists_in_def_in_def0.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/exists_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/extends_def1_recursive.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/extends_in_different_folder_bool_true.tla": {
+   "Prop": {
+    "exit": 150,
+    "verdict": "exit 150"
+   }
+  },
+  "validation/finite_sets_cardinality_set_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/finite_sets_is_finite_set_fun_set.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/finite_sets_is_finite_set_record_set.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/finite_sets_is_finite_set_subset.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/forall_in_def_in_def0.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/forall_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/fun_app_tuple_empty.tla": {
+   "Prop": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "validation/fun_in_def_in_def2.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/fun_string_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/if_cond_not.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/if_else_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/if_then_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/imply_not.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/in_bool_set.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/in_nat_set.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/in_set_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/in_string_set.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/instance_def_fun.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/instance_in_folder_bool_true.tla": {
+   "Prop": {
+    "exit": 150,
+    "verdict": "exit 150"
+   }
+  },
+  "validation/instance_named_bool_true.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/instance_named_in_folder_bool_true.tla": {
+   "Prop": {
+    "exit": 150,
+    "verdict": "exit 150"
+   }
+  },
+  "validation/instance_named_with_constant_model_value.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/instance_named_with_in_folder_constant_model_value.tla": {
+   "Prop": {
+    "exit": 150,
+    "verdict": "exit 150"
+   }
+  },
+  "validation/instance_seq_select_seq.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/instance_tlc_assert.tla": {
+   "Prop": {
+    "exit": 14,
+    "verdict": "exit 14"
+   }
+  },
+  "validation/instance_with_constant_model_value.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/instance_with_in_folder_constant_model_value.tla": {
+   "Prop": {
+    "exit": 150,
+    "verdict": "exit 150"
+   }
+  },
+  "validation/lambda_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/let_def1_recursive_boxed.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "validation/let_def1_recursive_boxed_tlc.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "validation/let_def2_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/let_def_fun_in_def_in_def0.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/let_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/ne_not.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/not_in_set_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/not_not.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/num_div_num_zero.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_ge_num_zero.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/num_gt_num_max_int.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_gt_num_zero.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/num_le_num_zero.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_lt_num_zero.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_minus_num_zero.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_mod_num_zero.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_mul_num_zero.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_plus_num_zero.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/num_pow_num_zero.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/num_unary_minus_prime.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/or_multi_line_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/or_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/prime_bool_true.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/record_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/record_cross3.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/record_let_def_fun.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/record_let_def_fun_recursive_reduced.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/record_set_constant_rank1.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/record_set_int_set.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/seq_append_tuple_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/seq_concat_string_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/seq_len_tlc_sort_seq_reduced.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/seq_seq_set_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/seq_sub_seq_num_zero.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "validation/seq_tail_tuple_empty.tla": {
+   "Prop": {
+    "exit": 255,
+    "verdict": "exit 255"
+   }
+  },
+  "validation/set0_not.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/set1_in_def_in_def2.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/set1_tuple_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/set2_in_def_in_def0.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/set2_in_def_in_def1.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/set2_string_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/set_diff_subset.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/set_intersect_set_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/subset_eq_num_range.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/subset_seq_head.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/subset_tlc_eval.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/symmetry_symm1_i_pos_p_neg_v.tla": {
+   "PropNeg": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/tlc_eval_tlc_singleton_fun.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/tlc_extend_fun_tlc_singleton_fun.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/tlc_permute_fun_bag_sub_bag_reduced.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/tlc_sort_seq_tlc_eval.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/tuple_string_empty.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/union_set_union.tla": {
+   "Prop": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "validation/variable_bag_empty_bag.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/variable_num_range.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "validation/variable_view_exclude_string_empty.tla": {
+   "Prop": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "values/comprehension_reads_state.tla": {
+   "Grows": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "workers/deadlock_cut_fps.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "workers/grid.tla": {
+   "Corner": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "workers/grid_action.tla": {
+   "Steady": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "workers/init_temporal.tla": {
+   "P": {
+    "exit": 75,
+    "verdict": "exit 75"
+   }
+  },
+  "workers/invariant_liveness_level.tla": {
+   "P": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  }
+ },
+ "tlc": "52a6ba2"
+}

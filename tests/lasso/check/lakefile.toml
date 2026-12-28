@@ -1,0 +1,11 @@
+name = "lassoCheck"
+defaultTargets = ["check"]
+
+[[require]]
+name = "Lasso"
+git = "https://github.com/verse-lab/lasso.git"
+rev = "221eed6f68db435a6336282cb78134ffa5bc0e6b"
+
+[[lean_exe]]
+name = "check"
+root = "Check"
