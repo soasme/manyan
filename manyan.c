@@ -20465,6 +20465,33 @@ static inline void put_tagged(Buf *b, char tag, int64_t v) {
     b->s[b->n] = 0;
 }
 
+static double checkpoint_minutes;
+static const char *recover_from;
+
+static int expr_scan(Expr *e);
+
+/* Whether a state keeps v, which cannot be enumerated, by its expression, as
+   one the VIEW leaves out may (#400): a function or filter over an infinite
+   set whose definition is constant and captured nothing, so that expression
+   and domain say all it is. The expression is kept by its address, the same
+   in forked workers and in no other process. */
+static int closed_closure(Value *v) {
+    if (v->kind == V_LAMBDA ? !set_is_infinite(v->u.l.a) || v->n : v->kind != V_LAZY || v->lazy != L_FILTER || !set_is_infinite(v)) return 0;
+    if (!view_expr || nsymmetry || encoding_register || simulating || dist_port || checkpoint_minutes || recover_from) return 0;
+    if (v->u.l.env || v->u.l.inst || (v->kind == V_LAMBDA && v->u.l.b)) return 0;
+    /* the scan too: expr_level does not see every variable read */
+    int reads = v->u.l.expr ? expr_scan(v->u.l.expr) : def_scan(v->u.l.binder);
+    return !(reads & (SCAN_STATE | SCAN_STEP | SCAN_IMPURE | SCAN_PRINTS)) && (v->u.l.expr ? expr_level(v->u.l.expr) : def_level(v->u.l.binder)) == 0;
+}
+
+static void encode_closure(Buf *b, Value *v) {
+    char head[3] = {'C', v->kind == V_LAMBDA, (char)(v->kind == V_LAMBDA ? v->keep : 0)};
+    buf_add(b, head, 3);
+    buf_add(b, (const char *)&v->u.l.expr, sizeof v->u.l.expr);
+    buf_add(b, (const char *)&v->u.l.binder, sizeof v->u.l.binder);
+    encode(b, v->u.l.a);
+}
+
 /* A set that cannot be enumerated, as STRING, which a register keeps and a
    state has where a VIEW leaves out its variable (with SYMMETRY, TLC refuses
    it): its kind and operands. */
@@ -20502,6 +20529,7 @@ static int unlisted(Value *v) {
 
 static void encode(Buf *b, Value *v) {
     if (encoding_register && unlisted(v)) { encode_lazy(b, v); return; }
+    if (closed_closure(v)) { encode_closure(b, v); return; }
     if (v->kind == V_LAMBDA) v = realize(v);
     if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
         put_tagged(b, 'E', v->n);
@@ -20627,6 +20655,15 @@ static Value *decode(const char **p) {
     case 's': return mk_str(get_int(p));
     case 'm': return mk_model(get_int(p));
     case 'I': { int64_t lo = get_int(p); int64_t hi = get_int(p); return mk_interval(lo, hi); }
+    case 'C': {   /* encode_closure */
+        int lambda = *(*p)++, keep = *(*p)++;
+        Value *f = lambda ? NEW(Value) : mk_lazy(L_FILTER);
+        if (lambda) f->kind = V_LAMBDA, f->keep = (unsigned char)keep, f->perm = lasting();
+        memcpy(&f->u.l.expr, *p, sizeof f->u.l.expr), *p += sizeof f->u.l.expr;
+        memcpy(&f->u.l.binder, *p, sizeof f->u.l.binder), *p += sizeof f->u.l.binder;
+        f->u.l.a = decode(p);
+        return f;
+    }
     case 'L': {   /* a set that cannot be enumerated (encode_lazy) */
         Value *s = mk_lazy(*(*p)++);
         s->n = (int)get_int(p);
@@ -21491,6 +21528,7 @@ static Value *view_of(Value **st, int64_t level) {
 
 static int holds_infinite(Value *v) {
     if (v->kind == V_LAZY) return set_is_infinite(v);
+    if (v->kind == V_LAMBDA) return set_is_infinite(v->u.l.a);
     if (v->kind == V_SET) {
         for (int i = 0; i < v->n; i++) if (holds_infinite(v->u.set.elems[i])) return 1;
     } else if (v->kind == V_TUPLE || v->kind == V_FCN) {
