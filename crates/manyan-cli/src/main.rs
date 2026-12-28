@@ -15,7 +15,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The release's SHA256SUMS; empty outside a published crate.
 const SUMS: &str = include_str!("../SHA256SUMS");
 const RELEASES: &str = "https://github.com/soasme/manyan/releases/download";
-const PROGRAMS: [&str; 3] = ["manyan", "manyan.exe", "cygwin1.dll"];
+// The programs, and what goes beside them: the licences (the binary links other
+// projects' libraries), and the certificates it reads there on Windows.
+const KEPT: [&str; 6] = ["manyan", "manyan.exe", "cygwin1.dll", "LICENSE", "THIRD-PARTY-NOTICES", "cacert.pem"];
 
 /// The release's name for this platform and its archive's.
 fn archive() -> Result<String, String> {
@@ -81,13 +83,13 @@ fn fetch(name: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(bytes)
 }
 
-/// Writes the archive's programs, and nothing else of it, into `dir`.
+/// Writes the archive's KEPT files, and nothing else of it, into `dir`.
 fn unpack(name: &str, bytes: &[u8], dir: &Path) -> Result<(), Box<dyn Error>> {
     let keep = |path: &Path, from: &mut dyn Read| -> Result<(), Box<dyn Error>> {
         let Some(file) = path.file_name().and_then(|f| f.to_str()) else {
             return Ok(());
         };
-        if !PROGRAMS.contains(&file) {
+        if !KEPT.contains(&file) {
             return Ok(());
         }
         let mut data = Vec::new();

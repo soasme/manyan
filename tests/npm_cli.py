@@ -10,7 +10,9 @@ import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +28,29 @@ def run(command, cwd, stdin=""):
     return done.returncode, lines
 
 
+def build():
+    """This platform's name in the release archives'."""
+    system = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}[platform.system()]
+    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") and system != "windows" else "x86_64"
+    return f"{system}-{arch}"
+
+
+def missing(dist, directory):
+    """The licences and certificates of this platform's archive that are not
+    in DIRECTORY, beside the binary."""
+    archive = next(p for p in Path(dist).iterdir()
+                   if p.name.startswith("manyan-") and not p.name.startswith("manyan-sem-")
+                   and p.name.endswith((f"-{build()}.tar.gz", f"-{build()}.zip")))
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            names = {Path(n).name for n in z.namelist()}
+    else:
+        with tarfile.open(archive) as t:
+            names = {Path(n).name for n in t.getnames()}
+    wanted = names & {"LICENSE", "THIRD-PARTY-NOTICES", "cacert.pem"}
+    return sorted(n for n in wanted if not (directory / n).is_file())
+
+
 def main(dist):
     npm = shutil.which("npm")
     with tempfile.TemporaryDirectory() as tmp:
@@ -38,9 +63,8 @@ def main(dist):
         subprocess.run([npm, "install", "--silent", "--no-audit", "--no-fund", "--prefix", str(prefix), str(tarball)],
                        cwd=tmp, check=True)
         installed = prefix / "node_modules" / ".bin" / ("manyan.cmd" if platform.system() == "Windows" else "manyan")
-        system = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}[platform.system()]
-        arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") and system != "windows" else "x86_64"
-        native = prefix / "node_modules" / "@soasme" / "manyan-cli" / "bin" / f"{system}-{arch}" / (
+        system = build().split("-")[0]
+        native = prefix / "node_modules" / "@soasme" / "manyan-cli" / "bin" / build() / (
             "manyan.exe" if system == "windows" else "manyan")
         (tmp / "D.tla").write_text(MODEL)
         (tmp / "D.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
@@ -54,6 +78,8 @@ def main(dist):
             ours, theirs = run([str(installed), *args], tmp, stdin), run([str(native), *args], tmp, stdin)
             if ours != theirs or ours[0] != status:
                 failed.append(f"{args}: {ours}\n  the binary: {theirs}")
+        if absent := missing(dist, native.parent):
+            sys.exit(f"npm command line: not beside the binary: {absent}")
     for line in failed:
         print("FAIL", line)
     print(f"npm command line           {len(cases) - len(failed)}/{len(cases)}")
