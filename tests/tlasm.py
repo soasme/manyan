@@ -1,7 +1,7 @@
 """The TLA+ spec manager, manyan -add, -remove, -lock and -sync (docs/tlasm.md),
 on git repositories made here and reached by file://.
 
-usage: tlasm.py MANYAN [--impl c|python|js|rust] [--only TEST] [--community DIR] [--net]
+usage: tlasm.py MANYAN [--impl c|python|js|rust] [--only TEST] [--community DIR] [--net] [--sshd]
 
 The conformance suite of docs/tlasm.md. With --impl, the tlasm commands
 (-add, -remove, -lock, -sync) go to that implementation's shim; specs are
@@ -12,8 +12,10 @@ one MANYAN writes for the same project.
 With --community, also CommunityModules, from the module files in DIR.
 With --net, also CommunityModules from GitHub at its tag NET_TAG: the one
 test that needs the network, so not part of `make test`.
+With --sshd, also an sshd started on 127.0.0.1, skipped where there is none.
 """
 import argparse
+import getpass
 import hashlib
 import json
 import os
@@ -21,9 +23,11 @@ import re
 import resource
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -977,6 +981,173 @@ def lock_without_packages(manyan, base):
     check(p.installed() == ["A.tla", "B.tla"], p.installed())
 
 
+# What a manifest or a lock with a value of the wrong type gets: C's answers.
+NOT_OBJECT = '"dependencies" is not an object'
+TAKES = 'takes "git" and one of "version", "tag" and "commit"'
+WORKSPACE = '"workspace" takes a "members" array, and an "exclude" one if wanted'
+NOT_PATH = '"workspace" lists what is not a path under the root'
+NO_MODULE = "gives no module"
+LIB = ("dependencies", "lib")
+A = ("dependencies", "a")
+WRONG_TYPES = [
+    # project, file, keys, value, what is said, or None to check the lock is kept
+    ("plain", "tlasm.json", (), None, "tlasm.json is not a JSON object"),
+    ("plain", "tlasm.json", (), [], "tlasm.json is not a JSON object"),
+    ("plain", "tlasm.json", ("tlasm",), "x", 'tlasm.json has no "tlasm": 1'),
+    ("plain", "tlasm.json", ("tlasm",), 1.5, "tlasm.json is of tlasm 1.5, newer than"),
+    ("plain", "tlasm.json", ("dependencies",), None, NOT_OBJECT),
+    ("plain", "tlasm.json", ("dependencies",), [], NOT_OBJECT),
+    ("plain", "tlasm.json", ("dependencies",), "x", NOT_OBJECT),
+    ("plain", "tlasm.json", ("devDependencies",), None, '"devDependencies" is not an object'),
+    ("plain", "tlasm.json", LIB, None, TAKES),
+    ("plain", "tlasm.json", LIB, "x", TAKES),
+    ("plain", "tlasm.json", (*LIB, "git"), 1, TAKES),
+    ("plain", "tlasm.json", (*LIB, "version"), 1, TAKES),
+    ("plain", "tlasm.json", (*LIB, "version"), None, TAKES),
+    ("plain", "tlasm.json", (*LIB, "commit"), 1, TAKES),
+    ("plain", "tlasm.json", (*LIB, "modules"), None, NO_MODULE),
+    ("plain", "tlasm.json", (*LIB, "modules"), "x", NO_MODULE),
+    ("plain", "tlasm.json", (*LIB, "modules"), [1], "not a module's path"),
+    ("plain", "tlasm.json", (*LIB, "path"), None, 'a path dependency needs "tlasm": 2'),
+    ("plain", "tlasm.json", ("workspace",), None, 'a "workspace" needs "tlasm": 2'),
+    ("plain", "tlasm.json", ("name",), 1, "up to date"),
+    ("plain", "tlasm.json", ("version",), [], "up to date"),
+    ("ws", "tlasm.json", ("workspace",), None, WORKSPACE),
+    ("ws", "tlasm.json", ("workspace", "members"), "x", WORKSPACE),
+    ("ws", "tlasm.json", ("workspace", "members"), [1], NOT_PATH),
+    ("ws", "tlasm.json", ("workspace", "exclude"), "x", WORKSPACE),
+    ("ws", "tlasm.json", ("workspace", "exclude"), [1], NOT_PATH),
+    ("ws", "tlasm.json", ("dependencies",), None, NOT_OBJECT),
+    ("ws", "m/tlasm.json", (), None, "m/tlasm.json is not a JSON object"),
+    ("ws", "m/tlasm.json", ("dependencies",), None, "member m: " + NOT_OBJECT),
+    ("ws", "m/tlasm.json", ("dependencies",), "x", "member m: " + NOT_OBJECT),
+    ("ws", "m/tlasm.json", ("dependencies",), ["x"], "member m: " + NOT_OBJECT),
+    ("ws", "m/tlasm.json", ("devDependencies",), "x", 'member m: "devDependencies" is not an object'),
+    ("ws", "m/tlasm.json", ("workspace",), {}, 'a workspace member cannot have a "workspace"'),
+    ("paths", "b/tlasm.json", (*A, "path"), 1, 'a takes "path", with "version" if wanted'),
+    ("paths", "b/tlasm.json", (*A, "version"), 1, '"version" is not a string'),
+    ("paths", "b/tlasm.json", (*A, "modules"), None, NO_MODULE),
+    ("paths", "a/tlasm.json", ("version",), 1, "requires version ^1.0.0 of a, which is not given"),
+    ("paths", "a/tlasm.json", ("files",), "x", '"files" lists what is not a module\'s'),
+    ("paths", "a/tlasm.json", ("files",), [1], '"files" lists what is not a module\'s'),
+    ("plain", "tlasm.lock", (), None, "tlasm.lock is not a JSON object"),
+    ("plain", "tlasm.lock", ("packages", "lib"), None, "a bad entry for lib"),
+    ("plain", "tlasm.lock", ("packages", "lib", "files"), "x", "a bad entry for lib"),
+    ("plain", "tlasm.lock", ("packages", "lib", "files"), [1], "not a file's path"),
+    ("plain", "tlasm.lock", ("packages", "lib", "tag"), 1, "up to date"),
+    ("plain", "tlasm.lock", ("packages", "lib", "path"), 1, "up to date"),
+    ("paths", "tlasm.lock", ("packages", "a", "path"), 1, "a bad entry for a"),
+    ("paths", "tlasm.lock", ("packages", "a", "version"), 1, None),
+]
+
+
+def wrong_types(manyan, base):
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    dep = {"lib": {"git": lib.url, "version": "1"}}
+    fixtures = {
+        "plain": {"tlasm.json": {"tlasm": 1, "dependencies": dep, "devDependencies": {}}},
+        "ws": {"tlasm.json": {"tlasm": 2, "workspace": {"members": ["m"], "exclude": []}},
+               "m/tlasm.json": {"tlasm": 2, "name": "m", "version": "1.0.0", "dependencies": dep}},
+        "paths": {"tlasm.json": {"tlasm": 2, "workspace": {"members": ["a", "b"]}},
+                  "a/tlasm.json": {"tlasm": 1, "name": "a", "version": "1.0.0"},
+                  "b/tlasm.json": {"tlasm": 2, "name": "b", "dependencies": {"a": {"path": "../a", "version": "^1.0.0"}}}},
+    }
+    for name, manifests in fixtures.items():
+        p = Project(manyan, base, name)
+        for path, manifest in manifests.items():
+            (p.dir / path).parent.mkdir(exist_ok=True)
+            (p.dir / path).write_text(json.dumps(manifest))
+            if "/" in path:
+                member = path.split("/")[0]
+                if name == "paths":
+                    (p.dir / member / f"{member.upper()}.tla").write_text(module(member.upper()))
+        p.run("-sync")
+    for i, (name, file, keys, value, says) in enumerate(WRONG_TYPES):
+        p = Project(manyan, base, f"c{i}")
+        shutil.copytree(base / name, p.dir, symlinks=True, dirs_exist_ok=True)
+        if keys:
+            whole = json.loads((p.dir / file).read_text())
+            table = whole
+            for key in keys[:-1]:
+                table = table[key]
+            table[keys[-1]] = value
+        else:
+            whole = value
+        (p.dir / file).write_text(json.dumps(whole))
+        lock = file == "tlasm.lock"
+        for args in (["-sync", "-frozen"], ["-sync"]) if lock else (["-sync"],):
+            if says is None:   # -frozen goes by the files' hash (docs: Out of date)
+                if "-frozen" in args:
+                    had = contents(p.dir / "tlasm.lock")
+                    p.run(*args)
+                    check(contents(p.dir / "tlasm.lock") == had, f"{args}: the lock written")
+            elif says == "up to date":
+                p.run(*args, says=[says])
+            else:
+                p.fails(*args, says=[says])
+
+
+def real_sshd(manyan, base):
+    """ssh:// sources from an sshd of the test's own on 127.0.0.1, its keys
+    thrown away after, with the host key checked. --sshd runs it."""
+    path = os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"
+    sshd, keygen = shutil.which("sshd", path=path), shutil.which("ssh-keygen")
+    if not sshd or not keygen or not shutil.which("ssh"):
+        print("tlasm.py: real_sshd skipped: no sshd, ssh or ssh-keygen")
+        return
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0", annotated=True)
+    old = lib.git("rev-parse", "v1.0.0^{commit}")
+    lib.commit({"Lib.tla": module("Lib", "One == 1")}, "v1.1.0")   # not what "1" takes
+    for key in ("host", "user", "other"):
+        subprocess.run([keygen, "-q", "-t", "ed25519", "-N", "", "-f", str(base / key)], check=True)
+    (base / "authorized_keys").write_bytes((base / "user.pub").read_bytes())
+    envs = [ENV] + ([SHIM[1]] if SHIM else [])
+    # a server that takes GIT_PROTOCOL answers in version 2, one that does not in 0
+    for accept in (True, False):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        (base / "sshd_config").write_text(
+            f"Port {port}\nListenAddress 127.0.0.1\nHostKey {base}/host\nPidFile {base}/sshd.pid\n"
+            f"AuthorizedKeysFile {base}/authorized_keys\nStrictModes no\nPasswordAuthentication no\n"
+            + ("AcceptEnv GIT_PROTOCOL\n" if accept else ""))
+        (base / "ssh_config").write_text(
+            f"IdentityFile {base}/user\nIdentitiesOnly yes\nIdentityAgent none\nBatchMode yes\n"
+            f"StrictHostKeyChecking yes\nUserKnownHostsFile {base}/known_hosts\nGlobalKnownHostsFile /dev/null\n")
+        server = subprocess.Popen([sshd, "-D", "-e", "-f", str(base / "sshd_config")],
+                                  stdout=subprocess.DEVNULL, stderr=(base / "sshd.log").open("w"))
+        try:
+            for _ in range(100):
+                check(server.poll() is None, "sshd: " + (base / "sshd.log").read_text())
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            for env in envs:
+                env.update(GIT_SSH_COMMAND=f"ssh -F '{base}/ssh_config'", GIT_SSH_VARIANT="ssh")
+            url = f"ssh://{getpass.getuser()}@127.0.0.1:{port}{lib.bare}"
+            # a host whose key is another is refused
+            (base / "known_hosts").write_text(f"[127.0.0.1]:{port} {(base / 'other.pub').read_text()}")
+            p = Project(manyan, base, f"refused{int(accept)}", {"lib": {"git": url, "version": "1"}})
+            p.fails("-sync", says=["Host key verification failed"])
+            (base / "known_hosts").write_text(f"[127.0.0.1]:{port} {(base / 'host.pub').read_text()}")
+            for name, dep in [("ranged", {"version": "1"}), ("tagged", {"tag": "v1.0.0"}), ("pinned", {"commit": old})]:
+                p = Project(manyan, base, f"{name}{int(accept)}", {"lib": {"git": url, **dep}})
+                p.run("-sync", says=["installed 1 package"])
+                check(p.installed() == ["Lib.tla"], p.installed())
+                check(p.read("tlasm.lock")["packages"]["lib"]["commit"] == old, f"{name}: the commit locked")
+        finally:
+            for env in envs:
+                env.pop("GIT_SSH_COMMAND", None), env.pop("GIT_SSH_VARIANT", None)
+            server.kill()
+            server.wait()
+
+
 def community(p, installed_of):
     check(set(installed_of) <= set(p.installed()) and "SequencesExt.tla" in installed_of, p.installed())
     for name, (extends, body, says) in COMMUNITY_SPECS.items():
@@ -1025,6 +1196,7 @@ def main():
     ap.add_argument("--only", action="append", help="run this test (repeatable)")
     ap.add_argument("--community")
     ap.add_argument("--net", action="store_true")
+    ap.add_argument("--sshd", action="store_true")
     args = ap.parse_args()
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
@@ -1032,7 +1204,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
@@ -1040,6 +1212,8 @@ def main():
                 test(manyan, tmp / test.__name__)
         if args.community:
             community_local(manyan, tmp / "community", args.community)
+        if args.sshd:
+            real_sshd(manyan, tmp / "sshd")
         if args.net:
             community_net(manyan, tmp / "net")
     print("tlasm.py: passed")
