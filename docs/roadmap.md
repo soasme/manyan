@@ -831,8 +831,8 @@ for tar and zip, and a small TOML parser.
   small file per OS, reviewed by hand.
 - The manifest and lockfile parsers have fuzz targets from the start.
 
-The issues are the children of #1435. Whether 0.38.0 also carries the
-`-backend` set (#1432) is open.
+The issues are the children of #1435. 0.38.0 also carries the `-backend` work,
+built in `manyan-cli.c` too, in C.
 
 ### `-compile`
 
