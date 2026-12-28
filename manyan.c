@@ -957,7 +957,15 @@ static int tlc_fails_twice(int s);
 static void live_replay(void);
 static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
 
+/* In the replay of Init, after a value of a state could not be
+   fingerprinted: TLC's enumeration goes on, and its stack, frozen, grows. */
+static int init_goes_on;   /* 1 if it may, 2 while it does */
+
 static void frame_push(Expr *e) {
+    if (init_goes_on == 2) {
+        frozen = xrealloc(frozen, sizeof(Expr *) * (size_t)(nfrozen + 1));
+        frozen[nfrozen++] = e;
+    }
     if (nframes == capframes) frames = xrealloc(frames, sizeof(Expr *) * (size_t)(capframes = capframes ? 2 * capframes : 256));
     frames[nframes++] = e;
 }
@@ -15045,7 +15053,7 @@ static int fixed_making;   /* making a fixed set, whose fixed parts are made so 
 /* The set make makes of e: in the search, where e is fixed, once, in the
    permanent arena, naming e as its source as a set made anew would. */
 static Value *ev_fixed(Expr *e, Ctx c, Value *(*make)(Expr *, Ctx)) {
-    if (c.inst) return make(e, c);
+    if (c.inst || init_goes_on == 2) return make(e, c);   /* going on, TLC's stack takes its frames */
     if (e->value) return e->value;   /* replaying too, in the permanent arena */
     if ((arena != &scratch_arena && !fixed_making) || !fixed_expr(e)) return make(e, c);
     Arena *saved = arena;
@@ -15128,7 +15136,11 @@ static Value *product(Expr *e, Ctx c) {
 }
 
 static __attribute__((noinline)) Value *ev_setenum(Expr *e, Ctx c) {
-    if (e->value) return e->value;
+    if (e->value) {
+        /* TLC's stack, growing, takes each element's frame */
+        for (int i = 0; init_goes_on == 2 && i < e->n; i++) eval(e->args[i], c);
+        return e->value;
+    }
     if (literal(e)) {
         Arena *saved = arena;
         arena = &perm_arena;
@@ -21665,7 +21677,40 @@ static void replay_found_bad(int check, int property) {
     replay_bad[nreplay_bad++] = (Rebad){st, replay_action, check, property};
 }
 
+static void replay_fingerprinted(void) {
+    check_list(constraints, nconstraints, gen_target);   /* first, as Init's: an error there is the error, with its call stack */
+    /* TLC fingerprints the state in Init's frame: an error a value's
+       evaluation raises there is the error, with its call stack */
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    sigjmp_buf *outer = handler, here;
+    handler = &here;
+    frame_floor = nframes;
+    volatile int whole = 0;   /* the variable's own value cannot be kept: all of Init's frames */
+    if (!sigsetjmp(here, 0)) fingerprint(gen_target, cur_level + 1);
+    else whole = !fp_depth;
+    frame_floor = -1;
+    handler = outer;
+    if (nfrozen > 0 || whole) raise_error();
+    eval_restore(es);
+    error_restore(&er);
+}
+
+static void replay_checked(void) {
+    /* reported; after an error there, TLC's replay checks each state
+       but the one that failed */
+    if (ntemporal_props && (!live_init_failed || fingerprint(gen_target, cur_level + 1) != live_init_fp)) eval_init_lits(gen_target);
+    /* reported again, as -continue reports it; a property failing on an
+       initial state fails again on it first */
+    if (keep_going && !live_init_failed) check_initial(gen_target);
+    else if (check_list(invariants, ninvariants, gen_target) < 0) check_list(implied_inits, nimplied_inits, gen_target);
+}
+
+static int64_t initial_count;   /* the initial states counted */
+
 static int replay_emit(void) {
+    if (init_goes_on) initial_count++;
+    if (init_goes_on == 2) return 0;   /* counted only */
     int complete = 1;
     for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
     if (replay_keeping && complete && !replay_found) {
@@ -21716,39 +21761,34 @@ static int replay_emit(void) {
         if (bad >= 0) replay_found_bad(bad, 1);
         replay_queued += inside > 0;
     }
-    if (replay_checks && complete) {
-        check_list(constraints, nconstraints, gen_target);   /* first, as Init's: an error there is the error, with its call stack */
-        /* TLC fingerprints the state in Init's frame: an error a value's
-           evaluation raises there is the error, with its call stack */
+    if (replay_checks && init_goes_on) {
+        /* An error that leaves a value unfingerprinted, TLC's functor keeps
+           and goes on enumerating; another is thrown out of Init. */
         EvalState es = eval_save();
-        ErrorState er = error_save();
+        int lazy = keep_lazy, was_shifted = shifted, n = nframes;
+        uint64_t prime = prime_now;
         sigjmp_buf *outer = handler, here;
         handler = &here;
-        frame_floor = nframes;
-        volatile int whole = 0;   /* the variable's own value cannot be kept: all of Init's frames */
-        if (!sigsetjmp(here, 0)) fingerprint(gen_target, cur_level + 1);
-        else whole = !fp_depth;
-        frame_floor = -1;
-        handler = outer;
-        if (nfrozen > 0 || whole) raise_error();
-        eval_restore(es);
-        error_restore(&er);
-    }
-    if (replay_checks) {
-        /* reported; after an error there, TLC's replay checks each state
-           but the one that failed */
-        if (ntemporal_props && (!live_init_failed || fingerprint(gen_target, cur_level + 1) != live_init_fp)) eval_init_lits(gen_target);
-        /* reported again, as -continue reports it; a property failing on an
-           initial state fails again on it first */
-        if (keep_going && !live_init_failed) check_initial(gen_target);
-        else if (check_list(invariants, ninvariants, gen_target) < 0) check_list(implied_inits, nimplied_inits, gen_target);
+        if (!sigsetjmp(here, 0)) {
+            if (complete) replay_fingerprinted();
+            replay_checked();
+            handler = outer;
+        } else {
+            handler = outer;
+            if (!fp_depth || nfrozen <= 0) siglongjmp(*outer, 1);
+            eval_restore(es);
+            keep_lazy = lazy, shifted = was_shifted, prime_now = prime, nframes = n;
+            init_goes_on = 2;
+        }
+    } else if (replay_checks) {
+        if (complete) replay_fingerprinted();
+        replay_checked();
     }
     return 0;
 }
 
 /* The initial states, counted: TLC's functor counts each, after a value
    it cannot fingerprint, doing nothing else with it. */
-static int64_t initial_count;
 static int initial_emit(void) { initial_count++; return 0; }
 static int64_t count_initial(void) {
     Value **saved_cur = cur_state, **saved_next = next_state, **saved_target = gen_target;
@@ -33996,11 +34036,18 @@ static int search(void) {
             /* A constraint that is a literal is TLC's ClassCastException. */
             Expr *body = error_check >= constraints && error_check < constraints + nconstraints && error_check->def ? error_check->def->body : NULL;
             int cast = body && (body->kind == X_NUM || body->kind == X_STR);
+            ErrorState first = error_save();
+            init_goes_on = nfp > 0;
+            initial_count = 0;
             replay_error(NULL, NULL);
+            int went_on = init_goes_on == 2;
+            if (went_on) error_restore(&first);   /* not an error met going on */
+            else xfree(first.msg.s);
+            init_goes_on = 0;
             if (over != 2 && !cast) print_unfingerprinted(fps, nfp);
             else   /* and for it, or a Java StackOverflowError, that it has no call stack */
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
-            if (nfp) { int64_t all = count_initial(); if (all > generated) generated = all; }
+            if (nfp) { int64_t all = went_on ? initial_count : count_initial(); if (all > generated) generated = all; }
             print_counts(nstates);
             return MANYAN_FAILURE_EVAL;   /* TLC: a failed Assert too */
         }
@@ -53428,6 +53475,7 @@ static void limit_reached(void) {
 /* Every global as the program starts, but for what manyan_define and
    manyan_module registered: each check is the first. */
 static void reset_check(void) {
+    init_goes_on = 0, initial_count = 0;
     jit_abandon();   /* a build of the check before */
     dist_stop();
     free_check();
