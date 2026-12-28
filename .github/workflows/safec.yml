@@ -1,0 +1,35 @@
+# safe-c (https://github.com/safe-c-project/safe-c) over manyan-cli.c (#1543).
+# It is alpha and runs on Linux and Apple Silicon alone: a check for
+# development, not part of the build, pinned to one release.
+name: safe-c
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [manyan-cli.c, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
+  pull_request:
+    paths: [manyan-cli.c, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      SAFEC: safe-c-v0.5.32   # a bump is its own pull request
+      SHA256: 84099e5d9c83bf6b674fc1f85389134b9a2193083616210cdbd33601dd8b69d7
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install safecc
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 3 -o safe-c.tar.gz "https://github.com/safe-c-project/safe-c/releases/download/$SAFEC/safe-c-linux-x86_64.tar.gz"
+          echo "$SHA256  safe-c.tar.gz" | sha256sum -c
+          tar -xzf safe-c.tar.gz
+      - run: sh tests/safec/check.sh "$RUNNER_TEMP/safe-c-linux-x86_64/bin/safecc"

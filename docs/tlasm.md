@@ -1,4 +1,4 @@
-# tlasm: the TLA+ spec manager, version 1
+# tlasm: the TLA+ spec manager
 
 tlasm declares which TLA+ modules a project takes from git repositories and
 puts them in one directory that TLA+ tools can search. This document is the
@@ -138,6 +138,78 @@ hold:
 
 A range must have a lower bound: a `^`, `>=` or exact comparator.
 
+## Workspaces
+
+A repository with several packages can lock them together. Its root
+manifest lists them:
+
+```
+repo/
+  tlasm.json          {"tlasm": 2, "workspace": {"members": ["specs/*"], "exclude": ["specs/draft"]}}
+  tlasm.lock          the only lock
+  tlasm_modules/      git packages' files; links to members' files
+  specs/common/tlasm.json   {"tlasm": 1, "name": "common", "version": "1.2.0"}
+  specs/paxos/tlasm.json    {"tlasm": 2, "name": "paxos", "dependencies": {
+                              "common": {"path": "../common", "version": "^1.0.0"}}}
+```
+
+- `workspace.members` is a list of directories under the root. In one, `*`
+  matches any characters of one component, but not the `.` that begins one;
+  every other character is itself. A `*` match with no `tlasm.json` is
+  skipped; a directory named without `*` must have one. `workspace.exclude`
+  is a list of such patterns too.
+- The root may also be a package. A member cannot have a `workspace`, and no
+  two of them the same `name`.
+- A client finds the project of a directory in the nearest `tlasm.json` at
+  or above it. If the first `tlasm.json` with a `workspace` above that one
+  lists its directory, the project is that workspace.
+- A workspace has one `tlasm.lock` and one `tlasm_modules/`, at its root. A
+  member with its own `tlasm.lock` is an error. Every member's
+  `dependencies` and `devDependencies` are requirements, as the root's are,
+  under the one-version rule, and may use `file://`. The root's `modules`
+  list wins over a member's.
+- `add` and `remove` edit the manifest of the directory they run in. `add`
+  takes a member too, as a path that starts with `.` or `/`. `-test` runs
+  the models of the project it is run in, and from the root also each
+  member's.
+- A check, and Manyan's `-backend`, use the root's `tlasm_modules/`; its
+  `backends`; and, for jars, what any member names directly.
+
+### A path dependency
+
+`{"path": "../common"}`, relative to the manifest it is in, names a member,
+or the root if it has a `name`. `modules` and `version` are optional;
+`version` is a range that the member's `version` must satisfy. It takes no
+`git`, `tag` or `commit`. A package fetched with git cannot have one.
+
+The member gives the files a git package would ([which files a package
+gives](#which-files-a-package-gives)), read from the working tree; each is a
+regular file.
+
+### The member link
+
+For each file of a path package, `tlasm_modules/NAME` is a symbolic link
+whose target is the text `../PATH/FILE`, or `../FILE` where `PATH` is `.`:
+`PATH` is the member's directory from the root, `FILE` the file's path in
+it, both with `/`. An edit of the member is so read at once. Where the
+system makes no symbolic link (Windows without Developer Mode or
+administrator rights), or makes only one that Windows programs cannot open
+(Cygwin's, so the `manyan` program on Windows always copies), the client
+writes a copy of the file instead and says, on each sync that writes one:
+
+```
+tlasm: copied tlasm_modules/NAME, as this system makes no symlink: run manyan -sync after editing PATH
+```
+
+A copy is as good as a link only where no link can be made. A git package's
+file is never a link: a sync replaces one.
+
+### Version 2
+
+A manifest with a `workspace` or a path dependency says `"tlasm": 2`, and so
+does a workspace's lock: a client of version 1 would ignore `workspace`,
+lock the root's dependencies alone, and remove the members' modules.
+
 ## Resolution
 
 A project gets at most one version of each package, because TLA+ module
@@ -238,7 +310,7 @@ A client has four commands, and manyan has `-test` besides. Their names and mean
 
 | command | manyan | does |
 |---|---|---|
-| add | `manyan -add [-dev] URL[@TAG]` | write the dependency into `tlasm.json` (`-dev`: its `devDependencies`), lock, sync |
+| add | `manyan -add [-dev] URL[@TAG]`, or a member's `DIR` | write the dependency into `tlasm.json` (`-dev`: its `devDependencies`), lock, sync |
 | remove | `manyan -remove NAME` | delete the dependency from `tlasm.json`, lock, sync |
 | lock | `manyan -lock` | write `tlasm.lock` from `tlasm.json`, install nothing |
 | sync | `manyan -sync` | lock, then make `tlasm_modules/` match the lock |
@@ -358,10 +430,45 @@ What must be the same:
   `\b \t \n \f \r \" \\` for those characters, `\u00XX` for other
   control characters, and no other escape.
 - **The lock's order**: `tlasm`, `requires`, `devRequires` if not empty,
-  `packages`; in a package `git`, `commit`, `tag` if there is one, `files`,
-  `hash`. Packages are in the order their first requirement was reached: the
+  `members` if not empty, `packages`; in a package `git`, `commit`, `tag` if
+  there is one, `files`, `hash`, or for a path package `path`, `version` if
+  the member has one, `files`, `hash`. `members` maps a member's directory,
+  in byte order, to its `requires` and `devRequires`, each if not empty; a
+  member with neither is left out. In a workspace `requires` and
+  `devRequires` are the root's. Packages are in the order their first requirement was reached: the
   manifest's `dependencies`, then its `devDependencies`, then those of each
-  requirement in turn. `files` are in the byte order of their file names.
+  requirement in turn; a workspace's members after the root, in the byte
+  order of their directories. `files` are in the byte order of their file names.
+- **Out of date**: a lock is, too, when a path package's `version`, `files`
+  or `hash` are not what its member's directory now gives. `-sync` and
+  `-lock` then resolve again; `-locked` fails; `-frozen` fails unless the
+  files have the lock's hash.
+- **Workspace messages**: ` + NAME PATH` and ` - NAME PATH` for a path
+  package, and these errors:
+  `tlasm.json: a "workspace" needs "tlasm": 2`,
+  `tlasm.json: "workspace" takes a "members" array, and an "exclude" one if wanted`,
+  `tlasm.json: "workspace" lists what is not a path under the root`,
+  `workspace member DIR has no tlasm.json`,
+  `DIR/tlasm.json: a workspace member cannot have a "workspace"`,
+  `DIR/tlasm.lock: a workspace has one lock, at its root; delete this one`,
+  `DIR/tlasm.json: a path dependency needs "tlasm": 2`,
+  `DIR and DIR are both named NAME`,
+  `BY: NAME: a package from git cannot take one by path`,
+  `BY: NAME takes "path", with "version" if wanted`,
+  `BY: NAME: a path dependency needs a workspace that lists both`,
+  `BY: NAME: PATH is not a member of the workspace`,
+  `BY: NAME is the package itself`,
+  `BY requires NAME of DIR, whose tlasm.json names it OTHER`,
+  `BY: NAME: the workspace's root needs a "name" to be a dependency`,
+  `BY requires version RANGE of NAME, which is VERSION` (`not given`),
+  `NAME: FILE is not a file of DIR`,
+  `NAME: the files of DIR do not have tlasm.lock's hash HASH, but HASH`,
+  `DIR: a path dependency needs a workspace that lists both`,
+  `DIR is not a member of the workspace`,
+  `DIR: the workspace's root needs a "name" to be a dependency` (the three of
+  `add DIR`), `PATH: not a member of the workspace above it`,
+  and in a conflict `  BY requires the member DIR`. `BY` is `the project`
+  for the root and `member DIR` for a member.
 - **Resolution** and **the hash**: as [above](#resolution).
 - **Fetching**: `file://`, `https://` and SSH sources, a commit by its name,
   and from a server that gives none by name, all its branches and tags. A
@@ -429,7 +536,7 @@ does not sync it first.
 
 ## Versioning of this standard
 
-`tlasm` in both files is an integer. A client refuses a file whose number is
-greater than it knows. It ignores fields it does not know, and keeps them
+`tlasm` in both files is an integer, at most 2 (see [Version 2](#version-2)).
+A client refuses a file whose number is greater than it knows. It ignores fields it does not know, and keeps them
 when it rewrites a manifest. A change that an older client would get wrong
 by ignoring it raises the number.
