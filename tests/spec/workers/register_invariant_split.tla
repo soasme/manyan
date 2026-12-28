@@ -1,4 +1,5 @@
 \* options: -workers 4
+\* needs: fork
 \* no-coordinator: a coordinator checks a register-setting invariant itself,
 \* so it alone counts.
 \* #1488: several workers count in a successor's invariant, as TLC's do, not
