@@ -31,7 +31,7 @@ KEPT = {
     "set anew by each use before it is read": "assume_arena bk_made bk_nmade cp_s1 cp_s2 dump_redo forked graph_seen "
         "jit_built njit_built capjit_built jit_gn njit_gn capjit_gn jit_index jit_index_cap ly_fail_kind ly_fail_line "
         "ly_real_emit psearch_shared sym_replay_status",
-    "put back by what set them, however the check ends": "cancel_state limit_hit limited nrun_files run_path peers call_primes.depth",
+    "put back by what set them, however the check ends": "cancel_state memory_default limit_hit limited nrun_files run_path peers call_primes.depth",
     # functions' statics, as function.name
     "rewritten by each call before it is read": "manyan_error_at.module mcp_tool.result mcp_tool.tmp dist_poll.fds",
     "zeros, only read": "sim_alone.none sim_alone.first",
