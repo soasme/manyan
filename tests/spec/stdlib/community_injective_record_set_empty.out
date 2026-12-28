@@ -1,0 +1,8 @@
+{}
+Error: Evaluating assumption line 7, col 8 to line 7, col 29 of module community_injective_record_set_empty failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to check equality of the set {} with the value:
+2
+exit 10

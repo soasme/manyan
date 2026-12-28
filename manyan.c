@@ -15163,10 +15163,13 @@ static __attribute__((noinline)) Value *ev_record(Expr *e, Ctx c) {
 }
 
 static Value *rcdset_of(Expr *e, Ctx c) {
-    List keys = {0}, vals = {0};
+    List keys = {0}, vals = {0}, fields = {0}, written = {0};
+    int replaced = 0;
     for (int i = 0; i < e->n; i++) {
         Value *s = eval(e->args[i], c);
-        if (!is_set(s) && after_empty(vals.v, vals.n)) s = mk_set(0);
+        list_add(&fields, mk_str(e->segs[i].name));
+        list_add(&written, s);
+        if (!is_set(s) && after_empty(vals.v, vals.n)) s = mk_set(0), replaced = 1;
         list_add(&keys, mk_str(e->segs[i].name));
         list_add(&vals, s);
     }
@@ -15176,6 +15179,7 @@ static Value *rcdset_of(Expr *e, Ctx c) {
     s->n = e->n;
     s->u.l.names = NEWN(Value *, 2 * e->n);
     for (int i = 0; i < e->n; i++) { s->u.l.names[i] = r->u.fcn.keys[i]; s->u.l.names[e->n + i] = r->u.fcn.vals[i]; }
+    if (replaced) s->u.l.a = mk_fcn_from(&fields, &written);   /* for IsInjective, which TLC gives them */
     return s;
 }
 
@@ -15762,7 +15766,9 @@ static Value *copy_value(Value *v, long *budget) {
         c->u.l.b = c->u.l.set = NULL;   /* what it kept */
         switch (v->lazy) {
         case L_NAT: case L_INT: case L_STRING: case L_ANY: return c;
-        case L_TIMES: case L_RCDSET: return (c->u.l.names = copy_values(v->u.l.names, 2 * v->n, budget)) ? c : NULL;
+        case L_TIMES: case L_RCDSET:
+            if (v->lazy == L_RCDSET && v->u.l.a && !(c->u.l.a = copy_value(v->u.l.a, budget))) return NULL;
+            return (c->u.l.names = copy_values(v->u.l.names, 2 * v->n, budget)) ? c : NULL;
         case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: if (!(c->u.l.b = copy_value(v->u.l.b, budget))) return NULL; break;
         case L_UNION: case L_SEQ: case L_SUBSET: case L_ENUM: break;
         default: return NULL;
@@ -16053,6 +16059,7 @@ Value *manyan_value(Value *v, size_t i) { return realize(v->u.fcn.vals[i]); }
    field to its set; NULL for another value, or with -strict. For manyan-std. */
 Value *manyan_record_set_fields(Value *v) {
     if (strict || v->kind != V_LAZY || v->lazy != L_RCDSET) return NULL;
+    if (v->u.l.a) return v->u.l.a;   /* a non-set after an empty set, as written */
     return manyan_record((size_t)v->n, v->u.l.names, v->u.l.names + v->n);
 }
 
