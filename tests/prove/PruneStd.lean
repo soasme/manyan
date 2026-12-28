@@ -27,10 +27,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Safe", [], .op
-  "/\\"
-  [.name "Yes",
-   .op "=" [.name "Numbers", .name "Numbers"]])] }
+      ("Safe", [], .op "/\\" [.name "Yes", .op "=" [.name "Numbers", .name "Numbers"]])] }
 
 def mods : List Module := [
   { name := "PruneStdLib", extends_ := ["PruneStdBase"], consts := [], vars := [],
@@ -111,10 +108,7 @@ once: some module is reached twice. -/
 def D : List (_root_.String × List _root_.String × Expr) := [
   ("Yes", [], .bool true),
   ("Numbers", [], .name "Nat"),
-  ("Safe", [], .op
-  "/\\"
-  [.name "Yes",
-   .op "=" [.name "Numbers", .name "Numbers"]])]
+  ("Safe", [], .op "/\\" [.name "Yes", .op "=" [.name "Numbers", .name "Numbers"]])]
 
 def ok (e : Expr) : Bool := true
 
@@ -181,10 +175,7 @@ theorem «lookup_Numbers» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Safe == Yes /\ Numbers = Numbers -/
 theorem «lookup_Safe» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Yes",
-   .op "=" [.name "Numbers", .name "Numbers"]]))) :=
+    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op "/\\" [.name "Yes", .op "=" [.name "Numbers", .name "Numbers"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
@@ -386,10 +377,7 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Yes /\ Numbers = Numbers -/
 def claim_Safe : Expr :=
-  .op
-  "/\\"
-  [.name "Yes",
-   .op "=" [.name "Numbers", .name "Numbers"]]
+  .op "/\\" [.name "Yes", .op "=" [.name "Numbers", .name "Numbers"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

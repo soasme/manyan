@@ -104,10 +104,41 @@ def keepNamed (fm fm0 : Module) (cfg : Config) : Module :=
       | some _, some (_, ps₀, e₀) => (x, ps₀, r e₀)
       | _, _ => (x, ps, r e) }
 
+/-- `m` and `cfg` with each substitution `x <- y` that `mkWorld` reads as a
+value or as an operator of the language, as what it reads it as: of a constant
+`y` that `cfg` gives (`D <- K`), `x` a constant of `y`'s value; of an operator
+`y` of the language or a standard module (`Plus <- +`, `PLen <- Len`) that
+nothing defines, a definition `x(p, q) == y(p, q)`, the parameters as many as
+`mkWorld` gives `x`: the same definition, in the module's. A substitution is
+left where `x` is a constant, another substitution's `y`, or one of two for `x`; of an operator,
+where `x` or `y` is defined by `m`. -/
+def substsAsDefs (m : Module) (cfg : Config) : Module × Config :=
+  let all := cfg.allSubsts
+  let cs := cfg.allConsts
+  let free (x : String) := !(cs.any (·.1 == x)) && !(all.any (·.2 == x)) && (all.filter (·.1 == x)).length == 1
+  let asConst (p : String × String) : Option (String × Expr) :=
+    if free p.1 then (cs.lookup p.2).map (p.1, ·) else none
+  let asDef (p : String × String) : Option (String × List String × Expr) :=
+    let binary := (infixes.lookup p.2).isSome
+    if free p.1 && !(m.defs.any (·.1 == p.1)) && !(cs.any (·.1 == p.2)) && !(m.defs.any (·.1 == p.2)) && (binary || (builtinModule p.2).isSome) then
+      let ps := (List.range (if binary then 2 else (m.arities.lookup p.1).getD 0)).map (s!"${·}")
+      some (p.1, ps, if ps.isEmpty then .name p.2 else .op p.2 (ps.map .name))
+    else none
+  let done (p : String × String) := (asConst p).isSome || (asDef p).isSome
+  ({ m with defs := m.defs ++ all.filterMap asDef },
+   { cfg with substs := cfg.substs.filter (!done ·), modSubsts := cfg.modSubsts.filter fun (n, x, y) => !done (s!"$cfg!{n}!{x}", y),
+              consts := cfg.consts ++ all.filterMap asConst })
+
+/-- The substitutions of `cfg₀` that `checked` wrote in place as what `overrides` makes of a
+built-in (`Nat <- NatOverride`), not as `substsAsDefs` makes of them. -/
+def writtenOverrides (cfg₀ : Config) (m : Module) (cfg : Config) : List (String × String) :=
+  cfg₀.substs.filter fun p => !cfg.substs.contains p && !m.defs.any (·.1 == p.1) && !cfg.consts.any (·.1 == p.1)
+
 /-- The module and configuration `manyan-sem` checks: `m` flattened, and each
 override of a built-in, `Nat <- D`, as `D` written in its place, as TLC
 reads it (`Spec.Model.overrides`), and each operator the configuration gives
-by rows as a definition (`Spec.Model.rowsAsDefs`). Every command checks these, so what
+by rows as a definition (`Spec.Model.rowsAsDefs`), and each substitution of a
+constant or of an operator of the language as such (`substsAsDefs`). Every command checks these, so what
 `manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
@@ -117,7 +148,8 @@ def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Conf
   checkNames mods m
   let xs := cfg.substs.map (·.1) ++ cfg.consts.map (·.1)
   let (m, cfg) := Spec.Model.overrides (replacedInInstances mods m xs (← ownInInstances mods m xs fm)) cfg
-  pure (Spec.Model.rowsAsDefs m cfg)
+  let (m, cfg) := Spec.Model.rowsAsDefs m cfg
+  pure (substsAsDefs m cfg)
 
 /-- What checking a model gives. -/
 inductive Result where
@@ -154,7 +186,7 @@ def proofReport (mods : List Module) (m : Module) (cfg : Config) : Outcome (List
     let cfg₀ := cfg
     let (m, cfg) ← checked mods m cfg
     -- the overrides `checked` wrote in place, `Nat <- NatOverride`
-    let O := cfg₀.substs.filter (!cfg.substs.contains ·)
+    let O := writtenOverrides cfg₀ m cfg
     let Ns := cfg.allSubsts.map (·.1)
     match hw : mkWorld m cfg with
     | .error e => throw e

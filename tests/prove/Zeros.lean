@@ -23,14 +23,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Zeros", [], .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "n", .int 0],
-     .name "n"]))] }
+      ("Zeros", [], .bind (.all) "n" (.name "Nat") (.op "=" [.op "+" [.name "n", .int 0], .name "n"]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -106,14 +99,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Zeros == \A n \in Nat : n + 0 = n -/
 theorem «lookup_Zeros» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Zeros" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "n", .int 0],
-     .name "n"])))) :=
+    (S M c).lookup "Zeros" = some (.exp (M.den (S M c) (.bind (.all) "n" (.name "Nat") (.op "=" [.op "+" [.name "n", .int 0], .name "n"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
@@ -319,25 +305,11 @@ def claim_Zeros_10 : Expr :=
 
 /-- <1>00. \A n \in Nat : n + 0 = n -/
 def claim_Zeros_100 : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "n", .int 0],
-     .name "n"])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "+" [.name "n", .int 0], .name "n"])
 
 /-- <1> QED of THEOREM \A n \in Nat : n + 0 = n -/
 def claim_Zeros_qed : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "n", .int 0],
-     .name "n"])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "+" [.name "n", .int 0], .name "n"])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
