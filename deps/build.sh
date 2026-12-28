@@ -95,8 +95,9 @@ echo "== curl $CURL"
     --without-librtmp --disable-ldap --disable-ldaps --disable-manual --disable-docs \
     --disable-ftp --disable-telnet --disable-tftp --disable-pop3 --disable-imap --disable-smtp \
     --disable-gopher --disable-rtsp --disable-mqtt --disable-dict \
-    LIBS="$ssl_libs -lz $system_libs" &&
-  make -j"$jobs" -C lib CPPFLAGS="-I$prefix/include $curl_cppflags" install &&
+    LDFLAGS="-L$prefix/lib" LIBS="$ssl_libs -lz $system_libs" &&
+  # configure's CPPFLAGS, which make's replace, and curl_cppflags
+  make -j"$jobs" -C lib CPPFLAGS="$(sed -n 's/^CPPFLAGS = //p' lib/Makefile) $curl_cppflags" install &&
   make -C include install) >"$src/curl.log" 2>&1
 
 echo "== libarchive $LIBARCHIVE"
