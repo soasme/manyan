@@ -50,7 +50,7 @@ theorem ext_srel (vars) : SRel Refines.rel vars (St.Ext vars) where
 /-- At every depth, an evaluation at an unfinished state and one at a
 state completing it answer alike where the first answers. -/
 theorem tie_ext (O w) (hO : ORel Refines.rel O O) : ∀ n, CRel Refines.rel (St.Ext w.vars) (tie O w n) (tie O w n)
-  | 0 => ⟨rfl, ext_srel _, hO, fun _ _ _ _ _ => trivial, fun _ _ => trivial,
+  | 0 => ⟨WRel.refl _ _, ext_srel _, hO, fun _ _ _ _ _ => trivial, fun _ _ => trivial,
           fun _ _ => trivial, fun _ _ => trivial⟩
   | n + 1 => (tie_ext O w hO n).succ hO
 

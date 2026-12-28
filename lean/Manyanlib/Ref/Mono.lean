@@ -225,7 +225,7 @@ end
 /-- At every depth, evaluating one level deeper answers alike where the
 shallower evaluation answers. -/
 theorem tie_mono (O w) (hO : ORel Refines.rel O O) : ∀ n, CRel Refines.rel Eq (tie O w n) (tie O w (n + 1))
-  | 0 => ⟨rfl, SRel.eq _ _, hO, fun _ _ _ _ _ => trivial, fun _ _ => trivial,
+  | 0 => ⟨WRel.refl _ _, SRel.eq _ _, hO, fun _ _ _ _ _ => trivial, fun _ _ => trivial,
           fun _ _ => trivial, fun _ _ => trivial⟩
   | n + 1 => (tie_mono O w hO n).succ hO
 
