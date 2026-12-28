@@ -16696,6 +16696,7 @@ typedef struct { int64_t key; Buf val; } Register;
 typedef struct { Register *r; int n; } Registers;
 static Registers *registers;   /* each TLC worker's */
 static int nregisters;
+static unsigned long checker_sets;   /* TLCSets of all workers' registers: forked workers have only those made before the fork */
 static int tlc_nworkers, w_id;
 static int tlc_worker(void) { return forked ? w_id + 1 : 0; }
 static Value *register_key(int64_t key) { return key < 0 ? mk_str((int)(-1 - key)) : mk_int(key); }
@@ -16759,6 +16760,7 @@ static void register_set(Value *k, Value *v) {
         *b = val;
         return;
     }
+    checker_sets++;
     for (int w = 0; w < nregisters; w++) {
         Buf *b = register_in(&registers[w], key, 1);
         b->n = 0;
@@ -31799,6 +31801,7 @@ static void tallies_back(int w) {
         cov_all[i]->count += count, cov_all[i]->cost += cost;
     }
     for (int i = 0; coverage >= 0 && i < 1024 * nvars; i++, p++) if ((unsigned char)*p > cov_hll[i]) cov_hll[i] = (unsigned char)*p;
+    if (control->job != EXPAND) return;   /* no other job sets one: these are as old as the fork */
     Registers *rs = registers_of(w + 1);
     for (int i = 0; i < rs->n; i++) xfree(rs->r[i].val.s);
     memcpy(&rs->n, p, sizeof(int)), p += sizeof(int);
@@ -31838,6 +31841,7 @@ static _Noreturn void worker_main(int id) {
 }
 
 static int forked_jit;   /* jit_loads when they were forked: they run the code loaded before */
+static unsigned long forked_sets;   /* checker_sets when they were forked */
 
 #if FORKS
 static void (*scratch_clean)(void);   /* removes the scratch directories of the command; set by scratch_on_signal */
@@ -31917,6 +31921,7 @@ static void start_workers(int n) {
     nforked = n;
     forked_fp_gen = fp_gen;
     forked_jit = jit_loads;
+    forked_sets = checker_sets;
 }
 
 static void stop_workers(void) {
@@ -31997,7 +32002,8 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     int want = job == EXPAND || job == INIT || nbatches >= nworkers ? nworkers - 1 : nbatches - 1;
     if (job == EXPAND && fp_full()) fp_spill();
     if (jit_on && job == EXPAND) jit_expanding(lo);
-    if (workers_running && (fp_gen != forked_fp_gen || nforked < want || forked_jit != jit_loads)) stop_workers();
+    if (workers_running && (fp_gen != forked_fp_gen || nforked < want || forked_jit != jit_loads ||
+                            (job == EXPAND && forked_sets != checker_sets))) stop_workers();
     if (!workers_running) start_workers(want);
     for (int i = 1; i <= 4; i++) level_counts[i] = search_counter(i == 1 ? "distinct" : i == 2 ? "queue" : i == 3 ? "diameter" : "generated");
     control->lo = lo;
@@ -53443,7 +53449,7 @@ static void reset_check(void) {
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
-    Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
+    Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(gen_emits); Z(generated); Z(initials); Z(found);
