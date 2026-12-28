@@ -2,6 +2,7 @@
 \* An invariant violated in a level -workers expand, at its last state:
 \* -coverage's report counts what the workers did of the level (#1469).
 \* options: -coverage 1 -workers 4
+\* oracle options: -coverage 1
 EXTENDS Naturals
 VARIABLES x, d
 Init == x = 1 /\ d = 0
