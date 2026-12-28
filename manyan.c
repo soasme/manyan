@@ -30391,6 +30391,10 @@ static void cov_build(void) {
         /* TLC takes an operator applied to arguments at its body */
         Expr *e = inits[i];
         if (spec_def && !d && e->kind == K_CALL && e->n && !e->def->native && !e->def->replacement) e = e->def->body;
+        if (d && e == d->body && e->kind == K_INSTCALL) {   /* Init == B!Init: cov_root is to open Init, not B!Init too */
+            e = NEW(Expr);
+            e->kind = K_CALL, e->def = d, e->mod = d->mod;
+        }
         Cov *r = cov_root(cov_inits, 'I', e, d, d ? d->name : 0);
         /* through a substituting instance: TLC's suffix is its INSTANCE statement */
         if (d && init_wheres[i] && init_wheres[i]->mod != r->pred->mod) r->pred = init_wheres[i];
