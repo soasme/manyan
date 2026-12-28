@@ -921,6 +921,13 @@ def workspaces(manyan, base):
     write(specs / ".hidden", {"tlasm": 1, "workspace": {}})
     write(root, {**top, "workspace": {"members": ["specs/*", "spec?/paxos"]}})
     p.fails("-sync", says=["workspace member spec?/paxos has no tlasm.json"])
+
+    # each "*" takes any length, from the last back; many take no longer (#1557)
+    write(specs / ("a" * 30))
+    stars = ["specs/p*o*s", "specs/r*a*t", "specs/com*o*", "specs/" + "*a" * 30 + "*b"]
+    write(root, {**top, "workspace": {"members": stars}})
+    p.run("-lock")
+    check(list(p.read("tlasm.lock")["members"]) == ["specs/paxos", "specs/raft"], p.read("tlasm.lock"))
     (root / "tlasm.json").write_text(top_text)
 
     # a package that becomes a workspace's root locks as one

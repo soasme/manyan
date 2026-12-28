@@ -7249,23 +7249,30 @@ static char *tl_realpath(const char *path, char *real) {
 #endif
 
 /* Whether the pattern matches rel: * any characters of one component, but not
-   the '.' that begins one; every other character itself. */
-static int tl_glob(const char *pattern, const char *rel, int first) {
-    if (*pattern == '*') {
-        if (first && *rel == '.') return 0;
-        for (;; rel++) {
-            if (tl_glob(pattern + 1, rel, 0)) return 1;
-            if (!*rel || *rel == '/') return 0;
+   the '.' that begins one; every other character itself. A mismatch goes back
+   to the component's last * alone, which takes one more character: the time
+   is the product of the lengths at most, however many * there are. */
+static int tl_glob(const char *pattern, const char *rel) {
+    const char *begin = rel, *star = NULL, *taken = NULL;   /* star: what follows the last *; taken: where it takes to */
+    for (;;) {
+        if (*pattern == '*') {
+            if (*rel == '.' && (rel == begin || rel[-1] == '/')) return 0;
+            star = ++pattern, taken = rel;
+        } else if (*pattern == *rel) {
+            if (!*rel) return 1;
+            if (*rel == '/') star = NULL;   /* no * before it takes more */
+            pattern++, rel++;
+        } else {
+            if (!star || !*taken || *taken == '/') return 0;
+            pattern = star, rel = ++taken;
         }
     }
-    if (*pattern != *rel) return 0;
-    return !*rel || tl_glob(pattern + 1, rel + 1, *rel == '/');
 }
 
 /* Whether a pattern of list matches the directory rel. */
 static int tl_matches(Json *list, const char *rel) {
     for (int i = 0; list && list->kind == 'a' && i < list->n; i++)
-        if (list->v[i]->kind == 's' && tl_glob(list->v[i]->s, rel, 1)) return 1;
+        if (list->v[i]->kind == 's' && tl_glob(list->v[i]->s, rel)) return 1;
     return 0;
 }
 
@@ -54920,7 +54927,7 @@ static void tl_expand(const char *root, const char *rel, const char *pattern, ch
     char *at = tl_cat("%s%s", root, rel);
     DIR *d = opendir(*at ? at : ".");
     for (struct dirent *e; d && (e = readdir(d));) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !tl_glob(part, e->d_name, 1)) continue;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !tl_glob(part, e->d_name)) continue;
         char *next = *rel ? tl_cat("%s/%s", rel, e->d_name) : xstrdup(e->d_name);
         struct stat st;
         if (stat(tl_cat("%s%s", root, next), &st) || !S_ISDIR(st.st_mode)) continue;
