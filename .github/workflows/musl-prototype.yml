@@ -1,0 +1,38 @@
+# Prototype: the static Linux release against musl instead of glibc (the LGPL
+# asks more of a static glibc than a notice). Publishes nothing.
+name: musl prototype
+
+on:
+  push:
+    branches: [musl-prototype]
+
+permissions:
+  contents: read
+
+jobs:
+  musl:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # #1549's libraries, as of a commit
+      - run: git checkout 5e1ec3a484f8e25b5aa96de585377dc77120874c -- deps && git reset -q
+      - run: mkdir out && docker run --rm -v "$PWD":/io alpine:3.22 sh /io/musl/build.sh && sudo chown -R "$USER" out
+      # the release's build today
+      - run: make LDFLAGS=-static && cp manyan out/manyan-glibc && gcc --version | head -1 > out/glibc-gcc.txt
+      - run: bash musl/check.sh
+      - if: always()
+        run: cat out/*-gcc.txt out/results.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: musl-${{ matrix.arch }}
+          path: out
