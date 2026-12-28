@@ -1,0 +1,19 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "lib": {
+      "git": "file:///tmp/x/package_files/lib.git",
+      "version": "1",
+      "modules": ["Lib.tla"]
+    }
+  },
+  "packages": {
+    "lib": {
+      "git": "file:///tmp/x/package_files/lib.git",
+      "commit": "cc19451bcbdd755b99d9e3b685a0048d3b163e9e",
+      "tag": "v1.0.0",
+      "files": ["Lib.tla","data/table.csv"],
+      "hash": "sha256:da0582ed0acc56b2ee83545c85e7dc178279dd88b20109916e433a135199600b"
+    }
+  }
+}

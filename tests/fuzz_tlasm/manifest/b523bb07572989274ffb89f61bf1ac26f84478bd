@@ -1,0 +1,1 @@
+{"tlasm": 1, "dependencies": {"viatag1": {"git": "file:///tmp/x/pinned_order/viatag1.git", "tag": "v1.0.0"}, "viacommit": {"git": "file:///tmp/x/pinned_order/viacommit.git", "tag": "v1.0.0"}, "viarange": {"git": "file:///tmp/x/pinned_order/viarange.git", "tag": "v1.0.0"}}}

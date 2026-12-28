@@ -1,0 +1,15 @@
+{
+  "tlasm": 2,
+  "name": "raft",
+  "dependencies": {
+    "util": {
+      "git": "file:///tmp/x/workspaces/util.git",
+      "version": ">=1.2.0"
+    }
+  },
+  "models": [
+    {
+      "spec": "Raft.tla"
+    }
+  ]
+}

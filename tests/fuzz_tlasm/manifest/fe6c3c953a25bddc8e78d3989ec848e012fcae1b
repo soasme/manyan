@@ -1,0 +1,1 @@
+{"tlasm": 1, "dependencies": {"lib": {"git": "git@example.org:/tmp/x/ssh_sources/o'lib.git", "version": "1.1"}}}
