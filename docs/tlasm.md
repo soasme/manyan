@@ -250,7 +250,8 @@ A client has four commands, and manyan has `-test` besides. Their names and mean
 - `-sync -frozen` installs the lock as it is, without comparing it with the
   manifest. It fails if there is no lock.
 
-A lock with no package for a name in its `requires` or `devRequires`, as a
+A lock with no package for a name in its `requires` or `devRequires`, a
+workspace member's included, as a
 bad merge can leave, is broken: every command that reads it fails with
 `tlasm.lock: no package for NAME, which it requires; delete tlasm.lock and
 run manyan -sync`, and changes nothing.
