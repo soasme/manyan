@@ -21915,11 +21915,12 @@ static _Noreturn void unrecovered(int bug, int s, Value **st) {
 
 /* State s, at level `level`, as TLC rebuilds it from `from`: from st, its
    values, or, gone, from its fingerprint. One not found is TLC's bug
-   (unless 0, where st is kept). */
-static Value **rebuilt(Value **from, Value **st, int s, int64_t level, int bug) {
-    if (st) replay(from, st, level);
-    else replay_to(from, state_fp(s), 1, level);
+   (unless 0, where st is kept). *action, its step's, becomes, as TLC's, that
+   of the state found: under a VIEW, maybe not the one the search kept. */
+static Value **rebuilt(Value **from, Value **st, int s, int64_t level, int bug, int *action) {
+    int a = st ? replay(from, st, level) : replay_to(from, state_fp(s), 1, level);
     if (!replay_found && (bug || !st)) unrecovered(bug ? bug : 2, s, st);
+    if (replay_found) *action = a;
     return replay_match;
 }
 
@@ -22362,25 +22363,26 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     Value ***st = NEWN(Value **, n + 1);
     int k = n;
     for (int i = s1; i >= 0; i = states[i].parent) path[--k] = i;
-    for (int i = 0; i < n; i++) st[i] = kept_state(path[i]);
+    int *acts = NEWN(int, n + 1);
+    for (int i = 0; i < n; i++) st[i] = kept_state(path[i]), acts[i] = i ? state_action(path[i]) : -1;
     /* Each state as TLC rebuilds it, from the one before as rebuilt. */
-    for (int i = 0; i + 1 < n; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0);
+    for (int i = 0; i + 1 < n; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0, &acts[i]);
     /* The last state is printed whole, as TLC prints it. TLC prints an
        initial one as it has it, but rebuilds it to rebuild the behavior. */
     if (print) message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i + 1 < n && print; i++)
-        print_numbered(i + 1, state_action(path[i]), st[i], i ? st[i - 1] : NULL, st[i + 1]);
+        print_numbered(i + 1, acts[i], st[i], i ? st[i - 1] : NULL, st[i + 1]);
     int bug = print != 1 ? 0 : n > 1 ? 4 : 3;
-    if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug);
+    if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug, &acts[n - 1]);
     else {   /* as TLC made it, quietly */
         const EvalFn *fns = eval_fns;
         if (s2) eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
-        reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug), reprinting--;
+        reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug, &acts[0]), reprinting--;
         eval_fns = fns;
     }
     int saved_alias = alias_name;
     if (n == 1 && !s2 && !lost_next) alias_name = 0;   /* TLC prints an initial state alone as it is, not by the ALIAS */
-    if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
+    if (print) print_numbered(n, acts[n - 1], st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
     alias_name = saved_alias;
     if (s2) {
         if (!next_as_made) {
@@ -22392,8 +22394,6 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
         st[n] = s2 = next_as_made || view_expr || nsymmetry ? s2 : replay_match;
         if (print) print_numbered(n + 1, action, s2, NULL, s2);
     }
-    int *acts = NEWN(int, n + 1);
-    for (int i = 0; i < n; i++) acts[i] = i ? state_action(path[i]) : -1;
     acts[n] = action;
     if (print) found_behavior(st, acts, n + (s2 != NULL), 0, 0);
     else post_behavior(st, acts, n + (s2 != NULL), 0, 0, 1);
