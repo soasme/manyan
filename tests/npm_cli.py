@@ -4,7 +4,8 @@ usage: npm_cli.py DIST
 
 Stages the package from DIST's archives (npm/stage.py), packs it, installs it
 into a scratch prefix, and compares it with the binary it carries: -version,
-a check that ends in a violation, and one whose configuration is standard input."""
+a check that ends in a violation, and, but on Windows, one whose configuration is
+standard input."""
 import platform
 import shutil
 import subprocess
@@ -18,8 +19,9 @@ MODEL = "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext =
 
 def run(command, cwd, stdin=""):
     done = subprocess.run(command, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=300)
-    # the two lines of a report that differ between any two runs
-    lines = [l for l in done.stdout.splitlines() if not l.startswith(("Starting...", "Finished in", "Running "))
+    # the lines of a report that differ between any two runs: times, and the
+    # trace spec's name, which carries one
+    lines = [l for l in done.stdout.splitlines() if not l.startswith(("Starting...", "Finished in", "Running ", "Trace exploration spec path:"))
              and " at (" not in l]
     return done.returncode, lines
 
@@ -43,7 +45,10 @@ def main(dist):
         (tmp / "D.tla").write_text(MODEL)
         (tmp / "D.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
         cfg = (tmp / "D.cfg").read_text()
-        cases = [(["-version"], "", 0), (["D"], "", 12), (["D", "-config", "/dev/stdin"], cfg, 12)]
+        cases = [(["-version"], "", 0), (["D"], "", 12)]
+        # Cygwin opens no native parent's pipe as /dev/stdin, under npm or not.
+        if system != "windows":
+            cases.append((["D", "-config", "/dev/stdin"], cfg, 12))
         failed = []
         for args, stdin, status in cases:
             ours, theirs = run([str(installed), *args], tmp, stdin), run([str(native), *args], tmp, stdin)
