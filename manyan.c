@@ -1782,6 +1782,7 @@ static void print_operand(Buf *b, Value *v) {
 static int subset_paren(Value *s) { return s->kind == V_INTERVAL || (s->kind == V_LAZY && s->lazy >= L_CUP); }
 
 static int printing_kept;   /* printing as ToString */
+static int printing_held;   /* printing for an error: what carries a written order, in it */
 
 static void print_value(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
@@ -1880,7 +1881,7 @@ static void print_value(Buf *b, Value *v) {
         } else if (printed_as_record(v)) {
             buf_puts(b, "[");
             for (int i = 0; i < v->n; i++) {
-                size_t k = printing_kept ? manyan_kept(v, (size_t)i) : (size_t)i;
+                size_t k = printing_kept || (printing_held && v->kind == V_FCN && v->u.fcn.kept) ? manyan_kept(v, (size_t)i) : (size_t)i;
                 if (i) buf_puts(b, ", ");
                 buf_printf(b, "%s |-> ", S(v->u.fcn.keys[k]->u.i));
                 print_value(b, v->u.fcn.vals[k]);
@@ -1986,7 +1987,7 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
     int seplen = (int)strlen(sep), divlen = (int)strlen(div), divpad = 4;
     char *inner = pad_more(pad, divpad);
     for (int i = 0; i < f->n; i++) {
-        size_t k = printing_kept ? manyan_kept(f, (size_t)i) : (size_t)i;
+        size_t k = printing_kept || (printing_held && f->kind == V_FCN && f->u.fcn.kept) ? manyan_kept(f, (size_t)i) : (size_t)i;
         Value *key = f->u.fcn.keys[k], *val = f->u.fcn.vals[k];
         char *ks = record ? S(key->u.i) : value_str(key);
         char *vs = value_str(val);
@@ -2039,6 +2040,14 @@ static char *pretty(Value *v) {
     Buf b = {0};
     pp_format(&b, v, 80, 0, "");
     return buf_take(&b);
+}
+
+/* v for an error as TLC has it, which may not have sorted a function @@ made. */
+static char *as_kept(Value *v) {
+    printing_held++;
+    char *text = pretty(v);
+    printing_held--;
+    return text;
 }
 
 /* ---------------------------------------------------------------- environments */
@@ -2094,6 +2103,14 @@ static Value *filter_member_test(Value *s, Value *v, int member);
 
 static int vcmp(Value *a, Value *b);
 static int veq(Value *a, Value *b);
+static const int in_order[1];   /* kept of a record TLC has put in order */
+
+/* As TLC's FcnRcdValue, which sorts itself to be compared: a function @@
+   made is printed and enumerated in order from then on. A record is left:
+   the checker compares some that TLC has not. */
+static inline void compared(Value *v) {
+    if (v->kind == V_FCN && v->u.fcn.kept && v->made != MADE_RECORD) v->u.fcn.kept = NULL;
+}
 static int64_t k_subset_count(Value *s, int64_t *k);
 static int64_t powerset_count(Value *s);
 
@@ -2248,6 +2265,7 @@ static inline int identical(Value *a, Value *b) { return a == b && (!lambdas_mad
 
 static int vcmp(Value *a, Value *b) {
     if (a->kind == b->kind && ID_ATOM(a->kind)) return (a->u.i > b->u.i) - (a->u.i < b->u.i);
+    compared(a), compared(b);
     if (identical(a, b)) return 0;
     if (a->kind == b->kind && (a->kind == V_SET || a->kind == V_TUPLE)) {   /* of atoms, as the cases below */
         if (a->n != b->n) return a->n < b->n ? -1 : 1;
@@ -2411,6 +2429,7 @@ static int holds_huge(Value *v) {
 }
 
 static int veq(Value *a, Value *b) {
+    compared(a), compared(b);
     /* a value is equal to itself, but TLC counts an interval to say so (#854) */
     if (identical(a, b) && (!huge_intervals || strict || !holds_huge(a))) return 1;
     if (a->kind == V_LAMBDA || b->kind == V_LAMBDA) realize_both(&a, &b);
@@ -3237,6 +3256,7 @@ static _Noreturn void typed_member(Value *v, Value *s) {
 static int element_of(Value *v, Value *s);
 
 static int set_member(Value *v, Value *s) {
+    compared(v);   /* as TLC's sets, to seek it */
     if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
         return element_of(v, s);
     fp_enter(s->u.l.expr);   /* a failing test goes through the set's source, as TLC's */
@@ -3621,13 +3641,14 @@ static Value *fcn_apply(Value *f, Value *a, Expr *where) {
     if (f->made >= MADE_LAMBDA)
         fail("In applying the function\n%s,\nthe first argument is:\n%s\nwhich is not in its domain.\n", pretty(f), pretty(a));
     fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
-         pretty(f), pretty(a));
+         as_kept(f), pretty(a));
 }
 
 static Value *fcn_domain(Value *f) {
     if (f->kind == V_LAMBDA) return f->u.l.a;
     if (f->kind == V_TUPLE) return mk_interval(1, f->n);
     if (f->range && f->made != MADE_RECORD && f->n) return mk_interval(f->u.fcn.keys[0]->u.i, f->u.fcn.keys[f->n - 1]->u.i);
+    compared(f);
     Value *s = mk_set(f->n);
     for (int i = 0; i < f->n; i++) s->u.set.elems[i] = f->u.fcn.keys[i];
     return s;
@@ -14411,6 +14432,9 @@ static Value *except_along(Value *f, Path *p, int i, Value **keys, Expr *val, Ct
     if (f->kind == V_FCN && f->made == MADE_RECORD && key->kind != V_STR) fail("Attempted to access record by a non-string argument: %s", pretty(key));
     if (f->kind == V_FCN && f->range && f->made != MADE_RECORD && key->kind != V_INT)   /* TLC's EXCEPT makes it a function over the interval */
         fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(key));
+    /* TLC compares the key with each of a function it has not sorted, as written: which fails to compare */
+    if (f->kind == V_FCN && f->made != MADE_RECORD && f->u.fcn.kept)
+        for (int j = 0; j < f->n && !veq(f->u.fcn.keys[manyan_kept(f, (size_t)j)], key); j++) {}
     int k = f->kind == V_LAMBDA ? -1 : fcn_index(f, key);
     if (f->kind == V_LAMBDA ? !set_member(key, f->u.l.a) : k < 0) { warn_except(where->args[0]); return f; }
     Value *old = k >= 0 ? f->u.fcn.vals[k] : fcn_apply(f, key, where);
@@ -15240,19 +15264,18 @@ static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
         int i = e->field;
         if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) e->field = i = fcn_index(r, field);
         if (i < 0) {
-            int kept = r->u.fcn.kept != NULL;   /* one that knows the order it was made in, as TLC prints it here */
-            printing_kept += kept;
-            const char *text = pretty(r);
-            printing_kept -= kept;
-            fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), text);
+            fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), as_kept(r));
         }
         return r->u.fcn.vals[i];
     }
     if (r->kind == V_TUPLE || r->range) fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(field));
     /* TLC compares each element of the domain with the field, in order. */
-    for (int i = 0; i < r->n; i++) if (veq(r->u.fcn.keys[i], field)) return r->u.fcn.vals[i];
+    for (int i = 0; i < r->n; i++) {
+        size_t k = manyan_kept(r, (size_t)i);
+        if (veq(r->u.fcn.keys[k], field)) return r->u.fcn.vals[k];
+    }
     fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
-         pretty(r), pretty(field));
+         as_kept(r), pretty(field));
 }
 
 static __attribute__((noinline)) Value *ev_except(Expr *e, Ctx c) {
@@ -15721,7 +15744,6 @@ static Value *apply_oper(Value *op, Value **args, int n, Expr *where) {
 
 /* TLC's normalize of a function: a lambda is made a function, and a record's
    fields are put in order, where they were as written. */
-static const int in_order[1];   /* kept of a record so put */
 static void normalize(Value *v) {
     if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;
     else if (v->kind == V_FCN && v->made == MADE_RECORD) v->u.fcn.kept = (int *)in_order;
@@ -15738,6 +15760,7 @@ static void materialize(Value *v) {
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) materialize(v->u.set.elems[i]);
     if (!is_fcn(v)) return;
     normalize(v);
+    compared(v);
     for (int i = 0; i < v->n; i++) materialize(v->u.fcn.vals[i]);
 }
 
@@ -20121,6 +20144,7 @@ static int nsymmetry;       /* the permutations of model values */
 
 static uint64_t value_hash(Value *v) {
     uint64_t sum = 0;
+    compared(v);   /* as TLC, which sorts what it fingerprints */
     switch (v->kind) {
     case V_BOOL: case V_INT: case V_STR: case V_MODEL: return elem_hash(v);
     case V_BIG: {
@@ -53923,7 +53947,7 @@ static void reset_check(void) {
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
     Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
-    Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
+    Z(printing_kept); Z(printing_held); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
     scan_cut = INT_MAX;
     frame_floor = -1;
