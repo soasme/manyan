@@ -273,12 +273,12 @@ def picked(engine, tmp):
             if n == 2 and p.returncode != 0 and (Path(tmp) / run / "checkpoint").exists():
                 break
         else:
-            print(f"picked -workers {workers}: no checkpoint left to recover, five times")
+            print(f"picked -workers {workers}: no checkpoint left to recover, five times (run {run}, {n} checkpoints, exit {p.returncode})")
             return False
         # No answer to give: the recovered check must not ask again.
         r = subprocess.run(options + ["-recover", run, "P"], cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True)
         if not want or counts(r.stdout) != want:
-            print(f"picked -workers {workers}: {want}, recovered {counts(r.stdout)}, exit {r.returncode} {r.stderr.decode()[-300:]}")
+            print(f"picked -workers {workers}: want {want}, recovered {counts(r.stdout)} (run {run}, {n} checkpoints, exit {r.returncode}) {r.stderr.decode()[-300:]}")
             return False
     return True
 
