@@ -234,7 +234,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cygwin/cygwin-install-action@v4
         with:
-          packages: gcc-core make python3 zip unzip curl perl cmake w32api-headers
+          packages: gcc-core make python3 zip unzip curl perl w32api-headers
       # spec_runner kills a case under 4 GB of free disk (#1512): the Cygwin packages' download
       # cache is not needed once they are installed, and the free space is logged to say which
       # drive runs low.

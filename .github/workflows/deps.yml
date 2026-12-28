@@ -121,7 +121,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cygwin/cygwin-install-action@v4
         with:
-          packages: gcc-core make python3 perl cmake curl w32api-headers
+          packages: gcc-core make python3 perl curl w32api-headers
       - uses: actions/cache@v4
         with:
           path: .obj/deps

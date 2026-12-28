@@ -1,18 +1,15 @@
 #!/bin/sh
 # Builds the libraries manyan-cli.c links, statically, from pinned releases:
-# zlib, OpenSSL, libssh2, curl and libarchive, and c-ares on Linux.
+# zlib, OpenSSL, curl and libarchive, and c-ares on Linux.
 # libmanyan links none of them.
 # Usage: sh deps/build.sh PREFIX [ARCH]   (ARCH: macOS's arm64 or x86_64)
 # Writes PREFIX/link: the flags that link all of them, after -IPREFIX/include,
 # and PREFIX/THIRD-PARTY-NOTICES, what a binary linking them ships.
-# Needs a C compiler, make, perl, cmake and curl.
+# Needs a C compiler, make, perl and curl.
 set -eu
 
 ZLIB=1.3.2
 OPENSSL=3.5.10   # LTS, supported to 2030-04-08
-# libssh2 1.11.1, the last release, has CVEs that are fixed only on master
-# (CVE-2026-55200 among them), so this is a commit of it.
-LIBSSH2=8e93749dc25ebf3db627500078f1c735ac991b56
 CURL=8.24.0
 LIBARCHIVE=3.8.12
 CARES=1.34.9
@@ -55,8 +52,6 @@ fetch zlib https://github.com/madler/zlib/releases/download/v$ZLIB/zlib-$ZLIB.ta
   bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
 fetch openssl https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL/openssl-$OPENSSL.tar.gz \
   809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
-fetch libssh2 https://github.com/libssh2/libssh2/archive/$LIBSSH2.tar.gz \
-  47afc2508d942ae091eb5f23a428cac322f587815561e32968859df2adce641b
 fetch curl https://github.com/curl/curl/releases/download/curl-$(echo $CURL | tr . _)/curl-$CURL.tar.gz \
   879678355aba249bff88332d297dae28c606dbd435720faa52d166c2abf15ef4
 fetch libarchive https://github.com/libarchive/libarchive/releases/download/v$LIBARCHIVE/libarchive-$LIBARCHIVE.tar.gz \
@@ -71,7 +66,6 @@ curl_tls=
 curl_cppflags=
 curl_resolver=
 cares_lib=
-cmake_args=
 case $(uname) in
   Darwin)
     arch=${2:-$(uname -m)}
@@ -88,9 +82,6 @@ case $(uname) in
     # _WIN32 is defined; Cygwin has the same API.
     curl_cppflags="-include $(cd "$(dirname "$0")" && pwd)/cygwin-wincrypt.h"
     system_libs="-lcrypt32 -lbcrypt -lxmllite -lole32 -luuid"  # xmllite: libarchive
-    # not Windows' own gmake, further along the PATH, which cmake would
-    # choose by its name and which knows no /cygdrive
-    cmake_args=-DCMAKE_MAKE_PROGRAM=/usr/bin/make
     curl -fsSL --retry 5 --retry-all-errors -o "$prefix/cacert.pem" https://curl.se/ca/cacert-$CACERT.pem
     got=$(sha256sum "$prefix/cacert.pem")
     [ "${got%% *}" = e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12 ] ||
@@ -115,20 +106,13 @@ echo "== OpenSSL $OPENSSL"
     --prefix="$prefix" --libdir=lib --openssldir=/etc/ssl $([ "$(uname)" = Darwin ] && echo -mmacosx-version-min=11.0) &&
   make -j"$jobs" build_sw && make install_sw DESTDIR=) >"$src/openssl.log" 2>&1
 
-echo "== libssh2 $LIBSSH2"
-(cd "$src/libssh2" && cmake -S . -B build $cmake_args -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON \
-    -DCRYPTO_BACKEND=OpenSSL -DOPENSSL_ROOT_DIR="$prefix" -DENABLE_ZLIB_COMPRESSION=OFF \
-    -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
-    $([ "$(uname)" = Darwin ] && echo -DCMAKE_OSX_ARCHITECTURES=${arch:-} -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0) &&
-  cmake --build build -j "$jobs" && cmake --install build) >"$src/libssh2.log" 2>&1
-
 if [ -n "$curl_resolver" ]; then
   build_cares
 fi
 
 echo "== curl $CURL"
 (cd "$src/curl" && ./configure $host --prefix="$prefix" --disable-shared --enable-static \
-    --with-openssl="$prefix" --with-libssh2="$prefix" --with-zlib="$prefix" $curl_tls $curl_resolver \
+    --with-openssl="$prefix" --without-libssh2 --with-zlib="$prefix" $curl_tls $curl_resolver \
     --without-ca-bundle --without-ca-path --without-libpsl --without-libidn2 --without-nghttp2 \
     --without-nghttp3 --without-ngtcp2 --without-quiche --without-brotli --without-zstd \
     --without-librtmp --disable-ldap --disable-ldaps --disable-manual --disable-docs \
@@ -147,11 +131,10 @@ echo "== libarchive $LIBARCHIVE"
     CPPFLAGS="-I$prefix/include" LDFLAGS="-L$prefix/lib" &&
   make -j"$jobs" install) >"$src/libarchive.log" 2>&1
 
-echo "-DCURL_STATICLIB $prefix/lib/libarchive.a $prefix/lib/libcurl.a $cares_lib $prefix/lib/libssh2.a $prefix/lib/libssl.a $prefix/lib/libcrypto.a $prefix/lib/libz.a $system_libs" >"$prefix/link"
+echo "-DCURL_STATICLIB $prefix/lib/libarchive.a $prefix/lib/libcurl.a $cares_lib $prefix/lib/libssl.a $prefix/lib/libcrypto.a $prefix/lib/libz.a $system_libs" >"$prefix/link"
 
 notice zlib $ZLIB https://github.com/madler/zlib "$src/zlib/LICENSE"
 notice OpenSSL $OPENSSL https://github.com/openssl/openssl "$src/openssl/LICENSE.txt"
-notice libssh2 $LIBSSH2 https://github.com/libssh2/libssh2 "$src/libssh2/COPYING"
 notice curl $CURL https://github.com/curl/curl "$src/curl/COPYING"
 notice libarchive $LIBARCHIVE https://github.com/libarchive/libarchive "$src/libarchive/COPYING"
 if [ -f "$prefix/cacert.pem" ]; then

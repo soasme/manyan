@@ -44,7 +44,6 @@ for path in $linked; do
     libcares.a) name=c-ares ;;
     libz.a) name=zlib ;;
     libssl.a | libcrypto.a) name=OpenSSL ;;
-    libssh2.a) name=libssh2 ;;
     libcurl.a) name=curl ;;
     libarchive.a) name=libarchive ;;
     *) echo "$archive is linked in, and scripts/notices.sh knows no notice for it" >&2

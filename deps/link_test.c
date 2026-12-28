@@ -6,7 +6,6 @@
 #define _DEFAULT_SOURCE /* realpath, under -std=c11 */
 #include <archive.h>
 #include <archive_entry.h>
-#include <libssh2.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -95,17 +94,13 @@ int main(int argc, char **argv)
         return get(argv[1], argc > 2 ? argv[2] : NULL);
 
     curl_version_info_data *v = curl_version_info(CURLVERSION_NOW);
-    printf("curl %s, %s\nlibssh2 %s\n%s\n", v->version, v->ssl_version, libssh2_version(0),
-           archive_version_details());
-    int https = 0, sftp = 0;
+    printf("curl %s, %s\n%s\n", v->version, v->ssl_version, archive_version_details());
+    int https = 0;
     for (const char *const *p = v->protocols; *p; p++) {
         https |= strcmp(*p, "https") == 0;
-        sftp |= strcmp(*p, "sftp") == 0;
     }
-    CHECK(https && sftp);
+    CHECK(https);
     CHECK(strncmp(v->ssl_version, "OpenSSL/3.5.", 12) == 0);
-    CHECK(libssh2_init(0) == 0);
-    libssh2_exit();
     CHECK(round_trip(0) == 0);
     CHECK(round_trip(1) == 0);
     return 0;
