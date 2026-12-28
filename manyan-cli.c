@@ -188,11 +188,10 @@ static int write_result(int status) {
     fwrite(b.s, 1, b.n, result_file);
     int lost = ferror(result_file);
     if (fclose(result_file)) lost = 1;
-    result_file = NULL;   /* a check after this one in the process has none */
     free(b.s);
-    if (!lost) return status;
-    fprintf(stderr, "manyan: cannot write %s\n", result_path);
-    return status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
+    if (lost) fprintf(stderr, "manyan: cannot write %s\n", result_path);
+    result_file = NULL, result_path = NULL;   /* a check after this one in the process has none */
+    return lost && status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
 }
 
 /* The integer that follows option argv[*i], past which *i moves; as TLC,
