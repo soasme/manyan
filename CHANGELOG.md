@@ -14,11 +14,6 @@ Soundness fix, and a change of the default answer under -workers:
   answer can change from run to run, as TLC's does. -strict (or
   -workers 1) keeps the old answer, the same every run (#1488).
 
-Known issue: with -coordinator and -join, a check that ends on a
-violation can now and then fail to exit after printing it. The verdict
-is not affected; plain -workers N does not run that code. Until it is
-fixed, kill the process that is left (#1534).
-
 2026-12-28 0.37.4:
 
 Manyan 0.37.4: -coverage matches TLC in 7 more cases, -timeout and cancel are honoured during TLCSet("pause"), -join workers exit cleanly, and tlasm no longer deletes installed modules on a broken lock. Install: https://manyan.julin.ai/install.sh
