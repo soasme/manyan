@@ -790,6 +790,7 @@ static int as_worker;   /* expanding a state, as a worker of TLC: the search is 
 static int exit_requested;   /* TLCSet("exit", TRUE) */
 static const char *dist_port;   /* -coordinator PORT: workers on other machines may join the search */
 static int fp_width;            /* -fpwidth, which only the executable has: ManyanOptions takes no more fields (tests/abi.c) */
+static int fp_stop;             /* -fpstop, likewise */
 static int dist_remote;         /* this process is such a worker (-join) */
 static int partitions;          /* -partitions N: the states and their fingerprints are kept by N workers */
 static double part_budget;      /* -fpmem, of each partition's fingerprints */
@@ -21162,8 +21163,25 @@ static void fp_spill(void) {
 /* Whether the table is full, so its states go to the file. */
 static int fp_full(void) { return fp_cap && (nstates - fp_spilled + 1) * 2 >= fp_cap; }
 
+static void print_counts(int queued);
+static int expanded;
+
+/* The bytes of fingerprint set a state found takes. */
+static int fp_sorted;   /* the table's size, once least_fp_distance has put its fingerprints in order */
+static double fp_bytes_each(void) {
+    return ((double)(fp_size ? fp_size : fp_sorted) * sizeof(FpSlot) + (double)nstates * (double)(sizeof *fp_recent + sizeof *fp_wide * (size_t)fp_more)) / (nstates ? nstates : 1);
+}
+
+/* A full table goes to the file, or with -fpstop ends the check. */
+static void fp_overflow(void) {
+    if (!fp_stop) { fp_spill(); return; }
+    message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %d states, at %.1f bytes a state.\n", nstates, fp_bytes_each());
+    print_counts(nstates - expanded);
+    stop(MANYAN_FPSET_FULL);
+}
+
 static void fp_insert(int idx) {
-    if ((nworkers == 1 || !intern_frozen) && fp_full()) fp_spill();   /* not while workers read the table at a level */
+    if ((nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();   /* not while workers read the table at a level */
     if ((nstates - fp_spilled + 1) * 2 >= fp_size) {
         if (fp_size >= 1 << 30) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         int size = fp_size ? fp_size * 2 : 1 << 16;
@@ -21628,9 +21646,9 @@ static void edges_cover(int s) {
 /* The further bits of the new state s, which is st. */
 static void keep_wide(int s, Value **st, int64_t level) {
     if (!fp_more) return;
-    if (s >= capfp_wide) {   /* with -metadir in a file, as the states */
+    if (s >= capfp_wide) {   /* with -metadir in a file, as the states; -fpstop keeps the set in memory */
         size_t one = sizeof *fp_wide * (size_t)fp_more;
-        if (!fp_wide && (fp_wide = backed("fp_wide", one * (size_t)MAX_STATES))) capfp_wide = MAX_STATES;
+        if (!fp_wide && !fp_stop && (fp_wide = backed("fp_wide", one * (size_t)MAX_STATES))) capfp_wide = MAX_STATES;
         else capfp_wide = capfp_wide ? 2 * capfp_wide : 1024, fp_wide = xrealloc(fp_wide, one * (size_t)capfp_wide);
     }
     uint32_t w[2];
@@ -23070,7 +23088,7 @@ static uint64_t least_fp_distance(void) {
     for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
     uint64_t *table = (uint64_t *)fp_table;
     for (int j = 0; j < n; j++) table[j] = table_fp(fp_spilled + j);   /* the states past those spilled, in order */
-    fp_size = 0;
+    fp_sorted = fp_size, fp_size = 0;
     sort_fps(table, (size_t)n, 56);
     sort_fps(picked_explored, (size_t)npicked_explored, 56);
     int at[FP_RUNS + 2] = {0};
@@ -32756,7 +32774,7 @@ static void level_tallied(void) {
 static int run_level(int lo, int hi, int per, size_t n, int job) {
     int nbatches = (hi - lo + per - 1) / per;
     int want = job == EXPAND || job == INIT || nbatches >= nworkers ? nworkers - 1 : nbatches - 1;
-    if (job == EXPAND && fp_full()) fp_spill();
+    if (job == EXPAND && fp_full()) fp_overflow();
     if (jit_on && job == EXPAND) jit_expanding(lo);
     if (workers_running && (fp_gen != forked_fp_gen || nforked < want || forked_jit != jit_loads ||
                             (job == EXPAND && forked_sets != checker_sets))) stop_workers();
@@ -55324,7 +55342,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(cov_comparing); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
@@ -55632,12 +55650,19 @@ static int check_model(const ManyanOptions *o) {
 #if WIDE && !defined(__CYGWIN__) && !defined(_WIN32)
     if (metadir) {
         double bytes = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
-        /* a slot, and a fingerprint for every other */
-        for (fp_cap = 1 << 16; fp_cap < 1 << 30 && 2.0 * fp_cap * (sizeof(FpSlot) + sizeof(uint64_t) / 2) <= bytes; fp_cap *= 2) {}
+        /* a slot, and a fingerprint for every other; with -fpstop, which
+           keeps -fpwidth's further bits in memory too, those of every other */
+        size_t each = sizeof(FpSlot) + sizeof(uint64_t) / 2 + (size_t)(fp_stop && fp_width > 64 ? (fp_width - 64) / 16 : 0);
+        for (fp_cap = 1 << 16; fp_cap < 1 << 30 && 2.0 * fp_cap * (double)each <= bytes; fp_cap *= 2) {}
     }
 #endif
     checkpoint_minutes = o->checkpoint, checkpoint_gzip = o->gzip, recover_from = o->recover;
     fp_more = fp_width > 64 ? (fp_width - 64) / 32 : 0;
+
+    if (fp_stop && !o->metadir) {
+        fputs("manyan: -fpstop takes -metadir, where the states go\n", stderr);
+        return MANYAN_ERROR;
+    }
     for (const char *const *p = o->properties; p && *p; p++) {
         const char *eq = strchr(*p, '=');
         if (!eq) { fprintf(stderr, "manyan: property %s needs =\n", *p); return MANYAN_ERROR; }
@@ -56323,10 +56348,12 @@ int manyan_check(const ManyanOptions *o) {
     }
     quit = NULL;
     atomic_store(&cancel_state, 0);   /* a late limit_hit, limit_reached finds gone */
+    if (fp_stop && nstates && status != MANYAN_FPSET_FULL)   /* on stderr, apart from TLC's lines */
+        fprintf(stderr, "manyan: the fingerprint set held %d states, at %.1f bytes a state\n", nstates, fp_bytes_each());
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();
-    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED);
+    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED || status == MANYAN_FPSET_FULL);
     tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
     return status;
@@ -56662,7 +56689,7 @@ static int mcp_serve(const char *self) {
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
 static int command_options(int argc, char **argv, ManyanOptions *o) {
-    vacuity = fp_width = 0, validate_report = NULL;
+    vacuity = fp_width = fp_stop = 0, validate_report = NULL;
     *o = (ManyanOptions){.result = &main_result};
     o->check_deadlock = 1;
     const char **properties = xcalloc((size_t)argc, sizeof(char *));
@@ -56799,6 +56826,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             if (strcmp(n, "64") && strcmp(n, "96") && strcmp(n, "128")) { fprintf(stderr, "manyan: -fpwidth takes 64, 96 or 128, not %s\n", n); return MANYAN_ERROR; }
             fp_width = atoi(n);
         }
+        else if (!strcmp(argv[i], "-fpstop")) fp_stop = 1;
         else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o->fpmem = strtod(n, &end);
@@ -58622,7 +58650,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 
 /* Manyan's own: no other checker has them. */
 static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
-    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", NULL};
+    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
    passes nothing, as -symbolic, which Apalache always is. */
