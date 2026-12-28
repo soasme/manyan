@@ -1148,6 +1148,102 @@ def real_sshd(manyan, base):
             server.wait()
 
 
+def own_modules(manyan, base):
+    """A model that lies apart from the package's modules finds them (#1590):
+    listed by "modules", else in modules/, else in its root."""
+    base.mkdir()
+    for name, at, more in [("listed", "src/A.tla", {"modules": ["src/A.tla"]}), ("modules", "modules/A.tla", {}), ("root", "A.tla", {})]:
+        p = Project(manyan, base, name)
+        (p.dir / "tests").mkdir()
+        (p.dir / at).parent.mkdir(exist_ok=True)
+        (p.dir / at).write_text(module("A", "One == 1"))
+        (p.dir / "tests" / "T.tla").write_text(module("T", "VARIABLE x\nInit == x = One\nNext == UNCHANGED x", extends="Naturals, A"))
+        (p.dir / "tests" / "T.cfg").write_text("INIT Init\nNEXT Next\n")
+        (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, "name": "pkg", "models": [{"spec": "tests/T.tla"}], **more}))
+        p.run("-test", says=["tlasm: 1 model, 0 failed"])
+
+
+def forge(manyan, base):
+    """github.com and gitlab.com are read over https, the ref advertisement and
+    archives of a commit, with no git; a directory stands in for both."""
+    if SHIM:
+        return
+    base.mkdir()
+    web, tools = base / "web", base / "bin"
+    tools.mkdir()
+    for tool in ("curl", "tar", "gzip", "rm"):   # all a Manyan built without the libraries runs
+        os.symlink(shutil.which(tool), tools / tool)
+    lib, mods, crlf = Repo(base, "lib"), Repo(base, "mods"), Repo(base, "crlf")
+    old = lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    new = lib.commit({"Lib.tla": module("Lib", "New == 1")}, "v1.1.0", annotated=True)
+    head = mods.commit({"modules/Mod.tla": module("Mod"), "Root.tla": module("Root")})
+    marked = crlf.commit({"Crlf.tla": module("Crlf"), "sub/.gitattributes": "*.tla export-subst\n"}, "v1.0.0")
+
+    def publish(host, path, repo, commits):
+        refs = web / host / f"{path}.git" / "info" / "refs"
+        refs.parent.mkdir(parents=True, exist_ok=True)
+        repo.git("--git-dir", str(repo.bare), "symbolic-ref", "HEAD", "refs/heads/main")
+        refs.write_bytes(subprocess.run(["git", "upload-pack", "--advertise-refs", str(repo.bare)], env=ENV, check=True, capture_output=True).stdout)
+        name = path.split("/")[-1]
+        for commit in commits:
+            gitlab = host == "gitlab.com"
+            archive = web / host / path / ("-/archive/" + commit if gitlab else "archive") / f"{name}-{commit}.tar.gz"
+            if not gitlab:
+                archive = archive.with_name(f"{commit}.tar.gz")
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            repo.git("--git-dir", str(repo.bare), "archive", "--format=tar.gz", f"--prefix={name}-{commit}/", "-o", str(archive), commit)
+
+    publish("github.com", "o/lib", lib, [old, new])
+    publish("gitlab.com", "g/sub/mods", mods, [head])
+    publish("github.com", "o/crlf", crlf, [marked])
+    env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
+
+    def run(p, *args, status=0, says=()):
+        r = subprocess.run([manyan, *args], cwd=p.dir, env=env, capture_output=True, text=True, timeout=600)
+        out = r.stdout + r.stderr
+        check(r.returncode == status, f"{args}: exit {r.returncode}, not {status}:\n{out}")
+        for text in says:
+            check(text in out, f"{args}: no {text!r} in:\n{out}")
+
+    # with git there, it is still not run for what the archive serves
+    spy = base / "spy"
+    spy.mkdir()
+    for tool in tools.iterdir():
+        os.symlink(tool.resolve(), spy / tool.name)
+    (spy / "git").write_text(f"#!/bin/sh\necho run >> '{base}/git.log'\nexit 1\n")
+    (spy / "git").chmod(0o755)
+    env["PATH"] = str(spy)
+    s = Project(manyan, base, "spied", {})
+    run(s, "-add", "https://github.com/o/lib", says=["installed 1 package"])
+    check(not (base / "git.log").exists(), "git was run")
+    env["PATH"] = str(tools)
+
+    p = Project(manyan, base, "p", {})
+    run(p, "-add", "https://github.com/o/lib", says=["installed 1 package"])
+    run(p, "-add", "https://gitlab.com/g/sub/mods.git", says=["installed 2 packages"])
+    check(p.installed() == ["Lib.tla", "Mod.tla"], p.installed())
+    packages = p.read("tlasm.lock")["packages"]
+    check((packages["lib"]["commit"], packages["mods"]["commit"]) == (new, head), packages)
+    check(p.read("tlasm.json")["dependencies"]["mods"]["commit"] == head, "with no tag, HEAD's commit")
+    shutil.rmtree(p.dir / "tlasm_modules")
+    run(p, "-sync", "-frozen", says=["installed 2 packages"])
+    # the lock's hash is the one git reads for the same commit
+    other = Project(manyan, base, "git", {"lib": {"git": lib.url, "version": "^1.1.0"}})   # the least a range takes
+    other.run("-sync")
+    check(other.read("tlasm.lock")["packages"]["lib"]["hash"] == packages["lib"]["hash"], "the archive's hash")
+    lock = p.read("tlasm.lock")
+    lock["packages"]["lib"]["hash"] = "sha256:" + "0" * 64
+    (p.dir / "tlasm.lock").write_text(json.dumps(lock))
+    shutil.rmtree(p.dir / "tlasm_modules")
+    run(p, "-sync", status=255, says=["do not have tlasm.lock's hash"])
+
+    # what only git can read needs it: another host, ssh, and attributes that
+    # change what an archive holds
+    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none"]):
+        q = Project(manyan, base, f"q{i}", {"lib" if "crlf" not in url else "crlf": {"git": url, "version": "^1.0.0"}})
+        run(q, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
+
+
 def community(p, installed_of):
     check(set(installed_of) <= set(p.installed()) and "SequencesExt.tla" in installed_of, p.installed())
     for name, (extends, body, says) in COMMUNITY_SPECS.items():
@@ -1204,7 +1300,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:

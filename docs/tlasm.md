@@ -372,6 +372,10 @@ No `models`, an entry it cannot run, or a `tlasm.lock` or `tlasm_modules/`
 that does not match `tlasm.json` is an error before any model runs; a
 project with no dependencies needs no lock.
 
+A model's spec finds the package's own modules wherever it lies: after its
+own directory and before `tlasm_modules/`, `-test` searches the directories
+of the package's `modules`, else `modules/`, else its root.
+
 ## The directory
 
 `tlasm_modules/` holds every package's module files, side by side, each
@@ -400,7 +404,7 @@ spec and among its own modules. Copy the files beside the spec.
 Manyan's C program and its Python, npm and Rust packages each implement
 this standard, and behave as one: a project is moved from one to another
 with no file changed. The packages run no `git`, `curl` or `tar`; the C
-program does. `tests/tlasm.py MANYAN --impl c|python|js|rust` is the suite
+program may ([Fetching](#fetching-in-the-c-program)). `tests/tlasm.py MANYAN --impl c|python|js|rust` is the suite
 each must pass.
 
 What must be the same:
@@ -473,6 +477,34 @@ What must be the same:
 - **Fetching**: `file://`, `https://` and SSH sources, a commit by its name,
   and from a server that gives none by name, all its branches and tags. A
   file is taken as git stores it.
+
+## Fetching in the C program
+
+A package on `https://github.com/OWNER/NAME` or `https://gitlab.com/PATH`
+is read without git: its tags and `HEAD` from the repository's ref
+advertisement, and a commit's files from the host's `.tar.gz` archive of it.
+The lock file is the same either way.
+
+Every other source (`ssh://`, `user@host:path`, `file://`, any other host)
+is read by running `git`, with its configuration: credential helpers,
+`url.insteadOf`, proxies. So is a package on those two hosts when its
+archive will not do: the request fails, a file is not in it, or a
+`.gitattributes` of the commit would change what an archive holds
+(`export-subst`, `export-ignore`, `eol`, `ident`,
+`working-tree-encoding`). Where `git` is not on `PATH`, that is an error
+naming the source.
+
+git's own configuration does not reach the archive requests: `insteadOf`
+and `http.proxy` apply only once git is run. The usual proxy variables, such
+as `https_proxy`, apply to both.
+
+A private repository on the two hosts is read with `GITHUB_TOKEN` or
+`GITLAB_TOKEN`, if set, or with the login in `~/.netrc` for the host.
+Without either, it is left to git.
+
+`MANYAN_TLASM_FORGE` takes the place of `https:/` in the two hosts'
+addresses, for tests: `file:///dir` reads `/dir/github.com/...`. No token is
+sent to it.
 
 ## CommunityModules
 
