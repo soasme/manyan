@@ -1,5 +1,23 @@
 Unreleased:
 
+2026-12-28 0.37.1:
+
+- A set of model values of two types is held unsorted, as TLC (#1415).
+- A product, function set or record set with a part that is not a set
+  is built as TLC builds it, and fails where TLC fails, with its message:
+  UNION of such a product (#1129, #1160), RandomElement of functions
+  from a non-set (#1160), and a failing membership or emptiness test of
+  a lazy set, with TLC's fingerprint stack trace (#1160).
+- A product whose factor can only be enumerated is left unsized until an
+  operation enumerates it, as TLC (#1412).
+- kSubset makes its elements without walking SUBSET S (#1413).
+- TLCSet keeps Nat, Int and other sets it cannot list, so TLCGet gives
+  TLC's error rather than an undefined value (#1349).
+- Of two configuration errors, the first is reported, as TLC does (#1139).
+- A checkpoint writes nothing for an empty array; a sanitized build
+  aborted there (#1438).
+- tests/tlasm.py, the conformance suite of every tlasm implementation.
+
 2026-12-28 0.37.0:
 
 Features:
@@ -48,6 +66,12 @@ Fixes and speed:
   once for the liveness checks, and on glibc the memory a state's
   evaluation frees is kept for the next (#169).
 - docs/backends.md: -backend stla runs a spec.
+
+2026-12-28 0.36.20:
+
+- With -recover and several workers, a worker's chunk of the state store
+  below the let-go boundary was not checkpointed, so a recovered check
+  could lose states and miss a violation (#1441; also in 0.37.0).
 
 2026-12-28 0.36.19:
 
