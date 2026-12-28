@@ -39716,7 +39716,11 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         Expr *b = e->args[0];
         Def *in;
         if ((b->kind == K_CALL || b->kind == K_DECL || b->kind == K_BOUND) && b->n == 0) name = b->def->name;
-        else if (b->kind == K_INSTCALL && b->n == 0) name = instance_name(b, &in);
+        else if (b->kind == K_INSTCALL && b->n == 0) {   /* not through H(d): TLC keeps the property's */
+            int params = 0;
+            for (int i = 0; i < b->ndefs; i++) params |= b->defs[i]->nparams;
+            if (!params) name = instance_name(b, &in);
+        }
         else if (b->kind == X_BOOL) name = intern(b->num ? "TRUE" : "FALSE");
     }
     *out = xrealloc(*out, sizeof(Part) * (size_t)(*n + 1));
