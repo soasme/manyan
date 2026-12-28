@@ -943,6 +943,9 @@ static void fp_leave(Expr *where) { fp_depth -= where != NULL; }
    through. */
 static int tracking;   /* 1 while replaying an error; 2 while counting coverage, which does not */
 
+/* A state's number: past 2^31 under -fpstop (#1149). */
+typedef int64_t StateId;
+
 /* -vacuity: each disjunct, implication antecedent, ~> and fairness the
    pass after the check looks at, and whether it ever did anything. */
 typedef struct { Expr *e, *loc; Env *env; char kind, did; } Vacuum;   /* what is noted is e in env, and told of at loc */
@@ -963,7 +966,7 @@ static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
 static void print_empty_stack(void);
 static void print_evaluating(void);
-static int tlc_fails_twice(int s);
+static int tlc_fails_twice(StateId s);
 static void live_replay(void);
 static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
 
@@ -20761,20 +20764,22 @@ static int metadir_shift(void);
 
 static StateRec *states;
 
-static inline uint64_t state_fp(int s) { return (uint64_t)states[s].fp_hi << 32 | states[s].fp_lo; }
-static inline size_t state_off(int s) { return (size_t)((uint64_t)(states[s].high & 0xff) << 32 | states[s].off_lo); }
-static inline int state_action(int s) { return (int32_t)states[s].high >> ACTION_SHIFT; }
+static inline StateRec *state_at(StateId s) { return &states[s]; }
+static inline uint64_t state_fp(StateId s) { return (uint64_t)state_at(s)->fp_hi << 32 | state_at(s)->fp_lo; }
+static inline size_t state_off(StateId s) { return (size_t)((uint64_t)(state_at(s)->high & 0xff) << 32 | state_at(s)->off_lo); }
+static inline int state_action(StateId s) { return (int32_t)state_at(s)->high >> ACTION_SHIFT; }
 /* The state s was found from, or -1 for an initial state. */
-static inline int state_parent(int s) {
-    uint64_t p = (uint64_t)(states[s].high >> PARENT_SHIFT & 7) << 32 | states[s].parent_lo;
-    return p ? (int)(p - 1 - MANYAN_PARENT_BIAS) : -1;
+static inline StateId state_parent(StateId s) {
+    uint64_t p = (uint64_t)(state_at(s)->high >> PARENT_SHIFT & 7) << 32 | state_at(s)->parent_lo;
+    return p ? (StateId)(p - 1 - MANYAN_PARENT_BIAS) : -1;
 }
-static int *level_at, nlevels, caplevels;   /* the first state of each level: states are added level by level */
+static StateId *level_at;
+static int nlevels, caplevels;   /* the first state of each level: states are added level by level */
 
 static int depth_last;   /* the level state_depth found last: it is asked of one level's states in a row */
 
 /* The level of state s, 1 for an initial state. */
-static int state_depth(int s) {
+static int state_depth(StateId s) {
     int at = depth_last;
     if (at < nlevels && level_at[at] <= s && (at + 1 == nlevels || level_at[at + 1] > s)) return at + 1;
     int lo = 0, hi = nlevels;   /* the last level that starts at or before s */
@@ -20787,7 +20792,7 @@ static int state_depth(int s) {
 }
 static Edges *state_edges;   /* each state's, kept for liveness checking */
 static int capedges;
-static int nstates, capstates;
+static StateId nstates, capstates;
 static Buf store;   /* the states' values, each state's in turn */
 static Buf vals;    /* the values states share, interned: apart from the states, so that those expanded can go */
 /* The fingerprint set: open addressing on the fingerprint, each slot its
@@ -21194,15 +21199,15 @@ static void fp_spill(void) {
         fp_runs[nfp_runs-- - 2] = m;
     }
     fp_gen++;
-    fp_spilled = nstates;
+    fp_spilled = (int)nstates;
     memset(fp_table, 0, sizeof *fp_table * (size_t)fp_size);
 }
 
 /* Whether the table is full, so its states go to the file. */
 static int fp_full(void) { return fp_cap && (nstates - fp_spilled + 1) * 2 >= fp_cap; }
 
-static void print_counts(int queued);
-static int expanded;
+static void print_counts(StateId queued);
+static StateId expanded;
 
 /* The bytes of fingerprint set a state found takes. */
 static int fp_sorted;   /* the table's size, once least_fp_distance has put its fingerprints in order */
@@ -21258,19 +21263,19 @@ static void fp_project(void) {
     int n = nlevels - 1;   /* the last is still being found */
     if (n < 2) return;
     int *l = xmalloc(sizeof *l * (size_t)n);
-    for (int i = 0; i < n; i++) l[i] = level_at[i + 1] - level_at[i];
+    for (int i = 0; i < n; i++) l[i] = (int)(level_at[i + 1] - level_at[i]);   /* a level's states: under 2^31 */
     double total = levels_projection(l, n);
     fprintf(stderr, "manyan: level %d has %d states, %.2f times the level before; ", n, l[n - 1], (double)l[n - 1] / (l[n - 2] ? l[n - 2] : 1));
     if (total > 0) fprintf(stderr, "projection: about %.3g states in all (rough)", total < nstates ? (double)nstates : total);
     else fputs("no projection of the states in all: the levels have not yet fallen off", stderr);
-    fprintf(stderr, ", %d found, room for %d\n", nstates, fp_cap / 2);
+    fprintf(stderr, ", %" PRId64 " found, room for %d\n", nstates, fp_cap / 2);
     xfree(l);
 }
 
 /* A full table goes to the file, or with -fpstop ends the check. */
 static void fp_overflow(void) {
     if (!fp_stop) { fp_spill(); return; }
-    message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %d states, at %.1f bytes a state.\n", nstates, fp_bytes_each());
+    message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %" PRId64 " states, at %.1f bytes a state.\n", nstates, fp_bytes_each());
     fp_project();
     print_counts(nstates - expanded);
     stop(MANYAN_FPSET_FULL);
@@ -21278,7 +21283,7 @@ static void fp_overflow(void) {
 
 static int fp_index_asked(void);
 
-static void fp_insert(int idx) {
+static void fp_insert(StateId idx) {
     /* not while workers read the table at a level, but that -fpstop, which
        moves nothing, ends the check at the first state past its budget */
     if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
@@ -21321,18 +21326,19 @@ static void fp_insert(int idx) {
     }
     if (fp_cap && !fp_recent) fp_recent = nworkers > 1 ? shared(sizeof *fp_recent << 29) : mapped(sizeof *fp_recent << 29);
     if (fp_recent) fp_recent[idx - fp_spilled] = state_fp(idx);
-    fp_put(fp_table, fp_size, state_fp(idx), idx);
+    fp_put(fp_table, fp_size, state_fp(idx), (int)idx);
 }
 
 /* With -metadir, and no temporal property to check them again, the
    states expanded are let go as TLC's DiskStateQueue does: those before
    gone_states may have left the store, and a trace rebuilds them from
    their fingerprints, as TLC rebuilds its from its trace file. */
-static int queue_only, gone_states;
+static int queue_only;
+static StateId gone_states;
 static size_t gone_low, gone_high;   /* the store's bytes let go: to gone_low, and of the workers' half to gone_high */
-static int recovered_states;   /* a checkpoint's, its workers' half after the search's: in no order */
+static StateId recovered_states;   /* a checkpoint's, its workers' half after the search's: in no order */
 
-static Value **decode_state(int idx) {
+static Value **decode_state(StateId idx) {
     Value **st = NEWN(Value *, nvars);
     const char *p = store.s + state_off(idx);
     for (int i = 0; i < nvars; i++) st[i] = decode(&p);
@@ -21742,7 +21748,7 @@ static int store_mapped;   /* and so is the store */
 
 /* Room for state s's steps: as many as there may be states, mapped once
    from a file with -metadir. */
-static void edges_cover(int s) {
+static void edges_cover(StateId s) {
     if (s < capedges) return;
     if (!state_edges && (state_edges = backed("state_edges", sizeof(Edges) * (size_t)MAX_STATES))) {
         capedges = MAX_STATES;
@@ -21769,7 +21775,7 @@ static void keep_wide(int s, Value **st, int64_t level) {
 }
 
 /* A new state, encoded at off in the store. */
-static int add_record(size_t off, uint64_t fp, int parent, int action, int depth) {
+static StateId add_record(size_t off, uint64_t fp, StateId parent, int action, int depth) {
     if (nstates == capstates) {
         if (nworkers > 1 || states_mapped) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         capstates = capstates ? capstates * 2 : 1024;
@@ -21777,7 +21783,7 @@ static int add_record(size_t off, uint64_t fp, int parent, int action, int depth
     }
     states[nstates] = state_rec(fp, parent, off, action);
     while (nlevels < depth) {
-        if (nlevels == caplevels) level_at = xrealloc(level_at, sizeof(int) * (size_t)(caplevels = caplevels ? 2 * caplevels : 64));
+        if (nlevels == caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = caplevels ? 2 * caplevels : 64));
         level_at[nlevels++] = nstates;
     }
     if (ntemporal_props) edges_cover(nstates);
@@ -21972,20 +21978,20 @@ static void encode_viewed(Buf *b, Value **st) {
 }
 
 static Buf add_one;   /* the state's values go in the store before it */
-static int add_state(Value **st, uint64_t fp, int parent, int action, int depth) {
+static StateId add_state(Value **st, uint64_t fp, StateId parent, int action, int depth) {
     if (layout_checking) layout_check(st);
     add_one.n = 0;
     if (view_expr) encode_viewed(&add_one, st);
     else encode_state(&add_one, st);
-    int s = add_record(store_put(add_one.s, add_one.n), fp, parent, action, depth);
-    keep_wide(s, st, depth);
+    StateId s = add_record(store_put(add_one.s, add_one.n), fp, parent, action, depth);
+    keep_wide((int)s, st, depth);   /* -fpwidth's states end at an int's */
     return s;
 }
 
 /* ---------------------------------------------------------------- reporting */
 
 static int max_depth = 1;
-static int expanded;          /* states taken off the queue */
+static StateId expanded;      /* states taken off the queue */
 
 static void fprint_state(FILE *f, Value **st) {
     if (nvars == 1) {
@@ -22133,9 +22139,9 @@ static void print_mapping(const Check *p, Value **st, Value **next);
    queued; one seen is skipped; an error is the run's; a violation ends it. */
 static int replay_counting, replay_violated, replay_invariant;   /* replay_invariant: the error was an invariant's */
 static int replay_action, replay_dumped;   /* the action replayed; the steps it finds, less those written before */
-static int expanding;
+static StateId expanding;
 static FILE *dump_file;
-static void dump_edge(int from, uint64_t to, int action);
+static void dump_edge(StateId from, uint64_t to, int action);
 static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **prev);
 static int replay_fresh, replay_queued;   /* the states it finds and queues */
 static uint64_t *replay_fps;
@@ -22391,7 +22397,7 @@ static int state_prints(Value **st) {
     return printed;
 }
 
-static _Noreturn void unrecovered(int bug, int s, Value **st) {
+static _Noreturn void unrecovered(int bug, StateId s, Value **st) {
     message(2123, M_ERROR, "Failed to recover the initial state from its fingerprint.\n");
     if (bug == 2) message(2128, M_ERROR, "This is probably a TLC bug(2 %lld).\n", (long long)state_fp(s));
     else message(2128, M_ERROR, "This is probably a TLC bug(%d).\n", bug);
@@ -22409,7 +22415,7 @@ static _Noreturn void unrecovered(int bug, int s, Value **st) {
 /* State s, at level `level`, as TLC rebuilds it from `from`: from st, its
    values, or, gone, from its fingerprint. One not found is TLC's bug
    (unless 0, where st is kept). */
-static Value **rebuilt(Value **from, Value **st, int s, int64_t level, int bug) {
+static Value **rebuilt(Value **from, Value **st, StateId s, int64_t level, int bug) {
     if (st) replay(from, st, level);
     else replay_to(from, state_fp(s), 1, level);
     if (!replay_found && (bug || !st)) unrecovered(bug ? bug : 2, s, st);
@@ -22417,7 +22423,7 @@ static Value **rebuilt(Value **from, Value **st, int s, int64_t level, int bug) 
 }
 
 /* State s's values, or NULL if it is gone. */
-static Value **kept_state(int s) { return s < gone_states ? NULL : decode_state(s); }
+static Value **kept_state(StateId s) { return s < gone_states ? NULL : decode_state(s); }
 
 /* After an evaluation error TLC evaluates Init, or the next-state action
    of the state it failed in, again to locate the error: from == NULL
@@ -22600,7 +22606,7 @@ static int fingerprints(Value **st, int level) {
    that it cannot fingerprint, finds next again and prints it: as observed,
    with an ALIAS that gives a record, unless that keeps a variable of an
    initial s as it is. */
-static int alias_finds(int s, Value **next) {
+static int alias_finds(StateId s, Value **next) {
     if (!alias_name) return 0;
     Value **st = decode_state(s);
     Buf why = {0};
@@ -22848,13 +22854,13 @@ static void print_error_exception(const char *cls, const char *then) {
 static int next_as_made;
 static Value **lost_next;
 
-static void print_trace_states(int s1, Value **s2, int action, int print) {
+static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     int n = 0;
-    for (int i = s1; i >= 0; i = state_parent(i)) n++;
-    int *path = NEWN(int, n);
+    for (StateId i = s1; i >= 0; i = state_parent(i)) n++;
+    StateId *path = NEWN(StateId, n);
     Value ***st = NEWN(Value **, n + 1);
     int k = n;
-    for (int i = s1; i >= 0; i = state_parent(i)) path[--k] = i;
+    for (StateId i = s1; i >= 0; i = state_parent(i)) path[--k] = i;
     for (int i = 0; i < n; i++) st[i] = kept_state(path[i]);
     /* Each state as TLC rebuilds it, from the one before as rebuilt. */
     for (int i = 0; i + 1 < n; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0);
@@ -22903,7 +22909,7 @@ static const char *trace_failure_java;
    2: the error is left unreported). As TLC, an error rebuilding a state
    ends the behavior there, reported as an exception: returns the exit
    status of that error, 0 if none. */
-static int trace_states(int s1, Value **s2, int action, int print) {
+static int trace_states(StateId s1, Value **s2, int action, int print) {
     integers_read |= print;
     EvalState s = eval_save();
     ErrorState e = error_save();
@@ -22929,7 +22935,7 @@ static int trace_states(int s1, Value **s2, int action, int print) {
     error_restore(&e);
     return failed;
 }
-static int print_trace(int s1, Value **s2, int action) { return trace_states(s1, s2, action, 1); }
+static int print_trace(StateId s1, Value **s2, int action) { return trace_states(s1, s2, action, 1); }
 
 static struct { int name, module; } *posts;   /* the POSTCONDITIONs, and the module of each -postCondition */
 static int nposts;
@@ -23087,13 +23093,13 @@ static int check_posts(int after_error) {
    by its rebuilding the behavior for its POSTCONDITIONs, which evaluates
    Init and Next again, then checking them; after an error evaluating
    (erred), their CounterExample is empty. */
-static void rebuild_for_posts(int s1, Value **s2, int action, int erred) {
+static void rebuild_for_posts(StateId s1, Value **s2, int action, int erred) {
     trace_states(s1, s2, action, 0);
     if (erred) post_trace.n = 0;
     check_posts(1);
 }
 
-static int reported_trace(int s1, Value **s2, int action) {
+static int reported_trace(StateId s1, Value **s2, int action) {
     int failed = print_trace(s1, s2, action);
     rebuild_for_posts(s1, s2, action, 0);
     return failed;
@@ -23102,7 +23108,7 @@ static int reported_trace(int s1, Value **s2, int action) {
 /* TLC's report of an error evaluating a step from state s1, to s2 by
    action: an error of its own evaluator as an unexpected exception, one
    of a standard module's operators plainly. */
-static void print_next_failure(int s1, Value **s2, int action, int status) {
+static void print_next_failure(StateId s1, Value **s2, int action, int status) {
     if (status == MANYAN_FAILURE_EVAL && error_module != 1)
         print_error_exception(error_java ? error_java : "java.lang.RuntimeException", ": ");
     else
@@ -23249,7 +23255,7 @@ static void report_success(int64_t generated, int64_t distinct) {
     end_message(2193);
 }
 
-static void print_counts(int queued) {
+static void print_counts(StateId queued) {
     level_tallied();
     if (part_states) {   /* most states are the partitions' */
         report_counts(generated, part_states, part_left, max_depth);
@@ -23257,8 +23263,8 @@ static void print_counts(int queued) {
         return;
     }
     if (dfid_max >= 0) {   /* TLC's -dfid counts no queue and no depth */
-        tool_message(2206, "Progress(-1) at %s: %" PRId64 " states generated, %d distinct states found, -1 states left on queue.\n", now_text(), generated, nstates);
-        message(2204, M_INFO, "%" PRId64 " states generated, %d distinct states found.\n", generated, nstates);
+        tool_message(2206, "Progress(-1) at %s: %" PRId64 " states generated, %" PRId64 " distinct states found, -1 states left on queue.\n", now_text(), generated, nstates);
+        message(2204, M_INFO, "%" PRId64 " states generated, %" PRId64 " distinct states found.\n", generated, nstates);
         found_counts(generated, nstates, -1, -1);
         fflush(stdout);
         return;
@@ -23269,7 +23275,7 @@ static void print_counts(int queued) {
 
 /* ---------------------------------------------------------------- search */
 
-static int expanding = -1;    /* the state whose successors are generated */
+static StateId expanding = -1;    /* the state whose successors are generated */
 static int expanding_depth;   /* its depth */
 static Value **expanding_state;
 static Value **succ;          /* the assignment the generator fills */
@@ -25909,7 +25915,7 @@ static int guard_fails(FastAct *fa) {
 }
 
 static int ly_lowered(int a);
-static void add_edge(int from, int to, int action);
+static void add_edge(StateId from, StateId to, int action);
 static int *fg_first, *fg_last, fg_capacts;   /* each action's successors in fg_out; fg_first -1 if the interpreter's */
 
 /* The successors of the actions from the current state, from action
@@ -29000,7 +29006,7 @@ static LyAct *ly_lower_action(Action *a) {
 static uint64_t *ly_cw, *ly_nw;   /* the state's words, its successor's */
 static uint64_t *ly_out;          /* the successors found, ly_words each */
 static int ly_nout, ly_capout;
-static int ly_loaded = -1;        /* the state ly_cw holds, -1 none */
+static StateId ly_loaded = -1;    /* the state ly_cw holds, -1 none */
 static uint64_t *ly_chash;        /* each variable's hash in it, once found */
 static char *ly_chashed;
 static uint64_t *ly_csum, *ly_cn; /* a subset variable's: its elements' hashes' sum, their number */
@@ -29348,7 +29354,7 @@ static void ly_gen(Ln *s, LyK *k) {
 static int ly_lowered(int a) { return layout_lowering && ly_acts && ly_acts[a]; }
 
 /* State idx's words: 0 if a value of it is not packed. */
-static int ly_load(int idx) {
+static int ly_load(StateId idx) {
     if (ly_loaded == idx) return 1;
     if (!ly_woff) {
         ly_woff = xcalloc((size_t)nvars + 1, sizeof(int));
@@ -29509,7 +29515,7 @@ static void ly_add(int j, uint64_t fp) {
         buf_add(&ly_record, (const char *)(w + ly_woff[i]), (size_t)(layouts[i]->bits + 7) / 8);
     }
     int depth = expanding_depth + 1;
-    int idx = add_record(store_put(ly_record.s, ly_record.n), fp, expanding, cur_action, depth);
+    StateId idx = add_record(store_put(ly_record.s, ly_record.n), fp, expanding, cur_action, depth);
     if (depth > max_depth) max_depth = depth;
     if (ntemporal_props) add_edge(expanding, idx, cur_action);
     succ_count++, generated++, violation_fresh = 0;
@@ -29548,7 +29554,7 @@ static int ly_compare_emit(void) {
 
 /* Action a from state idx, lowered: its successors emitted, 1; 0 if the
    engine is to generate it. */
-static int ly_expand(int idx, int a) {
+static int ly_expand(StateId idx, int a) {
     if (!ly_acts) {
         ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
         for (int i = 0; i < nactions; i++) ly_acts[i] = ly_lower_action(&actions[i]);
@@ -29753,11 +29759,11 @@ static void edges_room(Edges *r) {
     r->capedges = r->nedges + 1;
 }
 
-static void add_edge(int from, int to, int action) {
+static void add_edge(StateId from, StateId to, int action) {
     Edges *r = &state_edges[from];
     for (int i = 0; i < r->nedges; i++) if (r->edges[2 * i] == to) return;
     if (r->nedges == r->capedges) edges_room(r);
-    r->edges[2 * r->nedges] = to;
+    r->edges[2 * r->nedges] = (int)to;   /* liveness's states number from 0 */
     r->edges[2 * r->nedges + 1] = action;
     r->nedges++;
 }
@@ -29784,7 +29790,7 @@ static void drop_sources(Value *v) {
 }
 /* A state as made, which TLC's state queue gives back as written, but,
    written out and read back, with no sources. */
-static void keep_made(int idx, Value **st) {
+static void keep_made(StateId idx, Value **st) {
     if (!dump_file) return;
     if (idx >= nmade) {
         int n = nmade ? nmade : 64;
@@ -29802,7 +29808,7 @@ static void keep_made(int idx, Value **st) {
     }
     arena = saved;
 }
-static Value **expanded_state(int idx) {
+static Value **expanded_state(StateId idx) {
     if (idx < nmade && made_states[idx]) return made_states[idx];
     ids_on = !dump_file;
     Value **st = NEWN(Value *, nvars);
@@ -29879,10 +29885,10 @@ static char *dot_label(Value **st, Value **prev, int level) {
     return b.s;
 }
 
-static void dump_rank(int idx) {
+static void dump_rank(StateId idx) {
     if (dump_nranked && dump_ranked[dump_nranked - 1] == idx) return;
     if (dump_nranked == capdump_ranked) dump_ranked = xrealloc(dump_ranked, sizeof(int) * (size_t)(capdump_ranked = 2 * capdump_ranked + 16));
-    dump_ranked[dump_nranked++] = idx;
+    dump_ranked[dump_nranked++] = (int)idx;
 }
 
 /* The start of the dot file, as TLC writes it. */
@@ -29914,7 +29920,7 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
     if (label != shown) xfree(label);
     xfree(shown);
 }
-static void dump_node(int idx, Value **st, Value **prev) {
+static void dump_node(StateId idx, Value **st, Value **prev) {
     dump_state(state_fp(idx), state_parent(idx) < 0, state_depth(idx), st, prev);
     if (!dump_text && state_parent(idx) < 0) dump_rank(idx);
 }
@@ -29933,7 +29939,7 @@ static int dump_color(int action) {
 }
 
 /* A step's line; pred, the constraint that discards its successor, or NULL. */
-static void dump_arrow(int from, uint64_t to, int action, const char *pred) {
+static void dump_arrow(StateId from, uint64_t to, int action, const char *pred) {
     if (state_parent(from) >= 0) dump_rank(from);
     char color[16] = "black";
     if (dump_actions & MANYAN_DUMP_COLORIZE) snprintf(color, sizeof color, "%d", dump_color(action));
@@ -29955,7 +29961,7 @@ static void dump_arrow(int from, uint64_t to, int action, const char *pred) {
     xfree(label.s);
 }
 
-static void dump_edge(int from, uint64_t to, int action) {
+static void dump_edge(StateId from, uint64_t to, int action) {
     if (dump_text) return;
     dump_redo = xrealloc(dump_redo, sizeof(uint64_t) * (size_t)(dump_nredo + 2));
     dump_redo[dump_nredo++] = to, dump_redo[dump_nredo++] = (uint64_t)action;
@@ -29965,7 +29971,7 @@ static void dump_edge(int from, uint64_t to, int action) {
 static int try_fingerprint(Value **st, uint64_t *fp);
 
 /* -dump dot,constrained: the step to st, which c discards, and st. */
-static void dump_discarded(int from, Value **st, Value **prev, int action, Check *c, int depth) {
+static void dump_discarded(StateId from, Value **st, Value **prev, int action, Check *c, int depth) {
     uint64_t fp;
     if (dump_text || !try_fingerprint(st, &fp)) return;
     Expr *e = c->def && c->def->body && c->expr->kind == K_CALL && c->expr->def == c->def ? c->def->body : c->expr;
@@ -30160,7 +30166,7 @@ static int init_emit(void) {
         violation = check_initial(st);
         return violation != 0;
     }
-    int idx = add_state(st, fp, -1, -1, 1);
+    StateId idx = add_state(st, fp, -1, -1, 1);
     keep_made(idx, st);
     if (dump_file) dump_node(idx, st, NULL);
     Region *r = region_open();   /* what checking the state made: one of many */
@@ -30293,7 +30299,7 @@ static void report_replay_bad(void) {
 
 static int live_fails(int own);
 static int live_fails_from(int lo, int own);
-static int live_stack(int idx);
+static int live_stack(StateId idx);
 static int live_report(int fp);
 static void live_print(int fp);
 static void live_watch(int n);
@@ -30525,9 +30531,9 @@ static int check_step(Value **st) {
     return bad;
 }
 
-static void note_expanded(int idx);
-static int live_cut_in(int n);
-static int checked_by_worker(uint64_t fp, int idx);
+static void note_expanded(StateId idx);
+static int live_cut_in(StateId n);
+static int checked_by_worker(uint64_t fp, StateId idx);
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -30615,7 +30621,7 @@ static int next_emit(void) {
     violation_fresh = found < 0;
     if (found < 0) {
         int depth = expanding_depth + 1;
-        int idx = add_state(st, fp, expanding, cur_action, depth);
+        StateId idx = add_state(st, fp, expanding, cur_action, depth);
         keep_made(idx, st);
         if (dump_file) dump_edge(expanding, fp, cur_action), dump_node(idx, st, cur_state);
         if (depth > max_depth) max_depth = depth;
@@ -31275,7 +31281,7 @@ static int64_t cov_hll_count(const unsigned char *m) {
    it, and a new state of the model found by an action, and its values. */
 static int cov_emit(Cov *leaf) {
     Cov *r = leaf->root, *at = cov_at;
-    int was = nstates;
+    StateId was = nstates;
     cov_reached++;
     if (gen_init) cov_inc(&leaf->count, 1), cov_inc(&r->count, r->rel == 'I');
     cov_at = NULL;
@@ -31864,16 +31870,16 @@ static int ngen_after;
 static int live_cut = -1;   /* the state TLC stopped expanding at in its temporal checks */
 static int live_error_at = -1;   /* the state TLC met an error of the properties at, as it looks for one before */
 static void print_counts_after(int s);
-static void live_print_state(int s);
+static void live_print_state(StateId s);
 static int nprint_groups;   /* the groups whose evaluation prints: live_init_lits */
 static int groups_for_coverage;   /* followed only to count, which checkpoints need not stop for */
 static long *dumped_after, *dumped_from;   /* -dump: the file's length once each state was expanded, and as it began */
 static long dump_from;
 static int *ranked_after;
-static void note_expanded(int idx) {
+static void note_expanded(StateId idx) {
     if (!ntemporal_props) return;
     if (idx >= ngen_after) {
-        int n = idx + 1 > 2 * ngen_after ? idx + 1 : 2 * ngen_after;
+        int n = idx + 1 > 2 * ngen_after ? (int)idx + 1 : 2 * ngen_after;
         gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)n);
         if (dump_file) {
             dumped_after = xrealloc(dumped_after, sizeof(long) * (size_t)n);
@@ -31892,9 +31898,9 @@ static void note_expanded(int idx) {
    first n states are expanded; if so it is printed. */
 static int open_prefix(void);
 
-static int live_cut_in(int n) {
+static int live_cut_in(StateId n) {
     if (minimize) return 0;
-    int saved_expanded = expanded;
+    StateId saved_expanded = expanded;
     expanded = n;
     /* Mid-search, the step's values are in the scratch arena, which the
        checks reset: they have one of their own. */
@@ -31947,7 +31953,7 @@ static void dump_again(int s) {
    states are numbered in the order it finds them. */
 static int *seen_after, nseen_after;
 static int last_seen(int s) {
-    if (s >= expanded && expanded > 0) s = expanded - 1;   /* none found since */
+    if (s >= expanded && expanded > 0) s = (int)expanded - 1;   /* none found since */
     for (; nseen_after <= s; nseen_after++) {
         int seen = nseen_after ? seen_after[nseen_after - 1] : 0, i = nseen_after;
         if (!i) while (seen + 1 < nstates && state_parent(seen + 1) == -1) seen++;
@@ -31975,8 +31981,8 @@ static void one_process(const char *why) {
 /* TLC's report of the search's progress each minute, the first after a
    minute: what a long check has found so far, and once if the workers
    gave back most states. */
-static int64_t progress_ms, progress_generated, progress_expanded;
-static int progress_distinct, progress_noted;
+static int64_t progress_ms, progress_generated, progress_expanded, progress_distinct;
+static int progress_noted;
 static int64_t given_back;        /* states the workers gave back to the search */
 static void progress_from_now(void) {
     progress_ms = run_ms(), progress_generated = generated, progress_distinct = nstates, progress_expanded = expanded;
@@ -32000,15 +32006,15 @@ static void progress(void) {
 
 /* Expands state idx: its successors join the search. Returns the exit
    status of a violation it reports, 0 if none. */
-static int expand_successors(int idx);
-static int expand_state(int idx) {
+static int expand_successors(StateId idx);
+static int expand_state(StateId idx) {
     as_worker = 1;
     int status = expand_successors(idx);
     as_worker = 0;
     return status;
 }
-static int expand_one(int idx);
-static int expand_successors(int idx) {
+static int expand_one(StateId idx);
+static int expand_successors(StateId idx) {
     if (state_memo_arena.head && state_memo_arena.head->next) arena_reset(&state_memo_arena);
     ids_drop();
     subst_memos_drop();
@@ -32018,7 +32024,7 @@ static int expand_successors(int idx) {
     return v;
 }
 
-static int expand_one(int idx) {
+static int expand_one(StateId idx) {
     limit_poll();
     if (jit_on) jit_expanding(idx);
     expansion_printed = 0;
@@ -32051,7 +32057,7 @@ static int expand_one(int idx) {
             /* an error there TLC reports as it does any after the first: where it was */
             if (ntemporal_props) {
                 expanding = idx + 1;
-                if (live_fails_from(idx, 0)) print_evaluating();
+                if (live_fails_from((int)idx, 0)) print_evaluating();
                 expanding = idx;
             }
             print_counts(nstates - expanded - violation_fresh);
@@ -32137,7 +32143,8 @@ enum { CLAIMED, SETTLED, FAILED, WRITING };    /* a claim's state: its invariant
 
 typedef struct {
     atomic_int next;          /* the next batch to take */
-    int lo, hi, nbatches;     /* the level, Init's slices or the states for liveness */
+    StateId lo, hi;
+    int nbatches;     /* the level, Init's slices or the states for liveness */
     int level;                /* the level's depth */
     int job, per;             /* what of them a batch of per is */
     atomic_int starved;       /* a worker found the claim table full */
@@ -32396,13 +32403,13 @@ static void workers_alive(void) {
 /* Whether a worker checked the invariants of the new state fp, setting
    registers, as the search, expanding a state itself, adds it: idx. The
    search claims it otherwise, so that no worker checks it too. */
-static int checked_by_worker(uint64_t fp, int idx) {
+static int checked_by_worker(uint64_t fp, StateId idx) {
     if (!merging_claims) return 0;
     int made = 0;
     Claim *c = claim(fp, &made);
     if (!c) return 0;   /* no room: no worker finds room either */
     if (made) {
-        c->merged = idx + 1;
+        c->merged = idx < INT_MAX ? (int)idx + 1 : INT_MAX;
         atomic_store(&c->owner, (uint64_t)UINT32_MAX << 2 | SETTLED);
         return 0;
     }
@@ -32485,7 +32492,7 @@ static int worker_emit(void) {
 }
 
 static int mergeable(const Found *f, int nfound);
-static void worker_expand(int idx) {
+static void worker_expand(StateId idx) {
     as_worker = 1, cov_noting = coverage >= 0;
     w_unit = idx;
     size_t head = w_n;
@@ -32585,17 +32592,17 @@ static int run_batch(int b) {
     }
     batches[b].worker = w_id;
     batches[b].off = w_n;
-    int lo = control->lo + b * control->per, hi = lo + control->per < control->hi ? lo + control->per : control->hi;
-    if (control->job == INIT) worker_init(lo, hi);
-    else if (control->job == ATOMS) worker_atoms(lo, hi);
-    else if (control->job == EVALS) worker_evals(lo, hi);
-    else if (control->job == FPS) worker_fps(lo, hi);
-    else if (control->job == ORDERS) worker_orders(lo, hi);
-    else if (control->job == GROUPS) worker_groups(lo, hi);
-    else if (control->job == OFFERS) worker_offers(lo, hi);
-    else if (control->job == STEPS) worker_steps(lo, hi);
-    else if (control->job == PEMS) worker_pems(lo, hi);
-    else for (int idx = lo; idx < hi; idx++) worker_expand(idx);
+    StateId lo = control->lo + b * control->per, hi = lo + control->per < control->hi ? lo + control->per : control->hi;
+    if (control->job == INIT) worker_init((int)lo, (int)hi);
+    else if (control->job == ATOMS) worker_atoms((int)lo, (int)hi);
+    else if (control->job == EVALS) worker_evals((int)lo, (int)hi);
+    else if (control->job == FPS) worker_fps((int)lo, (int)hi);
+    else if (control->job == ORDERS) worker_orders((int)lo, (int)hi);
+    else if (control->job == GROUPS) worker_groups((int)lo, (int)hi);
+    else if (control->job == OFFERS) worker_offers((int)lo, (int)hi);
+    else if (control->job == STEPS) worker_steps((int)lo, (int)hi);
+    else if (control->job == PEMS) worker_pems((int)lo, (int)hi);
+    else for (StateId idx = lo; idx < hi; idx++) worker_expand(idx);
     atomic_store(&batches[b].done, 1);
     return 1;
 }
@@ -32797,10 +32804,10 @@ static int mergeable(const Found *f, int nfound) {
 
 /* The states a worker found from the state parent, or initial ones if it
    is -1, in order. */
-static void merge_found(int parent, const Found *f, int nfound) {
+static void merge_found(StateId parent, const Found *f, int nfound) {
     for (int k = 0; k < nfound; k++) {
         generated++;
-        int found = f[k].seen;
+        StateId found = f[k].seen;
         if (found == CONSTRAINED) continue;
         if (found <= CLAIM) {
             /* New this level: merged already, or added by the search itself. */
@@ -32817,22 +32824,22 @@ static void merge_found(int parent, const Found *f, int nfound) {
                     region_close(r);
                 }
             }
-            c->merged = found + 1;
+            c->merged = found < INT_MAX ? (int)found + 1 : INT_MAX;   /* past it, only that it is */
         }
         if (ntemporal_props && parent >= 0) add_edge(parent, found, f[k].action);
     }
 }
 
-static void merge_state(int idx, const Found *f, int nfound) {
+static void merge_state(StateId idx, const Found *f, int nfound) {
     expanding = idx;
     expanded = idx + 1;
     merge_found(idx, f, nfound);
     note_expanded(idx);
 }
 
-static int merge_level(int lo, int hi);
+static int merge_level(StateId lo, StateId hi);
 static int steal_batch(int b);
-static int merge_init(int lo, int hi);
+static int merge_init(StateId lo, StateId hi);
 static int merge_atoms(void);
 
 /* What worker i says, waited for; 0 if it ended. */
@@ -32889,8 +32896,8 @@ static void level_tallied(void) {
 
 /* The workers take [lo, hi), states of a level or Init's slices, in
    batches of per, with room for n claims; the search merges them. */
-static int run_level(int lo, int hi, int per, size_t n, int job) {
-    int nbatches = (hi - lo + per - 1) / per;
+static int run_level(StateId lo, StateId hi, int per, size_t n, int job) {
+    int nbatches = (int)((hi - lo + per - 1) / per);
     int want = job == EXPAND || job == INIT || nbatches >= nworkers ? nworkers - 1 : nbatches - 1;
     if (job == EXPAND && fp_full()) fp_overflow();
     if (jit_on && job == EXPAND) jit_expanding(lo);
@@ -32941,13 +32948,13 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
    table holds at most 16 claims a state of the level, so that a level
    after one of few states and many successors costs what its states do,
    not what all the states found do. */
-static int expand_level(int lo, int hi) {
+static int expand_level(StateId lo, StateId hi) {
     double g = growth > 1 ? growth : 1;
     int halved = 0;
-    for (int at = lo; at < hi;) {
-        int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : hi - lo;
+    for (StateId at = lo; at < hi;) {
+        int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : (int)(hi - lo);
         if ((part >>= halved) < 1) part = 1;   /* a state of more successors than claims: those that do not fit are given back */
-        int end = hi - at > part ? at + part : hi;
+        StateId end = hi - at > part ? at + part : hi;
         size_t want = (size_t)(4 * (end - at) * g), n = 4096;
         while (n < want && n < max_claims && n < 16 * (size_t)(hi - lo)) n *= 2;
         int64_t before = generated;
@@ -32972,15 +32979,15 @@ static int steal_batch(int b) {   /* batch b, or the next if -1 */
     return took;
 }
 
-static int merge_level(int lo, int hi) {
+static int merge_level(StateId lo, StateId hi) {
     for (int b = 0; b < control->nbatches; b++) {
         while (!atomic_load(&batches[b].done))
             if (!steal_batch(-1)) sched_yield(), workers_alive();
         progress();
         /* A batch given back has no results: the search expands it. */
         const char *p = batches[b].worker < 0 ? NULL : results[batches[b].worker] + batches[b].off;
-        int end = lo + (b + 1) * BATCH < hi ? lo + (b + 1) * BATCH : hi;
-        for (int idx = lo + b * BATCH; idx < end; idx++) {
+        StateId end = lo + (StateId)(b + 1) * BATCH < hi ? lo + (StateId)(b + 1) * BATCH : hi;
+        for (StateId idx = lo + (StateId)b * BATCH; idx < end; idx++) {
             if (p) {
                 int header[3];
                 memcpy(header, p, sizeof header);
@@ -33007,12 +33014,12 @@ static int merge_level(int lo, int hi) {
 
 /* Merges Init's slices [lo, hi) in order: the first one the workers did
    not compute cleanly, or hi. */
-static int merge_init(int lo, int hi) {
+static int merge_init(StateId lo, StateId hi) {
     int per = control->per;
     for (int b = 0; b < control->nbatches; b++) {
         while (!atomic_load(&batches[b].done))
             if (!steal_batch(-1)) sched_yield(), workers_alive();
-        int first = lo + b * per, end = first + per < hi ? first + per : hi;
+        int first = (int)lo + b * per, end = first + per < hi ? first + per : (int)hi;
         if (batches[b].worker < 0) return first;
         const char *p = results[batches[b].worker] + batches[b].off;
         for (int s = first; s < end; s++) {
@@ -33024,7 +33031,7 @@ static int merge_init(int lo, int hi) {
             merge_found(-1, f, header[1]);
         }
     }
-    return hi;
+    return (int)hi;
 }
 
 /* Waits for the workers to fill the atoms, filling some itself. */
@@ -33441,13 +33448,13 @@ static int dist_merge(int first, int end, const Buf *r) {
     return 0;
 }
 
-static void let_go(int next), checkpoint_due(int next);
+static void let_go(StateId next), checkpoint_due(StateId next);
 
 /* The level [lo, hi): its batches sent to the workers as they have room,
    and merged in order, the search waiting for each: it expands one
    itself only with no worker, as its merge would keep them waiting. */
-static int dist_level(int lo, int hi) {
-    int nb = (hi - lo + DIST_BATCH_STATES - 1) / DIST_BATCH_STATES;
+static int dist_level(StateId lo, StateId hi) {
+    int nb = (int)((hi - lo + DIST_BATCH_STATES - 1) / DIST_BATCH_STATES);
     dist_serial++;
     if (nb > ndist_batches) {
         dist_batches = xrealloc(dist_batches, sizeof *dist_batches * (size_t)nb);
@@ -33459,7 +33466,7 @@ static int dist_level(int lo, int hi) {
     if (lo == level_at[state_depth(lo) - 1])   /* else it goes on from a checkpoint, with the counts it kept */
         for (int k = 1; k <= 4; k++) dist_counts[k] = search_counter(k == 1 ? "distinct" : k == 2 ? "queue" : k == 3 ? "diameter" : "generated");
     for (int b = 0; b < nb; b++) {
-        int first = lo + b * DIST_BATCH_STATES, end = first + DIST_BATCH_STATES < hi ? first + DIST_BATCH_STATES : hi;
+        int first = (int)lo + b * DIST_BATCH_STATES, end = first + DIST_BATCH_STATES < hi ? first + DIST_BATCH_STATES : (int)hi;
         for (;;) {
             int ready = 0;
             for (int i = 0, c = b; i < npeers; i++) {
@@ -33467,8 +33474,8 @@ static int dist_level(int lo, int hi) {
                 while (peers[i].ready && peers[i].held < DIST_HELD) {
                     while (c < nb && dist_batches[c].peer != -1) c++;
                     if (c == nb) break;
-                    int f = lo + c * DIST_BATCH_STATES;
-                    dist_send(i, c, f, f + DIST_BATCH_STATES < hi ? f + DIST_BATCH_STATES : hi);
+                    int f = (int)lo + c * DIST_BATCH_STATES;
+                    dist_send(i, c, f, f + DIST_BATCH_STATES < hi ? f + DIST_BATCH_STATES : (int)hi);
                 }
             }
             if (dist_batches[b].peer == -2) break;
@@ -34269,7 +34276,7 @@ static void part_route_new(int from) {
     for (int idx = from; idx < nstates; idx++) {
         const char *p = store.s + state_off(idx), *q = p;
         for (int v = 0; v < nvars; v++) q = plain_end(q);
-        int parent = state_parent(idx);
+        StateId parent = state_parent(idx);
         part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), p, (uint32_t)(q - p));
     }
 }
@@ -34304,14 +34311,14 @@ typedef struct { int n, fp_size, nlevels; size_t bytes; } PartMark;
 
 static void part_forget(const PartMark *m) {
     if (fp_size == m->fp_size)   /* the latest first, which leaves the table as it was */
-        for (int idx = nstates - 1; idx >= m->n; idx--) {
+        for (int idx = (int)nstates - 1; idx >= m->n; idx--) {
             int j = (int)(state_fp(idx) & (uint64_t)(fp_size - 1));
             while (FP_INDEX(fp_table[j].state) != idx) j = (j + 1) & (fp_size - 1);
             fp_table[j].state = 0;
         }
     else {   /* grown since */
         memset(fp_table, 0, sizeof *fp_table * (size_t)fp_size);
-        for (int idx = 0; idx < m->n; idx++) fp_put(fp_table, fp_size, state_fp(idx), idx);
+        for (int idx = 0; idx < m->n; idx++) fp_put(fp_table, fp_size, state_fp(idx), (int)idx);
     }
     nstates = m->n, nlevels = m->nlevels, depth_last = 0, store.n = m->bytes;
 }
@@ -34352,7 +34359,7 @@ static int part_behavior(uint64_t fp) {
             const char *p = kept[n].s;
             int action = (int)dist_get32(&p) - 2;
             uint32_t len = dist_get32(&p);
-            idx = add_record(store_put(p, len), next, was, action, state_depth(was) + 1);
+            idx = (int)add_record(store_put(p, len), next, was, action, state_depth(was) + 1);
             continue;
         }
         found.n = 0;
@@ -34371,7 +34378,7 @@ static int part_behavior(uint64_t fp) {
             uint64_t got = dist_get64(&p);
             uint32_t len = dist_get32(&p);
             if (got == next) {
-                idx = add_record(store_put(p, len), got, was, action, state_depth(was) + 1);
+                idx = (int)add_record(store_put(p, len), got, was, action, state_depth(was) + 1);
                 break;
             }
             p += len;
@@ -34410,7 +34417,7 @@ static int part_search(void) {
     part_started = 1;
     fprintf(stderr, "manyan: the %d partitions are set\n", partitions);
     part_link();
-    int initial = nstates;
+    int initial = (int)nstates;
     part_route_new(0);
     int64_t level_new = part_close(held), total = level_new;
     int64_t said = run_ms();
@@ -34463,8 +34470,8 @@ static int part_search(void) {
         if (npart_unclean) qsort(part_unclean, npart_unclean, sizeof *part_unclean, u64_order);
         part_states = total, part_left = level_new;
         for (size_t i = 0; i < npart_unclean && !status && !exit_requested; i++) {
-            PartMark mark = {nstates, fp_size, nlevels, store.n};
-            int idx = part_behavior(part_unclean[i]), had = nstates;
+            PartMark mark = {(int)nstates, fp_size, nlevels, store.n};
+            int idx = part_behavior(part_unclean[i]), had = (int)nstates;
             status = expand_state(idx);
             if (!status) {
                 part_route_new(had);
@@ -34487,7 +34494,7 @@ static int part_search(void) {
     part_states = total, part_left = exit_requested ? level_new : 0;
     for (int k = 0; k < partitions; k++)
         fprintf(stderr, "manyan: partition %d of %d held %" PRId64 " states\n", k + 1, partitions, held[k]);
-    fprintf(stderr, "manyan: the coordinator held %d states, %d of them initial\n", nstates, initial);
+    fprintf(stderr, "manyan: the coordinator held %" PRId64 " states, %d of them initial\n", nstates, initial);
     if (!exit_requested) report_success(generated, total);
     print_counts(0);
     return MANYAN_OK;
@@ -34688,7 +34695,7 @@ static void dist_keep(const char *path, const char *text, size_t n) { (void)path
 static int dist_listen(void) { fputs("manyan: -coordinator needs a build that can fork\n", stderr); return 0; }
 static void dist_wait(void) {}
 static void dist_stop(void) {}
-static int dist_level(int lo, int hi) { (void)lo, (void)hi; return 0; }
+static int dist_level(StateId lo, StateId hi) { (void)lo, (void)hi; return 0; }
 static int dist_serve(void) { return MANYAN_ERROR; }
 static int part_search(void) { return MANYAN_ERROR; }
 static int dist_emit(void) { return 0; }
@@ -34828,7 +34835,7 @@ static void compare_stack(Buf *b, Value *v) {
 
 /* With -continue TLC prints the behavior to the state again, and comparing
    fails: its FingerprintException, from the given lines of TLCTrace. */
-static void lost_again(int idx, Value *v, int line, int concurrent) {
+static void lost_again(StateId idx, Value *v, int line, int concurrent) {
     print_trace(idx, NULL, 0);
     Buf b = {0};
     buf_puts(&b, "tlc2.tool.FingerprintException\n"
@@ -34917,14 +34924,16 @@ static int checkpoint_gzip;
 static const char *recover_from;
 static struct timespec checkpoint_last;
 
-#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 2"   /* and the layout of its records */
+#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 3"   /* and the layout of its records */
 
 typedef struct {
     char version[32];
-    int nvars, nstates, expanded, nlevels, nstrs, max_depth, live_clean, live_watched;
+    int64_t nstates, expanded;
+    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched;
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
-    int gone_states, plain;   /* plain: its store as encode writes it, as with -coordinator */
+    int64_t gone_states;
+    int plain;   /* plain: its store as encode writes it, as with -coordinator */
     double growth;
     JRandom rng;
     int64_t dist_counts[5];   /* as its level began, which workers that joined read for the rest of it */
@@ -34968,13 +34977,13 @@ static size_t cp_fwrite(const void *p, size_t size, size_t n, FILE *f) {
     return n ? fwrite(p, size, n, f) : 0;   /* an empty array may be NULL, which fwrite may not take */
 }
 
-static void checkpoint_write(int next) {
+static void checkpoint_write(StateId next) {
     if (!checkpoint_path) checkpoint_path = run_file(checkpoint_gzip ? "checkpoint.gz" : "checkpoint"), checkpoint_tmp = run_file("checkpoint.tmp");
     char *path = checkpoint_path, *tmp = checkpoint_tmp;
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
-    Checkpoint h = {CHECKPOINT_BY, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
+    Checkpoint h = {CHECKPOINT_BY, nstates, next, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
                     rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states, dist_port != NULL, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
@@ -34996,7 +35005,7 @@ static void checkpoint_write(int next) {
         ok &= cp_fwrite(store.s + gone_low, 1, store.n - gone_low, f) == store.n - gone_low;
         ok &= cp_fwrite(store.s + store.cap + wgone, 1, high - wgone, f) == high - wgone;
         ok &= cp_fwrite(vals.s, 1, vals.n, f) == vals.n && cp_fwrite(vals.s + vals.cap, 1, vhigh, f) == vhigh;
-        ok &= cp_fwrite(level_at, sizeof(int), (size_t)nlevels, f) == (size_t)nlevels;
+        ok &= cp_fwrite(level_at, sizeof *level_at, (size_t)nlevels, f) == (size_t)nlevels;
         for (uint64_t i = 0; i < h.interned; i++) {
             uint64_t off = checkpoint_off(&vals, ioff[i]);
             ok &= cp_fwrite(&off, sizeof off, 1, f) == 1;
@@ -35041,10 +35050,10 @@ static void checkpoint_write(int next) {
 
 /* The states before next, expanded, let go: the store below the first
    still to expand of its two halves, a megabyte or more at a time. */
-static void let_go(int next) {
+static void let_go(StateId next) {
     if (!queue_only || next <= gone_states) return;
     size_t low = nworkers > 1 || next >= nstates ? store.n : next < recovered_states ? gone_low : state_off(next), high = nworkers > 1 ? atomic_load(&control->encoded) : 0;
-    for (int s = next; nworkers > 1 && s < nstates; s++) {   /* the workers' are in no order */
+    for (StateId s = next; nworkers > 1 && s < nstates; s++) {   /* the workers' are in no order */
         size_t off = state_off(s);
         if (off < store.cap) low = off < low ? off : low;
         else high = off < high ? off : high;
@@ -35058,13 +35067,13 @@ static void let_go(int next) {
     gone_states = next;
 }
 
-static int fp_seen;           /* the states at the last place a checkpoint could be */
+static StateId fp_seen;       /* the states at the last place a checkpoint could be */
 
 /* -fpstop: whether the set may fill before the next place a checkpoint can
    be: the room left is under twice the states found since the last. */
 static int fp_nearly_full(void) {
     if (!fp_stop || keep_going || fp_more) return 0;   /* a checkpoint keeps no fp_wide */
-    int added = nstates - fp_seen;
+    StateId added = nstates - fp_seen;
     fp_seen = nstates;
     return added > 0 && fp_cap / 2 - (double)nstates < 2.0 * added;
 }
@@ -35072,7 +35081,7 @@ static int fp_nearly_full(void) {
 /* A checkpoint if one is due, next the first state still to expand; not
    while the search builds TLC's graphs to print as TLC does, which it does
    not keep. */
-static void checkpoint_due(int next) {
+static void checkpoint_due(StateId next) {
     if (coverage >= 0) cov_tick();
     int stopping = fp_nearly_full();
     if ((nprint_groups && !groups_for_coverage) || (!checkpoint_minutes && !stopping)) return;
@@ -35112,7 +35121,7 @@ static void checkpoint_read(FILE *f, void *p, size_t n, const char *path) {
 }
 
 /* The search as the checkpoint in recover_from has it; the state to expand next. */
-static int recover(void) {
+static StateId recover(void) {
     size_t n = strlen(recover_from);
     int slash = n && recover_from[n - 1] == '/', gzip = 0;
     char *path = xmalloc(n + 32);
@@ -35156,8 +35165,8 @@ static int recover(void) {
     vals.n = h.vals_n;
     vals.s[vals.n] = 0;
     for (nstates = 0; nstates < h.nstates; nstates++) fp_insert(nstates);
-    if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof(int) * (size_t)(caplevels = h.nlevels));
-    checkpoint_read(f, level_at, sizeof(int) * (size_t)h.nlevels, path);
+    if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = h.nlevels));
+    checkpoint_read(f, level_at, sizeof *level_at * (size_t)h.nlevels, path);
     nlevels = h.nlevels;
     if (h.interned > capids) {
         if (nworkers > 1) checkpoint_bad(path, "its values do not fit");
@@ -35175,7 +35184,7 @@ static int recover(void) {
             checkpoint_read(f, &n, sizeof n, path);
             for (int k = 0; k < n; k++) checkpoint_read(f, step, sizeof step, path), add_edge(i, step[0], step[1]);
         }
-        gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)(ngen_after = h.expanded + 1));
+        gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)(ngen_after = (int)h.expanded + 1));
         if (dump_file) {   /* what was written before the checkpoint is not known */
             dumped_after = xrealloc(dumped_after, sizeof(long) * (size_t)ngen_after);
             dumped_from = xrealloc(dumped_from, sizeof(long) * (size_t)ngen_after);
@@ -35229,7 +35238,7 @@ static int recover(void) {
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
     gone_states = h.gone_states, recovered_states = nstates, expanded = h.expanded;
     memcpy(dist_counts, h.dist_counts, sizeof dist_counts);
-    printf("Recovery completed. %d states examined. %d states on queue.\n", nstates, nstates - h.expanded);
+    printf("Recovery completed. %" PRId64 " states examined. %" PRId64 " states on queue.\n", nstates, nstates - h.expanded);
     fflush(stdout);
     return h.expanded;
 }
@@ -35270,7 +35279,7 @@ static int dfid_leaf(int s) { return s == 0 || s >> 2 == dfid_level; }
 static int dfid_err(int status, int again) {
     if ((dfid_error && !keep_going) || dfid_again == -2) return 0;
     dfid_error = status;
-    dfid_again = again ? expanding : -1, dfid_again_pos = dfid_pos;
+    dfid_again = again ? (int)expanding : -1, dfid_again_pos = dfid_pos;
     dfid_stop = 1;
     return 1;
 }
@@ -35404,14 +35413,14 @@ static int dfid_expand(int s, int pos) {
                 if (dfid_err(MANYAN_FAILURE_EVAL, 0)) print_unspecified(t), dfid_trace(0, s, t);
                 return dfid_nonleaf;
             }
-            int status = 0, known = nstates;   /* TLC's NEW: one outside the model too */
+            int status = 0, known = (int)nstates;   /* TLC's NEW: one outside the model too */
             dfid_outside = check_list(constraints, nconstraints, t) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, t) >= 0;
             if (!dfid_outside) {
                 uint64_t fp = fingerprint(t, cur_level + 1);
                 int found = fp_find(fp, NULL, 0);
                 if (found >= 0) status = dfid_status[found];
                 else {
-                    found = add_state(t, fp, s, a, 1);
+                    found = (int)add_state(t, fp, s, a, 1);
                     if (found == dfid_capstatus) dfid_status = xrealloc(dfid_status, sizeof(int) * (size_t)(dfid_capstatus *= 2));
                     dfid_status[found] = dfid_level << 2 | dfid_leveled;
                 }
@@ -35496,14 +35505,14 @@ static int dfid_iteration(int n) {
 /* After the initial states: the iterations, to depth dfid_max. Returns
    the exit status. */
 static int dfid(void) {
-    int n = nstates, ran = 0, last = 0, done = 0;
+    int n = (int)nstates, ran = 0, last = 0, done = 0;
     dfid_status = xmalloc(sizeof(int) * (size_t)(dfid_capstatus = n > 1024 ? 2 * n : 1024));
     for (int i = 0; i < n; i++) dfid_status[i] = 1 << 2;   /* found at TLC's first */
     dfid_level = 1, dfid_leveled = 0;
     gen_emit = dfid_emit;
     for (int to = 2; to <= dfid_max; to++) {
         if (last) { done = 1; break; }
-        message(2205, M_INFO, "Starting level %d: %" PRId64 " states generated, %d distinct states found.\n", to, generated, nstates);
+        message(2205, M_INFO, "Starting level %d: %" PRId64 " states generated, %" PRId64 " distinct states found.\n", to, generated, nstates);
         dfid_level++, dfid_leveled = 2 - dfid_leveled;
         dfid_stack = xrealloc(dfid_stack, sizeof(int) * (size_t)to);
         dfid_from = xrealloc(dfid_from, sizeof(int) * (size_t)(to + 1));
@@ -35729,18 +35738,18 @@ static int trace_verdict(void) {
     int found = -1, level = nlevels < trace->n ? nlevels : trace->n;
     for (; level >= 1 && found < 0; level--) {
         Value *event = trace->u.fcn.vals[level - 1];
-        for (int s = level_at[level - 1]; s < (level < nlevels ? level_at[level] : nstates) && found < 0; s++) {
+        for (StateId s = level_at[level - 1]; s < (level < nlevels ? level_at[level] : nstates) && found < 0; s++) {
             cur_state = decode_state(s);
-            if (n_tracematch(NULL, &event, (Ctx){0}) == TRUEV) found = s;
+            if (n_tracematch(NULL, &event, (Ctx){0}) == TRUEV) found = (int)s;   /* -validateTrace keeps its states' indexes */
         }
     }
     cur_state = saved;
     level++;   /* the level of the state found */
     int valid = found >= 0 && level == trace->n, n = 0, *path = NULL;
     if (found >= 0) {
-        for (int s = found; s >= 0; s = state_parent(s)) n++;
+        for (StateId s = found; s >= 0; s = state_parent(s)) n++;
         path = NEWN(int, n);
-        for (int s = found, k = n; s >= 0; s = state_parent(s)) path[--k] = s;
+        for (StateId s = found, k = n; s >= 0; s = state_parent(s)) path[--k] = (int)s;
     }
     if (valid) printf("The trace's %d states are a behavior of the specification.\n", trace->n);
     else if (found < 0) printf("Error: No initial state of the specification is the trace's first state.\n");
@@ -35749,8 +35758,8 @@ static int trace_verdict(void) {
         print_trace(found, NULL, 0);
     }
     if (!valid && trace->n) {
-        int lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
-        miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], lo, hi);   /* the event after the last matched */
+        StateId lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
+        miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], (int)lo, (int)hi);   /* the event after the last matched */
         miss_text(trace, path, n, found < 0 ? 0 : level);
     }
     if (validate_report && (valid || trace->n)) miss_json(trace, path, n, found < 0 ? 0 : level, valid);
@@ -36068,7 +36077,7 @@ static int search(void) {
         ErrorState first = error_save();
         /* With -continue TLC reports an error of the properties on the state
            too, then replays the step and reports the first again. */
-        int replayed = keep_going ? live_fails_from(expanding, 1) : 0;
+        int replayed = keep_going ? live_fails_from((int)expanding, 1) : 0;
         if (replayed) {
             if (replayed == 1) {
                 Expr **f = frozen;   /* the step's, to report it again */
@@ -36111,7 +36120,7 @@ static int search(void) {
     draw_restart(NULL);
     if (dist_remote) return dist_serve();
     if (!recover_from) tool_message(2189, "Computing initial states...\n");
-    int start = recover_from ? recover() : 0;
+    StateId start = recover_from ? recover() : 0;
     if (!recover_from && !init_parallel()) gen(init_expr, root_ctx, NULL);
     arena_reset(&scratch_arena);
     /* Stopped at a violation by an initial state, TLC leaves the file as
@@ -36132,11 +36141,11 @@ static int search(void) {
     }
     if (recover_from) ;
     else if (dfid_max >= 0)
-        message(2208, M_INFO, "Finished computing initial states: %" PRId64 " states generated, with %d of them distinct.\n", generated, nstates);
+        message(2208, M_INFO, "Finished computing initial states: %" PRId64 " states generated, with %" PRId64 " of them distinct.\n", generated, nstates);
     else if (generated == nstates)
-        message(2190, M_INFO, "Finished computing initial states: %d distinct state%s generated%s.\n", nstates, nstates == 1 ? "" : "s", tool_at());
+        message(2190, M_INFO, "Finished computing initial states: %" PRId64 " distinct state%s generated%s.\n", nstates, nstates == 1 ? "" : "s", tool_at());
     else
-        message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %d of them distinct%s.\n", generated, generated == 1 ? "" : "s", nstates, tool_at());
+        message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %" PRId64 " of them distinct%s.\n", generated, generated == 1 ? "" : "s", nstates, tool_at());
     fflush(stdout);
     if (!next_expr && nstates) {   /* as TLC, which asks for it only with a state to expand */
         message(2115, M_ERROR, "No next state actions defined to generate successor states from.\n");
@@ -36152,13 +36161,14 @@ static int search(void) {
     if (dist_port) dist_wait();
     progress_from_now();
     int last = validating ? trace_lines()->n : INT_MAX;   /* the trace's last level: no step of it leaves there */
-    for (int lo = start; lo < nstates;) {
-        int depth = state_depth(lo), hi = depth < nlevels ? level_at[depth] : nstates, status = 0;   /* its level's end */
+    for (StateId lo = start; lo < nstates;) {
+        int depth = state_depth(lo), status = 0;
+        StateId hi = depth < nlevels ? level_at[depth] : nstates;   /* its level's end */
         int64_t generated_before = generated;
         if (depth >= last) break;
         if (dist_port && hi - level_at[depth - 1] >= dist_level_min && !exit_requested) status = dist_level(lo, hi);
         else if (nworkers > 1 && hi - lo >= PARALLEL_LEVEL && !exit_requested) status = expand_level(lo, hi);
-        else for (int idx = lo; idx < hi && !status && !exit_requested; idx++)
+        else for (StateId idx = lo; idx < hi && !status && !exit_requested; idx++)
             if (!(status = expand_state(idx)) && idx % 256 == 255) {
                 if (nworkers <= 1) let_go(idx + 1);
                 checkpoint_due(idx + 1);
@@ -36168,7 +36178,7 @@ static int search(void) {
         if (exit_requested) break;
         growth = (double)(generated - generated_before) / (hi - lo);
         lo = hi;
-        live_watch(lo);
+        live_watch((int)lo);   /* liveness's states number from 0, under 2^31 */
         let_go(lo);
         checkpoint_due(lo);
     }
@@ -36631,7 +36641,7 @@ static int sim_violates(States *trace) {
         uint64_t fp = fingerprint(st, i + 1);
         int s = fp_find(fp, st, i + 1);
         if (s >= 0 && s == prev) { sim_pos[i] = s; continue; }
-        if (s < 0) s = add_state(st, fp, prev, -1, sim_n + 1), sim_made[s] = st;
+        if (s < 0) s = (int)add_state(st, fp, prev, -1, sim_n + 1), sim_made[s] = st;
         sim_acts[sim_n] = prev < 0 ? STUTTER : trace->act[i];
         if (prev >= 0) add_edge(prev, s, sim_acts[sim_n]);
         sim_order[sim_n++] = s;
@@ -36643,14 +36653,14 @@ static int sim_violates(States *trace) {
     if (sigsetjmp(here, 0)) {   /* the error TLC meets first */
         handler = outer;
         ErrorState first = error_save();
-        live_eval(0, nstates, 0);
+        live_eval(0, (int)nstates, 0);
         error_restore(&first);
         view_expr = view, unmerged_view = NULL, nsymmetry = symmetries, sim_tlc = 0;
         raise_error();
     }
     decoded_reset();
     if (!sim_tlc) sim_live_eval(sim_pos, trace->n);   /* under a VIEW or SYMMETRY, TLC's check is of each position's state */
-    live_eval(0, nstates, 0);   /* the tableaux' literals, and what is left */
+    live_eval(0, (int)nstates, 0);   /* the tableaux' literals, and what is left */
     int violated = live_violated();
     handler = outer;
     sim_n = 0;
@@ -42599,7 +42609,7 @@ static void vac_report(void) {
                     vacuums[j].e != v->e && vac_within(v->e, vacuums[j].e, 0);
         if (inner) continue;
         Buf b = {0};
-        buf_printf(&b, "Vacuity: %s in any of the %d states checked%s:\n%s", what[(int)v->kind], nstates,
+        buf_printf(&b, "Vacuity: %s in any of the %" PRId64 " states checked%s:\n%s", what[(int)v->kind], nstates,
                    nsymmetry || view_expr ? ", which SYMMETRY or a VIEW reduces" : "", loc_str(v->loc));
         warning(1000, b.s);
         xfree(b.s);
@@ -42875,13 +42885,13 @@ static void tlc_fps_fill(void) {
         tlc_fps = fps;
     }
     else tlc_fps = xrealloc(tlc_fps, sizeof(uint64_t) * (size_t)nstates);
-    ntlc_fps = nstates;
+    ntlc_fps = (int)nstates;
     if (nworkers > 1 && !in_worker && !intern_frozen && !nsymmetry && !view_expr && nstates - from >= 1 << 16) {
         stop_workers();
         run_level(from, nstates, 1024, 0, FPS);
         orders_fill();
     }
-    else worker_fps(from, nstates);
+    else worker_fps(from, (int)nstates);
 }
 
 static int *order_slot, order_cap, *order_used, *order_pend, order_ncap;   /* slot: all -1 between calls; used: the slots taken */
@@ -42974,10 +42984,10 @@ static void orders_fill(void) {
         live_order_at[s + 1] = live_order_at[s] + (size_t)(state_edges[s].nedges + !self);
     }
     live_orders = shared(sizeof(int) * (live_order_at[expanded] + 1));
-    if (expanded) succ_table_size(expanded - 1);   /* in the search's order */
+    if (expanded) succ_table_size((int)expanded - 1);   /* in the search's order */
     stop_workers();
     run_level(0, expanded, 1024, 0, ORDERS);
-    nlive_orders = expanded;
+    nlive_orders = (int)expanded;
 }
 
 static int *steps_found, steps_cap, *steps_order, steps_ncap;   /* (successor, action, step) triples */
@@ -44318,7 +44328,7 @@ static int live_graph_has(int g, int s) {
 /* The evaluation that met the error, again with TLC's call stack kept,
    as TLC meets it: the nested expressions it prints. */
 static void live_replay(void) {
-    int was = tracking, saved = expanding;
+    int was = tracking, saved = (int)expanding;
     const EvalFn *fns = eval_fns;
     tracking = 1;
     for (int i = 0; i <= K_WHILE; i++) eval_tracking[i] = eval_tracked;
@@ -44334,12 +44344,12 @@ static void live_replay(void) {
 /* TLC adds a state whose step failed to its temporal checks before it
    replays the step, and an error there, as of a fairness action enabled,
    leaves its call stack in place of the step's (#852). */
-static int live_stack(int idx) {
-    int saved = expanding;
+static int live_stack(StateId idx) {
+    StateId saved = expanding;
     ErrorState step = error_save();
     const char *java = error_java;
     expanding = idx + 1;
-    int failed = ntemporal_props && live_fails_from(idx, 0) == 1 && stackless != 2;   /* a stack overflow there TLC drops */
+    int failed = ntemporal_props && live_fails_from((int)idx, 0) == 1 && stackless != 2;   /* a stack overflow there TLC drops */
     if (failed) xfree(step.msg.s), live_replay(), print_evaluating();
     else error_restore(&step), error_java = java;
     expanding = saved;
@@ -44391,7 +44401,7 @@ static int live_report(int fp) {
    the first state not yet evaluated. */
 static int live_fails_from(int lo, int own) {
     if (!ntemporal_props || simulating || expanding < 0) return 0;
-    live_lo = lo, live_hi = expanding, live_own = own;
+    live_lo = lo, live_hi = (int)expanding, live_own = own;
     EvalState es = eval_save();
     ErrorState first = error_save();
     const char *java = error_java;
@@ -44408,7 +44418,7 @@ static int live_fails_from(int lo, int own) {
     handler = &here;
     volatile int failed = sigsetjmp(here, 0) != 0;
     if (failed) failed += live_unfingerprinted();
-    else live_eval(lo, expanding, own);
+    else live_eval(lo, (int)expanding, own);
     handler = outer;
     xfree(tnodes);
     xfree(tnode_ht);
@@ -44428,7 +44438,7 @@ static int live_fails_from(int lo, int own) {
 static int live_clean;   /* the states before it evaluated without an error */
 static int live_fails(int own) {
     int failed = live_fails_from(live_clean, own);
-    if (!failed) live_clean = expanding;
+    if (!failed) live_clean = (int)expanding;
     return live_at < expanding || failed == 1 ? failed : 0;
 }
 static void live_first(void) {
@@ -44456,7 +44466,7 @@ static int live_error(void), open_prefix(void);
 static void collect_fairnesses(void);
 static int live_violated(void), cut_reported(int violated);
 static void live_prefix(int n) {
-    int saved_expanded = expanded;
+    StateId saved_expanded = expanded;
     sigjmp_buf *outer = handler, live;
     EvalState es = eval_save();
     Arena step = scratch_arena;
@@ -44541,8 +44551,8 @@ static int live_error(void) {
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) return live_report(live_unfingerprinted());
-    live_lo = 0, live_hi = nstates, live_own = 0;
-    live_eval(0, nstates, 0);
+    live_lo = 0, live_hi = (int)nstates, live_own = 0;
+    live_eval(0, (int)nstates, 0);
     /* Not found so: as it came. */
     handler = NULL;
     print_error();
@@ -44562,7 +44572,7 @@ static void atoms_keep(void) {
     if (nstates != known_states || steps != known_steps) {
         for (int i = 0; i < nknown; i++) unmap(known[i].v);
         nknown = 0;
-        known_states = nstates, known_steps = steps;
+        known_states = (int)nstates, known_steps = steps;
         if (!step_atoms_backed || in_worker) {   /* a worker's own */
             if (!step_atoms_backed) xfree(step_atoms);
             step_atoms_backed = (step_atoms = states_backed("step_atoms", sizeof(size_t))) != NULL;
@@ -44596,7 +44606,7 @@ static void atoms_keep(void) {
 static void atom_cache_reset(void) {
     for (int s = 0; s < nreal_succ; s++) xfree(real_succ[s].fp), xfree(real_succ[s].holds), xfree(real_succ[s].fair);
     xfree(real_succ);
-    nreal_succ = nsymmetry || view_expr ? nstates : 0;   /* only they generate the successors again */
+    nreal_succ = nsymmetry || view_expr ? (int)nstates : 0;   /* only they generate the successors again */
     real_succ = nreal_succ ? xcalloc((size_t)nstates + 1, sizeof(Successors)) : NULL;
     atoms_keep();
 }
@@ -45026,7 +45036,7 @@ static int tlc_takes_next(LiveGroup *x, Value **v, int t, char *met, int *list, 
    fails only where the first left one unmet; then TLC keeps the first
    error's status, 255, and replays nothing. A node it added whole the
    first time it cannot add again: that error, its own, it drops. */
-static int tlc_fails_twice(int s) {
+static int tlc_fails_twice(StateId s) {
     LiveGroup *groups;
     int n = live_groups(&groups), threw = 0, quiet = reprinting;
     if (!n) return 0;
@@ -45247,7 +45257,7 @@ static int tlc_real_succ(int s) {
     return m;
 }
 
-static __attribute__((noinline)) void live_print_state(int s) {
+static __attribute__((noinline)) void live_print_state(StateId s) {
     if (tlc_cut) return;
     EvalState saved = eval_save();
     sigjmp_buf here;
@@ -45265,7 +45275,7 @@ static __attribute__((noinline)) void live_print_state(int s) {
         if (ntlc_fps < nstates) tlc_fps_fill();
         Region *region = region_open();
         int m;
-        if (nsymmetry || view_expr) m = tlc_real_succ(s);
+        if (nsymmetry || view_expr) m = tlc_real_succ((int)s);
         else {
             Edges *r = &state_edges[s];
             int self = 0;
@@ -45273,11 +45283,11 @@ static __attribute__((noinline)) void live_print_state(int s) {
             if (m > tlc_succ_cap) tlc_succ = xrealloc(tlc_succ, sizeof(int) * (size_t)(tlc_succ_cap = m));
             tlc_vals = xrealloc(tlc_vals, sizeof(Value **) * (size_t)tlc_succ_cap);
             for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == s;
-            tlc_order(s, r->edges, r->nedges, !self, tlc_succ);
+            tlc_order((int)s, r->edges, r->nedges, !self, tlc_succ);
             m -= self;
-            for (int k = 0; k < m; k++) tlc_succ[k] = tlc_succ[k] < r->nedges ? r->edges[2 * tlc_succ[k]] : s, tlc_vals[k] = state_values(tlc_succ[k]);
+            for (int k = 0; k < m; k++) tlc_succ[k] = tlc_succ[k] < r->nedges ? r->edges[2 * tlc_succ[k]] : (int)s, tlc_vals[k] = state_values(tlc_succ[k]);
         }
-        for (int g = 0; g < nprint_groups && !tlc_cut; g++) tlc_add(g, s, tlc_succ, tlc_vals, m);
+        for (int g = 0; g < nprint_groups && !tlc_cut; g++) tlc_add(g, (int)s, tlc_succ, tlc_vals, m);
         region_close(region);
         if (tlc_cut) exit_requested = 1;
     }
@@ -46787,7 +46797,7 @@ static int min_product(Min *g, TF *negated) {
     long long steps = 0;
     for (int s = 0; s < nstates; s++) steps += state_edges[s].nedges + 1;
     if (steps * g->m > MIN_EDGES || (long long)nstates * g->m > MIN_EDGES) return 0;
-    g->n = nstates * g->m;
+    g->n = (int)nstates * g->m;
     int total = (int)steps * g->m, ne = 0;
     int *from = xmalloc(sizeof(int) * (size_t)total), *to = xmalloc(sizeof(int) * (size_t)total);
     int *cond = xmalloc(sizeof(int) * (size_t)total), *act = xmalloc(sizeof(int) * (size_t)total);
@@ -56487,7 +56497,7 @@ int manyan_check(const ManyanOptions *o) {
     quit = NULL;
     atomic_store(&cancel_state, 0);   /* a late limit_hit, limit_reached finds gone */
     if (fp_stop && nstates && status != MANYAN_FPSET_FULL)   /* on stderr, apart from TLC's lines */
-        fprintf(stderr, "manyan: the fingerprint set held %d states, at %.1f bytes a state\n", nstates, fp_bytes_each());
+        fprintf(stderr, "manyan: the fingerprint set held %" PRId64 " states, at %.1f bytes a state\n", nstates, fp_bytes_each());
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();
