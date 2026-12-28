@@ -15,6 +15,9 @@ LIBSSH2=8e93749dc25ebf3db627500078f1c735ac991b56
 CURL=8.24.0
 LIBARCHIVE=3.8.12
 CARES=1.34.9
+# Mozilla's roots, as curl.se extracts them: Windows' fallback (deps/tls.h).
+# The newest is listed at https://curl.se/docs/caextract.html
+CACERT=2026-12-03
 
 prefix=$1
 mkdir -p "$prefix/src" "$prefix/include" "$prefix/lib"
@@ -72,7 +75,11 @@ case $(uname) in
     system_libs="-lcrypt32 -lbcrypt -lxmllite -lole32 -luuid"  # xmllite: libarchive
     # not Windows' own gmake, further along the PATH, which cmake would
     # choose by its name and which knows no /cygdrive
-    cmake_args=-DCMAKE_MAKE_PROGRAM=/usr/bin/make ;;
+    cmake_args=-DCMAKE_MAKE_PROGRAM=/usr/bin/make
+    curl -fsSL --retry 5 --retry-all-errors -o "$prefix/cacert.pem" https://curl.se/ca/cacert-$CACERT.pem
+    got=$(sha256sum "$prefix/cacert.pem")
+    [ "${got%% *}" = e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12 ] ||
+      { echo "cacert.pem: sha256 ${got%% *}, not the pinned one" >&2; exit 1; } ;;
   Linux)
     system_libs="-ldl -lpthread"
     # A static glibc's getaddrinfo loads the host's NSS modules, and crashes

@@ -3,12 +3,28 @@
 #define MANYAN_DEPS_TLS_H
 
 #include <curl/curl.h>
+#include <limits.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 static void tls_trust(CURL *curl)
 {
-#if defined(__APPLE__) || defined(__CYGWIN__) || defined(_WIN32)
+#if defined(__CYGWIN__)
+    /* The Windows root store, and cacert.pem beside the executable: Windows
+     * adds most roots only when its own TLS asks for them, so a fresh
+     * machine's store lacks even github.com's, and OpenSSL cannot ask. */
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
+    static char bundle[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", bundle, sizeof bundle - 1);
+    while (n > 0 && bundle[n - 1] != '/')
+        n--;
+    if (n > 0 && (size_t)n + sizeof "cacert.pem" <= sizeof bundle) {
+        memcpy(bundle + n, "cacert.pem", sizeof "cacert.pem");
+        if (access(bundle, R_OK) == 0)
+            curl_easy_setopt(curl, CURLOPT_CAINFO, bundle);
+    }
+#elif defined(__APPLE__) || defined(_WIN32)
     /* Apple's SecTrust, and the Windows root store */
     curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
 #else

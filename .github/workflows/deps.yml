@@ -116,18 +116,16 @@ jobs:
           key: deps-cygwin-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
       - run: make test-deps
       # The runner's image has every root Windows would fetch; a container of
-      # Windows Server has what a fresh machine has.
+      # Windows Server has what a fresh machine has, where cacert.pem, beside
+      # the executable, must do.
       - name: Real sites, on the runner and on a fresh Windows
         run: |
           d=$(dirname .obj/deps/*/link_test.exe)
           mkdir fresh
-          cp $d/link_test.exe /usr/bin/cygwin1.dll fresh/
+          cp $d/link_test.exe $d/cacert.pem /usr/bin/cygwin1.dll fresh/
           for url in https://github.com https://www.actalis.com https://www.harica.gr; do
-            status=0; $d/link_test.exe $url || status=$?
-            echo "SITE runner $url: exit $status"
-            status=0
-            docker run --rm -v "$(cygpath -w $PWD/fresh):C:\\t" mcr.microsoft.com/windows/servercore:ltsc2025 'C:\t\link_test.exe' $url || status=$?
-            echo "SITE fresh $url: exit $status"
+            $d/link_test.exe $url
+            docker run --rm -v "$(cygpath -w $PWD/fresh):C:\\t" mcr.microsoft.com/windows/servercore:ltsc2025 'C:\t\link_test.exe' $url
           done
       - name: Only Cygwin's and Windows' libraries, and trusting what Windows trusts
         run: |
