@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
@@ -46,6 +47,9 @@ fn cache() -> Result<PathBuf, String> {
     dir.map(|dir| dir.join("manyan-cli")).ok_or_else(|| "no home directory: set MANYAN_CLI_CACHE to a directory to keep manyan in".into())
 }
 
+// ring's provider is deprecated for having no post-quantum key exchange: the
+// archive is public, and its SHA-256 is what vouches for it.
+#[allow(deprecated)]
 fn download(url: &str) -> Result<Vec<u8>, ureq::Error> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let tls = ureq::tls::TlsConfig::builder().unversioned_rustls_crypto_provider(provider).build();
@@ -67,7 +71,7 @@ fn fetch(name: &str) -> Result<Vec<u8>, Box<dyn Error>> {
         None => {
             let url = format!("{RELEASES}/v{VERSION}/{name}");
             eprintln!("manyan: downloading {url}");
-            ureq::get(&url).call()?.body_mut().with_config().limit(100 << 20).read_to_vec()?
+            download(&url)?
         }
     };
     let got: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
