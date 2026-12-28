@@ -1,12 +1,6 @@
 CC = cc
 CFLAGS = -O2 -std=c11 -Wall -Wextra -Wpedantic
 LDLIBS = -lm
-# c-ares's prefix (make cares), which the static Linux release looks names
-# up with.
-ifdef CARES
-CFLAGS += -DMANYAN_CARES -I$(CARES)/include
-LDLIBS += $(CARES)/lib/libcares.a
-endif
 # Windows' main thread, with Cygwin or MinGW, has the stack its executable
 # reserves, less than the 8 MB elsewhere: evaluation nests 5000 deep before
 # TLC's StackOverflowError.
@@ -109,13 +103,13 @@ HDR = manyan.h manyan-std.h
 
 manyan: $(SRC) $(HDR)
 ifeq ($(PGO_TOOLS),)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $@
 else
 	rm -rf $(PGO) && mkdir -p $(PGO)
-	$(CC) $(CFLAGS) $(PGO_GEN) $(LDFLAGS) $(SRC) $(LDLIBS) -o $(PGO)/manyan
+	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_GEN) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $(PGO)/manyan
 	LLVM_PROFILE_FILE=$(PGO)/%m.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > /dev/null
 	$(PGO_MERGE)
-	$(CC) $(CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $@
 endif
 
 # The test scripts need Python 3.12 or later.
@@ -818,11 +812,23 @@ ifeq ($(shell uname),Darwin)
 DEPS_LDFLAGS = -arch $(ARCH) -mmacosx-version-min=11.0
 endif
 
-.PHONY: deps test-deps cares
+.PHONY: deps test-deps cli-flags
 
-# c-ares alone, for the static Linux release.
-cares:
-	sh deps/build.sh $(OBJDIR)/cares cares
+# make CLI_DEPS=1: the manyan command with those libraries, as releases have
+# it: manyan-cli.c uses them under MANYAN_DEPS, and on Linux manyan.c looks
+# names up with c-ares, not a static glibc's NSS. libmanyan never links them.
+ifdef CLI_DEPS
+CLI_CFLAGS = -DMANYAN_DEPS -I$(DEPS)/include
+CLI_LIBS = $$(cat $(DEPS)/link)
+ifeq ($(shell uname),Linux)
+CLI_CFLAGS += -DMANYAN_CARES
+endif
+manyan: $(DEPS)/link deps/tls.h deps/unpack.h
+endif
+
+# for a build of the command not made by the rule above
+cli-flags:
+	@echo $(CLI_CFLAGS) $(CLI_LIBS)
 
 $(DEPS)/link:
 	sh deps/build.sh $(DEPS) $(ARCH)

@@ -10,7 +10,7 @@ on:
     branches: [main]
     paths: ["deps/**", ".github/workflows/deps.yml"]
   pull_request:
-    paths: ["deps/**", ".github/workflows/deps.yml"]
+    paths: ["deps/**", "scripts/notices*.sh", ".github/workflows/deps.yml"]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,12 @@ jobs:
           path: .obj/deps
           key: deps-${{ matrix.runner }}-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
       - run: make test-deps
+      - name: The command links them, and each is noticed
+        run: |
+          make CLI_DEPS=1 LDFLAGS="-static -Wl,-Map=manyan.map"
+          sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > /dev/null
+          python3 tests/tlasm.py ./manyan
+          sh tests/join_lookup.sh ./manyan
       - name: Static, and trusting what the system trusts
         run: |
           d=$(dirname .obj/deps/*/link_test)
@@ -81,6 +87,12 @@ jobs:
       - run: softwareupdate --install-rosetta --agree-to-license
       - run: make test-deps ARCH=arm64
       - run: make test-deps ARCH=x86_64
+      - name: The command links them, and each is noticed
+        run: |
+          make CLI_DEPS=1 LDFLAGS=-Wl,-map,manyan.map
+          sh scripts/notices.sh manyan.map .obj/deps/Darwin-arm64-*/THIRD-PARTY-NOTICES > /dev/null
+          if otool -L manyan | tail -n +2 | grep -v -e '^[[:space:]]/usr/lib/' -e '^[[:space:]]/System/'; then exit 1; fi
+          python3 tests/tlasm.py ./manyan
       - name: Only the system's libraries, and trusting what the system trusts
         run: |
           for t in .obj/deps/*/link_test; do
@@ -109,12 +121,17 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cygwin/cygwin-install-action@v4
         with:
-          packages: gcc-core make python3 perl cmake curl w32api-headers
+          packages: gcc-core make python3 perl curl w32api-headers
       - uses: actions/cache@v4
         with:
           path: .obj/deps
           key: deps-cygwin-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
       - run: make test-deps
+      - name: The command links them, and each is noticed
+        run: |
+          make CLI_DEPS=1 LDFLAGS=-Wl,-Map=manyan.map
+          sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > /dev/null
+          ./manyan.exe -version
       # The runner's image has every root Windows would fetch; a container of
       # Windows Server has what a fresh machine has, where cacert.pem, beside
       # the executable, must do.
