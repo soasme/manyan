@@ -790,6 +790,9 @@ static int exit_requested;   /* TLCSet("exit", TRUE) */
 static const char *dist_port;   /* -coordinator PORT: workers on other machines may join the search */
 static int fp_width;            /* -fpwidth, which only the executable has: ManyanOptions takes no more fields (tests/abi.c) */
 static int dist_remote;         /* this process is such a worker (-join) */
+static int partitions;          /* -partitions N: the states and their fingerprints are kept by N workers */
+static double part_budget;      /* -fpmem, of each partition's fingerprints */
+static int64_t part_states, part_left;   /* theirs, and those not expanded */
 static int dist_workers;        /* there, the coordinator's -workers, which TLCGet("config").worker gives */
 static int dist_frozen;         /* and expands states: a string it has not is the search's to make */
 static long long inv_first, inv_next;   /* the names of -inv's expressions: see inv_name */
@@ -18166,7 +18169,7 @@ static void found_counts(int64_t generated, int64_t distinct, int64_t left, int6
 }
 
 /* TLC's counts as the search ends, with -tool the last progress first. */
-static void report_counts(int64_t generated, int distinct, int left, int depth) {
+static void report_counts(int64_t generated, int64_t distinct, int64_t left, int depth) {
     if (coverage >= 0) cov_report();
     if (tool) {
         double minutes = (run_ms() > 0 ? run_ms() : 1) / 60000.0;
@@ -18175,7 +18178,7 @@ static void report_counts(int64_t generated, int distinct, int left, int depth) 
                      depth, now_text(), grouped(generated, g), grouped((int64_t)(generated / minutes), gm), grouped(distinct, d),
                      grouped((int64_t)(distinct / minutes), dm), grouped(left, l));
     }
-    message(2199, M_INFO, "%" PRId64 " states generated, %d distinct states found, %d states left on queue.\n", generated, distinct, left);
+    message(2199, M_INFO, "%" PRId64 " states generated, %" PRId64 " distinct states found, %" PRId64 " states left on queue.\n", generated, distinct, left);
     message(2194, M_INFO, "The depth of the complete state graph search is %d.\n", depth);
     found_counts(generated, distinct, left, depth);
 }
@@ -22929,6 +22932,11 @@ static void report_success(int64_t generated, int64_t distinct) {
 }
 
 static void print_counts(int queued) {
+    if (part_states) {   /* most states are the partitions' */
+        report_counts(generated, part_states, part_left, max_depth);
+        fflush(stdout);
+        return;
+    }
     if (dfid_max >= 0) {   /* TLC's -dfid counts no queue and no depth */
         tool_message(2206, "Progress(-1) at %s: %" PRId64 " states generated, %d distinct states found, -1 states left on queue.\n", now_text(), generated, nstates);
         message(2204, M_INFO, "%" PRId64 " states generated, %d distinct states found.\n", generated, nstates);
@@ -29853,6 +29861,10 @@ static int picked_seen(uint64_t fp) {
     return 0;
 }
 NATIVE(n_picksuccessor) {
+    if (partitions) {   /* it marks states the partitions keep */
+        fputs("manyan: -partitions cannot check a model that calls PickSuccessor\n", stderr);
+        stop(MANYAN_ERROR);
+    }
     UNUSED;
     effects++;
     if (a) return TRUEV;
@@ -32715,7 +32727,12 @@ static int merge_atoms(void) {
 #define TCP_KEEPIDLE TCP_KEEPALIVE   /* macOS's */
 #endif
 
-enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DIST_DONE = 'D', DIST_ALIVE = 'A', DIST_END = 'E' };
+enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DIST_DONE = 'D', DIST_ALIVE = 'A', DIST_END = 'E',
+       /* with -partitions: states to add, expand some, end the level, a state's parent; and the replies */
+       DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P',
+       /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
+          whether to use the links; a link's greeting; a level's end on a link */
+       DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
 #define DIST_BATCH_STATES 512   /* states a worker is sent at once */
 #define DIST_HELD 2             /* batches a worker holds at once, the next sent as it works */
 #define DIST_SILENCE 60         /* seconds a worker holding batches may say nothing: then it is taken for gone */
@@ -32803,6 +32820,9 @@ typedef struct {
     time_t last;          /* when bytes last went either way */
     Buf in, out;          /* what it sent that is not yet a whole message; what is still to send it */
     size_t out_at;
+    int part, got;        /* with -partitions: its partition + 1; the type of its reply, kept in reply */
+    int port;             /* with -partitions: the port it listens on for the others + 1; 0 not yet said */
+    Buf reply;
 } Peer;
 static Peer *peers;
 static int npeers, dist_listener = -1;
@@ -32811,6 +32831,7 @@ static DistBatch *dist_batches;
 static int ndist_batches, dist_serial;   /* serial: the level being merged, as the batches name it */
 static int64_t dist_counts[5];          /* the counts as the level began, which a worker reads, if [0] */
 static int dist_level_min = 256;        /* smaller levels the search expands alone */
+static int part_started;                /* the partitions are set: none may join */
 
 static int dist_listen(void) {
     signal(SIGPIPE, SIG_IGN);
@@ -32852,6 +32873,10 @@ static void dist_flush(Peer *w) {
 static void dist_drop(int i, const char *why) {
     Peer *w = &peers[i];
     if (why) fprintf(stderr, "manyan: warning: a worker %s\n", why);
+    if (why && part_started && w->part) {
+        fprintf(stderr, "manyan: partition %d of %d is lost, and its states with it\n", w->part, partitions);
+        stop(MANYAN_ERROR);
+    }
     close(w->fd);
     xfree(w->in.s), xfree(w->out.s);
     *w = (Peer){.fd = -1};
@@ -32891,7 +32916,7 @@ static void dist_stop(void) {
     dist_let_go();
     if (dist_listener >= 0) close(dist_listener);
     dist_listener = -1;
-    npeers = ndist_batches = dist_serial = dist_clash = 0;
+    npeers = ndist_batches = dist_serial = dist_clash = part_started = 0;
     dist_files.n = 0;
     dist_level_min = 256;
 }
@@ -32900,6 +32925,7 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
     Peer *w = &peers[i];
     if (type == DIST_HELLO) {
         const char *me = "manyan " MANYAN_VERSION;
+        if (part_started) { dist_drop(i, "joined after the partitions were set and left"); return; }
         if (n != strlen(me) || memcmp(p, me, n)) { dist_drop(i, "of another version left"); return; }
         size_t at = dist_begin(&w->out, DIST_SPEC);
         dist_u64(&w->out, (uint64_t)inv_first);
@@ -32928,6 +32954,12 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         r->n = 0;
         buf_add(r, p, n - 2 * sizeof(uint32_t));
         dist_batches[b].peer = -2;
+    } else if (partitions && type == DIST_PORT && n == 4) {
+        w->port = (int)dist_get32(&p) + 1;
+    } else if (partitions && (type == DIST_OUT || type == DIST_COUNT || type == DIST_PARENT || type == DIST_LINKED)) {
+        w->reply.n = 0;
+        buf_add(&w->reply, p, n);
+        w->got = type, w->held = 0;
     } else if (type != DIST_ALIVE) dist_drop(i, "sent what it should not and left");
 }
 
@@ -33146,6 +33178,7 @@ static void fpset_clear(FpSet *s) {
 }
 
 static int dist_fd = -1;
+static const char *dist_host;   /* where this joined the search */
 static FpSet dist_known, dist_sent;   /* the fingerprints of the search's states; of the successors sent this batch */
 static uint64_t *dist_order;          /* those sent, in order, to undo a state's */
 static size_t ndist_order, capdist_order;
@@ -33261,6 +33294,868 @@ static void dist_expand(Value **st, int level, Buf *out) {
     arena_reset(&scratch_arena);
 }
 
+#define PART_CHUNK 512              /* states a partition expands at once */
+
+/* The partition of fingerprint fp: the ranges of equal size, in order. */
+static int part_of(uint64_t fp) { return (int)(((fp >> 32) * (uint64_t)partitions) >> 32); }
+/* A partition's fingerprints, each with its parent's (0 an initial one's). */
+typedef struct { uint64_t fp, parent; } PartSlot;
+static PartSlot *part_set;
+static size_t part_cap, part_n, part_max;   /* part_max: the most slots -fpmem allows; 0 for no end */
+static int part_full;
+static FpSet part_next_fps;                 /* those of the next level */
+static Buf part_now, part_next;             /* each state: its fingerprint, length and bytes */
+static size_t part_at;                      /* where the level's expansion is */
+
+/* Says the partition is alive, once a second, in work the search waits for. */
+static void part_alive(void) {
+    static time_t said;
+    char alive[9] = {DIST_ALIVE};
+    if (time(NULL) > said) dist_write(alive, sizeof alive), said = time(NULL);
+}
+
+static PartSlot *part_slot(uint64_t fp) {
+    size_t j = fp & (part_cap - 1);
+    while (part_set[j].fp && part_set[j].fp != fp) j = (j + 1) & (part_cap - 1);
+    return &part_set[j];
+}
+
+/* The states kept whole: by fingerprint, where in part_whole its parent,
+   action + 2, length and bytes are, + 1. */
+static PartSlot *whole_map;
+static size_t whole_cap, whole_n;
+static Buf part_whole;
+
+static PartSlot *whole_slot(uint64_t fp) {
+    size_t j = fp & (whole_cap - 1);
+    while (whole_map[j].fp && whole_map[j].fp != fp) j = (j + 1) & (whole_cap - 1);
+    return &whole_map[j];
+}
+
+static void part_keep(uint64_t fp, uint64_t parent, uint32_t made, const char *bytes, uint32_t len) {
+    if (2 * (whole_n + 1) > whole_cap) {
+        PartSlot *old = whole_map;
+        size_t n = whole_cap;
+        whole_map = xcalloc(whole_cap = n ? 2 * n : 64, sizeof *whole_map);
+        for (size_t j = 0; j < n; j++) if (old[j].fp) *whole_slot(old[j].fp) = old[j];
+        xfree(old);
+    }
+    PartSlot *s = whole_slot(fp);
+    whole_n += !s->fp;
+    *s = (PartSlot){fp, part_whole.n + 1};
+    dist_u64(&part_whole, parent);
+    dist_u32(&part_whole, made);
+    dist_bytes(&part_whole, bytes, len);
+}
+
+static void part_insert(uint64_t fp, uint64_t parent, uint32_t made, const char *bytes, uint32_t len) {
+    if (part_n + 1 > part_cap / 4 * 3) {
+        size_t cap = part_cap ? 2 * part_cap : 1024;
+        if (part_max && cap > part_max) {
+            if (!part_cap) cap = part_max;
+            else if (!part_slot(fp)->fp) { part_full = 1; return; }
+        }
+        if (cap > part_cap && (!part_max || cap <= part_max)) {
+            PartSlot *old = part_set;
+            size_t n = part_cap;
+            part_set = xcalloc(part_cap = cap, sizeof *part_set);
+            for (size_t j = 0; j < n; j++) {
+                if (j % 4096 == 0) part_alive();
+                if (old[j].fp) *part_slot(old[j].fp) = old[j];
+            }
+            xfree(old);
+        }
+    }
+    PartSlot *s = part_slot(fp);
+    if (s->fp) {   /* found again: at the same level, the least parent is kept */
+        if (parent < s->parent && fpset_has(&part_next_fps, fp)) {
+            s->parent = parent;
+            if (made) part_keep(fp, parent, made, bytes, len);
+            if (nsymmetry) {   /* the lesser parent's representative is the one expanded */
+                dist_u64(&part_next, fp);
+                dist_bytes(&part_next, bytes, len);
+            }
+        }
+        return;
+    }
+    *s = (PartSlot){fp, parent};
+    part_n++;
+    fpset_add(&part_next_fps, fp);
+    if (made) part_keep(fp, parent, made, bytes, len);
+    dist_u64(&part_next, fp);
+    dist_bytes(&part_next, bytes, len);
+}
+
+typedef struct { uint64_t fp; size_t at; } PartOrder;
+static int part_order_cmp(const void *a, const void *b) {
+    const PartOrder *m = a, *n = b;
+    if (m->fp != n->fp) return (m->fp > n->fp) - (m->fp < n->fp);
+    return (m->at > n->at) - (m->at < n->at);
+}
+
+/* The next level becomes the one expanded, in the order of the
+   fingerprints, not of arrival: the same each run. */
+static uint64_t part_turn(void) {
+    static PartOrder *order;
+    static size_t cap;
+    size_t n = 0;
+    for (const char *p = part_next.s, *end = p ? p + part_next.n : p; p < end;) {
+        if (n == cap) order = xrealloc(order, sizeof *order * (cap = cap ? 2 * cap : 1024));
+        order[n].at = (size_t)(p - part_next.s);
+        order[n++].fp = dist_get64(&p);
+        uint32_t len = dist_get32(&p);
+        p += len;
+    }
+    if (n) qsort(order, n, sizeof *order, part_order_cmp);
+    part_now.n = part_at = 0;
+    size_t kept = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (i % 4096 == 0) part_alive();
+        if (i + 1 < n && order[i + 1].fp == order[i].fp) continue;   /* the last of a state is its */
+        kept++;
+        const char *p = part_next.s + order[i].at + 8;
+        uint32_t len = dist_get32(&p);
+        buf_add(&part_now, part_next.s + order[i].at, 12 + (size_t)len);
+    }
+    part_next.n = 0;
+    fpset_clear(&part_next_fps);
+    return kept;
+}
+
+/* The links to the other partitions: none where the search passes the
+   successors on. What is to be sent waits in out, so that no partition
+   blocks on another. */
+typedef struct { int fd; Buf in, out, adds; uint32_t nadds; size_t out_at; int marked; } PartLink;
+static PartLink *links;
+static int nlinks, self_part, part_direct, part_listener = -1;
+#define PART_LINK_WAIT 20   /* seconds to link to the others */
+#define PART_QUEUE (16u << 20)
+
+/* A link its other end closed, as a partition does that the search has
+   ended, or one that is lost: an error only if it is still needed. */
+static void link_dead(PartLink *l) {
+    close(l->fd);
+    l->fd = -1;
+    l->out.n = l->out_at = l->in.n = 0;
+}
+
+static void link_flush(PartLink *l) {
+    while (l->fd >= 0 && l->out_at < l->out.n) {
+        ssize_t k = write(l->fd, l->out.s + l->out_at, l->out.n - l->out_at);
+        if (k < 0 && errno == EINTR) continue;
+        if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (l->out_at > l->out.n / 2) {   /* what is sent is not kept */
+                memmove(l->out.s, l->out.s + l->out_at, l->out.n -= l->out_at);
+                l->out_at = 0;
+            }
+            return;
+        }
+        if (k <= 0) { link_dead(l); return; }
+        l->out_at += (size_t)k;
+    }
+    l->out.n = l->out_at = 0;
+}
+
+/* The successors held for partition k, into its link's queue. */
+static void link_adds(int k) {
+    PartLink *l = &links[k];
+    if (!l->nadds) return;
+    size_t at = dist_begin(&l->out, DIST_ADD);
+    dist_u32(&l->out, l->nadds);
+    buf_add(&l->out, l->adds.s, l->adds.n);
+    dist_end(&l->out, at);
+    l->adds.n = 0, l->nadds = 0;
+    link_flush(l);
+}
+
+static void part_take(const char *p) {
+    for (uint32_t k = 0, n = dist_get32(&p); k < n; k++) {
+        uint64_t fp = dist_get64(&p), parent = dist_get64(&p);
+        uint32_t made = dist_get32(&p), len = dist_get32(&p);
+        part_insert(fp, parent, made, p, len);
+        p += len;
+        if (k % 4096 == 4095) part_alive();
+    }
+}
+
+/* Sends and takes what the links have, waiting up to ms for any, or for the
+   search to send (coordinator), which it says. */
+static int link_poll(int coordinator, int ms) {
+    static struct pollfd *fds;
+    fds = xrealloc(fds, sizeof *fds * (size_t)(nlinks + 1));
+    fds[0] = (struct pollfd){.fd = coordinator ? dist_fd : -1, .events = POLLIN};
+    for (int k = 0; k < nlinks; k++) fds[k + 1] = (struct pollfd){.fd = links[k].fd, .events = POLLIN | (links[k].out.n ? POLLOUT : 0)};
+    if (poll(fds, (nfds_t)nlinks + 1, ms) <= 0) return 0;
+    for (int k = 0; k < nlinks; k++) {
+        PartLink *l = &links[k];
+        if (l->fd < 0 || !fds[k + 1].revents) continue;
+        if (fds[k + 1].revents & POLLOUT) link_flush(l);
+        if (!(fds[k + 1].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+        buf_room(&l->in, 1 << 16);
+        ssize_t got = read(l->fd, l->in.s + l->in.n, 1 << 16);
+        if (got <= 0) {
+            if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) continue;
+            link_dead(l);
+            continue;
+        }
+        l->in.n += (size_t)got;
+        size_t at = 0;
+        while (l->in.n - at >= 9) {
+            uint64_t len;
+            memcpy(&len, l->in.s + at + 1, sizeof len);
+            if (l->in.n - at - 9 < len) break;
+            if (l->in.s[at] == DIST_ADD) part_take(l->in.s + at + 9);
+            else if (l->in.s[at] == DIST_MARK) l->marked = 1;
+            at += 9 + len;
+        }
+        if (at) memmove(l->in.s, l->in.s + at, l->in.n -= at);
+    }
+    return fds[0].revents != 0;
+}
+
+/* Every successor of the level, from and to every partition, has arrived
+   once each link's end mark has. */
+static void link_close(void) {
+    if (!part_direct) return;
+    for (int k = 0; k < nlinks; k++) {
+        if (k == self_part) continue;
+        link_adds(k);
+        dist_end(&links[k].out, dist_begin(&links[k].out, DIST_MARK));
+        link_flush(&links[k]);
+    }
+    for (;;) {
+        int waiting = 0, lost = 0;
+        for (int k = 0; k < nlinks; k++) {
+            if (k == self_part) continue;
+            waiting |= !links[k].marked || links[k].out.n;
+            lost |= !links[k].marked && links[k].fd < 0;
+        }
+        if (!waiting) break;
+        if (lost) {   /* the search ends, or has lost that partition too */
+            struct pollfd f = {.fd = dist_fd, .events = POLLIN};
+            if (poll(&f, 1, 5000) > 0) break;
+            fputs("manyan: a link to another partition is lost\n", stderr);
+            stop(MANYAN_ERROR);
+        }
+        link_poll(0, 200);
+        part_alive();
+    }
+    for (int k = 0; k < nlinks; k++) links[k].marked = 0;
+}
+
+static void link_drop(void) {
+    for (int k = 0; k < nlinks; k++) {
+        if (links[k].fd >= 0) close(links[k].fd);
+        xfree(links[k].in.s), xfree(links[k].out.s), xfree(links[k].adds.s);
+    }
+    xfree(links);
+    links = NULL, nlinks = 0;
+}
+
+/* n bytes of fd by deadline. */
+static int link_read(int fd, char *p, size_t n, time_t deadline) {
+    while (n) {
+        struct pollfd f = {.fd = fd, .events = POLLIN};
+        if (time(NULL) > deadline) return 0;
+        if (poll(&f, 1, 200) <= 0) { part_alive(); continue; }
+        ssize_t k = read(fd, p, n);
+        if (k <= 0) { if (k < 0 && (errno == EINTR || errno == EAGAIN)) continue; return 0; }
+        p += k, n -= (size_t)k;
+    }
+    return 1;
+}
+
+static int link_connect(const char *host, uint32_t port, time_t deadline) {
+    char service[16];
+    snprintf(service, sizeof service, "%u", port);
+    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *ai = NULL;
+    if (getaddrinfo(host, service, &hints, &ai)) return -1;
+    int fd = -1;
+    for (struct addrinfo *a = ai; a && fd < 0; a = a->ai_next) {
+        if ((fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol)) < 0) continue;
+        fcntl(fd, F_SETFL, O_NONBLOCK);
+        if (connect(fd, a->ai_addr, a->ai_addrlen) && errno != EINPROGRESS) { close(fd), fd = -1; continue; }
+        struct pollfd f = {.fd = fd, .events = POLLOUT};
+        int r = 0, err = 0;
+        while (!(r = poll(&f, 1, 200)) && time(NULL) <= deadline) part_alive();
+        socklen_t len = sizeof err;
+        if (r <= 0 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) || err) close(fd), fd = -1;
+    }
+    freeaddrinfo(ai);
+    return fd;
+}
+
+/* Links to each partition: to those before this one, at the addresses
+   given, and taken from those after it, each showing the check's token. An
+   address of the search's own machine is the one this joined it at. */
+static int link_all(const char *p) {
+    self_part = (int)dist_get32(&p);
+    nlinks = (int)dist_get32(&p);
+    const char *token = p;
+    p += 16;
+    links = xcalloc((size_t)nlinks, sizeof *links);
+    for (int k = 0; k < nlinks; k++) links[k].fd = -1;
+    time_t deadline = time(NULL) + PART_LINK_WAIT;
+    char greet[9 + 20];
+    for (int k = 0; k < nlinks; k++) {
+        uint32_t len = dist_get32(&p);
+        char *host = xstrndup(p, len);
+        p += len;
+        uint32_t port = dist_get32(&p);
+        if (k >= self_part) { xfree(host); continue; }
+        int fd = link_connect(!strncmp(host, "127.", 4) || !strcmp(host, "::1") ? dist_host : host, port, deadline);
+        xfree(host);
+        if (fd < 0) return 0;
+        Buf b = {0};
+        size_t at = dist_begin(&b, DIST_GREET);
+        buf_add(&b, token, 16);
+        dist_u32(&b, (uint32_t)self_part);
+        dist_end(&b, at);
+        int sent = write(fd, b.s, b.n) == (ssize_t)b.n;
+        xfree(b.s);
+        if (!sent) { close(fd); return 0; }
+        links[k].fd = fd;
+    }
+    for (int left = nlinks - 1 - self_part; left > 0;) {
+        struct pollfd f = {.fd = part_listener, .events = POLLIN};
+        if (time(NULL) > deadline) return 0;
+        if (poll(&f, 1, 200) <= 0) { part_alive(); continue; }
+        int fd = accept(part_listener, NULL, NULL);
+        if (fd < 0) continue;
+        const char *q = greet + 9 + 16;
+        uint32_t k = 0;
+        if (link_read(fd, greet, sizeof greet, deadline) && greet[0] == DIST_GREET && !memcmp(greet + 9, token, 16)) k = dist_get32(&q);
+        if ((int)k <= self_part || (int)k >= nlinks || links[k].fd >= 0) { close(fd); continue; }   /* a stranger */
+        fcntl(fd, F_SETFL, O_NONBLOCK);
+        links[k].fd = fd;
+        left--;
+    }
+    for (int k = 0; k < nlinks; k++) {
+        int on = 1;
+        if (links[k].fd >= 0) setsockopt(links[k].fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+    }
+    return 1;
+}
+
+/* A port for the other partitions to link to; 0 if none can be had. */
+static uint32_t link_listen(void) {
+    int off = 0, fd = socket(AF_INET6, SOCK_STREAM, 0);
+    struct sockaddr_in6 a = {.sin6_family = AF_INET6, .sin6_addr = in6addr_any};
+    if (fd >= 0) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
+    if (fd >= 0 && bind(fd, (struct sockaddr *)&a, sizeof a)) close(fd), fd = -1;
+    socklen_t len = sizeof a;
+    if (fd < 0 || listen(fd, 1024) || getsockname(fd, (struct sockaddr *)&a, &len)) {
+        if (fd >= 0) close(fd);
+        return 0;
+    }
+    part_listener = fd;
+    return ntohs(a.sin6_port);
+}
+
+/* A successor to the partition it belongs to. */
+static void part_pass(uint64_t fp, uint64_t parent, const char *bytes, uint32_t len) {
+    if (!fp) return;
+    int k = part_of(fp);
+    if (k == self_part) { part_insert(fp, parent, 0, bytes, len); return; }
+    PartLink *l = &links[k];
+    dist_u64(&l->adds, fp);
+    dist_u64(&l->adds, parent);
+    dist_u32(&l->adds, 0);
+    dist_bytes(&l->adds, bytes, len);
+    l->nadds++;
+    if (l->adds.n > 1 << 16) link_adds(k);
+}
+
+/* Expands some of the level's states: whether more are left, the
+   successors counted, what was printed, the states the search must expand,
+   and the successors, each with its parent. */
+static void part_expand(int level, Buf *out) {
+    static Buf one, printed, unclean, succs;
+    uint64_t count = 0;
+    uint32_t nunclean = 0, nsuccs = 0;
+    printed.n = unclean.n = succs.n = 0;
+    fpset_clear(&dist_sent);
+    ndist_order = 0;
+    time_t began = time(NULL);
+    for (int k = 0; k < PART_CHUNK && part_at < part_now.n && time(NULL) - began < DIST_SILENCE / 4; k++) {
+        const char *p = part_now.s + part_at;
+        uint64_t parent = dist_get64(&p);
+        uint32_t len = dist_get32(&p);
+        const char *q = p;
+        part_at += 12 + (size_t)len;
+        Value **st = NEWN(Value *, nvars);
+        for (int i = 0; i < nvars; i++) st[i] = decode(&q);
+        one.n = 0;
+        dist_expand(st, level, &one);
+        part_alive();
+        p = one.s;
+        uint32_t clean = dist_get32(&p), c = dist_get32(&p), nnew = dist_get32(&p), nprinted = dist_get32(&p);
+        if (!clean) {
+            dist_u64(&unclean, parent);
+            nunclean++;
+            continue;
+        }
+        count += c;
+        buf_add(&printed, p, nprinted);
+        p += nprinted;
+        for (uint32_t i = 0; i < nnew; i++) {
+            p += 4;   /* its action */
+            uint64_t fp = dist_get64(&p);
+            uint32_t size = dist_get32(&p);
+            if (part_direct) part_pass(fp, parent, p, size);
+            else {
+                dist_u64(&succs, fp);
+                dist_u64(&succs, parent);
+                dist_bytes(&succs, p, size);
+                nsuccs++;
+            }
+            p += size;
+        }
+    }
+    for (int k = 0; part_direct && k < nlinks; k++) link_adds(k);
+    for (;;) {   /* no more until the links have taken most of it */
+        size_t queued = 0;
+        for (int k = 0; k < nlinks; k++) queued += links[k].out.n - links[k].out_at;
+        if (queued <= PART_QUEUE) break;
+        link_poll(0, 200);
+        part_alive();
+    }
+    dist_u32(out, part_at < part_now.n);
+    dist_u64(out, count);
+    dist_bytes(out, printed.s, printed.n);
+    dist_u32(out, nunclean);
+    buf_add(out, unclean.s, unclean.n);
+    dist_u32(out, nsuccs);
+    buf_add(out, succs.s, succs.n);
+}
+
+/* A partition, the model loaded: keeps its states and expands them as the
+   search asks, until it closes the connection. */
+static int part_serve(Buf *msg, Buf *out) {
+    if (part_budget) {
+        double bytes = part_budget > 1 ? part_budget : part_budget * (double)memory_size();
+        for (part_max = 16; (double)(2 * part_max * sizeof(PartSlot)) <= bytes;) part_max *= 2;
+    }
+    char type = 0;
+    long expanded_here = 0;
+    Buf port = {0};
+    size_t pat = dist_begin(&port, DIST_PORT);
+    dist_u32(&port, link_listen());
+    dist_end(&port, pat);
+    if (!dist_write(port.s, port.n)) return MANYAN_ERROR;
+    xfree(port.s);
+    for (;;) {
+        while (part_direct && !link_poll(1, 1000)) {}
+        if (!dist_recv(&type, msg) || type == DIST_END) break;
+        const char *p = msg->s;
+        dist_frozen = 0;
+        for (uint32_t k = 0, n = dist_get32(&p); k < n; k++) {
+            uint32_t len = dist_get32(&p);
+            int had = nstrs;
+            if (intern_n(p, (int)len) != had) { fputs("manyan: the search's strings are not this worker's\n", stderr); return MANYAN_ERROR; }
+            p += len;
+        }
+        dist_frozen = 1;
+        out->n = 0;
+        size_t at = 0;
+        if (type == DIST_ADD) {
+            part_take(p);
+            continue;
+        }
+        if (type == DIST_GO) {
+            part_direct = (int)dist_get32(&p);
+            if (part_listener >= 0) close(part_listener);
+            part_listener = -1;
+            if (!part_direct) link_drop();
+            continue;
+        }
+        if (type == DIST_MESH) {
+            uint32_t ok = (uint32_t)link_all(p);
+            at = dist_begin(out, DIST_LINKED);
+            dist_u32(out, ok);
+        } else if (type == DIST_CLOSE) {
+            link_close();
+            at = dist_begin(out, DIST_COUNT);
+            dist_u64(out, part_turn());
+            dist_u64(out, part_n);
+            dist_u32(out, (uint32_t)part_full);
+        } else if (type == DIST_ASK) {
+            uint64_t fp = dist_get64(&p);
+            at = dist_begin(out, DIST_PARENT);
+            uint64_t parent = part_cap ? part_slot(fp)->parent : 0;
+            dist_u64(out, parent);
+            PartSlot *s = whole_cap ? whole_slot(fp) : NULL;
+            if (s && s->fp) {
+                const char *q = part_whole.s + s->parent - 1;
+                if (dist_get64(&q) == parent) {   /* else a worker found it from a lesser since */
+                    uint32_t made = dist_get32(&q), len = dist_get32(&q);
+                    dist_u32(out, made);
+                    dist_bytes(out, q, len);
+                }
+            }
+        } else if (type == DIST_NEXT) {
+            int level = (int)dist_get32(&p);
+            for (int k = 0; k <= 4; k++) dist_counts[k] = (int64_t)dist_get64(&p);
+            at = dist_begin(out, DIST_OUT);
+            size_t was = part_at;
+            part_expand(level, out);
+            for (const char *q = part_now.s + was; q && q < part_now.s + part_at; expanded_here++) {
+                q += 8;
+                uint32_t len = dist_get32(&q);
+                q += len;
+            }
+        } else break;
+        dist_end(out, at);
+        if (!dist_write(out->s, out->n)) { type = 0; break; }
+    }
+    fprintf(stderr, "manyan: %sthis worker expanded %ld states\n", type == DIST_END ? "" : "the coordinator is gone; ", expanded_here);
+    return type == DIST_END ? MANYAN_OK : MANYAN_ERROR;
+}
+
+/* ------------------------------------------------ -partitions
+
+   With -partitions N, each of N workers keeps the states whose
+   fingerprints are in its range, in place of the search: their
+   fingerprints, each with its parent's, and the states of the level
+   expanded and of the next. A level is expanded by each partition for its
+   own states; the search passes each successor to the one it belongs to,
+   which adds it if it is new. The search keeps the initial states, and
+   the behaviors to the states a worker could not expand cleanly, which it
+   then expands itself, so an error is reported as one process reports it;
+   the counts then are those of the levels expanded. */
+
+#define PART_PENDING (16u << 20)    /* bytes waiting to be sent, past which no more are asked for */
+
+static int *part_peer;              /* each partition's peer */
+static Buf *part_adds, *part_printed;
+static uint32_t *part_nadds;
+static uint64_t *part_unclean;      /* this level's states to expand here */
+static size_t npart_unclean, cappart_unclean;
+
+
+/* A message begun to partition k, the strings it does not have first. */
+static size_t part_begin(int k, char type) {
+    Peer *w = &peers[part_peer[k]];
+    size_t at = dist_begin(&w->out, type);
+    dist_u32(&w->out, (uint32_t)(nstrs - w->strs));
+    for (; w->strs < nstrs; w->strs++) dist_bytes(&w->out, strs[w->strs].s, (size_t)strs[w->strs].len);
+    return at;
+}
+
+static void part_send(int k, size_t at) {
+    Peer *w = &peers[part_peer[k]];
+    dist_end(&w->out, at);
+    dist_flush(w);
+}
+
+/* Partition k is asked for a reply. */
+static void part_ask(int k, size_t at) {
+    Peer *w = &peers[part_peer[k]];
+    w->held = 1, w->got = 0, w->last = time(NULL);
+    part_send(k, at);
+}
+
+static void part_add(int k) {
+    if (!part_nadds[k]) return;
+    size_t at = part_begin(k, DIST_ADD);
+    Peer *w = &peers[part_peer[k]];
+    dist_u32(&w->out, part_nadds[k]);
+    buf_add(&w->out, part_adds[k].s, part_adds[k].n);
+    part_send(k, at);
+    part_adds[k].n = 0, part_nadds[k] = 0;
+}
+
+/* made: the action + 2 of a state whose parent only the search can expand,
+   which its partition keeps whole; 0 for a worker's. */
+static void part_await(int k);
+
+static void part_route(uint64_t fp, uint64_t parent, uint32_t made, const char *bytes, uint32_t len) {
+    if (!fp) return;
+    int k = part_of(fp);
+    dist_u64(&part_adds[k], fp);
+    dist_u64(&part_adds[k], parent);
+    dist_u32(&part_adds[k], made);
+    dist_bytes(&part_adds[k], bytes, len);
+    part_nadds[k]++;
+    if (part_adds[k].n > 1 << 16) part_add(k);
+}
+
+/* Has the partitions link to each other, so their successors need not pass
+   through the search: they use the links only if every one is made, else
+   the search passes them on. MANYAN_PARTITION_RELAY has it pass them on. */
+static void part_link(void) {
+    int linked = partitions > 1 && !getenv("MANYAN_PARTITION_RELAY");
+    char token[16];
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd < 0 || read(fd, token, sizeof token) != sizeof token) linked = 0;
+    if (fd >= 0) close(fd);
+    Buf where = {0};
+    for (int k = 0; linked && k < partitions; k++) {
+        Peer *w = &peers[part_peer[k]];
+        struct sockaddr_storage a;
+        socklen_t len = sizeof a;
+        char host[NI_MAXHOST];
+        if (w->port == 1 || getpeername(w->fd, (struct sockaddr *)&a, &len) || getnameinfo((struct sockaddr *)&a, len, host, sizeof host, NULL, 0, NI_NUMERICHOST)) linked = 0;
+        else {
+            const char *h = strncmp(host, "::ffff:", 7) ? host : host + 7;
+            dist_bytes(&where, h, strlen(h));
+            dist_u32(&where, (uint32_t)(w->port - 1));
+        }
+    }
+    if (linked) {
+        for (int k = 0; k < partitions; k++) {
+            size_t at = part_begin(k, DIST_MESH);
+            Peer *w = &peers[part_peer[k]];
+            dist_u32(&w->out, (uint32_t)k);
+            dist_u32(&w->out, (uint32_t)partitions);
+            buf_add(&w->out, token, sizeof token);
+            buf_add(&w->out, where.s, where.n);
+            part_ask(k, at);
+        }
+        for (int k = 0; k < partitions; k++) {
+            part_await(k);
+            const char *p = peers[part_peer[k]].reply.s;
+            if (!dist_get32(&p)) linked = 0;
+        }
+    }
+    for (int k = 0; k < partitions; k++) {
+        size_t at = part_begin(k, DIST_GO);
+        dist_u32(&peers[part_peer[k]].out, (uint32_t)linked);
+        part_send(k, at);
+    }
+    fprintf(stderr, "manyan: %s\n", linked ? "the partitions are linked to each other" : "the coordinator passes the successors on");
+    xfree(where.s);
+}
+
+/* The states the search's store gained past from, to their partitions. */
+static void part_route_new(int from) {
+    for (int idx = from; idx < nstates; idx++) {
+        const char *p = store.s + state_off(idx), *q = p;
+        for (int v = 0; v < nvars; v++) q = plain_end(q);
+        int parent = states[idx].parent;
+        part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), p, (uint32_t)(q - p));
+    }
+}
+
+static void part_await(int k) {
+    while (!peers[part_peer[k]].got) dist_poll(1000);
+}
+
+/* Ends a level at each partition, which says what it has: the new states
+   of the next level, all it holds, and whether one is full. */
+static int64_t part_close(int64_t *held) {
+    int64_t added = 0;
+    for (int k = 0; k < partitions; k++) part_add(k);
+    for (int k = 0; k < partitions; k++) part_ask(k, part_begin(k, DIST_CLOSE));
+    for (int k = 0; k < partitions; k++) {
+        part_await(k);
+        const char *p = peers[part_peer[k]].reply.s;
+        added += (int64_t)dist_get64(&p);
+        held[k] = (int64_t)dist_get64(&p);
+        if (dist_get32(&p)) {
+            fprintf(stderr, "manyan: partition %d of %d is full at %" PRId64 " states (-fpmem): no verdict\n", k + 1, partitions, held[k]);
+            stop(MANYAN_FPSET_FULL);
+        }
+    }
+    return added;
+}
+
+/* The search's store as it was with the initial states, n of them: what it
+   holds of a behavior, and of an expansion, is dropped, as a state found
+   again in another may be deeper here than where its partition has it. */
+typedef struct { int n, fp_size, nlevels; size_t bytes; } PartMark;
+
+static void part_forget(const PartMark *m) {
+    if (fp_size == m->fp_size)   /* the latest first, which leaves the table as it was */
+        for (int idx = nstates - 1; idx >= m->n; idx--) {
+            int j = (int)(state_fp(idx) & (uint64_t)(fp_size - 1));
+            while (FP_INDEX(fp_table[j].state) != idx) j = (j + 1) & (fp_size - 1);
+            fp_table[j].state = 0;
+        }
+    else {   /* grown since */
+        memset(fp_table, 0, sizeof *fp_table * (size_t)fp_size);
+        for (int idx = 0; idx < m->n; idx++) fp_put(fp_table, fp_size, state_fp(idx), idx);
+    }
+    nstates = m->n, nlevels = m->nlevels, depth_last = 0, store.n = m->bytes;
+}
+
+/* Puts the behavior to the state of fingerprint fp in the search's store,
+   which has the initial states only, and gives its index. */
+static int part_behavior(uint64_t fp) {
+    static uint64_t *chain;
+    static Buf *kept;   /* of each, its action + 2 and bytes, where its partition has them */
+    static int cap;
+    int n = 0, idx;
+    while ((idx = fp_find(fp, NULL, 0)) < 0) {   /* -partitions refuses -fpwidth */
+        if (n == cap) {
+            int had = cap;
+            chain = xrealloc(chain, sizeof *chain * (size_t)(cap = cap ? 2 * cap : 64));
+            kept = xrealloc(kept, sizeof *kept * (size_t)cap);
+            memset(kept + had, 0, sizeof *kept * (size_t)(cap - had));
+        }
+        chain[n] = fp;
+        int k = part_of(fp);
+        part_add(k);
+        size_t at = part_begin(k, DIST_ASK);
+        dist_u64(&peers[part_peer[k]].out, fp);
+        part_ask(k, at);
+        part_await(k);
+        const char *p = peers[part_peer[k]].reply.s;
+        fp = dist_get64(&p);
+        kept[n].n = 0;
+        buf_add(&kept[n++], p, peers[part_peer[k]].reply.n - 8);
+        if (!fp) break;
+    }
+    static Buf found;
+    while (n && idx >= 0) {
+        uint64_t next = chain[--n];
+        int was = idx;
+        idx = -1;
+        if (kept[n].n) {
+            const char *p = kept[n].s;
+            int action = (int)dist_get32(&p) - 2;
+            uint32_t len = dist_get32(&p);
+            idx = add_record(store_put(p, len), next, was, action, state_depth(was) + 1);
+            continue;
+        }
+        found.n = 0;
+        int (*emit)(void) = gen_emit;
+        gen_emit = dist_emit;
+        fpset_clear(&dist_sent);
+        ndist_order = 0;
+        dist_expand(expanded_state(was), state_depth(was), &found);
+        gen_emit = emit;
+        const char *p = found.s;
+        dist_get32(&p), dist_get32(&p);
+        uint32_t nnew = dist_get32(&p), nprinted = dist_get32(&p);
+        p += nprinted;
+        for (uint32_t i = 0; i < nnew; i++) {
+            int action = (int)dist_get32(&p);
+            uint64_t got = dist_get64(&p);
+            uint32_t len = dist_get32(&p);
+            if (got == next) {
+                idx = add_record(store_put(p, len), got, was, action, state_depth(was) + 1);
+                break;
+            }
+            p += len;
+        }
+    }
+    if (idx < 0) {
+        fputs("manyan: a behavior the partitions keep is not the search's\n", stderr);
+        stop(MANYAN_ERROR);
+    }
+    return idx;
+}
+
+static int u64_order(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return (x > y) - (x < y);
+}
+
+/* The search with -partitions, from the initial states it has. */
+static int part_search(void) {
+    if (!nvars) { fputs("manyan: -partitions cannot check a model with no variables\n", stderr); return MANYAN_ERROR; }
+    for (;;) {
+        int ready = 0;
+        for (int i = 0; i < npeers; i++) ready += peers[i].ready && peers[i].port;
+        if (ready >= partitions) break;
+        dist_poll(1000);
+    }
+    part_peer = xmalloc(sizeof *part_peer * (size_t)partitions);
+    part_adds = xcalloc((size_t)partitions, sizeof *part_adds);
+    part_printed = xcalloc((size_t)partitions, sizeof *part_printed);
+    part_nadds = xcalloc((size_t)partitions, sizeof *part_nadds);
+    int64_t *held = xcalloc((size_t)partitions, sizeof *held);
+    int *more = xcalloc((size_t)partitions, sizeof *more);
+    for (int i = 0, k = 0; i < npeers; i++)
+        if (peers[i].fd >= 0 && peers[i].ready && peers[i].port && k < partitions) part_peer[k] = i, peers[i].part = ++k;
+        else if (peers[i].fd >= 0) dist_drop(i, "found the partitions set and left");
+    part_started = 1;
+    fprintf(stderr, "manyan: the %d partitions are set\n", partitions);
+    part_link();
+    int initial = nstates;
+    part_route_new(0);
+    int64_t level_new = part_close(held), total = level_new;
+    int64_t said = run_ms();
+    for (int level = 1; level_new && !exit_requested; level++) {
+        int status = 0, left = partitions;
+        int64_t counts[5] = {tlc_nworkers > 1, total, level_new, level, generated};
+        npart_unclean = 0;
+        max_depth = level;
+        for (int k = 0; k < partitions; k++) more[k] = 1;
+        while (left) {
+            size_t pending = 0;
+            for (int k = 0; k < partitions; k++) pending += peers[part_peer[k]].out.n - peers[part_peer[k]].out_at;
+            for (int k = 0; k < partitions; k++) {
+                Peer *w = &peers[part_peer[k]];
+                if (!more[k] || w->held || pending > PART_PENDING) continue;
+                size_t at = part_begin(k, DIST_NEXT);
+                dist_u32(&w->out, (uint32_t)level);
+                for (int i = 0; i <= 4; i++) dist_u64(&w->out, (uint64_t)counts[i]);
+                part_ask(k, at);
+            }
+            dist_poll(1000);
+            for (int k = 0; k < partitions; k++) {
+                Peer *w = &peers[part_peer[k]];
+                if (w->got != DIST_OUT) continue;
+                w->got = 0;
+                const char *p = w->reply.s;
+                if (!(more[k] = (int)dist_get32(&p))) left--;
+                generated += (int64_t)dist_get64(&p);
+                uint32_t len = dist_get32(&p);
+                buf_add(&part_printed[k], p, len);
+                p += len;
+                for (uint32_t i = 0, n = dist_get32(&p); i < n; i++) {
+                    if (npart_unclean == cappart_unclean)
+                        part_unclean = xrealloc(part_unclean, sizeof *part_unclean * (cappart_unclean = cappart_unclean ? 2 * cappart_unclean : 64));
+                    part_unclean[npart_unclean++] = dist_get64(&p);
+                }
+                for (uint32_t i = 0, n = dist_get32(&p); i < n; i++) {
+                    uint64_t fp = dist_get64(&p), parent = dist_get64(&p);
+                    uint32_t size = dist_get32(&p);
+                    part_route(fp, parent, 0, p, size);
+                    p += size;
+                }
+            }
+            limit_poll();
+        }
+        for (int k = 0; k < partitions; k++) {   /* what they printed, in their order */
+            if (part_printed[k].n) fwrite(part_printed[k].s, 1, part_printed[k].n, user_file ? user_file : stdout);
+            part_printed[k].n = 0;
+        }
+        if (npart_unclean) qsort(part_unclean, npart_unclean, sizeof *part_unclean, u64_order);
+        part_states = total, part_left = level_new;
+        for (size_t i = 0; i < npart_unclean && !status && !exit_requested; i++) {
+            PartMark mark = {nstates, fp_size, nlevels, store.n};
+            int idx = part_behavior(part_unclean[i]), had = nstates;
+            status = expand_state(idx);
+            if (!status) {
+                part_route_new(had);
+                part_forget(&mark);
+                max_depth = level;
+            }
+        }
+        if (status) return status;
+        part_states = 0;
+        level_new = part_close(held);
+        total += level_new;
+        if (run_ms() - said >= 60000) {   /* as TLC, each minute */
+            char g[32], d[32], l[32];
+            said = run_ms();
+            message(2200, M_INFO, "Progress(%d) at %s: %s states generated, %s distinct states found, %s states left on queue.\n",
+                    level + 1, now_text(), grouped(generated, g), grouped(total, d), grouped(level_new, l));
+            fflush(stdout);
+        }
+    }
+    part_states = total, part_left = exit_requested ? level_new : 0;
+    for (int k = 0; k < partitions; k++)
+        fprintf(stderr, "manyan: partition %d of %d held %" PRId64 " states\n", k + 1, partitions, held[k]);
+    fprintf(stderr, "manyan: the coordinator held %d states, %d of them initial\n", nstates, initial);
+    if (!exit_requested) report_success(generated, total);
+    print_counts(0);
+    return MANYAN_OK;
+}
+
 /* A worker, the model loaded: says so, then expands what it is sent
    until the search closes the connection. */
 static int dist_serve(void) {
@@ -33274,6 +34169,7 @@ static int dist_serve(void) {
     gen_init = 0;
     gen_emit = dist_emit;
     level_counts = dist_counts;
+    if (partitions) return part_serve(&msg, &out);
     char type = 0, alive[9] = {DIST_ALIVE};
     long expanded_here = 0;
     time_t said = time(NULL);
@@ -33340,6 +34236,7 @@ static int dist_join(int argc, char **argv) {
     memcpy(host, addr, (size_t)(colon - addr));
     host[colon - addr] = 0;
     if (host[0] == '[' && colon[-1] == ']') memmove(host, host + 1, strlen(host)), host[strlen(host) - 1] = 0;   /* [::1]:PORT */
+    dist_host = host;
     fflush(stdout);
     pid_t *kids = xmalloc(sizeof(pid_t) * (size_t)n);
     long k = 1;
@@ -33456,6 +34353,7 @@ static void dist_wait(void) {}
 static void dist_stop(void) {}
 static int dist_level(int lo, int hi) { (void)lo, (void)hi; return 0; }
 static int dist_serve(void) { return MANYAN_ERROR; }
+static int part_search(void) { return MANYAN_ERROR; }
 static int dist_emit(void) { return 0; }
 static int dist_join(int argc, char **argv) { (void)argc, (void)argv; fputs("manyan: -join needs a build that can fork\n", stderr); return MANYAN_ERROR; }
 static int dist_argc, dist_clash, dist_level_min;
@@ -34513,6 +35411,16 @@ static int search(void) {
     if (fp_more || dump_file || (coverage >= 0 && (nsymmetry || view_expr || keep_going))) nworkers = 1;   /* where a worker may count a state's coverage twice */
     if (tlc_nworkers > 1 && nworkers == 1)
         one_process(!FORKS ? "a build that cannot fork" : fp_more ? "-fpwidth" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW");
+    if (partitions && !dist_remote) {
+        const char *why = !dist_port ? "without -coordinator" : ntemporal_props || nhidden_props ? "with a liveness property, or fairness a property needs: check it without -partitions (plain -coordinator does)" : vacuity ? "with -vacuity" : coverage >= 0 ? "with -coverage"
+                        : dump_file ? "with -dump" : dfid_max >= 0 ? "with -dfid" : validating ? "with -validateTrace"
+                        : npossibles ? "with _POSSIBLE predicates" : nposts ? "with a postcondition"
+                        : view_expr ? "with VIEW" : checkpoint_minutes || recover_from ? "with -checkpoint or -recover"
+                        : keep_going ? "with -continue" : layout_store || layout_lowering ? "with MANYAN_LAYOUT"
+                        : metadir ? "with -metadir" : fp_more ? "with -fpwidth" : dist_clash ? "with two files of one name" : NULL;
+        if (why) { fprintf(stderr, "manyan: -partitions cannot check a model %s\n", why); return MANYAN_ERROR; }
+        nworkers = 1;
+    }
     if (dist_port) {
         const char *why = fp_more ? "-fpwidth" : ntemporal_props ? "temporal properties" : coverage >= 0 ? "-coverage" : dump_file ? "-dump" : dfid_max >= 0 ? "-dfid"
                         : validating ? "-validateTrace"
@@ -34885,6 +35793,7 @@ static int search(void) {
     queue_only = metadir && !ntemporal_props && !validating;   /* the verdict reads the deepest states again */
     gen_emit = next_emit;
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
+    if (partitions) { progress_from_now(); return part_search(); }
     if (dist_port) dist_wait();
     progress_from_now();
     int last = validating ? trace_lines()->n : INT_MAX;   /* the trace's last level: no step of it leaves there */
@@ -54289,6 +55198,7 @@ static int check_model(const ManyanOptions *o) {
     tlc_nworkers = o->workers > 1 && !o->simulate ? o->workers : 1;   /* a simulation is TLC's with one worker */
     allow_io = o->allow_io, nio_files = 0;
     if (!read_messages(o->messages_as_errors, o->suppress_messages, o->nowarning)) return MANYAN_ERROR;
+    part_budget = partitions ? o->fpmem : 0;
     if (o->fpmem > 1)
         printf("Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n");
     message(2262, M_INFO, "manyan version %s\n", MANYAN_VERSION);
@@ -55653,6 +56563,11 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
         }
         else if (!strcmp(argv[i], "-metadir") && i + 1 < argc) o->metadir = argv[++i];
         else if (!strcmp(argv[i], "-coordinator") && i + 1 < argc) dist_port = argv[++i], dist_argc = argc, dist_argv = argv;
+        else if (!strcmp(argv[i], "-partitions") && i + 1 < argc) {
+            long long n = integer_arg(argv, &i);
+            if (n < 1 || n > 1024) { fprintf(stderr, "manyan: -partitions takes a number of workers from 1 to 1024\n"); return MANYAN_ERROR; }
+            partitions = (int)n;
+        }
         else if (!strcmp(argv[i], "-maxSetSize") && i + 1 < argc) {
             o->max_set_size = integer_arg(argv, &i), o->max_set_size_given = 1;
             if (o->max_set_size < 0 || o->max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
@@ -57145,7 +58060,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 }
 
 /* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
