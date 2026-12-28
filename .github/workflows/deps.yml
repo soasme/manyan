@@ -43,7 +43,8 @@ jobs:
             $run $image $d/link_test
             # its own bundle's path, holding the test CA only
             path=/etc/ssl/certs/ca-certificates.crt
-            case $image in fedora:*) path=/etc/pki/tls/certs/ca-bundle.crt ;; esac
+            case $image in fedora:*) path=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem ;; esac
+            $run $image sh -c 'ls -l /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt $0 2>&1 || true' "$path"
             python3 deps/tls_test.py run --trusted $d/certs $run -v "$RUNNER_TEMP/ca.pem:$path:ro" $image $d/link_test
           done
 
