@@ -7,8 +7,8 @@ so `pip install manyan` gives the same program as a release, workers and all.
 FILE is the executable and anything it needs beside it (cygwin1.dll on
 Windows), or the library manyan.check loads (libmanyan.so or .dylib),
 the static one a pyspec build links (libmanyan.a) and its headers, which
-go in the package, or a LICENSE.* of code linked into them, which goes with
-the wheel's licences. The version is manyan.h's.
+go in the package, or THIRD-PARTY-NOTICES, of code linked into them, which
+goes with the wheel's licences. The version is manyan.h's.
 """
 import base64
 import hashlib
@@ -24,7 +24,7 @@ ROOT = HERE.parent
 def main(tag, out, *files):
     version = re.search(r'#define MANYAN_VERSION "(.*)"', (ROOT / "manyan.h").read_text()).group(1)
     dist = f"manyan-{version}"
-    licenses = [f for f in files if Path(f).name.startswith("LICENSE.")]
+    licenses = [f for f in files if Path(f).name == "THIRD-PARTY-NOTICES"]
     files = [f for f in files if f not in licenses]
     metadata = f"""Metadata-Version: 2.4
 Name: manyan

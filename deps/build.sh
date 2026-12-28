@@ -4,7 +4,8 @@
 # libmanyan links none of them.
 # Usage: sh deps/build.sh PREFIX [ARCH]   (ARCH: macOS's arm64 or x86_64)
 #        sh deps/build.sh PREFIX cares    (c-ares alone, for manyan's own lookups)
-# Writes PREFIX/link: the flags that link all of them, after -IPREFIX/include.
+# Writes PREFIX/link: the flags that link all of them, after -IPREFIX/include,
+# and PREFIX/THIRD-PARTY-NOTICES, what a binary linking them ships.
 # Needs a C compiler, make, perl, cmake and curl.
 set -eu
 
@@ -37,13 +38,18 @@ fetch() { # name url sha256
   tar -xzf "$src/$1.tar.gz" -C "$src/$1" --strip-components=1
 }
 
+echo "This program includes the following third-party software." >"$prefix/THIRD-PARTY-NOTICES"
+notice() { # name version source licence-file
+  { printf '\n== %s %s\n%s\n\n' "$1" "$2" "$3"; cat "$4"; } >>"$prefix/THIRD-PARTY-NOTICES"
+}
+
 build_cares() {
   echo "== c-ares $CARES"
   fetch cares https://github.com/c-ares/c-ares/releases/download/v$CARES/c-ares-$CARES.tar.gz \
     9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
   (cd "$src/cares" && ./configure --prefix="$prefix" --libdir="$prefix/lib" --disable-shared --enable-static \
       --disable-tests && make -j"$jobs" install) >"$src/cares.log" 2>&1
-  cp "$src/cares/LICENSE.md" "$prefix/c-ares-license"
+  notice c-ares $CARES https://github.com/c-ares/c-ares "$src/cares/LICENSE.md"
 }
 
 if [ "${2:-}" = cares ]; then
@@ -149,11 +155,14 @@ echo "== libarchive $LIBARCHIVE"
 
 echo "-DCURL_STATICLIB $prefix/lib/libarchive.a $prefix/lib/libcurl.a $cares_lib $prefix/lib/libssh2.a $prefix/lib/libssl.a $prefix/lib/libcrypto.a $prefix/lib/libz.a $system_libs" >"$prefix/link"
 
-# the licences the release archives owe
-mkdir -p "$prefix/licenses"
-cp "$src/zlib/LICENSE" "$prefix/licenses/zlib"
-cp "$src/openssl/LICENSE.txt" "$prefix/licenses/openssl"
-cp "$src/libssh2/COPYING" "$prefix/licenses/libssh2"
-cp "$src/curl/COPYING" "$prefix/licenses/curl"
-cp "$src/libarchive/COPYING" "$prefix/licenses/libarchive"
-[ -z "$curl_resolver" ] || mv "$prefix/c-ares-license" "$prefix/licenses/c-ares"
+notice zlib $ZLIB https://github.com/madler/zlib "$src/zlib/LICENSE"
+notice OpenSSL $OPENSSL https://github.com/openssl/openssl "$src/openssl/LICENSE.txt"
+notice libssh2 $LIBSSH2 https://github.com/libssh2/libssh2 "$src/libssh2/COPYING"
+notice curl $CURL https://github.com/curl/curl "$src/curl/COPYING"
+notice libarchive $LIBARCHIVE https://github.com/libarchive/libarchive "$src/libarchive/COPYING"
+if [ -f "$prefix/cacert.pem" ]; then
+  echo "cacert.pem, beside this program, is Mozilla's root certificates as curl.se
+extracts them, unmodified, under the Mozilla Public License 2.0
+(https://www.mozilla.org/MPL/2.0/)." >"$src/cacert-licence"
+  notice cacert.pem $CACERT https://curl.se/ca/cacert-$CACERT.pem "$src/cacert-licence"
+fi
