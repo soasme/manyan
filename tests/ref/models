@@ -253,6 +253,7 @@ LetLive
 OpGuard
 OpGuard2
 FragFcnLazy
+FragLetFcn
 FragPart
 FragPartFcn
 FragPartIn
@@ -269,3 +270,4 @@ RecursiveUnfixedNot
 RecursiveUnfixedMany
 MutualFcn
 FragLetFcn
+Bad
