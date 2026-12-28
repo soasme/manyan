@@ -583,7 +583,7 @@ SANY's table of the root module's names.
 | status | meaning |
 |---:|---|
 | 0 | no error |
-| 1 | as TLC: a state it cannot find again by its fingerprint, or a warning made an error (`-messagesAsErrors`) that ends a liveness check |
+| 1 | as TLC: a state it cannot find again by its fingerprint, or a warning made an error (`-messagesAsErrors`) that ends a liveness check. Also an output that could not be written, as on a full disk, standard output's too, by a check that would otherwise exit 0 |
 | 10 | an assumption is false |
 | 11 | deadlock |
 | 12 | an invariant is violated |
@@ -930,6 +930,7 @@ own, as std.md shows. `make lib` builds the two as `libmanyan.so`
 
 ```sh
 make test              # tests/spec with 1 and with 4 workers, also checking each result against its report and each second check in a process against a first; recovery from checkpoints; a worker killed; the Python package
+make test-full-disk    # each output where writing it fails, as on a full disk: said, and not exit 0
 make test-javascript   # tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)
 make site              # docs/ as the site's HTML pages, with the playground, in .obj/site (needs Python-Markdown)
 make test-corpus       # expressions over the module operators, against TLC's recorded answers (no Java)

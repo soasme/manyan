@@ -526,7 +526,7 @@ static ManyanValue *io_serialize(ManyanCall *call, ManyanValue **a) {
     int zip = manyan_is_true(a[2]);
     FILE *f = zip ? popen(gzip_command(path, 1), "w") : fopen(path, "wb");
     int ok = f && fwrite(b.s, 1, b.n, f) == b.n, err = errno;
-    if (f && (zip ? pclose(f) != 0 : fclose(f) != 0)) ok = 0;
+    if (f && (zip ? pclose(f) != 0 : fclose(f) != 0) && ok) ok = 0, err = errno;
     if (!ok) manyan_throw(call, "java.io.FileNotFoundException: %s (%s)", path, strerror(err));
     return manyan_bool(1);
 }
@@ -1781,9 +1781,10 @@ static void json_write(ManyanCall *call, ManyanValue *path, Text *t) {
         xfree(t->s);
         manyan_throw(call, "%s (%s)", name, strerror(e));
     }
-    fwrite(t->s ? t->s : "", 1, t->n, f);
-    fclose(f);
+    int ok = fwrite(t->s ? t->s : "", 1, t->n, f) == t->n, e = errno;
+    if (fclose(f) && ok) ok = 0, e = errno;
     xfree(t->s);
+    if (!ok) manyan_throw(call, "%s (%s)", name, strerror(e));
 }
 
 static ManyanValue *json_serialize(ManyanCall *call, ManyanValue **a) {
@@ -1989,8 +1990,9 @@ static ManyanValue *undirected_simple_path(ManyanCall *call, ManyanValue **a) { 
 static void append_line(ManyanCall *call, ManyanValue *file, const char *text) {
     const char *path = manyan_string_value(file, NULL);
     FILE *f = fopen(path, "ab");
-    if (!f || fprintf(f, "%s\n", text) < 0) manyan_throw(call, "%s", path);
-    fclose(f);
+    int ok = f && fprintf(f, "%s\n", text) >= 0;
+    if (f && fclose(f)) ok = 0;
+    if (!ok) manyan_throw(call, "%s", path);
 }
 
 /* CSVWrite(template, val, file): val's elements, as TLC writes them,
