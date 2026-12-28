@@ -205,6 +205,23 @@ def gone(engine):
         return None
 
 
+def stuck(**ps):
+    """Which of ps still run, where, by macOS's sample, and what each printed to stderr (#1534)."""
+    said = []
+    running = [name for name, p in ps.items() if p.poll() is None]
+    for name in running:
+        if sys.platform == "darwin":
+            said.append(subprocess.run(["sample", str(ps[name].pid), "1"], capture_output=True, text=True).stdout[:6000])
+    for name, p in ps.items():
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        err = p.communicate(timeout=30)[1]   # with a timeout: so ended() may communicate again
+        said.append(f"{name} exit {p.returncode}: {err[-1000:]!r}")
+    return f"{', '.join(running) or 'neither'} still running\n" + "\n".join(said)
+
+
 def violated(engine):
     """A check that ends on a violation, batches out, lets its worker exit 0; several times, as the end is raced."""
     model = """---- MODULE D ----
@@ -223,7 +240,7 @@ Inv == x # 40000
                 search.communicate(timeout=60)
                 said = worker.communicate(timeout=20)[1]
             except subprocess.TimeoutExpired:
-                return "still running"
+                return stuck(search=search, worker=worker)
             finally:
                 ended(search, worker)
         if search.returncode != 12 or worker.returncode != 0:
