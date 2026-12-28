@@ -28,37 +28,12 @@ def m : Module :=
       ("PTL", [], .bool true),
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true),
-      ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "p", .int 0],
-   .op "XInit" [.name "x"]]),
-      ("Next", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "p"],
-      .op
-        "%"
-        [.op "+" [.name "p", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "x"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "p", .name "x"]]]]),
-      ("Inv", [], .op
-  "\\in"
-  [.name "p",
-   .op "{}" [.int 0, .int 1]]),
+      ("Init", [], .op "/\\" [.op "=" [.name "p", .int 0], .op "XInit" [.name "x"]]),
+      ("Next", [], .op "/\\" [.op "=" [.op "'" [.name "p"], .op "%" [.op "+" [.name "p", .int 1], .int 2]], .op "UNCHANGED" [.name "x"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .op "<<>>" [.name "p", .name "x"]]]]),
+      ("Inv", [], .op "\\in" [.name "p", .op "{}" [.int 0, .int 1]]),
       ("vBar", [], .name "p"),
-      ("Stays", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]])] }
+      ("Stays", [], .op "=>" [.name "Spec", .op "[]" [.name "Inv"]])] }
 
 def mods : List Module := [
   { name := "OpcBase", extends_ := ["Naturals"], consts := ["XInit"], vars := ["p", "x"],
@@ -69,33 +44,10 @@ def mods : List Module := [
       ("PTL", [], .bool true),
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true),
-      ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "p", .int 0],
-   .op "XInit" [.name "x"]]),
-      ("Next", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "p"],
-      .op
-        "%"
-        [.op "+" [.name "p", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "x"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "p", .name "x"]]]]),
-      ("Inv", [], .op
-  "\\in"
-  [.name "p",
-   .op "{}" [.int 0, .int 1]]),
+      ("Init", [], .op "/\\" [.op "=" [.name "p", .int 0], .op "XInit" [.name "x"]]),
+      ("Next", [], .op "/\\" [.op "=" [.op "'" [.name "p"], .op "%" [.op "+" [.name "p", .int 1], .int 2]], .op "UNCHANGED" [.name "x"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .op "<<>>" [.name "p", .name "x"]]]]),
+      ("Inv", [], .op "\\in" [.name "p", .op "{}" [.int 0, .int 1]]),
       ("vBar", [], .name "p")] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
@@ -110,29 +62,9 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "v", .int 0],
-   .op "XInit" [.name "x"]]),
-      ("Next", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "v"],
-      .op
-        "%"
-        [.op "+" [.name "v", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "x"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "v", .name "x"]]]])] }]
+      ("Init", [], .op "/\\" [.op "=" [.name "v", .int 0], .op "XInit" [.name "x"]]),
+      ("Next", [], .op "/\\" [.op "=" [.op "'" [.name "v"], .op "%" [.op "+" [.name "v", .int 1], .int 2]], .op "UNCHANGED" [.name "x"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .op "<<>>" [.name "v", .name "x"]]]])] }]
 
 /-- The module as written, and the modules it uses: `m` and `mods` are these
 with what each extends written in place of its `EXTENDS`, as flattening them
@@ -143,9 +75,7 @@ def m0 : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Stays", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]])] }
+      ("Stays", [], .op "=>" [.name "Spec", .op "[]" [.name "Inv"]])] }
 
 def mods0 : List Module := [
   { name := "OpcBase", extends_ := ["Naturals", "TLAPS"], consts := ["XInit"], vars := ["p", "x"],
@@ -153,33 +83,10 @@ def mods0 : List Module := [
     instances := [{ name := "A", params := [], module := "OpcAlt", substs := [("v", .name "vBar")], isLocal := false, after := 5 }],
     assumes := [],
     defs := [
-      ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "p", .int 0],
-   .op "XInit" [.name "x"]]),
-      ("Next", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "p"],
-      .op
-        "%"
-        [.op "+" [.name "p", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "x"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "p", .name "x"]]]]),
-      ("Inv", [], .op
-  "\\in"
-  [.name "p",
-   .op "{}" [.int 0, .int 1]]),
+      ("Init", [], .op "/\\" [.op "=" [.name "p", .int 0], .op "XInit" [.name "x"]]),
+      ("Next", [], .op "/\\" [.op "=" [.op "'" [.name "p"], .op "%" [.op "+" [.name "p", .int 1], .int 2]], .op "UNCHANGED" [.name "x"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .op "<<>>" [.name "p", .name "x"]]]]),
+      ("Inv", [], .op "\\in" [.name "p", .op "{}" [.int 0, .int 1]]),
       ("vBar", [], .name "p")] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
@@ -194,29 +101,9 @@ def mods0 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "v", .int 0],
-   .op "XInit" [.name "x"]]),
-      ("Next", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "v"],
-      .op
-        "%"
-        [.op "+" [.name "v", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "x"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "v", .name "x"]]]])] }]
+      ("Init", [], .op "/\\" [.op "=" [.name "v", .int 0], .op "XInit" [.name "x"]]),
+      ("Next", [], .op "/\\" [.op "=" [.op "'" [.name "v"], .op "%" [.op "+" [.name "v", .int 1], .int 2]], .op "UNCHANGED" [.name "x"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .op "<<>>" [.name "v", .name "x"]]]])] }]
 
 theorem m_eq : Spec.Model.inline mods0 mods0.length (Spec.Model.splice mods0 m0) = m := by kernel_rfl
 
@@ -255,70 +142,25 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
-  ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "p", .int 0],
-   .op "XInit" [.name "x"]]),
-  ("Next", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "p"],
-      .op
-        "%"
-        [.op "+" [.name "p", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "x"]]),
-  ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "p", .name "x"]]]]),
-  ("Inv", [], .op
-  "\\in"
-  [.name "p",
-   .op "{}" [.int 0, .int 1]]),
+  ("Init", [], .op "/\\" [.op "=" [.name "p", .int 0], .op "XInit" [.name "x"]]),
+  ("Next", [], .op "/\\" [.op "=" [.op "'" [.name "p"], .op "%" [.op "+" [.name "p", .int 1], .int 2]], .op "UNCHANGED" [.name "x"]]),
+  ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .op "<<>>" [.name "p", .name "x"]]]]),
+  ("Inv", [], .op "\\in" [.name "p", .op "{}" [.int 0, .int 1]]),
   ("vBar", [], .name "p"),
   ("A!$v", [], .name "vBar"),
   ("A!$x", [], .name "x"),
-  ("A!$XInit", ["#p0"], .op
-  "XInit"
-  [.letIn "#z" [] (.name "#p0") (.name "#z")]),
-  ("A!Init", [], .op
-  "/\\"
-  [.op "=" [.name "A!$v", .int 0],
-   .op "A!$XInit" [.name "A!$x"]]),
-  ("A!Next", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "A!$v"],
-      .op
-        "%"
-        [.op "+" [.name "A!$v", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "A!$x"]]),
-  ("A!Spec", [], .op
-  "/\\"
-  [.name "A!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "A!Next",
-         .op
-           "<<>>"
-           [.name "A!$v", .name "A!$x"]]]]),
-  ("Stays", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]])]
+  ("A!$XInit", ["#p0"], .op "XInit" [.letIn "#z" [] (.name "#p0") (.name "#z")]),
+  ("A!Init", [], .op "/\\" [.op "=" [.name "A!$v", .int 0], .op "A!$XInit" [.name "A!$x"]]),
+  ("A!Next", [], .op "/\\" [.op "=" [.op "'" [.name "A!$v"], .op "%" [.op "+" [.name "A!$v", .int 1], .int 2]], .op "UNCHANGED" [.name "A!$x"]]),
+  ("A!Spec", [], .op "/\\" [.name "A!Init", .op "[]" [.op "[A]_" [.name "A!Next", .op "<<>>" [.name "A!$v", .name "A!$x"]]]]),
+  ("Stays", [], .op "=>" [.name "Spec", .op "[]" [.name "Inv"]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["A!$v", "A!$x", "A!$XInit"]
+
+-- listed once: a `sem_eq` whose `ok` rebuilt the list would cost it each time (PConProof)
+set_option maxHeartbeats 4000000 in
+theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
 
 def ok (e : Expr) : Bool := avoids? bad e
 
@@ -349,8 +191,6 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
-theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
-
 theorem fm_defs : fm.defs = D := sameDefs?_sound (by kdecide)
 
 theorem W_eq : extFlat mods mods.length m ++ (units m).flatMap (unitDefs mods mods.length m) = D := sameDefs?_sound (by kdecide)
@@ -369,7 +209,6 @@ theorem I0_enabled : sameDefs? (instEnabledAll I0.module (instXs I0 (hideLocals 
 theorem I0_apart : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !((hideLocals F0).defs.map (·.1)).contains c) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => ((hideLocals F0).defs.map (·.1)).all fun x => instInner I0 (hideLocals F0) c != instPre I0 ++ x)) = true := by kdecide
 theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
 theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) onames)) = true := by kdecide
-theorem I0_self : (hideLocals F0).defs.all (fun q => !mentions? q.1 q.2.2) = true := by kdecide
 theorem I0_later : laterUses? (hideLocals F0).defs = true := by kdecide
 theorem I0_free : freeAll (fun y => ((hideLocals F0).vars ++ (hideLocals F0).consts).contains y || (!(((hideLocals F0).vars ++ (hideLocals F0).consts).map (instInner I0 (hideLocals F0))).contains y && bare? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) y)) [] (hideLocals F0).defs = true := by kdecide
 theorem I0_untouched : untouched? I0 (hideLocals F0) ["@", "$self", "$any", "SelectSeq"] = true := by kdecide
@@ -380,7 +219,7 @@ theorem I0_drop : dropOk? ((extFlat mods mods.length m) ++ (((units m).drop 0).t
 theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames onames (.inr I0) = true :=
   unitOk?_inst (N := N0) (by rfl) F0_flat
     (instOk?_parts (by kdecide) I0_plain I0_twin I0_scoped I0_enabled I0_nodup I0_names I0_apart
-      I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
+      I0_kept I0_subs I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames onames (extFlat mods mods.length m) (units m) = true := by
   rw [show units m = (((units m).drop 0).take 8) ++ .inr I0 :: (((units m).drop 9)) from by kernel_rfl]
@@ -419,48 +258,25 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Init == p = 0 /\ XInit(x) -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "p", .int 0],
-   .op "XInit" [.name "x"]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "p", .int 0], .op "XInit" [.name "x"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Next == p' = (p + 1) % 2 /\ UNCHANGED x -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "p"],
-      .op
-        "%"
-        [.op "+" [.name "p", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "x"]]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.op "'" [.name "p"], .op "%" [.op "+" [.name "p", .int 1], .int 2]], .op "UNCHANGED" [.name "x"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_ <<p, x>> -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "p", .name "x"]]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .op "<<>>" [.name "p", .name "x"]]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Inv == p \in {0, 1} -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "p",
-   .op "{}" [.int 0, .int 1]]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "\\in" [.name "p", .op "{}" [.int 0, .int 1]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -484,57 +300,31 @@ theorem «lookup_A!$x» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- A!$XInit(#p0) == ? -/
 theorem «lookup_A!$XInit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "A!$XInit" = some (.op fun as => M.den (M.bindParams ["#p0"] as ++ S M c) (.op
-  "XInit"
-  [.letIn "#z" [] (.name "#p0") (.name "#z")])) :=
+    (S M c).lookup "A!$XInit" = some (.op fun as => M.den (M.bindParams ["#p0"] as ++ S M c) (.op "XInit" [.letIn "#z" [] (.name "#p0") (.name "#z")])) :=
   lookup_flat (D := D) (ps := ["#p0"]) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- A!Init == ? -/
 theorem «lookup_A!Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "A!Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "A!$v", .int 0],
-   .op "A!$XInit" [.name "A!$x"]]))) :=
+    (S M c).lookup "A!Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "A!$v", .int 0], .op "A!$XInit" [.name "A!$x"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- A!Next == ? -/
 theorem «lookup_A!Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "A!Next" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "A!$v"],
-      .op
-        "%"
-        [.op "+" [.name "A!$v", .int 1],
-         .int 2]],
-   .op "UNCHANGED" [.name "A!$x"]]))) :=
+    (S M c).lookup "A!Next" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.op "'" [.name "A!$v"], .op "%" [.op "+" [.name "A!$v", .int 1], .int 2]], .op "UNCHANGED" [.name "A!$x"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
 /-- A!Spec == ? -/
 theorem «lookup_A!Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "A!Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "A!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "A!Next",
-         .op
-           "<<>>"
-           [.name "A!$v", .name "A!$x"]]]]))) :=
+    (S M c).lookup "A!Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "A!Init", .op "[]" [.op "[A]_" [.name "A!Next", .op "<<>>" [.name "A!$v", .name "A!$x"]]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- Stays == Spec => [] Inv -/
 theorem «lookup_Stays» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]))) :=
+    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "Inv"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
@@ -788,22 +578,11 @@ def claim_Stays_11 : Expr :=
 
 /-- <1>2. Inv /\ [Next]_ <<p, x>> => Inv' -/
 def claim_Stays_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op
-        "[A]_"
-        [.name "Next",
-         .op "<<>>" [.name "p", .name "x"]]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .op "<<>>" [.name "p", .name "x"]]], .op "'" [.name "Inv"]]
 
 /-- <1> QED of THEOREM Spec => [] Inv -/
 def claim_Stays_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "Inv"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

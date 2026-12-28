@@ -1049,6 +1049,110 @@ def leaf (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
   | some b => if b == pos then .tt else .ff
   | none => .atom (e, ρ) pos
 
+/-- A definition that keeps an expression to evaluate where it is used, with the
+environment it was made in. -/
+def Def.isClosure : Def → Bool
+  | .val _ => false
+  | .expr .. | .op .. => true
+
+/-- What the `LET` of `n` wraps: the expression of the closure `ρ` binds it to, wrapped by `wrap`
+in the environment it was made in. -/
+def wrapDef (wrap : Env → Expr → Option Expr) (ρ : Env) (n : String) : Option (String × List String × Expr) :=
+  match ρ.lookup n with
+  | some (.expr d ρ') => (wrap ρ' d).map fun w => (n, ([] : List String), w)
+  | some (.op ps d ρ') => if ps.isEmpty || !ρ'.isEmpty then none else some (n, ps, d)
+  | _ => none
+
+/-- Whether `ρ` binds a name `e` mentions to a value. -/
+def valNamed (ρ : Env) (e : Expr) : Bool :=
+  (namesIn e).any fun n => match ρ.lookup n with | some (.val _) => true | _ => false
+
+/-- `l`, each name once. -/
+def dedupNames (l : List String) : List String :=
+  l.foldr (fun n acc => if acc.contains n then acc else n :: acc) []
+
+/-- The closures of `ρ` that `e` names, once each. -/
+def closureNames (ρ : Env) (e : Expr) : List String :=
+  dedupNames ((namesIn e).filter fun n => (ρ.lookup n).any Def.isClosure)
+
+/-- No `LET` captures a name of an earlier one: no expression a `LET` wraps names a `LET` before it (the first is
+outermost). An expression may name its own `LET`'s name, or a later one's: where it is read, neither is bound. -/
+def safeOrder : List (String × List String × Expr) → Bool
+  | [] => true
+  | q :: L => L.all (fun q' => !(namesIn q'.2.2).contains q.1) && safeOrder L
+
+/-- The `LET`s do not capture (`safeOrder`). -/
+def wrapSafe (_ : List String) (ws : List (String × List String × Expr)) : Bool := safeOrder ws
+
+/-- `e`, the closures of `ρ` it names wrapped around it as `LET`s, each with the expression it
+keeps, wrapped in turn (`f` the depth that reaches): `e` in the empty environment means what
+`e` means in `ρ`. None where that is not so: a name `e` mentions bound to a value (not a
+closure), an operator `LET` made in an environment that is not empty, or a name a `LET`
+wraps that an expression a later `LET` wraps mentions too (the earlier `LET` would capture). -/
+def wrapEnv : Nat → Env → Expr → Option Expr
+  | 0, _, _ => none
+  | f + 1, ρ, e =>
+    if valNamed ρ e then none else
+    (((closureNames ρ e).mapM (wrapDef (wrapEnv f) ρ)).bind fun ws =>
+      if wrapSafe (closureNames ρ e) ws then some (ws.foldr (fun (n, ps, w) acc => Expr.letIn n ps w acc) e) else none)
+
+/-- `ENABLED y`'s `y`. -/
+def enabledArg : Expr → Option Expr
+  | .op "ENABLED" [y] => some y
+  | _ => none
+
+/-- What a part not temporal is an atom of: itself with `ρ`, or, where `ρ` has closures,
+the part with them wrapped around it (`wrapEnv`; of `ENABLED`, its argument) in the empty
+environment, so that the atom has no closure. -/
+def leafAtomOf (ρ : Env) (e : Expr) : Expr × Env :=
+  if ρ.any (·.2.isClosure) then
+    match enabledArg e with
+    | some y => match wrapEnv 64 ρ y with
+      | some y' => (.op "ENABLED" [y'], [])
+      | none => (e, ρ)
+    | none => match wrapEnv 64 ρ e with
+      | some e' => (e', [])
+      | none => (e, ρ)
+  else (e, ρ)
+
+/-- `leaf`, its atom `leafAtomOf`: where `ρ` has no closure, `leaf`. -/
+def leafAtom (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
+  match constBool c ρ e with
+  | some b => if b == pos then .tt else .ff
+  | none => .atom (leafAtomOf ρ e) pos
+
+theorem atomOf_vals {ρ : Env} (h : ρ.any (·.2.isClosure) = false) (e : Expr) : leafAtomOf ρ e = (e, ρ) := by
+  unfold leafAtomOf; simp only [h]; rfl
+
+theorem leafAtom_vals {c : Ctx} {ρ : Env} (h : ρ.any (·.2.isClosure) = false) (pos : Bool) (e : Expr) :
+    leafAtom c ρ pos e = leaf c ρ pos e := by
+  unfold leafAtom leaf
+  cases constBool c ρ e with
+  | some b => rfl
+  | none => simp only [atomOf_vals h]
+
+theorem leafAtom_nil (c : Ctx) (pos : Bool) (e : Expr) : leafAtom c [] pos e = leaf c [] pos e :=
+  leafAtom_vals rfl pos e
+
+/-- The arms of a `CASE`, each guard (`wrapEnv`) with the closures of `ρ` it names wrapped around it, to be
+read in the empty environment: the arm's expression is kept. None where a guard cannot be wrapped. -/
+def wrapArms (ρ : Env) (arms : List (Expr × Expr)) : Option (List (Expr × Expr)) :=
+  arms.mapM fun q => (wrapEnv 64 ρ q.1).map fun g => (g, q.2)
+
+/-- The environment and arms the guards of a `CASE` are read in: where `ρ` has closures, the empty one and the
+arms with their guards wrapped (`wrapArms`), so that a guard is the one written at the call site with what it
+names around it; else `ρ` and the arms. -/
+def caseEnv (ρ : Env) (arms : List (Expr × Expr)) : Env × List (Expr × Expr) :=
+  if ρ.any (·.2.isClosure) then
+    match wrapArms ρ arms with
+    | some arms' => ([], arms')
+    | none => (ρ, arms)
+  else (ρ, arms)
+
+theorem caseEnv_vals {ρ : Env} (h : ρ.any (·.2.isClosure) = false) (arms : List (Expr × Expr)) :
+    caseEnv ρ arms = (ρ, arms) := by
+  unfold caseEnv; simp only [h]; rfl
+
 /-- The arm a `CASE` whose guards are of constant level takes: that of
 the true guards if they all have the same arm, else `OTHER` if none is.
 (Of true arms that differ, `CASE` chooses among them.) -/
@@ -1075,12 +1179,63 @@ theorem caseArm_lt {c ρ arms other a} (h : caseArm c ρ arms other = some a) :
   · cases h; simp; omega
   · simp at h
 
+theorem pair_snd_lt (q : Expr × Expr) : sizeOf q.2 < sizeOf q := by cases q; simp; omega
+
+/-- `f /\ g` of the formulas (`f \/ g`, if not `pos`: the dual). -/
+def Ltl.pand {α} (pos : Bool) (f g : Ltl α) : Ltl α := if pos then Ltl.conj f g else Ltl.disj f g
+
+/-- `f \/ g` of the formulas (`f /\ g`, if not `pos`: the dual). -/
+def Ltl.por {α} (pos : Bool) (f g : Ltl α) : Ltl α := if pos then Ltl.disj f g else Ltl.conj f g
+
+/-- `Ltl.pand`, no constant folded: every atom is kept. -/
+def Ltl.rand {α} (pos : Bool) (f g : Ltl α) : Ltl α := if pos then .and f g else .or f g
+
+/-- `Ltl.por`, no constant folded: every atom is kept. -/
+def Ltl.ror {α} (pos : Bool) (f g : Ltl α) : Ltl α := if pos then .or f g else .and f g
+
+/-- What `CASE` means of guards some of which are not constants, where they
+leave no value open (`settledF`): the arm of the first guard that holds, else
+`OTHER`'s `o`, else nothing; as a formula (its dual, if not `pos`). `fs` are the
+arms' formulas. -/
+def caseFormula (c : Ctx) (ρ : Env) (pos : Bool) : List (Expr × Expr) → List Formula → Formula → Formula
+  | (g, _) :: arms, f :: fs, o =>
+    Ltl.por pos (Ltl.pand pos (leaf c ρ pos g) f)
+      (Ltl.pand pos (leaf c ρ (!pos) g) (caseFormula c ρ pos arms fs o))
+  | _, _, o => o
+
+/-- Where the guards of `CASE` `arms` (`other`: whether it has `OTHER`) leave no
+value open, as a formula (its dual, if not `pos`): the first guard that holds has
+each later one that holds say the same arm (`Expr.same`, as `caseArm` asks), or no
+guard holds and there is an `OTHER`. No constant is folded, so that it reads every
+guard (`settledF_all`). -/
+def settledF (c : Ctx) (ρ : Env) (other pos : Bool) : List (Expr × Expr) → Formula
+  | [] => if other == pos then .tt else .ff
+  | (g, a) :: arms =>
+    Ltl.ror pos
+      (Ltl.rand pos (leaf c ρ pos g) (arms.foldr (fun q r => if q.2.same a then r else Ltl.rand pos (leaf c ρ (!pos) q.1) r)
+        (if pos then .tt else .ff)))
+      (Ltl.rand pos (leaf c ρ (!pos) g) (settledF c ρ other pos arms))
+
+/-- Whether a `CASE`'s guards, with its `OTHER` or not, in an environment, leave no
+value open at each step a property is read at: what a check of those steps says. -/
+abbrev Calm := Env → List (Expr × Expr) → Bool → M Bool
+
+/-- No `CASE` is known to leave no value open. -/
+def Calm.never : Calm := fun _ _ _ => pure false
+
+/-- Each `CASE` is taken to leave no value open: to write the formula a property is
+read as, as `ref model` writes it where its search finds it so; no answer rests on it. -/
+def Calm.assumed : Calm := fun _ _ _ => pure true
+
 /-- `e` (or `~e`, if not `pos`) in negation normal form; `depth` the
 definitions expanded to reach it. A part of constant level is a
 constant: a side it decides decides `/\` or `\/`, whatever the other
-side is. -/
-def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Formula := do
-  if !temporal c ρ 64 e then return leaf c ρ pos e
+side is. A `CASE` whose guards are not all constants is read only where `settled`
+says its guards leave no value open at any step the formula is read at: TLA⁺
+leaves the value open where several guards hold with arms that differ, or none
+holds and there is no `OTHER`. -/
+def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) (settled : Calm := Calm.never) : M Formula := do
+  if !temporal c ρ 64 e then return leafAtom c ρ pos e
   if h : depth > 1000 then unknown "a temporal formula nested too deep" else
   -- `f /\ g` (`f \/ g`, if not `pos`), and its dual
   let and (f g : Formula) := if pos then Ltl.conj f g else Ltl.disj f g
@@ -1088,56 +1243,161 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
   let always (f : Formula) := if pos then Ltl.always f else Ltl.eventually f
   let eventually (f : Formula) := if pos then Ltl.eventually f else Ltl.always f
   match e with
-  | .op "~" [a] => toLtl c ρ (!pos) a depth
-  | .op "/\\" [a, b] => do pure (and (← toLtl c ρ pos a depth) (← toLtl c ρ pos b depth))
-  | .op "\\/" [a, b] => do pure (or (← toLtl c ρ pos a depth) (← toLtl c ρ pos b depth))
-  | .op "=>" [a, b] => do pure (or (← toLtl c ρ (!pos) a depth) (← toLtl c ρ pos b depth))
+  | .op "~" [a] => toLtl c ρ (!pos) a depth settled
+  | .op "/\\" [a, b] => do pure (and (← toLtl c ρ pos a depth settled) (← toLtl c ρ pos b depth settled))
+  | .op "\\/" [a, b] => do pure (or (← toLtl c ρ pos a depth settled) (← toLtl c ρ pos b depth settled))
+  | .op "=>" [a, b] => do pure (or (← toLtl c ρ (!pos) a depth settled) (← toLtl c ρ pos b depth settled))
   -- (a => b) /\ (b => a)
   | .op "<=>" [a, b] => do
-    let ab := or (← toLtl c ρ (!pos) a depth) (← toLtl c ρ pos b depth)
-    pure (and ab (or (← toLtl c ρ (!pos) b depth) (← toLtl c ρ pos a depth)))
-  | .op "[]" [a] => do pure (always (← toLtl c ρ pos a depth))
-  | .op "<>" [a] => do pure (eventually (← toLtl c ρ pos a depth))
+    let ab := or (← toLtl c ρ (!pos) a depth settled) (← toLtl c ρ pos b depth settled)
+    pure (and ab (or (← toLtl c ρ (!pos) b depth settled) (← toLtl c ρ pos a depth settled)))
+  | .op "[]" [a] => do pure (always (← toLtl c ρ pos a depth settled))
+  | .op "<>" [a] => do pure (eventually (← toLtl c ρ pos a depth settled))
   -- [](a => <>b)
   | .op "~>" [a, b] => do
-    let na ← toLtl c ρ (!pos) a depth
-    pure (always (or na (eventually (← toLtl c ρ pos b depth))))
+    let na ← toLtl c ρ (!pos) a depth settled
+    pure (always (or na (eventually (← toLtl c ρ pos b depth settled))))
   -- WF_v(A) == <>[](ENABLED <<A>>_v) => []<><<A>>_v, that is []<>(~ENABLED <<A>>_v \/ <<A>>_v):
   -- one eventuality, not a choice between two that a tableau would carry along.
   -- SF_v(A): []<> in place of <>[], negated <>[]~; the two do not merge.
-  | .op "WF_" [v, a] => pure (always (eventually (or (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))
-                               (leaf c ρ pos (.op "<<A>>_" [a.unmark, v])))))
-  | .op "SF_" [v, a] => pure (or (eventually (always (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
-                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a.unmark, v])))))
+  | .op "WF_" [v, a] => pure (always (eventually (or (leafAtom c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))
+                               (leafAtom c ρ pos (.op "<<A>>_" [a.unmark, v])))))
+  | .op "SF_" [v, a] => pure (or (eventually (always (leafAtom c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
+                               (always (eventually (leafAtom c ρ pos (.op "<<A>>_" [a.unmark, v])))))
   | .op "IF" [p, a, b] =>
     -- a guard of constant level is a constant: the formula is the branch it chooses
     match constBool c ρ p with
-    | some g => toLtl c ρ pos (if g then a else b) depth
+    | some g => toLtl c ρ pos (if g then a else b) depth settled
     | none => do
       -- (p /\ a) \/ (~p /\ b)
-      let pa := and (leaf c ρ pos p) (← toLtl c ρ pos a depth)
-      pure (or pa (and (leaf c ρ (!pos) p) (← toLtl c ρ pos b depth)))
+      let pa := and (leafAtom c ρ pos p) (← toLtl c ρ pos a depth settled)
+      pure (or pa (and (leafAtom c ρ (!pos) p) (← toLtl c ρ pos b depth settled)))
   | .case arms other => match h : caseArm c ρ arms other with
-    | some a => have := caseArm_lt h; toLtl c ρ pos a depth
-    | none => unknown "a CASE in a temporal formula whose guards are not constant, or of several TRUE"
-  | .letIn x ps d b => toLtl c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) pos b depth
+    | some a => have := caseArm_lt h; toLtl c ρ pos a depth settled
+    | none =>
+      -- guards all constants and none the one TRUE: TLA⁺ leaves it open
+      if arms.all (fun q => (constBool c ρ q.1).isSome) then
+        unknown "a CASE in a temporal formula whose guards are not constant, or of several TRUE"
+      else if ← settled (caseEnv ρ arms).1 (caseEnv ρ arms).2 other.isSome then do
+        let fs ← arms.mapM fun q => toLtl c ρ pos q.2 depth settled
+        let o ← match other with
+          | some o => toLtl c ρ pos o depth settled
+          | none => pure (if pos then .ff else .tt)
+        pure (caseFormula c (caseEnv ρ arms).1 pos (caseEnv ρ arms).2 fs o)
+      else unknown "a CASE in a temporal formula whose guards leave a value open at a state"
+  | .letIn x ps d b => toLtl c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) pos b depth settled
   | .bind .all x s b | .bind .ex x s b => do
     let quantified := match e with | .bind .all .. => true | _ => false
     let vs ← asSet (← c.ev .empty ρ s)
-    let parts ← vs.mapM fun v => toLtl c ((x, .val v) :: ρ) pos b depth
+    let parts ← vs.mapM fun v => toLtl c ((x, .val v) :: ρ) pos b depth settled
     let conj := quantified == pos   -- \A, or ~\E
     pure (parts.foldl (if conj then .conj else .disj) (if conj then .tt else .ff))
   | .name x => match c.lookup ρ x with
-    | some (.expr d ρ') | some (.op [] d ρ') => toLtl c ρ' pos d (depth + 1)
+    | some (.expr d ρ') | some (.op [] d ρ') => toLtl c ρ' pos d (depth + 1) settled
     | _ => unknown s!"the temporal formula {x}"
   | .op f args => match c.lookup ρ f with
     | some (.op ps body ρ') =>
       if ps.length != args.length then undef s!"{f} applied to {args.length} arguments"
-      else toLtl c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') pos body (depth + 1)
+      else toLtl c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') pos body (depth + 1) settled
     | _ => unknown s!"the temporal operator {f}"
   | _ => unknown "a temporal formula of this form"
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega) | (apply Prod.Lex.right; have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases ‹Expr × Expr›; simp at this ⊢; omega)
+
+/-- Each answer of `x` is `y`'s. -/
+def M.le {α} (x y : M α) : Prop := ∀ a, x = .ok a → y = .ok a
+
+theorem M.le_refl {α} (x : M α) : M.le x x := fun _ h => h
+theorem M.le_pure {α} (a : α) : M.le (pure a : M α) (pure a) := fun _ h => h
+theorem M.le_bind {α β} {x y : M α} {k l : α → M β} (hx : M.le x y) (hk : ∀ a, M.le (k a) (l a)) :
+    M.le (x >>= k) (y >>= l) := by
+  intro r h
+  cases hx' : x with
+  | error e => rw [hx'] at h; simp [bind, Except.bind] at h
+  | ok a =>
+    rw [hx'] at h
+    simp only [bind, Except.bind] at h ⊢
+    rw [hx _ hx']
+    exact hk a r h
+
+theorem M.le_bind' {α β} {x y : M α} {k l : α → M β}
+    (hx : ∀ a, x = .ok a → ∀ r, k a = .ok r → y = .ok a) (hk : ∀ a r, k a = .ok r → l a = .ok r) :
+    M.le (x >>= k) (y >>= l) := by
+  intro r h
+  cases hx' : x with
+  | error e => rw [hx'] at h; simp [bind, Except.bind] at h
+  | ok a =>
+    rw [hx'] at h
+    simp only [bind, Except.bind] at h ⊢
+    rw [hx a hx' r h]
+    exact hk a r h
+
+theorem M.le_map {α β} {x y : M α} {g : α → β} (hx : M.le x y) : M.le (g <$> x) (g <$> y) := by
+  intro r h
+  cases hx' : x with
+  | error e => rw [hx'] at h; simp [Functor.map, Except.map] at h
+  | ok a =>
+    rw [hx'] at h
+    simp only [Functor.map, Except.map] at h ⊢
+    rw [hx _ hx']; exact h
+
+theorem M.le_mapM {α β} {f g : α → M β} : ∀ {l : List α}, (∀ a ∈ l, M.le (f a) (g a)) → M.le (l.mapM f) (l.mapM g)
+  | [], _ => M.le_refl _
+  | a :: l, h => by
+    simp only [List.mapM_cons]
+    exact M.le_bind (h a (.head _)) fun b => M.le_bind (M.le_mapM fun x hx => h x (.tail _ hx)) fun _ => M.le_refl _
+
+/-- Where `toLtl` reads a formula with `Z₁`, it reads it as it does with a `Z₂` that says each `CASE` leaves no
+value open that `Z₁` does: its answers, with `Z₁`, are its answers with `Z₂`. -/
+theorem toLtl_mono {c : Ctx} {Z₁ Z₂ : Calm} (hZ : ∀ ρ arms other, Z₁ ρ arms other = .ok true → Z₂ ρ arms other = .ok true)
+    (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat) :
+    M.le (toLtl c ρ pos e depth Z₁) (toLtl c ρ pos e depth Z₂) := by
+  fun_induction toLtl c ρ pos e depth Z₁
+  all_goals (conv => arg 2; rw [toLtl.eq_def])
+  all_goals simp only [*, ↓reduceIte, Bool.false_eq_true, ↓reduceDIte]
+  all_goals repeat (first
+    | exact M.le_refl _
+    | exact M.le_pure _
+    | assumption
+    | (apply M.le_bind (by assumption); intro _)
+    | (apply M.le_map (by assumption)))
+  case case25 =>
+    have ih := ‹M.le _ _›
+    have e : ∀ (args : List Expr) (g : Expr → Def),
+        List.map (fun x : {x // x ∈ args} => match x with | ⟨x, h⟩ => g x) args.attach = List.map g args := by
+      intro args g; simp
+    rw [e] at ih
+    exact ih
+  case case19 => exact M.le_bind (M.le_refl _) fun _ => M.le_bind (M.le_refl _) fun _ => M.le_bind (M.le_mapM fun v _ => by solve_by_elim) fun _ => M.le_refl _
+  case case20 => exact M.le_bind (M.le_refl _) fun _ => M.le_bind (M.le_refl _) fun _ => M.le_bind (M.le_mapM fun v _ => by solve_by_elim) fun _ => M.le_refl _
+  case case15 =>
+    have h1 := ‹caseArm c _ _ _ = some _›
+    split
+    · next a' heq =>
+      have := Option.some.inj (heq.symm.trans h1)
+      subst this
+      assumption
+    · next heq => rw [‹caseArm c _ _ _ = some _›] at heq; cases heq
+  case case16 =>
+    split
+    · next a' heq => rw [‹caseArm c _ _ _ = none›] at heq; cases heq
+    · exact M.le_refl _
+  case case17 =>
+    split
+    all_goals
+      generalize caseArm c _ _ _ = ca at *
+      obtain rfl : ca = none := ‹ca = none›
+      refine M.le_bind' (fun z hz r hk => ?_) (fun z r hk => ?_)
+      · cases z
+        · simp [unknown, throw, throwThe, MonadExceptOf.throw] at hk
+        · exact hZ _ _ _ hz
+      · cases z
+        · exact hk
+        · simp only [↓reduceIte] at hk ⊢
+          refine (M.le_bind (M.le_mapM fun q hq => by solve_by_elim) fun fs => ?_) r hk
+          first
+            | exact M.le_refl _
+            | exact M.le_bind (by solve_by_elim) fun _ => M.le_refl _
 
 /-- A formula's conjuncts. -/
 def Ltl.conjuncts : Formula → List Formula
@@ -1496,6 +1756,12 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
   | .none find nodes edges comp block =>
     if ← checkNoneWith c g ns root find nodes edges comp block rows then pure none
     else unknown "the tableau's search does not check: a bug in manyan-sem"
+
+/-- Whether the guards of a `CASE` leave no value open at each step of each
+run of `g`, which the property is read on: no run reaches a step where
+`settledF` is false. -/
+def Graph.settledAt (c : Ctx) (g : Graph) : Calm := fun ρ arms other => do
+  pure (← satisfiable c g (.eventually (settledF c ρ other false arms))).isNone
 
 /-! ## Checking a model -/
 
@@ -2174,6 +2440,11 @@ def Ltl.boxes : Formula → List (Expr × Env × Place)
   | .ff | .always .ff => [(.bool false, [], .init)]
   | _ => []
 
+/-- Whether the guards of a `CASE` leave no value open at each step of a
+lasso, which the property is read on. -/
+def Model.settledOn (md : Model) (trace : List State) (j : Nat) (h : j < trace.length) : Calm :=
+  fun ρ arms other => holdsOnLasso md.atom trace j h (.always (settledF md.c ρ other true arms)) 0
+
 /-- Whether a behavior Manyan prints is one of the specification's: its
 first state initial, each step allowed (`accepts`, which `Manyanlib/Ref/Behavior.lean`
 proves the start of a behavior), and, for a lasso (the last state going
@@ -2188,7 +2459,7 @@ def Model.validate (md : Model) (trace : List State) (loop : Option Nat) (prop :
   | some j, some e => do
     if h : j < trace.length then
       if !(← md.step trace.getLast! trace[j]) then return false
-      let f := (if fair then md.fairness else []).foldl .and (← toLtl md.c [] false e)
+      let f := (if fair then md.fairness else []).foldl .and (← toLtl md.c [] false e 0 (md.settledOn trace j h))
       holdsOnLasso md.atom trace j h f 0
     else pure false
   | _, _ => pure true
@@ -2199,7 +2470,7 @@ fairness conditions hold and the property `e` does not: `e` is violated,
 and by that behavior. -/
 theorem Model.validate_sound {md : Model} {trace : List State} {j : Nat} {e : Expr}
     (hv : md.validate trace (some j) (some e) true = .ok true) :
-    ∃ (hj : j < trace.length) (f : Formula), toLtl md.c [] false e = .ok f ∧
+    ∃ (hj : j < trace.length) (f : Formula), toLtl md.c [] false e 0 (md.settledOn trace j hj) = .ok f ∧
       md.init.allM (·.holdsInit md.c (lasso trace j hj 0)) = .ok true ∧
       (∀ i, md.step (lasso trace j hj i) (lasso trace j hj (i + 1)) = .ok true) ∧
       (∀ i (hi : i < trace.length), lasso trace j hj i = trace[i]) ∧
@@ -2231,13 +2502,21 @@ theorem Model.validate_sound {md : Model} {trace : List State} {j : Nat} {e : Ex
     simpa only [Nat.zero_add] using h
   · simp [hj, pure, Except.pure] at hv
 
+/-- The formula of a property's negation `e` that `ref model` searches `g` for:
+as `toLtl` writes it where no `CASE` of it has guards that change, else with
+those that leave no value open at a step of `g` read, which a search of `g` checks. -/
+def Model.negated (md : Model) (g : Graph) (e : Expr) : M Formula :=
+  match toLtl md.c [] false e with
+  | .ok f => pure f
+  | .error _ => toLtl md.c [] false e 0 (Graph.settledAt md.c g)
+
 /-- Whether a fair behavior of `g` violates the property `e`. One the
 tableau finds is checked as a trace from any checker is (`validate`,
 which `validate_sound` proves), so a bug in the tableau is unknown, never
 a wrong violation; where it finds none, there is none
 (`Model.violatedIn_false`). -/
 def Model.violatedIn (md : Model) (g : Graph) (e : Expr) : M Bool := do
-  match ← satisfiable md.c g (md.fairness.foldl .and (← toLtl md.c [] false e)) with
+  match ← satisfiable md.c g (md.fairness.foldl .and (← md.negated g e)) with
   | none => pure false
   | some (run, j) =>
     let trace := run.map (g.states[·]!)

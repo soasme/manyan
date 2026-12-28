@@ -616,14 +616,14 @@ variable {U : Type _} {M : Model U} {c : Ctx} {r : Expr × Env → Exp U} {ρ : 
 
 /-- `<>x`, `x` not temporal: `<>`'s formula. -/
 theorem writes_eventually {k : _root_.Nat} {x : Expr} {P : Exp U} (ht : temporal c ρ 64 x = false)
-    (h : M.Reads c r ρ x P) :
+    (h : M.Reads c r ρ x P) (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
     M.Writes c r ρ (k + 1) (.op "<>" [x]) ((Ltl.eventually (.atom P true)).Sat (stepI M)) := by
   intro pos d hk
   have hT : temporal c ρ 64 (.op "<>" [x]) = true := temporal_op _ (by decide)
   have hd : ¬ d > 1000 := by omega
   refine ⟨if pos then .eventually (leaf c ρ pos x) else .always (leaf c ρ pos x), ?_, fun b => ?_⟩
   · unfold toLtl
-    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, toLtl_leaf ht]
+    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, toLtl_leaf ht _ _ hρ]
     rfl
   cases pos <;>
     simp only [Ltl.Sat, leaf_reads h, Bool.false_eq_true, ite_false, ite_true] <;>

@@ -837,36 +837,17 @@ theorem Ltl.sat_comp {α σ τ : Type} (I : α → τ → τ → Bool → Prop) 
   | .always f, b => by simp only [Ltl.Sat]; exact forall_congr' fun i => sat_comp I h f _
   | .eventually f, b => by simp only [Ltl.Sat]; exact exists_congr fun i => sat_comp I h f _
 
-/-- Where `ref model` finds no fair behavior that violates the property
-`e`, there is none in the system it searched: no run from its initial
-states, step by step, satisfies the fairness and violates `e`. -/
-theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
-    (hx : md.explore = .ok (levels, outside)) (hv : md.violatedIn (graph levels) e = .ok false) :
-    ∃ init f, md.initial = .ok (init, outside) ∧ toLtl md.c [] false e = .ok f ∧
+/-- Where the search of `g`, the graph of the levels of `ref model`'s
+search, finds no run that satisfies `f`, there is none in the system it
+searched: no run from its initial states, step by step, satisfies `f`, which
+evaluates at each step. -/
+theorem Model.unsat_run {md : Model} {levels outside} {f : Formula}
+    (hx : md.explore = .ok (levels, outside)) (hr : satisfiable md.c (graph levels) f = .ok none) :
+    ∃ init, md.initial = .ok (init, outside) ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
-        (md.fairness.foldl .and f).All (fun a => ∀ k, ∃ v, md.atom a (run k) (run (k + 1)) = .ok v) ∧
-        ¬ (md.fairness.foldl .and f).Sat (evalAtoms md.atom) run := by
+        f.All (fun a => ∀ k, ∃ v, md.atom a (run k) (run (k + 1)) = .ok v) ∧ ¬ f.Sat (evalAtoms md.atom) run := by
   obtain ⟨init, fuel, hi, he, hc⟩ := Model.explore_eq hx
-  unfold Model.violatedIn at hv
-  simp only [bind, Except.bind] at hv
-  split at hv
-  · cases hv
-  next f hf =>
-  refine ⟨init, f, hi, hf, fun run h0 hs => ?_⟩
-  split at hv
-  · cases hv
-  next r hr =>
-  cases r with
-  | some p =>
-    obtain ⟨run', j⟩ := p
-    simp only at hv
-    split at hv
-    · cases hv
-    next v _ =>
-    cases v with
-    | true => revert hv; split <;> simp [unknown, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
-    | false => simp [unknown, throw, throwThe, MonadExceptOf.throw] at hv
-  | none =>
+  refine ⟨init, hi, fun run h0 hs => ?_⟩
   -- the states the search reaches are plain, so their keys tell them apart
   have plain : ∀ {n s}, (searched md.successors init).Reach n s → s.plain md.c.w.vars := by
     intro n s r
@@ -888,18 +869,59 @@ theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
   · rw [hrun] at hsat
     exact (Ltl.sat_comp (evalAtoms md.atom) (fun i => (graph levels).states[i]!) _ b).2 hsat
 
+/-- The formula of `Model.negated` is written by `toLtl`, with no `CASE` open or with those
+the search checks. -/
+theorem Model.negated_ok {md : Model} {g e f} (h : md.negated g e = .ok f) :
+    toLtl md.c [] false e = .ok f ∨ toLtl md.c [] false e 0 (Graph.settledAt md.c g) = .ok f := by
+  unfold Model.negated at h
+  split at h
+  · next f' hf' => simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; exact .inl hf'
+  · exact .inr h
+
+/-- Where `ref model` finds no fair behavior that violates the property
+`e`, there is none in the system it searched: no run from its initial
+states, step by step, satisfies the fairness and violates `e`, which `toLtl`
+reads where its `CASE`s leave no value open at a step of the search. -/
+theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
+    (hx : md.explore = .ok (levels, outside)) (hv : md.violatedIn (graph levels) e = .ok false) :
+    ∃ init f, md.initial = .ok (init, outside) ∧ md.negated (graph levels) e = .ok f ∧
+      ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
+        (md.fairness.foldl .and f).All (fun a => ∀ k, ∃ v, md.atom a (run k) (run (k + 1)) = .ok v) ∧
+        ¬ (md.fairness.foldl .and f).Sat (evalAtoms md.atom) run := by
+  unfold Model.violatedIn at hv
+  simp only [bind, Except.bind] at hv
+  split at hv
+  · cases hv
+  next f hf =>
+  split at hv
+  · cases hv
+  next r hr =>
+  cases r with
+  | some p =>
+    obtain ⟨run', j⟩ := p
+    simp only at hv
+    split at hv
+    · cases hv
+    next v _ =>
+    cases v with
+    | true => revert hv; split <;> simp [unknown, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+    | false => simp [unknown, throw, throwThe, MonadExceptOf.throw] at hv
+  | none =>
+  obtain ⟨init, hi, hn⟩ := Model.unsat_run hx hr
+  exact ⟨init, f, hi, hf, hn⟩
+
 /-- Where `ref model` says a property holds, no run of the system it
 searched, from an initial state and step by step, satisfies the fairness
 and violates the property. -/
 theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, .ok true) ∈ v.properties) :
-    ∃ e init outside f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
-      toLtl md.c [] false e = .ok f ∧
+    ∃ levels e init outside f, md.explore = .ok (levels, outside) ∧ (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
+      md.negated (graph levels) e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
         (md.fairness.foldl .and f).All (fun a => ∀ k, ∃ v, md.atom a (run k) (run (k + 1)) = .ok v) ∧
         ¬ (md.fairness.foldl .and f).Sat (evalAtoms md.atom) run := by
   obtain ⟨levels, outside, e, hx, hxe, hv⟩ := Model.check_property h hm
   obtain ⟨init, f, hi, hf, hn⟩ := Model.violatedIn_false hx hv
-  exact ⟨e, init, outside, f, hxe, hi, hf, hn⟩
+  exact ⟨levels, e, init, outside, f, hx, hxe, hi, hf, hn⟩
 
 theorem Ltl.conj_sat {α σ} {I : α → σ → σ → Bool → Prop} {b : Nat → σ} (f g : Ltl α) :
     (Ltl.conj f g).Sat I b ↔ f.Sat I b ∧ g.Sat I b := by

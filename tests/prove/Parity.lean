@@ -23,99 +23,14 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Even", ["x"], .op
-  "="
-  [.op "%" [.name "x", .int 2],
-   .int 0]),
-      ("Odd", ["x"], .op
-  "="
-  [.op "%" [.name "x", .int 2],
-   .int 1]),
-      ("Min", ["m", "n"], .op
-  "IF"
-  [.op "<" [.name "m", .name "n"],
-   .name "m",
-   .name "n"]),
-      ("Double", [], .bind
-  (.all)
-  "x"
-  (.name "Nat")
-  (.op
-    "Even"
-    [.op "+" [.name "x", .name "x"]])),
-      ("Either", [], .bind
-  (.all)
-  "z"
-  (.name "Int")
-  (.op
-    "\\/"
-    [.op "Even" [.name "z"],
-     .op "Odd" [.name "z"]])),
-      ("Least", [], .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.bind
-    (.all)
-    "n"
-    (.name "Nat")
-    (.op
-      "/\\"
-      [.op
-         "/\\"
-         [.op
-            "\\in"
-            [.op "Min" [.name "m", .name "n"],
-             .name "Nat"],
-          .op
-            "<="
-            [.op "Min" [.name "m", .name "n"],
-             .name "m"]],
-       .op
-         "<="
-         [.op "Min" [.name "m", .name "n"],
-          .name "n"]]))),
-      ("Floor", [], .bind
-  (.all)
-  "x"
-  (.name "Int")
-  (.op
-    "/\\"
-    [.op
-       "<="
-       [.op
-          "*"
-          [.int 2,
-           .op "\\div" [.name "x", .int 2]],
-        .name "x"],
-     .op
-       "<"
-       [.name "x",
-        .op
-          "+"
-          [.op
-             "*"
-             [.int 2,
-              .op
-                "\\div"
-                [.name "x", .int 2]],
-           .int 2]]])),
-      ("Below", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op
-        "\\div"
-        [.op "-" [.int 0, .int 3],
-         .int 2],
-      .op "-" [.int 0, .int 2]],
-   .op
-     "="
-     [.op
-        "%"
-        [.op "-" [.int 0, .int 3],
-         .int 2],
-      .int 1]])] }
+      ("Even", ["x"], .op "=" [.op "%" [.name "x", .int 2], .int 0]),
+      ("Odd", ["x"], .op "=" [.op "%" [.name "x", .int 2], .int 1]),
+      ("Min", ["m", "n"], .op "IF" [.op "<" [.name "m", .name "n"], .name "m", .name "n"]),
+      ("Double", [], .bind (.all) "x" (.name "Nat") (.op "Even" [.op "+" [.name "x", .name "x"]])),
+      ("Either", [], .bind (.all) "z" (.name "Int") (.op "\\/" [.op "Even" [.name "z"], .op "Odd" [.name "z"]])),
+      ("Least", [], .bind (.all) "m" (.name "Nat") (.bind (.all) "n" (.name "Nat") (.op "/\\" [.op "/\\" [.op "\\in" [.op "Min" [.name "m", .name "n"], .name "Nat"], .op "<=" [.op "Min" [.name "m", .name "n"], .name "m"]], .op "<=" [.op "Min" [.name "m", .name "n"], .name "n"]]))),
+      ("Floor", [], .bind (.all) "x" (.name "Int") (.op "/\\" [.op "<=" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .name "x"], .op "<" [.name "x", .op "+" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .int 2]]])),
+      ("Below", [], .op "/\\" [.op "=" [.op "\\div" [.op "-" [.int 0, .int 3], .int 2], .op "-" [.int 0, .int 2]], .op "=" [.op "%" [.op "-" [.int 0, .int 3], .int 2], .int 1]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -198,134 +113,49 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Even(x) == x % 2 = 0 -/
 theorem «lookup_Even» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Even" = some (.op fun as => M.den (M.bindParams ["x"] as ++ S M c) (.op
-  "="
-  [.op "%" [.name "x", .int 2],
-   .int 0])) :=
+    (S M c).lookup "Even" = some (.op fun as => M.den (M.bindParams ["x"] as ++ S M c) (.op "=" [.op "%" [.name "x", .int 2], .int 0])) :=
   lookup_flat (D := D) (ps := ["x"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Odd(x) == x % 2 = 1 -/
 theorem «lookup_Odd» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Odd" = some (.op fun as => M.den (M.bindParams ["x"] as ++ S M c) (.op
-  "="
-  [.op "%" [.name "x", .int 2],
-   .int 1])) :=
+    (S M c).lookup "Odd" = some (.op fun as => M.den (M.bindParams ["x"] as ++ S M c) (.op "=" [.op "%" [.name "x", .int 2], .int 1])) :=
   lookup_flat (D := D) (ps := ["x"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Min(m, n) == IF m < n THEN m ELSE n -/
 theorem «lookup_Min» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Min" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op
-  "IF"
-  [.op "<" [.name "m", .name "n"],
-   .name "m",
-   .name "n"])) :=
+    (S M c).lookup "Min" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op "IF" [.op "<" [.name "m", .name "n"], .name "m", .name "n"])) :=
   lookup_flat (D := D) (ps := ["m", "n"]) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Double == \A x \in Nat : Even(x + x) -/
 theorem «lookup_Double» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Double" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "x"
-  (.name "Nat")
-  (.op
-    "Even"
-    [.op "+" [.name "x", .name "x"]])))) :=
+    (S M c).lookup "Double" = some (.exp (M.den (S M c) (.bind (.all) "x" (.name "Nat") (.op "Even" [.op "+" [.name "x", .name "x"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Either == \A z \in Int : Even(z) \/ Odd(z) -/
 theorem «lookup_Either» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Either" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "z"
-  (.name "Int")
-  (.op
-    "\\/"
-    [.op "Even" [.name "z"],
-     .op "Odd" [.name "z"]])))) :=
+    (S M c).lookup "Either" = some (.exp (M.den (S M c) (.bind (.all) "z" (.name "Int") (.op "\\/" [.op "Even" [.name "z"], .op "Odd" [.name "z"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Least == \A m \in Nat : \A n \in Nat : Min(m, n) \in Nat /\ Min(m, n) <= m /\ Min(m, n) <= n -/
 theorem «lookup_Least» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Least" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.bind
-    (.all)
-    "n"
-    (.name "Nat")
-    (.op
-      "/\\"
-      [.op
-         "/\\"
-         [.op
-            "\\in"
-            [.op "Min" [.name "m", .name "n"],
-             .name "Nat"],
-          .op
-            "<="
-            [.op "Min" [.name "m", .name "n"],
-             .name "m"]],
-       .op
-         "<="
-         [.op "Min" [.name "m", .name "n"],
-          .name "n"]]))))) :=
+    (S M c).lookup "Least" = some (.exp (M.den (S M c) (.bind (.all) "m" (.name "Nat") (.bind (.all) "n" (.name "Nat") (.op "/\\" [.op "/\\" [.op "\\in" [.op "Min" [.name "m", .name "n"], .name "Nat"], .op "<=" [.op "Min" [.name "m", .name "n"], .name "m"]], .op "<=" [.op "Min" [.name "m", .name "n"], .name "n"]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Floor == \A x \in Int : 2 * (x \div 2) <= x /\ x < 2 * (x \div 2) + 2 -/
 theorem «lookup_Floor» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Floor" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "x"
-  (.name "Int")
-  (.op
-    "/\\"
-    [.op
-       "<="
-       [.op
-          "*"
-          [.int 2,
-           .op "\\div" [.name "x", .int 2]],
-        .name "x"],
-     .op
-       "<"
-       [.name "x",
-        .op
-          "+"
-          [.op
-             "*"
-             [.int 2,
-              .op
-                "\\div"
-                [.name "x", .int 2]],
-           .int 2]]])))) :=
+    (S M c).lookup "Floor" = some (.exp (M.den (S M c) (.bind (.all) "x" (.name "Int") (.op "/\\" [.op "<=" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .name "x"], .op "<" [.name "x", .op "+" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .int 2]]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Below == (0 - 3) \div 2 = 0 - 2 /\ (0 - 3) % 2 = 1 -/
 theorem «lookup_Below» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Below" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.op
-        "\\div"
-        [.op "-" [.int 0, .int 3],
-         .int 2],
-      .op "-" [.int 0, .int 2]],
-   .op
-     "="
-     [.op
-        "%"
-        [.op "-" [.int 0, .int 3],
-         .int 2],
-      .int 1]]))) :=
+    (S M c).lookup "Below" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.op "\\div" [.op "-" [.int 0, .int 3], .int 2], .op "-" [.int 0, .int 2]], .op "=" [.op "%" [.op "-" [.int 0, .int 3], .int 2], .int 1]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
@@ -335,6 +165,69 @@ a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Even reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Even» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Even"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Even» M c) (by kdecide)
+
+/-- Even of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Even» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Even" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Even» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Even reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Even» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Even"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Even» M c) (by kdecide)
+
+/-- Even of expressions means a function of their values, at any moment. -/
+theorem «val_Even» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Even" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Even» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- Odd reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Odd» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Odd", "Even"] (S M c) :=
+  PwScope.op («pw_Even» M c) («lookup_Odd» M c) (by kdecide)
+
+/-- Odd of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Odd» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Odd" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Odd» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Odd reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Odd» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Odd", "Even"] (S M c) :=
+  PwScope.op («rigid_Even» M c) («lookup_Odd» M c) (by kdecide)
+
+/-- Odd of expressions means a function of their values, at any moment. -/
+theorem «val_Odd» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Odd" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Odd» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- Min reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Min» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Min", "Odd", "Even"] (S M c) :=
+  PwScope.op («pw_Odd» M c) («lookup_Min» M c) (by kdecide)
+
+/-- Min of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Min» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Min" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Min» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Min reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Min» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Min", "Odd", "Even"] (S M c) :=
+  PwScope.op («rigid_Odd» M c) («lookup_Min» M c) (by kdecide)
+
+/-- Min of expressions means a function of their values, at any moment. -/
+theorem «val_Min» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Min" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_Min» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
 
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
@@ -571,98 +464,23 @@ theorem none_14 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A x \in Nat : Even(x + x) -/
 def claim_Double : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.name "Nat")
-  (.op
-    "Even"
-    [.op "+" [.name "x", .name "x"]])
+  .bind (.all) "x" (.name "Nat") (.op "Even" [.op "+" [.name "x", .name "x"]])
 
 /-- THEOREM \A z \in Int : Even(z) \/ Odd(z) -/
 def claim_Either : Expr :=
-  .bind
-  (.all)
-  "z"
-  (.name "Int")
-  (.op
-    "\\/"
-    [.op "Even" [.name "z"],
-     .op "Odd" [.name "z"]])
+  .bind (.all) "z" (.name "Int") (.op "\\/" [.op "Even" [.name "z"], .op "Odd" [.name "z"]])
 
 /-- THEOREM \A m \in Nat : \A n \in Nat : Min(m, n) \in Nat /\ Min(m, n) <= m /\ Min(m, n) <= n -/
 def claim_Least : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.bind
-    (.all)
-    "n"
-    (.name "Nat")
-    (.op
-      "/\\"
-      [.op
-         "/\\"
-         [.op
-            "\\in"
-            [.op "Min" [.name "m", .name "n"],
-             .name "Nat"],
-          .op
-            "<="
-            [.op "Min" [.name "m", .name "n"],
-             .name "m"]],
-       .op
-         "<="
-         [.op "Min" [.name "m", .name "n"],
-          .name "n"]]))
+  .bind (.all) "m" (.name "Nat") (.bind (.all) "n" (.name "Nat") (.op "/\\" [.op "/\\" [.op "\\in" [.op "Min" [.name "m", .name "n"], .name "Nat"], .op "<=" [.op "Min" [.name "m", .name "n"], .name "m"]], .op "<=" [.op "Min" [.name "m", .name "n"], .name "n"]]))
 
 /-- THEOREM \A x \in Int : 2 * (x \div 2) <= x /\ x < 2 * (x \div 2) + 2 -/
 def claim_Floor : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.name "Int")
-  (.op
-    "/\\"
-    [.op
-       "<="
-       [.op
-          "*"
-          [.int 2,
-           .op "\\div" [.name "x", .int 2]],
-        .name "x"],
-     .op
-       "<"
-       [.name "x",
-        .op
-          "+"
-          [.op
-             "*"
-             [.int 2,
-              .op
-                "\\div"
-                [.name "x", .int 2]],
-           .int 2]]])
+  .bind (.all) "x" (.name "Int") (.op "/\\" [.op "<=" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .name "x"], .op "<" [.name "x", .op "+" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .int 2]]])
 
 /-- THEOREM (0 - 3) \div 2 = 0 - 2 /\ (0 - 3) % 2 = 1 -/
 def claim_Below : Expr :=
-  .op
-  "/\\"
-  [.op
-     "="
-     [.op
-        "\\div"
-        [.op "-" [.int 0, .int 3],
-         .int 2],
-      .op "-" [.int 0, .int 2]],
-   .op
-     "="
-     [.op
-        "%"
-        [.op "-" [.int 0, .int 3],
-         .int 2],
-      .int 1]]
+  .op "/\\" [.op "=" [.op "\\div" [.op "-" [.int 0, .int 3], .int 2], .op "-" [.int 0, .int 2]], .op "=" [.op "%" [.op "-" [.int 0, .int 3], .int 2], .int 1]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

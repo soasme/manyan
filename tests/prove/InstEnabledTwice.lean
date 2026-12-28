@@ -52,12 +52,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "v"]])] }]
 
 /-- The module as written, and the modules it uses: `m` and `mods` are these
 with what each extends written in place of its `EXTENDS`, as flattening them
@@ -94,12 +89,7 @@ def mods0 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "v"]])] }]
 
 theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
@@ -136,11 +126,7 @@ def mods1 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v"], .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v"], .name "v"]])] }]
 
 def twinned : List _root_.String := ["InstEnabledN"]
 
@@ -173,16 +159,15 @@ theorem hfl : flattenParts mods m [] (mods.length + 1) false = .ok fm :=
 def D : List (_root_.String × List _root_.String × Expr) := [
   ("Id", ["x"], .name "x"),
   ("I!$v", [], .int 0),
-  ("I!Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "I!$v"]]),
+  ("I!Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "I!$v"]]),
   ("Goal", [], .op "=>" [.name "I!Moves", .name "I!Moves"])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["I!$v"]
+
+-- listed once: a `sem_eq` whose `ok` rebuilt the list would cost it each time (PConProof)
+set_option maxHeartbeats 4000000 in
+theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
 
 def ok (e : Expr) : Bool := avoids? bad e
 
@@ -202,8 +187,6 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
-theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
-
 theorem fm_defs : fm.defs = D := sameDefs?_sound (by kdecide)
 
 theorem W_eq : extFlat mods mods.length m ++ (units m).flatMap (unitDefs mods mods.length m) = D := sameDefs?_sound (by kdecide)
@@ -222,7 +205,6 @@ theorem I0_enabled : sameDefs? (instEnabledAll I0.module (instXs I0 (hideLocals 
 theorem I0_apart : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !((hideLocals F0).defs.map (·.1)).contains c) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => ((hideLocals F0).defs.map (·.1)).all fun x => instInner I0 (hideLocals F0) c != instPre I0 ++ x)) = true := by kdecide
 theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
 theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) onames)) = true := by kdecide
-theorem I0_self : (hideLocals F0).defs.all (fun q => !mentions? q.1 q.2.2) = true := by kdecide
 theorem I0_later : laterUses? (hideLocals F0).defs = true := by kdecide
 theorem I0_free : freeAll (fun y => ((hideLocals F0).vars ++ (hideLocals F0).consts).contains y || (!(((hideLocals F0).vars ++ (hideLocals F0).consts).map (instInner I0 (hideLocals F0))).contains y && bare? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) y)) [] (hideLocals F0).defs = true := by kdecide
 theorem I0_untouched : untouched? I0 (hideLocals F0) ["@", "$self", "$any", "SelectSeq"] = true := by kdecide
@@ -233,7 +215,7 @@ theorem I0_drop : dropOk? ((extFlat mods mods.length m) ++ (((units m).drop 0).t
 theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames onames (.inr I0) = true :=
   unitOk?_inst (N := N0) (by rfl) F0_flat
     (instOk?_parts (by kdecide) I0_plain I0_twin I0_scoped I0_enabled I0_nodup I0_names I0_apart
-      I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
+      I0_kept I0_subs I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames onames (extFlat mods mods.length m) (units m) = true := by
   rw [show units m = (((units m).drop 0).take 1) ++ .inr I0 :: (((units m).drop 2)) from by kernel_rfl]
@@ -265,12 +247,7 @@ theorem «lookup_I!$v» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- I!Moves == ? -/
 theorem «lookup_I!Moves» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "I!Moves" = some (.exp (M.den (S M c) (.op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "I!$v"]]))) :=
+    (S M c).lookup "I!Moves" = some (.exp (M.den (S M c) (.op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "I!$v"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
@@ -286,6 +263,29 @@ a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Id reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Id» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Id"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Id» M c) (by kdecide)
+
+/-- Id of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Id» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Id" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Id» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Id reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Id» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Id"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Id» M c) (by kdecide)
+
+/-- Id of expressions means a function of their values, at any moment. -/
+theorem «val_Id» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Id" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Id» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
 
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=

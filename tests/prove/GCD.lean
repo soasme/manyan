@@ -23,84 +23,13 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Divides", ["p", "n"], .bind
-  (.ex)
-  "q"
-  (.name "Int")
-  (.op
-    "="
-    [.name "n",
-     .op "*" [.name "p", .name "q"]])),
-      ("DivisorsOf", ["n"], .bind
-  (.filter)
-  "p"
-  (.name "Int")
-  (.op "Divides" [.name "p", .name "n"])),
-      ("SetMax", ["S"], .bind
-  (.choose)
-  "i"
-  (.name "S")
-  (.bind
-    (.all)
-    "j"
-    (.name "S")
-    (.op ">=" [.name "i", .name "j"]))),
-      ("GCD", ["m", "n"], .op
-  "SetMax"
-  [.op
-     "\\cap"
-     [.op "DivisorsOf" [.name "m"],
-      .op "DivisorsOf" [.name "n"]]]),
-      ("GCD1", [], .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])),
-      ("GCD2", [], .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "="
-      [.op "GCD" [.name "m", .name "n"],
-       .op "GCD" [.name "n", .name "m"]]))),
-      ("GCD3", [], .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]])))] }
+      ("Divides", ["p", "n"], .bind (.ex) "q" (.name "Int") (.op "=" [.name "n", .op "*" [.name "p", .name "q"]])),
+      ("DivisorsOf", ["n"], .bind (.filter) "p" (.name "Int") (.op "Divides" [.name "p", .name "n"])),
+      ("SetMax", ["S"], .bind (.choose) "i" (.name "S") (.bind (.all) "j" (.name "S") (.op ">=" [.name "i", .name "j"]))),
+      ("GCD", ["m", "n"], .op "SetMax" [.op "\\cap" [.op "DivisorsOf" [.name "m"], .op "DivisorsOf" [.name "n"]]]),
+      ("GCD1", [], .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])),
+      ("GCD2", [], .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "n", .name "m"]]))),
+      ("GCD3", [], .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]])))] }
 
 def mods : List Module := [
   ]
@@ -154,114 +83,43 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
 
 /-- Divides(p, n) == \E q \in Int : n = p * q -/
 theorem «lookup_Divides» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Divides" = some (.op fun as => M.den (M.bindParams ["p", "n"] as ++ S M c) (.bind
-  (.ex)
-  "q"
-  (.name "Int")
-  (.op
-    "="
-    [.name "n",
-     .op "*" [.name "p", .name "q"]]))) :=
+    (S M c).lookup "Divides" = some (.op fun as => M.den (M.bindParams ["p", "n"] as ++ S M c) (.bind (.ex) "q" (.name "Int") (.op "=" [.name "n", .op "*" [.name "p", .name "q"]]))) :=
   lookup_flat (D := D) (ps := ["p", "n"]) D_later D_nodup (List.mem_of_getElem? (i := 0) rfl)
     (by decide +kernel)
 
 /-- DivisorsOf(n) == {p \in Int : Divides(p, n)} -/
 theorem «lookup_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "DivisorsOf" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.bind
-  (.filter)
-  "p"
-  (.name "Int")
-  (.op "Divides" [.name "p", .name "n"]))) :=
+    (S M c).lookup "DivisorsOf" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.bind (.filter) "p" (.name "Int") (.op "Divides" [.name "p", .name "n"]))) :=
   lookup_flat (D := D) (ps := ["n"]) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
     (by decide +kernel)
 
 /-- SetMax(S) == CHOOSE i \in S : \A j \in S : i >= j -/
 theorem «lookup_SetMax» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "SetMax" = some (.op fun as => M.den (M.bindParams ["S"] as ++ S M c) (.bind
-  (.choose)
-  "i"
-  (.name "S")
-  (.bind
-    (.all)
-    "j"
-    (.name "S")
-    (.op ">=" [.name "i", .name "j"])))) :=
+    (S M c).lookup "SetMax" = some (.op fun as => M.den (M.bindParams ["S"] as ++ S M c) (.bind (.choose) "i" (.name "S") (.bind (.all) "j" (.name "S") (.op ">=" [.name "i", .name "j"])))) :=
   lookup_flat (D := D) (ps := ["S"]) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
 /-- GCD(m, n) == SetMax(DivisorsOf(m) \cap DivisorsOf(n)) -/
 theorem «lookup_GCD» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op
-  "SetMax"
-  [.op
-     "\\cap"
-     [.op "DivisorsOf" [.name "m"],
-      .op "DivisorsOf" [.name "n"]]])) :=
+    (S M c).lookup "GCD" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op "SetMax" [.op "\\cap" [.op "DivisorsOf" [.name "m"], .op "DivisorsOf" [.name "n"]]])) :=
   lookup_flat (D := D) (ps := ["m", "n"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- GCD1 == \A m \in Nat \ {0} : GCD(m, m) = m -/
 theorem «lookup_GCD1» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD1" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])))) :=
+    (S M c).lookup "GCD1" = some (.exp (M.den (S M c) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- GCD2 == \A m \in Nat \ {0} : \A n \in Nat \ {0} : GCD(m, n) = GCD(n, m) -/
 theorem «lookup_GCD2» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD2" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "="
-      [.op "GCD" [.name "m", .name "n"],
-       .op "GCD" [.name "n", .name "m"]]))))) :=
+    (S M c).lookup "GCD2" = some (.exp (M.den (S M c) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "n", .name "m"]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- GCD3 == \A m \in Nat \ {0} : \A n \in Nat \ {0} : n > m => GCD(m, n) = GCD(m, n - m) -/
 theorem «lookup_GCD3» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD3" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]]))))) :=
+    (S M c).lookup "GCD3" = some (.exp (M.den (S M c) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -271,6 +129,89 @@ a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Divides reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Divides» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Divides"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Divides» M c) (by kdecide)
+
+/-- Divides of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Divides» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Divides" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Divides» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Divides reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Divides» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Divides"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Divides» M c) (by kdecide)
+
+/-- Divides of expressions means a function of their values, at any moment. -/
+theorem «val_Divides» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Divides" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_Divides» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
+
+/-- DivisorsOf reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («pw_Divides» M c) («lookup_DivisorsOf» M c) (by kdecide)
+
+/-- DivisorsOf of arguments that mean the same at a moment means the same there. -/
+theorem «agree_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "DivisorsOf" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_DivisorsOf» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- DivisorsOf reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («rigid_Divides» M c) («lookup_DivisorsOf» M c) (by kdecide)
+
+/-- DivisorsOf of expressions means a function of their values, at any moment. -/
+theorem «val_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "DivisorsOf" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_DivisorsOf» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- SetMax reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_SetMax» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («pw_DivisorsOf» M c) («lookup_SetMax» M c) (by kdecide)
+
+/-- SetMax of arguments that mean the same at a moment means the same there. -/
+theorem «agree_SetMax» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "SetMax" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_SetMax» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- SetMax reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_SetMax» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («rigid_DivisorsOf» M c) («lookup_SetMax» M c) (by kdecide)
+
+/-- SetMax of expressions means a function of their values, at any moment. -/
+theorem «val_SetMax» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "SetMax" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_SetMax» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- GCD reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_GCD» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["GCD", "SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («pw_SetMax» M c) («lookup_GCD» M c) (by kdecide)
+
+/-- GCD of arguments that mean the same at a moment means the same there. -/
+theorem «agree_GCD» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "GCD" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_GCD» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- GCD reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_GCD» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["GCD", "SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («rigid_SetMax» M c) («lookup_GCD» M c) (by kdecide)
+
+/-- GCD of expressions means a function of their values, at any moment. -/
+theorem «val_GCD» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "GCD" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_GCD» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
 
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
@@ -507,250 +448,43 @@ theorem none_14 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>. SUFFICES GCD(m, m) = m -/
 def claim_GCD1_1 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "m"
-     (.op
-       "\\"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.op
-       "="
-       [.op "GCD" [.name "m", .name "m"],
-        .name "m"]),
-   .bind
-     (.all)
-     "m"
-     (.op
-       "\\"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.op
-       "="
-       [.op "GCD" [.name "m", .name "m"],
-        .name "m"])]
+  .op "=>" [.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"]), .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])]
 
 /-- <1>1. Divides(m, m) -/
 def claim_GCD1_11 : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op "Divides" [.name "m", .name "m"])
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "Divides" [.name "m", .name "m"])
 
 /-- <1>2. \A i \in Nat : Divides(i, m) => i <= m -/
 def claim_GCD1_12 : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "i"
-    (.name "Nat")
-    (.op
-      "=>"
-      [.op "Divides" [.name "i", .name "m"],
-       .op "<=" [.name "i", .name "m"]]))
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "i" (.name "Nat") (.op "=>" [.op "Divides" [.name "i", .name "m"], .op "<=" [.name "i", .name "m"]]))
 
 /-- <1>3 QED of THEOREM \A m \in Nat \ {0} : GCD(m, m) = m -/
 def claim_GCD1_1_qed : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])
 
 /-- QED of THEOREM \A m \in Nat \ {0} : GCD(m, m) = m -/
 def claim_GCD1_qed : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])
 
 /-- THEOREM \A m \in Nat \ {0} : \A n \in Nat \ {0} : GCD(m, n) = GCD(n, m) -/
 def claim_GCD2 : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "="
-      [.op "GCD" [.name "m", .name "n"],
-       .op "GCD" [.name "n", .name "m"]]))
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "n", .name "m"]]))
 
 /-- <1>. SUFFICES GCD(m, n) = GCD(m, n - m) -/
 def claim_GCD3_1 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "m"
-     (.op
-       "\\"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.bind
-       (.all)
-       "n"
-       (.op
-         "\\"
-         [.name "Nat", .op "{}" [.int 0]])
-       (.op
-         "=>"
-         [.op ">" [.name "n", .name "m"],
-          .op
-            "="
-            [.op "GCD" [.name "m", .name "n"],
-             .op
-               "GCD"
-               [.name "m",
-                .op
-                  "-"
-                  [.name "n", .name "m"]]]])),
-   .bind
-     (.all)
-     "m"
-     (.op
-       "\\"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.bind
-       (.all)
-       "n"
-       (.op
-         "\\"
-         [.name "Nat", .op "{}" [.int 0]])
-       (.op
-         "=>"
-         [.op ">" [.name "n", .name "m"],
-          .op
-            "="
-            [.op "GCD" [.name "m", .name "n"],
-             .op
-               "GCD"
-               [.name "m",
-                .op
-                  "-"
-                  [.name "n", .name "m"]]]]))]
+  .op "=>" [.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]])), .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))]
 
 /-- <1>. \A i \in Int : Divides(i, m) /\ Divides(i, n) <=> Divides(i, m) /\ Divides(i, n - m) -/
 def claim_GCD3_1_u2 : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .bind
-         (.all)
-         "i"
-         (.name "Int")
-         (.op
-           "<=>"
-           [.op
-              "/\\"
-              [.op
-                 "Divides"
-                 [.name "i", .name "m"],
-               .op
-                 "Divides"
-                 [.name "i", .name "n"]],
-            .op
-              "/\\"
-              [.op
-                 "Divides"
-                 [.name "i", .name "m"],
-               .op
-                 "Divides"
-                 [.name "i",
-                  .op
-                    "-"
-                    [.name "n", .name "m"]]]])]))
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .bind (.all) "i" (.name "Int") (.op "<=>" [.op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .name "n"]], .op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .op "-" [.name "n", .name "m"]]]])]))
 
 /-- <1> QED of THEOREM \A m \in Nat \ {0} : \A n \in Nat \ {0} : n > m => GCD(m, n) = GCD(m, n - m) -/
 def claim_GCD3_1_qed : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]]))
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))
 
 /-- QED of THEOREM \A m \in Nat \ {0} : \A n \in Nat \ {0} : n > m => GCD(m, n) = GCD(m, n - m) -/
 def claim_GCD3_qed : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]]))
+  .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -774,16 +508,7 @@ macro_rules
 theorem GCD1_1 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD1_1 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])) (by decide +kernel)
 
 set_option maxHeartbeats 9000000 in
 theorem GCD1_11 {U : Type} (M : Model U) (c : Consts U)
@@ -810,25 +535,7 @@ theorem GCD1_qed {U : Type} (M : Model U) (c : Consts U)
     (h_GCD1_1 : ∀ s t, M.holds (M.den (S M c) claim_GCD1_1 { cur := s, nxt := t }))
     (h_GCD1_1_qed : ∀ s t, M.holds (M.den (S M c) claim_GCD1_1_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD1_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])) (by decide +kernel) h_GCD1_1 h_GCD1_1_qed
+  mp M c [] (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])) (by decide +kernel) h_GCD1_1 h_GCD1_1_qed
 
 /-- GCD1, of its steps, in the module's definitions. -/
 theorem GCD1_steps {U : Type} (M : Model U) (c : Consts U)
@@ -865,30 +572,7 @@ theorem GCD2_holds {U : Type} (M : Model U) (c : Consts U)
 theorem GCD3_1 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD3_1 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]]))) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))) (by decide +kernel)
 
 set_option maxHeartbeats 9000000 in
 theorem GCD3_1_u2 {U : Type} (M : Model U) (c : Consts U)
@@ -900,60 +584,14 @@ set_option maxHeartbeats 9000000 in
 theorem GCD3_1_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | tla_capped (intro s t; have := (GCD3_1_u2 M c h hA) s t; tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | (intro s t; have late_0 := (GCD3_1_u2 M c h hA) s t; tla_bounded 1000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»])) | tla_capped (intro s t; have late_0 := (GCD3_1_u2 M c h hA) s t; tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | sorry
 
 theorem GCD3_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_GCD3_1 : ∀ s t, M.holds (M.den (S M c) claim_GCD3_1 { cur := s, nxt := t }))
     (h_GCD3_1_qed : ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD3_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]]))) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]]))) (by decide +kernel) h_GCD3_1 h_GCD3_1_qed
+  mp M c [] (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))) (by decide +kernel) h_GCD3_1 h_GCD3_1_qed
 
 /-- GCD3, of its steps, in the module's definitions. -/
 theorem GCD3_steps {U : Type} (M : Model U) (c : Consts U)

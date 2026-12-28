@@ -1,6 +1,9 @@
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
+import Manyanlib.Ref.Spec.LazyRep
+import Manyanlib.Ref.Spec.LazyFcn
+import Manyanlib.Ref.Spec.MonoAssume
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -65,13 +68,11 @@ structure Written (mods : List Module) (m : Module) (Ns : List _root_.String) (O
   hfl : flattenParts mods m [] (mods.length + 1) = .ok fm
   hcs : writtenConsts? val (Γ.map (·.1)) (valued val D Ns) O D = some (vs, D')
   hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D'')
-  hio : ops = [] ∨ m.instances = []
-  hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true
+  hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) [] O q.2.2) = true
   hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true
 
 /-- `Written`, where `m` flattens, `writtenConsts?` finds the constants and
-`opSubsts?` the operator constants, of a module with no instances where
-there are any, and `writtenOk?` holds of each's definition, and the
+`opSubsts?` the operator constants, and `writtenOk?` holds of each's definition, and the
 `LET`s of the instances' substitutions are `letsOk?`. -/
 def written? (mods : List Module) (m : Module) (Ns : List _root_.String) (O S : List (_root_.String × _root_.String))
     (val : Expr → Option Val) (D : List (_root_.String × List _root_.String × Expr)) (Γ : List (_root_.String × Val)) :
@@ -79,22 +80,13 @@ def written? (mods : List Module) (m : Module) (Ns : List _root_.String) (O S : 
   match hfl : flattenParts mods m [] (mods.length + 1), hcs : writtenConsts? val (Γ.map (·.1)) (valued val D Ns) O D with
   | .ok fm, some (vs, D') => match hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' with
     | some (ops, D'') =>
-      if hio : (ops.isEmpty || m.instances.isEmpty) = true then
-        if hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true then
-          if hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true then
-            some ⟨fm, vs, D', ops, D'', hfl, hcs, hops, by simpa [List.isEmpty_iff] using hio, hob, hlb⟩
-          else none
+      if hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) [] O q.2.2) = true then
+        if hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true then
+          some ⟨fm, vs, D', ops, D'', hfl, hcs, hops, hob, hlb⟩
         else none
       else none
     | none => none
   | _, _ => none
-
-theorem Ltl.All_of_atoms {α} {P : α → Prop} : ∀ {f : Ltl α}, (∀ a ∈ f.atoms, P a) → f.All P
-  | .atom _ _, h => h _ (by simp [Ltl.atoms])
-  | .tt, _ | .ff, _ => trivial
-  | .and f g, h | .or f g, h => ⟨Ltl.All_of_atoms fun a ha => h a (by simp [Ltl.atoms, ha]),
-      Ltl.All_of_atoms fun a ha => h a (by simp [Ltl.atoms, ha])⟩
-  | .always f, h | .eventually f, h => Ltl.All_of_atoms (f := f) h
 
 /-- Each atom passes `p`, where `find?` finds none that fails it. -/
 theorem Ltl.All_of_find {α} {p : α → Bool} {f : Ltl α} (h : f.atoms.find? (fun a => !p a) = none) :
@@ -109,26 +101,44 @@ theorem all_flatMap {α} {g : α → List Expr} {p : Expr → Bool} {l : List α
   List.all_eq_true.2 fun e he => List.all_eq_true.1 h e (List.mem_append_left _ (List.mem_flatMap.2 ⟨a, ha, he⟩))
 
 /-- Of a property `x`, what a theorem says of the formula of each
-expression of `x`, said of `e`'s, `f`: where `x` is of `e` alone. -/
-theorem pick_holds {ε : Type} {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)}
-    {g : Expr → Except ε Formula} {A : Formula → Prop} {C : Expr → Formula → Prop}
-    (h : ∃ e' f', (x, e') ∈ props ∧ g e' = .ok f' ∧ (A f' → C e' f'))
-    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : g e = .ok f) (ha : A f) : C e f := by
-  obtain ⟨e', f', he', hf', k⟩ := h
+expression of `x`, said of `e`'s, `f`: where `x` is of `e` alone. The formula is
+the one `toLtl` writes with each `CASE` taken to leave no value open, which it is
+where `toLtl` writes one with fewer (`toLtl_mono`). -/
+theorem pick_holds {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)} {c : Ctx}
+    {A : Formula → Prop} {C : Expr → Formula → Prop}
+    (h : ∃ e' f' Z, (x, e') ∈ props ∧ toLtl c [] false e' 0 Z = .ok f' ∧ (A f' → C e' f'))
+    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : toLtl c [] false e 0 Calm.assumed = .ok f) (ha : A f) : C e f := by
+  obtain ⟨e', f', Z, he', hf', k⟩ := h
   obtain rfl := hu e' he'
-  rw [hf] at hf'; cases hf'; exact k ha
+  have := toLtl_mono (c := c) (Z₁ := Z) (Z₂ := Calm.assumed) (fun _ _ _ _ => rfl) [] false e' 0 f' hf'
+  rw [hf] at this; cases this; exact k ha
 
-/-- `pick_holds` of a theorem that gives a lasso too. -/
-theorem pick_violated {ε : Type} {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)}
-    {g : Expr → Except ε Formula} {A : Formula → Prop}
-    {C : Expr → Formula → (trace : List State) → (j : _root_.Nat) → j < trace.length → Prop}
-    (h : ∃ e' f', (x, e') ∈ props ∧ g e' = .ok f' ∧
-      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), (A f' → C e' f' trace j hj))
-    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : g e = .ok f) (ha : A f) :
-    ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C e f trace j hj := by
-  obtain ⟨e', f', he', hf', trace, j, hj, k⟩ := h
+/-- `pick_holds` of a theorem that says something of the `CASE`s the formula was written
+with too (`CalmIn`): said of those, not of all taken to leave no value open. -/
+theorem pick_calm {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)} {c : Ctx}
+    {A : Formula → Prop} {C : Expr → Calm → Formula → Prop}
+    (h : ∃ e' f' Z, (x, e') ∈ props ∧ toLtl c [] false e' 0 Z = .ok f' ∧ (A f' → C e' Z f'))
+    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : toLtl c [] false e 0 Calm.assumed = .ok f) (ha : A f) :
+    ∃ Z, toLtl c [] false e 0 Z = .ok f ∧ C e Z f := by
+  obtain ⟨e', f', Z, he', hf', k⟩ := h
   obtain rfl := hu e' he'
-  rw [hf] at hf'; cases hf'; exact ⟨trace, j, hj, k ha⟩
+  have := toLtl_mono (c := c) (Z₁ := Z) (Z₂ := Calm.assumed) (fun _ _ _ _ => rfl) [] false e' 0 f' hf'
+  rw [hf] at this; cases this; exact ⟨Z, hf', k ha⟩
+
+/-- `pick_holds` of a theorem that gives a lasso too, whose formula was written with the
+`CASE`s it left no value open at. -/
+theorem pick_violated {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)} {md : Ref.Model}
+    {A : Formula → Prop}
+    {C : Expr → Formula → (trace : List State) → (j : _root_.Nat) → j < trace.length → Prop}
+    (h : ∃ e' f', (x, e') ∈ props ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+        toLtl md.c [] false e' 0 (md.settledOn trace j hj) = .ok f' ∧ (A f' → C e' f' trace j hj))
+    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : toLtl md.c [] false e 0 Calm.assumed = .ok f) (ha : A f) :
+    ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C e f trace j hj := by
+  obtain ⟨e', f', he', trace, j, hj, hf', k⟩ := h
+  obtain rfl := hu e' he'
+  have := toLtl_mono (c := md.c) (Z₁ := md.settledOn trace j hj) (Z₂ := Calm.assumed) (fun _ _ _ _ => rfl) [] false e' 0 f' hf'
+  rw [hf] at this; cases this; exact ⟨trace, j, hj, k ha⟩
 
 /-- A lasso's claim, of a premise the report has checked. -/
 theorem lasso_of {T : Prop} {C : (trace : List State) → (j : _root_.Nat) → j < trace.length → Prop}
@@ -150,7 +160,7 @@ def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _
 
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
 right of it, TRUE or FALSE (`model_assume_holds`, as written
-`written_assume_holds`), one line each. -/
+`written_assume_holds`; or, of functions kept unevaluated, `model_assume_lazy`), one line each. -/
 def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String) (O : List (_root_.String × _root_.String))
     (m : Module) (cfg : Config) (w : World) (hw : mkWorld m cfg = .ok w) : List _root_.String :=
   match hm : moduleOf? m cfg w with
@@ -171,12 +181,37 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
           s!"assumption {i + 1} proved"
         match written? mods₀ m₀ Ns O cfg.allSubsts val defs Γ with
         | some W =>
-          if hwr : writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O a then
-            claim (fun n b ev => written_assume_holds.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hord W.hcs W.hops W.hio W.hob W.hlb hok ha (n := n) (b := b) ev (by exact hwr))
+          if hwr : writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a then
+            claim (fun n b ev => written_assume_holds.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hord W.hcs W.hops W.hob W.hlb hok ha (n := n) (b := b) ev (by exact hwr))
               s!"{line} as written"
           else line
         | none => line
-      else s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
+      else
+        let notProved0 := s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O' Rs a)} is not of the fragment"
+        -- functions kept unevaluated, applied, `EXCEPT`ed and compared (`LazyRep.lean`), functions of sets and
+        -- `\in DOMAIN` (`LazyFcn.lean`): not written out, so not "as written"; tried where nothing above proves it
+        let notProved :=
+          if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) 0 a then
+            claim (fun n b ev => model_assume_lazy.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
+              s!"assumption {i + 1} proved"
+          else if hl : topF? θ O' Rs (lazyDefsAll θ O' Rs defs) a then
+            claim (fun n b ev => model_assume_lazyF.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
+              s!"assumption {i + 1} proved"
+          else notProved0
+        -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
+        if hlat : laterOk? defs = true then
+          match hq : defs.find? (unfCand? a) with
+          | some (x, ps, .bind .filter y S' p) =>
+            match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) &&
+                okTrue? ((tie Oracle.exec w fuel).ev .empty [] (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) >>= asBool)) with
+            | some k =>
+              claim (have hk' := List.find?_some hk
+                model_assume_holds_unfold.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
+                  (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
+                s!"assumption {i + 1} proved"
+            | none => notProved
+          | _ => notProved
+        else notProved
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
 says it is right in every model of TLAPS's axioms: the assumptions,
@@ -199,7 +234,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ
     -- whether `writtenOk?` holds of `es` and the model's expressions
     let wok (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (es : List Expr) :=
-      (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O)
+      (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O)
     -- what `ref model` answers, as `Manyanlib.check` asks it: the assumptions first
     let answer : Except _root_.String Manyanlib.Ref.Answer :=
       match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
@@ -216,6 +251,11 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       | .error why => some why
       | .ok (.cut _ _ d) => if d.isSome then none else some cut
       | .ok (.whole _) => none
+    -- whether `ref model` reports the invariant `x` violated
+    let violated (x : _root_.String) : Bool := match answer with
+      | .ok (.whole v) => v.invariants.any (·.1 == x)
+      | .ok (.cut _ invs _) => invs.any (·.1 == x)
+      | .error _ => false
     let verdicts := match answer with
       | .ok (.whole v) => (While.verdict md v).properties
       | _ => []
@@ -238,16 +278,30 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         | some W =>
           if hwr : wok W [e] then
             let hwr' : ∀ e', (x, e') ∈ md.invariants → (e' :: modelExprs md).all
-                (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O) = true := fun e' he' => by
+                (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O) = true := fun e' he' => by
               rw [hinvs x e' he', ← hinvs x e hxe]; exact hwr
             claim (P := _ ∧ _)
               ⟨fun r h hx => written_invariant_holds.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord
-                W.hcs W.hops W.hio W.hob W.hlb hok hspec (r := r) h hxe hinv hx (by exact hwr),
+                W.hcs W.hops W.hob W.hlb hok hspec (r := r) h hxe hinv hx (by exact hwr),
                fun d h => written_invariant_violated.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord
-                W.hcs W.hops W.hio W.hob W.hlb hok hspec (d := d) h hinv' (by exact hwr')⟩
+                W.hcs W.hops W.hob W.hlb hok hspec (d := d) h hinv' (by exact hwr')⟩
               s!"{line} as written"
           else line
         | none => line
+      else if hl : invL? θ O' Rs (lazyDefs θ O' Rs defs) defs e then
+        -- functions kept unevaluated (`LazyRep.lean`): the theorem says only that the invariant holds where
+        -- `ref model` does not report it violated, so a violation is not claimed, nor "as written"
+        if violated x then s!"invariant {x} not proved: its violation, of functions kept unevaluated, is not covered"
+        else claim (fun r h hx => model_invariant_lazy.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx)
+          s!"invariant {x} proved"
+      else if hl : invF? θ O' Rs defs e then
+        -- functions of sets, `\in DOMAIN` (`LazyFcn.lean`): both halves
+        let hinv' : ∀ e', (x, e') ∈ md.invariants → invF? θ O' Rs defs e' = true := fun e' he' => by
+          rw [hinvs x e' he', ← hinvs x e hxe]; exact hl
+        claim (P := _ ∧ _)
+          ⟨fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
+           fun d h => model_invariant_violated_lazyF.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
+          s!"invariant {x} proved"
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
       [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
@@ -262,13 +316,13 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           | some W =>
             if hwr : wok W [a.1] then
               let hwr' : ∀ a', md.next = some a' → (a'.1 :: modelExprs md).all
-                  (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O) = true := fun a' ha' => by
+                  (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O) = true := fun a' ha' => by
                 rw [hna, Option.some.injEq] at ha'; subst ha'; exact hwr
               claim (P := _ ∧ _)
                 ⟨fun d h => written_deadlock_reached.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord
-                  W.hcs W.hops W.hio W.hob W.hlb hok hspec hn (d := d) h (by exact hwr'),
+                  W.hcs W.hops W.hob W.hlb hok hspec hn (d := d) h (by exact hwr'),
                  fun r h hd => written_deadlock_free.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord
-                  W.hcs W.hops W.hio W.hob W.hlb hok hspec hn hdl (r := r) h hd hna (by exact hwr')⟩
+                  W.hcs W.hops W.hob W.hlb hok hspec hn hdl (r := r) h hd hna (by exact hwr')⟩
                 s!"{line} as written"
             else line
           | none => line
@@ -276,40 +330,46 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         else "deadlock not proved: the next-state action is evaluated with bindings"] else []) ++
     md.properties.attach.map fun ⟨(x, e), hxe⟩ =>
       answeredOnly (noProperty x) s!"property {x}" <|
-      let old := match hf : toLtl md.c [] false e with
+      let old := match hf : toLtl md.c [] false e 0 Calm.assumed with
       | .ok f =>
         match hfa : (md.fairness.foldl .and f).atoms.find?
             (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with
         | none =>
           let hu : ∀ e', (x, e') ∈ md.properties → e' = e := fun e' he' => (hprops x e' he').trans (hprops x e hxe).symm
           let ha := (Ltl.All_of_find hfa).imp fun a h => by simpa using h
-          let holds := fun r h hx => pick_holds
+          let A₀ : Formula → Prop := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+            propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true
+          let holds := fun r h hx => pick_calm (A := A₀)
             (model_property_holds_model.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha
           -- of the module as written, `writtenOkL?` of the model's expressions and `writtenAtomOk?` of each atom
           let aok (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) :=
-            wok W [] && (md.fairness.foldl .and f).atoms.all (writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O)
+            wok W [] && (md.fairness.foldl .and f).atoms.all (writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O)
           let haW (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (hwr : aok W = true) :
               (md.fairness.foldl .and f).All fun a => valsOk? Rs a.2 = true ∧
                 propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true ∧
-                writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O a = true :=
+                writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a = true :=
             Ltl.All_of_atoms fun a ha' => by
               have h1 := List.find?_eq_none.1 hfa a ha'
               simp at h1
               exact ⟨h1.1, h1.2, List.all_eq_true.1 (Bool.and_eq_true _ _ ▸ hwr).2 a ha'⟩
           let wholds (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (hwr : aok W = true) :=
-            fun r h hx => pick_holds (written_property_holds_model.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub
-              hw hmd hord W.hcs W.hops W.hio W.hob W.hlb hok hspec (r := r) (x := x) h hx
+            fun r h hx => pick_calm (A := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+                propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true ∧
+                writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a = true) (written_property_holds_model.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub
+              hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec (r := r) (x := x) h hx
               (by exact all_right (Bool.and_eq_true _ _ ▸ hwr).1)) hu hf (by exact haW W hwr)
           let out := if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
-            let line := claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_violated (model_property_violated_model.{0}
+            let line := claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_violated (A := A₀) (model_property_violated_model.{0}
               (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
               (r := r) (x := x) h hx) hu hf ha⟩ s!"property {x} proved"
             match W? with
             | some W =>
               if hwr : aok W = true then
-                claim (P := _ ∧ _) ⟨wholds W hwr, fun r h hx => pick_violated (written_property_violated_model.{0}
+                claim (P := _ ∧ _) ⟨wholds W hwr, fun r h hx => pick_violated (A := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+                propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true ∧
+                writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a = true) (written_property_violated_model.{0}
                   (θ := θ) (vs := W.vs) (D' := W.D') (hcon := List.isEmpty_iff.1 hc.1)
-                  (hacon := List.isEmpty_iff.1 hc.2) W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hio W.hob W.hlb hok hspec (r := r) (x := x) h hx
+                  (hacon := List.isEmpty_iff.1 hc.2) W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec (r := r) (x := x) h hx
                   (by exact all_right (Bool.and_eq_true _ _ ▸ hwr).1)) hu hf (by exact haW W hwr)⟩ s!"{line} as written"
               else line
             | none => line
@@ -322,21 +382,21 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           -- of the property's meaning, where `tsemOk?` covers it; and of the
           -- specification's, where it covers that too
           if ht : tsemOk? md.c θ O' Rs defs false e then
-            let tholds := fun r h hx => pick_holds
+            let tholds := fun r h hx => pick_holds (A := A₀)
               (model_property_holds_tsem.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha ht
             let line := if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
-              claim (P := _ ∧ _) ⟨tholds, fun r h hx => lasso_of (pick_violated (model_property_violated_tsem.{0}
+              claim (P := _ ∧ _) ⟨tholds, fun r h hx => lasso_of (pick_violated (A := A₀) (model_property_violated_tsem.{0}
                 (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
                 (r := r) (x := x) h hx) hu hf ha) ht⟩ s!"{out} (tsem)"
             else claim tholds s!"{out} (tsem)"
             match hs : cfg.spec with
             | some sp =>
               if hS : tsemOk? md.c θ O' Rs defs true (.name sp) then
-                let sholds := fun r h hx => pick_holds (model_property_holds_spec.{0} h3 hsub hw hmd hord hok hspec
+                let sholds := fun r h hx => pick_holds (A := A₀) (model_property_holds_spec.{0} h3 hsub hw hmd hord hok hspec
                   (r := r) (x := x) h hx hs) hu hf ha ht hS
                 if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
                   if hi : initPlain? md then
-                    claim (P := _ ∧ _) ⟨sholds, fun r h hx => lasso_of (lasso_of (lasso_of (pick_violated
+                    claim (P := _ ∧ _) ⟨sholds, fun r h hx => lasso_of (lasso_of (lasso_of (pick_violated (A := A₀)
                       (model_property_violated_spec.{0} (hcon := List.isEmpty_iff.1 hc.1)
                         (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx hs)
                       hu hf ha) ht) hS) hi⟩ s!"{out} (tsem, spec)"
@@ -408,20 +468,20 @@ def traceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ
     let wok (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (es : List Expr) :=
-      (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O)
+      (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O)
     let behavior : _root_.String := match hfw : md.firstWrong trace with
       | .error _ => "behavior not proved: ref trace leaves it open"
       | .ok none =>
         let line := claim (model_trace_behaves.{0} h3 hsub hw hmd hord hok hspec htr hfw) "behavior proved"
         match W? with
         | some W => if hwr : wok W [] then claim (written_trace_behaves.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl
-            h3 hsub hw hmd hord W.hcs W.hops W.hio W.hob W.hlb hok hspec htr hfw (by exact hwr)) s!"{line} as written" else line
+            h3 hsub hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec htr hfw (by exact hwr)) s!"{line} as written" else line
         | none => line
       | .ok (some k) =>
         let line := claim (model_trace_wrong.{0} h3 hsub hw hmd hord hok hspec htr (k := k) hfw) "behavior proved"
         match W? with
         | some W => if hwr : wok W [] then claim (written_trace_wrong.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl
-            h3 hsub hw hmd hord W.hcs W.hops W.hio W.hob W.hlb hok hspec htr (k := k) hfw (by exact hwr)) s!"{line} as written" else line
+            h3 hsub hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec htr (k := k) hfw (by exact hwr)) s!"{line} as written" else line
         | none => line
     let invariants := md.invariants.map fun (x, e) =>
       if hinv : invOk? θ O' Rs defs e then
@@ -431,9 +491,9 @@ def traceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.S
           let line := claim (model_trace_invariant.{0} h3 hsub hw hmd hord hok hspec htr hinv (r := r) hv)
             s!"invariant {x} proved"
           match W? with
-          | some W => if hwr : [e].all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O) then
+          | some W => if hwr : [e].all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O) then
               claim (written_trace_invariant.{0} (θ := θ) (vs := W.vs) (D' := W.D')
-              W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hio W.hob W.hlb hok hspec htr hinv (r := r) hv (by exact hwr))
+              W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec htr hinv (r := r) hv (by exact hwr))
               s!"{line} as written" else line
           | none => line
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
@@ -450,7 +510,7 @@ def traceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.S
                 (if b then "loop proved" else "not a lasso proved")
               let loop := match W? with
                 | some W => if hwr : wok W [] then claim (written_trace_lasso.{0} (θ := θ) (vs := W.vs) (D' := W.D')
-                    W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hio W.hob W.hlb hok hspec htr hfw hj hl (by exact hwr)) s!"{loop} as written"
+                    W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec htr hfw hj hl (by exact hwr)) s!"{loop} as written"
                   else loop
                 | none => loop
               if !b then [loop] else
@@ -467,9 +527,9 @@ def traceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.S
                     match W? with
                     | some W =>
                       if hwr : f.atoms.all
-                          (writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (fun p : _root_.String × Val => p.1)) O) then
-                        claim (written_trace_sat.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hio W.hob W.hlb
-                          hok hspec htr hj hfo hs (Ltl.All_of_atoms fun a ha => List.all_eq_true.1 hwr a ha)) s!"{line} as written"
+                          (writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (fun p : _root_.String × Val => p.1)) (W.ops.map (·.1)) O) then
+                        claim (written_trace_sat.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord W.hcs W.hops W.hob W.hlb
+                          hok hspec htr hj hfo hs (Ltl.All_of_atoms fun a ha => by exact List.all_eq_true.1 hwr a ha)) s!"{line} as written"
                       else line
                     | none => line
                   | .error _ => s!"{what} not proved: ref trace leaves it open"
@@ -511,11 +571,11 @@ def onTraceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_
           model_next_all.{0} h3 hsub hw hmd hord hok hspec hact hev (ts := ts) hr⟩ "next proved"
         [match W? with
         | some W =>
-          if hwr : (md.next.toList.map (·.1) ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O) then
+          if hwr : (md.next.toList.map (·.1) ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O) then
             claim (P := _ ∧ _) ⟨written_next_follows.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord
-              W.hcs W.hops W.hio W.hob W.hlb hok hspec hact hev (ts := ts) hr (by exact hwr),
+              W.hcs W.hops W.hob W.hlb hok hspec hact hev (ts := ts) hr (by exact hwr),
               written_next_all.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord
-              W.hcs W.hops W.hio W.hob W.hlb hok hspec hact hev (ts := ts) hr (by exact hwr)⟩ s!"{line} as written"
+              W.hcs W.hops W.hob W.hlb hok hspec hact hev (ts := ts) hr (by exact hwr)⟩ s!"{line} as written"
           else line
         | none => line]
       | .error _ => ["not proved: ref next leaves it open"]
@@ -526,11 +586,11 @@ def onTraceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_
           (if k == trace.length then "behavior proved" else s!"not a behavior {k + 1} proved")
         [match W? with
         | some W =>
-          if hwr : (md.next.toList.map (·.1) ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O) then
+          if hwr : (md.next.toList.map (·.1) ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O) then
             claim (P := _ ∧ _) ⟨written_validate_follows.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd
-              hord W.hcs W.hops W.hio W.hob W.hlb hok hspec hact hev (c := k) hr (by exact hwr),
+              hord W.hcs W.hops W.hob W.hlb hok hspec hact hev (c := k) hr (by exact hwr),
               written_validate_none.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hmd hord
-              W.hcs W.hops W.hio W.hob W.hlb hok hspec hact hev (c := k) hr (by exact hwr)⟩ s!"{line} as written"
+              W.hcs W.hops W.hob W.hlb hok hspec hact hev (c := k) hr (by exact hwr)⟩ s!"{line} as written"
           else line
         | none => line]
       | .error _ => ["not proved: ref validate leaves it open"]

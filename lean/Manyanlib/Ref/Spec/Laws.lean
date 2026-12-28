@@ -74,6 +74,50 @@ theorem caseSat_other {gs : List (Prop × Prop)} {p : Prop}
   rw [holds_ofProp_aux] at hp
   exact hn _ (List.getElem_mem _) hp
 
+/-- `CASE`'s guards and arms leave no value open: the first guard that holds has
+each later one that holds say the same, or none holds and there is an `OTHER`. -/
+def CaseSettled : List (Prop × Prop) → Bool → Prop
+  | [], other => other = true
+  | (g, a) :: gs, other => (g ∧ ∀ p ∈ gs, p.1 → (p.2 ↔ a)) ∨ (¬ g ∧ CaseSettled gs other)
+
+/-- Of guards that leave no value open, what the choice picks is the first true
+guard's arm, else `OTHER`'s. -/
+theorem caseSat_first {gs : List (Prop × Prop)} {o : Option Prop} (hs : CaseSettled gs o.isSome) :
+    M.caseSat gs o ↔ caseFirst gs (o.getD False) := by
+  have aux : ∀ (gs : List (Prop × Prop)) (b : Bool) (ob : Prop), CaseSettled gs b →
+      ((∃ g ∈ gs, g.1) → ∃ P, (∀ g ∈ gs, g.1 → (g.2 ↔ P)) ∧ (caseFirst gs ob ↔ P)) ∧
+      ((∀ g ∈ gs, ¬ g.1) → b = true ∧ (caseFirst gs ob ↔ ob)) := by
+    intro gs b ob
+    induction gs with
+    | nil => intro hs; exact ⟨fun ⟨g, hg, _⟩ => by simp at hg, fun _ => ⟨hs, by simp [caseFirst]⟩⟩
+    | cons q gs ih =>
+      obtain ⟨g, a⟩ := q
+      rintro (⟨hg, hl⟩ | ⟨hg, hr⟩)
+      · refine ⟨fun _ => ⟨a, fun p hp hp1 => ?_, by simp [caseFirst, hg]⟩, fun hn => absurd hg (hn _ (.head _))⟩
+        rcases List.mem_cons.1 hp with rfl | hp
+        · exact Iff.rfl
+        · exact hl _ hp hp1
+      · obtain ⟨ih1, ih2⟩ := ih hr
+        refine ⟨fun ⟨p, hp, hp1⟩ => ?_, fun hn => ?_⟩
+        · rcases List.mem_cons.1 hp with rfl | hp
+          · exact absurd hp1 hg
+          obtain ⟨P, hP, hf⟩ := ih1 ⟨p, hp, hp1⟩
+          exact ⟨P, fun p' hp' hp'1 => by
+            rcases List.mem_cons.1 hp' with rfl | hp'
+            · exact absurd hp'1 hg
+            · exact hP _ hp' hp'1, by simp [caseFirst, hg, hf]⟩
+        · obtain ⟨h1, h2⟩ := ih2 fun g' hg' => hn g' (.tail _ hg')
+          exact ⟨h1, by simp [caseFirst, hg, h2]⟩
+  obtain ⟨h1, h2⟩ := aux gs o.isSome (o.getD False) hs
+  by_cases ht : ∃ g ∈ gs, g.1
+  · obtain ⟨P, hP, hf⟩ := h1 ht
+    rw [hf]; exact caseSat_agree h ht hP
+  · have ht' : ∀ g ∈ gs, ¬ g.1 := fun g hg hg1 => ht ⟨g, hg, hg1⟩
+    obtain ⟨hb, hf⟩ := h2 ht'
+    cases o with
+    | none => simp at hb
+    | some p => rw [caseSat_other h ht']; simpa using hf.symm
+
 omit h in
 theorem law_if {p a b : U} : M.op "IF" [p, a, b] = @ite _ (M.holds p) (Classical.propDecidable _) a b := by
   by_cases hp : M.holds p

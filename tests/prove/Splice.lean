@@ -26,19 +26,9 @@ def m : Module :=
     defs := [
       ("KZero", [], .op "=" [.name "K", .int 0]),
       ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"]),
+      ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"]),
       ("Start", [], .op "=" [.name "v", .int 0]),
-      ("Zeroed", [], .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op "=" [.name "K", .int 0]]])] }
+      ("Zeroed", [], .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.name "K", .int 0]]])] }
 
 def mods : List Module := [
   { name := "SpliceX", extends_ := ["Naturals", "SpliceBase"], consts := ["K"], vars := ["v"],
@@ -48,9 +38,7 @@ def mods : List Module := [
     defs := [
       ("KZero", [], .op "=" [.name "K", .int 0]),
       ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"])] },
+      ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"])] },
   { name := "SpliceBase", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -81,15 +69,7 @@ def m0 : Module :=
     assumes := [],
     defs := [
       ("Start", [], .op "=" [.name "v", .int 0]),
-      ("Zeroed", [], .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op "=" [.name "K", .int 0]]])] }
+      ("Zeroed", [], .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.name "K", .int 0]]])] }
 
 theorem m_eq : Spec.Model.splice mods m0 = m := by kernel_rfl
 
@@ -126,22 +106,16 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("C!$w", [], .name "v"),
   ("C!Zero", [], .op "=" [.name "C!$w", .int 0]),
   ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-  ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"]),
+  ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"]),
   ("Start", [], .op "=" [.name "v", .int 0]),
-  ("Zeroed", [], .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op "=" [.name "K", .int 0]]])]
+  ("Zeroed", [], .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.name "K", .int 0]]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["C!$w"]
+
+-- listed once: a `sem_eq` whose `ok` rebuilt the list would cost it each time (PConProof)
+set_option maxHeartbeats 4000000 in
+theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
 
 def ok (e : Expr) : Bool := avoids? bad e
 
@@ -168,8 +142,6 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
-theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
-
 theorem fm_defs : fm.defs = D := sameDefs?_sound (by kdecide)
 
 theorem W_eq : extFlat mods mods.length m ++ (units m).flatMap (unitDefs mods mods.length m) = D := sameDefs?_sound (by kdecide)
@@ -188,7 +160,6 @@ theorem I0_enabled : sameDefs? (instEnabledAll I0.module (instXs I0 (hideLocals 
 theorem I0_apart : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !((hideLocals F0).defs.map (·.1)).contains c) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => ((hideLocals F0).defs.map (·.1)).all fun x => instInner I0 (hideLocals F0) c != instPre I0 ++ x)) = true := by kdecide
 theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
 theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) onames)) = true := by kdecide
-theorem I0_self : (hideLocals F0).defs.all (fun q => !mentions? q.1 q.2.2) = true := by kdecide
 theorem I0_later : laterUses? (hideLocals F0).defs = true := by kdecide
 theorem I0_free : freeAll (fun y => ((hideLocals F0).vars ++ (hideLocals F0).consts).contains y || (!(((hideLocals F0).vars ++ (hideLocals F0).consts).map (instInner I0 (hideLocals F0))).contains y && bare? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) y)) [] (hideLocals F0).defs = true := by kdecide
 theorem I0_untouched : untouched? I0 (hideLocals F0) ["@", "$self", "$any", "SelectSeq"] = true := by kdecide
@@ -199,7 +170,7 @@ theorem I0_drop : dropOk? ((extFlat mods mods.length m) ++ (((units m).drop 0).t
 theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 1).flatMap (unitDefs mods mods.length m)) cnames onames (.inr I0) = true :=
   unitOk?_inst (N := N0) (by rfl) F0_flat
     (instOk?_parts (by kdecide) I0_plain I0_twin I0_scoped I0_enabled I0_nodup I0_names I0_apart
-      I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
+      I0_kept I0_subs I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames onames (extFlat mods mods.length m) (units m) = true := by
   rw [show units m = (((units m).drop 0).take 1) ++ .inr I0 :: (((units m).drop 2)) from by kernel_rfl]
@@ -268,9 +239,7 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == v' = v -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "v"], .name "v"]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "v"], .name "v"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
@@ -282,15 +251,7 @@ theorem «lookup_Start» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Zeroed == Init => C!Zero /\ Start /\ K = 0 -/
 theorem «lookup_Zeroed» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Zeroed" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op "=" [.name "K", .int 0]]]))) :=
+    (S M c).lookup "Zeroed" = some (.exp (M.den (S M c) (.op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.name "K", .int 0]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
@@ -504,15 +465,7 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Init => C!Zero /\ Start /\ K = 0 -/
 def claim_Zeroed : Expr :=
-  .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op "=" [.name "K", .int 0]]]
+  .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.name "K", .int 0]]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

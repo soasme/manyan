@@ -1,4 +1,4 @@
-import Manyanlib.Ref.Spec.Correct
+import Manyanlib.Ref.Spec.Fragment
 
 /-!
 # Functions ref keeps unevaluated, in every model
@@ -27,9 +27,6 @@ namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ : Env} {w : World}
-
-/-- The names ref's `EXCEPT` binds in the function it makes. -/
-def exceptNames : List _root_.String := ["$k", "$v", "$f"]
 
 /-- `v` is a function ref keeps unevaluated, standing for `F` at depths to `K`: `F` is
 a function, its domain what `v`'s is (`SetRep`, a set kept unevaluated too), and where
@@ -140,14 +137,46 @@ theorem FcnValRep.app (h : M.Axioms) (hι : M.Fresh ι) {K k : _root_.Nat} {v a 
   · exact (rf.app h hι hk ra e).1
 
 
+/-- A function of ref's, in canonical form. -/
+theorem FcnValRep.canon (h : M.Axioms) {K : _root_.Nat} {v : Val} {F : U} (rf : FcnValRep M ι w K v F) :
+    FcnValRep M ι w K v.canon F := by
+  rcases rf with rf | ⟨hF, L, x, e, ρ, σ, rfl, rest⟩
+  · exact .inl (rep_canon h rf)
+  · have hc : (Val.lazy (Lazy.fcn (Val.lazy L) x e ρ σ)).canon = .lazy (Lazy.fcn (Val.lazy L) x e ρ σ) := by
+      unfold Val.canon; rfl
+    rw [hc]; exact .inr ⟨hF, L, x, e, ρ, σ, rfl, rest⟩
+
+/-- A function of ref's is not enumerated by `force`: it is a value written out, or kept unevaluated over a
+set that is not. -/
+theorem FcnValRep.force {K : _root_.Nat} {v : Val} {F : U} (rf : FcnValRep M ι w K v F) (c : Ctx) :
+    c.force v = pure v := by
+  rcases rf with rf | ⟨-, L, x, e, ρ, σ, rfl, -⟩
+  · exact force_ground c rf.1
+  · simp [Ctx.force]
+
 /-! ## `=` -/
+
+/-- A value written out, or a function whose keys are: its values may be kept unevaluated. -/
+def KeysGround : Val → Prop
+  | .fcn g => ∀ p ∈ g, Ground p.1
+  | v => Ground v
+
+theorem groundKeys {b : Val} (g : Ground b) : KeysGround b := by
+  cases g with
+  | fcn gk => exact gk
+  | bool _ => exact .bool _
+  | int _ => exact .int _
+  | str _ => exact .str _
+  | model _ => exact .model _
+  | set ga => exact .set ga
 
 omit M in
 /-- Under `exec`, `=` of a function kept unevaluated and another value answers only where the
-other is a function written out, and the domain kept unevaluated infinite: `FALSE`. -/
+other is a function written out (its values may be kept unevaluated), and the domain kept unevaluated
+infinite: `FALSE`. -/
 theorem equal_lazyFcn {k : _root_.Nat} {L : Lazy} {x : _root_.String} {e : Expr} {ρ : Env} {σ : St} {b : Val} {r : Bool}
     (hs : (Val.lazy L).isSet = true)
-    (hb : Ground b ∨ ∃ L', (Val.lazy L').isSet = true ∧ ∃ x e ρ σ, b = .lazy (.fcn (.lazy L') x e ρ σ))
+    (hb : KeysGround b ∨ ∃ L', (Val.lazy L').isSet = true ∧ ∃ x e ρ σ, b = .lazy (.fcn (.lazy L') x e ρ σ))
     (ev : (tie Oracle.exec w k).equal (.lazy (.fcn (.lazy L) x e ρ σ)) b = .ok r ∨
       (tie Oracle.exec w k).equal b (.lazy (.fcn (.lazy L) x e ρ σ)) = .ok r) :
     r = false ∧ ∃ g, b = .fcn g ∧ L.infinite = true := by
@@ -172,9 +201,10 @@ theorem equal_lazyFcn {k : _root_.Nat} {L : Lazy} {x : _root_.String} {e : Expr}
     | zero => exact ⟨deep, deep⟩
     | succ j => exact ⟨(equal_ground_lazy (w := w) (k := j) gD hs).2, (equal_ground_lazy (w := w) (k := j) gD hs).1⟩
   rcases hb with gb | ⟨L', hs', x', e', ρ', σ', rfl⟩
-  · cases gb <;> rcases ev with ev | ev <;> unfold Ctx.equal at ev <;> simp [Val.isFcn, Val.isSet] at ev
-    all_goals first | exact absurd ev (hk _).1 | exact absurd ev (hk _).2 | skip
-    case fcn.inl g gk gv gf =>
+  · cases b <;> rcases ev with ev | ev <;> unfold Ctx.equal at ev <;> simp [Val.isFcn, Val.isSet] at ev
+    all_goals first | exact absurd ev (hk _).1 | exact absurd ev (hk _).2 | exact absurd gb (fun g => by cases g) | skip
+    case fcn.inl g =>
+      have gk : ∀ p ∈ g, Ground p.1 := gb
       simp only [Ctx.domain, pure, Except.pure, bind, Except.bind] at ev
       have gD : Ground (.set (g.map Prod.fst)) := .set fun a ha => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact gk p hp
@@ -185,7 +215,8 @@ theorem equal_lazyFcn {k : _root_.Nat} {L : Lazy} {x : _root_.String} {e : Expr}
       · simp only [↓reduceIte, Except.ok.injEq] at ev
         exact ⟨ev.symm, g, rfl, (dom gD (.inl e1)).2⟩
       · exact absurd e1 (notTrue gD).1
-    case fcn.inr g gk gv gf =>
+    case fcn.inr g =>
+      have gk : ∀ p ∈ g, Ground p.1 := gb
       simp only [Ctx.domain, pure, Except.pure, bind, Except.bind] at ev
       have gD : Ground (.set (g.map Prod.fst)) := .set fun a ha => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact gk p hp
@@ -237,14 +268,14 @@ theorem eq_fcnValRep (h : M.Axioms) (hι : M.Fresh ι) {K k : _root_.Nat} {a b :
     | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
     | succ j => ?_
   · obtain ⟨-, L, x, b', ρ, σ, rfl, -, -, hS, -⟩ := id rb
-    obtain ⟨hr, g, rfl, hL⟩ := equal_lazyFcn (w := w) (k := j) (hS.elim (fun g => nomatch g.1) (·.2.1)) (.inl ra.1)
+    obtain ⟨hr, g, rfl, hL⟩ := equal_lazyFcn (w := w) (k := j) (hS.elim (fun g => nomatch g.1) (·.2.1)) (.inl (groundKeys ra.1))
       (.inr e)
     subst hr
     refine rep_of_holds isBool_eq ?_
     simp only [Bool.false_eq_true, iff_false]
     exact fun hq => LazyFcnRep.ne_fcn h rfl rb hL ra (holds_eq.2 (holds_eq.1 hq).symm)
   · obtain ⟨-, L, x, b', ρ, σ, rfl, -, -, hS, -⟩ := id ra
-    obtain ⟨hr, g, rfl, hL⟩ := equal_lazyFcn (w := w) (k := j) (hS.elim (fun g => nomatch g.1) (·.2.1)) (.inl rb.1)
+    obtain ⟨hr, g, rfl, hL⟩ := equal_lazyFcn (w := w) (k := j) (hS.elim (fun g => nomatch g.1) (·.2.1)) (.inl (groundKeys rb.1))
       (.inl e)
     subst hr
     refine rep_of_holds isBool_eq ?_
@@ -488,6 +519,18 @@ theorem update_lazyFcn (h : M.Axioms) (hι : M.Fresh ι) (hw : w.defs = Δ) {K n
       · simp only [↓reduceIte]
         rw [cond_pos rfl, hbt rfl]
         exact rep_canon h hv
+
+/-- `[f EXCEPT ![k]... = e]` of a function of ref's, kept unevaluated or not. -/
+theorem update_fcnValRep (h : M.Axioms) (hι : M.Fresh ι) (hw : w.defs = Δ) {K n N : _root_.Nat} (hn : n ≤ K)
+    {O R : List _root_.String} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {c : Ctx}
+    (hc : c = tie Oracle.exec w n) {σ : St} {e : Expr} {E : U → U}
+    (hE : ∀ old u, Rep M ι old u → ∀ r, part (c.ev σ (("@", .val old) :: ρ) e) = .ok r → Rep M ι r (E u))
+    {k : Val} {ks : List Val} (hk : ∀ q ∈ k :: ks, Ground q ∧ M.Wf ι q) {f r : Val} {F : U}
+    (rf : FcnValRep M ι w K f F) (ev : c.update σ ρ f (k :: ks) e = .ok r) :
+    FcnValRep M ι w K r (M.update F ((k :: ks).map (M.ofVal ι)) E) := by
+  rcases rf with rf | rf
+  · exact .inl (update_rep h hι hc hE (k :: ks) f r F hk rf ev)
+  · exact update_lazyFcn h hι hw hn hr hc hE hk rf ev
 
 /-! ## As `Correct.lean`'s induction meets them: `strict` of `DOMAIN`, `=` and `#` -/
 
