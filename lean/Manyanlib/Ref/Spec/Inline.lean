@@ -57,7 +57,7 @@ def inlines? (mods : List Module) (k : _root_.Nat) : _root_.Nat → Module → B
       | none => true) &&
     m.instances.all (fun i => match mods.find? (·.name == i.module) with
       | none => true
-      | some N => !i.isLocal && inlines? mods k n N &&
+      | some N => !i.isLocal && untwinned? mods n N && untwinned? mods' n (inline mods k N) && inlines? mods k n N &&
           (declared mods n N).all (declared mods' n (inline mods k N)).contains &&
           (declared mods' n (inline mods k N)).all (declared mods n N).contains &&
           (declared mods n N).all fun c => declaredArity mods n N c == declaredArity mods' n (inline mods k N) c) &&
@@ -67,6 +67,58 @@ def inlines? (mods : List Module) (k : _root_.Nat) : _root_.Nat → Module → B
 theorem find?_inline (mods : List Module) (k : _root_.Nat) (x : _root_.String) :
     (mods.map (inline mods k)).find? (·.name == x) = (mods.find? (·.name == x)).map (inline mods k) := by
   rw [List.find?_map]; rfl
+
+/-! ## `inlines?` from its parts
+
+One kernel check of `inlines?` holds what `untwinned?` needed while it
+checks the rest: a generated file checks each part alone. -/
+
+/-- `inlines?` without its `untwinned?`s. -/
+def inlinesCore? (mods : List Module) (k : _root_.Nat) : _root_.Nat → Module → Bool
+  | 0, _ => false
+  | n + 1, m =>
+    let mods' := mods.map (inline mods k)
+    let m' := inline mods k m
+    let E := extDefs mods k m
+    let flat := m.extends_.flatMap fun x => match mods.find? (·.name == x) with
+      | some e => (flatPlain mods n e).map (·.1)
+      | none => []
+    m.locals.isEmpty && laterUses? E && decide (E.map (·.1)).Nodup &&
+    E.all (fun q => flat.contains q.1) &&
+    m.extends_.all (fun x => match mods.find? (·.name == x) with
+      | some e => plain? mods n e && once? mods E n e
+      | none => true) &&
+    m.instances.all (fun i => match mods.find? (·.name == i.module) with
+      | none => true
+      | some N => !i.isLocal && inlinesCore? mods k n N &&
+          (declared mods n N).all (declared mods' n (inline mods k N)).contains &&
+          (declared mods' n (inline mods k N)).all (declared mods n N).contains &&
+          (declared mods n N).all fun c => declaredArity mods n N c == declaredArity mods' n (inline mods k N) c) &&
+    unitsLater? mods n (units m) && laterUses? m.defs &&
+    unitsLater? mods' n (units m') && laterUses? m'.defs
+
+/-- The `untwinned?`s of `inlines?`. -/
+def inlinesTw? (mods : List Module) (k : _root_.Nat) : _root_.Nat → Module → Bool
+  | 0, _ => true
+  | n + 1, m => m.instances.all (fun i => match mods.find? (·.name == i.module) with
+      | none => true
+      | some N => untwinned? mods n N && untwinned? (mods.map (inline mods k)) n (inline mods k N) && inlinesTw? mods k n N)
+
+theorem inlines?_parts (mods : List Module) (k : _root_.Nat) :
+    ∀ n m, inlinesCore? mods k n m = true → inlinesTw? mods k n m = true → inlines? mods k n m = true
+  | 0, _, h, _ => by cases h
+  | n + 1, m, h, ht => by
+    simp only [inlines?, inlinesCore?, inlinesTw?, Bool.and_eq_true, List.all_eq_true, and_assoc] at h ht ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+    refine ⟨h1, h2, h3, h4, h5, fun i hi => ?_, h7⟩
+    have hc := h6 i hi
+    have hw := ht i hi
+    split at hc
+    · rfl
+    · rename_i N hN
+      simp only [hN, Bool.and_eq_true, List.all_eq_true, and_assoc] at hc hw ⊢
+      obtain ⟨a, b, c⟩ := hc
+      exact ⟨a, hw.1, hw.2.1, inlines?_parts mods k n N b hw.2.2, c⟩
 
 /-- The units of an inlined module: what it extends, then its own. -/
 theorem units_inline (mods : List Module) (k : _root_.Nat) (m : Module) :
@@ -327,10 +379,10 @@ theorem definedSeq_inline {mods : List Module} {k : _root_.Nat} : ∀ {n m}, inl
                 let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
                   (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
                 let pre := if i.name.isEmpty then "" else i.name ++ "!"
-                let names := (((M.definedSeq mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
+                let names := (((M.definedSeq mods n (twinMod mods n N) (σN [])).filter (·.1)).map (·.2.1)).eraseDups
                 let seen := out.map (·.2.1) ++ ext.map (·.1)
                 (names.reverse.filter fun x => !seen.contains (pre ++ x)).map (fun x => (!i.isLocal, pre ++ x, M.withParams i.params ρ fun ρ' =>
-                  (((M.definedSeq mods n N (σN ρ')).filter (·.1)).map (·.2)).lookup x |>.getD (.exp fun _ => M.default))) ++ out) out = a ∧
+                  (((M.definedSeq mods n (twinMod mods n N) (σN ρ')).filter (·.1)).map (·.2)).lookup x |>.getD (.exp fun _ => M.default))) ++ out) out = a ∧
           us.foldl (fun out'' u =>
             let u' : (_root_.String × List _root_.String × Expr) ⊕ Instance := match u with
               | .inl q => .inl q
@@ -345,10 +397,10 @@ theorem definedSeq_inline {mods : List Module} {k : _root_.Nat} : ∀ {n m}, inl
                 let σN (ρ : Scope U) : Scope U := (declared (mods.map (inline mods k)) n N).map (fun c =>
                   (c, M.substMeaning (declaredArity (mods.map (inline mods k)) n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
                 let pre := if i.name.isEmpty then "" else i.name ++ "!"
-                let names := (((M.definedSeq (mods.map (inline mods k)) n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
+                let names := (((M.definedSeq (mods.map (inline mods k)) n (twinMod (mods.map (inline mods k)) n N) (σN [])).filter (·.1)).map (·.2.1)).eraseDups
                 let seen := out''.map (·.2.1)
                 (names.reverse.filter fun x => !seen.contains (pre ++ x)).map (fun x => (!i.isLocal, pre ++ x, M.withParams i.params ρ fun ρ' =>
-                  (((M.definedSeq (mods.map (inline mods k)) n N (σN ρ')).filter (·.1)).map (·.2)).lookup x |>.getD (.exp fun _ => M.default))) ++ out'')
+                  (((M.definedSeq (mods.map (inline mods k)) n (twinMod (mods.map (inline mods k)) n N) (σN ρ')).filter (·.1)).map (·.2)).lookup x |>.getD (.exp fun _ => M.default))) ++ out'')
             (out' ++ B) = a' ++ B := by
       intro us
       induction us with
@@ -399,8 +451,8 @@ theorem definedSeq_inline {mods : List Module} {k : _root_.Nat} : ∀ {n m}, inl
             exact ih _ _ s
           | some N =>
             simp only [hf, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.not_eq_true', and_assoc] at hc
-            obtain ⟨hl, hN, hd1, hd2, har⟩ := hc
-            simp only [hf, Option.map_some]
+            obtain ⟨hl, htw, htw', hN, hd1, hd2, har⟩ := hc
+            simp only [hf, Option.map_some, untwinned?_sound htw, untwinned?_sound htw']
             -- what the instanced module reads its constants by
             have hσN : ∀ (ρ ρ' : Scope U), (∀ y, ρ.lookup y = ρ'.lookup y) → ∀ y,
                 ((declared mods n N).map (fun c => (c, M.substMeaning (declaredArity mods n N c) ρ
@@ -525,11 +577,14 @@ theorem unitsFlat_inline {mods : List Module} {k : _root_.Nat} : ∀ {n m}, inli
       obtain ⟨pre, post, e⟩ := List.mem_iff_append.1 (units_inl hq)
       exact (hd pre q post e).2
     have inst : ∀ i ∈ m.instances, ∀ N, mods.find? (·.name == i.module) = some N →
-        UnitsFlat mods n N ∧ UnitsFlat (mods.map (inline mods k)) n (inline mods k N) := by
+        UnitsFlat mods n (twinMod mods n N) ∧
+          UnitsFlat (mods.map (inline mods k)) n (twinMod (mods.map (inline mods k)) n (inline mods k N)) := by
       intro i hi N hf
       have := hinst i hi
       simp only [hf, Bool.and_eq_true, and_assoc] at this
-      exact unitsFlat_inline this.2.1
+      obtain ⟨-, htw, htw', hin, -⟩ := this
+      rw [untwinned?_sound htw, untwinned?_sound htw']
+      exact unitsFlat_inline hin
     refine ⟨⟨unitsLater?_sound hu, self hd, fun x hx e hf => ?_, fun i hi N hf => (inst i (units_inr hi) N hf).1⟩,
       ⟨unitsLater?_sound hu', self hd', fun x hx e hf => ?_, fun i hi N hf => ?_⟩⟩
     · have := hext x hx

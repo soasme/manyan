@@ -1,0 +1,26 @@
+# Puts the Lean of ./lean-toolchain on PATH, from its GitHub release (Linux x86_64), cached.
+name: lean
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/lean
+        key: lean-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        v=$(cut -d: -f2 lean-toolchain)
+        for i in 1 2 3; do
+          curl -sSfL -o "$RUNNER_TEMP/lean.tar.zst" \
+            "https://github.com/leanprover/lean4/releases/download/$v/lean-${v#v}-linux.tar.zst" && break
+          [ $i = 3 ] && { echo "::error::could not fetch Lean $v"; exit 1; }
+          sleep $((i * 30))
+        done
+        mkdir -p ~/lean
+        tar -xf "$RUNNER_TEMP/lean.tar.zst" -C ~/lean --strip-components=1
+    - shell: bash
+      run: |
+        ~/lean/bin/lean --version || { echo "::error::no Lean: lean --version does not run"; exit 1; }
+        echo "$HOME/lean/bin" >> $GITHUB_PATH

@@ -23,78 +23,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Enum", [], .bind
-  (.all)
-  "t"
-  (.op
-    "{}"
-    [.op "<<>>" [.int 1, .int 2]])
-  (.op
-    "/\\"
-    [.op
-       "="
-       [.op "app" [.name "t", .int 1],
-        .int 1],
-     .op
-       "="
-       [.op "app" [.name "t", .int 2],
-        .int 2]])),
-      ("Cross", [], .bind
-  (.all)
-  "t"
-  (.op
-    "\\X"
-    [.op "{}" [.int 1],
-     .op "{}" [.int 2]])
-  (.op
-    "/\\"
-    [.op
-       "="
-       [.op "app" [.name "t", .int 1],
-        .int 1],
-     .op
-       "="
-       [.op "app" [.name "t", .int 2],
-        .int 2]])),
-      ("Picked", [], .op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .op "<" [.int 1, .int 2]])] }
+      ("Enum", [], .bind (.all) "t" (.op "{}" [.op "<<>>" [.int 1, .int 2]]) (.op "/\\" [.op "=" [.op "app" [.name "t", .int 1], .int 1], .op "=" [.op "app" [.name "t", .int 2], .int 2]])),
+      ("Cross", [], .bind (.all) "t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "=" [.op "app" [.name "t", .int 1], .int 1], .op "=" [.op "app" [.name "t", .int 2], .int 2]])),
+      ("Picked", [], .op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -172,88 +103,19 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Enum == \A t \in {<<1, 2>>} : t[1] = 1 /\ t[2] = 2 -/
 theorem «lookup_Enum» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Enum" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "t"
-  (.op
-    "{}"
-    [.op "<<>>" [.int 1, .int 2]])
-  (.op
-    "/\\"
-    [.op
-       "="
-       [.op "app" [.name "t", .int 1],
-        .int 1],
-     .op
-       "="
-       [.op "app" [.name "t", .int 2],
-        .int 2]])))) :=
+    (S M c).lookup "Enum" = some (.exp (M.den (S M c) (.bind (.all) "t" (.op "{}" [.op "<<>>" [.int 1, .int 2]]) (.op "/\\" [.op "=" [.op "app" [.name "t", .int 1], .int 1], .op "=" [.op "app" [.name "t", .int 2], .int 2]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Cross == \A t \in {1} \X {2} : t[1] = 1 /\ t[2] = 2 -/
 theorem «lookup_Cross» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cross" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "t"
-  (.op
-    "\\X"
-    [.op "{}" [.int 1],
-     .op "{}" [.int 2]])
-  (.op
-    "/\\"
-    [.op
-       "="
-       [.op "app" [.name "t", .int 1],
-        .int 1],
-     .op
-       "="
-       [.op "app" [.name "t", .int 2],
-        .int 2]])))) :=
+    (S M c).lookup "Cross" = some (.exp (M.den (S M c) (.bind (.all) "t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "=" [.op "app" [.name "t", .int 1], .int 1], .op "=" [.op "app" [.name "t", .int 2], .int 2]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Picked == (\E <<a, b>> \in {1} \X {2} : a < b) => 1 < 2 -/
 theorem «lookup_Picked» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Picked" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .op "<" [.int 1, .int 2]]))) :=
+    (S M c).lookup "Picked" = some (.exp (M.den (S M c) (.op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -479,471 +341,35 @@ theorem none_9 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A t \in {<<1, 2>>} : t[1] = 1 /\ t[2] = 2 -/
 def claim_Enum : Expr :=
-  .bind
-  (.all)
-  "t"
-  (.op
-    "{}"
-    [.op "<<>>" [.int 1, .int 2]])
-  (.op
-    "/\\"
-    [.op
-       "="
-       [.op "app" [.name "t", .int 1],
-        .int 1],
-     .op
-       "="
-       [.op "app" [.name "t", .int 2],
-        .int 2]])
+  .bind (.all) "t" (.op "{}" [.op "<<>>" [.int 1, .int 2]]) (.op "/\\" [.op "=" [.op "app" [.name "t", .int 1], .int 1], .op "=" [.op "app" [.name "t", .int 2], .int 2]])
 
 /-- THEOREM \A t \in {1} \X {2} : t[1] = 1 /\ t[2] = 2 -/
 def claim_Cross : Expr :=
-  .bind
-  (.all)
-  "t"
-  (.op
-    "\\X"
-    [.op "{}" [.int 1],
-     .op "{}" [.int 2]])
-  (.op
-    "/\\"
-    [.op
-       "="
-       [.op "app" [.name "t", .int 1],
-        .int 1],
-     .op
-       "="
-       [.op "app" [.name "t", .int 2],
-        .int 2]])
+  .bind (.all) "t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "=" [.op "app" [.name "t", .int 1], .int 1], .op "=" [.op "app" [.name "t", .int 2], .int 2]])
 
 /-- <1>1. SUFFICES 1 < 2 -/
 def claim_Picked_11 : Expr :=
-  .op
-  "=>"
-  [.op
-     "=>"
-     [.bind
-        (.ex)
-        "#t"
-        (.op
-          "\\X"
-          [.op "{}" [.int 1],
-           .op "{}" [.int 2]])
-        (.op
-          "/\\"
-          [.op
-             "/\\"
-             [.op
-                "="
-                [.op "DOMAIN" [.name "#t"],
-                 .op "{}" [.int 1, .int 2]],
-              .op
-                "="
-                [.name "#t",
-                 .bind
-                   (.fcn)
-                   "#i"
-                   (.op "{}" [.int 1, .int 2])
-                   (.op
-                     "app"
-                     [.name "#t", .name "#i"])]],
-           .letIn
-             "a"
-             []
-             (.op "app" [.name "#t", .int 1])
-             (.letIn
-               "b"
-               []
-               (.op
-                 "app"
-                 [.name "#t", .int 2])
-               (.op
-                 "<"
-                 [.name "a", .name "b"]))]),
-      .op "<" [.int 1, .int 2]],
-   .op
-     "=>"
-     [.bind
-        (.ex)
-        "#t"
-        (.op
-          "\\X"
-          [.op "{}" [.int 1],
-           .op "{}" [.int 2]])
-        (.op
-          "/\\"
-          [.op
-             "/\\"
-             [.op
-                "="
-                [.op "DOMAIN" [.name "#t"],
-                 .op "{}" [.int 1, .int 2]],
-              .op
-                "="
-                [.name "#t",
-                 .bind
-                   (.fcn)
-                   "#i"
-                   (.op "{}" [.int 1, .int 2])
-                   (.op
-                     "app"
-                     [.name "#t", .name "#i"])]],
-           .letIn
-             "a"
-             []
-             (.op "app" [.name "#t", .int 1])
-             (.letIn
-               "b"
-               []
-               (.op
-                 "app"
-                 [.name "#t", .int 2])
-               (.op
-                 "<"
-                 [.name "a", .name "b"]))]),
-      .op "<" [.int 1, .int 2]]]
+  .op "=>" [.op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]], .op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]]]
 
 /-- <1>2. PICK #a,b -/
 def claim_Picked_12 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .bind
-     (.ex)
-     "#a,b"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#a,b"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#a,b",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#a,b", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#a,b", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#a,b", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))])]
+  .op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .bind (.ex) "#a,b" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "<" [.name "a", .name "b"]))])]
 
 /-- <1>3. ? -/
 def claim_Picked_13 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .bind
-     (.all)
-     "#a,b"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "=>"
-       [.op
-          "/\\"
-          [.op
-             "/\\"
-             [.op
-                "="
-                [.op "DOMAIN" [.name "#a,b"],
-                 .op "{}" [.int 1, .int 2]],
-              .op
-                "="
-                [.name "#a,b",
-                 .bind
-                   (.fcn)
-                   "#i"
-                   (.op "{}" [.int 1, .int 2])
-                   (.op
-                     "app"
-                     [.name "#a,b", .name "#i"])]],
-           .letIn
-             "a"
-             []
-             (.op
-               "app"
-               [.name "#a,b", .int 1])
-             (.letIn
-               "b"
-               []
-               (.op
-                 "app"
-                 [.name "#a,b", .int 2])
-               (.op
-                 "<"
-                 [.name "a", .name "b"]))],
-        .op
-          "/\\"
-          [.op
-             "="
-             [.op
-                "app"
-                [.name "#a,b", .int 1],
-              .int 1],
-           .op
-             "="
-             [.op
-                "app"
-                [.name "#a,b", .int 2],
-              .int 2]]])]
+  .op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .bind (.all) "#a,b" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "=>" [.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "<" [.name "a", .name "b"]))], .op "/\\" [.op "=" [.op "app" [.name "#a,b", .int 1], .int 1], .op "=" [.op "app" [.name "#a,b", .int 2], .int 2]]])]
 
 /-- <1> QED of THEOREM (\E <<a, b>> \in {1} \X {2} : a < b) => 1 < 2 -/
 def claim_Picked_12_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .bind
-     (.all)
-     "#a,b"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "=>"
-       [.op
-          "/\\"
-          [.op
-             "/\\"
-             [.op
-                "="
-                [.op "DOMAIN" [.name "#a,b"],
-                 .op "{}" [.int 1, .int 2]],
-              .op
-                "="
-                [.name "#a,b",
-                 .bind
-                   (.fcn)
-                   "#i"
-                   (.op "{}" [.int 1, .int 2])
-                   (.op
-                     "app"
-                     [.name "#a,b", .name "#i"])]],
-           .letIn
-             "a"
-             []
-             (.op
-               "app"
-               [.name "#a,b", .int 1])
-             (.letIn
-               "b"
-               []
-               (.op
-                 "app"
-                 [.name "#a,b", .int 2])
-               (.op
-                 "<"
-                 [.name "a", .name "b"]))],
-        .op "<" [.int 1, .int 2]])]
+  .op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .bind (.all) "#a,b" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "=>" [.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "<" [.name "a", .name "b"]))], .op "<" [.int 1, .int 2]])]
 
 /-- QED of THEOREM (\E <<a, b>> \in {1} \X {2} : a < b) => 1 < 2 -/
 def claim_Picked_11_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .op "<" [.int 1, .int 2]]
+  .op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]]
 
 /-- QED of THEOREM (\E <<a, b>> \in {1} \X {2} : a < b) => 1 < 2 -/
 def claim_Picked_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .op "<" [.int 1, .int 2]]
+  .op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -968,7 +394,7 @@ set_option maxHeartbeats 9000000 in
 theorem Enum {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Enum { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Enum, of its steps, in the module's definitions. -/
 theorem Enum_steps {U : Type} (M : Model U) (c : Consts U)
@@ -987,7 +413,7 @@ set_option maxHeartbeats 9000000 in
 theorem Cross {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Cross, of its steps, in the module's definitions. -/
 theorem Cross_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1005,66 +431,28 @@ theorem Cross_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Picked_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .op "<" [.int 1, .int 2]]) (by decide +kernel)
+  self_imp M c [] (.op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]]) (by decide +kernel)
 
 set_option maxHeartbeats 9000000 in
 theorem Picked_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Picked_11 : ∀ s t, M.holds (M.den (S M c) claim_Picked_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Picked_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Picked_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Picked_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Picked_12 : ∀ s t, M.holds (M.den (S M c) claim_Picked_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Picked_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Picked_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Picked_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Picked_13 : ∀ s t, M.holds (M.den (S M c) claim_Picked_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Picked_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Picked_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Picked_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1102,119 +490,14 @@ theorem Picked_11_qed {U : Type} (M : Model U) (c : Consts U)
             "b"
             []
             (.op "app" [.name "#t", .int 2])
-            (.op "<" [.name "a", .name "b"]))]))] [("#a,b", .op
-  "\\X"
-  [.op "{}" [.int 1],
-   .op "{}" [.int 2]])] (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.op "DOMAIN" [.name "#a,b"],
-         .op "{}" [.int 1, .int 2]],
-      .op
-        "="
-        [.name "#a,b",
-         .bind
-           (.fcn)
-           "#i"
-           (.op "{}" [.int 1, .int 2])
-           (.op
-             "app"
-             [.name "#a,b", .name "#i"])]],
-   .letIn
-     "a"
-     []
-     (.op "app" [.name "#a,b", .int 1])
-     (.letIn
-       "b"
-       []
-       (.op "app" [.name "#a,b", .int 2])
-       (.op "<" [.name "a", .name "b"]))]) (.op "<" [.int 1, .int 2]) (by decide +kernel) (by decide +kernel) h_Picked_12 h_Picked_12_qed
+            (.op "<" [.name "a", .name "b"]))]))] [("#a,b", .op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]])] (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "<" [.name "a", .name "b"]))]) (.op "<" [.int 1, .int 2]) (by decide +kernel) (by decide +kernel) h_Picked_12 h_Picked_12_qed
 
 theorem Picked_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Picked_11 : ∀ s t, M.holds (M.den (S M c) claim_Picked_11 { cur := s, nxt := t }))
     (h_Picked_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Picked_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Picked_qed { cur := s, nxt := t }) :=
-  mp M c [] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .op "<" [.int 1, .int 2]]) (.op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.op
-       "\\X"
-       [.op "{}" [.int 1],
-        .op "{}" [.int 2]])
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "<"
-              [.name "a", .name "b"]))]),
-   .op "<" [.int 1, .int 2]]) (by decide +kernel) h_Picked_11 h_Picked_11_qed
+  mp M c [] (.op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]]) (.op "=>" [.bind (.ex) "#t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "<" [.name "a", .name "b"]))]), .op "<" [.int 1, .int 2]]) (by decide +kernel) h_Picked_11 h_Picked_11_qed
 
 /-- Picked, of its steps, in the module's definitions. -/
 theorem Picked_steps {U : Type} (M : Model U) (c : Consts U)

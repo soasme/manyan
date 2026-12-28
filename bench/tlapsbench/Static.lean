@@ -35,8 +35,10 @@ def main (args : List String) : IO Unit := do
         let ks := ts.flatMap fun (t : Theorem) => cntP t.pf
         let others := ks.filter (·.startsWith "OTHER")
         let kinds := String.intercalate "," (ks.eraseDups.map fun k => s!"{k}={ks.count k}")
+        -- the module's own theorems, as `goalsLean` names them
+        let own := String.intercalate "," (ts.zipIdx.map fun (t, i) => t.name.getD s!"thm{i + 1}")
         match goalsLean mods m ts with
         | .ok out =>
-          IO.println s!"{n}\tOK\t{kw}\t{ts.length}\t{ks.length}\t{others.length}\t{count "\ntheorem " out}\t{count "first | tla" out}\t{count "  sorry\n" out}\t{count "-- " out}\t{kinds}"
+          IO.println s!"{n}\tOK\t{kw}\t{ts.length}\t{ks.length}\t{others.length}\t{count "\ntheorem " out}\t{count "first | tla" out}\t{count "  sorry\n" out}\t{count "-- " out}\t{kinds}\t{own}"
         | .error e => IO.println s!"{n}\tGEN-ERR\t{kw}\t{ts.length}\t{ks.length}\t{others.length}\t{e}"
     catch e => IO.println s!"{n}\tLOAD-ERR\t{kw}\t{e}"

@@ -167,6 +167,10 @@ the manual. [#170](https://github.com/soasme/manyan/issues/170), which
 makes `manyan-sem` follow §17.8 too, is open, and `manyan-sem` does not
 yet decide every `ENABLED` in an instance.
 
+`manyan-sem` also renames `v` where the instance keeps it, as `v <- v`;
+`-strict` does not yet
+([#899](https://github.com/soasme/manyan/issues/899)).
+
 ### Hidden variables, `\EE` (#154)
 
 ```tla

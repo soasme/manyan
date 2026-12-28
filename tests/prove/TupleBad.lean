@@ -23,27 +23,8 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Enum", [], .bind
-  (.all)
-  "t"
-  (.op
-    "{}"
-    [.op "<<>>" [.int 1, .int 2]])
-  (.op
-    "="
-    [.op "app" [.name "t", .int 2],
-     .int 1])),
-      ("Cross", [], .bind
-  (.all)
-  "t"
-  (.op
-    "\\X"
-    [.op "{}" [.int 1],
-     .op "{}" [.int 2]])
-  (.op
-    "="
-    [.op "app" [.name "t", .int 1],
-     .int 2]))] }
+      ("Enum", [], .bind (.all) "t" (.op "{}" [.op "<<>>" [.int 1, .int 2]]) (.op "=" [.op "app" [.name "t", .int 2], .int 1])),
+      ("Cross", [], .bind (.all) "t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "=" [.op "app" [.name "t", .int 1], .int 2]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -120,32 +101,13 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Enum == \A t \in {<<1, 2>>} : t[2] = 1 -/
 theorem «lookup_Enum» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Enum" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "t"
-  (.op
-    "{}"
-    [.op "<<>>" [.int 1, .int 2]])
-  (.op
-    "="
-    [.op "app" [.name "t", .int 2],
-     .int 1])))) :=
+    (S M c).lookup "Enum" = some (.exp (M.den (S M c) (.bind (.all) "t" (.op "{}" [.op "<<>>" [.int 1, .int 2]]) (.op "=" [.op "app" [.name "t", .int 2], .int 1])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Cross == \A t \in {1} \X {2} : t[1] = 2 -/
 theorem «lookup_Cross» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cross" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "t"
-  (.op
-    "\\X"
-    [.op "{}" [.int 1],
-     .op "{}" [.int 2]])
-  (.op
-    "="
-    [.op "app" [.name "t", .int 1],
-     .int 2])))) :=
+    (S M c).lookup "Cross" = some (.exp (M.den (S M c) (.bind (.all) "t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "=" [.op "app" [.name "t", .int 1], .int 2])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -355,30 +317,11 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A t \in {<<1, 2>>} : t[2] = 1 -/
 def claim_Enum : Expr :=
-  .bind
-  (.all)
-  "t"
-  (.op
-    "{}"
-    [.op "<<>>" [.int 1, .int 2]])
-  (.op
-    "="
-    [.op "app" [.name "t", .int 2],
-     .int 1])
+  .bind (.all) "t" (.op "{}" [.op "<<>>" [.int 1, .int 2]]) (.op "=" [.op "app" [.name "t", .int 2], .int 1])
 
 /-- THEOREM \A t \in {1} \X {2} : t[1] = 2 -/
 def claim_Cross : Expr :=
-  .bind
-  (.all)
-  "t"
-  (.op
-    "\\X"
-    [.op "{}" [.int 1],
-     .op "{}" [.int 2]])
-  (.op
-    "="
-    [.op "app" [.name "t", .int 1],
-     .int 2])
+  .bind (.all) "t" (.op "\\X" [.op "{}" [.int 1], .op "{}" [.int 2]]) (.op "=" [.op "app" [.name "t", .int 1], .int 2])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -403,7 +346,7 @@ set_option maxHeartbeats 9000000 in
 theorem Enum {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Enum { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Enum, of its steps, in the module's definitions. -/
 theorem Enum_steps {U : Type} (M : Model U) (c : Consts U)
@@ -422,7 +365,7 @@ set_option maxHeartbeats 9000000 in
 theorem Cross {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Cross, of its steps, in the module's definitions. -/
 theorem Cross_steps {U : Type} (M : Model U) (c : Consts U)

@@ -1,0 +1,3 @@
+---- MODULE InstTwiceB ----
+EXTENDS InstTwiceC
+====

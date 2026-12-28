@@ -1,0 +1,11 @@
+states 3
+init 1
+depth 3
+property PConstFalse holds
+property PConstTrue holds
+property PConstTrueBad violated
+property PEnabled holds
+property PEnabledBad violated
+property PEnabledNot holds
+property PConstFalseX holds
+property PEnabledX holds

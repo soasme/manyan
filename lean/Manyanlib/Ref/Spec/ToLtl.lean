@@ -67,27 +67,30 @@ theorem leaf_reads {e : Expr} {A : Exp U} (h : M.Reads c r ρ e A) (pos : Bool) 
     cases g <;> cases pos <;> simp_all [Ltl.Sat, stepI]
   | none => simp only [Ltl.Sat, stepI, h.2 hg]
 
-theorem toLtl_leaf {e : Expr} (ht : temporal c ρ 64 e = false) (pos : Bool) (d : _root_.Nat) :
+theorem toLtl_leaf {e : Expr} (ht : temporal c ρ 64 e = false) (pos : Bool) (d : _root_.Nat)
+    (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
     toLtl c ρ pos e d = .ok (leaf c ρ pos e) := by
-  unfold toLtl; simp [ht, pure, Except.pure]
+  unfold toLtl; simp [ht, pure, Except.pure, leafAtom_vals hρ]
 
 /-- A part not temporal: `e` of the first step. -/
-theorem writes_atom {k : _root_.Nat} {e : Expr} {A : Exp U} (ht : temporal c ρ 64 e = false) (h : M.Reads c r ρ e A) :
+theorem writes_atom {k : _root_.Nat} {e : Expr} {A : Exp U} (ht : temporal c ρ 64 e = false) (h : M.Reads c r ρ e A)
+    (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
     M.Writes c r ρ k e ((Ltl.atom A true).Sat (stepI M)) := by
   intro pos d _
-  refine ⟨_, toLtl_leaf ht pos d, fun b => ?_⟩
+  refine ⟨_, toLtl_leaf ht pos d hρ, fun b => ?_⟩
   rw [leaf_reads h]
   cases pos <;> simp [Ltl.Sat, stepI]
 
 /-- `[]x`, `x` not temporal: `ltlBox`. -/
 theorem writes_box {k : _root_.Nat} {x : Expr} {P : Exp U} (ht : temporal c ρ 64 x = false)
-    (h : M.Reads c r ρ x P) : M.Writes c r ρ (k + 1) (.op "[]" [x]) ((ltlBox P).Sat (stepI M)) := by
+    (h : M.Reads c r ρ x P) (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
+    M.Writes c r ρ (k + 1) (.op "[]" [x]) ((ltlBox P).Sat (stepI M)) := by
   intro pos d hk
   have hT : temporal c ρ 64 (.op "[]" [x]) = true := temporal_op _ (by decide)
   have hd : ¬ d > 1000 := by omega
   refine ⟨if pos then .always (leaf c ρ pos x) else .eventually (leaf c ρ pos x), ?_, fun b => ?_⟩
   · unfold toLtl
-    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, toLtl_leaf ht]
+    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, toLtl_leaf ht _ _ hρ]
     rfl
   cases pos <;>
     simp only [ltlBox, Ltl.Sat, leaf_reads h, Bool.false_eq_true, ite_false, ite_true] <;>
@@ -95,7 +98,8 @@ theorem writes_box {k : _root_.Nat} {x : Expr} {P : Exp U} (ht : temporal c ρ 6
 
 /-- `p ~> q`, neither temporal: `ltlLeadsTo`. -/
 theorem writes_leadsTo {k : _root_.Nat} {p q : Expr} {P Q : Exp U} (hp : temporal c ρ 64 p = false)
-    (hq : temporal c ρ 64 q = false) (rp : M.Reads c r ρ p P) (rq : M.Reads c r ρ q Q) :
+    (hq : temporal c ρ 64 q = false) (rp : M.Reads c r ρ p P) (rq : M.Reads c r ρ q Q)
+    (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
     M.Writes c r ρ (k + 1) (.op "~>" [p, q]) ((ltlLeadsTo P Q).Sat (stepI M)) := by
   intro pos d hk
   have hT : temporal c ρ 64 (.op "~>" [p, q]) = true := temporal_op _ (by decide)
@@ -103,7 +107,7 @@ theorem writes_leadsTo {k : _root_.Nat} {p q : Expr} {P Q : Exp U} (hp : tempora
   refine ⟨if pos then .always (.disj (leaf c ρ (!pos) p) (.eventually (leaf c ρ pos q)))
     else .eventually (.conj (leaf c ρ (!pos) p) (.always (leaf c ρ pos q))), ?_, fun b => ?_⟩
   · unfold toLtl
-    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, toLtl_leaf hp, toLtl_leaf hq]
+    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, toLtl_leaf hp _ _ hρ, toLtl_leaf hq _ _ hρ]
     cases pos <;> rfl
   cases pos <;>
     simp only [ltlLeadsTo, Ltl.Sat, Ltl.conj_sat, Ltl.disj_sat, leaf_reads rp, leaf_reads rq, Bool.not_false,
@@ -113,7 +117,8 @@ theorem writes_leadsTo {k : _root_.Nat} {p q : Expr} {P Q : Exp U} (hp : tempora
 /-- `WF_v(a)`: `ltlWF`. -/
 theorem writes_wf {k : _root_.Nat} {v a : Expr} {A V : Exp U}
     (re : M.Reads c r ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) (M.prim "ENABLED" [M.prim "<<A>>_" [A, V]]))
-    (ra : M.Reads c r ρ (.op "<<A>>_" [a.unmark, v]) (M.prim "<<A>>_" [A, V])) :
+    (ra : M.Reads c r ρ (.op "<<A>>_" [a.unmark, v]) (M.prim "<<A>>_" [A, V]))
+    (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
     M.Writes c r ρ (k + 1) (.op "WF_" [v, a]) ((ltlWF M A V).Sat (stepI M)) := by
   intro pos d hk
   have hT : temporal c ρ 64 (.op "WF_" [v, a]) = true := temporal_op _ (by decide)
@@ -122,7 +127,7 @@ theorem writes_wf {k : _root_.Nat} {v a : Expr} {A V : Exp U}
   let aa := leaf c ρ pos (.op "<<A>>_" [a.unmark, v])
   refine ⟨if pos then .always (.eventually (.disj ne aa)) else .eventually (.always (.conj ne aa)), ?_, fun b => ?_⟩
   · unfold toLtl
-    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, leafAtom_vals hρ]
     cases pos <;> rfl
   cases pos <;>
     simp only [ne, aa, ltlWF, Ltl.Sat, Ltl.conj_sat, Ltl.disj_sat, leaf_reads re, leaf_reads ra, Bool.not_false,
@@ -132,7 +137,8 @@ theorem writes_wf {k : _root_.Nat} {v a : Expr} {A V : Exp U}
 /-- `SF_v(a)`: `ltlSF`. -/
 theorem writes_sf {k : _root_.Nat} {v a : Expr} {A V : Exp U}
     (re : M.Reads c r ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) (M.prim "ENABLED" [M.prim "<<A>>_" [A, V]]))
-    (ra : M.Reads c r ρ (.op "<<A>>_" [a.unmark, v]) (M.prim "<<A>>_" [A, V])) :
+    (ra : M.Reads c r ρ (.op "<<A>>_" [a.unmark, v]) (M.prim "<<A>>_" [A, V]))
+    (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
     M.Writes c r ρ (k + 1) (.op "SF_" [v, a]) ((ltlSF M A V).Sat (stepI M)) := by
   intro pos d hk
   have hT : temporal c ρ 64 (.op "SF_" [v, a]) = true := temporal_op _ (by decide)
@@ -142,7 +148,7 @@ theorem writes_sf {k : _root_.Nat} {v a : Expr} {A V : Exp U}
   refine ⟨if pos then .disj (.eventually (.always ne)) (.always (.eventually aa))
     else .conj (.always (.eventually ne)) (.eventually (.always aa)), ?_, fun b => ?_⟩
   · unfold toLtl
-    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+    simp only [hT, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, leafAtom_vals hρ]
     cases pos <;> rfl
   cases pos <;>
     simp only [ne, aa, ltlSF, Ltl.Sat, Ltl.conj_sat, Ltl.disj_sat, leaf_reads re, leaf_reads ra, Bool.not_false,
@@ -308,13 +314,15 @@ theorem reads_fair :
 
 include ha
 
-theorem writes_wf_den {k : _root_.Nat} : M.Writes c r ρ (k + 1) (.op "WF_" [v, a]) ((ltlWF M (M.den Δ a) (M.den Δ v)).Sat (stepI M)) :=
+theorem writes_wf_den {k : _root_.Nat} (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
+    M.Writes c r ρ (k + 1) (.op "WF_" [v, a]) ((ltlWF M (M.den Δ a) (M.den Δ v)).Sat (stepI M)) :=
   have h := reads_fair hE hA hr hm cE cA
-  writes_wf h.1 (by rw [ha]; exact h.2)
+  writes_wf h.1 (by rw [ha]; exact h.2) hρ
 
-theorem writes_sf_den {k : _root_.Nat} : M.Writes c r ρ (k + 1) (.op "SF_" [v, a]) ((ltlSF M (M.den Δ a) (M.den Δ v)).Sat (stepI M)) :=
+theorem writes_sf_den {k : _root_.Nat} (hρ : ρ.any (·.2.isClosure) = false := by first | rfl | decide) :
+    M.Writes c r ρ (k + 1) (.op "SF_" [v, a]) ((ltlSF M (M.den Δ a) (M.den Δ v)).Sat (stepI M)) :=
   have h := reads_fair hE hA hr hm cE cA
-  writes_sf h.1 (by rw [ha]; exact h.2)
+  writes_sf h.1 (by rw [ha]; exact h.2) hρ
 
 end
 

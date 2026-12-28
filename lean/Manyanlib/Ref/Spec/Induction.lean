@@ -31,7 +31,7 @@ def StatePred (e : Exp U) : Prop :=
   ∀ m m' : Moment U, m.cur = m'.cur → e m = e m'
 
 /-- The operators of actions. -/
-def actOps : List _root_.String := ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"]
+def actOps : List _root_.String := ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED", "\\cdot"]
 
 /-- An argument of state predicates: one, or an operator that of state
 predicates gives one. -/
@@ -637,5 +637,76 @@ theorem imp_and_comm {ρ : Scope U} {A B C : Expr} (hρ : ∀ o ∈ ["=>", "/\\"
     fun a b m => by rw [l _ (hρ _ (by decide))]; exact holds_conj
   rw [l "=>" (hρ "=>" (by decide))]
   exact holds_imp.2 fun hc => imp _ _ _ (h s t) ((conj _ _ _).2 (And.symm ((conj _ _ _).1 hc)))
+
+/-- `A /\ [N]_v => C` valid: so is `A /\ [N]_w => C`, where `w` and `v` mean the
+same (a name the module defines as the other). -/
+theorem imp_box_sub {ρ : Scope U} {A N v w C : Expr} (hρ : ∀ o ∈ ["=>", "/\\", "[A]_"], ρ.lookup o = none)
+    (hw : M.den ρ w = M.den ρ v)
+    (h : ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [A, .op "[A]_" [N, v]], C]) { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [A, .op "[A]_" [N, w]], C]) { cur := s, nxt := t }) := by
+  have l : ∀ o, ρ.lookup o = none → ∀ a b m, M.den ρ (.op o [a, b]) m = M.prim o [M.den ρ a, M.den ρ b] m :=
+    fun o ho a b m => by rw [den, ho]; rfl
+  have e : M.den ρ (.op "[A]_" [N, w]) = M.den ρ (.op "[A]_" [N, v]) := by
+    funext m; rw [l _ (hρ _ (by decide)), l _ (hρ _ (by decide)), hw]
+  have e2 : M.den ρ (.op "/\\" [A, .op "[A]_" [N, w]]) = M.den ρ (.op "/\\" [A, .op "[A]_" [N, v]]) := by
+    funext m; rw [l _ (hρ _ (by decide)), l _ (hρ _ (by decide)), e]
+  have e3 : M.den ρ (.op "=>" [.op "/\\" [A, .op "[A]_" [N, w]], C]) =
+      M.den ρ (.op "=>" [.op "/\\" [A, .op "[A]_" [N, v]], C]) := by
+    funext m; rw [l _ (hρ _ (by decide)), l _ (hρ _ (by decide)), e2]
+  intro s t
+  rw [e3]
+  exact h s t
+
+/-- **INV1 with a cited invariant.** Where `Init => Inv`, `J /\ Inv /\ [Next]_v => Inv'` hold of every two states, `J`
+holds at every step of every behavior of `Init /\ [][Next]_v`, and `Inv` is of states, `Inv` holds at every step of
+every such behavior. -/
+theorem inv_cite {ρ : Scope U} {Init Next v Inv J : Expr}
+    (hρ : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], ρ.lookup o = none)
+    (hJ : ∀ b, M.holds (M.den ρ Init (stepAt b 0)) → (∀ k, M.holds (M.den ρ (.op "[A]_" [Next, v]) (stepAt b k))) →
+      ∀ k, M.holds (M.den ρ J (stepAt b k)))
+    (hI : StatePred (M.den ρ Inv))
+    (h1 : ∀ s t, M.holds (M.den ρ (.op "=>" [Init, Inv]) { cur := s, nxt := t }))
+    (h2 : ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [.op "/\\" [J, Inv], .op "[A]_" [Next, v]], .op "'" [Inv]])
+      { cur := s, nxt := t })) :
+    ∀ b, M.holds (M.den ρ Init (stepAt b 0)) → (∀ k, M.holds (M.den ρ (.op "[A]_" [Next, v]) (stepAt b k))) →
+      ∀ k, M.holds (M.den ρ Inv (stepAt b k)) := by
+  have l : ∀ o, ρ.lookup o = none → ∀ a b m, M.den ρ (.op o [a, b]) m = M.prim o [M.den ρ a, M.den ρ b] m :=
+    fun o ho a b m => by rw [den, ho]; rfl
+  have imp : ∀ a b m, M.holds (M.den ρ (.op "=>" [a, b]) m) → M.holds (M.den ρ a m) → M.holds (M.den ρ b m) :=
+    fun a b m h => holds_imp.1 (by rw [l _ (hρ _ (by decide))] at h; exact h)
+  have conj : ∀ a b m, M.holds (M.den ρ (.op "/\\" [a, b]) m) ↔ M.holds (M.den ρ a m) ∧ M.holds (M.den ρ b m) :=
+    fun a b m => by rw [l _ (hρ _ (by decide))]; exact holds_conj
+  intro b h0 hb k
+  induction k with
+  | zero => exact imp _ _ _ (h1 _ _) h0
+  | succ k ih =>
+    have := imp _ _ _ (h2 _ _) ((conj _ _ _).2 ⟨(conj _ _ _).2 ⟨hJ b h0 hb k, ih⟩, by
+      have := hb k; exact this⟩)
+    rw [show M.den ρ (.op "'" [Inv]) { cur := b k, nxt := b (k + 1) } =
+      M.prim "'" [M.den ρ Inv] { cur := b k, nxt := b (k + 1) } by rw [den, hρ _ (by decide)]; rfl] at this
+    have e : M.prim "'" [M.den ρ Inv] { cur := b k, nxt := b (k + 1) } =
+      M.den ρ Inv { cur := b (k + 1), nxt := b (k + 1), primed := true } := rfl
+    rw [e, hI { cur := b (k + 1), nxt := b (k + 1), primed := true } (stepAt b (k + 1)) rfl] at this
+    exact this
+
+/-- A cited invariant's steps: where `J` holds at every step of every behavior of `Init /\ [][Next]_v`, and
+`J /\ [Next]_v => A` is valid, `A` holds at every step. `A'` and `A` mean the same. -/
+theorem box_of_inv {ρ : Scope U} {Init Next v J A A' : Expr}
+    (hρ : ∀ o ∈ ["=>", "/\\"], ρ.lookup o = none) (hA : M.den ρ A' = M.den ρ A)
+    (hJ : ∀ b, M.holds (M.den ρ Init (stepAt b 0)) → (∀ k, M.holds (M.den ρ (.op "[A]_" [Next, v]) (stepAt b k))) →
+      ∀ k, M.holds (M.den ρ J (stepAt b k)))
+    (h : ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [J, .op "[A]_" [Next, v]], A']) { cur := s, nxt := t })) :
+    ∀ b, M.holds (M.den ρ Init (stepAt b 0)) → (∀ k, M.holds (M.den ρ (.op "[A]_" [Next, v]) (stepAt b k))) →
+      ∀ k, M.holds (M.den ρ A (stepAt b k)) := by
+  have l : ∀ o, ρ.lookup o = none → ∀ a b m, M.den ρ (.op o [a, b]) m = M.prim o [M.den ρ a, M.den ρ b] m :=
+    fun o ho a b m => by rw [den, ho]; rfl
+  have imp : ∀ a b m, M.holds (M.den ρ (.op "=>" [a, b]) m) → M.holds (M.den ρ a m) → M.holds (M.den ρ b m) :=
+    fun a b m h => holds_imp.1 (by rw [l _ (hρ _ (by decide))] at h; exact h)
+  have conj : ∀ a b m, M.holds (M.den ρ (.op "/\\" [a, b]) m) ↔ M.holds (M.den ρ a m) ∧ M.holds (M.den ρ b m) :=
+    fun a b m => by rw [l _ (hρ _ (by decide))]; exact holds_conj
+  intro b h0 hb k
+  have := imp _ _ _ (h _ _) ((conj _ _ _).2 ⟨hJ b h0 hb k, hb k⟩)
+  rw [hA] at this
+  exact this
 
 end Manyanlib.Ref.Spec.Model

@@ -116,6 +116,29 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Half reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Half» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Half"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Half» M c) (by kdecide)
+
+/-- Half of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Half» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Half" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Half» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Half reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Half» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Half"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Half» M c) (by kdecide)
+
+/-- Half of expressions means a function of their values, at any moment. -/
+theorem «val_Half» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Half" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Half» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })
@@ -311,40 +334,15 @@ theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A n \in Nat : Half(n + n) = n -/
 def claim_Halved : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "n", .name "n"]],
-     .name "n"])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "n", .name "n"]], .name "n"])
 
 /-- THEOREM \A m \in Nat : Half(m + m) = m -/
 def claim_Two : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "m", .name "m"]],
-     .name "m"])
+  .bind (.all) "m" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "m", .name "m"]], .name "m"])
 
 /-- THEOREM \A j \in Nat : j + 0 = j -/
 def claim_thm2 : Expr :=
-  .bind
-  (.all)
-  "j"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "j", .int 0],
-     .name "j"])
+  .bind (.all) "j" (.name "Nat") (.op "=" [.op "+" [.name "j", .int 0], .name "j"])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -369,7 +367,7 @@ set_option maxHeartbeats 9000000 in
 theorem Halved {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Halved { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Half»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Half»]) | sorry
 
 /-- Halved, of its steps, in the module's definitions. -/
 theorem Halved_steps {U : Type} (M : Model U) (c : Consts U)
@@ -388,7 +386,7 @@ set_option maxHeartbeats 9000000 in
 theorem Two {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | tla_capped (intro s t; have := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have late_0 := (Halved_steps M c h hA) s t; tla_bounded 1000000 (tla [])) | tla_capped (intro s t; have late_0 := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)
@@ -407,7 +405,7 @@ set_option maxHeartbeats 9000000 in
 theorem thm2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_thm2 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- thm2, of its steps, in the module's definitions. -/
 theorem thm2_steps {U : Type} (M : Model U) (c : Consts U)

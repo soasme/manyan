@@ -23,18 +23,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Inv", [], .bind
-  (.all)
-  "Q"
-  (.op "SUBSET" [.name "visited"])
-  (.op
-    "=>"
-    [.op "#" [.name "Q", .op "{}" []],
-     .bind
-       (.ex)
-       "p"
-       (.name "Q")
-       (.op "\\in" [.name "p", .name "P"])]))] }
+      ("Inv", [], .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.op "=>" [.op "#" [.name "Q", .op "{}" []], .bind (.ex) "p" (.name "Q") (.op "\\in" [.name "p", .name "P"])]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -110,18 +99,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Inv == \A Q \in (SUBSET visited) : Q # {} => \E p \in Q : p \in P -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "Q"
-  (.op "SUBSET" [.name "visited"])
-  (.op
-    "=>"
-    [.op "#" [.name "Q", .op "{}" []],
-     .bind
-       (.ex)
-       "p"
-       (.name "Q")
-       (.op "\\in" [.name "p", .name "P"])])))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.op "=>" [.op "#" [.name "Q", .op "{}" []], .bind (.ex) "p" (.name "Q") (.op "\\in" [.name "p", .name "P"])])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
@@ -347,106 +325,19 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. Q \ {self} \subseteq visited -/
 def claim_T_11 : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.op
-         "\\subseteq"
-         [.op
-            "\\"
-            [.name "Q",
-             .op "{}" [.name "self"]],
-          .name "visited"]))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.op "\\subseteq" [.op "\\" [.name "Q", .op "{}" [.name "self"]], .name "visited"]))]
 
 /-- <1>2. PICK p -/
 def claim_T_12 : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.bind
-         (.ex)
-         "p"
-         (.op
-           "\\"
-           [.name "Q",
-            .op "{}" [.name "self"]])
-         (.op
-           "\\in"
-           [.name "p", .name "P"])))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.bind (.ex) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "\\in" [.name "p", .name "P"])))]
 
 /-- <1> QED of THEOREM Inv => \A Q \in (SUBSET visited) : \A self \in Q : \E p \in Q \ {self} : p \in P -/
 def claim_T_12_qed : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.bind
-         (.all)
-         "p"
-         (.op
-           "\\"
-           [.name "Q",
-            .op "{}" [.name "self"]])
-         (.op
-           "=>"
-           [.op "\\in" [.name "p", .name "P"],
-            .bind
-              (.ex)
-              "p"
-              (.op
-                "\\"
-                [.name "Q",
-                 .op "{}" [.name "self"]])
-              (.op
-                "\\in"
-                [.name "p", .name "P"])])))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.bind (.all) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "=>" [.op "\\in" [.name "p", .name "P"], .bind (.ex) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "\\in" [.name "p", .name "P"])])))]
 
 /-- QED of THEOREM Inv => \A Q \in (SUBSET visited) : \A self \in Q : \E p \in Q \ {self} : p \in P -/
 def claim_T_qed : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.bind
-         (.ex)
-         "p"
-         (.op
-           "\\"
-           [.name "Q",
-            .op "{}" [.name "self"]])
-         (.op
-           "\\in"
-           [.name "p", .name "P"])))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.bind (.ex) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "\\in" [.name "p", .name "P"])))]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -471,21 +362,21 @@ set_option maxHeartbeats 9000000 in
 theorem T_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_T_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem T_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_T_11 : ∀ s t, M.holds (M.den (S M c) claim_T_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_T_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Inv»]) | (intro s t; have := h_T_11 s t; tla_bounded 4000000 (tla [«lookup_Inv»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Inv»]) | (intro s t; have := h_T_11 s t; tla_bounded 2000000 (tla [«lookup_Inv»])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem T_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_T_12 : ∀ s t, M.holds (M.den (S M c) claim_T_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_T_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_T_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_T_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem T_qed {U : Type} (M : Model U) (c : Consts U)
@@ -493,7 +384,7 @@ theorem T_qed {U : Type} (M : Model U) (c : Consts U)
     (h_T_12 : ∀ s t, M.holds (M.den (S M c) claim_T_12 { cur := s, nxt := t }))
     (h_T_12_qed : ∀ s t, M.holds (M.den (S M c) claim_T_12_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_T_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_T_12 s t; have := h_T_12_qed s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_T_12 s t; have := h_T_12_qed s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- T, of its steps, in the module's definitions. -/
 theorem T_steps {U : Type} (M : Model U) (c : Consts U)

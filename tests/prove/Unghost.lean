@@ -29,20 +29,10 @@ def m : Module :=
     assumes := [],
     defs := [
       ("Init", [], .op "=" [.name "x", .int 0]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "x"],
-   .op "Double" [.name "x"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]),
+      ("Next", [], .op "=" [.op "'" [.name "x"], .op "Double" [.name "x"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]),
       ("Inv", [], .op "=" [.name "x", .int 0]),
-      ("Safe", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]])] }
+      ("Safe", [], .op "=>" [.name "Spec", .op "[]" [.name "Inv"]])] }
 
 def mods : List Module := [
   { name := "UnghostBase", extends_ := ["Naturals"], consts := [], vars := [],
@@ -56,9 +46,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("DoubleZero", [], .op
-  "="
-  [.op "Double" [.int 0], .int 0])] },
+      ("DoubleZero", [], .op "=" [.op "Double" [.int 0], .int 0])] },
   { name := "UnghostNone", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -88,9 +76,7 @@ def mods0 : List Module := [
     instances := [{ name := "", params := [], module := "UnghostNone", substs := [], isLocal := true, after := 0 }],
     assumes := [],
     defs := [
-      ("DoubleZero", [], .op
-  "="
-  [.op "Double" [.int 0], .int 0])] },
+      ("DoubleZero", [], .op "=" [.op "Double" [.int 0], .int 0])] },
   { name := "UnghostNone", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -130,27 +116,15 @@ noncomputable def sem {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U
 once: some module is reached twice. -/
 def D : List (_root_.String × List _root_.String × Expr) := [
   ("Double", ["n"], .op "+" [.name "n", .name "n"]),
-  ("DoubleZero", [], .op
-  "="
-  [.op "Double" [.int 0], .int 0]),
+  ("DoubleZero", [], .op "=" [.op "Double" [.int 0], .int 0]),
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
   ("Init", [], .op "=" [.name "x", .int 0]),
-  ("Next", [], .op
-  "="
-  [.op "'" [.name "x"],
-   .op "Double" [.name "x"]]),
-  ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]),
+  ("Next", [], .op "=" [.op "'" [.name "x"], .op "Double" [.name "x"]]),
+  ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]),
   ("Inv", [], .op "=" [.name "x", .int 0]),
-  ("Safe", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]])]
+  ("Safe", [], .op "=>" [.name "Spec", .op "[]" [.name "Inv"]])]
 
 def ok (e : Expr) : Bool := true
 
@@ -235,9 +209,7 @@ theorem «lookup_Double» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- DoubleZero == Double(0) = 0 -/
 theorem «lookup_DoubleZero» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "DoubleZero" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "Double" [.int 0], .int 0]))) :=
+    (S M c).lookup "DoubleZero" = some (.exp (M.den (S M c) (.op "=" [.op "Double" [.int 0], .int 0]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
     (by decide +kernel)
 
@@ -267,21 +239,13 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == x' = Double(x) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "x"],
-   .op "Double" [.name "x"]]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "x"], .op "Double" [.name "x"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_x -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -293,9 +257,7 @@ theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Safe == Spec => [] Inv -/
 theorem «lookup_Safe» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]))) :=
+    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "Inv"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
@@ -305,6 +267,29 @@ a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Double reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Double» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Double reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of expressions means a function of their values, at any moment. -/
+theorem «val_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Double» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
 
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
@@ -517,9 +502,7 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Double(0) = 0 -/
 def claim_DoubleZero : Expr :=
-  .op
-  "="
-  [.op "Double" [.int 0], .int 0]
+  .op "=" [.op "Double" [.int 0], .int 0]
 
 /-- <1>1. Init => Inv -/
 def claim_Safe_11 : Expr :=
@@ -527,19 +510,11 @@ def claim_Safe_11 : Expr :=
 
 /-- <1>2. Inv /\ [Next]_x => Inv' -/
 def claim_Safe_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "[A]_" [.name "Next", .name "x"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "x"]], .op "'" [.name "Inv"]]
 
 /-- <1> QED of THEOREM Spec => [] Inv -/
 def claim_Safe_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "Inv"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -564,7 +539,7 @@ set_option maxHeartbeats 9000000 in
 theorem DoubleZero {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_DoubleZero { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Double»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Double»]) | sorry
 
 /-- DoubleZero, of its steps, in the module's definitions. -/
 theorem DoubleZero_steps {U : Type} (M : Model U) (c : Consts U)
@@ -583,13 +558,13 @@ set_option maxHeartbeats 9000000 in
 theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_Inv»]) | tla_capped (intro s t; have := (DoubleZero_steps M c h hA) s t; tla [«lookup_Init», «lookup_Inv», «lookup_Double»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_Inv»]) | (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla_bounded 1000000 (tla [«lookup_Init», «lookup_Inv»])) | tla_capped (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla [«lookup_Init», «lookup_Inv», «lookup_Double»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Double», «lookup_Next», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Double», «lookup_Next», «lookup_Inv»]) | sorry
 
 theorem Safe_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -647,9 +622,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "Inv"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι []) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [], fun _ _ => M.default⟩
   have hκ : M.constScope ι [] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -666,17 +639,7 @@ theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safe_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 set_option maxRecDepth 8192 in

@@ -23,39 +23,10 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Nested", [], .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])),
-      ("Unparsed", [], .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1])
-  (.op "=" [.name "p", .int 1])),
-      ("Define", [], .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]])),
-      ("DefineBad", [], .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]]))] }
+      ("Nested", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])),
+      ("Unparsed", [], .bind (.all) "p" (.op "{}" [.int 1]) (.op "=" [.name "p", .int 1])),
+      ("Define", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]])),
+      ("DefineBad", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -134,54 +105,25 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Nested == \A p \in {1, 2} : p # 1 => p = 2 -/
 theorem «lookup_Nested» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Nested" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])))) :=
+    (S M c).lookup "Nested" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Unparsed == \A p \in {1} : p = 1 -/
 theorem «lookup_Unparsed» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Unparsed" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1])
-  (.op "=" [.name "p", .int 1])))) :=
+    (S M c).lookup "Unparsed" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1]) (.op "=" [.name "p", .int 1])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Define == \A p \in {1, 2} : p \in {1, 2, 3} -/
 theorem «lookup_Define» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Define" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]])))) :=
+    (S M c).lookup "Define" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- DefineBad == \A p \in {1, 2} : p \in {1, 2, 3} -/
 theorem «lookup_DefineBad» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "DefineBad" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]])))) :=
+    (S M c).lookup "DefineBad" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -403,227 +345,59 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A S : \A T : S \subseteq T => \A x \in S : x \in T -/
 def claim_Sub : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))
 
 /-- THEOREM \A S : \A x \in S : x # 0 -/
 def claim_Wrong : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "#" [.name "x", .int 0]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "#" [.name "x", .int 0]))
 
 /-- <2>1. p \in {1, 2} -/
 def claim_Nested_11_21 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op
-       "\\in"
-       [.name "p",
-        .op "{}" [.int 1, .int 2]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "\\in" [.name "p", .op "{}" [.int 1, .int 2]]])
 
 /-- <2> QED of <1>1. ASSUME ... PROVE p = 2 -/
 def claim_Nested_11_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- <1>2. ASSUME ... PROVE p = 2 -/
 def claim_Nested_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- <1> QED of THEOREM \A p \in {1, 2} : p # 1 => p = 2 -/
 def claim_Nested_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- <1>1. x \in T -/
 def claim_Steps_11 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))
 
 /-- <1>2. ASSUME ... PROVE y \in T \cup S -/
 def claim_Steps_12 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.bind
-           (.all)
-           "y"
-           (.name "T")
-           (.op
-             "\\in"
-             [.name "y",
-              .op
-                "\\cup"
-                [.name "T", .name "S"]]))]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.bind (.all) "y" (.name "T") (.op "\\in" [.name "y", .op "\\cup" [.name "T", .name "S"]]))]))
 
 /-- <1> QED of THEOREM \A S : \A T : S \subseteq T => \A x \in S : x \in T \cup S -/
 def claim_Steps_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x",
-            .op
-              "\\cup"
-              [.name "T", .name "S"]])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .op "\\cup" [.name "T", .name "S"]])]))
 
 /-- <1> QED of THEOREM \A p \in {1} : p = 1 -/
 def claim_Unparsed_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1])
-  (.op "=" [.name "p", .int 1])
+  .bind (.all) "p" (.op "{}" [.int 1]) (.op "=" [.name "p", .int 1])
 
 /-- <1>1. \A p \in {1, 2} : p \in {1, 2} => p \in {1, 2, 3} -/
 def claim_Define_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op
-       "\\in"
-       [.name "p",
-        .op "{}" [.int 1, .int 2]],
-     .op
-       "\\in"
-       [.name "p",
-        .op
-          "{}"
-          [.int 1, .int 2, .int 3]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "\\in" [.name "p", .op "{}" [.int 1, .int 2]], .op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]]])
 
 /-- <1> QED of THEOREM \A p \in {1, 2} : p \in {1, 2, 3} -/
 def claim_Define_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]])
 
 /-- <1>1. \A p \in {1, 2} : p \in {1} -/
 def claim_DefineBad_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\in"
-    [.name "p", .op "{}" [.int 1]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\in" [.name "p", .op "{}" [.int 1]])
 
 /-- <1> QED of THEOREM \A p \in {1, 2} : p \in {1, 2, 3} -/
 def claim_DefineBad_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -648,7 +422,7 @@ set_option maxHeartbeats 9000000 in
 theorem Sub {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sub { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Sub, of its steps, in the module's definitions. -/
 theorem Sub_steps {U : Type} (M : Model U) (c : Consts U)
@@ -667,7 +441,7 @@ set_option maxHeartbeats 9000000 in
 theorem Wrong {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wrong { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Wrong, of its steps, in the module's definitions. -/
 theorem Wrong_steps {U : Type} (M : Model U) (c : Consts U)
@@ -686,27 +460,27 @@ set_option maxHeartbeats 9000000 in
 theorem Nested_11_21 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_11_21 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Nested_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Nested_11_21 : ∀ s t, M.holds (M.den (S M c) claim_Nested_11_21 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Nested_11_21 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Nested_11_21 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Nested_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Nested_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Nested_12 : ∀ s t, M.holds (M.den (S M c) claim_Nested_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Nested_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Nested_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Nested, of its steps, in the module's definitions. -/
 theorem Nested_steps {U : Type} (M : Model U) (c : Consts U)
@@ -725,13 +499,13 @@ set_option maxHeartbeats 9000000 in
 theorem Steps_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Steps_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Steps_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Steps_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Steps_qed {U : Type} (M : Model U) (c : Consts U)
@@ -739,7 +513,7 @@ theorem Steps_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Steps_11 : ∀ s t, M.holds (M.den (S M c) claim_Steps_11 { cur := s, nxt := t }))
     (h_Steps_12 : ∀ s t, M.holds (M.den (S M c) claim_Steps_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Steps_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Steps_11 s t; have := h_Steps_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Steps_11 s t; have := h_Steps_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Steps, of its steps, in the module's definitions. -/
 theorem Steps_steps {U : Type} (M : Model U) (c : Consts U)
@@ -758,7 +532,7 @@ set_option maxHeartbeats 9000000 in
 theorem Unparsed_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Unparsed_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Unparsed, of its steps, in the module's definitions. -/
 theorem Unparsed_steps {U : Type} (M : Model U) (c : Consts U)
@@ -777,14 +551,14 @@ set_option maxHeartbeats 9000000 in
 theorem Define_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Define_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Define_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Define_11 : ∀ s t, M.holds (M.den (S M c) claim_Define_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Define_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Define_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Define_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- Define, of its steps, in the module's definitions. -/
 theorem Define_steps {U : Type} (M : Model U) (c : Consts U)
@@ -803,14 +577,14 @@ set_option maxHeartbeats 9000000 in
 theorem DefineBad_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_DefineBad_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem DefineBad_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_DefineBad_11 : ∀ s t, M.holds (M.den (S M c) claim_DefineBad_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_DefineBad_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_DefineBad_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_DefineBad_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 /-- DefineBad, of its steps, in the module's definitions. -/
 theorem DefineBad_steps {U : Type} (M : Model U) (c : Consts U)

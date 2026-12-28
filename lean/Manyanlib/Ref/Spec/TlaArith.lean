@@ -97,7 +97,8 @@ of the context, and their differences and sums, whichever `grind` closes the res
 elab "tla_wit" : tactic => withMainContext do
   let t ← whnfR (← (← getMainGoal).getType)
   let int := mkConst ``_root_.Int
-  unless t.isAppOf ``Exists && (← isDefEq t.appFn!.appArg! int) do throwError "tla_wit: not an integer ∃"
+  unless (← if t.isAppOfArity ``Exists 2 then isDefEq (t.getArg! 0) int else pure false) do
+    throwError "tla_wit: not an integer ∃"
   let mut vs : Array Lean.Expr := #[]
   for d in ← getLCtx do
     if !d.isImplementationDetail && (← isDefEq d.type int) then vs := vs.push d.toExpr

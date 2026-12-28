@@ -1,0 +1,4 @@
+states 5
+init 1
+depth 5
+deadlock 5

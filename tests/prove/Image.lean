@@ -23,29 +23,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Range", ["f"], .bind
-  (.map)
-  "x"
-  (.op "DOMAIN" [.name "f"])
-  (.op "app" [.name "f", .name "x"])),
-      ("Hit", ["f", "S"], .op
-  "\\in"
-  [.name "S", .op "Range" [.name "f"]]),
-      ("Diagonal", [], .bind
-  (.all)
-  "f"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "x"
-       (.op "DOMAIN" [.name "f"])
-       (.op
-         "\\notin"
-         [.name "x",
-          .op "app" [.name "f", .name "x"]]),
-     .op "Range" [.name "f"]]))] }
+      ("Range", ["f"], .bind (.map) "x" (.op "DOMAIN" [.name "f"]) (.op "app" [.name "f", .name "x"])),
+      ("Hit", ["f", "S"], .op "\\in" [.name "S", .op "Range" [.name "f"]]),
+      ("Diagonal", [], .bind (.all) "f" (.name "$any") (.op "\\notin" [.bind (.filter) "x" (.op "DOMAIN" [.name "f"]) (.op "\\notin" [.name "x", .op "app" [.name "f", .name "x"]]), .op "Range" [.name "f"]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -123,39 +103,19 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Range(f) == {f[x] : x \in (DOMAIN f)} -/
 theorem «lookup_Range» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Range" = some (.op fun as => M.den (M.bindParams ["f"] as ++ S M c) (.bind
-  (.map)
-  "x"
-  (.op "DOMAIN" [.name "f"])
-  (.op "app" [.name "f", .name "x"]))) :=
+    (S M c).lookup "Range" = some (.op fun as => M.den (M.bindParams ["f"] as ++ S M c) (.bind (.map) "x" (.op "DOMAIN" [.name "f"]) (.op "app" [.name "f", .name "x"]))) :=
   lookup_flat (D := D) (ps := ["f"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Hit(f, S) == S \in Range(f) -/
 theorem «lookup_Hit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Hit" = some (.op fun as => M.den (M.bindParams ["f", "S"] as ++ S M c) (.op
-  "\\in"
-  [.name "S", .op "Range" [.name "f"]])) :=
+    (S M c).lookup "Hit" = some (.op fun as => M.den (M.bindParams ["f", "S"] as ++ S M c) (.op "\\in" [.name "S", .op "Range" [.name "f"]])) :=
   lookup_flat (D := D) (ps := ["f", "S"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Diagonal == \A f : {x \in (DOMAIN f) : x \notin f[x]} \notin Range(f) -/
 theorem «lookup_Diagonal» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Diagonal" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "f"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "x"
-       (.op "DOMAIN" [.name "f"])
-       (.op
-         "\\notin"
-         [.name "x",
-          .op "app" [.name "f", .name "x"]]),
-     .op "Range" [.name "f"]])))) :=
+    (S M c).lookup "Diagonal" = some (.exp (M.den (S M c) (.bind (.all) "f" (.name "$any") (.op "\\notin" [.bind (.filter) "x" (.op "DOMAIN" [.name "f"]) (.op "\\notin" [.name "x", .op "app" [.name "f", .name "x"]]), .op "Range" [.name "f"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -165,6 +125,49 @@ a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Range reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Range» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Range"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Range» M c) (by kdecide)
+
+/-- Range of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Range» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Range" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Range» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Range reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Range» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Range"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Range» M c) (by kdecide)
+
+/-- Range of expressions means a function of their values, at any moment. -/
+theorem «val_Range» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Range" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Range» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- Hit reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Hit» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Hit", "Range"] (S M c) :=
+  PwScope.op («pw_Range» M c) («lookup_Hit» M c) (by kdecide)
+
+/-- Hit of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Hit» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Hit" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Hit» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Hit reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Hit» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Hit", "Range"] (S M c) :=
+  PwScope.op («rigid_Range» M c) («lookup_Hit» M c) (by kdecide)
+
+/-- Hit of expressions means a function of their values, at any moment. -/
+theorem «val_Hit» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Hit" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_Hit» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
 
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
@@ -377,40 +380,11 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A f : {x \in (DOMAIN f) : x \notin f[x]} \notin Range(f) -/
 def claim_Diagonal : Expr :=
-  .bind
-  (.all)
-  "f"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "x"
-       (.op "DOMAIN" [.name "f"])
-       (.op
-         "\\notin"
-         [.name "x",
-          .op "app" [.name "f", .name "x"]]),
-     .op "Range" [.name "f"]])
+  .bind (.all) "f" (.name "$any") (.op "\\notin" [.bind (.filter) "x" (.op "DOMAIN" [.name "f"]) (.op "\\notin" [.name "x", .op "app" [.name "f", .name "x"]]), .op "Range" [.name "f"]])
 
 /-- THEOREM (~ \E f : Hit(f, {})) => \A f : ~ Hit(f, {}) -/
 def claim_Opaque : Expr :=
-  .op
-  "=>"
-  [.op
-     "~"
-     [.bind
-        (.ex)
-        "f"
-        (.name "$any")
-        (.op "Hit" [.name "f", .op "{}" []])],
-   .bind
-     (.all)
-     "f"
-     (.name "$any")
-     (.op
-       "~"
-       [.op "Hit" [.name "f", .op "{}" []]])]
+  .op "=>" [.op "~" [.bind (.ex) "f" (.name "$any") (.op "Hit" [.name "f", .op "{}" []])], .bind (.all) "f" (.name "$any") (.op "~" [.op "Hit" [.name "f", .op "{}" []]])]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -435,7 +409,7 @@ set_option maxHeartbeats 9000000 in
 theorem Diagonal {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Diagonal { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Range»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Range»]) | sorry
 
 /-- Diagonal, of its steps, in the module's definitions. -/
 theorem Diagonal_steps {U : Type} (M : Model U) (c : Consts U)
@@ -454,7 +428,7 @@ set_option maxHeartbeats 9000000 in
 theorem Opaque {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Opaque { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Opaque, of its steps, in the module's definitions. -/
 theorem Opaque_steps {U : Type} (M : Model U) (c : Consts U)
