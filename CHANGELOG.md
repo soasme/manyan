@@ -1,5 +1,19 @@
 Unreleased:
 
+2026-12-28 0.37.5:
+
+Manyan 0.37.5: with -workers 2 or more, a register only an invariant sets is now split per worker as TLC does, so TLCGet answers match TLC's. The answer can vary run to run, as in TLC; -strict keeps the old one. Install: https://manyan.julin.ai/install.sh
+
+Soundness fix, and a change of the default answer under -workers:
+
+- With -workers 2 or more, a register only a successor's invariant sets
+  is counted per worker, as TLC does: TLCGet in a postcondition reads
+  worker 0's share, and TLCGet("all") has each worker's. Before, Manyan
+  counted it once for all workers, so a postcondition over it could
+  pass where TLC fails. The split depends on the scheduling, so the
+  answer can change from run to run, as TLC's does. -strict (or
+  -workers 1) keeps the old answer, the same every run (#1488).
+
 2026-12-28 0.37.4:
 
 Manyan 0.37.4: -coverage matches TLC in 7 more cases, -timeout and cancel are honoured during TLCSet("pause"), -join workers exit cleanly, and tlasm no longer deletes installed modules on a broken lock. Install: https://manyan.julin.ai/install.sh
