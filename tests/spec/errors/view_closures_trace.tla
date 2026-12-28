@@ -1,6 +1,7 @@
 \* The trace of a violation under a VIEW with a function and a filter over Nat
 \* left out of it (#400).
 \* semantics: TLC finds the violation and fails printing its trace.
+\* no-coordinator: a worker in another process cannot hold a closure (#400)
 ---- MODULE view_closures_trace ----
 EXTENDS Integers
 VARIABLES price, big, day

@@ -1,6 +1,7 @@
 \* A function or filter over an infinite set, of a constant definition, in a
 \* variable the VIEW leaves out: the state keeps it, as TLC does (#400).
 \* After TLC's Github1487Infinite.
+\* no-coordinator: a worker in another process cannot hold a closure (#400)
 ---- MODULE view_closures_left_out ----
 EXTENDS Integers
 VARIABLES nat, sub, fcn, def, pred, i, k
