@@ -1,5 +1,25 @@
 Unreleased:
 
+2026-12-28 0.37.4:
+
+Manyan 0.37.4: -coverage matches TLC in 7 more cases, -timeout and cancel are honoured during TLCSet("pause"), -join workers exit cleanly, and tlasm no longer deletes installed modules on a broken lock. Install: https://manyan.julin.ai/install.sh
+
+- tlasm: a lock with no package for a module it requires no longer
+  removes the modules installed; it fails instead (#1508).
+- -coverage counts as TLC: an operator's argument when it is used
+  (#1425); the _POSSIBLE blocks, and under higher-order operators
+  (#1403); head actions through INSTANCE (#1446); an instance's Init
+  taken through a definition (#1454); a property substitute's unprimed
+  reads once an evaluation (#1418), and once an application of a nested
+  instance (#1456).
+- -timeout, -memory and manyan_cancel are kept while TLCSet("pause")
+  waits for enter (#1472).
+- -coordinator waits for its workers to close, so a -join worker learns
+  the check ended and exits 0 (#1470).
+- A check ended by SIGPIPE removes its run directory (#1471).
+- IsInjective of a record set with a non-set after an empty field, as
+  TLC (#1495).
+
 2026-12-28 0.37.3:
 
 Soundness fixes: each could give a wrong verdict, so upgrade.
