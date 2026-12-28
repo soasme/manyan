@@ -19639,10 +19639,12 @@ typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *f
 
 static Action *actions;
 static int nactions;
+#define ACTIONS_MOST (1 << 20)   /* a state keeps its action in 21 bits, signed (StateRec) */
 
 static Expr *split_call;   /* the innermost call split into its body */
 
 static void add_action(Expr *e, Ctx c, int name, Expr *loc, Def *op) {
+    if (nactions >= ACTIONS_MOST) { fputs("manyan: too many actions\n", stderr); stop(MANYAN_ERROR); }
     actions = xrealloc(actions, sizeof(Action) * (size_t)(nactions + 1));
     Expr *site = split_call && split_call->n && split_call->def->body == e ? split_call : e;
     actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL, site};
@@ -20725,9 +20727,23 @@ static uint64_t fp_encoded(uint64_t fp, const char **p) {
     }
 }
 
-/* A state's fingerprint, its parent, and its offset in the store, 40
-   bits, beside the action that found it, 24: 20 bytes. */
-typedef struct { uint32_t fp_lo, fp_hi; int parent; uint32_t off_lo, off_hi_action; } StateRec;
+/* A state's fingerprint, its offset in the store, 40 bits, its parent, 35,
+   and the action that found it, 21: 20 bytes. high holds the offset's top 8
+   bits, the parent's top 3 and the action, from its lowest bit up. The parent
+   is kept as parent + 1, 0 for none, so that 2^35 - 2 states can be one. */
+typedef struct { uint32_t fp_lo, fp_hi, parent_lo, off_lo, high; } StateRec;
+#define PARENT_SHIFT 8
+#define ACTION_SHIFT 11
+/* A test's: what every parent kept has added, so that none fits 32 bits. */
+#ifndef MANYAN_PARENT_BIAS
+#define MANYAN_PARENT_BIAS 0
+#endif
+
+static inline StateRec state_rec(uint64_t fp, int64_t parent, size_t off, int action) {
+    uint64_t p = parent < 0 ? 0 : (uint64_t)(parent + 1) + MANYAN_PARENT_BIAS;
+    return (StateRec){(uint32_t)fp, (uint32_t)(fp >> 32), (uint32_t)p, (uint32_t)off,
+                      (uint32_t)((uint64_t)off >> 32 & 0xff) | (uint32_t)(p >> 32 & 7) << PARENT_SHIFT | (uint32_t)action << ACTION_SHIFT};
+}
 typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps, (target, action) pairs */
 
 /* The states a search can hold: with -metadir as many as an int indexes,
@@ -20746,8 +20762,13 @@ static int metadir_shift(void);
 static StateRec *states;
 
 static inline uint64_t state_fp(int s) { return (uint64_t)states[s].fp_hi << 32 | states[s].fp_lo; }
-static inline size_t state_off(int s) { return (size_t)((uint64_t)(states[s].off_hi_action & 0xff) << 32 | states[s].off_lo); }
-static inline int state_action(int s) { return (int32_t)states[s].off_hi_action >> 8; }
+static inline size_t state_off(int s) { return (size_t)((uint64_t)(states[s].high & 0xff) << 32 | states[s].off_lo); }
+static inline int state_action(int s) { return (int32_t)states[s].high >> ACTION_SHIFT; }
+/* The state s was found from, or -1 for an initial state. */
+static inline int state_parent(int s) {
+    uint64_t p = (uint64_t)(states[s].high >> PARENT_SHIFT & 7) << 32 | states[s].parent_lo;
+    return p ? (int)(p - 1 - MANYAN_PARENT_BIAS) : -1;
+}
 static int *level_at, nlevels, caplevels;   /* the first state of each level: states are added level by level */
 
 static int depth_last;   /* the level state_depth found last: it is asked of one level's states in a row */
@@ -21754,7 +21775,7 @@ static int add_record(size_t off, uint64_t fp, int parent, int action, int depth
         capstates = capstates ? capstates * 2 : 1024;
         states = xrealloc(states, sizeof(StateRec) * (size_t)capstates);
     }
-    states[nstates] = (StateRec){(uint32_t)fp, (uint32_t)(fp >> 32), parent, (uint32_t)off, (uint32_t)((uint64_t)off >> 32 & 0xff) | (uint32_t)action << 8};
+    states[nstates] = state_rec(fp, parent, off, action);
     while (nlevels < depth) {
         if (nlevels == caplevels) level_at = xrealloc(level_at, sizeof(int) * (size_t)(caplevels = caplevels ? 2 * caplevels : 64));
         level_at[nlevels++] = nstates;
@@ -22586,7 +22607,7 @@ static int alias_finds(int s, Value **next) {
     Value *v = alias_value(st, next, state_depth(s) + 1, &why, NULL);
     xfree(why.s);
     if (!v || !fcn_is_record(v)) return 0;
-    for (int i = 0; i < v->n && states[s].parent < 0; i++)
+    for (int i = 0; i < v->n && state_parent(s) < 0; i++)
         for (int j = 0; j < nvars; j++)
             if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) return 0;
     /* TLC prints next by its own record; where that names every variable,
@@ -22829,11 +22850,11 @@ static Value **lost_next;
 
 static void print_trace_states(int s1, Value **s2, int action, int print) {
     int n = 0;
-    for (int i = s1; i >= 0; i = states[i].parent) n++;
+    for (int i = s1; i >= 0; i = state_parent(i)) n++;
     int *path = NEWN(int, n);
     Value ***st = NEWN(Value **, n + 1);
     int k = n;
-    for (int i = s1; i >= 0; i = states[i].parent) path[--k] = i;
+    for (int i = s1; i >= 0; i = state_parent(i)) path[--k] = i;
     for (int i = 0; i < n; i++) st[i] = kept_state(path[i]);
     /* Each state as TLC rebuilds it, from the one before as rebuilt. */
     for (int i = 0; i + 1 < n; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0);
@@ -29894,8 +29915,8 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
     xfree(shown);
 }
 static void dump_node(int idx, Value **st, Value **prev) {
-    dump_state(state_fp(idx), states[idx].parent < 0, state_depth(idx), st, prev);
-    if (!dump_text && states[idx].parent < 0) dump_rank(idx);
+    dump_state(state_fp(idx), state_parent(idx) < 0, state_depth(idx), st, prev);
+    if (!dump_text && state_parent(idx) < 0) dump_rank(idx);
 }
 
 static uint64_t *dump_redo;   /* the steps written expanding the state, (to's fingerprint, action) */
@@ -29913,7 +29934,7 @@ static int dump_color(int action) {
 
 /* A step's line; pred, the constraint that discards its successor, or NULL. */
 static void dump_arrow(int from, uint64_t to, int action, const char *pred) {
-    if (states[from].parent >= 0) dump_rank(from);
+    if (state_parent(from) >= 0) dump_rank(from);
     char color[16] = "black";
     if (dump_actions & MANYAN_DUMP_COLORIZE) snprintf(color, sizeof color, "%d", dump_color(action));
     Buf label = {0};
@@ -31929,7 +31950,7 @@ static int last_seen(int s) {
     if (s >= expanded && expanded > 0) s = expanded - 1;   /* none found since */
     for (; nseen_after <= s; nseen_after++) {
         int seen = nseen_after ? seen_after[nseen_after - 1] : 0, i = nseen_after;
-        if (!i) while (seen + 1 < nstates && states[seen + 1].parent == -1) seen++;
+        if (!i) while (seen + 1 < nstates && state_parent(seen + 1) == -1) seen++;
         for (int e = 0; e < state_edges[i].nedges; e++) if (state_edges[i].edges[2 * e] > seen) seen = state_edges[i].edges[2 * e];
         seen_after = xrealloc(seen_after, sizeof(int) * (size_t)(nseen_after + 1));
         seen_after[nseen_after] = seen;
@@ -34248,7 +34269,7 @@ static void part_route_new(int from) {
     for (int idx = from; idx < nstates; idx++) {
         const char *p = store.s + state_off(idx), *q = p;
         for (int v = 0; v < nvars; v++) q = plain_end(q);
-        int parent = states[idx].parent;
+        int parent = state_parent(idx);
         part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), p, (uint32_t)(q - p));
     }
 }
@@ -34896,6 +34917,8 @@ static int checkpoint_gzip;
 static const char *recover_from;
 static struct timespec checkpoint_last;
 
+#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 2"   /* and the layout of its records */
+
 typedef struct {
     char version[32];
     int nvars, nstates, expanded, nlevels, nstrs, max_depth, live_clean, live_watched;
@@ -34951,7 +34974,7 @@ static void checkpoint_write(int next) {
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
-    Checkpoint h = {"manyan " MANYAN_VERSION, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
+    Checkpoint h = {CHECKPOINT_BY, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
                     rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states, dist_port != NULL, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
@@ -34966,7 +34989,7 @@ static void checkpoint_write(int next) {
         for (int i = 0; i < nstates; i++) {
             StateRec r = states[i];
             uint64_t off = checkpoint_off(&store, state_off(i));
-            r.off_lo = (uint32_t)off, r.off_hi_action = (r.off_hi_action & ~0xffu) | (uint32_t)(off >> 32 & 0xff);
+            r.off_lo = (uint32_t)off, r.high = (r.high & ~0xffu) | (uint32_t)(off >> 32 & 0xff);
             ok &= cp_fwrite(&r, sizeof r, 1, f) == 1;
         }
         size_t wgone = workers_gone();
@@ -35101,7 +35124,7 @@ static int recover(void) {
     if (!f) checkpoint_bad(recover_from, "it has no checkpoint");
     Checkpoint h;
     checkpoint_read(f, &h, sizeof h, path);
-    if (strcmp(h.version, "manyan " MANYAN_VERSION)) checkpoint_bad(path, "another version of manyan wrote it");
+    if (strcmp(h.version, CHECKPOINT_BY)) checkpoint_bad(path, "another version of manyan wrote it");
     checkpoint_verify(path, gzip);
     if (h.nvars != nvars || h.nstrs < nstrs) checkpoint_bad(path, "it is of another model");
     if (h.nstates < 0 || h.expanded < 0 || h.expanded > h.nstates || h.nlevels < 0 || h.gone_states < 0 || h.store_gone > h.store_n)
@@ -35715,9 +35738,9 @@ static int trace_verdict(void) {
     level++;   /* the level of the state found */
     int valid = found >= 0 && level == trace->n, n = 0, *path = NULL;
     if (found >= 0) {
-        for (int s = found; s >= 0; s = states[s].parent) n++;
+        for (int s = found; s >= 0; s = state_parent(s)) n++;
         path = NEWN(int, n);
-        for (int s = found, k = n; s >= 0; s = states[s].parent) path[--k] = s;
+        for (int s = found, k = n; s >= 0; s = state_parent(s)) path[--k] = s;
     }
     if (valid) printf("The trace's %d states are a behavior of the specification.\n", trace->n);
     else if (found < 0) printf("Error: No initial state of the specification is the trace's first state.\n");
@@ -35863,7 +35886,7 @@ static int search(void) {
                 if (viewed && !(found && !nsymmetry) && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
                 else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
-            int lost = bad >= 0 && states[expanding].parent >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
+            int lost = bad >= 0 && state_parent(expanding) >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
             if (lost && state_prints(succ)) unrecovered(5, -1, succ);
             if (lost) {   /* printing it in that message fails, and TLC reports this as any error of the step */
                 message(2123, M_ERROR, "Failed to recover the initial state from its fingerprint.\n");
@@ -36072,7 +36095,7 @@ static int search(void) {
         print_counts(nstates - expanded);
         if (status == MANYAN_FAILURE_EVAL && error_module == 1 && !nfp) status = MANYAN_ERROR;
         if (status == MANYAN_FAILURE_EVAL && !keep_going && ntemporal_props && !property_fails && !nfp && dfid_max < 0 &&
-            states[expanding].parent == -1 && tlc_fails_twice(expanding))
+            state_parent(expanding) == -1 && tlc_fails_twice(expanding))
             return MANYAN_ERROR;
         return status;
     }
@@ -42292,7 +42315,7 @@ static int ee_search(void) {
         } } while (0)
     int failed = 0;
     for (int s = 0; s < nstates && !failed; s++) {
-        if (states[s].parent != -1) continue;
+        if (state_parent(s) != -1) continue;
         ee.nfound = 0;
         Value **st = state_values(s);
         arena = &scratch_arena;
@@ -43912,7 +43935,7 @@ static int live_roots(TF *negated, int **roots) {
     int n = 0;
     *roots = NULL;
     for (int s = 0; s < nstates; s++) {
-        if (states[s].parent != -1) continue;
+        if (state_parent(s) != -1) continue;
         for (int i = 0; i < ninit; i++) {
             int t = init[i];
             if (tnode_admits(t, s)) PUSH(*roots, n, pnode_find(s, t, 1));
@@ -44250,7 +44273,7 @@ static int group_has(LiveGroup *x, int s) {
     memset(seen, 0, n);
     Ints todo = {0};
     for (int i = 0; i < nstates && i <= s; i++)
-        if (states[i].parent < 0)
+        if (state_parent(i) < 0)
             for (int k = 0; k < x->ninit; k++) {
                 int u = x->init[k], ok = 1;
                 for (int l = 0; l < x->nodes[u].n && ok; l++) ok = !lit_fails(x->nodes[u].v[l], state_values(i));
@@ -45235,7 +45258,7 @@ static __attribute__((noinline)) void live_print_state(int s) {
             tlc_met = xcalloc((size_t)nprint_groups, sizeof(Ints *));
             for (int g = 0; g < nprint_groups; g++)
                 for (int i = 0; i < nstates; i++)
-                    for (int u = 0; u < print_groups[g].ninit && states[i].parent == -1; u++)
+                    for (int u = 0; u < print_groups[g].ninit && state_parent(i) == -1; u++)
                         if (lits_hold(print_groups[g].tab[print_groups[g].init[u]], state_values(i))) tlc_meets(g, i, print_groups[g].init[u]);
         }
         atoms_quiet = 0;
@@ -46663,7 +46686,7 @@ static int open_prefix(void) {
     for (int w = 0; w < nwhiles; w++) {
         int fails = 0, witness = 0;
         for (int s = 0; s < nstates && !fails; s++)
-            fails = states[s].parent == -1 && !eval_live(while_g0[w], state_values(s), NULL);
+            fails = state_parent(s) == -1 && !eval_live(while_g0[w], state_values(s), NULL);
         for (int s = 0; s < nstates && fails && !witness; s++) witness = eval_live(while_f0[w], state_values(s), NULL);
         if (fails && !witness) return 1;
     }
@@ -46784,7 +46807,7 @@ static int min_product(Min *g, TF *negated) {
                 for (int i = 0; i < g->nt; i++) v |= min_holds(g, g->t[i], s, e, t, w) << i;
                 from[ne] = s * g->m + v, to[ne] = t * g->m + w;
                 cond[ne] = fair | min_conds(g, v, s, e, t, w);
-                root[ne] = (char)(states[s].parent == -1 && min_holds(g, negated, s, e, t, w));
+                root[ne] = (char)(state_parent(s) == -1 && min_holds(g, negated, s, e, t, w));
                 act[ne] = e < r->nedges ? r->edges[2 * e + 1] : STUTTER;
                 g->first[from[ne] + 1]++;
             }
