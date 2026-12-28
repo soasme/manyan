@@ -44075,6 +44075,10 @@ static void live_init(Value **st) {
 static int live_at;   /* the state live_eval is at; read after an error jumps back */
 static int live_group;   /* the group it is at */
 static int live_lo, live_hi, live_own;   /* the last evaluation's states and own, which live_replay does again */
+/* The values that could not be fingerprinted where a step a VIEW merged
+   into another failed (eval_merged_steps). */
+static Expr *merged_fps[64];
+static int nmerged_fps;
 
 static int live_graph_has(int g, int s);
 
@@ -44184,12 +44188,33 @@ static int live_stack(int idx) {
 
 static int live_report(int fp) {
     handler = NULL;
+
     /* TLC's tableau stops at a finite counterexample once the state is
        expanded, as an initial state that falsifies the property, first */
     live_error_at = live_at;
     int cut = live_cut_in(live_at + 1);
     live_error_at = -1;
     if (cut) return cut_reported(MANYAN_VIOLATION_SAFETY);
+    /* A value of a merged step it cannot fingerprint TLC reports twice:
+       the error, then as the replay meets it. */
+    if (fp && nmerged_fps) {
+        Expr *fps[64];
+        int nfp = nmerged_fps;
+        memcpy(fps, merged_fps, sizeof(Expr *) * (size_t)nfp);
+        ErrorState first = error_save();
+        fp_depth = 0;
+        live_replay();
+        /* the value's own frames are of its report alone */
+        for (int k = nfp; k > 0 && nfrozen > 0 && frozen[nfrozen - 1] == fps[k - 1]; k--) nfrozen--;
+        print_evaluating();
+        error_restore(&first);
+        live_print(0);
+        nfrozen = -1;
+        print_unfingerprinted(fps, nfp);
+        print_counts_after(live_at);
+        dump_again(live_at);
+        return MANYAN_FAILURE_EVAL;
+    }
     if (!fp && !live_graph_has(live_group, live_at)) live_replay(), print_evaluating();
     live_print(fp);
     print_counts_after(live_at);
@@ -44736,12 +44761,50 @@ static int pem_holds(TF *f, int s, int e, int to);
    to the search (shared). */
 static int *evals_missed;
 
+/* Under a VIEW TLC takes each action on the successors as generated, not
+   on the states kept for them: those of other values are evaluated here,
+   for an error there (#1535). */
+static void eval_merged_steps(LiveGroup *groups, int n, int s) {
+    int quiet = reprinting;
+    Arena *saved = arena;
+    arena = &scratch_arena;
+    Region *region = region_open();
+    reprinting = 1;
+    successors_again(s);
+    reprinting = quiet;
+    List found = real_found;
+    for (int k = 0; k < found.n; k++) {
+        Value **next = (Value **)found.v[k];
+        int to = fp_find(fingerprint(next, state_depth(s) + 1));
+        if (to < 0 || state_key(next) == state_key(state_values(to))) continue;
+        sigjmp_buf here, *outer = handler;
+        handler = &here;
+        fp_depth = 0;
+        if (sigsetjmp(here, 0)) {
+            /* not a tuple's, as vars: there TLC gives only the behavior */
+            nmerged_fps = fp_depth < 1 || fp_trace[0]->kind == X_TUPLE ? 0 : fp_depth < 64 ? fp_depth : 64;
+            memcpy(merged_fps, fp_trace, sizeof(Expr *) * (size_t)nmerged_fps);
+            handler = outer;
+            siglongjmp(*outer, 1);
+        }
+        for (int g = 0; g < n; g++) {
+            live_group = g;
+            for (int i = 0; i < groups[g].act.n; i++) eval_live(groups[g].act.v[i], state_values(s), next);
+        }
+        handler = outer;
+    }
+    region_close(region);
+    arena = saved;
+    if (arena != &scratch_arena) arena_reset(&scratch_arena);
+}
+
 /* What TLC evaluates as it expands state s, once for the check after: for
    each of the n groups its formulas on each step from s and on s, then
    each tableau node's literals on each successor, up to the first false. */
 static void live_eval_state(LiveGroup *groups, int n, int s) {
     Edges *r = &state_edges[s];
     int m = r->nedges + 1;   /* the steps, the last stuttering */
+    if (view_expr && !simulating) eval_merged_steps(groups, n, s);
     for (int g = 0; g < n; g++) {
         LiveGroup *x = &groups[g];
         live_group = g;
@@ -55316,7 +55379,7 @@ static void reset_check(void) {
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
     Z(level_open); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
-    Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
+    Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
     scan_cut = INT_MAX;
     frame_floor = -1;
