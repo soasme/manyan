@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans
+.PHONY: all lib test test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer
 
 all: manyan
 
@@ -171,6 +171,27 @@ $(OBJDIR)/fuzz-ir: tests/fuzz_ir.c $(SRC) $(HDR)
 
 fuzz-ir: $(OBJDIR)/fuzz-ir
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir $(RUNS) $(SEED)
+
+# tlasm's parsers of the manifest and the lockfile on the seeds of
+# tests/fuzz_tlasm, with the sanitizers; fuzz-tlasm-libfuzzer, which needs
+# clang, then fuzzes each for FUZZ_TIME seconds, and keeps what crashes or
+# hangs it in $(OBJDIR).
+FUZZ_TIME ?= 60
+$(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock: tests/fuzz_tlasm.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $@
+
+fuzz-tlasm: $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-manifest tests/fuzz_tlasm/manifest/*
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-lock tests/fuzz_tlasm/lock/*
+
+fuzz-tlasm-libfuzzer:
+	mkdir -p $(OBJDIR)/corpus-manifest $(OBJDIR)/corpus-lock
+	set -e; for t in manifest lock; do \
+	  flag=; [ $$t = lock ] && flag=-DFUZZ_LOCK; \
+	  clang $(CFLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING $$flag tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $(OBJDIR)/libfuzz-$$t; \
+	  $(OBJDIR)/libfuzz-$$t -max_total_time=$(FUZZ_TIME) -timeout=20 -rss_limit_mb=4096 -close_fd_mask=2 -print_final_stats=1 -artifact_prefix=$(OBJDIR)/$$t- $(OBJDIR)/corpus-$$t tests/fuzz_tlasm/$$t; \
+	done
 
 # A second check in one process prints what a first does, every global reset.
 $(OBJDIR)/manyan-again: tests/again.c $(SRC) $(HDR)

@@ -1,0 +1,1 @@
+{"tlasm": 1, "requires": {"a": {"git": "https://example.org/a", "version": "1"}}, "packages": {"a": {"git": "file:///tmp/x/refused/files.git", "commit": "0000000000000000000000000000000000000000", "files": ["A.tla"], "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}}}

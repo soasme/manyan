@@ -1,0 +1,1 @@
+{"tlasm": 1, "models": [{"spec": "spec/Count.tla", "options": ["-deadlock", "-workers", "1"]}, {"spec": "spec/No.tla"}]}

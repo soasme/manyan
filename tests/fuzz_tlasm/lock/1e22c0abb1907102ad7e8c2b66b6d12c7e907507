@@ -1,0 +1,18 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "util": {
+      "git": "file:///tmp/x/packages/util.git",
+      "version": "^1.0.0"
+    }
+  },
+  "packages": {
+    "util": {
+      "git": "file:///tmp/x/packages/util.git",
+      "commit": "371e6df20aa3eb9b49ed6ae247e53eff0a0df711",
+      "tag": "v1.0.0",
+      "files": ["Util.tla"],
+      "hash": "sha256:edbd4fdedaba6ef28673aaa790645b9a104a7fa7f49160a1607cf3b671d0b7ac"
+    }
+  }
+}

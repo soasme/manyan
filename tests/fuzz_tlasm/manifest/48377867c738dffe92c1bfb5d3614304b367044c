@@ -1,0 +1,1 @@
+{"tlasm": 1, "dependencies": {"a": {"git": "https://example.org/a", "version": "1"}}}

@@ -1,0 +1,1 @@
+{"tlasm": 1, "models": [{"spec": "spec/Uses.tla", "config": "spec/Count.cfg", "options": ["-deadlock"]}], "dependencies": {}}
