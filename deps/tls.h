@@ -1,0 +1,53 @@
+/* Which certificates a curl handle trusts: the operating system's. */
+#ifndef MANYAN_DEPS_TLS_H
+#define MANYAN_DEPS_TLS_H
+
+#include <curl/curl.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static void tls_trust(CURL *curl)
+{
+#if defined(__CYGWIN__)
+    /* The Windows root store, and cacert.pem beside the executable: Windows
+     * adds most roots only when its own TLS asks for them, so a fresh
+     * machine's store lacks even github.com's, and OpenSSL cannot ask. */
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
+    static char bundle[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", bundle, sizeof bundle - 1);
+    while (n > 0 && bundle[n - 1] != '/')
+        n--;
+    if (n > 0 && (size_t)n + sizeof "cacert.pem" <= sizeof bundle) {
+        memcpy(bundle + n, "cacert.pem", sizeof "cacert.pem");
+        if (access(bundle, R_OK) == 0)
+            curl_easy_setopt(curl, CURLOPT_CAINFO, bundle);
+    }
+#elif defined(__APPLE__) || defined(_WIN32)
+    /* Apple's SecTrust, and the Windows root store */
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
+#else
+    /* The executable is static, so the file its build machine had says
+     * nothing: take the first there is, of each distribution's. */
+    static const char *const bundles[] = {
+        "/etc/ssl/certs/ca-certificates.crt", /* Debian, Alpine, Arch */
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", /* Fedora, RHEL */
+        "/etc/pki/tls/certs/ca-bundle.crt",   /* older ones */
+        "/etc/ssl/ca-bundle.pem",             /* openSUSE */
+        "/etc/ssl/cert.pem",
+    };
+    const char *set = getenv("SSL_CERT_FILE");
+    if (set && *set) {
+        curl_easy_setopt(curl, CURLOPT_CAINFO, set);
+        return;
+    }
+    for (size_t i = 0; i < sizeof bundles / sizeof *bundles; i++)
+        if (access(bundles[i], R_OK) == 0) {
+            curl_easy_setopt(curl, CURLOPT_CAINFO, bundles[i]);
+            return;
+        }
+#endif
+}
+
+#endif
