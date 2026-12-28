@@ -23,6 +23,8 @@ command running TLC) must produce NAME.out too, but for a test with a line
 `\\* semantics: WHY`, where TLC's verdict is wrong (docs/manual.md says
 where) and it must differ. The oracle does not run a test with an option
 in ORACLE_SKIPS, nor a test in NO_ORACLE.
+A test with a line `\\* needs: fork` checks what only forked workers do, and
+is left out for an engine that cannot fork (native Windows, WebAssembly).
 With --strict the exit status is nonzero when the engine fails any test.
 A failing test is followed by how what it printed differs from NAME.out,
 or with --verbose by all it printed.
@@ -276,6 +278,7 @@ def normalize(output, directory, traced=False, nested=True):
             continue
         line = re.sub(r" at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?=\.$| \(see )", "", line)
         line = re.sub(r"(__Debugger(Module|Expr)__)\d+", r"\1N", line)
+        line = re.sub(r"(_Possible(?:Module|AC_\w*)_)\d+", r"\1N", line)
         if COUNTED.match(line):
             line = re.sub(r"-?\d+", "N", line)
         if line.strip() == "" and (not lines or lines[-1] == ""):
@@ -392,6 +395,20 @@ def one_worker(command, named):
     return command[:at] + command[at + 2:]
 
 
+def forks(engine):
+    """Whether the engine can fork its workers: a build that cannot (native
+    Windows, WebAssembly) refuses -coordinator at once, saying so; one that
+    can waits for workers to join, past the second given it."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        (Path(tmp) / "F.tla").write_text("---- MODULE F ----\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====\n")
+        (Path(tmp) / "F.cfg").write_text("INIT Init\nNEXT Next\n")
+        try:
+            said = subprocess.run(engine + ["-coordinator", "0", "-timeout", "1", "F"], cwd=tmp, capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            return True
+        return b"needs a build that can fork" not in said.stdout + said.stderr
+
+
 def run(command, path, memory):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp).resolve()
@@ -441,6 +458,12 @@ def main():
     outside = {}
     tests = sorted(p for p in SPEC.rglob("*.tla") if ".files" not in str(p) and args.only in str(p)
                    and not (args.no_exec and re.search(r"\bIO(Env)?Exec|\bIO(De)?[sS]erialize\(.*TRUE\)|\.install\b", p.read_text())))
+
+    # A line `\* needs: fork` names a test of what only forked workers do.
+    forked = [p for p in tests if re.search(r"^\\\* needs: fork\b", p.read_text(), flags=re.M)]
+    if forked and not forks(engine):
+        tests = [p for p in tests if p not in forked]
+        print(f"left out, as this build cannot fork: {', '.join(p.stem for p in forked)}")
 
     def check(path):
         expected_path = path.with_suffix(".out")

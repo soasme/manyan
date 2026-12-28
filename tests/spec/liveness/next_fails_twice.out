@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 8, col 15 to line 8, col 38 of module next_fails_twice
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ b = FALSE
+/\ x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 9 to line 8, column 49 in next_fails_twice
+1. Line 8, column 9 to line 8, column 39 in next_fails_twice
+2. Line 8, column 15 to line 8, column 38 in next_fails_twice
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 255

@@ -1,5 +1,144 @@
 Unreleased:
 
+2026-12-28 0.37.5:
+
+Manyan 0.37.5: with -workers 2 or more, a register only an invariant sets is now split per worker as TLC does, so TLCGet answers match TLC's. The answer can vary run to run, as in TLC; -strict keeps the old one. Install: https://manyan.julin.ai/install.sh
+
+Soundness fix, and a change of the default answer under -workers:
+
+- With -workers 2 or more, a register only a successor's invariant sets
+  is counted per worker, as TLC does: TLCGet in a postcondition reads
+  worker 0's share, and TLCGet("all") has each worker's. Before, Manyan
+  counted it once for all workers, so a postcondition over it could
+  pass where TLC fails. The split depends on the scheduling, so the
+  answer can change from run to run, as TLC's does. -strict (or
+  -workers 1) keeps the old answer, the same every run (#1488).
+
+2026-12-28 0.37.4:
+
+Manyan 0.37.4: -coverage matches TLC in 7 more cases, -timeout and cancel are honoured during TLCSet("pause"), -join workers exit cleanly, and tlasm no longer deletes installed modules on a broken lock. Install: https://manyan.julin.ai/install.sh
+
+- tlasm: a lock with no package for a module it requires no longer
+  removes the modules installed; it fails instead (#1508).
+- -coverage counts as TLC: an operator's argument when it is used
+  (#1425); the _POSSIBLE blocks, and under higher-order operators
+  (#1403); head actions through INSTANCE (#1446); an instance's Init
+  taken through a definition (#1454); a property substitute's unprimed
+  reads once an evaluation (#1418), and once an application of a nested
+  instance (#1456).
+- -timeout, -memory and manyan_cancel are kept while TLCSet("pause")
+  waits for enter (#1472).
+- -coordinator waits for its workers to close, so a -join worker learns
+  the check ended and exits 0 (#1470).
+- A check ended by SIGPIPE removes its run directory (#1471).
+- IsInjective of a record set with a non-set after an empty field, as
+  TLC (#1495).
+
+2026-12-28 0.37.3:
+
+Soundness fixes: each could give a wrong verdict, so upgrade.
+
+- Past 2^20 states, a temporal property that read TLCGet (or PrintT) was
+  checked partway through the search and could be reported violated
+  where TLC finds no error. Such a property is now checked only at the
+  end of the search, so on a model that never ends it gives no verdict.
+  Wrong since 0.36.2 (#1487).
+- With -workers above 1, TLCGet("all") was undefined (#1486).
+- -recover forgot the states marked explored at a PickSuccessor prompt,
+  so a recovered interactive check counted fewer distinct states (#1477).
+
+2026-12-28 0.37.2:
+
+Soundness fixes: each could give a wrong verdict, so upgrade.
+
+- With -workers above 1, a TLCSet register set by an initial-state
+  invariant was not seen by the workers, so Next read the old value and
+  states were lost, yet the check said "No error has been found".
+  Wrong since 0.24.0 (#1466).
+- With -workers above 1, an action's register writes (and _POSSIBLE
+  witnesses) could count twice when a successor's invariant set a
+  register, so a POSTCONDITION over the registers could fail where TLC
+  passes. Wrong since 0.30.0 (#1467).
+
+2026-12-28 0.37.1:
+
+- A set of model values of two types is held unsorted, as TLC (#1415).
+- A product, function set or record set with a part that is not a set
+  is built as TLC builds it, and fails where TLC fails, with its message:
+  UNION of such a product (#1129, #1160), RandomElement of functions
+  from a non-set (#1160), and a failing membership or emptiness test of
+  a lazy set, with TLC's fingerprint stack trace (#1160).
+- A product whose factor can only be enumerated is left unsized until an
+  operation enumerates it, as TLC (#1412).
+- kSubset makes its elements without walking SUBSET S (#1413).
+- TLCSet keeps Nat, Int and other sets it cannot list, so TLCGet gives
+  TLC's error rather than an undefined value (#1349).
+- Of two configuration errors, the first is reported, as TLC does (#1139).
+- A checkpoint writes nothing for an empty array; a sanitized build
+  aborted there (#1438).
+- tests/tlasm.py, the conformance suite of every tlasm implementation.
+
+2026-12-28 0.37.0:
+
+Features:
+
+- Trace validation: the trace event schema 0.1 (docs/standards/trace.md,
+  #181); TraceSpec, a module that trace specifications share (#183);
+  OpenTelemetry spans turned into trace events (python/manyan/otel.py,
+  #182); and the how-to, docs/trace-validation.md (#173).
+- Refinement with history, stuttering and prophecy variables, shown in
+  docs/refinement.md (#155); under -strict, a failed refinement shows the
+  mapped variables (#155).
+- Cancel a running check: manyan_cancel in the C API, which Python's check
+  calls on Ctrl-C (#1196). Rust: Options.properties, so a check finds
+  modules in a -DTLA-Library path (#1225); a new public field, so a struct
+  literal of Options must name it.
+- -lncheck final, as TLC: only a finite counterexample stops the search
+  (#1290; ManyanOptions.lncheck_end). -simulate stats=basic writes the
+  action graph, as TLC (#1280; ManyanOptions.action_stats). -dump dot
+  takes colorize, constrained and snapshot, as TLC (#1259).
+- -checkpoint and -recover with -continue, as TLC (#1265). -continue
+  reports the violations after an invariant fails to evaluate (#1258).
+- TLCSet("pause", guard) pauses the check until enter, as TLC (#438).
+- A VIEW that leaves out a variable keeps a state's sets that cannot be
+  enumerated, such as STRING, as TLC (#1221).
+
+Changes in what a check reports:
+
+- _POSSIBLE predicates are checked before the configuration's
+  POSTCONDITIONs (#572). A constant -inv is checked as any invariant
+  (#1276).
+- Where Next fails and TLC's liveness graph fails on it again, the exit
+  status is 255, as TLC (#1005).
+- ALIAS prints a successor the VIEW fails on, as TLC (#1378). Errors TLC's
+  text places nowhere, and the IR builder's errors, are located (#297).
+- -coverage, as TLC: the actions TLC takes again when checking temporal
+  properties are counted (#1299); a step's test of a variable it assigns
+  is not counted.
+
+Fixes and speed:
+
+- With -recover and several workers, a worker's chunk of the state store
+  below the let-go boundary was not checkpointed, so a recovered check could
+  lose states and miss a violation (#1441; also in 0.36.20).
+- A property over more than 256 values leaked its compiled formulas at
+  every state (3,000 states: 478 MB). A state's successors are generated
+  once for the liveness checks, and on glibc the memory a state's
+  evaluation frees is kept for the next (#169).
+- docs/backends.md: -backend stla runs a spec.
+
+2026-12-28 0.36.20:
+
+- With -recover and several workers, a worker's chunk of the state store
+  below the let-go boundary was not checkpointed, so a recovered check
+  could lose states and miss a violation (#1441; also in 0.37.0).
+
+2026-12-28 0.36.19:
+
+- A record literal keeps its written field order in ToString and in what
+  prints it, as TLC: an ASSUME or invariant comparing such a string could
+  pass where TLC fails, or fail where TLC passes (#1414).
+
 2026-12-28 0.36.18:
 
 - -validateTrace explains why a trace failed, and -validateReport writes the

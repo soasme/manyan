@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANYAN_VERSION "0.36.18"
+#define MANYAN_VERSION "0.37.5"
 
 /* Exit statuses, as TLC reports them (docs/standards/tla2.md, 11.3). */
 enum {
@@ -21,6 +21,7 @@ enum {
     MANYAN_FAILURE_LIVENESS_EVAL = 77,
     MANYAN_TIMEOUT = 124,   /* out of the time ManyanOptions.timeout gave: no verdict. Not TLC's; timeout(1)'s */
     MANYAN_MEMORY = 125,    /* out of the memory ManyanOptions.memory gave: no verdict. Not TLC's */
+    MANYAN_CANCELLED = 130, /* manyan_cancel stopped it: no verdict. Not TLC's; a shell's for SIGINT */
     MANYAN_ERROR_PARSE = 150,
     MANYAN_ERROR_CONFIG = 151,
     MANYAN_ERROR = 255
@@ -39,12 +40,21 @@ typedef struct {
     int64_t generated, distinct, left, depth;   /* the counts TLC reports last, -1 where it reports none */
 } ManyanResult;
 
+/* TLC's -dump dot options, or'ed in ManyanOptions.dump_actions: steps labelled
+   with their actions, coloured by action with a legend, the successors a
+   constraint discards drawn too, and the graph copied to NAME_snapshot.dot. */
+#define MANYAN_DUMP_ACTIONLABELS 1
+#define MANYAN_DUMP_COLORIZE 2
+#define MANYAN_DUMP_CONSTRAINED 4
+#define MANYAN_DUMP_SNAPSHOT 8
+
 typedef struct {
     const char *spec;    /* path of the root module, with or without .tla */
     const char *config;  /* path of the model configuration; NULL for SPEC.cfg */
     int check_deadlock;  /* 0 turns deadlock checking off, as -deadlock does */
+    int lncheck_end;     /* check liveness once the search ends, but for finite counterexamples (-lncheck final) */
     const char *dump;    /* write the state graph in dot format to this file, or NULL */
-    int dump_actions;    /* label the dump's steps with their actions (-dump dot,actionlabels) */
+    int dump_actions;    /* the dot dump's MANYAN_DUMP_* options (-dump dot,actionlabels,...); 1 is actionlabels */
     int dump_text;       /* write the dump's states as a trace prints them instead, as -dump FILE */
     int nowarning;       /* TLC's warnings off, as -nowarning */
     int difftrace;       /* print only what each step of a trace changes, as -difftrace */
@@ -55,6 +65,7 @@ typedef struct {
     int workers;         /* processes expanding states; 0 or 1 for one */
     int simulate;        /* random behaviors instead of the state graph, as -simulate */
     int generate;        /* simulation: each successor built by random choices, as -generate */
+    int action_stats;    /* simulation: write SPEC_actions.dot, the steps between actions (-simulate stats=basic) */
     long traces;         /* simulation: behaviors to make, 0 for no end (-simulate num=N) */
     long depth;          /* simulation: the steps of a behavior when depth_given, else 100; -1 for no bound, past 0 none (-depth) */
     int depth_given;
@@ -111,6 +122,10 @@ typedef struct {
    exit status. Each check is as the first in a process; one runs at a
    time, and frees what the last made as it starts. */
 int manyan_check(const ManyanOptions *options);
+/* Stops the check running in another thread, which returns MANYAN_CANCELLED
+   with the counts so far; with none running, does nothing. Safe to call
+   from any thread and from a signal handler. */
+void manyan_cancel(void);
 
 /* == Exploration ==
    Step a model, as a test generated from it does (model-based testing).

@@ -1,5 +1,4 @@
-Error: TLC encountered a non-enumerable quantifier bound
-Int.
+Error: Attempted to fingerprint an operator.
 With a VIEW, Manyan still stores every variable's value, so a value it cannot
 enumerate is refused even where the VIEW leaves it out. TLC accepts it.
 

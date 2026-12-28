@@ -20,6 +20,7 @@ The website is [manyan.julin.ai](https://manyan.julin.ai). Manyan is before
 ## Install
 
 ```sh
+curl -fsSL https://manyan.julin.ai/install.sh | sh   # the binary, to ~/.local/bin
 pip install manyan            # or: uv tool install manyan
 npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
 cargo add manyan              # Rust, in process
@@ -44,7 +45,7 @@ repository, or with that file and
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.36.18
+manyan version 0.37.5
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:
@@ -169,7 +170,7 @@ manyan.c, manyan.h          the checker and its C API
 manyan-std.c, manyan-std.h  the operators TLC computes in Java, on that API
 crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs
-docs/standards/             the standards Manyan conforms to: the language, its output, type annotations
+docs/standards/             the standards Manyan conforms to: the language, its output, type annotations, and the trace event schema
 docs/manual.md              how to use Manyan
 docs/lint-fmt.md            -lint and -fmt
 docs/prove.md               manyan-sem prove: a module's theorems in Lean
@@ -193,6 +194,25 @@ examples/                   a spec and its configuration to try Manyan on
 bench/                      benchmark specs, compare.py (against TLC), quick.sh (two builds)
 CHANGELOG.md                what each release changed; releasing is tagging vX.Y.Z
 ```
+
+## Community
+
+Thanks to everyone who has contributed to Manyan.
+
+<p align="center">
+  <a href="https://github.com/soasme/manyan/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=soasme/manyan" alt="Manyan contributors">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.star-history.com/#soasme/manyan&amp;Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=soasme/manyan&amp;type=Date&amp;theme=dark">
+      <img src="https://api.star-history.com/svg?repos=soasme/manyan&amp;type=Date" alt="Manyan’s GitHub stars over time" width="600">
+    </picture>
+  </a>
+</p>
 
 ## License
 

@@ -1,0 +1,14 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Action property line 6, col 17 to line 6, col 40 of module SeenAll is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ sum = 0
+/\ n = 0
+
+State 2: <Next line 8, col 9 to line 8, col 61 of module refine_history_unmapped>
+/\ sum = 2
+/\ n = 1
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13

@@ -1,0 +1,26 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"boom"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+State 2: <Next line 7, col 9 to line 7, col 37 of module alias_view_error_continue>
+n = 1
+
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"boom"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+State 2: <Next line 7, col 9 to line 7, col 37 of module alias_view_error_continue>
+n = 1
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+    The error call stack is empty.
+
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 14

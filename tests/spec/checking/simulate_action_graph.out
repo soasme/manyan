@@ -1,0 +1,45 @@
+Finished computing initial states: 2 distinct state generated.
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+The number of states generated: N
+Simulation using seed N and aril N
+exit 0
+--- simulate_action_graph_actions.dot
+digraph ActionGraph {
+nodesep=0.35;
+subgraph cluster_legend {
+label = "Coverage";
+node [shape=point] {
+d0 [style = invis];
+d1 [style = invis];
+p0 [style = invis];
+p0 [style = invis];
+}
+d0 -> d1 [label=unseen, color="green", style=dotted]
+p0 -> p1 [label=seen]
+}
+s0 [shape=box,label="Init",style = filled]
+s1 [shape=box,label="A"]
+s2 [shape=box,label="B"]
+s3 [shape=box,label="Never"]
+s4 [shape=box,label="Next"]
+s0 -> 1[penwidth=0.33];
+s0 -> 2[penwidth=0.25];
+s0 -> 3[color="green",style=dotted];
+s0 -> 4[penwidth=0.2];
+s1 -> 1[penwidth=0.38];
+s1 -> 2[penwidth=0.4];
+s1 -> 3[color="green",style=dotted];
+s1 -> 4[penwidth=0.37];
+s2 -> 1[penwidth=0.37];
+s2 -> 2[penwidth=0.33];
+s2 -> 3[color="green",style=dotted];
+s2 -> 4[penwidth=0.37];
+s3 -> 1[color="green",style=dotted];
+s3 -> 2[color="green",style=dotted];
+s3 -> 3[color="green",style=dotted];
+s3 -> 4[color="green",style=dotted];
+s4 -> 1[penwidth=0.39];
+s4 -> 2[penwidth=0.33];
+s4 -> 3[color="green",style=dotted];
+s4 -> 4[penwidth=0.31];
+}

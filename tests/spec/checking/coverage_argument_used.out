@@ -1,0 +1,41 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<m line 7, col 14 to line 7, col 14 of module coverage_argument_used>: 4
+<s line 7, col 11 to line 7, col 11 of module coverage_argument_used>: 2
+<Init line 9, col 1 to line 9, col 4 of module coverage_argument_used>: 1:1
+  line 9, col 9 to line 9, col 22 of module coverage_argument_used: 1
+<Next line 17, col 1 to line 17, col 4 of module coverage_argument_used (18 12 24 31)>: 6:18
+  line 18, col 15 to line 18, col 19 of module coverage_argument_used: 10
+  |line 18, col 15 to line 18, col 15 of module coverage_argument_used: 14
+  line 19, col 15 to line 19, col 24 of module coverage_argument_used: 10
+  line 10, col 13 to line 10, col 17 of module coverage_argument_used: 12
+  |line 10, col 13 to line 10, col 13 of module coverage_argument_used: 10
+  line 10, col 22 to line 10, col 31 of module coverage_argument_used: 2
+  line 20, col 24 to line 20, col 24 of module coverage_argument_used: 2
+  line 11, col 14 to line 11, col 18 of module coverage_argument_used: 12
+  |line 11, col 14 to line 11, col 14 of module coverage_argument_used: 10
+  line 11, col 23 to line 11, col 28 of module coverage_argument_used: 2
+  line 12, col 21 to line 12, col 21 of module coverage_argument_used: 2
+  line 21, col 25 to line 21, col 25 of module coverage_argument_used: 2
+  line 13, col 13 to line 13, col 17 of module coverage_argument_used: 2
+  |line 13, col 13 to line 13, col 13 of module coverage_argument_used: 10
+  line 11, col 14 to line 11, col 18 of module coverage_argument_used: 12
+  |line 11, col 14 to line 11, col 14 of module coverage_argument_used: 10
+  line 11, col 23 to line 11, col 28 of module coverage_argument_used: 2
+  line 13, col 29 to line 13, col 29 of module coverage_argument_used: 2
+  line 22, col 24 to line 22, col 24 of module coverage_argument_used: 10
+  line 14, col 14 to line 14, col 18 of module coverage_argument_used: 12
+  |line 14, col 14 to line 14, col 14 of module coverage_argument_used: 10
+  line 14, col 23 to line 14, col 28 of module coverage_argument_used: 2
+  line 24, col 18 to line 24, col 31 of module coverage_argument_used: 10
+  |line 24, col 23 to line 24, col 31 of module coverage_argument_used: 10
+  ||line 16, col 14 to line 16, col 51 of module coverage_argument_used: 30
+  |||line 16, col 17 to line 16, col 21 of module coverage_argument_used: 30
+  |||line 16, col 28 to line 16, col 28 of module coverage_argument_used: 10
+  |||line 16, col 35 to line 16, col 51 of module coverage_argument_used: 20
+  ||line 24, col 27 to line 24, col 27 of module coverage_argument_used: 10
+End of statistics.
+19 states generated, 7 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0

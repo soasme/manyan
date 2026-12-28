@@ -99,7 +99,7 @@
 {"module": "TLC", "op": "Assert", "expr": "Assert(TRUE, [a |-> 1])", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "TLC", "op": "Assert", "expr": "Assert([a |-> 1], \"m\")", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 46 of module Case failed.\nThe first argument of Assert evaluated to FALSE; the second argument was:\n\"m\""}
 {"module": "TLC", "op": "ToString", "expr": "ToString(ToString([a |-> 1]))", "exit": 0, "out": ["<<\"v\", \"\\\"[a |-> 1]\\\"\">>"]}
-{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(1, Nat) /\\ PrintT(TLCGet(1))", "exit": 0, "out": ["Nat", "<<\"v\", TRUE>>"], "known": {"why": "#1349, and #438 for \"pause\"", "exit": 10, "out": []}}
+{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(1, Nat) /\\ PrintT(TLCGet(1))", "exit": 0, "out": ["Nat", "<<\"v\", TRUE>>"]}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(Nat, 1)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 38 of module Case failed.\nThe first argument of TLCSet should be a nonnegative integer, but instead it is:\nNat"}
 {"module": "TLC", "op": "Print", "expr": "Print(Nat, Nat)", "exit": 0, "out": ["Nat  Nat", "<<\"v\", Nat>>"]}
 {"module": "TLC", "op": "PrintT", "expr": "PrintT(Nat) /\\ PrintT(Nat)", "exit": 0, "out": ["Nat", "Nat", "<<\"v\", TRUE>>"]}
@@ -117,8 +117,8 @@
 {"module": "TLC", "op": "ToString", "expr": "ToString(ToString((1 :> 2)))", "exit": 0, "out": ["<<\"v\", \"\\\"<<2>>\\\"\">>"]}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"exit\", TRUE)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"exit\", 1)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
-{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", TRUE)", "exit": 0, "out": ["Press enter to resume model checking.", "<<\"v\", TRUE>>"], "known": {"why": "#1349, and #438 for \"pause\"", "exit": 10, "out": []}}
-{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", 1)", "exit": 0, "out": ["<<\"v\", TRUE>>"], "known": {"why": "#1349, and #438 for \"pause\"", "exit": 10, "out": []}}
+{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", TRUE)", "exit": 0, "out": ["Press enter to resume model checking.", "<<\"v\", TRUE>>"]}
+{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", 1)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"stop\", TRUE)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 44 of module Case failed.\nThe first argument of TLCSet should be a nonnegative integer, but instead it is:\n\"stop\""}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"stop\", 1)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 41 of module Case failed.\nThe first argument of TLCSet should be a nonnegative integer, but instead it is:\n\"stop\""}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"nope\", TRUE)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 44 of module Case failed.\nThe first argument of TLCSet should be a nonnegative integer, but instead it is:\n\"nope\""}

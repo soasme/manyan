@@ -1,0 +1,29 @@
+Finished computing initial states: 3000 distinct states generated.
+<<"loud", 1>>
+<<"loud", 1>>
+<<"loud", 1>>
+<<"loud", 1>>
+<<"loud", 1>>
+<<"loud", 1>>
+<<"loud", 2>>
+<<"loud", 2>>
+<<"loud", 2>>
+<<"loud", 2>>
+<<"loud", 2>>
+<<"loud", 2>>
+<<"loud", 3>>
+<<"loud", 3>>
+<<"loud", 3>>
+<<"loud", 3>>
+<<"loud", 3>>
+<<"loud", 3>>
+<<"loud", 4>>
+<<"loud", 4>>
+<<"loud", 4>>
+<<"loud", 4>>
+<<"loud", 4>>
+<<"loud", 4>>
+Model checking completed. No error has been found.
+39000 states generated, 15000 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 0

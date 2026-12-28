@@ -1,0 +1,10 @@
+name = "lassoExport"
+defaultTargets = ["export"]
+
+[[require]]
+name = "manyanlib"
+path = "../../.."
+
+[[lean_exe]]
+name = "export"
+root = "Export"

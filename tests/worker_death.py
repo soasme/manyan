@@ -167,10 +167,10 @@ def stopped(engine):
         return None
 
 
-def coordinated(engine, model, tmp, options=()):
+def coordinated(engine, model, tmp, options=(), more=""):
     """A coordinator of model on a port of its own, and the port."""
     (Path(tmp) / "D.tla").write_text(model)
-    (Path(tmp) / "D.cfg").write_text("INIT Init\nNEXT Next\n")
+    (Path(tmp) / "D.cfg").write_text("INIT Init\nNEXT Next\n" + more)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = str(s.getsockname()[1])
@@ -203,6 +203,32 @@ def gone(engine):
         if worker.returncode != 255 or "the coordinator is gone" not in said:
             return f"the worker exited {worker.returncode}: {said.strip()!r}"
         return None
+
+
+def violated(engine):
+    """A check that ends on a violation, batches out, lets its worker exit 0; several times, as the end is raced."""
+    model = """---- MODULE D ----
+EXTENDS Naturals, FiniteSets
+VARIABLE x, d
+Init == x = 1 /\\ d = 0
+Next == d < 16 /\\ d' = d + 1 /\\ x' \\in {2 * x, 2 * x + 1} /\\ Cardinality(SUBSET (1..12)) > 0
+Inv == x # 40000
+====
+"""
+    for _ in range(10):
+        with tempfile.TemporaryDirectory() as tmp:
+            search, port = coordinated(engine, model, tmp, more="INVARIANT Inv\n")
+            worker = subprocess.Popen(engine + ["-join", f"127.0.0.1:{port}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            try:
+                search.communicate(timeout=60)
+                said = worker.communicate(timeout=20)[1]
+            except subprocess.TimeoutExpired:
+                return "still running"
+            finally:
+                ended(search, worker)
+        if search.returncode != 12 or worker.returncode != 0:
+            return f"coordinator {search.returncode}, worker {worker.returncode}: {said!r}"
+    return None
 
 
 def stranger(engine):
@@ -391,6 +417,7 @@ def main():
     cases["stopped"] = lambda: stopped(engine)
     cases["error"] = lambda: error(engine)
     cases["coordinator gone"] = lambda: gone(engine)
+    cases["violation"] = lambda: violated(engine)
     cases["stranger"] = lambda: stranger(engine)
     cases["no files"] = lambda: unfiled(engine)
     cases["interrupted"] = lambda: interrupted(engine)

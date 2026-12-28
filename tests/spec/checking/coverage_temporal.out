@@ -1,0 +1,26 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 7, col 11 to line 7, col 11 of module coverage_temporal>: 4
+<y line 7, col 14 to line 7, col 14 of module coverage_temporal>: 2
+<Action line 12, col 9 to line 12, col 13 of module coverage_temporal>: 0:0
+<Action line 12, col 18 to line 12, col 22 of module coverage_temporal>: 1:1
+  line 12, col 18 to line 12, col 22 of module coverage_temporal: 1
+<Up line 8, col 1 to line 8, col 2 of module coverage_temporal>: 3:7
+  line 8, col 7 to line 8, col 11 of module coverage_temporal: 7
+  |line 8, col 7 to line 8, col 7 of module coverage_temporal: 9
+  line 8, col 16 to line 8, col 25 of module coverage_temporal: 7
+  line 8, col 30 to line 8, col 35 of module coverage_temporal: 7
+<Back line 9, col 1 to line 9, col 4 of module coverage_temporal>: 0:2
+  line 9, col 9 to line 9, col 13 of module coverage_temporal: 11
+  |line 9, col 9 to line 9, col 9 of module coverage_temporal: 9
+  line 9, col 18 to line 9, col 23 of module coverage_temporal: 2
+  line 9, col 28 to line 9, col 33 of module coverage_temporal: 2
+<Flip line 10, col 1 to line 10, col 4 of module coverage_temporal>: 4:9
+  line 10, col 9 to line 10, col 28 of module coverage_temporal: 9
+<Action line 14, col 12 to line 14, col 16 of module coverage_temporal>
+  line 14, col 12 to line 14, col 16 of module coverage_temporal: 8
+End of statistics.
+17 states generated, 8 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 0

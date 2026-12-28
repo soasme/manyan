@@ -1,0 +1,102 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Model checking completed. No error has been found.
+32 states generated, 9 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0
+--- g.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
+s0 [label="/\\ x = 0\n/\\ y = <<>>",style = filled]
+s0 -> s1 [label="",color="black",fontcolor="black"];
+s1 [label="/\\ x = 1\n/\\ y = <<>>",tooltip="/\\ x = 1\n/\\ y = <<>>"];
+s0 -> s2 [label="",color="black",fontcolor="black"];
+s2 [label="/\\ x = 0\n/\\ y = <<\"a\">>",tooltip="/\\ x = 0\n/\\ y = <<\"a\">>"];
+s0 -> s3 [label="",color="black",fontcolor="black"];
+s3 [label="/\\ x = 0\n/\\ y = <<\"b\">>",tooltip="/\\ x = 0\n/\\ y = <<\"b\">>"];
+s1 -> s4 [label="",color="black",fontcolor="black"];
+s4 [label="/\\ x = 2\n/\\ y = <<>>",tooltip="/\\ x = 2\n/\\ y = <<>>"];
+s1 -> s5 [label="",color="black",fontcolor="black"];
+s5 [label="/\\ x = 1\n/\\ y = <<\"a\">>",tooltip="/\\ x = 1\n/\\ y = <<\"a\">>"];
+s1 -> s6 [label="",color="black",fontcolor="black"];
+s6 [label="/\\ x = 1\n/\\ y = <<\"b\">>",tooltip="/\\ x = 1\n/\\ y = <<\"b\">>"];
+s2 -> s5 [label="",color="black",fontcolor="black"];
+s2 -> s7 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s7 [label="/\\ x = 0\n/\\ y = <<\"a\", \"a\">>",tooltip="/\\ x = 0\n/\\ y = <<\"a\", \"a\">>",style = filled, fillcolor=lightyellow];
+s2 -> s8 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s8 [label="/\\ x = 0\n/\\ y = <<\"a\", \"b\">>",tooltip="/\\ x = 0\n/\\ y = <<\"a\", \"b\">>",style = filled, fillcolor=lightyellow];
+s3 -> s6 [label="",color="black",fontcolor="black"];
+s3 -> s9 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s9 [label="/\\ x = 0\n/\\ y = <<\"b\", \"a\">>",tooltip="/\\ x = 0\n/\\ y = <<\"b\", \"a\">>",style = filled, fillcolor=lightyellow];
+s3 -> s10 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s10 [label="/\\ x = 0\n/\\ y = <<\"b\", \"b\">>",tooltip="/\\ x = 0\n/\\ y = <<\"b\", \"b\">>",style = filled, fillcolor=lightyellow];
+s4 -> s11 [label="
+line 11, col 7 to line 11, col 11 of module dump_dot_constrained",color="black",fontcolor="black"];
+s11 [label="/\\ x = 3\n/\\ y = <<>>",tooltip="/\\ x = 3\n/\\ y = <<>>",style = filled, fillcolor=lightyellow];
+s4 -> s12 [label="",color="black",fontcolor="black"];
+s12 [label="/\\ x = 2\n/\\ y = <<\"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\">>"];
+s4 -> s13 [label="",color="black",fontcolor="black"];
+s13 [label="/\\ x = 2\n/\\ y = <<\"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\">>"];
+s4 -> s0 [label="",color="black",fontcolor="black"];
+s5 -> s12 [label="
+line 13, col 7 to line 13, col 24 of module dump_dot_constrained",color="black",fontcolor="black"];
+s12 [label="/\\ x = 2\n/\\ y = <<\"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\">>",style = filled, fillcolor=lightyellow];
+s5 -> s14 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s14 [label="/\\ x = 1\n/\\ y = <<\"a\", \"a\">>",tooltip="/\\ x = 1\n/\\ y = <<\"a\", \"a\">>",style = filled, fillcolor=lightyellow];
+s5 -> s15 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s15 [label="/\\ x = 1\n/\\ y = <<\"a\", \"b\">>",tooltip="/\\ x = 1\n/\\ y = <<\"a\", \"b\">>",style = filled, fillcolor=lightyellow];
+s6 -> s13 [label="
+line 13, col 7 to line 13, col 24 of module dump_dot_constrained",color="black",fontcolor="black"];
+s13 [label="/\\ x = 2\n/\\ y = <<\"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\">>",style = filled, fillcolor=lightyellow];
+s6 -> s16 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s16 [label="/\\ x = 1\n/\\ y = <<\"b\", \"a\">>",tooltip="/\\ x = 1\n/\\ y = <<\"b\", \"a\">>",style = filled, fillcolor=lightyellow];
+s6 -> s17 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s17 [label="/\\ x = 1\n/\\ y = <<\"b\", \"b\">>",tooltip="/\\ x = 1\n/\\ y = <<\"b\", \"b\">>",style = filled, fillcolor=lightyellow];
+s12 -> s18 [label="
+line 11, col 7 to line 11, col 11 of module dump_dot_constrained",color="black",fontcolor="black"];
+s18 [label="/\\ x = 3\n/\\ y = <<\"a\">>",tooltip="/\\ x = 3\n/\\ y = <<\"a\">>",style = filled, fillcolor=lightyellow];
+s12 -> s19 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s19 [label="/\\ x = 2\n/\\ y = <<\"a\", \"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\", \"a\">>",style = filled, fillcolor=lightyellow];
+s12 -> s19 [label="
+line 13, col 7 to line 13, col 24 of module dump_dot_constrained",color="black",fontcolor="black"];
+s19 [label="/\\ x = 2\n/\\ y = <<\"a\", \"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\", \"a\">>",style = filled, fillcolor=lightyellow];
+s12 -> s20 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s20 [label="/\\ x = 2\n/\\ y = <<\"a\", \"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\", \"b\">>",style = filled, fillcolor=lightyellow];
+s12 -> s20 [label="
+line 13, col 7 to line 13, col 24 of module dump_dot_constrained",color="black",fontcolor="black"];
+s20 [label="/\\ x = 2\n/\\ y = <<\"a\", \"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\", \"b\">>",style = filled, fillcolor=lightyellow];
+s12 -> s2 [label="",color="black",fontcolor="black"];
+s13 -> s21 [label="
+line 11, col 7 to line 11, col 11 of module dump_dot_constrained",color="black",fontcolor="black"];
+s21 [label="/\\ x = 3\n/\\ y = <<\"b\">>",tooltip="/\\ x = 3\n/\\ y = <<\"b\">>",style = filled, fillcolor=lightyellow];
+s13 -> s22 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s22 [label="/\\ x = 2\n/\\ y = <<\"b\", \"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\", \"a\">>",style = filled, fillcolor=lightyellow];
+s13 -> s22 [label="
+line 13, col 7 to line 13, col 24 of module dump_dot_constrained",color="black",fontcolor="black"];
+s22 [label="/\\ x = 2\n/\\ y = <<\"b\", \"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\", \"a\">>",style = filled, fillcolor=lightyellow];
+s13 -> s23 [label="
+line 12, col 7 to line 12, col 16 of module dump_dot_constrained",color="black",fontcolor="black"];
+s23 [label="/\\ x = 2\n/\\ y = <<\"b\", \"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\", \"b\">>",style = filled, fillcolor=lightyellow];
+s13 -> s23 [label="
+line 13, col 7 to line 13, col 24 of module dump_dot_constrained",color="black",fontcolor="black"];
+s23 [label="/\\ x = 2\n/\\ y = <<\"b\", \"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\", \"b\">>",style = filled, fillcolor=lightyellow];
+s13 -> s3 [label="",color="black",fontcolor="black"];
+{rank = same; s0;}
+{rank = same; s1;s2;s3;}
+{rank = same; s4;s5;s6;}
+{rank = same; s12;s13;}
+}
+}

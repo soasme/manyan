@@ -404,11 +404,12 @@ $(OBJDIR)/manyan-sanitize: $(SRC) $(HDR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) $(SRC) $(LDLIBS) -o $@
 
 sanitize: $(OBJDIR)/manyan-sanitize
-	$(SANITIZE_ENV) python3 tests/spec_runner.py $(OBJDIR)/manyan-sanitize --strict
+	$(SANITIZE_ENV) python3 tests/spec_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow: lncheck_final_large is past 1000 MB
 	$(SYM_ENV) python3 tests/symbolic_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 4000   # ASan's shadow: MC_ERC20 is past 1000 MB
 	$(SANITIZE_ENV) python3 tests/typecheck_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow
 	$(SANITIZE_ENV) python3 tests/lint_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow
 	$(SANITIZE_ENV) python3 tests/fmt_runner.py $(OBJDIR)/manyan-sanitize --strict
+	$(SANITIZE_ENV) python3 tests/recover_runner.py $(OBJDIR)/manyan-sanitize
 
 # Mutated models must not crash the sanitized build; random expressions
 # must print as TLC prints them; so must random simulations of the models.
@@ -589,8 +590,11 @@ fuzz-kept: manyan
 fuzz-workers: manyan
 	python3 tests/fuzz.py workers ./manyan --runs $(RUNS) --seed $(SEED)
 
+# BENCH_BASE=PATH, the binary of an earlier release BENCH_BASE_NAME, is timed
+# in turn with this one.
 bench: manyan $(TLA_JAR) $(COMMUNITY)
-	python3 bench/compare.py ./manyan --tlc "$(TLC)"
+	python3 bench/compare.py ./manyan --tlc "$(TLC)" \
+		$(if $(BENCH_BASE),--base $(BENCH_BASE) --base-name $(BENCH_BASE_NAME))
 
 # tlaplus/Examples, pinned, with the TLAPS modules its CI puts on TLC's
 # class path too. Move a pin with its date in the commit.
@@ -701,6 +705,7 @@ site: javascript/manyan.mjs
 	mkdir -p $(OBJDIR)/site/manyan
 	cp examples/DieHard.tla examples/DieHard.cfg $(OBJDIR)/site/
 	cp javascript/index.js javascript/engine.js javascript/worker.js javascript/manyan.mjs javascript/manyan.wasm $(OBJDIR)/site/manyan/
+	cp scripts/install.sh $(OBJDIR)/site/install.sh
 	git rev-parse HEAD > $(OBJDIR)/site/commit.txt
 
 install: manyan

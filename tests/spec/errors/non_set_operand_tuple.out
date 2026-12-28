@@ -1,0 +1,3 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 37 of module non_set_operand_tuple failed.
+Shouldn't call isEmpty() on value 2
+exit 10

@@ -116,6 +116,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: make test-backends-net
 
+  # etcd/raft's trace spec on the whole trace it ships (traces.yml): on a do runner.
+  traces:
+    if: needs.changes.outputs.code == 'true'
+    needs: changes
+    uses: ./.github/workflows/traces.yml
+    with: { full: true }
+
   sanitize:
     if: needs.changes.outputs.code == 'true'
     needs: changes

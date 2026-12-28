@@ -1,0 +1,70 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<n line 7, col 10 to line 7, col 10 of module coverage_higher_order>: 3
+<Init line 12, col 1 to line 12, col 4 of module coverage_higher_order>: 1:1
+  line 12, col 9 to line 12, col 13 of module coverage_higher_order: 1
+<Next line 13, col 1 to line 13, col 4 of module coverage_higher_order>: 3:3
+  line 13, col 9 to line 13, col 13 of module coverage_higher_order: 3
+  |line 13, col 9 to line 13, col 9 of module coverage_higher_order: 4
+  line 13, col 18 to line 13, col 27 of module coverage_higher_order: 3
+<Lambda line 14, col 1 to line 14, col 6 of module coverage_higher_order>
+  line 14, col 11 to line 14, col 60 of module coverage_higher_order: 4
+  |line 9, col 20 to line 9, col 24 of module coverage_higher_order: 4
+  ||line 9, col 23 to line 9, col 23 of module coverage_higher_order: 4
+  ||line 14, col 27 to line 14, col 56 of module coverage_higher_order: 4
+  |||line 14, col 30 to line 14, col 34 of module coverage_higher_order: 4
+  |||line 14, col 41 to line 14, col 44 of module coverage_higher_order: 2
+  |||line 14, col 51 to line 14, col 56 of module coverage_higher_order: 2
+  |line 14, col 27 to line 14, col 56 of module coverage_higher_order: 4
+  ||line 14, col 30 to line 14, col 34 of module coverage_higher_order: 4
+  ||line 14, col 41 to line 14, col 44 of module coverage_higher_order: 2
+  ||line 14, col 51 to line 14, col 56 of module coverage_higher_order: 2
+  |line 14, col 59 to line 14, col 59 of module coverage_higher_order: 4
+<Named line 15, col 1 to line 15, col 5 of module coverage_higher_order>
+  line 15, col 10 to line 15, col 22 of module coverage_higher_order: 4
+  |line 9, col 20 to line 9, col 24 of module coverage_higher_order: 4
+  ||line 9, col 23 to line 9, col 23 of module coverage_higher_order: 4
+  ||line 11, col 11 to line 11, col 40 of module coverage_higher_order: 4
+  |||line 11, col 14 to line 11, col 18 of module coverage_higher_order: 4
+  |||line 11, col 25 to line 11, col 28 of module coverage_higher_order: 2
+  |||line 11, col 35 to line 11, col 40 of module coverage_higher_order: 2
+  |line 11, col 11 to line 11, col 40 of module coverage_higher_order: 4
+  ||line 11, col 14 to line 11, col 18 of module coverage_higher_order: 4
+  ||line 11, col 25 to line 11, col 28 of module coverage_higher_order: 2
+  ||line 11, col 35 to line 11, col 40 of module coverage_higher_order: 2
+  |line 15, col 21 to line 15, col 21 of module coverage_higher_order: 4
+<Passed line 16, col 1 to line 16, col 6 of module coverage_higher_order>
+  line 16, col 11 to line 16, col 59 of module coverage_higher_order: 4
+  |line 10, col 19 to line 10, col 30 of module coverage_higher_order: 4
+  ||line 9, col 20 to line 9, col 24 of module coverage_higher_order: 4
+  |||line 9, col 23 to line 9, col 23 of module coverage_higher_order: 4
+  |||line 16, col 26 to line 16, col 55 of module coverage_higher_order: 4
+  ||||line 16, col 29 to line 16, col 33 of module coverage_higher_order: 4
+  ||||line 16, col 40 to line 16, col 43 of module coverage_higher_order: 2
+  ||||line 16, col 50 to line 16, col 55 of module coverage_higher_order: 2
+  ||line 10, col 29 to line 10, col 29 of module coverage_higher_order: 4
+  |line 16, col 26 to line 16, col 55 of module coverage_higher_order: 4
+  ||line 16, col 29 to line 16, col 33 of module coverage_higher_order: 4
+  ||line 16, col 40 to line 16, col 43 of module coverage_higher_order: 2
+  ||line 16, col 50 to line 16, col 55 of module coverage_higher_order: 2
+  |line 16, col 58 to line 16, col 58 of module coverage_higher_order: 4
+<Override line 17, col 1 to line 17, col 8 of module coverage_higher_order>
+  line 17, col 13 to line 17, col 71 of module coverage_higher_order: 4
+<Instanced line 18, col 1 to line 18, col 9 of module coverage_higher_order>
+  line 18, col 14 to line 18, col 28 of module coverage_higher_order: 4
+  |line 3, col 20 to line 3, col 24 of module coverage_higher_order_apply: 4
+  ||line 3, col 23 to line 3, col 23 of module coverage_higher_order_apply: 4
+  ||line 11, col 11 to line 11, col 40 of module coverage_higher_order: 4
+  |||line 11, col 14 to line 11, col 18 of module coverage_higher_order: 4
+  |||line 11, col 25 to line 11, col 28 of module coverage_higher_order: 2
+  |||line 11, col 35 to line 11, col 40 of module coverage_higher_order: 2
+  |line 11, col 11 to line 11, col 40 of module coverage_higher_order: 4
+  ||line 11, col 14 to line 11, col 18 of module coverage_higher_order: 4
+  ||line 11, col 25 to line 11, col 28 of module coverage_higher_order: 2
+  ||line 11, col 35 to line 11, col 40 of module coverage_higher_order: 2
+  |line 18, col 27 to line 18, col 27 of module coverage_higher_order: 4
+End of statistics.
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0

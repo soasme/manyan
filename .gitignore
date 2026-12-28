@@ -7,3 +7,4 @@ __pycache__/
 /crates/target/
 /crates/Cargo.lock
 /.lake/
+tests/lasso/*/.lake/

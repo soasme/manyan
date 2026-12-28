@@ -6,10 +6,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import warnings
 import zipfile
@@ -92,6 +94,27 @@ class TestResult(unittest.TestCase):
                                   env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0",
                                        "PYTHONPATH": str(Path(manyan.__file__).parent.parent)})
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    @unittest.skipUnless("MANYAN_LIB" in os.environ and hasattr(signal, "SIGALRM"), "needs the library and SIGALRM")
+    def test_interrupt(self):
+        """Ctrl-C's KeyboardInterrupt cancels check, with workers too, and the next check runs (#1196)."""
+        wide = spec("W", "EXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y \\in 1..1000\n"
+                         "Next == x' = x + 1 /\\ y' = y", "INIT Init\nNEXT Next\n")
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in wide.items():
+                Path(d, name).write_text(text)
+            was = signal.signal(signal.SIGALRM, signal.default_int_handler)
+            try:
+                for workers in 1, 4:
+                    began = time.monotonic()
+                    signal.setitimer(signal.ITIMER_REAL, 1)
+                    with self.assertRaises(KeyboardInterrupt):
+                        manyan.check(Path(d, "W"), workers=workers, timeout=60, no_te_spec=1)
+                    self.assertLess(time.monotonic() - began, 30)
+            finally:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+                signal.signal(signal.SIGALRM, was)
+        self.assertEqual(manyan.check(ROOT / "examples" / "DieHard", no_te_spec=1).status, 12)
 
     def test_values(self):
         r = check(["V"], spec("V", """EXTENDS Naturals
@@ -191,7 +214,7 @@ Inv == m # M""", "CONSTANT M = M\nINIT Init\nNEXT Next\nINVARIANT Inv\n")).resul
                 os.chdir(here)
 
     def test_deep_expression_in_small_thread(self):
-        # Specular D-24: a chain of 3000 + in a 2 MB thread, a Rust thread's, is TLC's StackOverflowError, not a crash
+        # Specular D-24: a chain of 3000 + in a small thread, as a Rust thread's, is TLC's StackOverflowError, not a crash
         if "MANYAN_LIB" not in os.environ:
             return
         with tempfile.TemporaryDirectory() as d:
@@ -200,7 +223,7 @@ Inv == m # M""", "CONSTANT M = M\nINIT Init\nNEXT Next\nINVARIANT Inv\n")).resul
             here, out = os.getcwd(), []
             os.chdir(d)
             try:
-                size = threading.stack_size(2 << 20)
+                size = threading.stack_size(1 << 20)   # not 2 MB: glibc would reuse a finished 8 MB stack for it
                 thread = threading.Thread(target=lambda: out.append(manyan.check("M")))
                 thread.start(), thread.join()
                 threading.stack_size(size)
@@ -231,7 +254,7 @@ VARIABLE x
 Init == AssertError("x", TLCSet(1, Nat)) = FALSE /\\ x = TLCGet(1)
 Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertEqual(run.status, 75)
-        self.assertIn("TLCGet(1) was undefined", run.output)
+        self.assertIn("the value of a variable contains Nat", run.output)   # the register keeps Nat, as TLC (#1349)
 
     def test_library_jar(self):
         # #135: a jar or zip of -DTLA-Library is searched as a directory, in order, its top-level modules only
@@ -542,6 +565,27 @@ class TestIR(unittest.TestCase):
         self.assertEqual(run.at, ("Counter", 7, 8, 7, 14))
         self.assertIn("The second argument of \\div is 0.", run.error)
 
+    def test_located(self):
+        ir = manyan.IR()
+        ir.module("M")
+        with ir.located(2, 1, 2, 9):
+            with ir.located(2, 5, 2, 6):
+                one = ir.int(1)
+            self.assertEqual(ir.op(ir.EQ, [one]), 0)
+        self.assertTrue(ir.error.endswith(" (at line 2, col 1)"), ir.error)
+
+    def test_error_at_definition(self):
+        """Where TLC's message names no place, at is the definition's."""
+        head = "EXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x' = x + 1\n"
+        for body, config, status, line in (("Inv == x' = 0", "INVARIANT Inv", 76, 6),
+                                           ("Inv(a) == a = 0", "INVARIANT Inv", 151, 6),
+                                           ("Inv == TRUE", "INVARIANT Inv", 11, 5)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as d:
+                for name, text in spec("D", head + body, f"INIT Init\nNEXT Next\n{config}\n").items():
+                    Path(d, name).write_text(text)
+                run = manyan.check(os.path.join(d, "D.tla"))
+                self.assertEqual((run.status, run.at and run.at[:2]), (status, ("D", line)), run.output)
+
     def test_guards(self):
         """examples/ir/guards.py, a frontend of its own: its trace in its source's lines, and an error's line."""
         def guards(*source):
@@ -608,6 +652,72 @@ class TestIR(unittest.TestCase):
         self.assertEqual((run.status, run.error), (255, ir.error))
         with self.assertRaises(ValueError):
             manyan.IR(2)
+
+
+class TestOtel(unittest.TestCase):
+    """manyan.otel: spans to the events of docs/standards/trace.md."""
+    EXAMPLE = ROOT / "examples/trace"
+
+    def span(self, i, name, start, parent=None, **attributes):
+        s = {"spanId": i, "name": name, "startTimeUnixNano": str(start),
+             "attributes": [{"key": k, "value": v} for k, v in attributes.items()]}
+        return {**s, "parentSpanId": parent} if parent else s
+
+    def export(self, node, *spans):
+        return json.dumps({"resourceSpans": [{"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": node}}]},
+                                              "scopeSpans": [{"spans": list(spans)}]}]})
+
+    def events(self, *exports, **rule):
+        from manyan import otel
+        return otel.events(exports, {"node": "service.name", "events": {"e": {"name": "E", **rule}}})
+
+    def test_clocks_follow_nodes_and_parents(self):
+        # b's parent is on node 1, through a span that is no event; node 2's clock is far behind
+        made, dropped = self.events(self.export("1", self.span("a", "e", 900), self.span("x", "other", 950, "a")),
+                                    self.export("2", self.span("b", "e", 5, "x"), self.span("c", "e", 6)))
+        self.assertEqual(([(e["nid"], e["clock"]) for e in made], dropped), ([("1", 1), ("2", 2), ("2", 3)], 1))
+
+    def test_values_and_partial_states(self):
+        made, _ = self.events(self.export("1", self.span("a", "e", 1, n={"intValue": "7"}, l={"arrayValue": {"values": [{"boolValue": True}]}},
+                                                             unused={"doubleValue": 0.5})),
+                              state={"n": "n", "l": "l", "gone": "gone"}, fields={"who": "n"})
+        self.assertEqual((made[0]["state"], made[0]["who"]), ({"n": 7, "l": [True]}, 7))
+
+    def test_refused(self):
+        from manyan import otel
+        for exports, rule, says in [
+                ([self.export("1", self.span("a", "e", 1), self.span("b", "e", 1))], {}, "start at the same time"),
+                ([self.export("1", self.span("a", "e", 2), self.span("b", "e", 1, "a"))], {}, "disagree"),
+                ([self.export("1", self.span("a", "e", 1, n={"doubleValue": 0.5}))], {"state": {"n": "n"}}, "none for"),
+                ([self.export("1", self.span("a", "e", 1, n={"intValue": "1"}))], {"fields": {"_n": "n"}}, "not a name")]:
+            with self.subTest(says=says), self.assertRaisesRegex(otel.TraceError, says):
+                self.events(*exports, **rule)
+
+    def test_command(self):
+        """examples/trace's spans, as the command writes them."""
+        run = subprocess.run([sys.executable, "-m", "manyan.otel", str(self.EXAMPLE / "mapping.json"), str(self.EXAMPLE / "spans.json")],
+                             capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(ROOT / "python")})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("4 events, 1 spans no rule matched", run.stderr)
+        lines = [json.loads(x) for x in run.stdout.splitlines()]
+        self.assertEqual([x["event"]["name"] for x in lines[1:]], ["Lock", "Unlock", "Lock", "Unlock"])
+        self.trace = run.stdout
+
+    @unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
+    def test_validates(self):
+        """The trace made of the spans is a behaviour of examples/trace's lock."""
+        self.test_command()
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("LockTrace.tla", "LockTrace.cfg", "TraceSpec.tla"):
+                shutil.copy(self.EXAMPLE / name, d)
+            for name in ("Json.tla", "IOUtils.tla"):
+                shutil.copy(ROOT / "tests/spec/stdlib/trace_spec.files" / name, d)
+            Path(d, "trace.ndjson").write_text(self.trace)
+            run = subprocess.run([sys.executable, "-c", "import sys, manyan; lib = sys.argv[1]; manyan.find_manyan_lib = lambda: lib; "
+                                  "run = manyan.check('LockTrace', allow_io=True); print(run.output); sys.exit(run.status)",
+                                  os.environ["MANYAN_LIB"]], cwd=d, capture_output=True, text=True,
+                                 env={**os.environ, "PYTHONPATH": str(ROOT / "python")})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 
 @unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
