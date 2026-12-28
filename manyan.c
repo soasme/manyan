@@ -31899,7 +31899,7 @@ static void (*scratch_clean)(void);   /* removes the scratch directories of the 
 
 static volatile pid_t bk_child;   /* -backend's checker, while it runs */
 
-/* SIGINT, SIGTERM or SIGHUP ends the check as it would, but first stops
+/* SIGINT, SIGTERM, SIGHUP or SIGPIPE ends the check as it would, but first stops
    what would outlive it: -backend's checker, the workers, a build of -jit, the run's files
    but the last checkpoint, the command's scratch directories. Taken only
    from the default: a program that loads Manyan keeps its own. */
@@ -31925,8 +31925,8 @@ static void ended_by(int sig) {
     raise(sig);
 }
 static void catch_ends(void) {
-    int sigs[] = {SIGINT, SIGTERM, SIGHUP};
-    for (int i = 0; i < 3; i++) {
+    int sigs[] = {SIGINT, SIGTERM, SIGHUP, SIGPIPE};
+    for (int i = 0; i < 4; i++) {
         struct sigaction was;
         if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == SIG_DFL) signal(sigs[i], ended_by);
     }
@@ -32038,6 +32038,26 @@ static int merge_init(int lo, int hi);
 static int merge_atoms(void);
 
 /* What worker i says, waited for; 0 if it ended. */
+/* Tells worker i to go on. One that died since workers_alive looked fails
+   the write, whose SIGPIPE, blocked and then taken, does not end the search
+   without a word; one sent meanwhile by another is delivered after, as
+   ignoring it here would not. */
+static int worker_go(int i) {
+#if FORKS
+    sigset_t broken, was;
+    sigemptyset(&broken), sigaddset(&broken, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &broken, &was);
+#endif
+    int ok = write(to_worker[i][1], "x", 1) == 1;
+#if FORKS
+    sigset_t pending;
+    int sig;
+    if (!ok && !sigpending(&pending) && sigismember(&pending, SIGPIPE)) sigwait(&broken, &sig);
+    pthread_sigmask(SIG_SETMASK, &was, NULL);
+#endif
+    return ok;
+}
+
 static int worker_said(int i, char *c) {
 #if FORKS
     struct pollfd fd = {.fd = from_worker[i][0], .events = POLLIN};
@@ -32077,7 +32097,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     fflush(stdout);
     workers_alive();   /* a dead one's pipe would end the search by SIGPIPE */
     for (int i = 0; i < nforked; i++)
-        if (write(to_worker[i][1], "x", 1) != 1) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
+        if (!worker_go(i)) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
@@ -32085,7 +32105,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
     char c;
     for (int i = 0; i < nforked; i++) {
-        if (!worker_said(i, &c) || (c == 't' && (write(to_worker[i][1], "x", 1) != 1 || !worker_said(i, &c)))) {   /* its tallies, which did not fit */
+        if (!worker_said(i, &c) || (c == 't' && (!worker_go(i) || !worker_said(i, &c)))) {   /* its tallies, which did not fit */
             fputs("manyan: a worker stopped\n", stderr);
             stop(MANYAN_ERROR);
         }
