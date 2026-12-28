@@ -4,7 +4,7 @@ usage: npm_cli.py DIST
 
 Stages the package from DIST's archives (npm/stage.py), packs it, installs it
 into a scratch prefix, and compares it with the binary it carries: -version,
-a check that ends in a violation, and a spec read from standard input."""
+a check that ends in a violation, and one whose configuration is standard input."""
 import platform
 import shutil
 import subprocess
@@ -42,16 +42,16 @@ def main(dist):
             "manyan.exe" if system == "windows" else "manyan")
         (tmp / "D.tla").write_text(MODEL)
         (tmp / "D.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+        cfg = (tmp / "D.cfg").read_text()
+        cases = [(["-version"], "", 0), (["D"], "", 12), (["D", "-config", "/dev/stdin"], cfg, 12)]
         failed = []
-        for args, stdin, status in ((["-version"], "", None), (["D"], "", 12), (["-lint", "/dev/stdin"], MODEL, None)):
-            if "/dev/stdin" in args and system == "windows":
-                continue
+        for args, stdin, status in cases:
             ours, theirs = run([str(installed), *args], tmp, stdin), run([str(native), *args], tmp, stdin)
-            if ours != theirs or (status is not None and ours[0] != status):
+            if ours != theirs or ours[0] != status:
                 failed.append(f"{args}: {ours}\n  the binary: {theirs}")
     for line in failed:
         print("FAIL", line)
-    print(f"npm command line           {3 - len(failed)}/3")
+    print(f"npm command line           {len(cases) - len(failed)}/{len(cases)}")
     return 1 if failed else 0
 
 
