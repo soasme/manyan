@@ -839,7 +839,14 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
 
 #if FORKS
 #include <dirent.h>
+#ifdef MANYAN_DEPS
+#include <curl/curl.h>
+#include "deps/tls.h"
+#include "deps/unpack.h"
+#endif
 
+static int run_program(char **argv, CliBuf *out, int errors);
+static char *tl_cat(const char *fmt, ...);
 static char *tl_tmp;   /* the fetched repositories' */
 
 static void tl_die(const char *fmt, ...) {
@@ -870,6 +877,90 @@ static char *tl_cat(const char *fmt, ...) {
     vsnprintf(s, (size_t)n + 1, fmt, ap);
     va_end(ap);
     return s;
+}
+
+/* The first of the lines of curl's config that hand a server a token. */
+static int cli_word(const char *s) { return *s && !strpbrk(s, "\"\\\r\n"); }
+
+/* Whether program is on PATH. */
+static int cli_on_path(const char *program) {
+    const char *path = getenv("PATH");
+    for (const char *p = path ? path : "/usr/bin:/bin"; ; p += strcspn(p, ":") + 1) {
+        size_t n = strcspn(p, ":");
+        char *file = tl_cat("%.*s/%s", n ? (int)n : 1, n ? p : ".", program);
+        if (!access(file, X_OK)) return 1;
+        if (!p[n]) return 0;
+    }
+}
+
+/* url's content in file; whether it was had. Only https, and file:// too if
+   local. netrc is used where there is one; auth, if given, is "user:password"
+   or, with no colon, a bearer token, which no redirect takes to another
+   host. */
+static int cli_quiet_fetch;   /* a failure is another way's to report */
+#ifdef MANYAN_DEPS
+static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
+    static int ready;
+    if (!ready++ && curl_global_init(CURL_GLOBAL_DEFAULT)) return 0;
+    CURL *curl = curl_easy_init();
+    FILE *f = curl ? fopen(file, "wb") : NULL;
+    if (!f) { curl_easy_cleanup(curl); return 0; }
+    struct curl_slist *headers = NULL;
+    tls_trust(curl);
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, local ? "https,file" : "https");
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);
+    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
+    /* with no HOME, libcurl asks getpwuid, which crashes a static glibc (#1576) */
+    const char *home = getenv("HOME");
+    if (home && *home) curl_easy_setopt(curl, CURLOPT_NETRC, (long)CURL_NETRC_OPTIONAL);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "git/2.0 (manyan)");
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, f);
+    if (auth && strchr(auth, ':')) curl_easy_setopt(curl, CURLOPT_USERPWD, auth);
+    else if (auth) {
+        headers = curl_slist_append(NULL, tl_cat("Authorization: Bearer %s", auth));
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    }
+    CURLcode code = curl_easy_perform(curl);
+    if (code != CURLE_OK && !cli_quiet_fetch) fprintf(stderr, "manyan: %s: %s\n", url, curl_easy_strerror(code));
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return !fclose(f) && code == CURLE_OK;
+}
+#else
+static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
+    char *argv[16] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file};
+    int n = 11;
+    char *config = NULL;
+    if (auth) {   /* in a file of the scratch directory's: an argument is for all to read */
+        config = tl_cat("%s.auth", file);
+        int fd = open(config, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        char *line = strchr(auth, ':') ? tl_cat("user = \"%s\"\n", auth) : tl_cat("header = \"Authorization: Bearer %s\"\n", auth);
+        if (fd < 0 || write(fd, line, strlen(line)) != (ssize_t)strlen(line) || close(fd)) return 0;
+        argv[n++] = "-K", argv[n++] = config;
+    }
+    argv[n++] = (char *)url;
+    CliBuf none = {0};
+    int status = run_program(argv, &none, cli_quiet_fetch ? 0 : -1);
+    if (config) remove(config);
+    return !status;
+}
+#endif
+
+/* The .tar.gz at archive unpacked in the empty directory dir; whether it
+   was. */
+static int cli_unpack(const char *archive, const char *dir) {
+#ifdef MANYAN_DEPS
+    char error[512];
+    if (!unpack(archive, dir, error, sizeof error)) return 1;
+    fprintf(stderr, "manyan: %s\n", error);
+    return 0;
+#else
+    CliBuf none = {0};
+    return !run_program((char *[]){"tar", "-xzf", (char *)archive, "-C", (char *)dir, NULL}, &none, -1);
+#endif
 }
 
 /* SHA-256 (FIPS 180-4) of n bytes, in hexadecimal. */
@@ -924,7 +1015,31 @@ static void tl_clean(void) {
     if (tl_tmp) run_program((char *[]){"rm", "-rf", "--", tl_tmp, NULL}, &out, -1);
 }
 
-typedef struct TlRepo { const char *url; char *dir, *tags; struct TlRepo *next; } TlRepo;
+/* A repository: on github.com or gitlab.com (forge 1 or 2) read over https,
+   its tags from its ref advertisement and a commit's files from the archive
+   the host gives of it; any other, or one that fails that way, through git,
+   as git is configured (credential helpers, url.insteadOf, proxies). */
+typedef struct TlRepo { const char *url; char *dir, *tags, *head, *path, *tree, *had; int forge, git; struct TlRepo *next; } TlRepo;
+
+/* Whether url is https://github.com/OWNER/NAME or https://gitlab.com/PATH,
+   and its path, without ".git". */
+static int tl_forge(const char *url, char **path) {
+    int forge = !strncmp(url, "https://github.com/", 19) ? 1 : !strncmp(url, "https://gitlab.com/", 19) ? 2 : 0;
+    if (!forge) return 0;
+    char *p = cli_strdup(url + 19);
+    size_t n = strlen(p);
+    while (n && p[n - 1] == '/') p[--n] = 0;
+    if (n > 4 && !strcmp(p + n - 4, ".git")) p[n -= 4] = 0;
+    int parts = 0;
+    for (char *c = p; *c; parts++) {
+        size_t m = strcspn(c, "/");
+        if (!m || *c == '.' || *c == '-' || strspn(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != m) return 0;
+        c += m, c += *c == '/';
+    }
+    if (parts < 2 || (forge == 1 && parts != 2)) return 0;
+    *path = p;
+    return forge;
+}
 
 static TlRepo *tl_repo(const char *url) {
     static TlRepo *repos;
@@ -939,20 +1054,151 @@ static TlRepo *tl_repo(const char *url) {
     }
     TlRepo *r = cli_calloc(1, sizeof *r);
     r->url = url, r->dir = tl_cat("%s/%d", tl_tmp, n++);
-    if (TL_GIT(NULL, 0, "init", "-q", "--bare", "--", r->dir)) tl_die("git init failed");
+    r->forge = tl_forge(url, &r->path);
     r->next = repos;
     return repos = r;
+}
+
+/* r through git from now on. */
+static void tl_use_git(TlRepo *r) {
+    if (!cli_on_path("git"))
+        tl_die("%s needs git, which is not on PATH: install git, or use an https:// source on github.com or gitlab.com", r->url);
+    if (r->forge) r->forge = 0, r->tags = NULL, r->head = NULL, r->tree = NULL, r->had = NULL;
+    if (r->git) return;
+    if (TL_GIT(NULL, 0, "init", "-q", "--bare", "--", r->dir)) tl_die("git init failed");
+    r->git = 1;
+}
+
+/* The host r is read from; MANYAN_TLASM_FORGE, for tests and mirrors, takes
+   the place of https://, and may be a file:// directory. */
+static char *tl_forge_url(TlRepo *r, int *local) {
+    const char *base = getenv("MANYAN_TLASM_FORGE");
+    *local = base && !strncmp(base, "file://", 7);
+    return tl_cat("%s/%s", base && *base ? base : "https:/", r->forge == 1 ? "github.com" : "gitlab.com");
+}
+
+/* GITHUB_TOKEN or GITLAB_TOKEN, if set; never sent to MANYAN_TLASM_FORGE. */
+static const char *tl_token(TlRepo *r) {
+    const char *t = getenv(r->forge == 1 ? "GITHUB_TOKEN" : "GITLAB_TOKEN"), *base = getenv("MANYAN_TLASM_FORGE");
+    return t && cli_word(t) && !(base && *base) ? t : NULL;
+}
+
+/* cli_fetch of a forge's, saying nothing where git may yet serve. */
+static int tl_fetch_url(const char *url, const char *file, int local, const char *auth) {
+    cli_quiet_fetch = cli_on_path("git");
+    int had = cli_fetch(url, file, local, auth);
+    cli_quiet_fetch = 0;
+    return had;
+}
+
+/* r's ref advertisement (git's protocol, version 0) as ls-remote lists its
+   tags, and its HEAD; whether it was had. */
+static int tl_advertised(TlRepo *r) {
+    int local;
+    const char *token = tl_token(r);
+    char *base = tl_forge_url(r, &local), *file = tl_cat("%s.refs", r->dir);
+    char *url = tl_cat("%s/%s.git/info/refs%s", base, r->path, local ? "" : "?service=git-upload-pack");
+    if (!tl_fetch_url(url, file, local, token ? tl_cat("%s:%s", r->forge == 1 ? "x-access-token" : "oauth2", token) : NULL)) return 0;
+    char *text = cli_read_file(file);
+    if (!text) return 0;
+    CliBuf tags = {0};
+    put_string(&tags, "");
+    int ended = 0;
+    for (size_t at = 0, size = cli_read_size; at + 4 <= size;) {
+        char head[5] = {0};
+        memcpy(head, text + at, 4);
+        if (strspn(head, "0123456789abcdef") != 4) return 0;
+        size_t n = strtoul(head, NULL, 16);
+        if (!n) { at += 4, ended++; continue; }
+        if (n < 4 || n > size - at) return 0;
+        const char *line = text + at + 4;
+        size_t len = n - 4;
+        at += n;
+        if (len < 42 || strspn(line, "0123456789abcdef") != 40 || line[40] != ' ') continue;
+        const char *name = line + 41;
+        size_t m = 0;
+        while (41 + m < len && name[m] && name[m] != '\n') m++;
+        if (m == 4 && !strncmp(name, "HEAD", 4)) r->head = cli_strndup(line, 40);
+        else if (m > 10 && !strncmp(name, "refs/tags/", 10) && !memchr(name, '\t', m))
+            put_format(&tags, "%.40s\t%.*s\n", line, (int)m, name);
+        ended = 0;
+    }
+    if (!ended) return 0;   /* cut short */
+    r->tags = tags.s;
+    return 1;
+}
+
+/* Whether a .gitattributes in dir or below makes an archive's files differ
+   from the commit's. */
+static int tl_rewrites(const char *dir) {
+    DIR *d = opendir(dir);
+    int rewrites = !d;
+    for (struct dirent *e; !rewrites && d && (e = readdir(d));) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char *path = tl_cat("%s/%s", dir, e->d_name), *text;
+        struct stat st;
+        if (lstat(path, &st)) continue;
+        if (S_ISDIR(st.st_mode)) rewrites = tl_rewrites(path);
+        else if (!strcmp(e->d_name, ".gitattributes") && (text = cli_read_file(path)))
+            rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident");
+    }
+    if (d) closedir(d);
+    return rewrites;
+}
+
+/* commit's files in r->tree, from the host's archive of it; whether they were
+   had as the commit has them. */
+static int tl_archive(TlRepo *r, const char *commit) {
+    if (r->had && !strcmp(r->had, commit)) return 1;
+    if (strlen(commit) != 40 || strspn(commit, "0123456789abcdef") != 40) return 0;
+    char *dir = tl_cat("%s.%s", r->dir, commit), *file = tl_cat("%s.tar.gz", dir);
+    struct stat st;
+    if (lstat(dir, &st)) {
+        int local;
+        const char *token = tl_token(r), *name = strrchr(r->path, '/') + 1;
+        char *base = tl_forge_url(r, &local), *url;
+        if (!token) url = r->forge == 1 ? tl_cat("%s/%s/archive/%s.tar.gz", base, r->path, commit)
+                                        : tl_cat("%s/%s/-/archive/%s/%s-%s.tar.gz", base, r->path, commit, name, commit);
+        else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/tarball/%s", r->path, commit);
+        else {
+            CliBuf id = {0};
+            for (const char *c = r->path; *c; c++) *c == '/' ? put_string(&id, "%2F") : put(&id, c, 1);
+            url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", id.s, commit);
+        }
+        if (!tl_fetch_url(url, file, local, token) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
+    }
+    /* the archive's one directory is the commit's root */
+    char *top = NULL;
+    int entries = 0;
+    DIR *d = opendir(dir);
+    for (struct dirent *e; d && (e = readdir(d));)
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "pax_global_header")) top = tl_cat("%s/%s", dir, e->d_name), entries++;
+    if (d) closedir(d);
+    if (entries != 1 || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
+    if (tl_rewrites(top)) return 0;
+    r->tree = top, r->had = cli_strdup(commit);
+    return 1;
 }
 
 /* The repository's tags, a line "object\trefs/tags/name" each; an annotated
    tag has a second, "name^{}", with its commit. */
 static const char *tl_tags(TlRepo *r) {
-    if (!r->tags) {
-        CliBuf b = {0};
-        if (TL_GIT(&b, 0, "ls-remote", "--tags", "--", r->url)) tl_die("cannot read %s", r->url);
-        r->tags = b.s;
-    }
-    return r->tags;
+    if (r->tags) return r->tags;
+    if (r->forge && tl_advertised(r)) return r->tags;
+    tl_use_git(r);
+    CliBuf b = {0};
+    if (TL_GIT(&b, 0, "ls-remote", "--tags", "--", r->url)) tl_die("cannot read %s", r->url);
+    return r->tags = b.s;
+}
+
+/* The commit r's HEAD names. */
+static char *tl_head(TlRepo *r) {
+    tl_tags(r);
+    if (r->forge && r->head) return r->head;
+    tl_use_git(r);
+    CliBuf head = {0};
+    if (TL_GIT(&head, 0, "ls-remote", "--", r->url, "HEAD") || head.n < 40) tl_die("cannot read %s", r->url);
+    return cli_strndup(head.s, strcspn(head.s, "\t"));
 }
 
 /* The next tag of at's lines: its name and commit; 0 past the last. */
@@ -979,8 +1225,10 @@ static char *tl_tag_commit(TlRepo *r, const char *tag) {
     return NULL;
 }
 
-/* commit's objects in r, fetched once. */
+/* commit's files or objects in r, fetched once. */
 static void tl_fetch(TlRepo *r, const char *commit) {
+    if (r->forge && tl_archive(r, commit)) return;
+    tl_use_git(r);
     char *git = tl_cat("--git-dir=%s", r->dir), *object = tl_cat("%s^{commit}", commit);
     if (!TL_GIT(NULL, 1, git, "cat-file", "-e", object)) return;
     if (TL_GIT(NULL, 1, git, "fetch", "-q", "--no-tags", "--depth=1", "--", r->url, commit) || TL_GIT(NULL, 1, git, "cat-file", "-e", object))
@@ -989,11 +1237,35 @@ static void tl_fetch(TlRepo *r, const char *commit) {
     if (TL_GIT(NULL, 1, git, "cat-file", "-e", object)) tl_die("%s has no commit %s", r->url, commit);
 }
 
+/* The regular file at path under dir, through directories that are no links:
+   1 with its content in out, 0 if there is none, -1 if it is none such. */
+static int tl_tree_file(const char *dir, const char *path, CliBuf *out) {
+    struct stat st;
+    for (const char *c = strchr(path, '/'); c; c = strchr(c + 1, '/'))
+        if (lstat(tl_cat("%s/%.*s", dir, (int)(c - path), path), &st) || !S_ISDIR(st.st_mode)) return 0;
+    char *file = tl_cat("%s/%s", dir, path), *text;
+    if (lstat(file, &st)) return 0;
+    if (!S_ISREG(st.st_mode) || !(text = cli_read_file(file))) return -1;
+    put(out, text, cli_read_size);
+    put(out, "", 0);
+    return 1;
+}
+
 /* The regular file at path of commit, or NULL if there is none. */
 static int tl_blob(TlRepo *r, const char *commit, const char *path, CliBuf *out) {
-    char *git = tl_cat("--git-dir=%s", r->dir);
     CliBuf entry = {0};
     tl_fetch(r, commit);
+    if (r->forge) {
+        int had = tl_tree_file(r->tree, path, out);
+        if (had < 0) tl_die("%s of %s is not a regular file", path, r->url);
+        if (had) return 1;
+        /* A package need not have a manifest; another file missing may be left
+           out of the archive, by attributes the archive does not hold. */
+        if (!strcmp(path, "tlasm.json") || !cli_on_path("git")) return 0;
+        tl_use_git(r);
+        tl_fetch(r, commit);
+    }
+    char *git = tl_cat("--git-dir=%s", r->dir);
     if (TL_GIT(&entry, 0, git, "--literal-pathspecs", "ls-tree", commit, "--", path)) tl_die("cannot read %s of %s", path, r->url);
     if (!entry.n) return 0;
     if (strncmp(entry.s, "100644 blob ", 12) && strncmp(entry.s, "100755 blob ", 12)) tl_die("%s of %s is not a regular file", path, r->url);
@@ -1506,6 +1778,15 @@ static void tl_files(TlPackage *p, CliJson *given) {
                 tl_add_file(p, tl_cat("%s%s", sub, e->d_name));
         }
         if (d) closedir(d);
+    } else if (r->forge && (tl_fetch(r, p->commit), r->forge)) {
+        const char *sub = "modules/";
+        struct stat st;
+        DIR *d = !lstat(tl_cat("%s/modules", r->tree), &st) && S_ISDIR(st.st_mode) ? opendir(tl_cat("%s/modules", r->tree)) : NULL;
+        if (!d) sub = "", d = opendir(r->tree);
+        for (struct dirent *e; d && (e = readdir(d));)
+            if (tl_ends(e->d_name, ".tla") && tl_module_file(e->d_name) && !lstat(tl_cat("%s/%s%s", r->tree, sub, e->d_name), &st) && S_ISREG(st.st_mode))
+                tl_add_file(p, tl_cat("%s%s", sub, e->d_name));
+        if (d) closedir(d);
     } else {
         char *git = tl_cat("--git-dir=%s", r->dir);
         CliBuf b = {0};
@@ -1958,9 +2239,7 @@ static CliJson *tl_new_dependency(const char *url, const char *tag, const char *
         for (const char *at = tl_tags(r); tl_next_tag(&at, &t, &c);)
             if (tl_version(t, v) && (!found || tl_compare(v, best) > 0)) found = t, commit = c, memcpy(best, v, sizeof v);
     if (!commit) {
-        CliBuf head = {0};
-        if (TL_GIT(&head, 0, "ls-remote", "--", url, "HEAD") || head.n < 40) tl_die("cannot read %s", url);
-        commit = cli_strndup(head.s, strcspn(head.s, "\t"));
+        commit = tl_head(r);
     }
     if (found && tl_version(found, v)) {
         const char *digits = found + (*found == 'v');
@@ -2063,6 +2342,36 @@ static TlModel tl_model(const char *root, const char *in, CliJson *m, int i) {
 
 /* manyan -test: checks each of the root package's models with this program,
    writing nothing, and compares what it gives with its "result". */
+/* -DTLA-Library= of the package's own modules, at dir, after those of the
+   user's JAVA_TOOL_OPTIONS: the directories of its manifest's "modules", else
+   modules/, else its root (#1590). Models may lie elsewhere. */
+static char *tl_library(const char *dir, CliJson *manifest) {
+    const char *given = getenv("JAVA_TOOL_OPTIONS");
+    given = given ? strstr(given, "-DTLA-Library=") : NULL;
+    CliBuf b = {0};
+    put_string(&b, "-DTLA-Library=");
+    if (given) put(&b, given + 14, strcspn(given + 14, " \t\n")), put_string(&b, ":");
+    CliJson *files = cli_json_get(manifest, "modules");
+    int n = files && files->kind == 'a' ? files->n : 0;
+    struct stat st;
+    for (int i = 0; i < (n ? n : 1); i++) {
+        char *path;
+        if (n) {
+            const char *file = files->v[i]->kind == 's' ? files->v[i]->s : "";
+            if (!tl_module_file(file)) tl_die("%stlasm.json: not a module's path: %s", dir, file);
+            const char *slash = strrchr(file, '/');
+            path = tl_cat("%s%.*s", dir, slash ? (int)(slash - file) : 0, file);
+        } else {
+            path = tl_cat("%smodules", dir);
+            if (stat(path, &st) || !S_ISDIR(st.st_mode)) path = tl_cat("%s", dir);
+        }
+        if (!*path) path = tl_cat(".");
+        if (strchr(path, ':')) tl_die("TLA-Library cannot name a directory with a ':': %s", path);
+        put_format(&b, "%s%s", i ? ":" : "", path);
+    }
+    return b.s;
+}
+
 static int tl_test(const TlWorkspace *w, int cur) {
     /* the models of the project it is run in; from a workspace's root, each
        member's too */
@@ -2086,12 +2395,14 @@ static int tl_test(const TlWorkspace *w, int cur) {
     }
     TlModel *t = cli_calloc((size_t)total, sizeof *t);
     const char **dirs = cli_calloc((size_t)total, sizeof *dirs), **in = cli_calloc((size_t)total, sizeof *in);
+    char **library = cli_calloc((size_t)total, sizeof *library);
     int n = 0;
     for (int i = first; i <= last; i++) {
         CliJson *models = cli_json_get(w->v[i].manifest, "models");
         for (int k = 0; models && k < models->n; k++, n++) {
             dirs[n] = tl_dir(w, w->v[i].rel), in[n] = i == cur ? "" : tl_cat("%s/", w->v[i].rel);
             t[n] = tl_model(dirs[n], in[n], models->v[k], k);
+            library[n] = tl_library(dirs[n], w->v[i].manifest);
         }
     }
     char self[4096];
@@ -2099,9 +2410,10 @@ static int tl_test(const TlWorkspace *w, int cur) {
     int failed = 0;
     for (int i = 0; i < total; i++) {
         int nopts = t[i].options ? t[i].options->n : 0, k = 0;
-        char **argv = cli_calloc((size_t)nopts + 6, sizeof *argv);
+        char **argv = cli_calloc((size_t)nopts + 7, sizeof *argv);
         argv[k++] = self, argv[k++] = tl_cat("%s%s", dirs[i], t[i].spec), argv[k++] = "-noTE";
         argv[k++] = "-config", argv[k++] = tl_cat("%s%s", dirs[i], t[i].config);
+        argv[k++] = library[i];
         for (int a = 0; a < nopts; a++) argv[k++] = t[i].options->v[a]->s;
         CliBuf out = {0};
         int status = run_program(argv, &out, 1);
@@ -2299,7 +2611,7 @@ static char *bk_tmp(void) {
 /* url's content in file; whether it was had. Only https; file:// too where the index came from one. */
 static int bk_try_fetch(const char *url, const char *file, int local) {
     if (strncmp(url, "https://", 8) && !(local && !strncmp(url, "file://", 7))) bk_die("%s is not an https:// URL", url);
-    return !bk_call((char *[]){"curl", "-gfsSL", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, (char *)url, NULL});
+    return cli_fetch(url, file, local, NULL);
 }
 
 static void bk_fetch(const char *url, const char *file, int local) {
@@ -2487,7 +2799,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_check_entries(archive, c->name);
     char *x = tl_cat("%s/x", tmp);
     bk_mkdirs(x);
-    if (bk_call((char *[]){"tar", "-xzf", archive, "-C", x, NULL}) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
+    if (!cli_unpack(archive, x) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
     char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
     if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
     char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
