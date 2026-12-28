@@ -23,24 +23,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Comm", [], .bind
-  (.all)
-  "A"
-  (.op "SUBSET" [.name "Int"])
-  (.bind
-    (.all)
-    "B"
-    (.op "SUBSET" [.name "Int"])
-    (.op
-      "="
-      [.op
-         "F"
-         [.op "\\cap" [.name "A", .name "B"]],
-       .op
-         "F"
-         [.op
-            "\\cup"
-            [.name "A", .name "B"]]])))] }
+      ("Comm", [], .bind (.all) "A" (.op "SUBSET" [.name "Int"]) (.bind (.all) "B" (.op "SUBSET" [.name "Int"]) (.op "=" [.op "F" [.op "\\cap" [.name "A", .name "B"]], .op "F" [.op "\\cup" [.name "A", .name "B"]]])))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -116,24 +99,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Comm == \A A \in (SUBSET Int) : \A B \in (SUBSET Int) : F(A \cap B) = F(A \cup B) -/
 theorem «lookup_Comm» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Comm" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "A"
-  (.op "SUBSET" [.name "Int"])
-  (.bind
-    (.all)
-    "B"
-    (.op "SUBSET" [.name "Int"])
-    (.op
-      "="
-      [.op
-         "F"
-         [.op "\\cap" [.name "A", .name "B"]],
-       .op
-         "F"
-         [.op
-            "\\cup"
-            [.name "A", .name "B"]]]))))) :=
+    (S M c).lookup "Comm" = some (.exp (M.den (S M c) (.bind (.all) "A" (.op "SUBSET" [.name "Int"]) (.bind (.all) "B" (.op "SUBSET" [.name "Int"]) (.op "=" [.op "F" [.op "\\cap" [.name "A", .name "B"]], .op "F" [.op "\\cup" [.name "A", .name "B"]]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
@@ -347,24 +313,7 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A A \in (SUBSET Int) : \A B \in (SUBSET Int) : F(A \cap B) = F(A \cup B) -/
 def claim_Comm : Expr :=
-  .bind
-  (.all)
-  "A"
-  (.op "SUBSET" [.name "Int"])
-  (.bind
-    (.all)
-    "B"
-    (.op "SUBSET" [.name "Int"])
-    (.op
-      "="
-      [.op
-         "F"
-         [.op "\\cap" [.name "A", .name "B"]],
-       .op
-         "F"
-         [.op
-            "\\cup"
-            [.name "A", .name "B"]]]))
+  .bind (.all) "A" (.op "SUBSET" [.name "Int"]) (.bind (.all) "B" (.op "SUBSET" [.name "Int"]) (.op "=" [.op "F" [.op "\\cap" [.name "A", .name "B"]], .op "F" [.op "\\cup" [.name "A", .name "B"]]]))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

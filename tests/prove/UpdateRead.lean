@@ -23,51 +23,8 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("TypeOK", [], .op
-  "\\in"
-  [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]),
-      ("Gossip", ["n", "o"], .op
-  "="
-  [.op "'" [.name "counter"],
-   .except
-     (.name "counter")
-     [([.name "o"],
-       .bind
-         (.fcn)
-         "v"
-         (.name "Node")
-         (.op
-           "IF"
-           [.op
-              ">"
-              [.op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "n"],
-                  .name "v"],
-               .op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "o"],
-                  .name "v"]],
-            .op
-              "app"
-              [.op
-                 "app"
-                 [.name "counter", .name "n"],
-               .name "v"],
-            .op
-              "app"
-              [.op
-                 "app"
-                 [.name "counter", .name "o"],
-               .name "v"]]))]])] }
+      ("TypeOK", [], .op "\\in" [.name "counter", .op "->" [.name "Node", .op "->" [.name "Node", .name "Nat"]]]),
+      ("Gossip", ["n", "o"], .op "=" [.op "'" [.name "counter"], .except (.name "counter") [([.name "o"], .bind (.fcn) "v" (.name "Node") (.op "IF" [.op ">" [.op "app" [.op "app" [.name "counter", .name "n"], .name "v"], .op "app" [.op "app" [.name "counter", .name "o"], .name "v"]], .op "app" [.op "app" [.name "counter", .name "n"], .name "v"], .op "app" [.op "app" [.name "counter", .name "o"], .name "v"]]))]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -144,56 +101,13 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- TypeOK == counter \in [Node -> [Node -> Nat]] -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "counter", .op "->" [.name "Node", .op "->" [.name "Node", .name "Nat"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Gossip(n, o) == counter' = [counter EXCEPT ![o] = [v \in Node |-> IF counter[n][v] > counter[o][v] THEN counter[n][v] ELSE counter[o][v]]] -/
 theorem «lookup_Gossip» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Gossip" = some (.op fun as => M.den (M.bindParams ["n", "o"] as ++ S M c) (.op
-  "="
-  [.op "'" [.name "counter"],
-   .except
-     (.name "counter")
-     [([.name "o"],
-       .bind
-         (.fcn)
-         "v"
-         (.name "Node")
-         (.op
-           "IF"
-           [.op
-              ">"
-              [.op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "n"],
-                  .name "v"],
-               .op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "o"],
-                  .name "v"]],
-            .op
-              "app"
-              [.op
-                 "app"
-                 [.name "counter", .name "n"],
-               .name "v"],
-            .op
-              "app"
-              [.op
-                 "app"
-                 [.name "counter", .name "o"],
-               .name "v"]]))]])) :=
+    (S M c).lookup "Gossip" = some (.op fun as => M.den (M.bindParams ["n", "o"] as ++ S M c) (.op "=" [.op "'" [.name "counter"], .except (.name "counter") [([.name "o"], .bind (.fcn) "v" (.name "Node") (.op "IF" [.op ">" [.op "app" [.op "app" [.name "counter", .name "n"], .name "v"], .op "app" [.op "app" [.name "counter", .name "o"], .name "v"]], .op "app" [.op "app" [.name "counter", .name "n"], .name "v"], .op "app" [.op "app" [.name "counter", .name "o"], .name "v"]]))]])) :=
   lookup_flat (D := D) (ps := ["n", "o"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -435,88 +349,7 @@ theorem none_12 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A n \in Node : \A o \in Node : \A v \in Node : TypeOK => (counter[o][v] < counter[n][v] => [counter EXCEPT ![o] = [w \in Node |-> IF counter[n][w] > counter[o][w] THEN counter[n][w] ELSE counter[o][w]]][o][v] # counter[o][v]) -/
 def claim_Changes : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.bind
-      (.all)
-      "v"
-      (.name "Node")
-      (.op
-        "=>"
-        [.name "TypeOK",
-         .op
-           "=>"
-           [.op
-              "<"
-              [.op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "o"],
-                  .name "v"],
-               .op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "n"],
-                  .name "v"]],
-            .op
-              "#"
-              [.op
-                 "app"
-                 [.op
-                    "app"
-                    [.except
-                       (.name "counter")
-                       [([.name "o"],
-                         .bind
-                           (.fcn)
-                           "w"
-                           (.name "Node")
-                           (.op
-                             "IF"
-                             [.op
-                                ">"
-                                [.op
-                                   "app"
-                                   [.op
-                                      "app"
-                                      [.name "counter",
-                                       .name "n"],
-                                    .name "w"],
-                                 .op
-                                   "app"
-                                   [.op
-                                      "app"
-                                      [.name "counter",
-                                       .name "o"],
-                                    .name "w"]],
-                              .op
-                                "app"
-                                [.op
-                                   "app"
-                                   [.name "counter", .name "n"],
-                                 .name "w"],
-                              .op
-                                "app"
-                                [.op
-                                   "app"
-                                   [.name "counter", .name "o"],
-                                 .name "w"]]))],
-                     .name "o"],
-                  .name "v"],
-               .op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "o"],
-                  .name "v"]]]])))
+  .bind (.all) "n" (.name "Node") (.bind (.all) "o" (.name "Node") (.bind (.all) "v" (.name "Node") (.op "=>" [.name "TypeOK", .op "=>" [.op "<" [.op "app" [.op "app" [.name "counter", .name "o"], .name "v"], .op "app" [.op "app" [.name "counter", .name "n"], .name "v"]], .op "#" [.op "app" [.op "app" [.except (.name "counter") [([.name "o"], .bind (.fcn) "w" (.name "Node") (.op "IF" [.op ">" [.op "app" [.op "app" [.name "counter", .name "n"], .name "w"], .op "app" [.op "app" [.name "counter", .name "o"], .name "w"]], .op "app" [.op "app" [.name "counter", .name "n"], .name "w"], .op "app" [.op "app" [.name "counter", .name "o"], .name "w"]]))], .name "o"], .name "v"], .op "app" [.op "app" [.name "counter", .name "o"], .name "v"]]]])))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

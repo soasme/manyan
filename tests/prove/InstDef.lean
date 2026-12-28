@@ -26,21 +26,9 @@ def m : Module :=
     defs := [
       ("low", [], .name "s"),
       ("Init", [], .op "=" [.name "s", .int 0]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "s"], .int 1]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]),
-      ("Inv", [], .op
-  "\\in"
-  [.name "s",
-   .op
-     "{}"
-     [.int 0, .int 1, .int 2]]),
+      ("Next", [], .op "=" [.op "'" [.name "s"], .int 1]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]),
+      ("Inv", [], .op "\\in" [.name "s", .op "{}" [.int 0, .int 1, .int 2]]),
       ("Refined", [], .name "C!Spec"),
       ("Refines", [], .op "=>" [.name "Spec", .name "C!Spec"])] }
 
@@ -59,15 +47,8 @@ def mods : List Module := [
     assumes := [],
     defs := [
       ("Init", [], .op "=" [.name "low", .int 0]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "low"], .int 1]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "low"]]])] }]
+      ("Next", [], .op "=" [.op "'" [.name "low"], .int 1]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "low"]]])] }]
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := []
@@ -98,33 +79,12 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("low", [], .name "s"),
   ("C!$low", [], .name "low"),
   ("C!Init", [], .op "=" [.name "C!$low", .int 0]),
-  ("C!Next", [], .op
-  "="
-  [.op "'" [.name "C!$low"], .int 1]),
-  ("C!Spec", [], .op
-  "/\\"
-  [.name "C!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "C!Next", .name "C!$low"]]]),
+  ("C!Next", [], .op "=" [.op "'" [.name "C!$low"], .int 1]),
+  ("C!Spec", [], .op "/\\" [.name "C!Init", .op "[]" [.op "[A]_" [.name "C!Next", .name "C!$low"]]]),
   ("Init", [], .op "=" [.name "s", .int 0]),
-  ("Next", [], .op
-  "="
-  [.op "'" [.name "s"], .int 1]),
-  ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]),
-  ("Inv", [], .op
-  "\\in"
-  [.name "s",
-   .op
-     "{}"
-     [.int 0, .int 1, .int 2]]),
+  ("Next", [], .op "=" [.op "'" [.name "s"], .int 1]),
+  ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]),
+  ("Inv", [], .op "\\in" [.name "s", .op "{}" [.int 0, .int 1, .int 2]]),
   ("Refined", [], .name "C!Spec"),
   ("Refines", [], .op "=>" [.name "Spec", .name "C!Spec"])]
 
@@ -247,22 +207,13 @@ theorem «lookup_C!Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- C!Next == ? -/
 theorem «lookup_C!Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "C!Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "C!$low"], .int 1]))) :=
+    (S M c).lookup "C!Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "C!$low"], .int 1]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- C!Spec == ? -/
 theorem «lookup_C!Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "C!Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "C!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "C!Next", .name "C!$low"]]]))) :=
+    (S M c).lookup "C!Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "C!Init", .op "[]" [.op "[A]_" [.name "C!Next", .name "C!$low"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -274,31 +225,19 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == s' = 1 -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "s"], .int 1]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "s"], .int 1]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_s -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- Inv == s \in {0, 1, 2} -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "s",
-   .op
-     "{}"
-     [.int 0, .int 1, .int 2]]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "\\in" [.name "s", .op "{}" [.int 0, .int 1, .int 2]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
@@ -544,23 +483,11 @@ def claim_Refines_12 : Expr :=
 
 /-- <1>3. Inv /\ [Next]_s => Inv' -/
 def claim_Refines_13 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "[A]_" [.name "Next", .name "s"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "s"]], .op "'" [.name "Inv"]]
 
 /-- <1>4. Inv /\ [Next]_s => [C!Next]_low -/
 def claim_Refines_14 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "[A]_" [.name "Next", .name "s"]],
-   .op "[A]_" [.name "C!Next", .name "low"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "s"]], .op "[A]_" [.name "C!Next", .name "low"]]
 
 /-- <1> QED of THEOREM Spec => C!Spec -/
 def claim_Refines_qed : Expr :=
@@ -686,24 +613,7 @@ theorem Refines_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "C!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "C!Next", .name "C!$low"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) ((hr _ (fun _ h => by simp at h)).trans (by first | (unfold_defs [«lookup_low», «lookup_C!$low»]; done) | sorry)))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "C!Init", .op "[]" [.op "[A]_" [.name "C!Next", .name "C!$low"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) ((hr _ (fun _ h => by simp at h)).trans (by first | (unfold_defs [«lookup_low», «lookup_C!$low»]; done) | sorry)))))))
     (by decide) (fun b ⟨H0, Hb⟩ => ⟨atom_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).1, box_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).2⟩)
 
 end InstDef

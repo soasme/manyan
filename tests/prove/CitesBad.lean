@@ -332,70 +332,23 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A n \in Nat : Half(n + n) = n + 1 -/
 def claim_Halved : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "n", .name "n"]],
-     .op "+" [.name "n", .int 1]])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "n", .name "n"]], .op "+" [.name "n", .int 1]])
 
 /-- THEOREM \A m \in Nat : Half(m + m) = m + 1 -/
 def claim_Two : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "m", .name "m"]],
-     .op "+" [.name "m", .int 1]])
+  .bind (.all) "m" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "m", .name "m"]], .op "+" [.name "m", .int 1]])
 
 /-- <1>. k + k \in Nat -/
 def claim_Sum_1 : Expr :=
-  .bind
-  (.all)
-  "k"
-  (.name "Nat")
-  (.op
-    "\\in"
-    [.op "+" [.name "k", .name "k"],
-     .name "Nat"])
+  .bind (.all) "k" (.name "Nat") (.op "\\in" [.op "+" [.name "k", .name "k"], .name "Nat"])
 
 /-- <1> QED of THEOREM \A k \in Nat : Half(k + k + (k + k)) = k + k + 1 -/
 def claim_Sum_qed : Expr :=
-  .bind
-  (.all)
-  "k"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op
-          "+"
-          [.op "+" [.name "k", .name "k"],
-           .op "+" [.name "k", .name "k"]]],
-     .op
-       "+"
-       [.op "+" [.name "k", .name "k"],
-        .int 1]])
+  .bind (.all) "k" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.op "+" [.name "k", .name "k"], .op "+" [.name "k", .name "k"]]], .op "+" [.op "+" [.name "k", .name "k"], .int 1]])
 
 /-- THEOREM \A i \in Nat : i + 0 = i -/
 def claim_Free : Expr :=
-  .bind
-  (.all)
-  "i"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "i", .int 0],
-     .name "i"])
+  .bind (.all) "i" (.name "Nat") (.op "=" [.op "+" [.name "i", .int 0], .name "i"])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

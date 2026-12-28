@@ -298,50 +298,15 @@ theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <2>1 QED of <1>1. SUFFICES \A y \in S : y = x -/
 def claim_Same_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op
-      "=>"
-      [.bind
-         (.all)
-         "y"
-         (.name "S")
-         (.op "=" [.name "y", .name "x"]),
-       .op "\\in" [.name "x", .name "S"]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "=>" [.bind (.all) "y" (.name "S") (.op "=" [.name "y", .name "x"]), .op "\\in" [.name "x", .name "S"]]))
 
 /-- <1>2 QED of THEOREM \A S : \A x \in S : x \in S -/
 def claim_Same_11_rest : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.bind
-      (.all)
-      "y"
-      (.name "S")
-      (.op "=" [.name "y", .name "x"])))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.bind (.all) "y" (.name "S") (.op "=" [.name "y", .name "x"])))
 
 /-- QED of THEOREM \A S : \A x \in S : x \in S -/
 def claim_Same_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -379,11 +344,7 @@ theorem Same_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Same_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Same_11_qed { cur := s, nxt := t }))
     (h_Same_11_rest : ∀ s t, M.holds (M.den (S M c) claim_Same_11_rest { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Same_qed { cur := s, nxt := t }) :=
-  mp M c [Hyp.new "S" (.name "$any"), Hyp.new "x" (.name "S")] (.bind
-  (.all)
-  "y"
-  (.name "S")
-  (.op "=" [.name "y", .name "x"])) (.op "\\in" [.name "x", .name "S"]) (by decide +kernel) h_Same_11_qed h_Same_11_rest
+  mp M c [Hyp.new "S" (.name "$any"), Hyp.new "x" (.name "S")] (.bind (.all) "y" (.name "S") (.op "=" [.name "y", .name "x"])) (.op "\\in" [.name "x", .name "S"]) (by decide +kernel) h_Same_11_qed h_Same_11_rest
 
 /-- Same, of its steps, in the module's definitions. -/
 theorem Same_steps {U : Type} (M : Model U) (c : Consts U)

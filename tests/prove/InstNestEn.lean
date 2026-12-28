@@ -38,12 +38,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("KEn", [], .op
-  "ENABLED"
-  [.op
-     "="
-     [.op "'" [.name "z^2.InstNestEnK"],
-      .name "z"]])] }]
+      ("KEn", [], .op "ENABLED" [.op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "z"]])] }]
 
 /-- The modules as written, or pruned: `mods` is them with each of those
 `twinned` names, which has `ENABLED`, replaced by its twin (§17.8). -/
@@ -59,11 +54,7 @@ def mods1 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("KEn", [], .op
-  "ENABLED"
-  [.op
-     "="
-     [.op "'" [.name "z"], .name "z"]])] }]
+      ("KEn", [], .op "ENABLED" [.op "=" [.op "'" [.name "z"], .name "z"]])] }]
 
 def twinned : List _root_.String := ["InstNestEnK"]
 
@@ -96,40 +87,8 @@ theorem hfl : flattenParts mods m [] (mods.length + 1) false = .ok fm :=
 def D : List (_root_.String × List _root_.String × Expr) := [
   ("V!$y", [], .name "x"),
   ("V!K!$z", [], .name "V!$y"),
-  ("V!K!KEn", [], .op
-  "ENABLED"
-  [.op
-     "$in"
-     [.op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!K!$z"],
-      .op
-        "<<>>"
-        [.op
-           "<<>>"
-           [.name "y^3.InstNestEnN", .name "V!$y"]],
-      .op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!$y"]]]),
-  ("V!NInit", [], .op
-  "ENABLED"
-  [.op
-     "$in"
-     [.op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!K!$z"],
-      .op
-        "<<>>"
-        [.op
-           "<<>>"
-           [.name "y^4.InstNestEnN", .name "V!$y"]],
-      .op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!$y"]]]),
+  ("V!K!KEn", [], .op "ENABLED" [.op "$in" [.op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!K!$z"], .op "<<>>" [.op "<<>>" [.name "y^3.InstNestEnN", .name "V!$y"]], .op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!$y"]]]),
+  ("V!NInit", [], .op "ENABLED" [.op "$in" [.op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!K!$z"], .op "<<>>" [.op "<<>>" [.name "y^4.InstNestEnN", .name "V!$y"]], .op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!$y"]]]),
   ("Refines", [], .op "=>" [.name "V!NInit", .bool true])]
 
 /-- An expression that names none of the names the flattening makes. -/
@@ -181,45 +140,13 @@ theorem «lookup_V!K!$z» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- V!K!KEn == ? -/
 theorem «lookup_V!K!KEn» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "V!K!KEn" = some (.exp (M.den (S M c) (.op
-  "ENABLED"
-  [.op
-     "$in"
-     [.op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!K!$z"],
-      .op
-        "<<>>"
-        [.op
-           "<<>>"
-           [.name "y^3.InstNestEnN", .name "V!$y"]],
-      .op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!$y"]]]))) :=
+    (S M c).lookup "V!K!KEn" = some (.exp (M.den (S M c) (.op "ENABLED" [.op "$in" [.op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!K!$z"], .op "<<>>" [.op "<<>>" [.name "y^3.InstNestEnN", .name "V!$y"]], .op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!$y"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
 /-- V!NInit == ? -/
 theorem «lookup_V!NInit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "V!NInit" = some (.exp (M.den (S M c) (.op
-  "ENABLED"
-  [.op
-     "$in"
-     [.op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!K!$z"],
-      .op
-        "<<>>"
-        [.op
-           "<<>>"
-           [.name "y^4.InstNestEnN", .name "V!$y"]],
-      .op
-        "="
-        [.op "'" [.name "z^2.InstNestEnK"],
-         .name "V!$y"]]]))) :=
+    (S M c).lookup "V!NInit" = some (.exp (M.den (S M c) (.op "ENABLED" [.op "$in" [.op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!K!$z"], .op "<<>>" [.op "<<>>" [.name "y^4.InstNestEnN", .name "V!$y"]], .op "=" [.op "'" [.name "z^2.InstNestEnK"], .name "V!$y"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 

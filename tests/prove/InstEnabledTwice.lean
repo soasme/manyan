@@ -52,12 +52,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "v"]])] }]
 
 /-- The module as written, and the modules it uses: `m` and `mods` are these
 with what each extends written in place of its `EXTENDS`, as flattening them
@@ -94,12 +89,7 @@ def mods0 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "v"]])] }]
 
 theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
@@ -136,11 +126,7 @@ def mods1 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v"], .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v"], .name "v"]])] }]
 
 def twinned : List _root_.String := ["InstEnabledN"]
 
@@ -173,12 +159,7 @@ theorem hfl : flattenParts mods m [] (mods.length + 1) false = .ok fm :=
 def D : List (_root_.String × List _root_.String × Expr) := [
   ("Id", ["x"], .name "x"),
   ("I!$v", [], .int 0),
-  ("I!Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "I!$v"]]),
+  ("I!Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "I!$v"]]),
   ("Goal", [], .op "=>" [.name "I!Moves", .name "I!Moves"])]
 
 /-- An expression that names none of the names the flattening makes. -/
@@ -266,12 +247,7 @@ theorem «lookup_I!$v» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- I!Moves == ? -/
 theorem «lookup_I!Moves» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "I!Moves" = some (.exp (M.den (S M c) (.op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "I!$v"]]))) :=
+    (S M c).lookup "I!Moves" = some (.exp (M.den (S M c) (.op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "I!$v"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 

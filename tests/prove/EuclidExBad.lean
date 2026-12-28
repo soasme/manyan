@@ -24,129 +24,16 @@ def m : Module :=
     instances := [],
     assumes := [.name "MNPosInt"],
     defs := [
-      ("MNPosInt", [], .op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "M",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]],
-   .op
-     "\\in"
-     [.name "N",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]]]),
-      ("vars", [], .op
-  "<<>>"
-  [.name "x", .name "y", .name "pc"]),
-      ("Init", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "x", .name "M"],
-      .op "=" [.name "y", .name "N"]],
-   .op "=" [.name "pc", .str "Lbl_1"]]),
-      ("Lbl_1", [], .op
-  "/\\"
-  [.op "=" [.name "pc", .str "Lbl_1"],
-   .op
-     "IF"
-     [.op "#" [.name "x", .name "y"],
-      .op
-        "/\\"
-        [.op
-           "IF"
-           [.op "<" [.name "x", .name "y"],
-            .op
-              "/\\"
-              [.op
-                 "="
-                 [.op "'" [.name "y"],
-                  .op
-                    "*"
-                    [.name "y", .name "x"]],
-               .op
-                 "="
-                 [.op "'" [.name "x"],
-                  .name "x"]],
-            .op
-              "/\\"
-              [.op
-                 "="
-                 [.op "'" [.name "x"],
-                  .op
-                    "-"
-                    [.name "x", .name "y"]],
-               .op
-                 "="
-                 [.op "'" [.name "y"],
-                  .name "y"]]],
-         .op
-           "="
-           [.op "'" [.name "pc"],
-            .str "Lbl_1"]],
-      .op
-        "/\\"
-        [.op
-           "="
-           [.op "'" [.name "pc"],
-            .str "Done"],
-         .op
-           "UNCHANGED"
-           [.op
-              "<<>>"
-              [.name "x", .name "y"]]]]]),
-      ("Next", [], .op
-  "\\/"
-  [.name "Lbl_1",
-   .op
-     "/\\"
-     [.op "=" [.name "pc", .str "Done"],
-      .op "UNCHANGED" [.name "vars"]]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]),
-      ("Termination", [], .op
-  "<>"
-  [.op "=" [.name "pc", .str "Done"]]),
-      ("PartialCorrectness", [], .op
-  "=>"
-  [.op "=" [.name "pc", .str "Done"],
-   .op "=" [.name "x", .name "y"]]),
-      ("TypeOK", [], .op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "x",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]],
-   .op
-     "\\in"
-     [.name "y",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]]]),
-      ("Inv", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op
-        "="
-        [.op "GCD" [.name "x", .name "y"],
-         .op "GCD" [.name "M", .name "N"]]],
-   .op
-     "=>"
-     [.op "=" [.name "pc", .str "Done"],
-      .op "=" [.name "x", .name "y"]]])] }
+      ("MNPosInt", [], .op "/\\" [.op "\\in" [.name "M", .op "\\" [.name "Nat", .op "{}" [.int 0]]], .op "\\in" [.name "N", .op "\\" [.name "Nat", .op "{}" [.int 0]]]]),
+      ("vars", [], .op "<<>>" [.name "x", .name "y", .name "pc"]),
+      ("Init", [], .op "/\\" [.op "/\\" [.op "=" [.name "x", .name "M"], .op "=" [.name "y", .name "N"]], .op "=" [.name "pc", .str "Lbl_1"]]),
+      ("Lbl_1", [], .op "/\\" [.op "=" [.name "pc", .str "Lbl_1"], .op "IF" [.op "#" [.name "x", .name "y"], .op "/\\" [.op "IF" [.op "<" [.name "x", .name "y"], .op "/\\" [.op "=" [.op "'" [.name "y"], .op "*" [.name "y", .name "x"]], .op "=" [.op "'" [.name "x"], .name "x"]], .op "/\\" [.op "=" [.op "'" [.name "x"], .op "-" [.name "x", .name "y"]], .op "=" [.op "'" [.name "y"], .name "y"]]], .op "=" [.op "'" [.name "pc"], .str "Lbl_1"]], .op "/\\" [.op "=" [.op "'" [.name "pc"], .str "Done"], .op "UNCHANGED" [.op "<<>>" [.name "x", .name "y"]]]]]),
+      ("Next", [], .op "\\/" [.name "Lbl_1", .op "/\\" [.op "=" [.name "pc", .str "Done"], .op "UNCHANGED" [.name "vars"]]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]),
+      ("Termination", [], .op "<>" [.op "=" [.name "pc", .str "Done"]]),
+      ("PartialCorrectness", [], .op "=>" [.op "=" [.name "pc", .str "Done"], .op "=" [.name "x", .name "y"]]),
+      ("TypeOK", [], .op "/\\" [.op "\\in" [.name "x", .op "\\" [.name "Nat", .op "{}" [.int 0]]], .op "\\in" [.name "y", .op "\\" [.name "Nat", .op "{}" [.int 0]]]]),
+      ("Inv", [], .op "/\\" [.op "/\\" [.name "TypeOK", .op "=" [.op "GCD" [.name "x", .name "y"], .op "GCD" [.name "M", .name "N"]]], .op "=>" [.op "=" [.name "pc", .str "Done"], .op "=" [.name "x", .name "y"]]])] }
 
 def mods : List Module := [
   { name := "GCD", extends_ := ["Integers"], consts := [], vars := [],
@@ -154,84 +41,13 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Divides", ["p", "n"], .bind
-  (.ex)
-  "q"
-  (.name "Int")
-  (.op
-    "="
-    [.name "n",
-     .op "*" [.name "p", .name "q"]])),
-      ("DivisorsOf", ["n"], .bind
-  (.filter)
-  "p"
-  (.name "Int")
-  (.op "Divides" [.name "p", .name "n"])),
-      ("SetMax", ["S"], .bind
-  (.choose)
-  "i"
-  (.name "S")
-  (.bind
-    (.all)
-    "j"
-    (.name "S")
-    (.op ">=" [.name "i", .name "j"]))),
-      ("GCD", ["m", "n"], .op
-  "SetMax"
-  [.op
-     "\\cap"
-     [.op "DivisorsOf" [.name "m"],
-      .op "DivisorsOf" [.name "n"]]]),
-      ("GCD1", [], .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])),
-      ("GCD2", [], .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "="
-      [.op "GCD" [.name "m", .name "n"],
-       .op "GCD" [.name "n", .name "m"]]))),
-      ("GCD3", [], .bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]])))] },
+      ("Divides", ["p", "n"], .bind (.ex) "q" (.name "Int") (.op "=" [.name "n", .op "*" [.name "p", .name "q"]])),
+      ("DivisorsOf", ["n"], .bind (.filter) "p" (.name "Int") (.op "Divides" [.name "p", .name "n"])),
+      ("SetMax", ["S"], .bind (.choose) "i" (.name "S") (.bind (.all) "j" (.name "S") (.op ">=" [.name "i", .name "j"]))),
+      ("GCD", ["m", "n"], .op "SetMax" [.op "\\cap" [.op "DivisorsOf" [.name "m"], .op "DivisorsOf" [.name "n"]]]),
+      ("GCD1", [], .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])),
+      ("GCD2", [], .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "n", .name "m"]]))),
+      ("GCD3", [], .bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]])))] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -303,114 +119,43 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
 
 /-- Divides(p, n) == \E q \in Int : n = p * q -/
 theorem «lookup_Divides» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Divides" = some (.op fun as => M.den (M.bindParams ["p", "n"] as ++ S M c) (.bind
-  (.ex)
-  "q"
-  (.name "Int")
-  (.op
-    "="
-    [.name "n",
-     .op "*" [.name "p", .name "q"]]))) :=
+    (S M c).lookup "Divides" = some (.op fun as => M.den (M.bindParams ["p", "n"] as ++ S M c) (.bind (.ex) "q" (.name "Int") (.op "=" [.name "n", .op "*" [.name "p", .name "q"]]))) :=
   lookup_flat (D := D) (ps := ["p", "n"]) D_later D_nodup (List.mem_of_getElem? (i := 0) rfl)
     (by decide +kernel)
 
 /-- DivisorsOf(n) == {p \in Int : Divides(p, n)} -/
 theorem «lookup_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "DivisorsOf" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.bind
-  (.filter)
-  "p"
-  (.name "Int")
-  (.op "Divides" [.name "p", .name "n"]))) :=
+    (S M c).lookup "DivisorsOf" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.bind (.filter) "p" (.name "Int") (.op "Divides" [.name "p", .name "n"]))) :=
   lookup_flat (D := D) (ps := ["n"]) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
     (by decide +kernel)
 
 /-- SetMax(S) == CHOOSE i \in S : \A j \in S : i >= j -/
 theorem «lookup_SetMax» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "SetMax" = some (.op fun as => M.den (M.bindParams ["S"] as ++ S M c) (.bind
-  (.choose)
-  "i"
-  (.name "S")
-  (.bind
-    (.all)
-    "j"
-    (.name "S")
-    (.op ">=" [.name "i", .name "j"])))) :=
+    (S M c).lookup "SetMax" = some (.op fun as => M.den (M.bindParams ["S"] as ++ S M c) (.bind (.choose) "i" (.name "S") (.bind (.all) "j" (.name "S") (.op ">=" [.name "i", .name "j"])))) :=
   lookup_flat (D := D) (ps := ["S"]) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
 /-- GCD(m, n) == SetMax(DivisorsOf(m) \cap DivisorsOf(n)) -/
 theorem «lookup_GCD» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op
-  "SetMax"
-  [.op
-     "\\cap"
-     [.op "DivisorsOf" [.name "m"],
-      .op "DivisorsOf" [.name "n"]]])) :=
+    (S M c).lookup "GCD" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op "SetMax" [.op "\\cap" [.op "DivisorsOf" [.name "m"], .op "DivisorsOf" [.name "n"]]])) :=
   lookup_flat (D := D) (ps := ["m", "n"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- GCD1 == \A m \in Nat \ {0} : GCD(m, m) = m -/
 theorem «lookup_GCD1» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD1" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.op
-    "="
-    [.op "GCD" [.name "m", .name "m"],
-     .name "m"])))) :=
+    (S M c).lookup "GCD1" = some (.exp (M.den (S M c) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "m"], .name "m"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- GCD2 == \A m \in Nat \ {0} : \A n \in Nat \ {0} : GCD(m, n) = GCD(n, m) -/
 theorem «lookup_GCD2» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD2" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "="
-      [.op "GCD" [.name "m", .name "n"],
-       .op "GCD" [.name "n", .name "m"]]))))) :=
+    (S M c).lookup "GCD2" = some (.exp (M.den (S M c) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "n", .name "m"]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- GCD3 == \A m \in Nat \ {0} : \A n \in Nat \ {0} : n > m => GCD(m, n) = GCD(m, n - m) -/
 theorem «lookup_GCD3» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "GCD3" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.op
-    "\\"
-    [.name "Nat", .op "{}" [.int 0]])
-  (.bind
-    (.all)
-    "n"
-    (.op
-      "\\"
-      [.name "Nat", .op "{}" [.int 0]])
-    (.op
-      "=>"
-      [.op ">" [.name "n", .name "m"],
-       .op
-         "="
-         [.op "GCD" [.name "m", .name "n"],
-          .op
-            "GCD"
-            [.name "m",
-             .op
-               "-"
-               [.name "n", .name "m"]]]]))))) :=
+    (S M c).lookup "GCD3" = some (.exp (M.den (S M c) (.bind (.all) "m" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.bind (.all) "n" (.op "\\" [.name "Nat", .op "{}" [.int 0]]) (.op "=>" [.op ">" [.name "n", .name "m"], .op "=" [.op "GCD" [.name "m", .name "n"], .op "GCD" [.name "m", .op "-" [.name "n", .name "m"]]]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -434,174 +179,61 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- MNPosInt == M \in Nat \ {0} /\ N \in Nat \ {0} -/
 theorem «lookup_MNPosInt» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "MNPosInt" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "M",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]],
-   .op
-     "\\in"
-     [.name "N",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]]]))) :=
+    (S M c).lookup "MNPosInt" = some (.exp (M.den (S M c) (.op "/\\" [.op "\\in" [.name "M", .op "\\" [.name "Nat", .op "{}" [.int 0]]], .op "\\in" [.name "N", .op "\\" [.name "Nat", .op "{}" [.int 0]]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- vars == <<x, y, pc>> -/
 theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op
-  "<<>>"
-  [.name "x", .name "y", .name "pc"]))) :=
+    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op "<<>>" [.name "x", .name "y", .name "pc"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- Init == x = M /\ y = N /\ pc = "Lbl_1" -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "x", .name "M"],
-      .op "=" [.name "y", .name "N"]],
-   .op "=" [.name "pc", .str "Lbl_1"]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "=" [.name "x", .name "M"], .op "=" [.name "y", .name "N"]], .op "=" [.name "pc", .str "Lbl_1"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
 /-- Lbl_1 == pc = "Lbl_1" /\ IF x # y THEN (IF x < y THEN y' = y * x /\ x' = x ELSE x' = x - y /\ y' = y) /\ pc' = "Lbl_1" ELSE pc' = "Done" /\ UNCHANGED <<x, y>> -/
 theorem «lookup_Lbl_1» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Lbl_1" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "pc", .str "Lbl_1"],
-   .op
-     "IF"
-     [.op "#" [.name "x", .name "y"],
-      .op
-        "/\\"
-        [.op
-           "IF"
-           [.op "<" [.name "x", .name "y"],
-            .op
-              "/\\"
-              [.op
-                 "="
-                 [.op "'" [.name "y"],
-                  .op
-                    "*"
-                    [.name "y", .name "x"]],
-               .op
-                 "="
-                 [.op "'" [.name "x"],
-                  .name "x"]],
-            .op
-              "/\\"
-              [.op
-                 "="
-                 [.op "'" [.name "x"],
-                  .op
-                    "-"
-                    [.name "x", .name "y"]],
-               .op
-                 "="
-                 [.op "'" [.name "y"],
-                  .name "y"]]],
-         .op
-           "="
-           [.op "'" [.name "pc"],
-            .str "Lbl_1"]],
-      .op
-        "/\\"
-        [.op
-           "="
-           [.op "'" [.name "pc"],
-            .str "Done"],
-         .op
-           "UNCHANGED"
-           [.op
-              "<<>>"
-              [.name "x", .name "y"]]]]]))) :=
+    (S M c).lookup "Lbl_1" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "pc", .str "Lbl_1"], .op "IF" [.op "#" [.name "x", .name "y"], .op "/\\" [.op "IF" [.op "<" [.name "x", .name "y"], .op "/\\" [.op "=" [.op "'" [.name "y"], .op "*" [.name "y", .name "x"]], .op "=" [.op "'" [.name "x"], .name "x"]], .op "/\\" [.op "=" [.op "'" [.name "x"], .op "-" [.name "x", .name "y"]], .op "=" [.op "'" [.name "y"], .name "y"]]], .op "=" [.op "'" [.name "pc"], .str "Lbl_1"]], .op "/\\" [.op "=" [.op "'" [.name "pc"], .str "Done"], .op "UNCHANGED" [.op "<<>>" [.name "x", .name "y"]]]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- Next == Lbl_1 \/ (pc = "Done" /\ UNCHANGED vars) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.name "Lbl_1",
-   .op
-     "/\\"
-     [.op "=" [.name "pc", .str "Done"],
-      .op "UNCHANGED" [.name "vars"]]]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "\\/" [.name "Lbl_1", .op "/\\" [.op "=" [.name "pc", .str "Done"], .op "UNCHANGED" [.name "vars"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 15) rfl)
     (by decide +kernel)
 
 /-- Termination == <> (pc = "Done") -/
 theorem «lookup_Termination» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Termination" = some (.exp (M.den (S M c) (.op
-  "<>"
-  [.op "=" [.name "pc", .str "Done"]]))) :=
+    (S M c).lookup "Termination" = some (.exp (M.den (S M c) (.op "<>" [.op "=" [.name "pc", .str "Done"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 16) rfl)
     (by decide +kernel)
 
 /-- PartialCorrectness == pc = "Done" => x = y -/
 theorem «lookup_PartialCorrectness» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "PartialCorrectness" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op "=" [.name "pc", .str "Done"],
-   .op "=" [.name "x", .name "y"]]))) :=
+    (S M c).lookup "PartialCorrectness" = some (.exp (M.den (S M c) (.op "=>" [.op "=" [.name "pc", .str "Done"], .op "=" [.name "x", .name "y"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 17) rfl)
     (by decide +kernel)
 
 /-- TypeOK == x \in Nat \ {0} /\ y \in Nat \ {0} -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "x",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]],
-   .op
-     "\\in"
-     [.name "y",
-      .op
-        "\\"
-        [.name "Nat", .op "{}" [.int 0]]]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "/\\" [.op "\\in" [.name "x", .op "\\" [.name "Nat", .op "{}" [.int 0]]], .op "\\in" [.name "y", .op "\\" [.name "Nat", .op "{}" [.int 0]]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 18) rfl)
     (by decide +kernel)
 
 /-- Inv == TypeOK /\ GCD(x, y) = GCD(M, N) /\ (pc = "Done" => x = y) -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op
-        "="
-        [.op "GCD" [.name "x", .name "y"],
-         .op "GCD" [.name "M", .name "N"]]],
-   .op
-     "=>"
-     [.op "=" [.name "pc", .str "Done"],
-      .op "=" [.name "x", .name "y"]]]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "TypeOK", .op "=" [.op "GCD" [.name "x", .name "y"], .op "GCD" [.name "M", .name "N"]]], .op "=>" [.op "=" [.name "pc", .str "Done"], .op "=" [.name "x", .name "y"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 19) rfl)
     (by decide +kernel)
 
@@ -990,28 +622,15 @@ def claim_thm1_11 : Expr :=
 
 /-- <1>2. Inv /\ [Next]_vars => Inv' -/
 def claim_thm1_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "vars"]], .op "'" [.name "Inv"]]
 
 /-- <1>3. Inv => PartialCorrectness -/
 def claim_thm1_13 : Expr :=
-  .op
-  "=>"
-  [.name "Inv", .name "PartialCorrectness"]
+  .op "=>" [.name "Inv", .name "PartialCorrectness"]
 
 /-- <1>4 QED of THEOREM Spec => [] PartialCorrectness -/
 def claim_thm1_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op "[]" [.name "PartialCorrectness"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "PartialCorrectness"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -1108,10 +727,7 @@ theorem thm1_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
     (v0 v1 : Val) (n : _root_.Nat) (states : Option (List State))
     (hA : Assumed M ⟨cOf M ι [("M", v0), ("N", v1)], fun _ _ => M.default⟩)
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [("M", v0), ("N", v1)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec",
-   .op "[]" [.name "PartialCorrectness"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("M", v0), ("N", v1)] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "PartialCorrectness"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("M", v0), ("N", v1)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("M", v0), ("N", v1)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("M", v0), ("N", v1)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1127,21 +743,7 @@ theorem thm1_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (thm1_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 set_option maxRecDepth 8192 in

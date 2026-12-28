@@ -23,18 +23,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Inv", [], .bind
-  (.all)
-  "Q"
-  (.op "SUBSET" [.name "visited"])
-  (.op
-    "=>"
-    [.op "#" [.name "Q", .op "{}" []],
-     .bind
-       (.ex)
-       "p"
-       (.name "Q")
-       (.op "\\in" [.name "p", .name "P"])]))] }
+      ("Inv", [], .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.op "=>" [.op "#" [.name "Q", .op "{}" []], .bind (.ex) "p" (.name "Q") (.op "\\in" [.name "p", .name "P"])]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -110,18 +99,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Inv == \A Q \in (SUBSET visited) : Q # {} => \E p \in Q : p \in P -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "Q"
-  (.op "SUBSET" [.name "visited"])
-  (.op
-    "=>"
-    [.op "#" [.name "Q", .op "{}" []],
-     .bind
-       (.ex)
-       "p"
-       (.name "Q")
-       (.op "\\in" [.name "p", .name "P"])])))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.op "=>" [.op "#" [.name "Q", .op "{}" []], .bind (.ex) "p" (.name "Q") (.op "\\in" [.name "p", .name "P"])])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
@@ -347,144 +325,19 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. Q \ {self} \subseteq visited -/
 def claim_T_11 : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.op
-         "=>"
-         [.op
-            "#"
-            [.op
-               "\\"
-               [.name "Q",
-                .op "{}" [.name "self"]],
-             .op "{}" []],
-          .op
-            "\\subseteq"
-            [.op
-               "\\"
-               [.name "Q",
-                .op "{}" [.name "self"]],
-             .name "visited"]]))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.op "=>" [.op "#" [.op "\\" [.name "Q", .op "{}" [.name "self"]], .op "{}" []], .op "\\subseteq" [.op "\\" [.name "Q", .op "{}" [.name "self"]], .name "visited"]]))]
 
 /-- <1>2. PICK p -/
 def claim_T_12 : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.op
-         "=>"
-         [.op
-            "#"
-            [.op
-               "\\"
-               [.name "Q",
-                .op "{}" [.name "self"]],
-             .op "{}" []],
-          .bind
-            (.ex)
-            "p"
-            (.op
-              "\\"
-              [.name "Q",
-               .op "{}" [.name "self"]])
-            (.op
-              "\\in"
-              [.name "p", .name "P"])]))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.op "=>" [.op "#" [.op "\\" [.name "Q", .op "{}" [.name "self"]], .op "{}" []], .bind (.ex) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "\\in" [.name "p", .name "P"])]))]
 
 /-- <1> QED of THEOREM Inv => \A Q \in (SUBSET visited) : \A self \in Q : Q \ {self} # {} => \E p \in Q \ {self} : p \in P -/
 def claim_T_12_qed : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.op
-         "=>"
-         [.op
-            "#"
-            [.op
-               "\\"
-               [.name "Q",
-                .op "{}" [.name "self"]],
-             .op "{}" []],
-          .bind
-            (.all)
-            "p"
-            (.op
-              "\\"
-              [.name "Q",
-               .op "{}" [.name "self"]])
-            (.op
-              "=>"
-              [.op
-                 "\\in"
-                 [.name "p", .name "P"],
-               .bind
-                 (.ex)
-                 "p"
-                 (.op
-                   "\\"
-                   [.name "Q",
-                    .op "{}" [.name "self"]])
-                 (.op
-                   "\\in"
-                   [.name "p", .name "P"])])]))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.op "=>" [.op "#" [.op "\\" [.name "Q", .op "{}" [.name "self"]], .op "{}" []], .bind (.all) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "=>" [.op "\\in" [.name "p", .name "P"], .bind (.ex) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "\\in" [.name "p", .name "P"])])]))]
 
 /-- QED of THEOREM Inv => \A Q \in (SUBSET visited) : \A self \in Q : Q \ {self} # {} => \E p \in Q \ {self} : p \in P -/
 def claim_T_qed : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .bind
-     (.all)
-     "Q"
-     (.op "SUBSET" [.name "visited"])
-     (.bind
-       (.all)
-       "self"
-       (.name "Q")
-       (.op
-         "=>"
-         [.op
-            "#"
-            [.op
-               "\\"
-               [.name "Q",
-                .op "{}" [.name "self"]],
-             .op "{}" []],
-          .bind
-            (.ex)
-            "p"
-            (.op
-              "\\"
-              [.name "Q",
-               .op "{}" [.name "self"]])
-            (.op
-              "\\in"
-              [.name "p", .name "P"])]))]
+  .op "=>" [.name "Inv", .bind (.all) "Q" (.op "SUBSET" [.name "visited"]) (.bind (.all) "self" (.name "Q") (.op "=>" [.op "#" [.op "\\" [.name "Q", .op "{}" [.name "self"]], .op "{}" []], .bind (.ex) "p" (.op "\\" [.name "Q", .op "{}" [.name "self"]]) (.op "\\in" [.name "p", .name "P"])]))]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

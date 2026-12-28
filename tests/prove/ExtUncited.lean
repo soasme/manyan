@@ -334,14 +334,7 @@ theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A m \in Nat : m + 0 = m -/
 def claim_Zero : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "m", .int 0],
-     .name "m"])
+  .bind (.all) "m" (.name "Nat") (.op "=" [.op "+" [.name "m", .int 0], .name "m"])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

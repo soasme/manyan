@@ -24,40 +24,9 @@ def m : Module :=
     assumes := [],
     defs := [
       ("Init", [], .op "=" [.name "chosen", .op "{}" []]),
-      ("Next", [], .op
-  "/\\"
-  [.op "=" [.name "chosen", .op "{}" []],
-   .bind
-     (.ex)
-     "v"
-     (.name "Value")
-     (.op
-       "="
-       [.op "'" [.name "chosen"],
-        .op "{}" [.name "v"]])]),
-      ("Inv", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\subseteq"
-        [.name "chosen", .name "Value"],
-      .op "IsFiniteSet" [.name "chosen"]],
-   .op
-     "<="
-     [.op "Cardinality" [.name "chosen"],
-      .int 1]]),
-      ("Invariance", [], .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "chosen"]]],
-   .op "[]" [.name "Inv"]])] }
+      ("Next", [], .op "/\\" [.op "=" [.name "chosen", .op "{}" []], .bind (.ex) "v" (.name "Value") (.op "=" [.op "'" [.name "chosen"], .op "{}" [.name "v"]])]),
+      ("Inv", [], .op "/\\" [.op "/\\" [.op "\\subseteq" [.name "chosen", .name "Value"], .op "IsFiniteSet" [.name "chosen"]], .op "<=" [.op "Cardinality" [.name "chosen"], .int 1]]),
+      ("Invariance", [], .op "=>" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "chosen"]]], .op "[]" [.name "Inv"]])] }
 
 def mods : List Module := [
   { name := "CardLib", extends_ := ["Naturals", "TLAPS"], consts := ["Cardinality"], vars := [],
@@ -65,127 +34,11 @@ def mods : List Module := [
     instances := [],
     assumes := [.name "CardinalityAxiom"],
     defs := [
-      ("IsBijection", ["f", "S", "T"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.name "f",
-         .op "->" [.name "S", .name "T"]],
-      .bind
-        (.all)
-        "x"
-        (.name "S")
-        (.bind
-          (.all)
-          "y"
-          (.name "S")
-          (.op
-            "=>"
-            [.op "#" [.name "x", .name "y"],
-             .op
-               "#"
-               [.op
-                  "app"
-                  [.name "f", .name "x"],
-                .op
-                  "app"
-                  [.name "f", .name "y"]]]))],
-   .bind
-     (.all)
-     "y"
-     (.name "T")
-     (.bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.op
-         "="
-         [.op "app" [.name "f", .name "x"],
-          .name "y"]))]),
-      ("IsFiniteSet", ["S"], .bind
-  (.ex)
-  "n"
-  (.name "Nat")
-  (.bind
-    (.ex)
-    "f"
-    (.name "$any")
-    (.op
-      "IsBijection"
-      [.name "f",
-       .op ".." [.int 1, .name "n"],
-       .name "S"]))),
-      ("CardinalityAxiom", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "IsFiniteSet" [.name "S"],
-     .bind
-       (.all)
-       "n"
-       (.name "$any")
-       (.op
-         "<=>"
-         [.op
-            "="
-            [.name "n",
-             .op "Cardinality" [.name "S"]],
-          .op
-            "/\\"
-            [.op
-               "\\in"
-               [.name "n", .name "Nat"],
-             .bind
-               (.ex)
-               "f"
-               (.name "$any")
-               (.op
-                 "IsBijection"
-                 [.name "f",
-                  .op
-                    ".."
-                    [.int 1, .name "n"],
-                  .name "S"])]])])),
-      ("CardinalityZero", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "IsFiniteSet" [.op "{}" []],
-      .op
-        "="
-        [.op "Cardinality" [.op "{}" []],
-         .int 0]],
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.op
-          "/\\"
-          [.op "IsFiniteSet" [.name "S"],
-           .op
-             "="
-             [.op "Cardinality" [.name "S"],
-              .int 0]],
-        .op "=" [.name "S", .op "{}" []]])]),
-      ("CardinalityOne", [], .bind
-  (.all)
-  "m"
-  (.name "$any")
-  (.op
-    "/\\"
-    [.op "IsFiniteSet" [.op "{}" [.name "m"]],
-     .op
-       "="
-       [.op
-          "Cardinality"
-          [.op "{}" [.name "m"]],
-        .int 1]]))] },
+      ("IsBijection", ["f", "S", "T"], .op "/\\" [.op "/\\" [.op "\\in" [.name "f", .op "->" [.name "S", .name "T"]], .bind (.all) "x" (.name "S") (.bind (.all) "y" (.name "S") (.op "=>" [.op "#" [.name "x", .name "y"], .op "#" [.op "app" [.name "f", .name "x"], .op "app" [.name "f", .name "y"]]]))], .bind (.all) "y" (.name "T") (.bind (.ex) "x" (.name "S") (.op "=" [.op "app" [.name "f", .name "x"], .name "y"]))]),
+      ("IsFiniteSet", ["S"], .bind (.ex) "n" (.name "Nat") (.bind (.ex) "f" (.name "$any") (.op "IsBijection" [.name "f", .op ".." [.int 1, .name "n"], .name "S"]))),
+      ("CardinalityAxiom", [], .bind (.all) "S" (.name "$any") (.op "=>" [.op "IsFiniteSet" [.name "S"], .bind (.all) "n" (.name "$any") (.op "<=>" [.op "=" [.name "n", .op "Cardinality" [.name "S"]], .op "/\\" [.op "\\in" [.name "n", .name "Nat"], .bind (.ex) "f" (.name "$any") (.op "IsBijection" [.name "f", .op ".." [.int 1, .name "n"], .name "S"])]])])),
+      ("CardinalityZero", [], .op "/\\" [.op "/\\" [.op "IsFiniteSet" [.op "{}" []], .op "=" [.op "Cardinality" [.op "{}" []], .int 0]], .bind (.all) "S" (.name "$any") (.op "=>" [.op "/\\" [.op "IsFiniteSet" [.name "S"], .op "=" [.op "Cardinality" [.name "S"], .int 0]], .op "=" [.name "S", .op "{}" []]])]),
+      ("CardinalityOne", [], .bind (.all) "m" (.name "$any") (.op "/\\" [.op "IsFiniteSet" [.op "{}" [.name "m"]], .op "=" [.op "Cardinality" [.op "{}" [.name "m"]], .int 1]]))] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -267,147 +120,31 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- IsBijection(f, S, T) == (f \in [S -> T] /\ \A x \in S : \A y \in S : x # y => f[x] # f[y]) /\ \A y \in T : \E x \in S : f[x] = y -/
 theorem «lookup_IsBijection» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "IsBijection" = some (.op fun as => M.den (M.bindParams ["f", "S", "T"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.name "f",
-         .op "->" [.name "S", .name "T"]],
-      .bind
-        (.all)
-        "x"
-        (.name "S")
-        (.bind
-          (.all)
-          "y"
-          (.name "S")
-          (.op
-            "=>"
-            [.op "#" [.name "x", .name "y"],
-             .op
-               "#"
-               [.op
-                  "app"
-                  [.name "f", .name "x"],
-                .op
-                  "app"
-                  [.name "f", .name "y"]]]))],
-   .bind
-     (.all)
-     "y"
-     (.name "T")
-     (.bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.op
-         "="
-         [.op "app" [.name "f", .name "x"],
-          .name "y"]))])) :=
+    (S M c).lookup "IsBijection" = some (.op fun as => M.den (M.bindParams ["f", "S", "T"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "\\in" [.name "f", .op "->" [.name "S", .name "T"]], .bind (.all) "x" (.name "S") (.bind (.all) "y" (.name "S") (.op "=>" [.op "#" [.name "x", .name "y"], .op "#" [.op "app" [.name "f", .name "x"], .op "app" [.name "f", .name "y"]]]))], .bind (.all) "y" (.name "T") (.bind (.ex) "x" (.name "S") (.op "=" [.op "app" [.name "f", .name "x"], .name "y"]))])) :=
   lookup_flat (D := D) (ps := ["f", "S", "T"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- IsFiniteSet(S) == \E n \in Nat : \E f : IsBijection(f, 1 .. n, S) -/
 theorem «lookup_IsFiniteSet» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "IsFiniteSet" = some (.op fun as => M.den (M.bindParams ["S"] as ++ S M c) (.bind
-  (.ex)
-  "n"
-  (.name "Nat")
-  (.bind
-    (.ex)
-    "f"
-    (.name "$any")
-    (.op
-      "IsBijection"
-      [.name "f",
-       .op ".." [.int 1, .name "n"],
-       .name "S"])))) :=
+    (S M c).lookup "IsFiniteSet" = some (.op fun as => M.den (M.bindParams ["S"] as ++ S M c) (.bind (.ex) "n" (.name "Nat") (.bind (.ex) "f" (.name "$any") (.op "IsBijection" [.name "f", .op ".." [.int 1, .name "n"], .name "S"])))) :=
   lookup_flat (D := D) (ps := ["S"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- CardinalityAxiom == \A S : IsFiniteSet(S) => \A n : n = Cardinality(S) <=> n \in Nat /\ \E f : IsBijection(f, 1 .. n, S) -/
 theorem «lookup_CardinalityAxiom» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CardinalityAxiom" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "IsFiniteSet" [.name "S"],
-     .bind
-       (.all)
-       "n"
-       (.name "$any")
-       (.op
-         "<=>"
-         [.op
-            "="
-            [.name "n",
-             .op "Cardinality" [.name "S"]],
-          .op
-            "/\\"
-            [.op
-               "\\in"
-               [.name "n", .name "Nat"],
-             .bind
-               (.ex)
-               "f"
-               (.name "$any")
-               (.op
-                 "IsBijection"
-                 [.name "f",
-                  .op
-                    ".."
-                    [.int 1, .name "n"],
-                  .name "S"])]])])))) :=
+    (S M c).lookup "CardinalityAxiom" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.op "=>" [.op "IsFiniteSet" [.name "S"], .bind (.all) "n" (.name "$any") (.op "<=>" [.op "=" [.name "n", .op "Cardinality" [.name "S"]], .op "/\\" [.op "\\in" [.name "n", .name "Nat"], .bind (.ex) "f" (.name "$any") (.op "IsBijection" [.name "f", .op ".." [.int 1, .name "n"], .name "S"])]])])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- CardinalityZero == IsFiniteSet({}) /\ Cardinality({}) = 0 /\ \A S : IsFiniteSet(S) /\ Cardinality(S) = 0 => S = {} -/
 theorem «lookup_CardinalityZero» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CardinalityZero" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "IsFiniteSet" [.op "{}" []],
-      .op
-        "="
-        [.op "Cardinality" [.op "{}" []],
-         .int 0]],
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.op
-          "/\\"
-          [.op "IsFiniteSet" [.name "S"],
-           .op
-             "="
-             [.op "Cardinality" [.name "S"],
-              .int 0]],
-        .op "=" [.name "S", .op "{}" []]])]))) :=
+    (S M c).lookup "CardinalityZero" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "IsFiniteSet" [.op "{}" []], .op "=" [.op "Cardinality" [.op "{}" []], .int 0]], .bind (.all) "S" (.name "$any") (.op "=>" [.op "/\\" [.op "IsFiniteSet" [.name "S"], .op "=" [.op "Cardinality" [.name "S"], .int 0]], .op "=" [.name "S", .op "{}" []]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- CardinalityOne == \A m : IsFiniteSet({m}) /\ Cardinality({m}) = 1 -/
 theorem «lookup_CardinalityOne» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CardinalityOne" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.name "$any")
-  (.op
-    "/\\"
-    [.op "IsFiniteSet" [.op "{}" [.name "m"]],
-     .op
-       "="
-       [.op
-          "Cardinality"
-          [.op "{}" [.name "m"]],
-        .int 1]])))) :=
+    (S M c).lookup "CardinalityOne" = some (.exp (M.den (S M c) (.bind (.all) "m" (.name "$any") (.op "/\\" [.op "IsFiniteSet" [.op "{}" [.name "m"]], .op "=" [.op "Cardinality" [.op "{}" [.name "m"]], .int 1]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -419,50 +156,19 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == chosen = {} /\ \E v \in Value : chosen' = {v} -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "chosen", .op "{}" []],
-   .bind
-     (.ex)
-     "v"
-     (.name "Value")
-     (.op
-       "="
-       [.op "'" [.name "chosen"],
-        .op "{}" [.name "v"]])]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "chosen", .op "{}" []], .bind (.ex) "v" (.name "Value") (.op "=" [.op "'" [.name "chosen"], .op "{}" [.name "v"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Inv == chosen \subseteq Value /\ IsFiniteSet(chosen) /\ Cardinality(chosen) <= 1 -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\subseteq"
-        [.name "chosen", .name "Value"],
-      .op "IsFiniteSet" [.name "chosen"]],
-   .op
-     "<="
-     [.op "Cardinality" [.name "chosen"],
-      .int 1]]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "\\subseteq" [.name "chosen", .name "Value"], .op "IsFiniteSet" [.name "chosen"]], .op "<=" [.op "Cardinality" [.name "chosen"], .int 1]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- Invariance == Init /\ [] [Next]_chosen => [] Inv -/
 theorem «lookup_Invariance» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Invariance" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "chosen"]]],
-   .op "[]" [.name "Inv"]]))) :=
+    (S M c).lookup "Invariance" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "chosen"]]], .op "[]" [.name "Inv"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
@@ -773,29 +479,11 @@ def claim_Invariance_11 : Expr :=
 
 /-- <1>2. Inv /\ [Next]_chosen => Inv' -/
 def claim_Invariance_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op
-        "[A]_"
-        [.name "Next", .name "chosen"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "chosen"]], .op "'" [.name "Inv"]]
 
 /-- <1>3 QED of THEOREM Init /\ [] [Next]_chosen => [] Inv -/
 def claim_Invariance_qed : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "chosen"]]],
-   .op "[]" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "chosen"]]], .op "[]" [.name "Inv"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

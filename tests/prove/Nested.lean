@@ -302,86 +302,27 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <2>1 QED of <1>1. SUFFICES x \in S -/
 def claim_Same_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op
-      "=>"
-      [.op "\\in" [.name "x", .name "S"],
-       .op "\\in" [.name "x", .name "S"]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "=>" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "x", .name "S"]]))
 
 /-- <1>2 QED of THEOREM \A S : \A x \in S : x \in S -/
 def claim_Same_11_rest : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- QED of THEOREM \A S : \A x \in S : x \in S -/
 def claim_Same_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- <2>1 QED of <1>1. WITNESS x -/
 def claim_Wit_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- <1>2 QED of THEOREM \A S : \A x \in S : \E y \in S : y = x -/
 def claim_Wit_11_rest : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.bind
-      (.all)
-      "y"
-      (.op "{}" [.name "x"])
-      (.op "=" [.name "y", .name "x"])))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.bind (.all) "y" (.op "{}" [.name "x"]) (.op "=" [.name "y", .name "x"])))
 
 /-- QED of THEOREM \A S : \A x \in S : \E y \in S : y = x -/
 def claim_Wit_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.bind
-      (.ex)
-      "y"
-      (.name "S")
-      (.op "=" [.name "y", .name "x"])))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"])))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

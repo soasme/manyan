@@ -23,9 +23,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Four", [], .op
-  "="
-  [.op "Twice" [.int 2], .int 4])] }
+      ("Four", [], .op "=" [.op "Twice" [.int 2], .int 4])] }
 
 def mods : List Module := [
   { name := "TwoPathQ", extends_ := ["TwoPathF"], consts := [], vars := [],
@@ -81,9 +79,7 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("Q", [], .name "TwoPathQ$One"),
   ("Twice", ["n"], .op "+" [.name "n", .name "n"]),
   ("S", [], .op "Twice" [.int 1]),
-  ("Four", [], .op
-  "="
-  [.op "Twice" [.int 2], .int 4])]
+  ("Four", [], .op "=" [.op "Twice" [.int 2], .int 4])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := []
@@ -147,9 +143,7 @@ theorem «lookup_S» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Four == Twice(2) = 4 -/
 theorem «lookup_Four» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Four" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "Twice" [.int 2], .int 4]))) :=
+    (S M c).lookup "Four" = some (.exp (M.den (S M c) (.op "=" [.op "Twice" [.int 2], .int 4]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -370,9 +364,7 @@ theorem none_2 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Twice(2) = 4 -/
 def claim_Four : Expr :=
-  .op
-  "="
-  [.op "Twice" [.int 2], .int 4]
+  .op "=" [.op "Twice" [.int 2], .int 4]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

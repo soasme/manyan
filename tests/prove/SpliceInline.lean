@@ -35,22 +35,9 @@ def m : Module :=
       ("Zenon", [], .bool true),
       ("KZero", [], .op "=" [.name "K", .int 0]),
       ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"]),
+      ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"]),
       ("Start", [], .op "=" [.name "v", .int 0]),
-      ("Both", [], .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op
-        "="
-        [.op "+" [.name "Low", .name "High"],
-         .int 7]]])] }
+      ("Both", [], .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.op "+" [.name "Low", .name "High"], .int 7]]])] }
 
 def mods : List Module := [
   { name := "SpliceX", extends_ := ["Naturals"], consts := ["K"], vars := ["v"],
@@ -61,9 +48,7 @@ def mods : List Module := [
       ("ZeroOf", [], .int 0),
       ("KZero", [], .op "=" [.name "K", .int 0]),
       ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"])] },
+      ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"])] },
   { name := "SpliceBase", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -118,18 +103,7 @@ def m0 : Module :=
     assumes := [],
     defs := [
       ("Start", [], .op "=" [.name "v", .int 0]),
-      ("Both", [], .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op
-        "="
-        [.op "+" [.name "Low", .name "High"],
-         .int 7]]])] }
+      ("Both", [], .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.op "+" [.name "Low", .name "High"], .int 7]]])] }
 
 def mods0 : List Module := [
   { name := "SpliceX", extends_ := ["Naturals", "SpliceBase"], consts := ["K"], vars := ["v"],
@@ -139,9 +113,7 @@ def mods0 : List Module := [
     defs := [
       ("KZero", [], .op "=" [.name "K", .int 0]),
       ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"])] },
+      ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"])] },
   { name := "SpliceBase", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -228,22 +200,9 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("C!$w", [], .name "v"),
   ("C!Zero", [], .op "=" [.name "C!$w", .int 0]),
   ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-  ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"]),
+  ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"]),
   ("Start", [], .op "=" [.name "v", .int 0]),
-  ("Both", [], .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op
-        "="
-        [.op "+" [.name "Low", .name "High"],
-         .int 7]]])]
+  ("Both", [], .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.op "+" [.name "Low", .name "High"], .int 7]]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["C!$w"]
@@ -402,9 +361,7 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == v' = v -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "v"], .name "v"]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "v"], .name "v"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
@@ -416,18 +373,7 @@ theorem «lookup_Start» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Both == Init => C!Zero /\ Start /\ Low + High = 7 -/
 theorem «lookup_Both» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op
-        "="
-        [.op "+" [.name "Low", .name "High"],
-         .int 7]]]))) :=
+    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.op "+" [.name "Low", .name "High"], .int 7]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
@@ -649,18 +595,7 @@ theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Init => C!Zero /\ Start /\ Low + High = 7 -/
 def claim_Both : Expr :=
-  .op
-  "=>"
-  [.name "Init",
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "C!Zero", .name "Start"],
-      .op
-        "="
-        [.op "+" [.name "Low", .name "High"],
-         .int 7]]]
+  .op "=>" [.name "Init", .op "/\\" [.op "/\\" [.name "C!Zero", .name "Start"], .op "=" [.op "+" [.name "Low", .name "High"], .int 7]]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

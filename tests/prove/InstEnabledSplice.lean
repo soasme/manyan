@@ -39,12 +39,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "v"]])] }]
 
 /-- The module as written: `m` is it with the module it extends first written
 in its place, as flattening takes no module with instances extended. -/
@@ -74,11 +69,7 @@ def mods1 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v"], .name "v"]])] }]
+      ("Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v"], .name "v"]])] }]
 
 def twinned : List _root_.String := ["InstEnabledN"]
 
@@ -110,12 +101,7 @@ theorem hfl : flattenParts mods m [] (mods.length + 1) false = .ok fm :=
 /-- Its definitions, in order. -/
 def D : List (_root_.String × List _root_.String × Expr) := [
   ("I!$v", [], .int 0),
-  ("I!Moves", [], .op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "I!$v"]]),
+  ("I!Moves", [], .op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "I!$v"]]),
   ("Goal", [], .op "=>" [.name "I!Moves", .name "I!Moves"])]
 
 /-- An expression that names none of the names the flattening makes. -/
@@ -197,12 +183,7 @@ theorem «lookup_I!$v» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- I!Moves == ? -/
 theorem «lookup_I!Moves» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "I!Moves" = some (.exp (M.den (S M c) (.op
-  "ENABLED"
-  [.op
-     "#"
-     [.op "'" [.name "v^2.InstEnabledN"],
-      .name "I!$v"]]))) :=
+    (S M c).lookup "I!Moves" = some (.exp (M.den (S M c) (.op "ENABLED" [.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "I!$v"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
     (by decide +kernel)
 

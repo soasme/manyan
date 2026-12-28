@@ -334,40 +334,15 @@ theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A n \in Nat : Half(n + n) = n -/
 def claim_Halved : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "n", .name "n"]],
-     .name "n"])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "n", .name "n"]], .name "n"])
 
 /-- THEOREM \A m \in Nat : Half(m + m) = m -/
 def claim_Two : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "m", .name "m"]],
-     .name "m"])
+  .bind (.all) "m" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "m", .name "m"]], .name "m"])
 
 /-- THEOREM \A j \in Nat : j + 0 = j -/
 def claim_thm2 : Expr :=
-  .bind
-  (.all)
-  "j"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "+" [.name "j", .int 0],
-     .name "j"])
+  .bind (.all) "j" (.name "Nat") (.op "=" [.op "+" [.name "j", .int 0], .name "j"])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

@@ -25,12 +25,7 @@ def m : Module :=
     defs := [
       ("BNat", [], .op "\\in" [.name "B", .name "Nat"]),
       ("Half", ["n"], .op "\\div" [.name "n", .int 2]),
-      ("Twice", [], .op
-  "="
-  [.op
-     "Half"
-     [.op "+" [.name "B", .name "B"]],
-   .op "+" [.name "B", .int 1]])] }
+      ("Twice", [], .op "=" [.op "Half" [.op "+" [.name "B", .name "B"]], .op "+" [.name "B", .int 1]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -120,12 +115,7 @@ theorem «lookup_Half» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Twice == Half(B + B) = B + 1 -/
 theorem «lookup_Twice» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Twice" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op
-     "Half"
-     [.op "+" [.name "B", .name "B"]],
-   .op "+" [.name "B", .int 1]]))) :=
+    (S M c).lookup "Twice" = some (.exp (M.den (S M c) (.op "=" [.op "Half" [.op "+" [.name "B", .name "B"]], .op "+" [.name "B", .int 1]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -362,25 +352,11 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A n \in Nat : Half(n + n) = n -/
 def claim_Halved : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "n", .name "n"]],
-     .name "n"])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "n", .name "n"]], .name "n"])
 
 /-- THEOREM Half(B + B) = B + 1 -/
 def claim_Twice : Expr :=
-  .op
-  "="
-  [.op
-     "Half"
-     [.op "+" [.name "B", .name "B"]],
-   .op "+" [.name "B", .int 1]]
+  .op "=" [.op "Half" [.op "+" [.name "B", .name "B"]], .op "+" [.name "B", .int 1]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

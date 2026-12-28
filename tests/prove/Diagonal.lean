@@ -23,35 +23,8 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Cantor", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.ex)
-      "A"
-      (.op "SUBSET" [.name "S"])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))),
-      ("NoSetContainsAllValues", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.ex)
-    "x"
-    (.name "$any")
-    (.op "\\notin" [.name "x", .name "S"])))] }
+      ("Cantor", [], .bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))),
+      ("NoSetContainsAllValues", [], .bind (.all) "S" (.name "$any") (.bind (.ex) "x" (.name "$any") (.op "\\notin" [.name "x", .name "S"])))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -128,40 +101,13 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Cantor == \A S : \A f : \E A \in (SUBSET S) : \A x \in S : f[x] # A -/
 theorem «lookup_Cantor» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cantor" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.ex)
-      "A"
-      (.op "SUBSET" [.name "S"])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))))) :=
+    (S M c).lookup "Cantor" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- NoSetContainsAllValues == \A S : \E x : x \notin S -/
 theorem «lookup_NoSetContainsAllValues» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "NoSetContainsAllValues" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.ex)
-    "x"
-    (.name "$any")
-    (.op "\\notin" [.name "x", .name "S"]))))) :=
+    (S M c).lookup "NoSetContainsAllValues" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.bind (.ex) "x" (.name "$any") (.op "\\notin" [.name "x", .name "S"]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -387,296 +333,47 @@ theorem none_9 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>. SUFFICES \E A \in (SUBSET S) : \A x \in S : f[x] # A -/
 def claim_Cantor_1 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.bind
-       (.all)
-       "f"
-       (.name "$any")
-       (.bind
-         (.ex)
-         "A"
-         (.op "SUBSET" [.name "S"])
-         (.bind
-           (.all)
-           "x"
-           (.name "S")
-           (.op
-             "#"
-             [.op
-                "app"
-                [.name "f", .name "x"],
-              .name "A"])))),
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.bind
-       (.all)
-       "f"
-       (.name "$any")
-       (.bind
-         (.ex)
-         "A"
-         (.op "SUBSET" [.name "S"])
-         (.bind
-           (.all)
-           "x"
-           (.name "S")
-           (.op
-             "#"
-             [.op
-                "app"
-                [.name "f", .name "x"],
-              .name "A"]))))]
+  .op "=>" [.bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"])))), .bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))]
 
 /-- <1>. WITNESS {z \in S : z \notin f[z]} -/
 def claim_Cantor_1_u2 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.op
-      "\\in"
-      [.bind
-         (.filter)
-         "z"
-         (.name "S")
-         (.op
-           "\\notin"
-           [.name "z",
-            .op
-              "app"
-              [.name "f", .name "z"]]),
-       .op "SUBSET" [.name "S"]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.op "\\in" [.bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .op "app" [.name "f", .name "z"]]), .op "SUBSET" [.name "S"]]))
 
 /-- <1> QED of THEOREM \A S : \A f : \E A \in (SUBSET S) : \A x \in S : f[x] # A -/
 def claim_Cantor_1_u2_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.all)
-      "A"
-      (.op
-        "{}"
-        [.bind
-           (.filter)
-           "z"
-           (.name "S")
-           (.op
-             "\\notin"
-             [.name "z",
-              .op
-                "app"
-                [.name "f", .name "z"]])])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.all) "A" (.op "{}" [.bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .op "app" [.name "f", .name "z"]])]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))
 
 /-- QED of THEOREM \A S : \A f : \E A \in (SUBSET S) : \A x \in S : f[x] # A -/
 def claim_Cantor_1_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.ex)
-      "A"
-      (.op "SUBSET" [.name "S"])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))
 
 /-- QED of THEOREM \A S : \A f : \E A \in (SUBSET S) : \A x \in S : f[x] # A -/
 def claim_Cantor_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.ex)
-      "A"
-      (.op "SUBSET" [.name "S"])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))
 
 /-- <1>. SUFFICES FALSE -/
 def claim_NoSetContainsAllValues_1 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.bind
-          (.all)
-          "x"
-          (.name "$any")
-          (.op "\\in" [.name "x", .name "S"]),
-        .bool false]),
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.bind
-       (.ex)
-       "x"
-       (.name "$any")
-       (.op
-         "\\notin"
-         [.name "x", .name "S"]))]
+  .op "=>" [.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.all) "x" (.name "$any") (.op "\\in" [.name "x", .name "S"]), .bool false]), .bind (.all) "S" (.name "$any") (.bind (.ex) "x" (.name "$any") (.op "\\notin" [.name "x", .name "S"]))]
 
 /-- <2>. WITNESS A -/
 def claim_NoSetContainsAllValues_1_u2_2 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.all)
-       "x"
-       (.name "$any")
-       (.op "\\in" [.name "x", .name "S"]),
-     .bind
-       (.all)
-       "A"
-       (.op "SUBSET" [.name "S"])
-       (.op "\\in" [.name "A", .name "S"])])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.all) "x" (.name "$any") (.op "\\in" [.name "x", .name "S"]), .bind (.all) "A" (.op "SUBSET" [.name "S"]) (.op "\\in" [.name "A", .name "S"])])
 
 /-- <2> QED of <1>. ASSUME ... PROVE \E x \in S : [x \in S |-> x][x] = A -/
 def claim_NoSetContainsAllValues_1_u2_2_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.all)
-       "x"
-       (.name "$any")
-       (.op "\\in" [.name "x", .name "S"]),
-     .bind
-       (.all)
-       "A"
-       (.op "SUBSET" [.name "S"])
-       (.bind
-         (.all)
-         "x"
-         (.op "{}" [.name "A"])
-         (.op
-           "="
-           [.op
-              "app"
-              [.bind
-                 (.fcn)
-                 "x"
-                 (.name "S")
-                 (.name "x"),
-               .name "x"],
-            .name "A"]))])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.all) "x" (.name "$any") (.op "\\in" [.name "x", .name "S"]), .bind (.all) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.op "{}" [.name "A"]) (.op "=" [.op "app" [.bind (.fcn) "x" (.name "S") (.name "x"), .name "x"], .name "A"]))])
 
 /-- QED of <1>. ASSUME ... PROVE \E x \in S : [x \in S |-> x][x] = A -/
 def claim_NoSetContainsAllValues_1_u2_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.all)
-       "x"
-       (.name "$any")
-       (.op "\\in" [.name "x", .name "S"]),
-     .bind
-       (.all)
-       "A"
-       (.op "SUBSET" [.name "S"])
-       (.bind
-         (.ex)
-         "x"
-         (.name "S")
-         (.op
-           "="
-           [.op
-              "app"
-              [.bind
-                 (.fcn)
-                 "x"
-                 (.name "S")
-                 (.name "x"),
-               .name "x"],
-            .name "A"]))])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.all) "x" (.name "$any") (.op "\\in" [.name "x", .name "S"]), .bind (.all) "A" (.op "SUBSET" [.name "S"]) (.bind (.ex) "x" (.name "S") (.op "=" [.op "app" [.bind (.fcn) "x" (.name "S") (.name "x"), .name "x"], .name "A"]))])
 
 /-- <1> QED of THEOREM \A S : \E x : x \notin S -/
 def claim_NoSetContainsAllValues_1_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.all)
-       "x"
-       (.name "$any")
-       (.op "\\in" [.name "x", .name "S"]),
-     .bool false])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.all) "x" (.name "$any") (.op "\\in" [.name "x", .name "S"]), .bool false])
 
 /-- QED of THEOREM \A S : \E x : x \notin S -/
 def claim_NoSetContainsAllValues_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.ex)
-    "x"
-    (.name "$any")
-    (.op "\\notin" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.ex) "x" (.name "$any") (.op "\\notin" [.name "x", .name "S"]))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -700,26 +397,7 @@ macro_rules
 theorem Cantor_1 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cantor_1 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.ex)
-      "A"
-      (.op "SUBSET" [.name "S"])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))) (by decide +kernel)
 
 set_option maxHeartbeats 9000000 in
 theorem Cantor_1_u2 {U : Type} (M : Model U) (c : Consts U)
@@ -738,66 +416,14 @@ theorem Cantor_1_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Cantor_1_u2 : ∀ s t, M.holds (M.den (S M c) claim_Cantor_1_u2 { cur := s, nxt := t }))
     (h_Cantor_1_u2_qed : ∀ s t, M.holds (M.den (S M c) claim_Cantor_1_u2_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cantor_1_qed { cur := s, nxt := t }) :=
-  fun s t => closeE_witness (M := M) h (ρ := S M c) (hs := [Hyp.new "S" (.name "$any"), Hyp.new "f" (.name "$any")]) (x := "A") (d := .bind
-  (.filter)
-  "z"
-  (.name "S")
-  (.op
-    "\\notin"
-    [.name "z",
-     .op "app" [.name "f", .name "z"]])) (p := .bind
-  (.all)
-  "x"
-  (.name "S")
-  (.op
-    "#"
-    [.op "app" [.name "f", .name "x"],
-     .name "A"])) (a := (.op "SUBSET" [.name "S"]) ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_Cantor_1_u2 s t) (h_Cantor_1_u2_qed s t)
+  fun s t => closeE_witness (M := M) h (ρ := S M c) (hs := [Hyp.new "S" (.name "$any"), Hyp.new "f" (.name "$any")]) (x := "A") (d := .bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .op "app" [.name "f", .name "z"]])) (p := .bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"])) (a := (.op "SUBSET" [.name "S"]) ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_Cantor_1_u2 s t) (h_Cantor_1_u2_qed s t)
 
 theorem Cantor_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Cantor_1 : ∀ s t, M.holds (M.den (S M c) claim_Cantor_1 { cur := s, nxt := t }))
     (h_Cantor_1_qed : ∀ s t, M.holds (M.den (S M c) claim_Cantor_1_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cantor_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.ex)
-      "A"
-      (.op "SUBSET" [.name "S"])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "f"
-    (.name "$any")
-    (.bind
-      (.ex)
-      "A"
-      (.op "SUBSET" [.name "S"])
-      (.bind
-        (.all)
-        "x"
-        (.name "S")
-        (.op
-          "#"
-          [.op "app" [.name "f", .name "x"],
-           .name "A"]))))) (by decide +kernel) h_Cantor_1 h_Cantor_1_qed
+  mp M c [] (.bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))) (.bind (.all) "S" (.name "$any") (.bind (.all) "f" (.name "$any") (.bind (.ex) "A" (.op "SUBSET" [.name "S"]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "f", .name "x"], .name "A"]))))) (by decide +kernel) h_Cantor_1 h_Cantor_1_qed
 
 /-- Cantor, of its steps, in the module's definitions. -/
 theorem Cantor_steps {U : Type} (M : Model U) (c : Consts U)
@@ -842,17 +468,7 @@ theorem NoSetContainsAllValues_1_u2_qed {U : Type} (M : Model U) (c : Consts U)
      "x"
      (.name "$any")
      (.op "\\in" [.name "x", .name "S"])),
- Hyp.new "A" (.op "SUBSET" [.name "S"])]) (x := "x") (d := .name "A") (p := .op
-  "="
-  [.op
-     "app"
-     [.bind
-        (.fcn)
-        "x"
-        (.name "S")
-        (.name "x"),
-      .name "x"],
-   .name "A"]) (a := (.name "S") ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_NoSetContainsAllValues_1_u2_2 s t) (h_NoSetContainsAllValues_1_u2_2_qed s t)
+ Hyp.new "A" (.op "SUBSET" [.name "S"])]) (x := "x") (d := .name "A") (p := .op "=" [.op "app" [.bind (.fcn) "x" (.name "S") (.name "x"), .name "x"], .name "A"]) (a := (.name "S") ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_NoSetContainsAllValues_1_u2_2 s t) (h_NoSetContainsAllValues_1_u2_2_qed s t)
 
 set_option maxHeartbeats 9000000 in
 theorem NoSetContainsAllValues_1_qed {U : Type} (M : Model U) (c : Consts U)
@@ -865,26 +481,7 @@ theorem NoSetContainsAllValues_qed {U : Type} (M : Model U) (c : Consts U)
     (h_NoSetContainsAllValues_1 : ∀ s t, M.holds (M.den (S M c) claim_NoSetContainsAllValues_1 { cur := s, nxt := t }))
     (h_NoSetContainsAllValues_1_qed : ∀ s t, M.holds (M.den (S M c) claim_NoSetContainsAllValues_1_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_NoSetContainsAllValues_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.all)
-       "x"
-       (.name "$any")
-       (.op "\\in" [.name "x", .name "S"]),
-     .bool false])) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.ex)
-    "x"
-    (.name "$any")
-    (.op "\\notin" [.name "x", .name "S"]))) (by decide +kernel) h_NoSetContainsAllValues_1 h_NoSetContainsAllValues_1_qed
+  mp M c [] (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.all) "x" (.name "$any") (.op "\\in" [.name "x", .name "S"]), .bool false])) (.bind (.all) "S" (.name "$any") (.bind (.ex) "x" (.name "$any") (.op "\\notin" [.name "x", .name "S"]))) (by decide +kernel) h_NoSetContainsAllValues_1 h_NoSetContainsAllValues_1_qed
 
 /-- NoSetContainsAllValues, of its steps, in the module's definitions. -/
 theorem NoSetContainsAllValues_steps {U : Type} (M : Model U) (c : Consts U)

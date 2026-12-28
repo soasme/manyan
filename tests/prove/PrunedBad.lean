@@ -27,13 +27,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Both", [], .op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8])] }
+      ("Both", [], .op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8])] }
 
 def mods : List Module := [
   { name := "PrunedThms", extends_ := ["Naturals"], consts := [], vars := [],
@@ -41,10 +35,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Zero", [], .op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0])] },
+      ("Zero", [], .op "=" [.op "+" [.int 0, .int 0], .int 0])] },
   { name := "PrunedA", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -56,9 +47,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Triple", ["n"], .op
-  "+"
-  [.op "Double" [.name "n"], .name "n"])] },
+      ("Triple", ["n"], .op "+" [.op "Double" [.name "n"], .name "n"])] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -76,10 +65,7 @@ def mods0 : List Module := [
     instances := [{ name := "", params := [], module := "PrunedA", substs := [], isLocal := true, after := 0 }],
     assumes := [],
     defs := [
-      ("Zero", [], .op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0])] },
+      ("Zero", [], .op "=" [.op "+" [.int 0, .int 0], .int 0])] },
   { name := "PrunedA", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -91,9 +77,7 @@ def mods0 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Triple", ["n"], .op
-  "+"
-  [.op "Double" [.name "n"], .name "n"])] },
+      ("Triple", ["n"], .op "+" [.op "Double" [.name "n"], .name "n"])] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -126,24 +110,13 @@ noncomputable def sem {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U
 /-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
 def D : List (_root_.String × List _root_.String × Expr) := [
-  ("Zero", [], .op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0]),
+  ("Zero", [], .op "=" [.op "+" [.int 0, .int 0], .int 0]),
   ("Double", ["n"], .op "+" [.name "n", .name "n"]),
-  ("Triple", ["n"], .op
-  "+"
-  [.op "Double" [.name "n"], .name "n"]),
+  ("Triple", ["n"], .op "+" [.op "Double" [.name "n"], .name "n"]),
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
-  ("Both", [], .op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8])]
+  ("Both", [], .op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8])]
 
 def ok (e : Expr) : Bool := true
 
@@ -227,10 +200,7 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
 
 /-- Zero == 0 + 0 = 0 -/
 theorem «lookup_Zero» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Zero" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0]))) :=
+    (S M c).lookup "Zero" = some (.exp (M.den (S M c) (.op "=" [.op "+" [.int 0, .int 0], .int 0]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 0) rfl)
     (by decide +kernel)
 
@@ -242,9 +212,7 @@ theorem «lookup_Double» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Triple(n) == Double(n) + n -/
 theorem «lookup_Triple» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Triple" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.op
-  "+"
-  [.op "Double" [.name "n"], .name "n"])) :=
+    (S M c).lookup "Triple" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.op "+" [.op "Double" [.name "n"], .name "n"])) :=
   lookup_flat (D := D) (ps := ["n"]) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
@@ -268,13 +236,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Both == Double(2) + Triple(1) = 8 -/
 theorem «lookup_Both» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8]))) :=
+    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -515,13 +477,7 @@ theorem none_2 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Double(2) + Triple(1) = 8 -/
 def claim_Both : Expr :=
-  .op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8]
+  .op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

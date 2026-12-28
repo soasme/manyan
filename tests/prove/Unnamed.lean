@@ -332,27 +332,11 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>. Double(n) = 2 * n -/
 def claim_Even_1 : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op "Double" [.name "n"],
-     .op "*" [.int 2, .name "n"]])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "Double" [.name "n"], .op "*" [.int 2, .name "n"]])
 
 /-- <1> QED of THEOREM \A n \in Nat : Double(n) % 2 = 0 -/
 def claim_Even_qed : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "%"
-       [.op "Double" [.name "n"], .int 2],
-     .int 0])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "%" [.op "Double" [.name "n"], .int 2], .int 0])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
