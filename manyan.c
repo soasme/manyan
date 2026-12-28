@@ -38668,6 +38668,8 @@ static int level_bound(Expr *e) {
 }
 
 static Value *constant_value(Expr *e) {
+    if (e->kind == K_DECL && e->def->kind == D_CONST && !e->def->nparams && e->def->value && e->def->value->kind == V_OPER)
+        return e->def->value;   /* a declared constant of no arguments given rows: to TLC their table is its value */
     if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)   /* D <- C, C a constant, whatever D's body; rows are applied */
         return e->def->replacement->value->kind == V_OPER ? NULL : e->def->replacement->value;
     if (e->kind == K_CALL && !e->n && e->def->kind == D_OP && !e->def->nparams && e->def->value)
