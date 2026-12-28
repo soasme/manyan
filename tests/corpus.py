@@ -50,7 +50,7 @@ def run(case, command, community, extra):
         pathlib.Path(d, "Case.cfg").write_text("")
         argv = command + extra + case.get("options", []) + ["-workers", "1", "Case"]
         try:
-            p = subprocess.run(argv, cwd=d, capture_output=True, timeout=120)
+            p = subprocess.run(argv, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
         except subprocess.TimeoutExpired:
             return {"exit": "timeout", "out": [], "error": ""}
         text = p.stdout.decode("utf-8", "replace").replace(os.path.realpath(d) + "/", "").replace(d + "/", "")

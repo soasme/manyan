@@ -209,9 +209,15 @@ jobs:
       - uses: cygwin/cygwin-install-action@v4
         with:
           packages: gcc-core make python3 zip
+      # spec_runner kills a case under 4 GB of free disk (#1512): the Cygwin packages' download
+      # cache is not needed once they are installed, and the free space is logged to say which
+      # drive runs low.
+      - run: rm -rf /cygdrive/c/cygwin-packages; df -h / /tmp . || true
       - run: make
       - run: |
+          trap 'df -h / /tmp . || true' EXIT   # also when a pass fails, the case to see
           python3 tests/spec_runner.py ./manyan --strict --verbose
+          df -h / /tmp . || true
           python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
       - run: |
           dir=manyan-${{ needs.version.outputs.version }}-windows-x86_64
