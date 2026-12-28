@@ -1061,3 +1061,14 @@ KindsLoc
 assumption 1 proved as written
 KindsLocInst
 assumption 1 proved as written
+SetArgs
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+assumption 6 proved as written
+SetArgsBad
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written

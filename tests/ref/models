@@ -278,3 +278,5 @@ KindsScopeReach
 KindsScopeClaims
 KindsLoc
 KindsLocInst
+SetArgs
+SetArgsBad

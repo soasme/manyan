@@ -369,11 +369,11 @@ decreasing_by
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
 
 /-- Whether the arguments `as` of a call of `o`, from the `j`th, that are no operators are as `ArgFit` has
-them: `Core` where `o`'s parameter is no operator's, else a set expression that is no name. -/
+them: `Core` where `o`'s parameter is no operator's, else a set expression that is no name but `Nat`, `Int` or `STRING`. -/
 def argsKind? (θ : Kinds) (O R : List _root_.String) (o : _root_.String) : _root_.Nat → List Expr → Bool
   | _, [] => true
   | j, a :: as => (opArgLike O a || core? θ O R a ||
-      ((match a with | .name _ => false | _ => true) && setE? θ O R a && kindAt θ o j)) &&
+      ((match a with | .name g => decide (g ∈ ["Nat", "Int", "STRING"]) | _ => true) && setE? θ O R a && kindAt θ o j)) &&
     argsKind? θ O R o (j + 1) as
 termination_by _ as => (sizeOf as, 8)
 decreasing_by
@@ -448,7 +448,7 @@ end
 theorem argsKind?_get {θ : Kinds} {O R : List _root_.String} {o : _root_.String} :
     ∀ (as : List Expr) (j : _root_.Nat), argsKind? θ O R o j as = true → ∀ k a, as[k]? = some a →
       opArgLike O a = true ∨ core? θ O R a = true ∨
-        ((∀ g, a ≠ .name g) ∧ setE? θ O R a = true ∧ kindAt θ o (j + k) = true)
+        ((∀ g, a = .name g → g ∈ ["Nat", "Int", "STRING"]) ∧ setE? θ O R a = true ∧ kindAt θ o (j + k) = true)
   | [], _, _, k, a, hk => by simp at hk
   | b :: as, j, h, 0, a, hk => by
     obtain rfl : b = a := by simpa using hk
@@ -458,7 +458,7 @@ theorem argsKind?_get {θ : Kinds} {O R : List _root_.String} {o : _root_.String
     · exact .inl h1
     · exact .inr (.inl h1)
     · refine .inr (.inr ⟨fun g e => ?_, h1.1.2, by simpa using h1.2⟩)
-      subst e; simp at h1
+      subst e; simpa using h1.1.1
   | b :: as, j, h, k + 1, a, hk => by
     unfold argsKind? at h
     simp only [Bool.and_eq_true] at h
@@ -566,7 +566,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           · exact .pre ho hargs
         · have hsz : ∀ a ∈ args, sizeOf a < n := fun a hm => by
             have := List.sizeOf_lt_of_mem hm; simp at hn; omega
-          refine .call hO (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl => ?_)
+          refine .call hO (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl hg => ?_)
             (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR) (by simpa using hos)
           · rcases argsKind?_get args 0 hak j a hj with h1 | h1 | ⟨-, -, h1⟩
             · rw [hl] at h1; cases h1
@@ -579,7 +579,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             rcases argsKind?_get args 0 hak k a hk with h1 | h1 | ⟨h2, -, -⟩
             · rw [hl] at h1; cases h1
             · exact ihc O R a (hsz a hm) h1
-            · exact absurd e (h2 g)
+            · exact absurd (h2 g e) hg
           · subst e
             have := ha _ hm
             simp only [opArgLike, ↓reduceIte] at this
@@ -753,7 +753,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
       · exact .product fun a hm => ihs O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (ha a hm)
       · have hsz : ∀ a ∈ args, sizeOf a < n := fun a hm => by
           have := List.sizeOf_lt_of_mem hm; simp at hn; omega
-        refine .call (by simpa using hO) (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl => ?_)
+        refine .call (by simpa using hO) (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl hg => ?_)
           (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR)
         · rcases argsKind?_get args 0 hak j a hj with h1 | h1 | ⟨-, -, h1⟩
           · rw [hl] at h1; cases h1
@@ -766,7 +766,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           rcases argsKind?_get args 0 hak k a hk with h1 | h1 | ⟨h2, -, -⟩
           · rw [hl] at h1; cases h1
           · exact hc O R a (by have := hsz a hm; omega) h1
-          · exact absurd e (h2 g)
+          · exact absurd (h2 g e) hg
         · subst e
           have := ha _ hm
           simp only [opArgLike, ↓reduceIte] at this
@@ -1686,7 +1686,7 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
     calls.zipIdx.any fun ((c, es), iy) => es.any fun
       | .op o args => (List.range args.length).any fun j => match args[j]? with
         | some (.name q) =>
-          (recv c o e && j == i && ((vis named c).contains q ||
+          (recv c o e && j == i && ((vis named c).contains q || q ∈ ["Nat", "Int", "STRING"] ||
               (((ks.getD iy []).zip (allS.getD iy e).2.2.2.1).any fun (k, q') => k && q' == q))) ||
           (iy == ix && q == p && allS.zipIdx.any fun (e', ie') => recv c o e' && (ks.getD ie' []).getD j false)
         | some a => recv c o e && j == i && isSetArg c a

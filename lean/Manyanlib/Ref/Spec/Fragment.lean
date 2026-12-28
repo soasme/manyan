@@ -371,7 +371,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | call {O R o} {args : List Expr} : o ∈ O →
       (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = false → Core θ O R a) →
       (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = true → SetE θ O R a) →
-      (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → Core θ O R a) →
+      (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a) →
       (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) →
       (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ o j = true ∧ OpArgOk θ R a) → o ∉ R →
       θ.sets o = false → Core θ O R (.op o args)
@@ -493,7 +493,7 @@ inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | call {O R o} {args : List Expr} : o ∈ O →
       (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = false → Core θ O R a) →
       (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = true → SetE θ O R a) →
-      (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → Core θ O R a) →
+      (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a) →
       (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) →
       (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ o j = true ∧ OpArgOk θ R a) → o ∉ R →
       SetE θ O R (.op o args)
@@ -526,13 +526,13 @@ is none (`kindAt`), a set expression where it is one (bound as a set, in `O` in 
 def ArgFit (θ : Kinds) (O R : List _root_.String) (o : _root_.String) (args : List Expr) : Prop :=
   (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = false → Core θ O R a) ∧
   (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = true → SetE θ O R a) ∧
-  (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → Core θ O R a)
+  (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a)
 
 omit h in
 theorem ArgFit.of_core {θ O R o} {args : List Expr} (ha : ∀ a ∈ args, opArgLike O a = false → Core θ O R a) :
     ArgFit θ O R o args :=
   ⟨fun _ a hj hla _ => ha a (List.mem_of_getElem? hj) hla, fun _ a hj hla _ => .core (ha a (List.mem_of_getElem? hj) hla),
-    fun a hm _ _ hla => ha a hm hla⟩
+    fun a hm _ _ hla _ => ha a hm hla⟩
 
 /-- The set expressions whose value pins the set, as a recursive
 operator's body must for finite expansion to fix its calls: `Core`,
@@ -555,7 +555,7 @@ theorem FinSet.setE {θ O R e} : FinSet θ O R e → SetE θ O R e
   | .call ho ha hl hk hR _ _ => .call ho
     (fun j a hj hla _ => ha a (List.mem_of_getElem? hj) hla)
     (fun j a hj hla _ => .core (ha a (List.mem_of_getElem? hj) hla))
-    (fun a hm g _ hla => ha a hm hla) hl hk hR
+    (fun a hm g _ hla _ => ha a hm hla) hl hk hR
 
 /-- An operator `x`'s body `d` of the fragment: a set expression where `θ`
 has `x` a set, `FinSet` where it is recursive too, else `Core`. -/
@@ -1989,21 +1989,49 @@ theorem arg_name_expr {O' w n} (hw : w.defs = Δ) {ρ : Env} {g : _root_.String}
   · rfl
 
 omit h in
-/-- An argument that is no operator, a name `Core`: ref passes it as an expression. -/
+/-- A built-in set as an argument: ref passes the name as an expression, as it does a name `Core`. -/
+theorem arg_builtin {O' w n N O R} {ρ : Env} {ρ' : Scope U} (hw : w.defs = Δ) (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    {g : _root_.String} (hg : g ∈ ["Nat", "Int", "STRING"]) : (tie O' w n).arg ρ (.name g) = .expr (.name g) ρ := by
+  have hres : g ∈ reserved := by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl <;> simp [reserved]
+  have hs : g ≠ "$self" := by rintro rfl; simp at hg
+  have h1 := (hr.lookup_prelude hres hs).1
+  simp only [Ctx.arg, tie_w, hw, h1]
+
+omit h in
+/-- A built-in set as an argument is `denArgs`' expression. -/
+theorem denArgs_cons_builtin {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    {g : _root_.String} (hg : g ∈ ["Nat", "Int", "STRING"]) (args : List Expr) :
+    M.denArgs ρ' (.name g :: args) = .exp (M.den ρ' (.name g)) :: M.denArgs ρ' args := by
+  have hres : g ∈ reserved := by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl <;> simp [reserved]
+  have hs : g ≠ "$self" := by rintro rfl; simp at hg
+  have h2 := (hr.lookup_prelude hres hs).2
+  have hp : ρ'.lookup g = none := by
+    rw [h2]; simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl | rfl <;> rfl
+  simp [denArgs, hp]
+
+omit h in
+/-- An argument that is no operator, a name `Core` or a built-in set: ref passes it as an expression. -/
 theorem arg_expr' {O' w n N O R} {ρ : Env} {ρ' : Scope U} (hw : w.defs = Δ) (hr : EnvRep M ι θ Δ w N O R ρ ρ')
-    {a : Expr} (hn : ∀ g, a = .name g → Core θ O R a) (hl : opArgLike O a = false) :
+    {a : Expr} (hn : ∀ g, a = .name g → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a) (hl : opArgLike O a = false) :
     (tie O' w n).arg ρ a = .expr a ρ := by
   cases a with
-  | name g => exact arg_expr hw hr (hn g rfl)
+  | name g =>
+    by_cases hg : g ∈ ["Nat", "Int", "STRING"]
+    · exact arg_builtin hw hr hg
+    · exact arg_expr hw hr (hn g rfl hg)
   | lambda => simp [opArgLike] at hl
   | _ => simp [Ctx.arg]
 
 omit h in
 theorem denArgs_cons' {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {a : Expr}
-    (hn : ∀ g, a = .name g → Core θ O R a) (hl : opArgLike O a = false) (args : List Expr) :
+    (hn : ∀ g, a = .name g → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a) (hl : opArgLike O a = false) (args : List Expr) :
     M.denArgs ρ' (a :: args) = .exp (M.den ρ' a) :: M.denArgs ρ' args := by
   cases a with
-  | name g => exact denArgs_cons_core hr (hn g rfl) args
+  | name g =>
+    by_cases hg : g ∈ ["Nat", "Int", "STRING"]
+    · exact denArgs_cons_builtin hr hg args
+    · exact denArgs_cons_core hr (hn g rfl hg) args
   | lambda => simp [opArgLike] at hl
   | _ => simp [denArgs]
 
@@ -2011,12 +2039,12 @@ omit h in
 /-- The arguments `den` gives an operator of parameter kinds `ks`, called
 as the fragment does, fit them. -/
 theorem fits_denArgs {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
-    ∀ (ks : List Bool) (args : List Expr), (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → Core θ O R a) →
+    ∀ (ks : List Bool) (args : List Expr), (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a) →
     (∀ j a, args[j]? = some a → opArgLike O a = true → ks.getD j false = true) → Fits ks (M.denArgs ρ' args)
   | _, [], _, _ => fun j b hb => by simp [denArgs] at hb
   | ks, a :: args, ca, hk => by
     cases hla : opArgLike O a
-    · rw [denArgs_cons' hr (fun g e => ca a (.head _) g e hla) hla]
+    · rw [denArgs_cons' hr (fun g e hg => ca a (.head _) g e hla hg) hla]
       exact fits_cons (fun _ => ⟨_, rfl⟩) (fits_denArgs hr ks.tail args (fun b hb => ca b (.tail _ hb))
         fun j b hb h' => by rw [getD_tail]; exact hk (j + 1) b hb h')
     · have := hk 0 a rfl hla
@@ -2039,7 +2067,7 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
     (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R₀) → (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) →
     (∀ j a, args[j]? = some a → opArgLike O a = false → ks.getD j false = false → Core θ O R a) →
     (∀ j a, args[j]? = some a → opArgLike O a = false → ks.getD j false = true → SetE θ O R a) →
-    (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → Core θ O R a) →
+    (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a) →
     (∀ a ∈ args, ∀ qs b, a = .lambda qs b → Core θ O R b) →
     (∀ j a, args[j]? = some a → opArgLike O a = true → ks.getD j false = true ∧ OpArgOk θ R a) →
     EnvRep M ι θ Δ w N (opsIn ps ks ++ O₀) R₀ (ps.zip (args.map ((tie O' w n).arg ρ)) ++ ρ₀)
@@ -2060,7 +2088,7 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
     simp only [List.map_cons, List.zip_cons_cons, List.cons_append]
     rw [opsIn_cons]
     cases hla : opArgLike O a
-    · have ca3' : ∀ g, a = .name g → Core θ O R a := fun g e => ca3 a (.head _) g e hla
+    · have ca3' : ∀ g, a = .name g → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a := fun g e hg => ca3 a (.head _) g e hla hg
       rw [arg_expr' hw hr ca3' hla, denArgs_cons' hr ca3' hla, bindParams_cons_exp]
       cases hk0 : ks.headD false
       · exact .expr hp0 hpR0 (ca1 0 a rfl hla (by cases ks <;> simpa using hk0)) hr ih
@@ -2241,6 +2269,7 @@ theorem FcnE.core_of_const {k n : _root_.Nat} {N O R ρ ρ' e} (hr : EnvRep M ι
       | cons => cases n <;> simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
     · rcases n with _ | _ | n <;> simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
 
+set_option maxHeartbeats 400000 in
 mutual
 /-- An expression ref finds of constant level means the same at every
 moment. -/

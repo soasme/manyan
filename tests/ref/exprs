@@ -209,3 +209,7 @@ LET f == [x \in Nat |-> x] IN f = f
 LET f == [x \in Nat |-> x] IN [f EXCEPT ![2] = 7][2]
 LET f == [x \in Int |-> x * x] IN f[-3] + [f EXCEPT ![1] = 0][1]
 LET f == [x \in Nat |-> x] IN f # [x \in 1..2 |-> x]
+LET F(S) == 3 \in S IN F(Nat)
+LET Id(S) == S IN 3 \in Id(Nat)
+LET Id(S) == S IN Id(Nat)
+LET F(S) == -1 \in S IN F(Nat)
