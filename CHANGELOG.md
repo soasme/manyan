@@ -1,5 +1,19 @@
 Unreleased:
 
+2026-12-29 0.37.6:
+
+Manyan 0.37.6: a soundness fix. Under a VIEW, an error in a fairness action on a successor that has the view of a state already found is now reported, as TLC does; before, the check could pass. Install: https://manyan.julin.ai/install.sh
+
+Soundness fix:
+
+- Under a VIEW, TLC takes each fairness action on the successors as
+  generated; Manyan took it on the states kept for them, so an error on
+  a successor with the same view but other values was missed and the
+  check passed. Manyan now reports it as TLC does: the nested-expression
+  positions and, for a value it cannot fingerprint, the fingerprint
+  block with exit 75; where the failing value is the subscript tuple,
+  the behavior only, with exit 255 (#1535).
+
 2026-12-28 0.37.5:
 
 Manyan 0.37.5: with -workers 2 or more, a register only an invariant sets is now split per worker as TLC does, so TLCGet answers match TLC's. The answer can vary run to run, as in TLC; -strict keeps the old one. Install: https://manyan.julin.ai/install.sh
