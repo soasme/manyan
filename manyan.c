@@ -24,6 +24,7 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16692,7 +16693,9 @@ static int starting;   /* the model is being read: TLC's checker, which TLCGet a
    its workers has its own: a worker expanding a state sets and reads its
    own, the checker otherwise (Init, ASSUME, postconditions) sets all and
    reads worker 0's. A simulation is TLC's with one worker. */
-typedef struct { int64_t key; Buf val; } Register;
+/* repeated: the search alone set it to its value again; varied: worker 0 set
+   it to more than one value, or expanding a batch as a worker does */
+typedef struct { int64_t key; Buf val; int repeated, varied; } Register;
 typedef struct { Register *r; int n; } Registers;
 static Registers *registers;   /* each TLC worker's */
 static int nregisters;
@@ -16755,6 +16758,9 @@ static void register_set(Value *k, Value *v) {
     encoding_register = 0;
     if (as_worker) {
         Buf *b = register_in(rs, key, 1);
+        Register *r = (Register *)((char *)b - offsetof(Register, val));
+        if (in_worker || (b->n && (b->n != val.n || memcmp(b->s, val.s, val.n)))) r->varied = 1;
+        else if (b->n) r->repeated = 1;
         xfree(b->s);
         *b = val;
         return;
@@ -16780,19 +16786,26 @@ static void registers_kept(int keep) {
     nundos = 0;
 }
 /* TLCGet("all") or "all:named": the numbered or named registers, each to
-   the tuple of its value in each worker; as TLC, those worker 0 has. */
+   the tuple of its value in each worker; as TLC, those worker 0 has. A
+   successor's invariant sets one in the search alone, worker 0, where TLC's
+   sets it in each of its workers that checks one: a worker without it has
+   worker 0's if the search alone set it, more than once and always to the
+   one value, and is left out if not, as a count's is, so what a
+   postcondition sums over the tuple is what was set. */
 static Value *registers_all(int named) {
     if (in_worker) worker_cannot();
     Registers *first = registers_of(0);
     List keys = {0}, vals = {0};
     for (int i = 0; i < first->n; i++)
         if ((first->r[i].key < 0) == named) {
-            Value *t = mk_tuple(nregisters);
-            for (int w = 0; w < nregisters; w++) {
+            int n = 0, fill = first->r[i].repeated && !first->r[i].varied;
+            for (int w = 0; w < nregisters; w++) n += fill || register_in(&registers[w], first->r[i].key, 0) != NULL;
+            Value *t = mk_tuple(n);
+            for (int w = 0, k = 0; w < nregisters; w++) {
                 Buf *b = register_in(&registers[w], first->r[i].key, 0);
-                if (!b) fail("TLCGet(%s) was undefined.", pretty(register_key(first->r[i].key)));
-                const char *p = b->s;
-                t->u.fcn.vals[w] = decode(&p);
+                if (!b && !fill) continue;
+                const char *p = b ? b->s : first->r[i].val.s;
+                t->u.fcn.vals[k++] = decode(&p);
             }
             list_add(&keys, register_key(first->r[i].key)), list_add(&vals, t);
         }
