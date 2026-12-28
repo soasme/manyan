@@ -122,7 +122,7 @@ Undecided
 invariant Inv proved as written
 deadlock proved as written
 OpConst
-not proved: the substitution Plus <- + is not of the fragment
+not proved: the override of -. is not of the fragment
 Preamble
 deadlock proved as written
 LetInstance
@@ -181,7 +181,12 @@ deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
 Keeps
 deadlock proved as written
 OverrideIn
-not proved: the substitution $cfg!OverLib!Size <- Len is not of the fragment
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+assumption 5 proved
+assumption 6 proved
 LetInstances
 assumption 1 proved
 assumption 2 proved
@@ -237,7 +242,8 @@ Deep
 assumption 1 proved as written
 assumption 2 proved as written
 SubstConst
-not proved: the substitution D <- K is not of the fragment
+assumption 1 proved as written
+assumption 2 proved as written
 Unbounded
 invariant Inv proved as written
 deadlock not proved: manyan-sem model cuts its search short and does not answer it
@@ -632,9 +638,11 @@ CfgInstMod
 invariant Inv proved
 deadlock proved
 CfgReplaceInstance
-not proved: the substitution Tag <- Size is not of the fragment
+invariant Kept proved
+deadlock proved
 CfgReplaceNamed
-not proved: the substitution Tag <- Size is not of the fragment
+invariant Kept proved as written
+deadlock proved as written
 CfgOverrideInstance
 invariant Kept proved
 deadlock proved
