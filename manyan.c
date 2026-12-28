@@ -40834,7 +40834,7 @@ static void successors_again(int s) {
     at[0] = n;
     for (int k = 0; k < n; k++) {
         Value **st = (Value **)real_found.v[k];
-        int to = fp_find(fingerprint(st, state_depth(s) + 1));
+        int to = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
         if (to < 0 || state_key(st) != state_key(state_values(to))) return;
         at[k + 1] = to;
     }
