@@ -1062,10 +1062,14 @@ Not supported, by decision, each for the reason given:
   without end: TLC makes them at its progress reports, by the clock, the
   first a few seconds in; Manyan by the states, once 2^20 are expanded and
   at each four times as many (an evaluation error in a property from 2^16,
-  each time they double; a property's `PrintT` prints at each check), so
-  the two stop at other states, with other counts and traces (with
+  each time they double; a property's `PrintT` prints at each of those),
+  so the two stop at other states, with other counts and traces (with
   `-minimize`, Manyan checks only once the search ends; with `-lncheck
-  final` only a finite counterexample stops it). A check that
+  final` only a finite counterexample stops it). A violation is looked for
+  during the search only where every property and fairness condition
+  depends on the states alone: with one that reads `TLCGet` or `TLCSet`,
+  draws a random value or prints, Manyan checks them once the search ends,
+  as a state not yet expanded has no `TLCGet("queue")` to give. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:
