@@ -1586,6 +1586,17 @@ static const char *kind_name(Value *v) {
 
 static int is_set(Value *v) { return v->kind == V_SET || v->kind == V_INTERVAL || v->kind == V_LAZY; }
 
+/* [S -> T], [a : S] or S \X T of a part that is no set. TLC builds it, and
+   fails only where it asks that part whether it is empty, how many elements
+   it has or whether it is finite, part by part up to an empty one (#1129). */
+static int ill_formed(Value *s) {
+    if (s->kind != V_LAZY) return 0;
+    if (s->lazy == L_FCNSET) return !is_set(s->u.l.a) || !is_set(s->u.l.b);
+    if (s->lazy == L_RCDSET || s->lazy == L_TIMES)
+        for (int i = 0; i < s->n; i++) if (!is_set(s->u.l.names[s->n + i])) return 1;
+    return 0;
+}
+
 /* Nat, Int, STRING, Seq(S) and Any: what TLC calls overridden values. */
 static int user_set(Value *s) {
     return s->kind == V_LAZY && (s->lazy == L_NAT || s->lazy == L_INT || s->lazy == L_STRING || s->lazy == L_SEQ || s->lazy == L_ANY);
@@ -1638,6 +1649,7 @@ static Value *normalize_set(Value *v);
 static __attribute__((noinline)) int lazy_is_infinite(Value *s);
 static inline int set_is_infinite(Value *s) { return s->kind == V_LAZY && lazy_is_infinite(s); }
 static int64_t set_size(Value *s);
+static int tlc_empty(Value *s);
 static Value *enumerate_other(Value *s);
 static inline Value *enumerate(Value *s) { return s->kind == V_SET ? s : enumerate_other(s); }
 static Value *union_cache(Value *s);
@@ -1664,7 +1676,12 @@ static int terse;           /* -terse: a value TLC keeps unevaluated printed as 
    2000, others if finite. It prints others as written. */
 static int expandable(Value *v) {
     if (set_is_infinite(v) || user_set(v)) return 0;
-    if (v->lazy == L_SUBSET) { int64_t n = set_size(v->u.l.a); return n >= 0 && n < 7; }
+    if (ill_formed(v)) {   /* {} or {<<>>} if an empty part comes before the other */
+        if (v->lazy == L_FCNSET) return is_set(v->u.l.a) && tlc_empty(v->u.l.a);
+        for (int i = 0; is_set(v->u.l.names[v->n + i]); i++) if (tlc_empty(v->u.l.names[v->n + i])) return 1;
+        return 0;
+    }
+    if (v->lazy == L_SUBSET) { if (ill_formed(v->u.l.a)) tlc_empty(v->u.l.a); int64_t n = set_size(v->u.l.a); return n >= 0 && n < 7; }
     if (v->lazy == L_FCNSET || v->lazy == L_RCDSET || v->lazy == L_TIMES) { int64_t n = set_size(v); return n >= 0 && n < 2000; }
     return 1;
 }
@@ -2122,6 +2139,7 @@ static __attribute__((cold)) int strict_unequal(Value *a, Value *b) {
 }
 
 static int tlc_empty(Value *s);
+static int unaskable(Value *s);
 /* With -strict, as strict_unequal for two sets where TLC fails: a finite
    set goes before Nat, Int, STRING or Seq(S) of S not empty, which are
    infinite. A set TLC cannot enumerate fails here as TLC. */
@@ -2528,7 +2546,23 @@ static Value *enum_set(List *l, Expr *src);
 /* Whether set s is empty, as TLC's isEmpty: by its parts for [S -> T] and
    a product, never for SUBSET S, Nat, Int, STRING, Seq(S) or a set held
    unsorted, otherwise by its elements, enumerated. */
+/* Whether s is a set TLC can find empty or not only by enumerating it,
+   which fails, as it is infinite. */
+static int unaskable(Value *s) {
+    return s->kind == V_LAZY && (s->lazy == L_DIFF || s->lazy == L_CAP || s->lazy == L_CUP || s->lazy == L_FILTER || s->lazy == L_UNION) && set_is_infinite(s);
+}
+static int empty_by(Value *s);
+
 static int tlc_empty(Value *s) {
+    if (!ill_formed(s)) return empty_by(s);
+    fp_enter(s->u.l.expr);   /* a part that is no set fails through the set's source, as TLC's */
+    int empty = empty_by(s);
+    fp_leave(s->u.l.expr);
+    return empty;
+}
+
+static int empty_by(Value *s) {
+    if (!is_set(s)) fail("Shouldn't call isEmpty() on value %s", pretty(s));
     if (s->kind != V_LAZY) return set_size(s) == 0;
     if (s->lazy == L_ANY) fail("Shouldn't call isEmpty() on value ANY");   /* TLA+ leaves Any, CHOOSE x : TRUE, unspecified */
     if (user_set(s) || s->lazy == L_SUBSET || s->lazy == L_ENUM) return 0;
@@ -2552,10 +2586,12 @@ static int tlc_empty(Value *s) {
 }
 
 static int lazy_is_infinite(Value *s) {
+    if (ill_formed(s)) return 0;   /* whoever asks its elements or their number fails */
     switch (s->lazy) {
     case L_NAT: case L_INT: case L_STRING: case L_SEQ: case L_ANY: return 1;
     case L_SUBSET: case L_FILTER: case L_UNION: return set_is_infinite(s->u.l.a);
     case L_FCNSET:   /* as TLC's isFinite, finite when S is empty, or R finite with one element or none */
+        if (ill_formed(s->u.l.b)) { if (!tlc_empty(s->u.l.a)) tlc_empty(s->u.l.b); return 0; }
         /* [{} -> R] is one function: R, which may fail to enumerate, is not asked */
         if (s->u.l.b->kind != V_SET && !set_is_infinite(s->u.l.a) && tlc_empty(s->u.l.a)) return 0;
         if (!set_is_infinite(s->u.l.b) && set_size(s->u.l.b) <= 1) return 0;
@@ -2630,6 +2666,7 @@ static Value **product_sets(Value *s, int64_t *total) {   /* NULL: for one eleme
     *total = 1;
     for (int i = 0; i < n; i++) {
         Value *part = s->u.l.names[n + i];
+        if (!strict && unaskable(part)) tlc_empty(part);   /* fails, as TLC asking each in turn */
         if (!set_is_infinite(part) && tlc_empty(part)) {   /* before any other is sorted, as TLC */
             *total = 0;
             for (int j = 0; j < n; j++) sets[j] = mk_set(0);
@@ -2858,7 +2895,7 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
    counts it before it builds it, and fails. A factor that cannot be counted
    is the error itself, as it is enumerated. */
 static int product_overflows(Value *v) {
-    if (v->kind != V_LAZY || v->lazy != L_TIMES || set_size(v) >= 0) return 0;
+    if (v->kind != V_LAZY || v->lazy != L_TIMES || ill_formed(v) || set_size(v) >= 0) return 0;
     for (int i = 0; i < v->n; i++) if (set_size(v->u.l.names[v->n + i]) < 0) return 0;
     return 1;
 }
@@ -2934,7 +2971,19 @@ static Value *enumerate_lazy(Value *s) {
         Arena *saved = keeping(s->perm);
         List out = {0};
         Value *in = s->u.l.a;
-        if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
+        int64_t k, n = k_subset_count(s, &k);
+        if (n >= 0 && n <= INT32_MAX) {   /* TLC's kSubset makes its k-subsets alone, not all of SUBSET S */
+            Value *base = enumerate(in->u.l.a);
+            if (n) {
+                int *c = NEWN(int, k + 1);
+                for (int i = 0; i < k; i++) c[i] = i;
+                do {
+                    Value *sub = mk_set((int)k);
+                    for (int i = 0; i < k; i++) sub->u.set.elems[i] = base->u.set.elems[c[i]];
+                    list_add(&out, sub), bounded(out.n);
+                } while (next_combination(c, (int)k, base->n));
+            }
+        } else if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
         else if (in->kind == V_INTERVAL) {   /* its integers in turn, as TLC: none held but those kept */
             for (int64_t i = in->u.range.lo, more = i <= in->u.range.hi; more; more = i < in->u.range.hi, i += more) {   /* to INT64_MAX, not past */
                 Value *v = mk_int(i);
@@ -3106,18 +3155,20 @@ static void realize_both(Value **a, Value **b) {
 /* The number of elements of a finite set, without enumerating a product of
    sets, or -1 when it is not a 32-bit int, TLC's count. */
 static int64_t set_size(Value *s) {
+    if (!is_set(s)) fail("Attempted to compute the number of elements in the %s %s.", kind_name(s), pretty(s));
     if (s->kind == V_INTERVAL) return interval_size(s);
     if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
         return enumerate(s)->n;
     int64_t n = 1, k;
     if (s->lazy == L_SUBSET) {
         subset_of_atom(s);
+        if (ill_formed(s->u.l.a)) tlc_empty(s->u.l.a);
         if ((k = set_size(s->u.l.a)) < 0 || k > 30) return -1;
         return (int64_t)1 << k;
     }
     if (s->lazy == L_FCNSET) {
         if (tlc_empty(s->u.l.a)) return 1;
-        if (tlc_empty(s->u.l.b)) return 0;
+        if (is_set(s->u.l.b) && tlc_empty(s->u.l.b)) return 0;
         int64_t r = set_size(s->u.l.b);
         if (r == 1) return 1;
         if ((k = set_size(s->u.l.a)) < 0) return -1;
@@ -3125,6 +3176,10 @@ static int64_t set_size(Value *s) {
         if (r < 0) return -1;
         for (; k > 0 && n; k--) if ((n *= r) > 2147483647) return -1;
         return n;
+    }
+    if (ill_formed(s)) {   /* as TLC, up to an empty part, or to fail at the one it cannot count */
+        for (int i = 0; i < s->n; i++) if (!set_size(s->u.l.names[s->n + i])) break;
+        return 0;
     }
     if (!strict && tlc_empty(s)) return 0;   /* TLC asks the fields in order, failing at one it cannot enumerate; -strict, as TLA+, finds any empty one */
     int overflow = 0;
@@ -3178,7 +3233,18 @@ static _Noreturn void typed_member(Value *v, Value *s) {
     fail("Attempted to check if the typed model value %s is an element of\n%s", pretty(v), pretty(s));
 }
 
+static int element_of(Value *v, Value *s);
+
 static int set_member(Value *v, Value *s) {
+    if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
+        return element_of(v, s);
+    fp_enter(s->u.l.expr);   /* a failing test goes through the set's source, as TLC's */
+    int in = element_of(v, s);
+    fp_leave(s->u.l.expr);
+    return in;
+}
+
+static int element_of(Value *v, Value *s) {
     if (!is_set(s)) not_a_set(v, s);
     v = realize(v);
     switch (s->kind) {
@@ -3233,7 +3299,7 @@ static int set_member(Value *v, Value *s) {
             if (v->kind == V_LAMBDA) count_infinite(v->u.l.a);   /* TLC cannot make it a function of its pairs */
             if (!is_fcn(v))
                 fail("Attempted to check if \n%s\nwhich is not a TLC function value, is in the set of functions:\n%s", value_str(v), pretty(s));
-            if (user_set(s->u.l.a)) {   /* TLC compares the function's domain with it, which fails if it is Nat or the like */
+            if (user_set(s->u.l.a) || !is_set(s->u.l.a)) {   /* TLC compares the function's domain with it, which fails if it is Nat or the like, or no set */
                 Value *keys = mk_set(v->n);
                 for (int i = 0; i < v->n; i++) keys->u.set.elems[i] = fcn_key(v, i);
                 fp_enter(s->u.l.expr);
@@ -14852,7 +14918,8 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
     } else {
         s = eval(x, c);
         hold = s->kind != V_SET || s->made == MADE_HELD;
-        if (s->kind == V_LAZY && s->lazy == L_FILTER) {   /* TLC's SetPredValue, kept as it is until the UNION is used */
+        /* TLC's SetPredValue, or a product of a part that is no set, kept as it is until the UNION is used */
+        if (s->kind == V_LAZY && (s->lazy == L_FILTER || ill_formed(s))) {
             Value *u = mk_lazy(L_UNION);
             u->u.l.a = s;
             u->u.l.expr = source(e);
@@ -15020,7 +15087,18 @@ static int listable(Value *s) {
 
 /* TLC looks at a set's operands only as it enumerates it, so one that is no
    set goes unread after an empty one, which leaves the set empty. */
-static int known_empty(Value *s) { return is_set(s) && !set_is_infinite(s) && !set_size(s); }
+/* Whether a set, or a set it is made of, is built of a part that is no
+   set, which sizing it may then fail on. */
+static int holds_non_set(Value *s) {
+    if (s->kind != V_LAZY) return 0;
+    if (ill_formed(s)) return 1;
+    if (s->lazy == L_SUBSET) return holds_non_set(s->u.l.a);
+    if (s->lazy == L_FCNSET) return holds_non_set(s->u.l.a) || holds_non_set(s->u.l.b);
+    if (s->lazy == L_TIMES || s->lazy == L_RCDSET)
+        for (int i = 0; i < s->n; i++) if (holds_non_set(s->u.l.names[s->n + i])) return 1;
+    return 0;
+}
+static int known_empty(Value *s) { return is_set(s) && !holds_non_set(s) && !set_is_infinite(s) && !set_size(s); }
 static int after_empty(Value **parts, int n) {
     for (int i = 0; i < n; i++) if (known_empty(parts[i])) return 1;
     return 0;
@@ -15034,12 +15112,10 @@ static Value *product(Expr *e, Ctx c) {
     int keep = 0;   /* a part to fail where TLC sorts it */
     for (int i = 0; i < e->n; i++) {
         Value *a = eval(e->args[i], c);
-        if (!is_set(a)) {
-            if (!after_empty(s->u.l.names + e->n, i)) fail_at(e, "Attempted to compute the cartesian product with the non-set:\n%s", pretty(a));
-            a = mk_set(0);
-        }
+        if (!is_set(a) && after_empty(s->u.l.names + e->n, i)) a = mk_set(0);
         s->u.l.names[e->n + i] = a;
-        keep |= unsorted(a);
+        keep |= unsorted(a) || !is_set(a);
+        keep |= unaskable(a);   /* left unsized until an operation enumerates the product (#1412) */
     }
     if (keep) return s;
     fp_enter(s->u.l.expr);   /* sizing its parts, as TLC enumerating it */
@@ -15088,10 +15164,7 @@ static Value *rcdset_of(Expr *e, Ctx c) {
     List keys = {0}, vals = {0};
     for (int i = 0; i < e->n; i++) {
         Value *s = eval(e->args[i], c);
-        if (!is_set(s)) {
-            if (!after_empty(vals.v, vals.n)) fail_at(e, "Attempted to construct a set of records with the non-set:\n%s", pretty(s));
-            s = mk_set(0);
-        }
+        if (!is_set(s) && after_empty(vals.v, vals.n)) s = mk_set(0);
         list_add(&keys, mk_str(e->segs[i].name));
         list_add(&vals, s);
     }
@@ -15111,7 +15184,6 @@ static Value *fcnset_of(Expr *e, Ctx c) {
     s->u.l.b = eval(e->args[1], c);
     /* from an empty domain, only the empty function, whatever the range */
     if (!is_set(s->u.l.b) && known_empty(s->u.l.a)) s->u.l.b = mk_set(0);
-    if (!is_set(s->u.l.a) || !is_set(s->u.l.b)) fail_at(e, "Attempted to construct a set of functions with a non-set.");
     return s;
 }
 
@@ -16442,7 +16514,8 @@ static int tlc_finite(Value *s) {
     case L_TIMES: case L_RCDSET: {   /* finite when a part is empty, or all are finite */
         int all = 1;
         for (int i = 0; i < s->n; i++)   /* an empty part, before any is sorted, as TLC */
-            if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 1;
+            if (!is_set(s->u.l.names[s->n + i])) break;
+            else if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 1;
         for (int i = 0; i < s->n; i++) {
             Value *part = s->u.l.names[s->n + i];
             if (!tlc_finite(part)) all = 0;
@@ -16473,6 +16546,7 @@ NATIVE(n_cardinality) {
     UNUSED;
     if (!is_set(a[0]) || user_set(a[0])) fail_module("Attempted to compute cardinality of the value\n%s", pretty(a[0]));
     if (set_is_infinite(a[0])) count_infinite(a[0]);
+    if (ill_formed(a[0])) tlc_empty(a[0]);   /* TLC makes it a set of its elements first */
     int64_t k, n = k_subset_count(a[0], &k);
     if (n > INT32_MAX) fail("k=%lld and n=%lld", (long long)k, (long long)set_size(a[0]->u.l.a->u.l.a));
     if (n >= 0) return mk_int(n);
@@ -16515,6 +16589,7 @@ static void count_parts(Value *v) {
     if (v->lazy == L_FCNSET && tlc_empty(a)) return;
     for (int i = 0; i < n; i++) {
         Value *p = v->lazy == L_FCNSET ? (i ? b : a) : v->u.l.names[v->n + i];
+        if (ill_formed(p)) tlc_empty(p);   /* TLC makes it a set of its elements to count them */
         if (set_is_infinite(p)) count_infinite(p);
         int64_t k = set_size(p);
         if (k < 0) fail("Overflow when computing the number of elements in%s%s", p->lazy == L_TIMES ? " " : ":\n", pretty(p));
@@ -16529,6 +16604,7 @@ static void count_parts(Value *v) {
 static Value *printable(Value *v, const char *null) {
     if (!v) fail("%s", null);
     sort_parts(v);
+    if (!terse && v->kind == V_LAZY && v->lazy == L_SEQ && ill_formed(v->u.l.a)) count_parts(v->u.l.a);
     if (!terse && v->kind == V_LAZY && (v->lazy == L_FCNSET || v->lazy == L_RCDSET || v->lazy == L_TIMES)) count_parts(v);
     if (!terse && v->kind == V_LAZY && (v->lazy >= L_UNION || v->lazy == L_FILTER)) enumerate(v);   /* as its toString, which -terse leaves */
     else if (!terse && v->kind == V_LAZY && !user_set(v) && (set_is_infinite(v) || (v->lazy == L_FCNSET && set_is_infinite(v->u.l.a))))
@@ -17191,7 +17267,7 @@ static Value *element_at(Value *s, int64_t i) { return s->kind == V_INTERVAL ? m
 static Value *random_element(Value *s) {
     if (s->kind == V_SET && s->u.set.product) s = s->u.set.product;
     /* a set TLC cannot enumerate, as Nat, or functions from one */
-    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && user_set(s->u.l.a)))
+    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && (user_set(s->u.l.a) || !is_set(s->u.l.a))))
         fail_module("Applying RandomElement to the following value,\nwhich is not a finite set:\n%s", pretty(s));
     if (is_product(s) && !(s->lazy == L_FCNSET && set_is_infinite(s->u.l.a))) {
         int n;
@@ -17362,6 +17438,7 @@ NATIVE(n_tostring) {
    computed (toSetEnum, else toFcnRcd): a tuple, record or [x \in S |-> e]
    becomes a function of its pairs. */
 static Value *tlceval_convert(Value *v) {
+    if (ill_formed(v)) tlc_empty(v);   /* TLC makes it a set of its elements */
     if (v->kind == V_INTERVAL) return enumerate(v);
     if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
     if (v->kind != V_TUPLE && (v->kind != V_FCN || v->made == MADE_PLAIN)) return v;
@@ -18166,6 +18243,8 @@ static int orderable(List *l) {
     for (int i = 0; i < l->n; i++) {
         Value *v = l->v[i];
         if (v->kind != l->v[0]->kind) return 0;
+        /* model values of two types do not compare, nor sets holding them */
+        if (typed_models && (v->kind == V_SET || mv_type(v) != mv_type(l->v[0]))) return 0;
         if (v->kind != V_SET) {
             if (v->kind > V_MODEL) return 0;
             continue;
@@ -20077,9 +20156,9 @@ static inline void put_tagged(Buf *b, char tag, int64_t v) {
     b->s[b->n] = 0;
 }
 
-/* A set that cannot be enumerated, as STRING, which only a VIEW leaving
-   out its variable lets a state have (with SYMMETRY, TLC refuses it): its
-   kind and operands. */
+/* A set that cannot be enumerated, as STRING, which a register keeps and a
+   state has where a VIEW leaves out its variable (with SYMMETRY, TLC refuses
+   it): its kind and operands. */
 static void encode_lazy(Buf *b, Value *v) {
     char head[2] = {'L', (char)v->lazy};
     buf_add(b, head, 2);
@@ -20098,7 +20177,22 @@ static void encode_lazy(Buf *b, Value *v) {
     }
 }
 
+/* Whether a register keeps v as a lazy set, as TLC, where encode cannot
+   list it: Nat, Int, STRING, Seq(S), and a SUBSET too large to list. A
+   checkpoint carries a register's bytes to another process, so they hold
+   no address. A function over an infinite domain would need its
+   definition's, and is refused. */
+static int unlisted(Value *v) {
+    if (v->kind != V_LAZY) return 0;
+    switch (v->lazy) {
+    case L_NAT: case L_INT: case L_STRING: case L_SEQ: return 1;
+    case L_SUBSET: return set_is_infinite(v->u.l.a) || set_size(v->u.l.a) > 20;
+    default: return 0;
+    }
+}
+
 static void encode(Buf *b, Value *v) {
+    if (encoding_register && unlisted(v)) { encode_lazy(b, v); return; }
     if (v->kind == V_LAMBDA) v = realize(v);
     if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
         put_tagged(b, 'E', v->n);
@@ -33061,7 +33155,7 @@ static void cp_sum(const void *p, size_t n) {
 }
 static size_t cp_fwrite(const void *p, size_t size, size_t n, FILE *f) {
     cp_sum(p, size * n);
-    return fwrite(p, size, n, f);
+    return n ? fwrite(p, size, n, f) : 0;   /* an empty array may be NULL, which fwrite may not take */
 }
 
 static void checkpoint_write(int next) {
@@ -38362,6 +38456,38 @@ static int substituted(int name, int module) {
     return 0;
 }
 
+/* Of the names left of a <- that the root module lacks, the one TLC meets
+   first: it keeps every such name of the root in a Java Hashtable (11
+   buckets, 2n+1 past three quarters full, a new entry first in its bucket)
+   and enumerates it from the last bucket down. */
+static void hashtable_put(int *seq, int *n, int name, int cap) {
+    int i = 0;
+    while (i < *n && java_bucket(seq[i], cap) > java_bucket(name, cap)) i++;
+    memmove(seq + i + 1, seq + i, sizeof(int) * (size_t)(*n - i));
+    seq[i] = name, (*n)++;
+}
+
+static int first_stray(const int *strays, int nstrays) {
+    int *seq = NEWN(int, ncfg), *old = NEWN(int, ncfg), n = 0, cap = 11, found = 0;
+    for (int i = 0; i < ncfg; i++) {
+        if ((cfg[i].op != '<' && !cfg[i].target) || cfg[i].module) continue;
+        int seen = 0;
+        for (int j = 0; j < n; j++) seen |= seq[j] == cfg[i].name;
+        if (seen) continue;
+        if (n >= cap * 3 / 4) {
+            int m = n;
+            memcpy(old, seq, sizeof(int) * (size_t)m);
+            cap = cap * 2 + 1, n = 0;
+            for (int j = 0; j < m; j++) hashtable_put(seq, &n, old[j], cap);
+        }
+        hashtable_put(seq, &n, cfg[i].name, cap);
+    }
+    for (int i = 0; i < n && !found; i++)
+        for (int j = 0; j < nstrays && !found; j++)
+            if (seq[i] == strays[j]) found = seq[i];
+    return found;
+}
+
 /* TLC's checks of a substitution for d, configured for module (0: the root). */
 /* lhs: the name the configuration gives d, where it is not d's own. */
 static void check_substitution(Def *d, int module, const char *lhs) {
@@ -38486,13 +38612,20 @@ static int setup_model(void) {
     order_variables();
     Expr *spec = NULL, *init = NULL, *next = NULL, *e;
     int symmetry_name = 0, stray = 0, module_stray = 0, no_module = 0;   /* a name substituted for, or a module, the spec does not have */
-    /* TLC takes the constants, then the invariants, then the rest but the
-       constraints, then the constraints, then the action constraints. */
+    int *strays = NEWN(int, ncfg), nstrays = 0;
     /* As TLC: the constants, the invariants, the specification, its
-       properties, the constraints, the action constraints. */
-    for (int pass = 0; pass < 7; pass++) {
+       properties, the constraints, the action constraints, _POSSIBLE, the
+       view, the symmetry. */
+    for (int pass = 0; pass < 9; pass++) {
+    if (pass == 2) {
+        int with_spec = 0, with_init = 0;
+        for (int i = 0; i < ncfg; i++) {
+            with_spec |= !strcmp(cfg[i].keyword, "SPECIFICATION");
+            with_init |= !strcmp(cfg[i].keyword, "INIT") || !strcmp(cfg[i].keyword, "NEXT");
+        }
+        if (with_spec && with_init) config_error("The configuration file cannot specify both INIT/NEXT and SPECIFICATION fields.");
+    }
     if (pass == 3) {
-        if (spec && (init || next)) config_error("The configuration file cannot specify both INIT/NEXT and SPECIFICATION fields.");
         if (spec) use_specification(spec);
         if (init) {
             init_expr = init;
@@ -38501,7 +38634,7 @@ static int setup_model(void) {
         }
         if (next) next_expr = next;
     }
-    if (pass == 6 && view_expr && (init_expr || !nvars) && !literal_def(view_expr) && constant_value(view_expr))   /* after the action constraints, as TLC */
+    if (pass == 8 && view_expr && (init_expr || !nvars) && !literal_def(view_expr) && constant_value(view_expr))   /* before the symmetry, as TLC */
         config_error("The view function %s cannot be a constant.", S(view_expr->def->name));
     if (pass == 6 && spec && !symbolic_mode) warn_tautology(spec);
     if (pass == 1 && symbolic_mode) sym_overrides();
@@ -38515,6 +38648,7 @@ static int setup_model(void) {
         for (int i = 0; i < n; i++) check_substitution(c[i], 0, NULL);
         for (int i = 0; i < root->nsyms; i++) check_substitution(root->syms[i].def, 0, NULL);
         for (int i = 0; i < noverrides; i++) if (overrides[i].def) check_substitution(overrides[i].def, 0, overrides[i].name);
+        if (nstrays) stray = first_stray(strays, nstrays);
         if (stray) config_error("In the configuration file, the identifier %s does not appear in the specification.", S(stray));
         for (int i = 0; i < ncfg; i++) {
             Module *m = cfg[i].module ? find_module(cfg[i].module) : NULL;
@@ -38531,7 +38665,7 @@ static int setup_model(void) {
         const char *k = it->keyword;
         if (pass != (strncmp(k, "CONSTANT", 8) == 0 ? 0 : strncmp(k, "INVARIANT", 9) == 0 ? 1 : strncmp(k, "PROPERT", 7) == 0 ? 3
                      : strncmp(k, "CONSTRAINT", 10) == 0 ? 4 : strncmp(k, "ACTION_CONSTRAINT", 17) == 0 ? 5
-                     : strcmp(k, "_POSSIBLE") == 0 ? 6 : 2)) continue;
+                     : strcmp(k, "_POSSIBLE") == 0 ? 6 : strcmp(k, "VIEW") == 0 ? 7 : strcmp(k, "SYMMETRY") == 0 ? 8 : 2)) continue;
         if (pass == 0) {
             Module *m = it->module ? find_module(it->module) : root;
             Sym *s = m ? module_lookup(m, it->name) : NULL;
@@ -38553,7 +38687,8 @@ static int setup_model(void) {
                 s = NULL;
             }
             int *missing = !m ? &no_module : it->module ? &module_stray : &stray;
-            if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
+            if (!s && it->op != '=' && missing == &stray) strays[nstrays++] = it->name;
+            else if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
             Sym *named = it->module && !o ? root_sym(it->name) : NULL;

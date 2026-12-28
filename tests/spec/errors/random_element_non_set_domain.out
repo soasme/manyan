@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 40 of module random_element_non_set_domain failed.
+Applying RandomElement to the following value,
+which is not a finite set:
+[2 -> {1}]
+exit 10
