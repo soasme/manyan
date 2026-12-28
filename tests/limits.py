@@ -246,7 +246,7 @@ def main():
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator), coordinator, early_check)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check)]
     passed = 0
     for name, case in cases:
         with tempfile.TemporaryDirectory() as tmp:
