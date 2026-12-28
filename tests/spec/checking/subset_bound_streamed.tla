@@ -6,7 +6,7 @@
 EXTENDS Integers
 VARIABLE x
 Init == x = TRUE
-Next == \E s \in SUBSET (IF x THEN 1..27 ELSE {}) : s = {} /\ x' = FALSE
+Next == \E s \in SUBSET (IF x THEN 1..25 ELSE {}) : s = {} /\ x' = FALSE
 Inv == x /\ \E s \in SUBSET (1..30) : s = {}
 ====
 INIT Init

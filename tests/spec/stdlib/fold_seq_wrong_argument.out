@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 39 of module fold_seq_wrong_argument failed.
+The third argument of FoldLeft should be a sequence, but instead it is:
+{1, 2}
+exit 10

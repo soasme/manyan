@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 38 of module empty_product_unsized_walked failed.
+Attempted to enumerate S \ T when S:
+Nat
+is not enumerable.
+exit 10

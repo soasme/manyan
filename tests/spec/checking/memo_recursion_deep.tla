@@ -1,4 +1,6 @@
 ---- MODULE memo_recursion_deep ----
+\* TLC needs more stack than Linux's Java thread gets by default.
+\* oracle options: -Xss8m
 \* Calls kept as a recursion returns, more than the table had room for when
 \* it began: Sum keeps 511, half the table, then Twice keeps 521 more.
 EXTENDS Naturals

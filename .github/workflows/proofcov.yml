@@ -12,6 +12,10 @@ on:
     branches: [next-0.36, "release-*"]
     paths: ["lean/**"]
 
+concurrency:
+  group: proofcov-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 permissions:
   contents: read
 

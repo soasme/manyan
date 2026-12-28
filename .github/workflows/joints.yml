@@ -44,6 +44,7 @@ jobs:
           test: false
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
+      - uses: ./.github/actions/tla-tools
       - run: make manyan tla-tools
       - run: |
           mkdir -p referees/community

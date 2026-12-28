@@ -12,7 +12,10 @@ from pathlib import Path
 import spec_runner
 
 # Expressions whose value ref and the test disagree on, and why.
-DIFFERS = {}
+DIFFERS = {
+    "parsing/land_after_list: A": "manyan-sem reads \\land in a bullet list's column as a bullet; SANY reads it as infix over the list (#1257)",
+    "config/cfg_override_instance: <<Lim, Twice, K, TwiceK>>": "manyan-sem applies a cfg value of an instanced name inside the instanced module; TLC (whose cfg language this is) changes only the root's references (#1272)",
+}
 
 PRINT = re.compile(r"^ASSUME\s+(?:\w+\s*==\s*)?PrintT\((.*)\)\s*$")
 WARNING = re.compile(r"^line \d+, col \d+ to line")

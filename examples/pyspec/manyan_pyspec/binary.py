@@ -1,5 +1,5 @@
 """A spec as one executable: the calls that build its IR, written out in C, and
-linked with manyan.c."""
+linked with manyan.c, or with the manyan wheel's libmanyan.a."""
 
 import ctypes
 import hashlib
@@ -101,18 +101,23 @@ def compiled(source: Path, compiler: str, flags: list[str]) -> Path:
 
 
 def executable(c: str, out: Path) -> None:
-    """Compile a program() and link it with manyan.c, statically where the system can."""
+    """Compile a program() and link it with Manyan, statically where the system can:
+    with MANYAN_SRC's sources or this checkout's, else with the manyan wheel's library."""
     sources = Path(os.environ.get("MANYAN_SRC") or Path(__file__).resolve().parents[3])
+    shipped = Path(manyan.__file__).parent
     missing = [name for name in (*SOURCES, *HEADERS) if not (sources / name).is_file()]
-    if missing:
+    wheel = bool(missing) and "MANYAN_SRC" not in os.environ and (shipped / "libmanyan.a").is_file()
+    if missing and not wheel:
         raise FileNotFoundError(f"no {missing[0]} in {sources}: set MANYAN_SRC to Manyan's sources")
     compiler = os.environ.get("CC", "cc")
     mac = platform.system() == "Darwin"   # no static libSystem
-    # main renamed, not MANYAN_NO_MAIN: the command line's options go with it
-    objects = [compiled(sources / "manyan.c", compiler, [*FLAGS, "-Dmain=manyan_main"]),
-               compiled(sources / "manyan-std.c", compiler, FLAGS)]
+    if wheel:
+        include, library = shipped, [shipped / "libmanyan.a"]
+    else:   # main renamed, not MANYAN_NO_MAIN: the command line's options go with it
+        include, library = sources, [compiled(sources / "manyan.c", compiler, [*FLAGS, "-Dmain=manyan_main"]),
+                                     compiled(sources / "manyan-std.c", compiler, FLAGS)]
     with tempfile.TemporaryDirectory() as scratch:
         main = Path(scratch) / "spec.c"
         main.write_text(c)
-        subprocess.run([compiler, *FLAGS, *([] if mac else ["-static"]), f"-I{sources}", main, *objects, "-lm",
+        subprocess.run([compiler, *FLAGS, *([] if mac else ["-static"]), f"-I{include}", main, *library, "-lm",
                         "-Wl,-dead_strip" if mac else "-s", "-o", out], check=True)

@@ -1,5 +1,5 @@
 ---- MODULE validate_trace ----
-\* options: -validateTrace trace.ndjson
+\* options: -validateTrace trace.ndjson -validateReport report.json
 \* -validateTrace: a behavior of the spec whose states are the trace's,
 \* each line naming some variables; an array is a sequence, or a set where
 \* the variable is one, and {} any state a step reaches.

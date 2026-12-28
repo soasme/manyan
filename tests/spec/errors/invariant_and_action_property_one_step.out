@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating invariant Fine failed.
+Attempted to check if the value:
+3
+is an element of the integer 3
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+floor = 1
+
+State 2: <Next line 7, col 9 to line 7, col 39 of module invariant_and_action_property_one_step>
+floor = 2
+
+State 3: <Next line 7, col 9 to line 7, col 39 of module invariant_and_action_property_one_step>
+floor = 3
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 76

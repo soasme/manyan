@@ -1,0 +1,7 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 54 of module svg_layout_no_view failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.SVG.directedMultiGraph(tlc2.value.impl.Value,tlc2.value.impl.Value,tlc2.value.impl.Value) throws java.lang.Exception,
+but it produced the following error:
+Attempted to access nonexistent field 'view_width' of record
+[]
+exit 10

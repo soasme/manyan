@@ -1,0 +1,5 @@
+{"tag":"trace-header","schema":"0.1"}
+{"tag":"trace","event":{"name":"Lock","nid":"1","state":{"count":1}}}
+{"tag":"trace","event":{"name":"Unlock","nid":"1","state":{}}}
+{"tag":"trace","event":{"name":"Unlock","nid":"2","state":{"count":2}}}
+{"tag":"trace","event":{"name":"Unlock","nid":"2","state":{"count":2}}}

@@ -1,0 +1,13 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Moves was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ m = 0
+/\ n = 0
+
+State 2: Stuttering
+14 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13

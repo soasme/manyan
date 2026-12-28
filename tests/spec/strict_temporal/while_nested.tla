@@ -1,5 +1,5 @@
 \* options: -strict
-\* -+-> under a temporal operator keeps TLC's error.
+\* semantics: -+-> under a temporal operator keeps TLC's error, with a line on it.
 ---- MODULE while_nested ----
 EXTENDS Naturals
 VARIABLE x

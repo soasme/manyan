@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 43 of module csv_read_column_number failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.CSV.read(tlc2.value.impl.Value,tlc2.value.impl.StringValue,tlc2.value.impl.StringValue) throws java.io.IOException,
+but it produced the following error:
+class tlc2.value.impl.IntValue cannot be cast to class tlc2.value.impl.StringValue (tlc2.value.impl.IntValue and tlc2.value.impl.StringValue are in unnamed module of loader 'app')
+exit 10

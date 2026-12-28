@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: No behavior of the specification has the trace's first 3 states.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Inc line 7, col 8 to line 7, col 41 of module validate_trace_missing>
+/\ x = 1
+/\ y = 0
+
+The trace's state 3 is {"x":3}.
+Steps matched, and what the spec chose:
+  1 Initial predicate: y = 0
+  2 Inc: y = 0
+Inc, 1 successor, the closest differing in x: the spec has 2, the trace 3
+Flip, 1 successor, the closest differing in x: the spec has 1, the trace 3
+No successor has the trace's x.
+5 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12
+--- report.json
+{"valid":false,"trace_states":3,"matched_states":2,"steps":[{"state":1,"action":"Initial predicate","chosen":{"y":0}},{"state":2,"action":"Inc","chosen":{"y":0}}],"stopped_at":3,"event":{"x":3},"successors":2,"repeats_state":false,"no_successor_has":["x"],"actions":[{"action":"Inc","successors":1,"differs":[{"variable":"x","spec":2,"trace":3}]},{"action":"Flip","successors":1,"differs":[{"variable":"x","spec":1,"trace":3}]}]}

@@ -173,7 +173,9 @@ has them: `+`, `-`, `-.` (prefix minus), `\div`, `..`, `Append`,
 
 **Locations.** `manyan_ir_locate(ir, line, col, end_line, end_col)` gives
 the frontend's location of the nodes made after it, until the next call.
-`manyan_ir_locate_part` locates a name within a node: a record's field, a
+In Python, `with ir.located(line, col, end_line, end_col):` locates
+the block's nodes and then restores what was there, so a parent made after
+its children keeps its own place. `manyan_ir_locate_part` locates a name within a node: a record's field, a
 bound name, an instance's target. Lines and columns count from 1, and an
 unlocated node is at line 0.
 
@@ -181,7 +183,8 @@ unlocated node is at line 0.
 handle, a part used twice or of the wrong sort, a wrong count, a NULL or
 empty name. Examples are an operator with the wrong number of parts, or a
 statement given twice. `manyan_ir_error` gives the first such error and
-keeps it, and every call after it returns 0. A check refuses a builder
+keeps it, with the location in effect where there is one, and every call
+after it returns 0. A check refuses a builder
 that has one, with status `MANYAN_ERROR`, and `manyan_error` gives it.
 These limits also apply: a name of at most 64 KiB, 2²⁴ parts to a node,
 2²⁶ nodes, and 32 steps to a path. A string may hold NUL; a name may not.
@@ -255,6 +258,10 @@ prints (which Manyan's report leaves out). Through the IR that is the
 innermost node the frontend located, so a frontend points at the rule
 or line of its own source that failed, as
 [`examples/ir/guards.py`](../examples/ir/guards.py) does.
+
+Where TLC's text names no place for a definition that takes parameters or
+an invariant that is not a state predicate, `manyan_error_at` gives the
+definition's, and for a deadlock the next-state action's.
 
 They live until the next check. In a trace, each action is a record with a
 `location` field (`r.actions[i]`), so each step maps back to the

@@ -58,9 +58,26 @@ they do not know.
   dependency's, helper modules too.
 - `dependencies` maps a package name to where it comes from. A name must
   equal the `name` of the package's own manifest, if it has one.
+- `files` lists what else a user of the package gets, as a jar of Java
+  overrides: paths of files not named `.tla`. They come with the package
+  whatever a dependency's `modules` says, into `tlasm_modules/` by their file
+  names, unique there as modules' are, and the lock lists and hashes them
+  with the modules. A sync removes one only as the old lock listed it.
+  [`-backend tlc`](backends.md) puts the `.jar` files on TLC's class path.
+- `devDependencies` are dependencies of the project's own work alone, as
+  what only a model-checking module needs: the same entries, read from the
+  root manifest only. They are resolved, locked and installed with
+  `dependencies`, under the same one-version rule, so they can raise a
+  shared package's version for the project and not for its users. A name
+  may not be in both.
 - `models` lists the package's own tests: a root module and its
   configuration file. `config` defaults to the module's path with `.cfg`.
-  It is information for people and tools. Version 1 gives it no command.
+  [`manyan -test`](#test) checks them. `result` is what the check must give:
+  `success` (the default), `assumption failure`, `deadlock failure`,
+  `safety failure` or `liveness failure`, as in the
+  [tlaplus/Examples manifest](https://github.com/tlaplus/Examples/blob/master/manifest-schema.json).
+  `options` is a list of checker options, of `-deadlock`, `-workers N`,
+  `-simulate num=N` and `-depth N`, each word an element.
 
 A path is relative to the package's root, uses `/`, has no empty, `.` or
 `..` component, and names a regular file (not a symbolic link). A module
@@ -216,12 +233,12 @@ The hash above is that of two files, `A.tla` holding
 
 ## Commands
 
-A client has four commands. Their names and meanings follow [uv](https://github.com/astral-sh/uv)'s
+A client has four commands, and manyan has `-test` besides. Their names and meanings follow [uv](https://github.com/astral-sh/uv)'s
 `add`, `remove`, `lock` and `sync`.
 
 | command | manyan | does |
 |---|---|---|
-| add | `manyan -add URL[@TAG]` | write the dependency into `tlasm.json`, lock, sync |
+| add | `manyan -add [-dev] URL[@TAG]` | write the dependency into `tlasm.json` (`-dev`: its `devDependencies`), lock, sync |
 | remove | `manyan -remove NAME` | delete the dependency from `tlasm.json`, lock, sync |
 | lock | `manyan -lock` | write `tlasm.lock` from `tlasm.json`, install nothing |
 | sync | `manyan -sync` | lock, then make `tlasm_modules/` match the lock |
@@ -234,7 +251,8 @@ A client has four commands. Their names and meanings follow [uv](https://github.
   manifest. It fails if there is no lock.
 
 A lock is **out of date** when its `requires` differs from the manifest's
-`dependencies`. A client rewrites a lock only then. A moved tag or a new
+`dependencies`, or its `devRequires`, absent when empty, from the
+`devDependencies`. A client rewrites a lock only then. A moved tag or a new
 release therefore changes nothing until the manifest changes.
 
 `add` without a tag takes the highest version tag, or the head commit if
@@ -267,6 +285,15 @@ A locked commit is fetched by its name, so a tag that moves or is deleted
 does not affect a sync. A commit that its repository no longer has is an
 error. A project that must survive that can commit `tlasm_modules/`.
 
+### Test
+
+`manyan -test` checks each of the root package's `models` in order, prints
+a line for each, with the report of one that did not give its `result`, and
+fails if any did not. A dependency's models are not run. It writes nothing.
+No `models`, an entry it cannot run, or a `tlasm.lock` or `tlasm_modules/`
+that does not match `tlasm.json` is an error before any model runs; a
+project with no dependencies needs no lock.
+
 ## The directory
 
 `tlasm_modules/` holds every package's module files, side by side, each
@@ -290,6 +317,50 @@ Tools that know nothing of tlasm take the directory as a library path:
 Apalache 0.63.0 has no option for a library directory: it looks beside the
 spec and among its own modules. Copy the files beside the spec.
 
+## Conformance
+
+Manyan's C program and its Python, npm and Rust packages each implement
+this standard, and behave as one: a project is moved from one to another
+with no file changed. The packages run no `git`, `curl` or `tar`; the C
+program does. `tests/tlasm.py MANYAN --impl c|python|js|rust` is the suite
+each must pass.
+
+What must be the same:
+
+- **Arguments**: the [commands](#commands) above and no others. Anything
+  else prints a line that starts `usage:`, or has it.
+- **Exit status**: 0, or 255 for any error. A command that fails changes
+  nothing.
+- **Messages**: the C program's, word for word. An error is a line
+  `tlasm: ...` on standard error. What a command did goes to standard
+  output:
+  `tlasm: installed N packages`, `tlasm: locked N packages`,
+  `tlasm: N packages up to date`, `tlasm: tlasm.lock is up to date`
+  (`1 package`), then ` + NAME TAG` for each package a new lock gains and
+  ` - NAME TAG` for each it drops (the first 12 characters of the commit
+  where there is no tag), and `tlasm: restored PATH, which did not match
+  tlasm.lock` and `tlasm: removed PATH, which is not in tlasm.lock` as a
+  sync does them.
+- **Reading JSON**: RFC 8259, to a depth of 64. A byte order mark, anything
+  after the value, or a value that is not an object is an error.
+- **Writing JSON**: `tlasm.json` and `tlasm.lock` are written with two
+  spaces a level and a newline at the end; each member or element on its own
+  line, but an array with no object or array in it, an empty object and an
+  empty array on one line and with no spaces, as `["a.tla","b.tla"]`. A
+  manifest keeps its members' order and the fields a client does not know.
+  Numbers are written as they were read. Strings are written in UTF-8 with
+  `\b \t \n \f \r \" \\` for those characters, `\u00XX` for other
+  control characters, and no other escape.
+- **The lock's order**: `tlasm`, `requires`, `devRequires` if not empty,
+  `packages`; in a package `git`, `commit`, `tag` if there is one, `files`,
+  `hash`. Packages are in the order their first requirement was reached: the
+  manifest's `dependencies`, then its `devDependencies`, then those of each
+  requirement in turn. `files` are in the byte order of their file names.
+- **Resolution** and **the hash**: as [above](#resolution).
+- **Fetching**: `file://`, `https://` and SSH sources, a commit by its name,
+  and from a server that gives none by name, all its branches and tags. A
+  file is taken as git stores it.
+
 ## CommunityModules
 
 [CommunityModules](https://github.com/tlaplus/CommunityModules) is a tlasm
@@ -309,7 +380,7 @@ itself ([std.md](std.md#communitymodules) lists which), `IOUtils`' with
 `-allow-io`. Of the rest, `CBOR`'s four operators fail under Manyan, whose
 `CBOR` has only their definitions, and `GraphViz`'s `DotDiGraph` is `TRUE`
 there and not the graph's text. The others work from their definitions,
-which may be slow (`VectorClocks`' `CausalOrder`). The modules ending
+which may be slow. The modules ending
 in `Theorems` and `_proofs` extend modules of the TLAPS library, which must
 be on the search path to load them.
 
