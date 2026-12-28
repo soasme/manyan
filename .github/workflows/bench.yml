@@ -2,11 +2,17 @@
 # release's docs/benchmark.md does not depend on a quiet desk machine. Run
 # it by hand on the release commit; the report is in the run's summary and
 # its artifact, ready to commit. A program whose output differs from TLC's
-# fails the run.
+# fails the run. The release before, built here too, is timed in turn with
+# this one: a runner's speed is in both, so only that table says whether
+# Manyan got slower (#774).
 name: bench
 
 on:
   workflow_dispatch:
+    inputs:
+      base:
+        description: The tag to compare with (default the newest before this commit)
+        required: false
 
 permissions:
   contents: read
@@ -16,11 +22,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the tags
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - run: make bench
+      - name: Build the release before, and bench
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          base=${BASE:-$(git tag --list 'v[0-9]*' --sort=-v:refname --no-contains HEAD | head -n 1)}
+          git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
+          make -C "$RUNNER_TEMP/base" manyan
+          make bench BENCH_BASE="$RUNNER_TEMP/base/manyan" BENCH_BASE_NAME="$base"
       - if: always()
         run: cat docs/benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - if: always()

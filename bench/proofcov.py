@@ -110,8 +110,10 @@ def parse(line):
         kind, name, rest = (m[1], m[2], m[3]) if m[1] else (m[4], "", m[5])
     else:   # of the whole model
         kind, name, rest = "model", "", line
-    tsem = rest.endswith(" (tsem)")
-    rest = rest.removesuffix(" (tsem)")
+    mark = re.search(r" \(tsem(, spec)?\)$", rest)   # "(tsem, spec)" since #175
+    tsem = mark is not None
+    if mark:
+        rest = rest[:mark.start()]
     for prefix, status in (("not proved: ", "not proved"), ("undefined: ", "undefined"),
                            ("unknown: ", "unknown"), ("error: ", "error")):
         if rest.startswith(prefix):
@@ -303,12 +305,14 @@ def report(out_json, out_md, files):
 
 # --- the test -------------------------------------------------------------------
 
-CASES = [  # lines of tests/ref/proofs.out, and of it with "(tsem)" (#175)
+CASES = [  # lines of tests/ref/proofs.out, and of it with "(tsem)" or "(tsem, spec)" (#175)
     ("invariant NotSolved proved as written", ("invariant", "NotSolved", "proved as written", True, False, "")),
     ("deadlock proved", ("deadlock", "", "proved", False, False, "")),
     ("assumption 1 proved", ("assumption", "1", "proved", False, False, "")),
     ("property P proved as written (tsem)", ("property", "P", "proved as written", True, True, "")),
     ("property P proved (tsem)", ("property", "P", "proved", False, True, "")),
+    ("property P proved as written (tsem, spec)", ("property", "P", "proved as written", True, True, "")),
+    ("property P proved (tsem, spec)", ("property", "P", "proved", False, True, "")),
     ("property P proved as written where it holds (tsem)", ("property", "P", "proved where it holds", True, True, "")),
     ("property P proved where it holds", ("property", "P", "proved where it holds", False, False, "")),
     ("deadlock not proved: there is no next-state action",
