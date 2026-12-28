@@ -797,6 +797,25 @@ ASSUME PrintT(<<IsPrefix(<<1>>, <<1, 2>>), IsStronglyConnected([node |-> {1}, ed
 }
 
 
+def lock_without_packages(manyan, base):
+    """A lock with no package for what it requires removes nothing (#1508)."""
+    base.mkdir()
+    a, b = Repo(base, "a"), Repo(base, "b")
+    a.commit({"A.tla": module("A")}, "v1.0.0")
+    b.commit({"B.tla": module("B")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"a": {"git": a.url, "version": "1"}},
+                                                  "devDependencies": {"b": {"git": b.url, "version": "1"}}}))
+    p.run("-sync")
+    lock = p.read("tlasm.lock")
+    had = lock["packages"]
+    for packages, missing in [({}, "a"), ([], "a"), (None, "a"), ({"b": had["b"]}, "a"), ({"a": had["a"]}, "b")]:
+        (p.dir / "tlasm.lock").write_text(json.dumps({**lock, "packages": packages}))
+        for args in (["-sync"], ["-sync", "-locked"], ["-sync", "-frozen"], ["-lock"], ["-lock", "-locked"]):
+            p.fails(*args, says=[f"tlasm.lock: no package for {missing}, which it requires"])
+    check(p.installed() == ["A.tla", "B.tla"], p.installed())
+
+
 def community(p, installed_of):
     check(set(installed_of) <= set(p.installed()) and "SequencesExt.tla" in installed_of, p.installed())
     for name, (extends, body, says) in COMMUNITY_SPECS.items():
@@ -852,7 +871,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
