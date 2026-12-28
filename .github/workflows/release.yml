@@ -244,6 +244,7 @@ jobs:
           Set-Location examples
           ..\manyan-${{ needs.version.outputs.version }}-windows-x86_64\manyan.exe DieHard
           if ($LASTEXITCODE -ne 12) { exit 1 }
+          exit 0   # not DieHard's 12, the step's otherwise
       # Windows on Arm runs the same files, emulated (windows-arm).
       - run: |
           for tag in win_amd64 win_arm64; do python3 python/wheel.py $tag wheels manyan.exe /usr/bin/cygwin1.dll; done
