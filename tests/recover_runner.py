@@ -243,6 +243,36 @@ def disk_full(engine, tmp):
         subprocess.run(["rm", "-rf", str(meta)])
 
 
+def picked(engine, tmp):
+    """The states marked explored at PickSuccessor's prompt are in the
+    checkpoint: the recovered check counts them as one not stopped does (#1477)."""
+    (Path(tmp) / "P.tla").write_text("---- MODULE P ----\nEXTENDS Naturals, TLCExt\nVARIABLES x, y\n"
+        "Init == x = 0 /\\ y = 0\n"
+        "Next == /\\ \\/ x < 3000 /\\ x' = x + 1 /\\ y' = y\n"
+        "           \\/ x = 0 /\\ y = 0 /\\ x' = x /\\ y' = 1\n"
+        "        /\\ PickSuccessor(y' = y)\n====\n")
+    (Path(tmp) / "P.cfg").write_text("INIT Init\nNEXT Next\n")
+    for workers in ("1", "4"):
+        options = engine + ["-deadlock", "-workers", workers]
+        counts = lambda out: [l for l in out.splitlines() if "states generated" in l][-1:]
+        want = counts(subprocess.run(options + ["P"], cwd=tmp, input="e\n", capture_output=True, text=True).stdout)
+        run, n = None, 0
+        with subprocess.Popen(options + EVERY + ["P"], cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
+            p.stdin.write("e\n")
+            p.stdin.close()
+            for line in p.stdout:
+                if line.startswith("Checkpointing of run "):
+                    run = line.removeprefix("Checkpointing of run ").strip()
+                n += line.startswith("Checkpointing completed")
+                if n == 5:
+                    p.send_signal(signal.SIGKILL)
+                    break
+        got = counts(subprocess.run(options + ["-recover", run, "P"], cwd=tmp, capture_output=True, text=True).stdout) if run else None
+        if not want or got != want:
+            return False
+    return True
+
+
 def forks(engine):
     """Whether the engine takes workers on other machines: a build that
     cannot fork (native Windows) refuses -coordinator."""
@@ -287,7 +317,7 @@ def main():
             if not same:
                 print(f"FAIL {config} {' '.join(checkpointing)} / {' '.join(recovering)}: " + (f"{got[:3]} {err}" if run else f"no checkpoint {last}"))
     total = len(cases)
-    for name, test in (("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("simulated", simulated), ("disk full", disk_full)):
+    for name, test in (("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("picked", picked), ("simulated", simulated), ("disk full", disk_full)):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL.replace("x < 60 /\\ y < 60 /\\ w < 60", "x < 600 /\\ y < 600 /\\ w < 600") if name == "disk full" else MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS["deadlock" if name == "disk full" else "invariant"])
