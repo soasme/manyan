@@ -668,7 +668,11 @@ postconditions set all of them and read worker 0's, which is Manyan's; and
 `TLCGet("all")` and `"all:named"` give each register's value in each of
 the N workers. What a worker set expanding a state that Manyan expands
 again is undone first, so each expansion counts once; an invariant that
-sets a register Manyan checks itself, as each state's is checked once. In a worker,
+sets a register Manyan checks itself, as each state's is checked once. For a
+register only such an invariant sets, `TLCGet("all")` gives each worker the
+value Manyan set if it set it more than once, always to the same, as TLC's
+workers would each hold it, and otherwise, as for a count, Manyan's value
+alone. In a worker,
 `TLCGet("distinct")`, `"queue"`, `"diameter"`, `"generated"` and
 `"stats"` give the counts as its level began, as TLC's workers read counts
 the others change, and `TLCGet("stats").worker` is the worker's number.

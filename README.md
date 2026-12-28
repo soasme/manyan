@@ -20,6 +20,7 @@ The website is [manyan.julin.ai](https://manyan.julin.ai). Manyan is before
 ## Install
 
 ```sh
+curl -fsSL https://manyan.julin.ai/install.sh | sh   # the binary, to ~/.local/bin
 pip install manyan            # or: uv tool install manyan
 npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
 cargo add manyan              # Rust, in process

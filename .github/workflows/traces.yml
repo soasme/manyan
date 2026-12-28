@@ -1,7 +1,8 @@
 # etcd/raft's own trace spec on the trace it ships (make etcd-example), at the
 # commit the Makefile pins: it must pass. A push or pull request that touches
 # the engine checks the first 2000 events, 30 seconds; each week, and by hand,
-# the whole log, 4888 events, about 9 minutes.
+# the whole log, 4888 events, about 9 minutes. gates.yml calls it too (full: true), for the
+# whole log, so a gates/ branch and a next- or release- pull request check the trace specs.
 name: traces
 
 on:
@@ -13,13 +14,21 @@ on:
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   etcd-raft:
-    runs-on: ubuntu-24.04
+    # A branch of this repository runs on the self-hosted `do` boxes, as quick.yml does,
+    # to leave GitHub's job slots to releases: it needs a C compiler and git only. A fork,
+    # main and the schedule run on GitHub's.
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository || inputs.full && github.event_name != 'pull_request') && fromJSON('["self-hosted","do"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +36,9 @@ jobs:
       # and etcd's validate.sh options (#169).
       - name: Check etcd/raft's log
         env:
-          EVENTS: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && '2000' || '' }}
+          EVENTS: ${{ !inputs.full && (github.event_name == 'push' || github.event_name == 'pull_request') && '2000' || '' }}
         run: |
-          make etcd-example MAX_TRACE="$EVENTS" ETCD_TIME="/usr/bin/time -o $PWD/etcd.time -f '%e %M'"
+          make etcd-example ${EVENTS:+MAX_TRACE=$EVENTS} ETCD_TIME="/usr/bin/time -o $PWD/etcd.time -f '%e %M'"
           read -r seconds kb < <(tail -n 1 etcd.time)
           tlc='40 min 32 s | 4.44 GB'
           if [ "$EVENTS" = 2000 ]; then tlc='2 min 20 s | 2.98 GB'; fi
