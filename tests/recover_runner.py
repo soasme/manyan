@@ -245,10 +245,12 @@ def disk_full(engine, tmp):
 
 def picked(engine, tmp):
     """The states marked explored at PickSuccessor's prompt are in the
-    checkpoint: the recovered check counts them as one not stopped does (#1477)."""
+    checkpoint: the recovered check counts them as one not stopped does (#1477).
+    Each state takes a while to expand, so that the check is still running
+    when it is killed, also where a checkpoint is slow to print (Windows)."""
     (Path(tmp) / "P.tla").write_text("---- MODULE P ----\nEXTENDS Naturals, TLCExt\nVARIABLES x, y\n"
         "Init == x = 0 /\\ y = 0\n"
-        "Next == /\\ \\/ x < 3000 /\\ x' = x + 1 /\\ y' = y\n"
+        "Next == /\\ \\/ x < 3000 /\\ (\\A i \\in 1..5000 : i > 0) /\\ x' = x + 1 /\\ y' = y\n"
         "           \\/ x = 0 /\\ y = 0 /\\ x' = x /\\ y' = 1\n"
         "        /\\ PickSuccessor(y' = y)\n====\n")
     (Path(tmp) / "P.cfg").write_text("INIT Init\nNEXT Next\n")
