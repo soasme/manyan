@@ -1,5 +1,18 @@
 Unreleased:
 
+2026-12-28 0.37.3:
+
+Soundness fixes: each could give a wrong verdict, so upgrade.
+
+- Past 2^20 states, a temporal property that read TLCGet (or PrintT) was
+  checked partway through the search and could be reported violated
+  where TLC finds no error. Such a property is now checked only at the
+  end of the search, so on a model that never ends it gives no verdict.
+  Wrong since 0.36.2 (#1487).
+- With -workers above 1, TLCGet("all") was undefined (#1486).
+- -recover forgot the states marked explored at a PickSuccessor prompt,
+  so a recovered interactive check counted fewer distinct states (#1477).
+
 2026-12-28 0.37.2:
 
 Soundness fixes: each could give a wrong verdict, so upgrade.
