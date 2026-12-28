@@ -42,6 +42,7 @@ import Manyanlib.Ref.Spec.Fresh
 import Manyanlib.Ref.Spec.Apart
 import Manyanlib.Ref.Spec.Count
 import Manyanlib.Ref.Spec.Undefined
+import Manyanlib.Ref.Spec.PtlBox
 import Manyanlib.Ref.Spec.Den
 import Manyanlib.Ref.Spec.Flatten
 import Manyanlib.Ref.Spec.Order
@@ -57,6 +58,7 @@ import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
+import Manyanlib.Ref.Spec.SetValue
 import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.PartLazy
@@ -65,12 +67,14 @@ import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.MonoAssume
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
 import Manyanlib.Ref.Spec.TypeRows
 import Manyanlib.Ref.Spec.Laws
+import Manyanlib.Ref.Spec.Pointwise
 
 /-!
 # What is proved, and on what
@@ -201,6 +205,9 @@ namespace Manyanlib.Ref
 -- Where ref says `undefined`, the axioms leave the value open: of `<<>>[n]`, two models of them differ
 -- (`Manyanlib/Ref/Spec/Undefined.lean`).
 #assert_axioms Spec.apply_open
+-- `[]` is `default` at one moment, so `[]p ⟹ p` follows from no axiom: a model has `[]FALSE` true
+-- (`Manyanlib/Ref/Spec/PtlBox.lean`).
+#assert_axioms Spec.box_open
 -- Pairs, `\cup` and enumerated sets in every model (`Manyanlib/Ref/Spec/Sets.lean`).
 #assert_axioms Spec.Model.ext Spec.Model.holds_mem_upair Spec.Model.holds_mem_union Spec.Model.holds_mem_enum Spec.Model.enum_eq_iff
 -- What ref finds equal is equal in every model (`Manyanlib/Ref/Spec/Rep.lean`).
@@ -356,11 +363,12 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.law_tCase_agree Spec.Model.law_tCase_one
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
-#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
+#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound Spec.Model.imp_box_sub Spec.Model.inv_cite Spec.Model.box_of_inv
 #assert_axioms Spec.Model.den_frame Spec.Model.prime_frame Spec.Model.prim_frame Spec.Model.twin_reads Spec.Model.preludeScope_frame
 #assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
 #assert_axioms Spec.Model.spec_of_steps Spec.Model.constScope_eq Spec.Model.statePred_of_check
 #assert_axioms Spec.Model.update_apply Spec.Model.update_mem_FuncSet Spec.Model.holds_mem_intvl'
+#assert_axioms Spec.Model.fcn_eq_iff Spec.Model.fapply_ite
 #assert_axioms Spec.Model.record_apply Spec.Model.record_eq_iff Spec.Model.record_eq_false Spec.Model.record_ne_length
 #assert_axioms Spec.Model.holds_mem_recordSet Spec.Model.den_record Spec.Model.den_recordSet
 #assert_axioms Spec.Model.wf1_rule Spec.Model.wf1_den
@@ -404,8 +412,23 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- An operator whose body does not prime (`Spec.pw?`), and applies only operators that do not, reads each argument only at
+-- the moment it is applied at: arguments that mean the same there give the same value, where the scope it is in does
+-- not change them (`Manyanlib/Ref/Spec/Pointwise.lean`). The checker's `kdecide` is `PwScope.op`, each such operator's
+-- fact `PwScope.agree`, and, of one that reads no variable, of any moment, `PwScope.val`.
+#assert_axioms Spec.plainMeaning_pointwise Spec.Model.den_pointwise
+#assert_axioms Spec.PwScope.nil Spec.PwScope.op Spec.PwScope.agree Spec.PwScope.val
+-- A recursive set `R(n) == {y \in S : p}` that only grows (`p` uses `R` only under `/\`, `\/`, `\E` and `\in`)
+-- has a fixed point in every model, so `Den.knotFn` takes one (`Mono.exists`, `opOf_fix`, `scopeRec_fix`); what
+-- `ref` finds true of an assumption by expanding `R` finitely often holds of every fixed point
+-- (`Pos.mono`, `Pos.unfold`, `mono_assume`, `model_assume_holds_unfold`; `Manyanlib/Ref/Spec/Monotone.lean`, `MonoAssume.lean`).
+#assert_axioms Spec.Model.Mono.exists Spec.Model.Pos.mono Spec.Model.Pos.unfold Spec.Model.mono_assume
+  Spec.Model.scopeRec_fix Spec.Model.opOf_fix Spec.Model.model_assume_holds_unfold
+
+
 -- A module that extends one with an instance of a module of its own, as written: read with that module in its place.
 #assert_axioms Spec.Model.defined_splicesWritten Spec.Model.writtenFlat?_at Spec.Model.writtenFlat?_defs Spec.Model.written_ops_in
+
 #assert_axioms Spec.Model.law_cdot Spec.Model.law_enabled_cdot
 
 -- `\EE` and `\AA` as `tden` reads them (`Manyanlib/Ref/Spec/Temporal.lean`, `Manyanlib/Ref/Open.lean`): *The Temporal
@@ -432,14 +455,29 @@ namespace Manyanlib.Ref
 -- as `tden` reads it (`caseSat`, which `caseSat_first` takes where they leave none open).
 #assert_axioms Spec.Model.caseSat_first caseFormula_sat settledF_sat settledF_all
 #assert_axioms Spec.Model.settledE_caseSettled toLtl_mono Model.unsat_run Graph.settledAt_sound
-#assert_axioms Spec.Model.CalmIn.never
+#assert_axioms Spec.Model.model_property_holds_model Spec.Model.CalmIn.never
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
+-- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
+#assert_axioms Spec.Model.rowsAsDefs_rows
+-- A row that names a model value reads it as the constant `$row!a`; and the module as written, with the operator constants
+-- of the configuration, is a `ValScope` of them (so a module with an INSTANCE is proved as written: no `hio`).
+#assert_axioms Spec.Model.valScope_writtenScope
+
+-- Functions over `Nat` that apply each other (`fact1[n] == fact[n]`, `fact[n] == ... fact1[n - 1]`): no finite expansion
+-- fixes a whole function, but every model has one solution of the run, by recursion on `(n, position)`, and any two are
+-- one, so `knotFn` means it (`Manyanlib/Ref/Spec/Recursive.lean`).
+#assert_axioms Spec.Model.mutualNat_exists Spec.Model.mutualNat_unique Spec.Model.knot_unique Spec.Model.knotFn_solves
 
 -- A definition `f == [x \in S |-> e]` ref keeps unevaluated, named where a function goes: applied (`Core.appFcn`), under
 -- `DOMAIN` (`SetE.domFcn`), `EXCEPT`ed (`FcnE.except`) and compared (`Core.eqFcn`): the function stands for
 -- itself in every model, written out or kept unevaluated (`Manyanlib/Ref/Spec/Correct.lean`, `FcnLazy.lean`).
 #assert_axioms Spec.Model.fcnE_rep Spec.Model.ev_fcn_sound Spec.Model.update_fcnValRep Spec.Model.FcnValRep.canon
+
+-- A function `[x \in S |-> e]` written where a function goes (`FcnE.lit`: `[[x \in Nat |-> x] EXCEPT ![2] = 7][3]`), a `LET` of
+-- one (`Core.letFcn`, `EnvRep.fcnLit`: `LET f == [x \in Nat |-> x] IN f[3]`; `ev_sound` and `fcnE_rep` above cover both), and
+-- `DOMAIN [x \in Nat |-> e]`, which means `Nat` whatever `e` is: ref keeps the set, no value written out says so.
+#assert_axioms Spec.Model.model_domain_same
 
 -- A whole tuple or record of set expressions as a value, compared (`Core.eqPart`): ref writes the function out and keeps a member
 -- unevaluated where its set is, `PartRep` (`Manyanlib/Ref/Spec/PartRep.lean`); where nothing is, it is `Rep`.
@@ -462,5 +500,45 @@ namespace Manyanlib.Ref
 -- `\in` of a tuple, a record or a function of set expressions in a `\cup` of sets `{p1, ..., pn}` of them (`PartSetE.cup`):
 -- ref enumerates the union, and its members stand for those of the set of functions (`partSet_rep`, `PartsRep`).
 #assert_axioms Spec.Model.partSet_rep Spec.Model.const_den_partSet
+
+-- `\in` of a function ref has written out, whose values may be kept unevaluated (`PartRep`), or of a value standing for a set
+-- (`SetRep`), in a set ref keeps unevaluated (`Manyanlib/Ref/Spec/PartMem.lean`): `SUBSET`, `[A -> B]`, `Nat`, `Int`, `\cup`,
+-- `\cap`, `\`. Where the probe is ground it is `MemRep`'s (`PartMemRep.memRep`, `SetMemRep.memRep`).
+#assert_axioms Spec.Model.PartMemRep.memRep Spec.Model.SetMemRep.memRep Spec.Model.PartMemRep.rep
+#assert_axioms Spec.Model.ProbeMem.cup Spec.Model.ProbeMem.diff Spec.Model.ProbeMem.cap
+#assert_axioms Spec.Model.PartMemRep.cup Spec.Model.PartMemRep.cap Spec.Model.PartMemRep.diff
+#assert_axioms Spec.Model.SetMemRep.cup Spec.Model.SetMemRep.cap Spec.Model.SetMemRep.diff
+#assert_axioms Spec.Model.PartMemRep.nat Spec.Model.PartMemRep.int Spec.Model.PartMemRep.subset Spec.Model.PartMemRep.funSet
+#assert_axioms Spec.Model.SetMemRep.nat Spec.Model.SetMemRep.int Spec.Model.SetMemRep.of_rep Spec.Model.SetMemRep.of_memRep
+#assert_axioms Spec.Model.PartMemRep.of_parts Spec.Model.funSet_partRep Spec.Model.subset_setMemRep Spec.Model.PartRep.app
+
+-- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` (`PartMemE.funCore`, `PartMemE.funSubset`), and in a
+-- `\cap` or `\` of sets `{p1, ..., pn}` of them (`PartSetE.cap`, `PartSetE.minus`).
+#assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_rep Spec.Model.const_den_partMem
+
+-- A finite set written out where a value is needed: one `Rep` lemma per operator (`\cup`, `\cap`, `\`, `SUBSET`,
+-- `[A -> B]`, `\X`, a record set), and the value of a set expression, a tuple, record or function of set expressions,
+-- where ref's value is written out (`Manyanlib/Ref/Spec/SetValue.lean`).
+#assert_axioms Spec.Model.cup_valRep Spec.Model.cap_valRep Spec.Model.setminus_valRep Spec.Model.subset_valRep
+  Spec.Model.funSet_valRep Spec.Model.product_valRep Spec.Model.recordSet_valRep
+#assert_axioms Spec.Model.fragment_set_rep Spec.Model.fragment_part_rep Spec.Model.partE?_sound'
+-- What `ref` gives such an expression read on standard input.
+#assert_axioms Spec.Model.model_setvalue Spec.Model.model_partvalue
+-- A set of set expressions, `{{1, 2} \X {3}}`, written out.
+#assert_axioms Spec.Model.SetsRep.rep_of_ground Spec.Model.sets_rep Spec.Model.setsE?_sound Spec.Model.model_setsvalue
+-- The arguments of a call that are set expressions, and the operators of a `LET` whose bodies are.
+#assert_axioms Spec.Model.argsKind?_get Spec.Model.OpBody.mk Spec.Model.EnvRep.callBound Spec.Model.EnvRep.zipCall
+
+
+-- A temporal operator reached through an operator the module defines (its arguments expressions that stay so) or a `LET`
+-- operator (`Manyanlib/Ref/Spec/TemporalRun.lean`): `toLtl` wraps the closures an atom names around it as `LET`s (`wrapEnv`,
+-- `Check.lean`), which mean what the environment binds (`wrapEnv_den`); the formula it writes holds where `tden` says the
+-- formula does (`toLtl_tden_cl`), so `toLtl_tsem` covers it.
+#assert_axioms Spec.Model.wrapEnv_den Spec.Model.leafAtom_cl Spec.Model.toLtl_tden_cl Spec.Model.den_wraps
+#assert_axioms Spec.Model.ClEnv.params Spec.Model.mentions_namesIn Spec.Model.stay_args_plain
+#assert_axioms leafAtom_vals leafAtom_nil
+-- A closure may name its own name where `wrapEnv` wraps it (`safeOrder`: no `LET` captures a name of an earlier one), so an
+-- operator applied to an argument that calls an operator on it is read through nested closures.
+#assert_axioms Spec.Model.safeOrder_pairwise
 
 end Manyanlib.Ref
