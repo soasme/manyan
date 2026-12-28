@@ -41,6 +41,11 @@ theorem update_apply (h : M.Axioms) {f k x : U} {e : U → U} (hx : M.holds (M.m
   · next e' => subst e'; exact law_except_at h hx
   · next ne => exact law_except_other h hx ne
 
+/-- `(IF c THEN f ELSE g)[x]`: each of `f`, `g` read at `x`, an `update` or `Fcn` of them too. -/
+theorem fapply_ite {c : Prop} [Decidable c] (f g x : U) :
+    M.fapply (if c then f else g) x = if c then M.fapply f x else M.fapply g x := by
+  split <;> rfl
+
 /-- `![k][q]...` is `![k] = [@ EXCEPT ![q]...]`, which `update_apply` reads. -/
 theorem update_path (f k q : U) (p : List U) (e : U → U) :
     M.update f (k :: q :: p) e = M.update f [k] fun old => M.update old (q :: p) e := rfl
@@ -470,6 +475,20 @@ def frameLeaf (ts : Array FVarId) (g : MVarId) : MetaM Bool := g.withContext do
         return true
   return false
 
+/-- The `∧` and `∃` hypotheses that mention a state function, taken apart. -/
+partial def nextSplit (g : MVarId) : MetaM MVarId := g.withContext do
+  let mut ts : Array FVarId := #[]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do
+      for t in frameFns (← instantiateMVars d.type) do
+        unless ts.contains t do ts := ts.push t
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do
+      let ty ← instantiateMVars d.type
+      if (ty.isAppOfArity ``And 2 || ty.isAppOfArity ``Exists 2) && ty.hasAnyFVar (ts.contains ·) then
+        if let [c] := (← g.cases d.fvarId).toList then return ← nextSplit c.mvarId
+  return g
+
 end TlaFrame
 
 open Lean Meta Elab Tactic TlaFrame in
@@ -654,6 +673,93 @@ elab "tla_branch" : tactic => do
   if leaves.length < 2 then throwError "tla_branch: the step has one branch"
   replaceMainGoal leaves
 
+open Lean Meta Elab Tactic _root_.TlaFrame in
+/-- `tla_goal_fcn`: fails unless the goal has `fapply` of an `update`, a `Fcn`, an `if` or a state
+variable `t "x"`: a goal `tla_read` can open. -/
+elab "tla_goal_fcn" : tactic => withMainContext do
+  let g ← instantiateMVars (← getMainTarget)
+  unless (g.find? fun e => e.isAppOfArity ``Model.fapply 4 &&
+      ((e.getArg! 2).getAppFn.isConstOf ``Model.update || (e.getArg! 2).getAppFn.isConstOf ``Model.Fcn ||
+        (e.getArg! 2).getAppFn.isConstOf ``ite || frameVar (e.getArg! 2))).isSome do
+    throwError "tla_goal_fcn: nothing to read"
+
+open Lean Meta Elab Tactic in
+/-- `tla_members`: each hypothesis `∀ x, x \in S -> P x` at each `y` of the context with `y \in S`
+(and of the facts so made, the `∧` taken apart, up to six times over): the instances of a
+bound `\A x \in S`, which `tla_arith` has no pattern for. -/
+elab "tla_members" : tactic => do
+  let memOf (e : Lean.Expr) : Option (Lean.Expr × Lean.Expr) :=
+    if e.isAppOf ``Model.holds then
+      let m := e.appArg!
+      if m.isAppOf ``Model.mem then some (m.appFn!.appArg!, m.appArg!) else none
+    else none
+  for _ in [0:6] do
+    let mut changed := false
+    -- the `∧`, apart
+    for d in ← withMainContext getLCtx do
+      unless d.isImplementationDetail do
+        if (← instantiateMVars d.type).isAppOfArity ``And 2 then
+          let cs ← (← getMainGoal).cases d.fvarId
+          replaceMainGoal (cs.toList.map (·.mvarId))
+    let (facts, foralls, seen) ← withMainContext do
+      let mut facts : Array (Lean.Expr × Lean.Expr × Lean.Expr) := #[]
+      let mut foralls : Array Lean.Expr := #[]
+      let mut seen : Array Lean.Expr := #[]
+      for d in ← getLCtx do
+        unless d.isImplementationDetail do
+          let ty ← instantiateMVars d.type
+          seen := seen.push ty
+          if let some (y, S) := memOf ty then
+            if y.isFVar then facts := facts.push (d.toExpr, y, S)
+          if let .forallE _ _ (.forallE _ m _ _) _ := ty then
+            if let some (x, S) := memOf m then
+              if x.isBVar && x.bvarIdx! == 0 && !S.hasLooseBVars then foralls := foralls.push d.toExpr
+      pure (facts, foralls, seen)
+    let mut seen := seen
+    for d in foralls do
+      let S ← withMainContext do
+        let .forallE _ _ (.forallE _ m _ _) _ := ← instantiateMVars (← inferType d) | unreachable!
+        pure (memOf m).get!.2
+      for (hy, y, S') in facts do
+        if S == S' then
+          -- the facts of its `∧`, each once
+          let mut todo := [mkApp2 d y hy]
+          while !todo.isEmpty do
+            let fact := todo.head!
+            todo := todo.tail!
+            let ty ← withMainContext do whnfR (← instantiateMVars (← inferType fact))
+            if ty.isAppOfArity ``And 2 then
+              todo := mkApp3 (mkConst ``And.left) ty.appFn!.appArg! ty.appArg! fact ::
+                mkApp3 (mkConst ``And.right) ty.appFn!.appArg! ty.appArg! fact :: todo
+            else unless seen.contains ty do
+              seen := seen.push ty
+              changed := true
+              liftMetaTactic fun g => do
+                let (_, g) ← (← g.assert `inst ty fact).intro1P
+                pure [g]
+    unless changed do break
+
+/-- `tla_read h`, `h : M.Axioms`: `fapply (update f [k] e) x` and `fapply (Fcn S e) x` read, by
+`update_apply` where `x \in DOMAIN f` and `Fcn_apply` where `x \in S`, each from the context:
+the hypothesis, or what `grind` makes of it (`DOMAIN f = S` of `f \in [S -> T]`). It fails if
+nothing is read. -/
+syntax "tla_read " term : tactic
+
+/-- `tla_ext h`, `h : M.Axioms`: of a goal and a hypothesis `a # b` of functions, the goal
+negated and `a = b` shown, by `fcn_eq_iff`: both functions, of one domain, equal at each point
+of it. Each of those is a goal of `tla_close`. -/
+syntax "tla_ext " term : tactic
+
+/-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
+sets and functions as Lean's, closed by `grind` with the facts above. -/
+syntax "tla_close " term : tactic
+
+open Lean Meta Elab Tactic in
+/-- `tla_stutter`: a goal `A \/ t "x" = s "x"`, the `[A]_v` of a step (the equation read, too). -/
+elab "tla_stutter" : tactic => withMainContext do
+  let t ← whnfR (← getMainTarget)
+  unless t.isAppOfArity ``Or 2 && t.appArg!.eq?.isSome do
+    throwError "tla_stutter: not `A \\/ a = b`"
 open Lean Meta Elab Tactic in
 /-- The facts of cited theorems (`late_i`) in the context. -/
 def lateFacts : TacticM (Array FVarId) := withMainContext do
@@ -769,10 +875,17 @@ macro_rules
          simp (config := { failIfUnchanged := false }) only [not_holds_false] at *
          tla_grind $h)
       | tla_arith $h
+      | (tla_goal_fcn
+         tla_members
+         tla_arith $h)
       | (tla_have_late; tla_arith_grind $h)
       | tla_lo $h
       | (tla_branch
-         all_goals tla_grind $h)))
+         all_goals first
+           | tla_grind $h
+           | (tla_goal_fcn
+              tla_read $h
+              tla_close $h))))
 
 macro_rules
   | `(tactic| tla_lo $h) => `(tactic| (
@@ -789,6 +902,93 @@ macro_rules
       | (refine Or.inl ?_; tla_lo $h)
       | (refine Or.inr ?_; tla_lo $h)))
 
+open Lean Meta Elab Tactic _root_.TlaFrame in
+/-- `tla_split`: the `∧` and `∃` of the hypotheses that mention a state function, taken apart. -/
+elab "tla_split" : tactic => do replaceMainGoal [← nextSplit (← getMainGoal)]
+
+open Lean Meta Elab Tactic _root_.TlaFrame in
+/-- `tla_next`: the equations `t "x" = e` of a next state (`e` with an `update`), rewritten in
+all the other hypotheses and the goal: what `update` and `Fcn` there are, `tla_read` reads. It
+fails where it rewrites nothing. -/
+elab "tla_next" : tactic => do
+  evalTactic (← `(tactic| tla_split))
+  let mut changed := false
+  for d in ← withMainContext getLCtx do
+    unless d.isImplementationDetail do
+      if let some (_, l, r) := (← instantiateMVars d.type).eq? then
+        if frameVar l && !r.containsFVar l.appFn!.fvarId! && (r.find? (·.isConstOf ``Model.update)).isSome then
+          let s ← saveState
+          try
+            withMainContext do evalTactic (← `(tactic| simp only [$(← Term.exprToSyntax d.toExpr):term] at *))
+            changed := true
+          catch _ => s.restore
+  unless changed do throwError "tla_next: no equation of a next state to rewrite"
+
+open Lean Meta Elab Tactic in
+/-- `tla_redex`: fails unless the goal or a hypothesis has `fapply` of an `update`, a `Fcn` or an
+`if`: something to read. -/
+elab "tla_redex" : tactic => withMainContext do
+  let redex (e : Lean.Expr) : Bool :=
+    (e.find? fun e => e.isAppOfArity ``Model.fapply 4 && (e.getArg! 2).getAppFn.isConst &&
+      [``Model.update, ``Model.Fcn, ``ite].contains (e.getArg! 2).getAppFn.constName!).isSome
+  let mut found := redex (← instantiateMVars (← getMainTarget))
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do found := found || redex (← instantiateMVars d.type)
+  unless found do throwError "tla_redex: nothing to read"
+
+macro_rules
+  | `(tactic| tla_read $h) => `(tactic|
+    first
+      | (tla_next
+         try (tla_redex
+              simp (config := { contextual := true })
+                (disch := first | assumption | tla_bounded 100000 grind)
+                only [update_apply $h, Fcn_apply $h, fapply_ite, eq_self, ↓reduceIte] at *))
+      | (tla_redex
+         simp (config := { contextual := true })
+           (disch := first | assumption | tla_bounded 100000 grind)
+           only [update_apply $h, Fcn_apply $h, fapply_ite, eq_self, ↓reduceIte] at *))
+
+open Lean Meta Elab Tactic in
+elab_rules : tactic
+  | `(tactic| tla_ext $h) => do
+    -- a goal `a = b`, one a function built by `Fcn` or `update`: equal where they agree
+    if let some (_, a, b) := (← whnfR (← getMainTarget)).eq? then
+      if [a, b].any fun e => e.isAppOf ``Model.Fcn || e.isAppOf ``Model.update then
+        evalTactic (← `(tactic| (
+          refine (fcn_eq_iff $h ?_ ?_ ?_).2 ?_
+          all_goals tla_close $h)))
+        return
+      -- or one of them an `if` of such functions
+      if [a, b].any fun e => e.isAppOf ``ite &&
+          (e.find? fun e => e.isAppOf ``Model.Fcn || e.isAppOf ``Model.update).isSome then
+        evalTactic (← `(tactic| (
+          split
+          all_goals tla_close $h)))
+        return
+    evalTactic (← `(tactic| tla_split))
+    evalTactic (← `(tactic| try tla_next))
+    evalTactic (← `(tactic| try refine Classical.byContradiction fun _ => ?_))
+    let ds ← withMainContext do
+      let mut ds : Array Lean.Expr := #[]
+      for d in ← getLCtx do
+        if !d.isImplementationDetail && d.type.isAppOfArity ``Not 1 && d.type.appArg!.isAppOfArity ``Eq 3 &&
+            (d.type.find? fun e => e.isAppOf ``Model.Fcn || e.isAppOf ``Model.update).isSome then
+          ds := ds.push d.toExpr
+      pure ds
+    let mut why := m!"no hypothesis `a # b` of functions"
+    for d in ds do
+      let s ← saveState
+      try
+        withMainContext do
+          evalTactic (← `(tactic| (
+            refine ($(← Term.exprToSyntax d)) ?_
+            clear $(← Term.exprToSyntax d)
+            refine (fcn_eq_iff $h ?_ ?_ ?_).2 ?_
+            all_goals tla_close $h)))
+        return
+      catch e => why := why ++ m!"\n{d}: " ++ e.toMessageData; s.restore
+    throwError "tla_ext: {why}"
 open Lean Meta Elab Tactic in
 /-- `tla_set_witness h`: of a goal `∃ A, G A`, a set `{x \in S : P(x)}` the goal or
 context names (`diagSets`) for `A`, where `tla_finish` then closes `G`. A diagonal
@@ -812,9 +1012,6 @@ is the one value of `S` that `P` holds of, or `= CHOOSE x \in S' : P(x)`, `SetMa
 with the members of `S`. -/
 syntax "tla_choose " term : tactic
 
-/-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
-sets and functions as Lean's, closed by `grind` with the facts above. -/
-syntax "tla_close " term : tactic
 macro_rules
   | `(tactic| tla_choose $h) => `(tactic| (
     have hanti := Model.leq_antisymm $h
@@ -839,14 +1036,28 @@ macro_rules
       List.forall_mem_cons, List.forall_mem_nil, forall_const, ite_true, ite_false,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, inter, setminus,
       holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h, isFin_fold, inter_comm $h] at *
-    intros
-    try and_intros
+    all_goals intros
+    all_goals try and_intros
     all_goals try tla_witness
     all_goals first
       | tla_frame
+      -- `fapply (update f [k] e) x`, `fapply (Fcn S e) x`: read, and the rest again.
+      | (tla_goal_fcn
+         tla_read $h
+         tla_close $h)
+      -- Two functions, one of them said to differ: they do not.
+      | (tla_goal_fcn
+         tla_ext $h)
       | (tla_drop_late; tla_finish $h)
       | tla_finish $h
       | tla_set_witness $h
+      -- `[A]_v`: the step `A`, as a goal of its own.
+      | (tla_stutter
+         first
+           | (refine Or.inl ?_
+              tla_close $h)
+           | (refine Or.inr ?_
+              tla_close $h))
       -- Last, as doing it for every goal costs `TwoPhase` a step: a conjunct for each
       -- field of a record set's member, and again.
       | (simp only [forall_eq_or_imp, forall_eq] at *
