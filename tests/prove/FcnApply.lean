@@ -23,53 +23,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("TypeOK", [], .op
-  "\\in"
-  [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]),
-      ("Safety", [], .bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.op
-      ">="
-      [.op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "n"],
-          .name "n"],
-       .op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "o"],
-          .name "n"]]))),
-      ("DistFun", ["o"], .bind
-  (.fcn)
-  "n"
-  (.name "Node")
-  (.op
-    "-"
-    [.op
-       "app"
-       [.op
-          "app"
-          [.name "counter", .name "n"],
-        .name "n"],
-     .op
-       "app"
-       [.op
-          "app"
-          [.name "counter", .name "o"],
-        .name "n"]]))] }
+      ("TypeOK", [], .op "\\in" [.name "counter", .op "->" [.name "Node", .op "->" [.name "Node", .name "Nat"]]]),
+      ("Safety", [], .bind (.all) "n" (.name "Node") (.bind (.all) "o" (.name "Node") (.op ">=" [.op "app" [.op "app" [.name "counter", .name "n"], .name "n"], .op "app" [.op "app" [.name "counter", .name "o"], .name "n"]]))),
+      ("DistFun", ["o"], .bind (.fcn) "n" (.name "Node") (.op "-" [.op "app" [.op "app" [.name "counter", .name "n"], .name "n"], .op "app" [.op "app" [.name "counter", .name "o"], .name "n"]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -147,63 +103,19 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- TypeOK == counter \in [Node -> [Node -> Nat]] -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "counter", .op "->" [.name "Node", .op "->" [.name "Node", .name "Nat"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Safety == \A n \in Node : \A o \in Node : counter[n][n] >= counter[o][n] -/
 theorem «lookup_Safety» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.op
-      ">="
-      [.op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "n"],
-          .name "n"],
-       .op
-         "app"
-         [.op
-            "app"
-            [.name "counter", .name "o"],
-          .name "n"]]))))) :=
+    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.bind (.all) "n" (.name "Node") (.bind (.all) "o" (.name "Node") (.op ">=" [.op "app" [.op "app" [.name "counter", .name "n"], .name "n"], .op "app" [.op "app" [.name "counter", .name "o"], .name "n"]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- DistFun(o) == [n \in Node |-> counter[n][n] - counter[o][n]] -/
 theorem «lookup_DistFun» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "DistFun" = some (.op fun as => M.den (M.bindParams ["o"] as ++ S M c) (.bind
-  (.fcn)
-  "n"
-  (.name "Node")
-  (.op
-    "-"
-    [.op
-       "app"
-       [.op
-          "app"
-          [.name "counter", .name "n"],
-        .name "n"],
-     .op
-       "app"
-       [.op
-          "app"
-          [.name "counter", .name "o"],
-        .name "n"]]))) :=
+    (S M c).lookup "DistFun" = some (.op fun as => M.den (M.bindParams ["o"] as ++ S M c) (.bind (.fcn) "n" (.name "Node") (.op "-" [.op "app" [.op "app" [.name "counter", .name "n"], .name "n"], .op "app" [.op "app" [.name "counter", .name "o"], .name "n"]]))) :=
   lookup_flat (D := D) (ps := ["o"]) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -429,41 +341,11 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. ASSUME ... PROVE DistFun(o) \in [Node -> Nat] -/
 def claim_MeasureType_11 : Expr :=
-  .op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "=>"
-     [.name "Safety",
-      .bind
-        (.all)
-        "o"
-        (.name "Node")
-        (.op
-          "\\in"
-          [.op "DistFun" [.name "o"],
-           .op
-             "->"
-             [.name "Node", .name "Nat"]])]]
+  .op "=>" [.name "TypeOK", .op "=>" [.name "Safety", .bind (.all) "o" (.name "Node") (.op "\\in" [.op "DistFun" [.name "o"], .op "->" [.name "Node", .name "Nat"]])]]
 
 /-- <1> QED of THEOREM TypeOK => (Safety => \A o \in Node : DistFun(o) \in [Node -> Nat]) -/
 def claim_MeasureType_qed : Expr :=
-  .op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "=>"
-     [.name "Safety",
-      .bind
-        (.all)
-        "o"
-        (.name "Node")
-        (.op
-          "\\in"
-          [.op "DistFun" [.name "o"],
-           .op
-             "->"
-             [.name "Node", .name "Nat"]])]]
+  .op "=>" [.name "TypeOK", .op "=>" [.name "Safety", .bind (.all) "o" (.name "Node") (.op "\\in" [.op "DistFun" [.name "o"], .op "->" [.name "Node", .name "Nat"]])]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

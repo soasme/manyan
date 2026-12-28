@@ -26,13 +26,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Both", [], .op
-  "="
-  [.op
-     "+"
-     [.op "Dbl" [.int 3],
-      .op "Plus" [.int 1]],
-   .int 7])] }
+      ("Both", [], .op "=" [.op "+" [.op "Dbl" [.int 3], .op "Plus" [.int 1]], .int 7])] }
 
 def mods : List Module := [
   { name := "SameNameP", extends_ := ["Naturals"], consts := [], vars := [],
@@ -92,13 +86,7 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
-  ("Both", [], .op
-  "="
-  [.op
-     "+"
-     [.op "Dbl" [.int 3],
-      .op "Plus" [.int 1]],
-   .int 7])]
+  ("Both", [], .op "=" [.op "+" [.op "Dbl" [.int 3], .op "Plus" [.int 1]], .int 7])]
 
 def ok (e : Expr) : Bool := true
 
@@ -225,13 +213,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Both == Dbl(3) + Plus(1) = 7 -/
 theorem «lookup_Both» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op
-     "+"
-     [.op "Dbl" [.int 3],
-      .op "Plus" [.int 1]],
-   .int 7]))) :=
+    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op "=" [.op "+" [.op "Dbl" [.int 3], .op "Plus" [.int 1]], .int 7]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -452,13 +434,7 @@ theorem none_2 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Dbl(3) + Plus(1) = 7 -/
 def claim_Both : Expr :=
-  .op
-  "="
-  [.op
-     "+"
-     [.op "Dbl" [.int 3],
-      .op "Plus" [.int 1]],
-   .int 7]
+  .op "=" [.op "+" [.op "Dbl" [.int 3], .op "Plus" [.int 1]], .int 7]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

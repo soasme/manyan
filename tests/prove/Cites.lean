@@ -332,69 +332,23 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A n \in Nat : Half(n + n) = n -/
 def claim_Halved : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "n", .name "n"]],
-     .name "n"])
+  .bind (.all) "n" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "n", .name "n"]], .name "n"])
 
 /-- THEOREM \A m \in Nat : Half(m + m) = m -/
 def claim_Two : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "m", .name "m"]],
-     .name "m"])
+  .bind (.all) "m" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "m", .name "m"]], .name "m"])
 
 /-- <1>. k + k \in Nat -/
 def claim_Sum_1 : Expr :=
-  .bind
-  (.all)
-  "k"
-  (.name "Nat")
-  (.op
-    "\\in"
-    [.op "+" [.name "k", .name "k"],
-     .name "Nat"])
+  .bind (.all) "k" (.name "Nat") (.op "\\in" [.op "+" [.name "k", .name "k"], .name "Nat"])
 
 /-- <1> QED of THEOREM \A k \in Nat : Half(k + k + (k + k)) = k + k -/
 def claim_Sum_qed : Expr :=
-  .bind
-  (.all)
-  "k"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op
-          "+"
-          [.op "+" [.name "k", .name "k"],
-           .op "+" [.name "k", .name "k"]]],
-     .op "+" [.name "k", .name "k"]])
+  .bind (.all) "k" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.op "+" [.name "k", .name "k"], .op "+" [.name "k", .name "k"]]], .op "+" [.name "k", .name "k"]])
 
 /-- <1> QED of THEOREM \A j \in Nat : Half(j + j) = j -/
 def claim_Used_qed : Expr :=
-  .bind
-  (.all)
-  "j"
-  (.name "Nat")
-  (.op
-    "="
-    [.op
-       "Half"
-       [.op "+" [.name "j", .name "j"]],
-     .name "j"])
+  .bind (.all) "j" (.name "Nat") (.op "=" [.op "Half" [.op "+" [.name "j", .name "j"]], .name "j"])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

@@ -23,47 +23,8 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Divides", ["p", "n"], .bind
-  (.ex)
-  "q"
-  (.name "Int")
-  (.op
-    "="
-    [.name "n",
-     .op "*" [.name "p", .name "q"]])),
-      ("Common", [], .bind
-  (.all)
-  "i"
-  (.name "Int")
-  (.bind
-    (.all)
-    "m"
-    (.name "Int")
-    (.bind
-      (.all)
-      "n"
-      (.name "Int")
-      (.op
-        "<=>"
-        [.op
-           "/\\"
-           [.op
-              "Divides"
-              [.name "i", .name "m"],
-            .op
-              "Divides"
-              [.name "i", .name "n"]],
-         .op
-           "/\\"
-           [.op
-              "Divides"
-              [.name "i", .name "m"],
-            .op
-              "Divides"
-              [.name "i",
-               .op
-                 "+"
-                 [.name "n", .int 1]]]]))))] }
+      ("Divides", ["p", "n"], .bind (.ex) "q" (.name "Int") (.op "=" [.name "n", .op "*" [.name "p", .name "q"]])),
+      ("Common", [], .bind (.all) "i" (.name "Int") (.bind (.all) "m" (.name "Int") (.bind (.all) "n" (.name "Int") (.op "<=>" [.op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .name "n"]], .op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .op "+" [.name "n", .int 1]]]]))))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -140,52 +101,13 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Divides(p, n) == \E q \in Int : n = p * q -/
 theorem «lookup_Divides» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Divides" = some (.op fun as => M.den (M.bindParams ["p", "n"] as ++ S M c) (.bind
-  (.ex)
-  "q"
-  (.name "Int")
-  (.op
-    "="
-    [.name "n",
-     .op "*" [.name "p", .name "q"]]))) :=
+    (S M c).lookup "Divides" = some (.op fun as => M.den (M.bindParams ["p", "n"] as ++ S M c) (.bind (.ex) "q" (.name "Int") (.op "=" [.name "n", .op "*" [.name "p", .name "q"]]))) :=
   lookup_flat (D := D) (ps := ["p", "n"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Common == \A i \in Int : \A m \in Int : \A n \in Int : Divides(i, m) /\ Divides(i, n) <=> Divides(i, m) /\ Divides(i, n + 1) -/
 theorem «lookup_Common» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Common" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "i"
-  (.name "Int")
-  (.bind
-    (.all)
-    "m"
-    (.name "Int")
-    (.bind
-      (.all)
-      "n"
-      (.name "Int")
-      (.op
-        "<=>"
-        [.op
-           "/\\"
-           [.op
-              "Divides"
-              [.name "i", .name "m"],
-            .op
-              "Divides"
-              [.name "i", .name "n"]],
-         .op
-           "/\\"
-           [.op
-              "Divides"
-              [.name "i", .name "m"],
-            .op
-              "Divides"
-              [.name "i",
-               .op
-                 "+"
-                 [.name "n", .int 1]]]])))))) :=
+    (S M c).lookup "Common" = some (.exp (M.den (S M c) (.bind (.all) "i" (.name "Int") (.bind (.all) "m" (.name "Int") (.bind (.all) "n" (.name "Int") (.op "<=>" [.op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .name "n"]], .op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .op "+" [.name "n", .int 1]]]])))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -422,39 +344,7 @@ theorem none_6 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A i \in Int : \A m \in Int : \A n \in Int : Divides(i, m) /\ Divides(i, n) <=> Divides(i, m) /\ Divides(i, n + 1) -/
 def claim_Common : Expr :=
-  .bind
-  (.all)
-  "i"
-  (.name "Int")
-  (.bind
-    (.all)
-    "m"
-    (.name "Int")
-    (.bind
-      (.all)
-      "n"
-      (.name "Int")
-      (.op
-        "<=>"
-        [.op
-           "/\\"
-           [.op
-              "Divides"
-              [.name "i", .name "m"],
-            .op
-              "Divides"
-              [.name "i", .name "n"]],
-         .op
-           "/\\"
-           [.op
-              "Divides"
-              [.name "i", .name "m"],
-            .op
-              "Divides"
-              [.name "i",
-               .op
-                 "+"
-                 [.name "n", .int 1]]]])))
+  .bind (.all) "i" (.name "Int") (.bind (.all) "m" (.name "Int") (.bind (.all) "n" (.name "Int") (.op "<=>" [.op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .name "n"]], .op "/\\" [.op "Divides" [.name "i", .name "m"], .op "Divides" [.name "i", .op "+" [.name "n", .int 1]]]])))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

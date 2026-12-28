@@ -25,49 +25,8 @@ def m : Module :=
     defs := [
       ("vars", [], .op "<<>>" [.name "pc", .name "lock"]),
       ("Procs", [], .op ".." [.int 1, .int 2]),
-      ("Inv", [], .op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "pc",
-      .op
-        "->"
-        [.name "Procs",
-         .op "{}" [.str "a", .str "b"]]],
-   .bind
-     (.all)
-     "i"
-     (.name "Procs")
-     (.bind
-       (.all)
-       "j"
-       (.name "Procs")
-       (.op
-         "=>"
-         [.op "#" [.name "i", .name "j"],
-          .op
-            "~"
-            [.op
-               "/\\"
-               [.op
-                  "="
-                  [.op
-                     "app"
-                     [.name "pc", .name "i"],
-                   .str "b"],
-                .op
-                  "="
-                  [.op
-                     "app"
-                     [.name "pc", .name "j"],
-                   .str "b"]]]]))]),
-      ("Keeps", [], .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "UNCHANGED" [.name "vars"]],
-   .op "'" [.name "Inv"]])] }
+      ("Inv", [], .op "/\\" [.op "\\in" [.name "pc", .op "->" [.name "Procs", .op "{}" [.str "a", .str "b"]]], .bind (.all) "i" (.name "Procs") (.bind (.all) "j" (.name "Procs") (.op "=>" [.op "#" [.name "i", .name "j"], .op "~" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "i"], .str "b"], .op "=" [.op "app" [.name "pc", .name "j"], .str "b"]]]]))]),
+      ("Keeps", [], .op "=>" [.op "/\\" [.name "Inv", .op "UNCHANGED" [.name "vars"]], .op "'" [.name "Inv"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -158,54 +117,13 @@ theorem «lookup_Procs» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Inv == pc \in [Procs -> {"a", "b"}] /\ \A i \in Procs : \A j \in Procs : i # j => ~ (pc[i] = "b" /\ pc[j] = "b") -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "pc",
-      .op
-        "->"
-        [.name "Procs",
-         .op "{}" [.str "a", .str "b"]]],
-   .bind
-     (.all)
-     "i"
-     (.name "Procs")
-     (.bind
-       (.all)
-       "j"
-       (.name "Procs")
-       (.op
-         "=>"
-         [.op "#" [.name "i", .name "j"],
-          .op
-            "~"
-            [.op
-               "/\\"
-               [.op
-                  "="
-                  [.op
-                     "app"
-                     [.name "pc", .name "i"],
-                   .str "b"],
-                .op
-                  "="
-                  [.op
-                     "app"
-                     [.name "pc", .name "j"],
-                   .str "b"]]]]))]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "/\\" [.op "\\in" [.name "pc", .op "->" [.name "Procs", .op "{}" [.str "a", .str "b"]]], .bind (.all) "i" (.name "Procs") (.bind (.all) "j" (.name "Procs") (.op "=>" [.op "#" [.name "i", .name "j"], .op "~" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "i"], .str "b"], .op "=" [.op "app" [.name "pc", .name "j"], .str "b"]]]]))]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Keeps == Inv /\ UNCHANGED vars => Inv' -/
 theorem «lookup_Keeps» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Keeps" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "UNCHANGED" [.name "vars"]],
-   .op "'" [.name "Inv"]]))) :=
+    (S M c).lookup "Keeps" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "Inv", .op "UNCHANGED" [.name "vars"]], .op "'" [.name "Inv"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -455,13 +373,7 @@ theorem none_15 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Inv /\ UNCHANGED vars => Inv' -/
 def claim_Keeps : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "UNCHANGED" [.name "vars"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "UNCHANGED" [.name "vars"]], .op "'" [.name "Inv"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
