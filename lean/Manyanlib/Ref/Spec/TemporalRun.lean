@@ -3183,12 +3183,19 @@ theorem mkModel_spec {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs : c
     cases h
     exact ⟨_, ‹toLtl _ _ _ _ _ = _›, rfl, rfl, rfl⟩
 
-/-- The model's initial atoms and actions have no `ENABLED` at their top,
-so an atom of a formula reads them as the model's states do. -/
+/-- An atom of the initial predicate or an action is no `ENABLED` of an action an instance marks:
+`atomIn` reads it as `sem` does. -/
+def marksFree (e : Expr) : Bool :=
+  match e with
+  | .op "ENABLED" [y] => (enabledMarks y).isNone
+  | _ => true
+
+/-- The model's initial atoms and actions have no `ENABLED` of an action an instance marks at their
+top, so an atom of a formula reads them as the model's states do. -/
 def initPlain? (md : Ref.Model) : Bool :=
   md.init.all (fun f => match f with
-    | .atom (e, _) _ => enabledFree e
-    | _ => true) && md.box.all fun a => enabledFree a.1
+    | .atom (e, _) _ => marksFree e
+    | _ => true) && md.box.all fun a => marksFree a.1
 
 /-- Where `ref model` reports a property holds, of such a configuration,
 and the checkers find the module, what `ref model` checks of it and the
@@ -3331,7 +3338,8 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model_init (modOk?_sound hok) hc hwd hv hcon hacon
     hst hen hd''.symm hv''.symm hi hb h hx
   obtain ⟨F, hF, hinit, hbox, hfair⟩ := mkModel_spec hmd hs
@@ -3344,9 +3352,9 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
     toLtl_tsem (pos := pos) (e := e) hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv h hb b hZ
   simp only [initPlain?, Bool.and_eq_true, List.all_eq_true] at hpl
   -- an atom of the initial predicate or an action reads as `sem` does
-  have plain : ∀ {e' : Expr}, enabledFree e' = true → ∀ μ,
+  have plain : ∀ {e' : Expr}, marksFree e' = true → ∀ μ,
       atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) [] e' μ = M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e' μ := fun h' μ => by
-    rw [atomIn_of_none fun y hy => by subst hy; simp [enabledFree] at h', semIn_nil]
+    rw [atomIn_of_none fun y hy => by subst hy; simpa [marksFree] using h', semIn_nil]
   have hprop := (bridge hf he _ hcalm).1 hsat.1
   simp only [Bool.false_eq_true, iff_false] at hprop
   refine ⟨h0, hsteps, ((bridge hF hS _ (CalmIn.never _ _ _ _ _ _ _)).1 (sat_of_conjuncts F fun g hg => ?_)).mpr rfl, hprop⟩
@@ -3375,7 +3383,7 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
     cases hbp : Ltl.boxPart g with
     | some a =>
       have hm : a ∈ md.box := by rw [hbox]; exact List.mem_filterMap.2 ⟨g, hg, hbp⟩
-      obtain ⟨ha2, -⟩ := hb a hm
+      obtain ⟨ha2, -⟩ := hb.atoms a hm
       obtain ⟨e', ρ'⟩ := a
       simp only at ha2; subst ha2
       cases g with

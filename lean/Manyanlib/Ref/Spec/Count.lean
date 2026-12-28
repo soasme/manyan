@@ -81,7 +81,7 @@ theorem states_distinct {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : 
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {levels outside} (hx : md.explore = .ok (levels, outside))
     (hA : statesApart md.c vars (graph levels).states.toList = true)
     {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : M.Fresh ι)

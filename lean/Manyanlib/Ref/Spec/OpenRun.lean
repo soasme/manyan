@@ -378,7 +378,7 @@ theorem whileBy_holds_model {Γ : List (_root_.String × Val)}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {r} (h : md.check = .ok r) {f g : Expr} (hck : While.check md [] f g = .ok .holds)
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
@@ -415,7 +415,7 @@ theorem whilePlus_holds_model {Γ : List (_root_.String × Val)}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {r} (h : md.check = .ok r) {f g : Expr} (hck : While.check md [] f g = .ok .holds)
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
@@ -436,7 +436,7 @@ theorem tWhile_holds_model {Γ : List (_root_.String × Val)}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {r} (h : md.check = .ok r) {f g : Expr} (hck : While.check md [] f g = .ok .holds)
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
@@ -460,7 +460,7 @@ theorem whileBy_violated_model {Γ : List (_root_.String × Val)}
     (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {f g : Expr} {trace : List State} {j k : _root_.Nat} (hck : While.check md [] f g = .ok (.violated trace j k))
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∃ hj : j < trace.length,
@@ -526,7 +526,7 @@ theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
     (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {f g : Expr} {trace : List State} {j k : _root_.Nat} (hck : While.check md [] f g = .ok (.violated trace j k))
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∃ hj : j < trace.length,
@@ -554,7 +554,7 @@ theorem tWhile_violated_model {Γ : List (_root_.String × Val)}
     (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {f g : Expr} {trace : List State} {j k : _root_.Nat} (hck : While.check md [] f g = .ok (.violated trace j k))
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∃ hj : j < trace.length,
@@ -595,7 +595,10 @@ theorem model_whilePlus_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
       M.WhilePlus m.vars (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) f g b := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   exact fun V M hM ι hι => whilePlus_holds_model (modOk?_sound hok) hc hwd hv hu hi hb h hck hwk V M hM ι hι
     ((modOk?_sound hok).wf hM hι)
 
@@ -617,7 +620,10 @@ theorem model_tWhile_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.ro
       M.tden (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (.op "-+->" [f, g]) b := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   exact fun V M hM ι hι => tWhile_holds_model (modOk?_sound hok) hc hwd hv hu hi hb h hck hwk V M hM ι hι
     ((modOk?_sound hok).wf hM hι)
 
@@ -649,7 +655,8 @@ theorem model_whilePlus_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨hj, hn⟩ := whilePlus_violated_model (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb hck hwk
   exact ⟨hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
@@ -678,7 +685,8 @@ theorem model_tWhile_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨hj, hn⟩ := tWhile_violated_model (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb hck hwk
   exact ⟨hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
@@ -714,7 +722,8 @@ theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3
   obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   have mo := modOk?_sound hok
   have hΓw := mo.wf hM hι
   obtain ⟨init, hin, hall⟩ := Model.explore_reachable hx
@@ -776,7 +785,8 @@ theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
   obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   have mo := modOk?_sound hok
   have hΓw := mo.wf hM hι
   obtain ⟨init, hin, hall⟩ := Model.explore_reachable hx
