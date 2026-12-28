@@ -30258,6 +30258,7 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
                 cov_walk(x, n, 0);
                 /* a compound substitute is kept by its value; a name is evaluated here at each use */
                 if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
+                if (x->kind == K_DECL && n->last != before && n->root->rel == 'P') n->last->cached = 1;
             }
         /* fall through */
     case K_CALL: {
@@ -30564,6 +30565,8 @@ static Value *eval_cov(Expr *e, Ctx c) {
         if (n->read == cov_evals) return eval_kind[e->kind](e, c);
         n->read = cov_evals;
     }
+    if (n && e->kind == K_INSTCALL)   /* TLC caches them for one application */
+        for (Cov *k = n->kids; k; k = k->next) if (k->cached) k->read = 0;
     /* As TLC, an operator's application stepped through is not evaluated,
        nor what UNCHANGED keeps. */
     int tested = e == cov_tested;
