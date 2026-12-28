@@ -46,6 +46,13 @@ fn cache() -> Result<PathBuf, String> {
     dir.map(|dir| dir.join("manyan-cli")).ok_or_else(|| "no home directory: set MANYAN_CLI_CACHE to a directory to keep manyan in".into())
 }
 
+fn download(url: &str) -> Result<Vec<u8>, ureq::Error> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let tls = ureq::tls::TlsConfig::builder().unversioned_rustls_crypto_provider(provider).build();
+    let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).build().into();
+    agent.get(url).call()?.body_mut().with_config().limit(100 << 20).read_to_vec()
+}
+
 /// The archive's bytes, from the release, or from the directory
 /// `MANYAN_CLI_DIST` names; either way they must have the recorded sum.
 fn fetch(name: &str) -> Result<Vec<u8>, Box<dyn Error>> {
