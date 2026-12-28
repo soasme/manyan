@@ -49,6 +49,7 @@ ssl_libs="-lssl -lcrypto"
 system_libs=   # the operating system's own
 curl_tls=
 curl_cppflags=
+cmake_args=
 case $(uname) in
   Darwin)
     arch=${2:-$(uname -m)}
@@ -63,7 +64,10 @@ case $(uname) in
     # curl reads the Windows root store (CURLSSLOPT_NATIVE_CA) only when
     # _WIN32 is defined; Cygwin has the same API.
     curl_cppflags="-DUSE_WIN32_CRYPTO -DWIN32_LEAN_AND_MEAN -include windows.h -include wincrypt.h"
-    system_libs="-lcrypt32 -lbcrypt" ;;
+    system_libs="-lcrypt32 -lbcrypt"
+    # not Windows' own gmake, further along the PATH, which cmake would
+    # choose by its name and which knows no /cygdrive
+    cmake_args=-DCMAKE_MAKE_PROGRAM=/usr/bin/make ;;
   Linux)
     system_libs="-ldl -lpthread" ;;
   *) echo "deps/build.sh: unknown system $(uname)" >&2; exit 1 ;;
@@ -81,7 +85,7 @@ echo "== OpenSSL $OPENSSL"
   make -j"$jobs" build_sw && make install_sw DESTDIR=) >"$src/openssl.log" 2>&1
 
 echo "== libssh2 $LIBSSH2"
-(cd "$src/libssh2" && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON \
+(cd "$src/libssh2" && cmake -S . -B build $cmake_args -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON \
     -DCRYPTO_BACKEND=OpenSSL -DOPENSSL_ROOT_DIR="$prefix" -DENABLE_ZLIB_COMPRESSION=OFF \
     -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
     $([ "$(uname)" = Darwin ] && echo -DCMAKE_OSX_ARCHITECTURES=${arch:-} -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0) &&
