@@ -1474,7 +1474,7 @@ A step `BY PTL` that reads `[]P` of a hypothesis as `P` stays open where its cla
 (`tests/prove/PtlBox`). Any other step is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 2000000
-thousand heartbeats (ten times Lean's default); a step that runs out stays open.
+thousand heartbeats (ten times Lean's default), shared by the step's alternatives; a step that runs out stays open.
 `set_option tla.wallSecs N` also caps a step at N seconds (default 0: no cap), for a `grind` that loops without counting
 heartbeats; a capped step fails like any alternative, so the cap can lose a proof, never gain one. With it on, which steps
 close depends on the machine's speed: make no golden and no `tests/prove` result with it on. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
