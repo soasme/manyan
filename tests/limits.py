@@ -192,12 +192,43 @@ def coordinator(engine, tmp):
     return None
 
 
+CHAIN = """---- MODULE L ----
+EXTENDS Naturals, TLC
+VARIABLE x
+Init == x = 0
+Next == %s /\\ x' = x + 1
+Spec == Init /\\ [][Next]_x
+P == [](x >= 0 => [](%s))
+View == x
+====
+"""
+
+
+def early_check(engine, tmp):
+    """The check during the search, from 1024 states (#1487): it must not
+    judge TLCGet's "queue" on states not yet expanded, and still finds a
+    violation of a property of the states alone on an endless chain."""
+    os.environ["MANYAN_LIVE_LEVEL"] = "1024"
+    try:
+        for what, next_, holds, status in (
+                ("the queue's", "x < 3000", 'TLCGet("queue") = 1 \\/ x >= 3000', 0),
+                ("the states'", "x >= 0", "x < 500", 12)):
+            (Path(tmp) / "L.tla").write_text(CHAIN % (next_, holds))
+            (Path(tmp) / "L.cfg").write_text("SPECIFICATION Spec\nPROPERTY P\nVIEW View\nCHECK_DEADLOCK FALSE\n")
+            p, out = run(engine, tmp, [])
+            if p.returncode != status:
+                return f"{what} property: exit {p.returncode}: {out[-300:]!r}"
+    finally:
+        del os.environ["MANYAN_LIVE_LEVEL"]
+    return None
+
+
 def main():
     engine = shlex.split(sys.argv[1])
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, usage, coordinator)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, usage, coordinator, early_check)]
     passed = 0
     for name, case in cases:
         with tempfile.TemporaryDirectory() as tmp:

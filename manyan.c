@@ -42566,6 +42566,31 @@ static void live_prefix(int n) {
     expanded = saved_expanded;
 }
 
+/* Whether a partial graph tells what the whole one will: every property and
+   fairness condition is a function of the states it is evaluated in. TLCGet's
+   "queue" is not (a state not yet expanded has none, and reads 0), nor what
+   TLCSet changes, draws or prints: then the checks wait for the search to
+   end. Sound, not sharp: any TLCGet counts. */
+static int live_by_states(void) {
+    int f = 0;
+    for (int p = 0; p < ntemporal_props; p++) {
+        const Check *k = &temporal_props[p];
+        if (k->def) f |= def_scan(k->def);   /* what its parts' parameters are given too */
+        f |= expr_scan(k->expr);
+        for (Inst *i = k->ctx.inst; i; i = i->parent)
+            for (int j = 0; j < i->def->nsubst; j++) f |= expr_scan(i->def->subst_expr[j]);
+    }
+    for (int i = 0; i < nfairness; i++) f |= expr_scan(fairness[i]);
+    return !(f & (SCAN_IMPURE | SCAN_PRINTS));
+}
+
+/* The states expanded from which the violations are looked for during the
+   search; MANYAN_LIVE_LEVEL lowers it for the tests. */
+static int64_t live_level(void) {
+    const char *level = getenv("MANYAN_LIVE_LEVEL");
+    return level && atoll(level) > 0 ? atoll(level) : 1 << 20;
+}
+
 static void live_watch(int n) {
     if (n >= 65536 && n >= 2 * live_watched) {
         live_watched = expanding = n;
@@ -42578,7 +42603,7 @@ static void live_watch(int n) {
        as TLC ends it, before its first check, then at each four times as
        many, the checks costing together a third of the last; not with -minimize, whose
        shortest counterexample is the whole graph's. */
-    if (ntemporal_props && !minimize && n >= 1 << 20 && n >= 4 * live_checked) {
+    if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }
