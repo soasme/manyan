@@ -368,6 +368,16 @@ property Live proved as written (tsem, spec)
 property Live1 proved as written (tsem, spec)
 property Live2 proved as written (tsem, spec)
 property Live3 proved as written (tsem, spec)
+LiveOps
+deadlock proved as written
+property Direct proved as written (tsem, spec)
+property Via proved as written (tsem, spec)
+property Back proved as written (tsem, spec)
+property Stuck proved as written (tsem, spec)
+property Weak proved as written (tsem, spec)
+property Strong proved as written (tsem, spec)
+property Local proved as written (tsem, spec)
+property LocalBad proved as written (tsem, spec)
 Override
 invariant TypeOK proved as written
 invariant InSeq proved as written
