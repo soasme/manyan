@@ -961,6 +961,21 @@ def lock_without_packages(manyan, base):
             p.fails(*args, says=[f"tlasm.lock: no package for {missing}, which it requires"])
     check(p.installed() == ["A.tla", "B.tla"], p.installed())
 
+    # a workspace's member requires in the lock's "members"
+    p = Project(manyan, base, "ws")
+    (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 2, "workspace": {"members": ["m"]}}))
+    (p.dir / "m").mkdir()
+    (p.dir / "m" / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"a": {"git": a.url, "version": "1"}},
+                                                        "devDependencies": {"b": {"git": b.url, "version": "1"}}}))
+    p.run("-sync")
+    lock = p.read("tlasm.lock")
+    had = lock["packages"]
+    for packages, missing in [({}, "a"), ({"a": had["a"]}, "b")]:
+        (p.dir / "tlasm.lock").write_text(json.dumps({**lock, "packages": packages}))
+        for args in (["-sync"], ["-sync", "-locked"], ["-sync", "-frozen"], ["-lock"], ["-lock", "-locked"]):
+            p.fails(*args, says=[f"tlasm.lock: no package for {missing}, which it requires"])
+    check(p.installed() == ["A.tla", "B.tla"], p.installed())
+
 
 def community(p, installed_of):
     check(set(installed_of) <= set(p.installed()) and "SequencesExt.tla" in installed_of, p.installed())
