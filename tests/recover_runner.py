@@ -254,21 +254,31 @@ def picked(engine, tmp):
     (Path(tmp) / "P.cfg").write_text("INIT Init\nNEXT Next\n")
     for workers in ("1", "4"):
         options = engine + ["-deadlock", "-workers", workers]
-        counts = lambda out: [l for l in out.splitlines() if "states generated" in l][-1:]
-        want = counts(subprocess.run(options + ["P"], cwd=tmp, input="e\n", capture_output=True, text=True).stdout)
-        run, n = None, 0
-        with subprocess.Popen(options + EVERY + ["P"], cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
-            p.stdin.write("e\n")
-            p.stdin.close()
-            for line in p.stdout:
-                if line.startswith("Checkpointing of run "):
-                    run = line.removeprefix("Checkpointing of run ").strip()
-                n += line.startswith("Checkpointing completed")
-                if n == 5:
-                    p.send_signal(signal.SIGKILL)
-                    break
-        got = counts(subprocess.run(options + ["-recover", run, "P"], cwd=tmp, capture_output=True, text=True).stdout) if run else None
-        if not want or got != want:
+        counts = lambda out: [l for l in out.decode().splitlines() if "states generated" in l][-1:]
+        # Bytes, so that Windows gives the prompt "e" and not "e\r".
+        want = counts(subprocess.run(options + ["P"], cwd=tmp, input=b"e\n", capture_output=True).stdout)
+        for _ in range(5):
+            run, n = None, 0
+            with subprocess.Popen(options + EVERY + ["P"], cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
+                p.stdin.write(b"e\n")
+                p.stdin.close()
+                for line in p.stdout:
+                    if line.startswith(b"Checkpointing of run "):
+                        run = line.decode().removeprefix("Checkpointing of run ").strip()
+                    n += line.startswith(b"Checkpointing completed")
+                    if n == 2:   # the states were marked at the first one expanded
+                        p.send_signal(signal.SIGKILL)
+                        break
+            # Killed mid-search: one that ended first exits 0, its checkpoint gone.
+            if n == 2 and p.returncode != 0 and (Path(tmp) / run / "checkpoint").exists():
+                break
+        else:
+            print(f"picked -workers {workers}: no checkpoint left to recover, five times")
+            return False
+        # No answer to give: the recovered check must not ask again.
+        r = subprocess.run(options + ["-recover", run, "P"], cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True)
+        if not want or counts(r.stdout) != want:
+            print(f"picked -workers {workers}: {want}, recovered {counts(r.stdout)}, exit {r.returncode} {r.stderr.decode()[-300:]}")
             return False
     return True
 
