@@ -28,6 +28,10 @@ jobs:
       - run: mkdir out && docker run --rm -v "$PWD":/io alpine:3.22 sh /io/musl/build.sh && sudo chown -R "$USER" out
       # the release's build today
       - run: make LDFLAGS=-static && cp manyan out/manyan-glibc && gcc --version | head -1 > out/glibc-gcc.txt
+      # the same with Alpine's compiler version, to tell its part from musl's
+      - run: |
+          rm -rf manyan .obj && make CC=gcc-14 LDFLAGS=-static && cp manyan out/manyan-glibc14
+          gcc-14 --version | head -1 > out/glibc14-gcc.txt
       - run: bash musl/check.sh
       - if: always()
         run: cat out/*-gcc.txt out/results.txt | tee -a "$GITHUB_STEP_SUMMARY"

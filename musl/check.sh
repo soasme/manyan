@@ -6,14 +6,14 @@ out=$PWD/out
 say() { echo "$*" | tee -a $out/results.txt; }
 
 say "== sizes (bytes, then stripped)"
-for b in glibc musl mimalloc; do
+for b in glibc glibc14 musl mimalloc; do
   cp $out/manyan-$b /tmp/s && strip /tmp/s
   say "$b $(stat -c %s $out/manyan-$b) $(stat -c %s /tmp/s)"
 done
-say "== bench: best of 5, seconds; columns glibc musl musl+mimalloc; $(nproc) cpus"
+say "== bench: best of 5, seconds; columns glibc(gcc13) glibc(gcc14) musl musl+mimalloc; $(nproc) cpus"
 for w in 1 4; do
   say "-- -workers $w"
-  bench/quick.sh -workers $w $out/manyan-glibc $out/manyan-musl $out/manyan-mimalloc | tee -a $out/results.txt
+  bench/quick.sh -workers $w $out/manyan-glibc $out/manyan-glibc14 $out/manyan-musl $out/manyan-mimalloc | tee -a $out/results.txt
 done
 say "== release job's tests"
 for b in glibc musl mimalloc; do
