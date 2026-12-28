@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from npm_cli import MODEL, ROOT, run
+from npm_cli import MODEL, ROOT, missing, run
 
 
 def main(dist):
@@ -42,6 +42,8 @@ def main(dist):
         native = next((tmp / "cache").glob(f"*/{installed.name}"))
         theirs = [run([str(native), "-version"], tmp), run([str(native), "D"], tmp)]
         failed = [] if ours == theirs and ours[1][0] == 12 else [f"{ours}\n  the binary: {theirs}"]
+        if absent := missing(dist, native.parent):
+            sys.exit(f"manyan-cli crate: not beside the binary: {absent}")
 
         other = tmp / "other"
         shutil.copytree(dist, other)

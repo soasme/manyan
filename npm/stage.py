@@ -16,17 +16,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 BUILDS = ["linux-x86_64", "linux-arm64", "macos-x86_64", "macos-arm64", "windows-x86_64"]
-PROGRAMS = ("manyan", "manyan.exe", "cygwin1.dll")
+# the programs, and what goes beside them: the licences (the binary links other
+# projects' libraries), and the certificates it reads there on Windows
+KEPT = ("manyan", "manyan.exe", "cygwin1.dll", "LICENSE", "THIRD-PARTY-NOTICES", "cacert.pem")
 
 
 def members(archive):
-    """The (name, bytes) of the programs in a release archive."""
+    """The (name, bytes) of the files to keep of a release archive."""
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as z:
-            return [(Path(n).name, z.read(n)) for n in z.namelist() if Path(n).name in PROGRAMS]
+            return [(Path(n).name, z.read(n)) for n in z.namelist() if Path(n).name in KEPT]
     with tarfile.open(archive) as t:
         return [(Path(m.name).name, t.extractfile(m).read()) for m in t.getmembers()
-                if m.isfile() and Path(m.name).name in PROGRAMS]
+                if m.isfile() and Path(m.name).name in KEPT]
 
 
 def main(dist, out, some=False):
