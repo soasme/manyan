@@ -20795,6 +20795,13 @@ static int tlc_nworkers = 1;   /* TLC's workers, as -workers asks, though Manyan
 static FpSlot *fp_table;
 static int fp_size;
 static int fp_cap;            /* the slots the table may grow to, then its states go to the file; 0 for no end */
+static double fp_budget;      /* -fpmem's bytes, with -metadir */
+/* -fpstop, where nothing asks which state a fingerprint is: in place of the
+   table and fp_recent, the fingerprints alone, 8 bytes a slot, four slots
+   in five used, all of -fpmem's size at once. fp_cap is then twice the
+   states they hold, as where half the table is used. */
+static uint64_t *fp_compact;
+static size_t fp_slots;
 static int fp_spilled;        /* the states in the runs; the table has the later ones */
 static int intern_frozen;     /* workers are at a level: the tables keep their size */
 static uint64_t *fp_recent;   /* with runs, the table's states' fingerprints, from the first not in them: no record is read */
@@ -20847,9 +20854,18 @@ static int fp_find_run(const FpRun *r, uint64_t fp, Value **st, int64_t level) {
     return -1;
 }
 
+/* fp's slot in fp_compact, or the empty one it goes in; 0 is kept as
+   another fingerprint, as two of one fingerprint are one state. */
+static uint64_t *compact_slot(uint64_t fp) {
+    size_t j = (size_t)((fp = fp ? fp : ~fp) % fp_slots);
+    while (fp_compact[j] && fp_compact[j] != fp) j = j + 1 < fp_slots ? j + 1 : 0;
+    return &fp_compact[j];
+}
+
 /* fp_find; wide: whether -fpwidth. Each of the two is compiled for itself,
    as the further bits' cost the search without them would pay. */
 static inline __attribute__((always_inline)) int fp_probe(uint64_t fp, Value **st, int64_t level, int wide) {
+    if (!wide && fp_compact) return *compact_slot(fp) ? 0 : -1;   /* 0 for any: it keeps no index */
     if (!fp_size) return -1;
     for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
         if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp &&
@@ -20872,6 +20888,7 @@ static int fp_find(uint64_t fp, Value **st, int64_t level) {
 /* Asks for what fp_find(fp) reads first: its slot; with record, the slot
    at hand, the fingerprint of the state there. */
 static inline void fp_prefetch(uint64_t fp, int record) {
+    if (fp_compact) __builtin_prefetch(&fp_compact[(fp ? fp : ~fp) % fp_slots]);
     if (!fp_size) return;
     FpSlot *slot = &fp_table[fp & (uint64_t)(fp_size - 1)];
     if (!record) __builtin_prefetch(slot);
@@ -21165,6 +21182,7 @@ static int expanded;
 /* The bytes of fingerprint set a state found takes. */
 static int fp_sorted;   /* the table's size, once least_fp_distance has put its fingerprints in order */
 static double fp_bytes_each(void) {
+    if (fp_compact) return (double)fp_slots * sizeof *fp_compact / (fp_cap / 2);   /* when full */
     return ((double)(fp_size ? fp_size : fp_sorted) * sizeof(FpSlot) + (double)nstates * (double)(sizeof *fp_recent + sizeof *fp_wide * (size_t)fp_more)) / (nstates ? nstates : 1);
 }
 
@@ -21233,10 +21251,24 @@ static void fp_overflow(void) {
     stop(MANYAN_FPSET_FULL);
 }
 
+static int fp_index_asked(void);
+
 static void fp_insert(int idx) {
     /* not while workers read the table at a level, but that -fpstop, which
        moves nothing, ends the check at the first state past its budget */
     if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
+    if (!fp_compact && !fp_size && fp_stop && fp_cap && !fp_index_asked()) {
+        double states_held = fp_budget / 10;   /* the records end at MAX_STATES */
+        fp_cap = 2 * (int)(states_held < MAX_STATES / 2 ? states_held : MAX_STATES / 2);
+        fp_slots = (size_t)(fp_cap / 2) * 5 / 4 + 1;
+        fp_compact = nworkers > 1 ? shared(sizeof *fp_compact * fp_slots) : mapped(sizeof *fp_compact * fp_slots);
+        fp_gen++;   /* workers forked before have it not */
+    }
+    if (fp_compact) {
+        uint64_t fp = state_fp(idx);
+        *compact_slot(fp) = fp ? fp : ~fp;
+        return;
+    }
     if ((nstates - fp_spilled + 1) * 2 >= fp_size) {
         if (fp_size >= 1 << 30) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         int size = fp_size ? fp_size * 2 : 1 << 16;
@@ -23140,9 +23172,14 @@ static void sort_fps(uint64_t *a, size_t n, int shift) {
    fingerprints in order, so no state can be looked up after. */
 static uint64_t least_fp_distance(void) {
     int n = 0;
-    for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
-    uint64_t *table = (uint64_t *)fp_table;
-    for (int j = 0; j < n; j++) table[j] = table_fp(fp_spilled + j);   /* the states past those spilled, in order */
+    uint64_t *table = fp_compact;
+    if (fp_compact)   /* the fingerprints are all it has */
+        for (size_t j = 0; j < fp_slots; j++) { if (fp_compact[j]) fp_compact[n++] = fp_compact[j]; }
+    else {
+        for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
+        table = (uint64_t *)fp_table;
+        for (int j = 0; j < n; j++) table[j] = table_fp(fp_spilled + j);   /* the states past those spilled, in order */
+    }
     fp_sorted = fp_size, fp_size = 0;
     sort_fps(table, (size_t)n, 56);
     sort_fps(picked_explored, (size_t)npicked_explored, 56);
@@ -39485,6 +39522,12 @@ static void action_property(Expr *e, int name) {
 
 static int to_simulate;   /* -simulate, known before the configuration is read, as simulating is not */
 
+/* Whether something asks fp_find which state has a fingerprint: liveness, of
+   each step, hidden variables' \EE, -fpwidth, -dump, a trace to validate, -dfid and a
+   simulation. */
+static int fp_index_asked(void) { return ntemporal_props || nhidden_props || fp_more || dump_file || validating || to_simulate || dfid_max >= 0; }
+
+
 /* Whether the configuration has a constraint: its properties are read first. */
 static int constrained(void) {
     for (int i = 0; i < ncfg; i++) if (strstr(cfg[i].keyword, "CONSTRAINT")) return 1;
@@ -55309,7 +55352,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(cov_comparing); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_budget); Z(fp_compact); Z(fp_slots); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
@@ -55606,7 +55649,7 @@ static int check_model(const ManyanOptions *o) {
     metadir = o->metadir;
 #if WIDE && !defined(__CYGWIN__) && !defined(_WIN32)
     if (metadir) {
-        double bytes = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
+        double bytes = fp_budget = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
         /* a slot, and a fingerprint for every other; with -fpstop, which
            keeps -fpwidth's further bits in memory too, those of every other */
         size_t each = sizeof(FpSlot) + sizeof(uint64_t) / 2 + (size_t)(fp_stop && fp_width > 64 ? (fp_width - 64) / 16 : 0);
