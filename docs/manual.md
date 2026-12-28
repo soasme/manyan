@@ -931,6 +931,7 @@ own, as std.md shows. `make lib` builds the two as `libmanyan.so`
 ```sh
 make test              # tests/spec with 1 and with 4 workers, also checking each result against its report and each second check in a process against a first; recovery from checkpoints; a worker killed; the Python package
 make test-full-disk    # each output where writing it fails, as on a full disk: said, and not exit 0
+make test-too-deep     # inputs nested past the stack: StackOverflowError, not a crash
 make test-javascript   # tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)
 make site              # docs/ as the site's HTML pages, with the playground, in .obj/site (needs Python-Markdown)
 make test-corpus       # expressions over the module operators, against TLC's recorded answers (no Java)
