@@ -1,0 +1,68 @@
+Finished computing initial states: 2 distinct states generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<n line 7, col 10 to line 7, col 10 of module coverage_possible>: 4
+<Init line 8, col 1 to line 8, col 4 of module coverage_possible>: 2:2
+  line 8, col 9 to line 8, col 18 of module coverage_possible: 2
+  |line 8, col 15 to line 8, col 18 of module coverage_possible: 1
+<Next line 9, col 1 to line 9, col 4 of module coverage_possible>: 4:5
+  line 9, col 9 to line 9, col 13 of module coverage_possible: 5
+  |line 9, col 9 to line 9, col 9 of module coverage_possible: 6
+  line 9, col 18 to line 9, col 27 of module coverage_possible: 5
+<_PossibleAC_Step_N line 8, col 1 to line 8, col 30 of module _PossibleModule_N>: 5:5
+  line 8, col 35 to line 8, col 54 of module _PossibleModule_N: 5
+  |line 11, col 5 to line 17, col 38 of module _Possible: 5
+  ||line 8, col 5 to line 8, col 72 of module _Possible: 5
+  |||line 8, col 27 to line 8, col 71 of module _Possible: 5
+  ||||line 8, col 30 to line 8, col 65 of module _Possible: 5
+  ||||line 8, col 68 to line 8, col 70 of module _Possible: 5
+  ||||line 12, col 9 to line 17, col 31 of module _Possible: 5
+  |||||line 12, col 12 to line 12, col 12 of module _Possible: 5
+  |||||line 14, col 13 to line 16, col 35 of module _Possible: 1
+  |||||line 17, col 14 to line 17, col 31 of module _Possible: 4
+  ||line 12, col 9 to line 17, col 31 of module _Possible: 5
+  |||line 12, col 12 to line 12, col 12 of module _Possible: 5
+  |||line 14, col 13 to line 16, col 35 of module _Possible: 1
+  |||line 17, col 14 to line 17, col 31 of module _Possible: 4
+  ||line 17, col 34 to line 17, col 37 of module _Possible: 5
+  |line 8, col 42 to line 8, col 45 of module _PossibleModule_N: 5
+<Small line 13, col 1 to line 13, col 5 of module coverage_possible>: 7:7
+  line 13, col 10 to line 13, col 14 of module coverage_possible: 7
+<_PossibleAC_AtLeastOneOfTheTwoInitialStatesHasBeenPassed_N line 4, col 1 to line 4, col 70 of module _PossibleModule_N>: 7:7
+  line 4, col 75 to line 4, col 174 of module _PossibleModule_N: 7
+  |line 11, col 5 to line 17, col 38 of module _Possible: 7
+  ||line 8, col 5 to line 8, col 72 of module _Possible: 7
+  |||line 8, col 27 to line 8, col 71 of module _Possible: 7
+  ||||line 8, col 30 to line 8, col 65 of module _Possible: 7
+  ||||line 8, col 68 to line 8, col 70 of module _Possible: 7
+  ||||line 12, col 9 to line 17, col 31 of module _Possible: 7
+  |||||line 12, col 12 to line 12, col 12 of module _Possible: 7
+  |||||line 14, col 13 to line 16, col 35 of module _Possible: 6
+  |||||line 17, col 14 to line 17, col 31 of module _Possible: 1
+  ||line 12, col 9 to line 17, col 31 of module _Possible: 7
+  |||line 12, col 12 to line 12, col 12 of module _Possible: 7
+  |||line 14, col 13 to line 16, col 35 of module _Possible: 6
+  |||line 17, col 14 to line 17, col 31 of module _Possible: 1
+  ||line 17, col 34 to line 17, col 37 of module _Possible: 7
+  |line 4, col 82 to line 4, col 125 of module _PossibleModule_N: 7
+<_PossibleAC_Zero_N line 6, col 1 to line 6, col 30 of module _PossibleModule_N>: 7:7
+  line 6, col 35 to line 6, col 54 of module _PossibleModule_N: 7
+  |line 11, col 5 to line 17, col 38 of module _Possible: 7
+  ||line 8, col 5 to line 8, col 72 of module _Possible: 7
+  |||line 8, col 27 to line 8, col 71 of module _Possible: 7
+  ||||line 8, col 30 to line 8, col 65 of module _Possible: 7
+  ||||line 8, col 68 to line 8, col 70 of module _Possible: 7
+  ||||line 12, col 9 to line 17, col 31 of module _Possible: 7
+  |||||line 12, col 12 to line 12, col 12 of module _Possible: 7
+  |||||line 14, col 13 to line 16, col 35 of module _Possible: 1
+  |||||line 17, col 14 to line 17, col 31 of module _Possible: 6
+  ||line 12, col 9 to line 17, col 31 of module _Possible: 7
+  |||line 12, col 12 to line 12, col 12 of module _Possible: 7
+  |||line 14, col 13 to line 16, col 35 of module _Possible: 1
+  |||line 17, col 14 to line 17, col 31 of module _Possible: 6
+  ||line 17, col 34 to line 17, col 37 of module _Possible: 7
+  |line 6, col 42 to line 6, col 45 of module _PossibleModule_N: 7
+End of statistics.
+7 states generated, 6 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 0
