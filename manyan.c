@@ -16891,7 +16891,14 @@ NATIVE(n_tlcset) {
             if (in_worker) worker_cannot();
             puts("Press enter to resume model checking.");
             fflush(stdout);
+#if FORKS
+            struct pollfd in = {.fd = 0, .events = POLLIN};
+            while (!poll(&in, 1, 100)) limit_poll();   /* -timeout, -memory and manyan_cancel hold meanwhile */
+            char enter;   /* read, not getchar: what stdio held back poll would not see at the next pause */
+            if (read(0, &enter, 1) < 0) {}
+#else
             getchar();
+#endif
         }
         return TRUEV;
     }
