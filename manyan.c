@@ -20743,7 +20743,7 @@ typedef struct { uint32_t fp_lo, fp_hi, parent_lo, off_lo, high; } StateRec;
 #endif
 
 static inline StateRec state_rec(uint64_t fp, int64_t parent, size_t off, int action) {
-    uint64_t p = parent < 0 ? 0 : (uint64_t)(parent + 1) + MANYAN_PARENT_BIAS;
+    uint64_t p = parent < 0 ? 0 : (uint64_t)(parent + 1) + MANYAN_PARENT_BIAS;   /* parent: from the base */
     return (StateRec){(uint32_t)fp, (uint32_t)(fp >> 32), (uint32_t)p, (uint32_t)off,
                       (uint32_t)((uint64_t)off >> 32 & 0xff) | (uint32_t)(p >> 32 & 7) << PARENT_SHIFT | (uint32_t)action << ACTION_SHIFT};
 }
@@ -20763,15 +20763,28 @@ static int metadir_shift(void);
 #define VALS_BYTES (STORE_BYTES >> 4)
 
 static StateRec *states;
+static StateId nstates, capstates;   /* the next state's number; the records states has room for */
 
+/* A test's (test-state-base): the number -fpstop's first state has, so that a
+   number cut to 32 bits is no state's and its use aborts. 0 otherwise. */
+#ifdef MANYAN_STATE_BASE
+static StateId state_base;
+static inline StateRec *state_at(StateId s) {
+    if (s < state_base || s - state_base >= capstates) abort();
+    return &states[s - state_base];
+}
+#else
+#define state_base ((StateId)0)
 static inline StateRec *state_at(StateId s) { return &states[s]; }
+#endif
+static inline StateId state_count(void) { return nstates - state_base; }
 static inline uint64_t state_fp(StateId s) { return (uint64_t)state_at(s)->fp_hi << 32 | state_at(s)->fp_lo; }
 static inline size_t state_off(StateId s) { return (size_t)((uint64_t)(state_at(s)->high & 0xff) << 32 | state_at(s)->off_lo); }
 static inline int state_action(StateId s) { return (int32_t)state_at(s)->high >> ACTION_SHIFT; }
 /* The state s was found from, or -1 for an initial state. */
 static inline StateId state_parent(StateId s) {
     uint64_t p = (uint64_t)(state_at(s)->high >> PARENT_SHIFT & 7) << 32 | state_at(s)->parent_lo;
-    return p ? (StateId)(p - 1 - MANYAN_PARENT_BIAS) : -1;
+    return p ? (StateId)(p - 1 - MANYAN_PARENT_BIAS) + state_base : -1;
 }
 static StateId *level_at;
 static int nlevels, caplevels;   /* the first state of each level: states are added level by level */
@@ -20792,7 +20805,6 @@ static int state_depth(StateId s) {
 }
 static Edges *state_edges;   /* each state's, kept for liveness checking */
 static int capedges;
-static StateId nstates, capstates;
 static Buf store;   /* the states' values, each state's in turn */
 static Buf vals;    /* the values states share, interned: apart from the states, so that those expanded can go */
 /* The fingerprint set: open addressing on the fingerprint, each slot its
@@ -20921,7 +20933,7 @@ static inline void fp_prefetch(uint64_t fp, int record) {
     if (!record) __builtin_prefetch(slot);
     else if (slot->state && slot->state >> 30 == fp >> 62) {
         int s = FP_INDEX(slot->state);
-        __builtin_prefetch(fp_recent ? (void *)&fp_recent[s - fp_spilled] : (void *)&states[s]);
+        __builtin_prefetch(fp_recent ? (void *)&fp_recent[s - fp_spilled] : (void *)state_at(s));
     }
 }
 
@@ -21204,7 +21216,7 @@ static void fp_spill(void) {
 }
 
 /* Whether the table is full, so its states go to the file. */
-static int fp_full(void) { return fp_cap && (nstates - fp_spilled + 1) * 2 >= fp_cap; }
+static int fp_full(void) { return fp_cap && (state_count() - fp_spilled + 1) * 2 >= fp_cap; }
 
 static void print_counts(StateId queued);
 static StateId expanded;
@@ -21266,16 +21278,16 @@ static void fp_project(void) {
     for (int i = 0; i < n; i++) l[i] = (int)(level_at[i + 1] - level_at[i]);   /* a level's states: under 2^31 */
     double total = levels_projection(l, n);
     fprintf(stderr, "manyan: level %d has %d states, %.2f times the level before; ", n, l[n - 1], (double)l[n - 1] / (l[n - 2] ? l[n - 2] : 1));
-    if (total > 0) fprintf(stderr, "projection: about %.3g states in all (rough)", total < nstates ? (double)nstates : total);
+    if (total > 0) fprintf(stderr, "projection: about %.3g states in all (rough)", total < state_count() ? (double)state_count() : total);
     else fputs("no projection of the states in all: the levels have not yet fallen off", stderr);
-    fprintf(stderr, ", %" PRId64 " found, room for %d\n", nstates, fp_cap / 2);
+    fprintf(stderr, ", %" PRId64 " found, room for %d\n", state_count(), fp_cap / 2);
     xfree(l);
 }
 
 /* A full table goes to the file, or with -fpstop ends the check. */
 static void fp_overflow(void) {
     if (!fp_stop) { fp_spill(); return; }
-    message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %" PRId64 " states, at %.1f bytes a state.\n", nstates, fp_bytes_each());
+    message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %" PRId64 " states, at %.1f bytes a state.\n", state_count(), fp_bytes_each());
     fp_project();
     print_counts(nstates - expanded);
     stop(MANYAN_FPSET_FULL);
@@ -21776,12 +21788,12 @@ static void keep_wide(int s, Value **st, int64_t level) {
 
 /* A new state, encoded at off in the store. */
 static StateId add_record(size_t off, uint64_t fp, StateId parent, int action, int depth) {
-    if (nstates == capstates) {
+    if (state_count() == capstates) {
         if (nworkers > 1 || states_mapped) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         capstates = capstates ? capstates * 2 : 1024;
         states = xrealloc(states, sizeof(StateRec) * (size_t)capstates);
     }
-    states[nstates] = state_rec(fp, parent, off, action);
+    *state_at(nstates) = state_rec(fp, parent < 0 ? -1 : parent - state_base, off, action);
     while (nlevels < depth) {
         if (nlevels == caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = caplevels ? 2 * caplevels : 64));
         level_at[nlevels++] = nstates;
@@ -23269,7 +23281,7 @@ static void print_counts(StateId queued) {
         fflush(stdout);
         return;
     }
-    report_counts(generated, nstates + npicked_explored + replay_fresh, queued + replay_queued, generated ? max_depth : 0);
+    report_counts(generated, state_count() + npicked_explored + replay_fresh, queued + replay_queued, generated ? max_depth : 0);
     fflush(stdout);
 }
 
@@ -31853,7 +31865,7 @@ static int64_t search_counter(const char *key) {
         int found = last_seen(live_expanded) + 1;
         return which == 1 ? found : found - live_expanded - 1;
     }
-    return which == 1 ? nstates : which == 2 ? nstates - expanded - violation_fresh : which == 3 ? max_depth : generated;
+    return which == 1 ? state_count() : which == 2 ? nstates - expanded - violation_fresh : which == 3 ? max_depth : generated;
 }
 
 static void collect_fairnesses(void);
@@ -31994,7 +32006,7 @@ static void progress(void) {
     char g[32], d[32], l[32], gm[32], dm[32];
     message(2200, M_INFO, "Progress(%d) at %s: %s states generated (%s s/min), %s distinct states found (%s ds/min), %s states left on queue.\n",
             max_depth, now_text(), grouped(generated, g), grouped((int64_t)((double)(generated - progress_generated) / minutes), gm),
-            grouped(nstates, d), grouped((int64_t)((double)(nstates - progress_distinct) / minutes), dm), grouped(nstates - expanded, l));
+            grouped(state_count(), d), grouped((int64_t)((double)(nstates - progress_distinct) / minutes), dm), grouped(nstates - expanded, l));
     fflush(stdout);
     if (!progress_noted && given_back * 2 > expanded - progress_expanded)
         fprintf(stderr, "manyan: the workers gave back %lld of the %lld states expanded in the last minute, for one process to expand (https://manyan.julin.ai/manual/workers/)\n",
@@ -34983,8 +34995,8 @@ static void checkpoint_write(StateId next) {
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
-    Checkpoint h = {CHECKPOINT_BY, nstates, next, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
-                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states, dist_port != NULL, growth, rng};
+    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
+                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
     void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);   /* a gzip that stopped fails a write, as a full disk */
@@ -34995,8 +35007,8 @@ static void checkpoint_write(StateId next) {
     if (ok) {
         ok &= cp_fwrite(&h, sizeof h, 1, f) == 1;
         for (int i = 0; i < nstrs; i++) ok &= cp_fwrite(&strs[i].len, sizeof(int), 1, f) == 1 && cp_fwrite(strs[i].s, 1, (size_t)strs[i].len, f) == (size_t)strs[i].len;
-        for (int i = 0; i < nstates; i++) {
-            StateRec r = states[i];
+        for (StateId i = state_base; i < nstates; i++) {
+            StateRec r = *state_at(i);
             uint64_t off = checkpoint_off(&store, state_off(i));
             r.off_lo = (uint32_t)off, r.high = (r.high & ~0xffu) | (uint32_t)(off >> 32 & 0xff);
             ok &= cp_fwrite(&r, sizeof r, 1, f) == 1;
@@ -35005,7 +35017,10 @@ static void checkpoint_write(StateId next) {
         ok &= cp_fwrite(store.s + gone_low, 1, store.n - gone_low, f) == store.n - gone_low;
         ok &= cp_fwrite(store.s + store.cap + wgone, 1, high - wgone, f) == high - wgone;
         ok &= cp_fwrite(vals.s, 1, vals.n, f) == vals.n && cp_fwrite(vals.s + vals.cap, 1, vhigh, f) == vhigh;
-        ok &= cp_fwrite(level_at, sizeof *level_at, (size_t)nlevels, f) == (size_t)nlevels;
+        for (int i = 0; i < nlevels; i++) {
+            StateId at = level_at[i] - state_base;
+            ok &= cp_fwrite(&at, sizeof at, 1, f) == 1;
+        }
         for (uint64_t i = 0; i < h.interned; i++) {
             uint64_t off = checkpoint_off(&vals, ioff[i]);
             ok &= cp_fwrite(&off, sizeof off, 1, f) == 1;
@@ -35075,7 +35090,7 @@ static int fp_nearly_full(void) {
     if (!fp_stop || keep_going || fp_more) return 0;   /* a checkpoint keeps no fp_wide */
     StateId added = nstates - fp_seen;
     fp_seen = nstates;
-    return added > 0 && fp_cap / 2 - (double)nstates < 2.0 * added;
+    return added > 0 && fp_cap / 2 - (double)state_count() < 2.0 * added;
 }
 
 /* A checkpoint if one is due, next the first state still to expand; not
@@ -35164,9 +35179,10 @@ static StateId recover(void) {
     checkpoint_read(f, vals.s, h.vals_n, path);
     vals.n = h.vals_n;
     vals.s[vals.n] = 0;
-    for (nstates = 0; nstates < h.nstates; nstates++) fp_insert(nstates);
+    for (nstates = state_base; state_count() < h.nstates; nstates++) fp_insert(nstates);
     if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = h.nlevels));
     checkpoint_read(f, level_at, sizeof *level_at * (size_t)h.nlevels, path);
+    for (int i = 0; i < h.nlevels; i++) level_at[i] += state_base;
     nlevels = h.nlevels;
     if (h.interned > capids) {
         if (nworkers > 1) checkpoint_bad(path, "its values do not fit");
@@ -35236,11 +35252,11 @@ static StateId recover(void) {
     xfree(path);
     live_clean = h.live_clean, live_watched = h.live_watched;
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
-    gone_states = h.gone_states, recovered_states = nstates, expanded = h.expanded;
+    gone_states = state_base + h.gone_states, recovered_states = nstates, expanded = state_base + h.expanded;
     memcpy(dist_counts, h.dist_counts, sizeof dist_counts);
-    printf("Recovery completed. %" PRId64 " states examined. %" PRId64 " states on queue.\n", nstates, nstates - h.expanded);
+    printf("Recovery completed. %" PRId64 " states examined. %" PRId64 " states on queue.\n", state_count(), nstates - expanded);
     fflush(stdout);
-    return h.expanded;
+    return expanded;
 }
 
 /* ---------------------------------------------------------------- iterative deepening */
@@ -35767,6 +35783,16 @@ static int trace_verdict(void) {
 }
 
 /* Breadth-first search (§10.4). Returns the exit status. */
+/* Before the first state: in a test's build, -fpstop with the fingerprints
+   alone, and nothing that reads states from 0, numbers them from the base. */
+static void number_states(void) {
+#ifdef MANYAN_STATE_BASE
+    if (fp_stop && metadir && !dist_port && dfid_max < 0 && !vacuity && coverage < 0 && !fp_index_asked()) state_base = MANYAN_STATE_BASE;
+    nstates = expanded = fp_seen = state_base;
+    if (state_base && getenv("MANYAN_SAY_STATE_BASE")) fprintf(stderr, "manyan: states number from %" PRId64 "\n", state_base);
+#endif
+}
+
 static int search(void) {
     if (fp_more && (dfid_max >= 0 || checkpoint_minutes || recover_from)) {
         fputs("manyan: -fpwidth is not for -dfid, -checkpoint or -recover\n", stderr);
@@ -35803,6 +35829,7 @@ static int search(void) {
             store.s = s, vals.s = v, store.cap = STORE_BYTES, vals.cap = VALS_BYTES, store_mapped = 1;
         }
     }
+    number_states();
     succ = NEWN(Value *, nvars);
     sigjmp_buf here;
     handler = &here;
@@ -35824,7 +35851,7 @@ static int search(void) {
         if (expanding < 0 && dump_labeling) {   /* TLC: an error of the initial state it was adding */
             print_initial_error(dump_labeling);
             dump_labeling = NULL;
-            print_counts(nstates - 1);
+            print_counts(state_count() - 1);
             return MANYAN_ERROR;
         }
         if (expanding < 0 && error_state && error_module != 1 && !live_init_failed && !prints(error_state)) {
@@ -35851,7 +35878,7 @@ static int search(void) {
             else   /* and for it, or a Java StackOverflowError, that it has no call stack */
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
             if (nfp) { int64_t all = went_on ? initial_count : count_initial(); if (all > generated) generated = all; }
-            print_counts(nstates);
+            print_counts(state_count());
             return MANYAN_FAILURE_EVAL;   /* TLC: a failed Assert too */
         }
         /* TLC expands the state that failed again to report where: its
@@ -36120,7 +36147,7 @@ static int search(void) {
     draw_restart(NULL);
     if (dist_remote) return dist_serve();
     if (!recover_from) tool_message(2189, "Computing initial states...\n");
-    StateId start = recover_from ? recover() : 0;
+    StateId start = recover_from ? recover() : state_base;
     if (!recover_from && !init_parallel()) gen(init_expr, root_ctx, NULL);
     arena_reset(&scratch_arena);
     /* Stopped at a violation by an initial state, TLC leaves the file as
@@ -36128,26 +36155,26 @@ static int search(void) {
     if (dump_file && !live_init_failed && (violation == MANYAN_VIOLATION_SAFETY || violation == MANYAN_VIOLATION_LIVENESS)) dump_unflushed();
     if (live_init_failed) {   /* TLC stops */
         if (violation) print_evaluating();
-        print_counts(nstates);
+        print_counts(state_count());
         return live_init_failed;
     }
     if (violation) {   /* TLC reports a postcondition it fails to resolve with the initial state, then the violation again */
         if (dfid_max >= 0) return violation;
         post_initial = !keep_going && post_trace.n ? post_trace.st[0] : NULL;
         int failed = check_posts(1);
-        if (post_initial && failed) report_initial(post_initial), print_counts(nstates);
+        if (post_initial && failed) report_initial(post_initial), print_counts(state_count());
         post_initial = NULL;
         return failed ? failed : violation;
     }
     if (recover_from) ;
     else if (dfid_max >= 0)
-        message(2208, M_INFO, "Finished computing initial states: %" PRId64 " states generated, with %" PRId64 " of them distinct.\n", generated, nstates);
-    else if (generated == nstates)
-        message(2190, M_INFO, "Finished computing initial states: %" PRId64 " distinct state%s generated%s.\n", nstates, nstates == 1 ? "" : "s", tool_at());
+        message(2208, M_INFO, "Finished computing initial states: %" PRId64 " states generated, with %" PRId64 " of them distinct.\n", generated, state_count());
+    else if (generated == state_count())
+        message(2190, M_INFO, "Finished computing initial states: %" PRId64 " distinct state%s generated%s.\n", state_count(), state_count() == 1 ? "" : "s", tool_at());
     else
-        message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %" PRId64 " of them distinct%s.\n", generated, generated == 1 ? "" : "s", nstates, tool_at());
+        message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %" PRId64 " of them distinct%s.\n", generated, generated == 1 ? "" : "s", state_count(), tool_at());
     fflush(stdout);
-    if (!next_expr && nstates) {   /* as TLC, which asks for it only with a state to expand */
+    if (!next_expr && state_count()) {   /* as TLC, which asks for it only with a state to expand */
         message(2115, M_ERROR, "No next state actions defined to generate successor states from.\n");
         return MANYAN_FAILURE_EVAL;
     }
@@ -36240,7 +36267,7 @@ static int search(void) {
         return post;
     }
     if (vacuity && !exit_requested) vac_report();
-    report_success(generated, nstates + npicked_explored);
+    report_success(generated, state_count() + npicked_explored);
     print_counts(exit_requested ? nstates - expanded : 0);
     return MANYAN_OK;
 }
@@ -55490,7 +55517,11 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(cov_comparing); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_budget); Z(fp_compact); Z(fp_slots); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates);
+#ifdef MANYAN_STATE_BASE
+    Z(state_base);
+#endif
+    Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_budget); Z(fp_compact); Z(fp_slots); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
@@ -56496,8 +56527,8 @@ int manyan_check(const ManyanOptions *o) {
     }
     quit = NULL;
     atomic_store(&cancel_state, 0);   /* a late limit_hit, limit_reached finds gone */
-    if (fp_stop && nstates && status != MANYAN_FPSET_FULL)   /* on stderr, apart from TLC's lines */
-        fprintf(stderr, "manyan: the fingerprint set held %" PRId64 " states, at %.1f bytes a state\n", nstates, fp_bytes_each());
+    if (fp_stop && state_count() && status != MANYAN_FPSET_FULL)   /* on stderr, apart from TLC's lines */
+        fprintf(stderr, "manyan: the fingerprint set held %" PRId64 " states, at %.1f bytes a state\n", state_count(), fp_bytes_each());
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();

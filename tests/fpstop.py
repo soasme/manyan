@@ -3,6 +3,7 @@ one whose set does not is as without it.
 
 usage: fpstop.py MANYAN
 """
+import os
 import re
 import shutil
 import subprocess
@@ -37,6 +38,10 @@ def check(cond, what):
 
 def main():
     manyan = str(Path(sys.argv[1]).resolve())
+    # a test-state-base build's: it says where it numbers from, so that a run that did not is seen
+    based = os.environ.get("FPSTOP_STATE_BASE")
+    if based:
+        os.environ["MANYAN_SAY_STATE_BASE"] = "1"
     with tempfile.TemporaryDirectory() as d:
         Path(d, "Grid.tla").write_text(SPEC)
         Path(d, "Grid.cfg").write_text("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
@@ -50,6 +55,7 @@ def main():
             status, out = run("-workers", workers, "-metadir", "m", "-fpmem", str(2 << 20), "-fpstop")
             said = re.search(FULL, out)
             check(status == 123 and said, f"-workers {workers}: exit {status}:\n{out[-2000:]}")
+            check(not based or "states number from 4294967296" in out, f"-workers {workers}: numbered from 0:\n{out[:2000]}")
             held, each = int(said[1]), float(said[2])
             check(2 << 14 <= held < STATES and each == 10, f"-workers {workers}: {held} states at {each} bytes")
             check(f"{held} distinct states found" in out, f"-workers {workers}: no counts:\n{out[-2000:]}")
