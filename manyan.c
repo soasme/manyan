@@ -16637,6 +16637,8 @@ static int reprinting;    /* a constant computed again, which has printed */
 static int expansion_printed;   /* since the state being expanded began */
 static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
 static int settling;      /* a worker checks the invariants of a successor another may check too */
+static int settle_sets;   /* and none does: they may set registers, which stay with its claim */
+static int merging_claims;   /* the search merges a level whose claims say which states' invariants set registers */
 
 /* Print's line s, or s and t: a worker expanding a state keeps it for the
    search, which prints in order. */
@@ -16732,6 +16734,8 @@ static Value *register_get(Value *k) {
 typedef struct { int64_t key; Buf val; int had; } Undo;
 static Undo *undos;
 static int nundos;
+static Undo *expansion_undos;   /* while settling: what the expansion itself set */
+static int nexpansion_undos;
 /* Encoding a register's value: TLC keeps it as it is, a set as written
    unsorted, so one whose elements it cannot compare too. */
 static int encoding_register;
@@ -16740,10 +16744,12 @@ static int encoding_register;
 static unsigned decoded_as_written;
 
 static void register_set(Value *k, Value *v) {
-    if (settling) worker_cannot();   /* a successor's invariant, which another may check too: the search's to set */
+    if (settling && !settle_sets) worker_cannot();   /* a successor's invariant, which another may check too: the search's to set */
     int64_t key = register_id(k);
     Registers *rs = own_registers();
     if (in_worker) {
+        /* an invariant's writes stay or go with its claim, the expansion's with the expansion: not both of one register */
+        for (int i = 0; settling && i < nexpansion_undos; i++) if (expansion_undos[i].key == key) worker_cannot();
         int i = 0;
         while (i < nundos && undos[i].key != key) i++;
         if (i == nundos) {
@@ -29877,6 +29883,7 @@ static int check_step(Value **st) {
 
 static void note_expanded(int idx);
 static int live_cut_in(int n);
+static int checked_by_worker(uint64_t fp, int idx);
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -29968,7 +29975,7 @@ static int next_emit(void) {
         keep_made(idx, st);
         if (dump_file) dump_edge(expanding, fp, cur_action), dump_node(idx, st, cur_state);
         if (depth > max_depth) max_depth = depth;
-        int bad = check_step(st);
+        int bad = checked_by_worker(fp, idx) ? -1 : check_step(st);
         if (ntemporal_props) add_edge(expanding, idx, cur_action);
         if (bad >= 0) {
             live_first();
@@ -31340,7 +31347,7 @@ enum { CONSTRAINED = -2, CLAIM = -3 };
 static size_t printed_room(size_t n) { return (n + _Alignof(Found) - 1) / _Alignof(Found) * _Alignof(Found); }
 typedef struct { int worker; size_t off; atomic_int done; } Batch;
 enum { EXPAND, INIT, ATOMS, EVALS, FPS, ORDERS, GROUPS, OFFERS, STEPS, PEMS };   /* a batch's job: expand states, compute Init's slices, a property's atoms, the conditions TLC evaluates on states, their TLC fingerprints, the order of their steps, check groups of error models, the offers' and the <>[] conditions on the product, search error models */
-typedef struct { _Atomic uint64_t key, owner; uint64_t loc; int len, merged; } Claim;
+typedef struct { _Atomic uint64_t key, owner; uint64_t loc; int len : 31; unsigned registers_set : 1; int merged; } Claim;   /* registers_set: by its invariants, in the worker that settled it */
 enum { CLAIMED, SETTLED, FAILED, WRITING };    /* a claim's state: its invariants unchecked, held, or not, or being kept */
 
 typedef struct {
@@ -31546,12 +31553,20 @@ static uint64_t owner(int st) { return (uint64_t)(UINT32_MAX - (uint32_t)w_unit)
 
 /* Checks the invariants of the successor a worker claimed and keeps its
    encoding, unless an earlier state took the claim meanwhile. */
+static void registers_kept(int keep);
 static void settle(Claim *c) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
     volatile int ok = 0;
     settling = 1;
+    /* Only the claim's maker settles it, but under symmetry or a view. With
+       -strict the search checks it: all of one register's writes are in one. */
+    settle_sets = !gen_init && !nsymmetry && !view_expr && coverage < 0 && !strict;
+    Undo *outer = undos;
+    int nouter = nundos;
+    expansion_undos = outer, nexpansion_undos = nouter;
+    undos = NULL, nundos = 0;
     if (!sigsetjmp(here, 0) && check_list(invariants, ninvariants, succ) < 0 &&
         (!gen_init || check_list(implied_inits, nimplied_inits, succ) < 0)) {
         w_bytes.n = 0;
@@ -31566,12 +31581,18 @@ static void settle(Claim *c) {
     settling = 0;
     eval_restore(s);
     if (!ok) w_clean = 0;   /* the search expands the state, which reports it, and what the worker did is undone */
+    int set = ok && nundos;
+    registers_kept(ok);   /* what its invariants set stays with the claim, whatever the expansion comes to */
+    xfree(undos);
+    undos = outer, nundos = nouter;
+    nexpansion_undos = settle_sets = 0;
     uint64_t o = owner(CLAIMED);
     if (!atomic_compare_exchange_strong(&c->owner, &o, owner(WRITING))) return;
     if (ok) {
         memcpy(store.s + w_at, w_bytes.s, w_bytes.n);
         c->loc = w_at;
         c->len = (int)w_bytes.n;
+        c->registers_set = set;   /* shares len's word: the winner's alone to write */
         w_at += w_bytes.n;
     }
     atomic_store(&c->owner, owner(ok ? SETTLED : FAILED));
@@ -31583,6 +31604,24 @@ static void workers_alive(void) {
     limit_poll();
     for (int i = 0; i < nforked; i++)
         if (waitpid(worker_pids[i], NULL, WNOHANG)) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
+}
+
+/* Whether a worker checked the invariants of the new state fp, setting
+   registers, as the search, expanding a state itself, adds it: idx. The
+   search claims it otherwise, so that no worker checks it too. */
+static int checked_by_worker(uint64_t fp, int idx) {
+    if (!merging_claims) return 0;
+    int made = 0;
+    Claim *c = claim(fp, &made);
+    if (!c) return 0;   /* no room: no worker finds room either */
+    if (made) {
+        c->merged = idx + 1;
+        atomic_store(&c->owner, (uint64_t)UINT32_MAX << 2 | SETTLED);
+        return 0;
+    }
+    int st;
+    while ((st = atomic_load(&c->owner) & 3) == CLAIMED || st == WRITING) sched_yield(), workers_alive();
+    return c->registers_set;
 }
 
 /* Settles claim c if the state being expanded is earlier than its owner. */
@@ -31748,8 +31787,9 @@ static void worker_init(int lo, int hi) {
 
 /* Expands the next batch of the level, if any is left and there is room
    for its results; else gives it back to the search. */
-static int expand_batch(void) {
-    int b = atomic_fetch_add(&control->next, 1);
+static int run_batch(int b);
+static int expand_batch(void) { return run_batch(atomic_fetch_add(&control->next, 1)); }
+static int run_batch(int b) {
     if (b >= control->nbatches) return 0;
     if (w_n > results_room()) {
         batches[b].worker = -1;
@@ -32000,6 +32040,7 @@ static void merge_state(int idx, const Found *f, int nfound) {
 }
 
 static int merge_level(int lo, int hi);
+static int steal_batch(int b);
 static int merge_init(int lo, int hi);
 static int merge_atoms(void);
 
@@ -32042,12 +32083,17 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     for (int b = 0; b < control->nbatches; b++) atomic_store(&batches[b].done, 0);
     fflush(stdout);
     workers_alive();   /* a dead one's pipe would end the search by SIGPIPE */
+    /* The search's own batch, TLC's worker 0's, taken before the others
+       start: it has registers as they do, however fast they are. */
+    int own_batch = job == EXPAND ? atomic_fetch_add(&control->next, 1) : -1;
     for (int i = 0; i < nforked; i++)
         if (write(to_worker[i][1], "x", 1) != 1) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
-    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
+    if (own_batch >= 0) steal_batch(own_batch);
+    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && !nsymmetry && !view_expr && coverage < 0 && !strict, merge_level(lo, hi));
+    merging_claims = 0;
     atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
     char c;
     for (int i = 0; i < nforked; i++) {
@@ -32091,11 +32137,11 @@ static int expand_level(int lo, int hi) {
 }
 
 /* The search expands a batch as the workers do while it waits for one. */
-static int steal_batch(void) {
+static int steal_batch(int b) {   /* batch b, or the next if -1 */
     int (*saved_emit)(void) = gen_emit;
     in_worker = 1;
     gen_emit = worker_emit;
-    int took = expand_batch();
+    int took = b < 0 ? expand_batch() : run_batch(b);
     gen_emit = saved_emit;
     in_worker = 0;
     return took;
@@ -32104,7 +32150,7 @@ static int steal_batch(void) {
 static int merge_level(int lo, int hi) {
     for (int b = 0; b < control->nbatches; b++) {
         while (!atomic_load(&batches[b].done))
-            if (!steal_batch()) sched_yield(), workers_alive();
+            if (!steal_batch(-1)) sched_yield(), workers_alive();
         progress();
         /* A batch given back has no results: the search expands it. */
         const char *p = batches[b].worker < 0 ? NULL : results[batches[b].worker] + batches[b].off;
@@ -32140,7 +32186,7 @@ static int merge_init(int lo, int hi) {
     int per = control->per;
     for (int b = 0; b < control->nbatches; b++) {
         while (!atomic_load(&batches[b].done))
-            if (!steal_batch()) sched_yield(), workers_alive();
+            if (!steal_batch(-1)) sched_yield(), workers_alive();
         int first = lo + b * per, end = first + per < hi ? first + per : hi;
         if (batches[b].worker < 0) return first;
         const char *p = results[batches[b].worker] + batches[b].off;
@@ -32160,7 +32206,7 @@ static int merge_init(int lo, int hi) {
 static int merge_atoms(void) {
     for (int b = 0; b < control->nbatches; b++)
         while (!atomic_load(&batches[b].done))
-            if (!steal_batch()) sched_yield(), workers_alive();
+            if (!steal_batch(-1)) sched_yield(), workers_alive();
     return 0;
 }
 
@@ -53496,7 +53542,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
+    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);

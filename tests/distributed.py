@@ -9,6 +9,7 @@ as the coordinator does: its output must be a one-process run's. With
 MANYAN_DIST_SERVED=FILE, the states the workers expanded are added to
 FILE, a line each run: a coordinator that checked every model alone would
 print the same.
+A model whose module has a line `\\* no-coordinator: WHY` runs as MANYAN alone.
 """
 import fcntl
 import os
@@ -20,6 +21,11 @@ import sys
 import tempfile
 
 manyan, args = sys.argv[1], sys.argv[2:]
+for arg in args:
+    if os.path.isfile(arg + ".tla"):
+        with open(arg + ".tla", "rb") as module:
+            if re.search(rb"^\\\* no-coordinator: ", module.read(), flags=re.M):
+                os.execv(manyan, [manyan] + args)
 # A port of this process's own, below the ones the system gives out (from
 # 32768 on Linux, 49152 on macOS): a free one it gives out, released for the
 # coordinator, may be given to another test's connection meanwhile, and so

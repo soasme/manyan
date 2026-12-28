@@ -307,6 +307,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 58 | A violation whose next states, past `-maxSetSize`, are too many to rebuild the trace among † | the trace without its last state, then `Too many possible next states` | as TLC | the whole trace | the behavior has that state; #962 |
 | 59 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
 | 60 | `\A` as a condition of an action, a later member raising an error † | reports the error: it takes the first member, then the others from the last | as TLC | no step, where a member it takes first is `FALSE` | a conjunction with a `FALSE` conjunct is `FALSE`; #1126 |
+| 61 | A register only a successor's invariant sets, with `-workers` 2 or more † | set in the worker that checks the state; a postcondition reads worker 0's | as TLC | all set in worker 0: the same every run | a flag or a count then does not depend on the scheduling; #1488 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
