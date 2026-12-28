@@ -2,19 +2,19 @@
 # proof over tlaplus/Examples' models that full-bench checks, the pair specs of
 # tests/pairs, and the models of TLAPS-Bench's modules. Manual, on any branch:
 #   gh workflow run proofcov.yml --ref BRANCH
-# and on each push to next-0.36 or a release branch that changes lean/.
+# and each night on main. Not on a push: 18 shards of up to 5 hours would take the
+# account's hosted slots from a release, so at most 6 run at once (max-parallel).
 # Build once, fetch the corpora once, shard the models.
 name: proofcov
 
 on:
   workflow_dispatch:
-  push:
-    branches: [next-0.36, "release-*"]
-    paths: ["lean/**"]
+  schedule:
+    - cron: "43 15 * * *"   # a run of main: GitHub runs a schedule from the default branch
 
 concurrency:
   group: proofcov-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
           mv "$tlapm/library" corpora/tlapm && cp -r "$community" corpora/community
           python3 bench/proofcov.py list --examples corpora/examples --tlaps corpora/tlaps --pairs corpora/pairs > models.json
           tar czf corpora.tgz --exclude=.git corpora models.json
-          python3 -c "import collections, json; ms = json.load(open('models.json')); print(len(ms), 'distinct models;', dict(collections.Counter(i[0] for m in ms for i in m['in']))))" >> "$GITHUB_STEP_SUMMARY"
+          python3 -c "import collections, json; ms = json.load(open('models.json')); print(len(ms), 'distinct models;', dict(collections.Counter(i[0] for m in ms for i in m['in'])))" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: corpora
@@ -71,6 +71,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
