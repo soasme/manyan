@@ -31341,7 +31341,7 @@ static void cov_print(Cov *n, int level) {
     } else if (s.n == 1 && s.v[0].a < n->count) {
         cov_line(level, n->e, n->count, n->cost);
         cov_print_kids(n, level + 1);
-    } else if (s.n == 1 && !n->primed && !n->count && !n->cost) {
+    } else if (s.n == 1 && !n->primed && !n->count && !n->cost && (s.v[0].a || s.v[0].b)) {
         cov_line(level, n->e, s.v[0].a, s.v[0].b);
     } else if (s.n == 1 && !n->count && !n->cost && !s.v[0].a && !s.v[0].b) {
         if (n->primed) cov_line(level++, n->e, n->count, n->cost);
