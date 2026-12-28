@@ -24,7 +24,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .obj/deps
-          key: deps-${{ matrix.runner }}-${{ hashFiles('deps/build.sh') }}
+          key: deps-${{ matrix.runner }}-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
       - run: make test-deps
       - name: Static, and trusting what the system trusts
         run: |
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .obj/deps
-          key: deps-macos-${{ hashFiles('deps/build.sh') }}
+          key: deps-macos-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
       - run: softwareupdate --install-rosetta --agree-to-license
       - run: make test-deps ARCH=arm64
       - run: make test-deps ARCH=x86_64
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .obj/deps
-          key: deps-cygwin-${{ hashFiles('deps/build.sh') }}
+          key: deps-cygwin-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
       - run: make test-deps
       - name: Only Cygwin's and Windows' libraries, and trusting what Windows trusts
         run: |

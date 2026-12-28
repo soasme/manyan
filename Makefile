@@ -792,7 +792,7 @@ site: javascript/manyan.mjs
 # (deps/build.sh), and their tests. Nothing else builds or fetches them.
 # ARCH is macOS's: arm64 or x86_64.
 ARCH ?= $(shell uname -m)
-DEPS = $(OBJDIR)/deps/$(shell uname)-$(ARCH)-$(firstword $(shell cksum deps/build.sh))
+DEPS = $(OBJDIR)/deps/$(shell uname)-$(ARCH)-$(firstword $(shell cat deps/build.sh deps/cygwin-wincrypt.h | cksum))
 ifeq ($(shell uname),Linux)
 DEPS_LDFLAGS = -static
 endif

@@ -63,7 +63,7 @@ case $(uname) in
     ssl_target=Cygwin-x86_64
     # curl reads the Windows root store (CURLSSLOPT_NATIVE_CA) only when
     # _WIN32 is defined; Cygwin has the same API.
-    curl_cppflags="-DUSE_WIN32_CRYPTO -DWIN32_LEAN_AND_MEAN -include windows.h -include wincrypt.h"
+    curl_cppflags="-include $(cd "$(dirname "$0")" && pwd)/cygwin-wincrypt.h"
     system_libs="-lcrypt32 -lbcrypt"
     # not Windows' own gmake, further along the PATH, which cmake would
     # choose by its name and which knows no /cygdrive
