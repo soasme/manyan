@@ -16966,6 +16966,19 @@ static Value *printable(Value *v, const char *null) {
 #define NORMALIZED "Cannot invoke \"tlc2.value.impl.Value.deepNormalize()\" because \"values[i]\" is null"
 
 static FILE *user_file;   /* where Print writes, -userFile; NULL for standard output */
+static int unwritten;     /* an output was lost: the check does not end as successful */
+static void cannot_write(const char *path) {
+    fprintf(stderr, "manyan: cannot write %s\n", path);
+    unwritten = 1;
+}
+/* Closes f, written at path: whether all that was written is there, which
+   on a full disk it may not be, and else said so. */
+static int close_written(FILE *f, const char *path) {
+    int lost = ferror(f);
+    if (!fclose(f) && !lost) return 1;
+    cannot_write(path);
+    return 0;
+}
 static int reprinting;    /* a constant computed again, which has printed */
 static int expansion_printed;   /* since the state being expanded began */
 static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
@@ -30156,16 +30169,16 @@ static void dump_close(void) {
             char block[4096];
             size_t got;
             fflush(dump_file);
-            rewind(dump_file);
+            fseek(dump_file, 0, SEEK_SET);   /* not rewind, which forgets a failed write */
             while ((got = fread(block, 1, sizeof block, dump_file))) fwrite(block, 1, got, to);
-            fclose(to);
-        }
+            close_written(to, copy);
+        } else cannot_write(copy);
         xfree(copy);
     }
     xfree(dump_colors);
     dump_colors = NULL;
     dump_ncolors = 0;
-    fclose(dump_file);
+    close_written(dump_file, dump_path);
     dump_file = NULL;
     xfree(dump_ranked);
     dump_ranked = NULL;
@@ -35838,7 +35851,8 @@ static void miss_json(Value *trace, int *path, int n, int level, int valid) {
     }
     buf_puts(&b, "}\n");
     FILE *f = fopen(validate_report, "w");
-    if (!f || fputs(b.s, f) == EOF || fclose(f)) fprintf(stderr, "manyan: cannot write %s\n", validate_report);
+    if (f) fputs(b.s, f), close_written(f, validate_report);
+    else cannot_write(validate_report);
     xfree(b.s);
 }
 
@@ -36845,7 +36859,7 @@ static void sim_write(const char *file, long worker, long t, States *trace) {
         fprintf(f, "\n\n");
     }
     fprintf(f, "=================================================\n");
-    fclose(f);
+    if (!close_written(f, name.s)) fail("Cannot write the behavior to %s.", name.s);
     xfree(name.s);
 }
 
@@ -36878,7 +36892,7 @@ static void write_action_graph(void) {
     Buf file = {0};
     buf_printf(&file, "%s_actions.dot", S(root->name));
     FILE *f = fopen(file.s, "w");
-    if (!f) { fprintf(stderr, "manyan: cannot write %s\n", file.s); return; }
+    if (!f) { cannot_write(file.s); return; }
     fputs("digraph ActionGraph {\nnodesep=0.35;\nsubgraph cluster_legend {\nlabel = \"Coverage\";\nnode [shape=point] {\n"
           "d0 [style = invis];\nd1 [style = invis];\np0 [style = invis];\np0 [style = invis];\n}\n"
           "d0 -> d1 [label=unseen, color=\"green\", style=dotted]\np0 -> p1 [label=seen]\n}\n", f);
@@ -36902,7 +36916,7 @@ static void write_action_graph(void) {
             else fprintf(f, "[penwidth=%d.%d];\n", w / 100, w % 100 / 10);
         }
     fputs("}", f);
-    fclose(f);
+    close_written(f, file.s);
 }
 
 static int sim_run(const ManyanOptions *o) {
@@ -54298,7 +54312,7 @@ static void itf_write(Value ***s, int n, int loop, int index) {
         FILE *f = fopen(path, "wb");
         if (!f) fail("Cannot write the counterexample to %s: %s.", path, strerror(errno));
         fwrite(b.s, 1, b.n, f);
-        fclose(f);
+        close_written(f, path);
         xfree(path);
     }
     xfree(b.s);
@@ -55608,7 +55622,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
+    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
@@ -56127,7 +56141,7 @@ static int check_model(const ManyanOptions *o) {
         report_success(0, 0);
         print_counts(0);
         FILE *dump = o->dump && !o->dump_text ? fopen(o->dump, "ab") : NULL;   /* the graph begun, empty */
-        if (dump) fputs("}\n}", dump), fclose(dump);
+        if (dump) fputs("}\n}", dump), close_written(dump, o->dump);
         return MANYAN_OK;
     }
     arena = &perm_arena;
@@ -56598,8 +56612,8 @@ static void te_generate(void) {
         if (*p == '/') *p = 0, mkdir(path.s, 0777), *p = '/';
     FILE *f = fopen(path.s, "wb");
     if (f) {
-        fwrite(t.s, 1, t.n, f), fclose(f);
-        if (!tool) printf("Trace exploration spec path: %s\n", path.s);
+        fwrite(t.s, 1, t.n, f);
+        if (close_written(f, path.s) && !tool) printf("Trace exploration spec path: %s\n", path.s);
     }
     else printf("Failed to generate trace exploration spec; error message: %s (%s)\n", path.s, strerror(errno));
     xfree(t.s), xfree(c.s), xfree(stub.s), xfree(w.s), xfree(path.s), xfree(models.s), xfree(declared.s);
@@ -56616,7 +56630,7 @@ int manyan_check(const ManyanOptions *o) {
     clock_gettime(CLOCK_MONOTONIC, &run_begun);
     FILE *dump = o->dump ? fopen(o->dump, "wb") : NULL;   /* as TLC makes it as it starts: a run failing before its states, or simulating, leaves it so */
     if (dump && !o->dump_text) fputs(DUMP_HEAD, dump);
-    if (dump) fclose(dump);
+    if (dump) close_written(dump, o->dump);
     sigjmp_buf here;
     int status = sigsetjmp(here, 0);
     if (status) {   /* stopped by an error: the workers may be anywhere */
@@ -56635,6 +56649,8 @@ int manyan_check(const ManyanOptions *o) {
     limits_stop();
     if (te_write) te_generate();
     leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED || status == MANYAN_FPSET_FULL);
+    if (user_file) close_written(user_file, o->user_file), user_file = NULL;
+    if (unwritten && status == MANYAN_OK) status = MANYAN_ERROR_SYSTEM;
     tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
     return status;

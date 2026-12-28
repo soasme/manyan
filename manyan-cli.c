@@ -165,9 +165,11 @@ static void cli_own_path(char *path, size_t cap) {
 
 static ManyanResult main_result;   /* what the executable found, for a program wrapping it: tests/result.c */
 static FILE *result_file;          /* -result FILE */
+static const char *result_path;
 
-/* The result in JSON, as the executable ends: as the npm package's result is. */
-static void write_result(void) {
+/* The result in JSON, as the executable ends: as the npm package's result is.
+   The exit status, after a check's of status. */
+static int write_result(int status) {
     const ManyanResult *r = &main_result;
     CliBuf b = {0};
     put_string(&b, "{\"states\":[");
@@ -184,9 +186,13 @@ static void write_result(void) {
         else put_format(&b, ",\"%s\":%" PRId64, names[i], counts[i]);
     put_string(&b, "}\n");
     fwrite(b.s, 1, b.n, result_file);
-    fclose(result_file);
+    int lost = ferror(result_file);
+    if (fclose(result_file)) lost = 1;
     result_file = NULL;   /* a check after this one in the process has none */
     free(b.s);
+    if (!lost) return status;
+    fprintf(stderr, "manyan: cannot write %s\n", result_path);
+    return status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
 }
 
 /* The integer that follows option argv[*i], past which *i moves; as TLC,
@@ -709,7 +715,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
         else if (strcmp(argv[i], "-result") == 0 && i + 1 < argc) {
             /* what the check found, in JSON, written as it ends however it ends */
             if (result_file) fclose(result_file);
-            if (!(result_file = fopen(argv[++i], "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", argv[i]); return MANYAN_ERROR; }
+            if (!(result_file = fopen(result_path = argv[++i], "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", argv[i]); return MANYAN_ERROR; }
         }
         else if (!strncmp(argv[i], "-D", 2) && strchr(argv[i], '=')) properties[nproperties++] = argv[i] + 2;
         else if (strcmp(argv[i], "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = argv[++i];
@@ -2899,7 +2905,7 @@ static int bk_command(int argc, char **argv) {
 #include <malloc.h>
 #endif
 
-int main(int argc, char **argv) {
+static int run(int argc, char **argv) {
 #ifdef __GLIBC__
     /* A state's evaluation frees its chunks as the next one asks for them
        again, hundreds of MB late in a long trace: kept, or each state faults
@@ -2926,11 +2932,20 @@ int main(int argc, char **argv) {
 #endif
     status = manyan_check(&o);
     manyan_set_memory_default(0);   /* a process may check again (tests/again.c) */
-    if (result_file) write_result();
+    if (result_file) status = write_result(status);
 #ifdef MANYAN_LEAK_CHECK
     __lsan_do_leak_check();   /* what manyan_check made and returned without is lost */
 #endif
     return status;
+}
+
+int main(int argc, char **argv) {
+    int status = run(argc, argv);
+    /* What was printed is output too: a full disk loses it as it does a file's. */
+    int e = fflush(stdout) ? errno : 0;
+    if (!e && !ferror(stdout)) return status;
+    fprintf(stderr, "manyan: writing standard output%s%s\n", e ? ": " : " failed", e ? strerror(e) : "");
+    return status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
 }
 
 /* manyan_explore with the options of a command line, for a caller with no
@@ -2950,6 +2965,6 @@ int manyan_check_ir_args(const ManyanIR *ir, int argc, char **argv) {
     int status = command_options(argc, argv, &o);
     if (status >= 0) return status;
     status = manyan_check_ir(ir, &o);
-    if (result_file) write_result();
+    if (result_file) status = write_result(status);
     return status;
 }
