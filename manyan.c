@@ -2500,7 +2500,7 @@ static inline void cov_inc(int64_t *at, int64_t by);
 /* TLC's cost of a set written out, {...}: one for each element an
    enumeration takes, and one for coming to its end. */
 static inline void cov_enumerate(Value *s, int64_t taken) {
-    if (s->kind == V_SET && s->u.set.cost) cov_inc(s->u.set.cost, taken);
+    if (cov_at && s->kind == V_SET && s->u.set.cost) cov_inc(s->u.set.cost, taken);   /* not as liveness enumerates it */
 }
 
 static Value *mk_set(int n) {
