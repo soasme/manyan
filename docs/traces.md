@@ -111,7 +111,8 @@ releases. The spec takes the log from
 ## In CI
 
 Run the check where the tests run, and fail the build on a nonzero exit.
-Install with `pip install manyan`, or build from source (`make install`).
+Install with `curl -fsSL https://manyan.julin.ai/install.sh | sh`, `pip install manyan`,
+or build from source (`make install`).
 A job for a log your tests write:
 
 ```yaml
