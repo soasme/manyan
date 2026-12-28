@@ -195,6 +195,25 @@ bench/                      benchmark specs, compare.py (against TLC), quick.sh 
 CHANGELOG.md                what each release changed; releasing is tagging vX.Y.Z
 ```
 
+## Community
+
+Thanks to everyone who has contributed to Manyan.
+
+<p align="center">
+  <a href="https://github.com/soasme/manyan/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=soasme/manyan" alt="Manyan contributors">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.star-history.com/#soasme/manyan&amp;Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=soasme/manyan&amp;type=Date&amp;theme=dark">
+      <img src="https://api.star-history.com/svg?repos=soasme/manyan&amp;type=Date" alt="Manyan’s GitHub stars over time" width="600">
+    </picture>
+  </a>
+</p>
+
 ## License
 
 MIT; see [LICENSE](LICENSE). The Windows build ships Cygwin's
