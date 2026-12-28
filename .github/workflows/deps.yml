@@ -38,6 +38,15 @@ jobs:
           sudo cp $d/certs/ca.pem /usr/local/share/ca-certificates/manyan-test.crt
           sudo update-ca-certificates
           python3 deps/tls_test.py run --trusted $d/certs $d/link_test
+      - name: TEMPORARY, manyan -join without and with c-ares
+        run: |
+          make LDFLAGS=-static PGO_TOOLS=
+          if sh tests/join_lookup.sh ./manyan; then echo "PROBE without: passed"; else echo "PROBE without: failed"; fi
+          rm manyan
+          make cares
+          make LDFLAGS=-static CARES=.obj/cares PGO_TOOLS=
+          sh tests/join_lookup.sh ./manyan
+          echo "PROBE with: passed"
       # curl answers "localhost" itself; a peer's name goes to getaddrinfo,
       # which in a static executable reads the host's nsswitch.conf
       - name: Name lookup on other distributions

@@ -133,7 +133,9 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7
       - if: needs.changes.outputs.code == 'true'
-        run: make LDFLAGS=-static
+        run: |
+          make cares
+          make LDFLAGS=-static CARES=.obj/cares
       - if: needs.changes.outputs.code == 'true'
         run: |
           python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -143,6 +145,10 @@ jobs:
           python3 tests/limits.py ./manyan
           python3 tests/tlasm.py ./manyan
           python3 tests/release_sweep.py --check ./manyan
+      # A name looked up in the static executable, where the distribution's
+      # NSS modules crashed it (#1576): it must say so, not die.
+      - if: needs.changes.outputs.code == 'true'
+        run: sh tests/join_lookup.sh ./manyan
       # -jit's code loads in the static executable on a newer glibc than its
       # own (#146): a check long enough to load it, to its count.
       - if: needs.changes.outputs.code == 'true'

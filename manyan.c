@@ -34667,6 +34667,47 @@ static int dist_serve(void) {
 /* manyan -join HOST:PORT [-workers N]: N workers for the coordinator
    there, which may not be up yet. */
 static char join_dir[4096];   /* the model the coordinator sent, here */
+/* A socket to HOST:PORT, or -1. The static Linux release looks names up with
+   c-ares (MANYAN_CARES): a static glibc's getaddrinfo loads the host's NSS
+   modules, and crashes on some, Fedora's among them (#1576). */
+#ifdef MANYAN_CARES
+#include <ares.h>
+typedef struct ares_addrinfo_node JoinAddr;
+static void join_found(void *found, int status, int timeouts, struct ares_addrinfo *res) {
+    (void)timeouts;
+    if (status == ARES_SUCCESS) *(struct ares_addrinfo **)found = res;
+}
+#else
+typedef struct addrinfo JoinAddr;
+#endif
+static int join_first(const JoinAddr *a) {
+    for (; a; a = a->ai_next) {
+        int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        if (fd < 0) continue;
+        if (!connect(fd, a->ai_addr, a->ai_addrlen)) return fd;
+        close(fd);
+    }
+    return -1;
+}
+static int join_connect(const char *host, const char *port) {
+    int fd = -1;
+#ifdef MANYAN_CARES
+    struct ares_addrinfo *found = NULL;
+    struct ares_addrinfo_hints hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
+    struct ares_options options = {0};
+    ares_channel_t *channel;
+    if (ares_init_options(&channel, &options, ARES_OPT_EVENT_THREAD) != ARES_SUCCESS) return -1;
+    ares_getaddrinfo(channel, host, port, &hints, join_found, &found);
+    ares_queue_wait_empty(channel, -1);
+    ares_destroy(channel);
+    if (found) fd = join_first(found->nodes), ares_freeaddrinfo(found);
+#else
+    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *found = NULL;
+    if (!getaddrinfo(host, port, &hints, &found)) fd = join_first(found), freeaddrinfo(found);
+#endif
+    return fd;
+}
+
 static void join_clean(void) {
     pid_t child = fork();
     if (child == 0) execlp("rm", "rm", "-rf", "--", join_dir, (char *)NULL), _exit(127);
@@ -34695,16 +34736,9 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
     for (; k < n; k++) if ((kids[k] = fork()) == 0) break;
     int parent = k == n;
     signal(SIGPIPE, SIG_IGN);
-    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *ai = NULL;
     for (int tries = 0; dist_fd < 0 && tries < 600; tries++) {   /* a minute */
         if (tries) usleep(100000);
-        if (getaddrinfo(host, colon + 1, &hints, &ai)) continue;
-        for (struct addrinfo *a = ai; a && dist_fd < 0; a = a->ai_next) {
-            int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-            if (fd >= 0 && connect(fd, a->ai_addr, a->ai_addrlen)) close(fd), fd = -1;
-            dist_fd = fd;
-        }
-        freeaddrinfo(ai);
+        dist_fd = join_connect(host, colon + 1);
     }
     int status = MANYAN_ERROR;
     const char *tmpdir = getenv("TMPDIR");

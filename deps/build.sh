@@ -3,6 +3,7 @@
 # zlib, OpenSSL, libssh2, curl and libarchive, and c-ares on Linux.
 # libmanyan links none of them.
 # Usage: sh deps/build.sh PREFIX [ARCH]   (ARCH: macOS's arm64 or x86_64)
+#        sh deps/build.sh PREFIX cares    (c-ares alone, for manyan's own lookups)
 # Writes PREFIX/link: the flags that link all of them, after -IPREFIX/include.
 # Needs a C compiler, make, perl, cmake and curl.
 set -eu
@@ -35,6 +36,20 @@ fetch() { # name url sha256
   rm -rf "${src:?}/$1" && mkdir "$src/$1"
   tar -xzf "$src/$1.tar.gz" -C "$src/$1" --strip-components=1
 }
+
+build_cares() {
+  echo "== c-ares $CARES"
+  fetch cares https://github.com/c-ares/c-ares/releases/download/v$CARES/c-ares-$CARES.tar.gz \
+    9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
+  (cd "$src/cares" && ./configure --prefix="$prefix" --libdir="$prefix/lib" --disable-shared --enable-static \
+      --disable-tests && make -j"$jobs" install) >"$src/cares.log" 2>&1
+  cp "$src/cares/LICENSE.md" "$prefix/c-ares-license"
+}
+
+if [ "${2:-}" = cares ]; then
+  build_cares
+  exit
+fi
 
 fetch zlib https://github.com/madler/zlib/releases/download/v$ZLIB/zlib-$ZLIB.tar.gz \
   bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
@@ -108,12 +123,7 @@ echo "== libssh2 $LIBSSH2"
   cmake --build build -j "$jobs" && cmake --install build) >"$src/libssh2.log" 2>&1
 
 if [ -n "$curl_resolver" ]; then
-  echo "== c-ares $CARES"
-  fetch cares https://github.com/c-ares/c-ares/releases/download/v$CARES/c-ares-$CARES.tar.gz \
-    9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
-  (cd "$src/cares" && ./configure --prefix="$prefix" --libdir="$prefix/lib" --disable-shared --enable-static \
-      --disable-tests && make -j"$jobs" install) >"$src/cares.log" 2>&1
-  cp "$src/cares/LICENSE.md" "$prefix/c-ares-license"
+  build_cares
 fi
 
 echo "== curl $CURL"
