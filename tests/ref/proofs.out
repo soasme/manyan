@@ -1051,4 +1051,24 @@ invariant A proved as written
 KindsScopeSame
 invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
 KindsScopeOrder
+invariant A proved as written
+KindsScopeReach
 invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+KindsScopeClaims
+invariant A proved as written
+invariant B not proved: F({1} \X {2}) is not of the fragment
+KindsLoc
+assumption 1 proved as written
+KindsLocInst
+assumption 1 proved as written
+SetArgs
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+assumption 6 proved as written
+SetArgsBad
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written

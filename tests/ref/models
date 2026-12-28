@@ -274,3 +274,9 @@ Bad
 KindsScope
 KindsScopeSame
 KindsScopeOrder
+KindsScopeReach
+KindsScopeClaims
+KindsLoc
+KindsLocInst
+SetArgs
+SetArgsBad

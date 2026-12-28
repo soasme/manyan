@@ -1227,6 +1227,11 @@ Not proved there yet:
   `ENABLED` would have to join `Core`, read at the primed state, with `Gen`'s enumeration
   and the correspondence with `den` proved for it: a change to the fragment, not a case of
   `BoxOk.atoms`.
+  `ENABLED` in the next-state action stays open (row 33b parked): `ENABLED`'s oracle unfolds a
+  recursive operator past the stage a recursive body is proved at, and `Core` cannot see whether
+  `ENABLED`'s argument reaches a recursive operator. A checked reach flag would need a soundness
+  theorem, an R-weakening lemma across `Core`, `SetE`, `FcnE` and `PartE`. The lemmas of 33a
+  (`enabled_oracle_rep`, `Spec/EnabledRep.lean`) are in place for whoever picks it up.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
@@ -1283,6 +1288,12 @@ or set ref keeps unevaluated (`tests/ref`):
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
+- One guess of kinds `θ` for the module (`kindsAt`): `kindsOf` of the definitions its claims (assumptions,
+  `INIT`, `NEXT`, `SPECIFICATION`, `INVARIANT`, `PROPERTY`, constraints) reach, through definitions, `LET`
+  operators and parameters, and the mangled names of `LOCAL`, `INSTANCE` and recursive operators. A `LET`
+  of an unreached definition no longer decides the kinds of a reached one (`KindsScopeOrder`). Two claims
+  that reach `LET`s of one name needing different kinds still share one guess, the first's: `KindsScopeClaims`
+  proves `A` and not `B`, and `KindsScopeReach` (one claim reaching both) is `not proved`.
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it
