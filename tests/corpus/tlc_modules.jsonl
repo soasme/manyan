@@ -117,8 +117,8 @@
 {"module": "TLC", "op": "ToString", "expr": "ToString(ToString((1 :> 2)))", "exit": 0, "out": ["<<\"v\", \"\\\"<<2>>\\\"\">>"]}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"exit\", TRUE)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"exit\", 1)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
-{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", TRUE)", "exit": 0, "out": ["Press enter to resume model checking.", "<<\"v\", TRUE>>"], "known": {"why": "#1349, and #438 for \"pause\"", "exit": 10, "out": []}}
-{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", 1)", "exit": 0, "out": ["<<\"v\", TRUE>>"], "known": {"why": "#1349, and #438 for \"pause\"", "exit": 10, "out": []}}
+{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", TRUE)", "exit": 0, "out": ["Press enter to resume model checking.", "<<\"v\", TRUE>>"]}
+{"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"pause\", 1)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"stop\", TRUE)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 44 of module Case failed.\nThe first argument of TLCSet should be a nonnegative integer, but instead it is:\n\"stop\""}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"stop\", 1)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 41 of module Case failed.\nThe first argument of TLCSet should be a nonnegative integer, but instead it is:\n\"stop\""}
 {"module": "TLC", "op": "TLCSet", "expr": "TLCSet(\"nope\", TRUE)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 44 of module Case failed.\nThe first argument of TLCSet should be a nonnegative integer, but instead it is:\n\"nope\""}
@@ -955,11 +955,11 @@
 {"module": "VectorClocks", "op": "IsCausalOrder", "expr": "IsCausalOrder(<<[p |-> 1, c |-> (1 :> 2)], [p |-> 1, c |-> (1 :> 1)]>>, LAMBDA e : e.c)", "exit": 0, "out": ["<<\"v\", FALSE>>"]}
 {"module": "VectorClocks", "op": "CausalOrder", "expr": "CausalOrder(<<[p |-> 1, c |-> (1 :> 2)], [p |-> 1, c |-> (1 :> 1)]>>, LAMBDA e : e.c, LAMBDA e : e.p, LAMBDA c : DOMAIN c)", "exit": 0, "out": ["<<\"v\", <<[p |-> 1, c |-> <<1>>], [p |-> 1, c |-> <<2>>]>>>>"]}
 {"module": "VectorClocks", "op": "IsCausalOrder", "expr": "IsCausalOrder(<<[p |-> 1, c |-> (2 :> 1)]>>, LAMBDA e : e.c)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
-{"module": "VectorClocks", "op": "CausalOrder", "expr": "CausalOrder(<<[p |-> 1, c |-> (2 :> 1)]>>, LAMBDA e : e.c, LAMBDA e : e.p, LAMBDA c : DOMAIN c)", "exit": 10, "out": [], "known": {"why": "docs/std.md: the order of concurrent entries is unspecified; TLC fails on a host without events", "exit": 0, "out": ["<<\"v\", <<[p |-> 1, c |-> (2 :> 1)]>>>>"]}}
+{"module": "VectorClocks", "op": "CausalOrder", "expr": "CausalOrder(<<[p |-> 1, c |-> (2 :> 1)]>>, LAMBDA e : e.c, LAMBDA e : e.p, LAMBDA c : DOMAIN c)", "exit": 10, "out": []}
 {"module": "VectorClocks", "op": "IsCausalOrder", "expr": "IsCausalOrder(<<[p |-> 1, c |-> <<>>]>>, LAMBDA e : e.c)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
 {"module": "VectorClocks", "op": "CausalOrder", "expr": "CausalOrder(<<[p |-> 1, c |-> <<>>]>>, LAMBDA e : e.c, LAMBDA e : e.p, LAMBDA c : DOMAIN c)", "exit": 0, "out": ["<<\"v\", <<[p |-> 1, c |-> <<>>]>>>>"]}
 {"module": "VectorClocks", "op": "IsCausalOrder", "expr": "IsCausalOrder(<<1>>, LAMBDA e : e.c)", "exit": 0, "out": ["<<\"v\", TRUE>>"]}
-{"module": "VectorClocks", "op": "CausalOrder", "expr": "CausalOrder(<<1>>, LAMBDA e : e.c, LAMBDA e : e.p, LAMBDA c : DOMAIN c)", "exit": 10, "out": [], "known": {"why": "docs/std.md: the order of concurrent entries is unspecified; TLC fails on a host without events", "exit": 0, "out": ["<<\"v\", <<1>>>>"]}}
+{"module": "VectorClocks", "op": "CausalOrder", "expr": "CausalOrder(<<1>>, LAMBDA e : e.c, LAMBDA e : e.p, LAMBDA c : DOMAIN c)", "exit": 10, "out": []}
 {"module": "VectorClocks", "op": "IsCausalOrder", "expr": "IsCausalOrder(5, LAMBDA e : e.c)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 56 of module Case failed.\nThe argument of Len should be a sequence, but instead it is:\n5"}
 {"module": "VectorClocks", "op": "CausalOrder", "expr": "CausalOrder(5, LAMBDA e : e.c, LAMBDA e : e.p, LAMBDA c : DOMAIN c)", "exit": 10, "out": []}
 {"module": "VectorClocks", "op": "IsCausalOrder", "expr": "IsCausalOrder({}, LAMBDA e : e.c)", "exit": 10, "out": [], "error": "Error: Evaluating assumption line 3, col 8 to line 3, col 57 of module Case failed.\nThe argument of Len should be a sequence, but instead it is:\n{}"}

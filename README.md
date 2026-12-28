@@ -44,7 +44,7 @@ repository, or with that file and
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.36.16
+manyan version 0.37.0
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:
@@ -169,7 +169,7 @@ manyan.c, manyan.h          the checker and its C API
 manyan-std.c, manyan-std.h  the operators TLC computes in Java, on that API
 crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs
-docs/standards/             the standards Manyan conforms to: the language, its output, type annotations
+docs/standards/             the standards Manyan conforms to: the language, its output, type annotations, and the trace event schema
 docs/manual.md              how to use Manyan
 docs/lint-fmt.md            -lint and -fmt
 docs/prove.md               manyan-sem prove: a module's theorems in Lean
@@ -182,6 +182,7 @@ docs/fullbench.md           tlaplus/Examples, Manyan against TLC
 docs/symbolic-bench.md      tlaplus/Examples, -symbolic against Apalache
 docs/apalache-gaps.md       what -symbolic does not do yet that Apalache does
 docs/etcd.md                etcd's trace validation, Manyan against TLC
+docs/traces.md              checking a running system's traces: emit, validate, run in CI
 docs/optimizations.md       what made Manyan fast, and what did not
 docs/roadmap.md             where Manyan is going
 tests/spec/                 conformance tests, by chapter of the standard

@@ -141,6 +141,7 @@ jobs:
           python3 tests/worker_death.py ./manyan
           python3 tests/limits.py ./manyan
           python3 tests/tlasm.py ./manyan
+          python3 tests/release_sweep.py --check ./manyan
       # -jit's code loads in the static executable on a newer glibc than its
       # own (#146): a check long enough to load it, to its count.
       - if: needs.changes.outputs.code == 'true'

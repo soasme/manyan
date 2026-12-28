@@ -1,5 +1,98 @@
 Unreleased:
 
+2026-12-28 0.37.0:
+
+Features:
+
+- Trace validation: the trace event schema 0.1 (docs/standards/trace.md,
+  #181); TraceSpec, a module that trace specifications share (#183);
+  OpenTelemetry spans turned into trace events (python/manyan/otel.py,
+  #182); and the how-to, docs/trace-validation.md (#173).
+- Refinement with history, stuttering and prophecy variables, shown in
+  docs/refinement.md (#155); under -strict, a failed refinement shows the
+  mapped variables (#155).
+- Cancel a running check: manyan_cancel in the C API, which Python's check
+  calls on Ctrl-C (#1196). Rust: Options.properties, so a check finds
+  modules in a -DTLA-Library path (#1225); a new public field, so a struct
+  literal of Options must name it.
+- -lncheck final, as TLC: only a finite counterexample stops the search
+  (#1290; ManyanOptions.lncheck_end). -simulate stats=basic writes the
+  action graph, as TLC (#1280; ManyanOptions.action_stats). -dump dot
+  takes colorize, constrained and snapshot, as TLC (#1259).
+- -checkpoint and -recover with -continue, as TLC (#1265). -continue
+  reports the violations after an invariant fails to evaluate (#1258).
+- TLCSet("pause", guard) pauses the check until enter, as TLC (#438).
+- A VIEW that leaves out a variable keeps a state's sets that cannot be
+  enumerated, such as STRING, as TLC (#1221).
+
+Changes in what a check reports:
+
+- _POSSIBLE predicates are checked before the configuration's
+  POSTCONDITIONs (#572). A constant -inv is checked as any invariant
+  (#1276).
+- Where Next fails and TLC's liveness graph fails on it again, the exit
+  status is 255, as TLC (#1005).
+- ALIAS prints a successor the VIEW fails on, as TLC (#1378). Errors TLC's
+  text places nowhere, and the IR builder's errors, are located (#297).
+- -coverage, as TLC: the actions TLC takes again when checking temporal
+  properties are counted (#1299); a step's test of a variable it assigns
+  is not counted.
+
+Fixes and speed:
+
+- With -recover and several workers, a worker's chunk of the state store
+  below the let-go boundary was not checkpointed, so a recovered check could
+  lose states and miss a violation (#1441; also in 0.36.20).
+- A property over more than 256 values leaked its compiled formulas at
+  every state (3,000 states: 478 MB). A state's successors are generated
+  once for the liveness checks, and on glibc the memory a state's
+  evaluation frees is kept for the next (#169).
+- docs/backends.md: -backend stla runs a spec.
+
+2026-12-28 0.36.19:
+
+- A record literal keeps its written field order in ToString and in what
+  prints it, as TLC: an ASSUME or invariant comparing such a string could
+  pass where TLC fails, or fail where TLC passes (#1414).
+
+2026-12-28 0.36.18:
+
+- -validateTrace explains why a trace failed, and -validateReport writes the
+  report; CI checks etcd/raft's trace example and records its time and
+  memory (#166, #173).
+- A property with many strong fairness conditions is split into up to 2^20
+  error models, as TLC does, instead of one tableau that ran out of memory
+  (#274).
+- A declared constant replaced by a definition can be a POSTCONDITION or an
+  ALIAS (#1186). -dump is written under -dfid, as TLC (#1369). A temporal
+  property's constant parts are printed as often as TLC prints them (#233).
+- Each I!x clash of a LET instance under an instance of another arity is
+  listed (#513).
+- Backends: an index whose release is not a plain word is refused (#638);
+  -backend-list -all marks only the installed versions (#325). A refused
+  manyan_check_ir has no error location (#639).
+- Tests: subset_bound_streamed does a quarter of the work (#730); the
+  release sweep masks a field on its own line.
+
+2026-12-28 0.36.17:
+
+- VectorClocks!CausalOrder sorts the log, and fails where TLC does; it
+  returned a log TLC rejects, in factorial time (#1365).
+- {} \subseteq a product, record set or function set with a non-set part is
+  TRUE, as TLC (#1364).
+- The next-state action is asked for before the assumptions and temporal
+  formulas, as TLC (#1370).
+- -coverage, as TLC: actions through an unnamed INSTANCE are headed by its
+  statement, fixing 0.36.15's one-word header (#1376); an instanced call's
+  substitutes and arguments are counted once (part of #1300); [A]_v and
+  UNCHANGED compares of a variable are counted (part of #1077).
+- A liveness counterexample under SYMMETRY records the replayed closing
+  action (#1371). -dump dot labels an unnamed action UnnamedAction (#1373).
+  -tool frames TLC's temporal checking stages (#1279).
+- Tests: make test-verdicts, 1551 specifications' exit statuses against
+  TLC's. CI: the release run checks the release sweep; gates' fuzz-model
+  takes manyan-sem from a hosted job.
+
 2026-12-28 0.36.16:
 
 - TLC is re-pinned to 52a6ba2, and a \div by a negative number stops with

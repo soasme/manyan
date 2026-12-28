@@ -221,6 +221,22 @@ A specification of no variables with `Init == TRUE` and
 `Spec == Init /\ [][Next]_<<>>` has 0 initial states by default and 1 under
 `-strict`; both report no error.
 
+### A refinement that fails (#155)
+
+When a property that is an `INSTANCE`'s specification, as `Refines == A!Spec`,
+is violated by an initial state or by a step, `-strict` adds under the behavior
+what the instance's mapping gives each variable of the instantiated module
+there:
+
+```
+Manyan: the variables of module Abs, as the INSTANCE's mapping gives them before and after the step that fails:
+  x = 0, then 2
+  q = <<>>, then <<0, 1>>
+```
+
+The verdict and the rest of the output are TLC's. A liveness violation and a
+run with `-continue` have no such note.
+
 ## Every difference
 
 The columns are the construct, what TLC does, what Manyan does by default,
@@ -387,7 +403,7 @@ table's order. Where it says "Manyan" alone, it means the default.
   in the formula, under `/\`, `\/`, `~`, `=>`, `[]`, `<>` and `~>`, as
   `P => [][x' > x]_x` or `[](x = 0 => <><<x' = 2>>_x)`. A counterexample is
   a lasso as any other's. Under a `VIEW`, and where the
-  formula's disjunctive normal form, with the fairness, has more than 4096
+  formula's disjunctive normal form, with the fairness, has more than 2^20
   disjuncts, the check keeps TLC's error.
 - `F -+-> G`, the assumption/guarantee formula: TLC cannot handle it, as
   Manyan; with `-strict` a property checks it where `F` and `G` are safety

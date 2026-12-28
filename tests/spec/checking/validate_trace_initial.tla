@@ -1,5 +1,5 @@
 ---- MODULE validate_trace_initial ----
-\* options: -validateTrace trace.ndjson
+\* options: -validateTrace trace.ndjson -validateReport report.json
 \* The trace's first state is no initial state.
 EXTENDS Naturals
 VARIABLE x

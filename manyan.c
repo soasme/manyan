@@ -212,6 +212,7 @@ static _Noreturn void stop(int status) {
    by the poll itself; limit_poll, in each loop that may be long, stops the
    check there. */
 static atomic_int limit_hit;
+static atomic_int cancelled;   /* by manyan_cancel, until the next check starts */
 static void limit_reached(void);
 static void limits_stop(void);
 #if !FORKS
@@ -942,13 +943,17 @@ static int nvacuums, capvacuums;
 enum { VAC_DISJUNCT, VAC_IMPLIES, VAC_LEADSTO, VAC_FAIR };
 static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did);
 static Cov *cov_at;    /* with coverage, the node the expression evaluated now counts at */
+static int cov_again = -1;   /* with coverage, the action TLC takes again, meeting a state anew (tlc_again): counted */
+static int real_emit(void);
 static int cov_stop;   /* with coverage, a step's continuation, met evaluating, asked to stop */
+static int cov_comparing;   /* evaluating [A]_v's v or UNCHANGED v to compare them, which TLC counts, kept or not */
 static int coverage = -1;   /* minutes between TLC's coverage statistics (-coverage), -1 for none */
 static void cov_report(void);
 static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
 static void print_empty_stack(void);
 static void print_evaluating(void);
+static int tlc_fails_twice(int s);
 static void live_replay(void);
 static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
 
@@ -1402,6 +1407,7 @@ static const char *what_instead(Refused r) {
     return refusal_note;
 }
 static int minimize;   /* a shortest liveness counterexample (-minimize) */
+static int lncheck_end;   /* of the checks during the search, only finite counterexamples (-lncheck final) */
 
 /* TLC's typed model values: a name of three or more characters whose
    second is _, typed by its first. TLC fails comparing one with a value
@@ -9704,6 +9710,21 @@ static int defined_in(Module *m, Def *x) {
 static void redefined_at(Def *old, Def *d, Expr *where, Expr *at);
 static void redefined(Def *old, Def *d, Expr *where) { redefined_at(old, d, where, NULL); }
 
+/* A LET's instance d under the name of an instance of other arity: as
+   SANY, each I!x both bring clashes too, before I does. */
+static void instance_clashes(Def *old, Def *d, Expr *here, const char *there) {
+    if (d->kind != D_INST || d->local != 2 || old->kind != D_INST || !d->target || !old->target || def_arity(old) == def_arity(d)) return;
+    CtxNames c = context_enumeration(d->target), o = context_enumeration(old->target);
+    for (int i = 0; i < c.n; i++) {
+        Def *x = c.a[i].def;
+        if (!x || c.a[i].local || x->kind == D_CONST || x->kind == D_VAR || x->kind == D_THM) continue;
+        for (int j = 0; j < o.n; j++)
+            if (o.a[j].def && !o.a[j].local && !strcmp(o.a[j].name, c.a[i].name))
+                semantic_note(here, "Multiply-defined symbol '%s!%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), c.a[i].name, there);
+    }
+    xfree(c.a), xfree(o.a);
+}
+
 /* Definition d of old's name, its body resolved: as SANY adds it, an error
    if their kinds or arities differ (its "already defined" was before). */
 static void redefined_after(Def *old, Def *d) {
@@ -9711,6 +9732,7 @@ static void redefined_after(Def *old, Def *d) {
     Expr here = def_span(d), there = sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
     Buf t = {0};
     file_loc_text(&t, &there);
+    instance_clashes(old, d, &here, t.s);
     semantic_note(&here, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), t.s);
     xfree(t.s);
 }
@@ -9744,6 +9766,7 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
         sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
                      h.s, S(d->name), t.s);
     } else if (!defined || misplaced) {
+        instance_clashes(old, d, &here, t.s);
         semantic_note(&here, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), t.s);
     }
     if (defined && !misplaced)
@@ -14781,8 +14804,17 @@ static void set_op_error(Expr *e, Value *a, Value *b, Ctx c) {
 
 static Value *cup_written(Expr *e, Value *a, Value *b, Ctx c);
 
+static int known_empty(Value *s);
 static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
-    Value *a = eval(e->args[0], c), *b = eval(e->args[1], c);
+    Value *a = eval(e->args[0], c);
+    Expr *r2 = e->args[1];
+    /* TLC reads no element of T in {} \subseteq T, so a product, record set
+       or function set written there may have a part that is no set. */
+    if (e->kind == K_SUBSETEQ && (r2->kind == K_TIMES || r2->kind == X_RCDSET || r2->kind == X_FCNSET) && known_empty(a)) {
+        for (int i = 0; i < r2->n; i++) eval(r2->args[i], c);
+        return BOOLV(1);
+    }
+    Value *b = eval(r2, c);
     int sub = e->kind == K_SUBSETEQ, s = e->args[0]->kind == X_SETENUM, t = e->args[1]->kind == X_SETENUM;
     if ((e->kind == K_CUP ? s : sub ? t : s || t) && (sub ? enumerable(a) : reducible(a)) && reducible(b) && !unsorted(a) && !unsorted(b)) set_op_error(e, a, b, c);
     if ((e->kind == K_SETMINUS || e->kind == K_CAP) && t && unsorted(a) && reducible(b) && !unsorted(b))   /* each of S's, in T as written */
@@ -14910,7 +14942,12 @@ static int kept(Expr *e, Ctx c) {
     return veq(now, eval_primed(e, c));
 }
 
-static __attribute__((noinline)) Value *ev_unchanged(Expr *e, Ctx c) { return BOOLV(kept(e->args[0], c)); }
+static __attribute__((noinline)) Value *ev_unchanged(Expr *e, Ctx c) {
+    cov_comparing++;
+    int same = kept(e->args[0], c);
+    cov_comparing--;
+    return BOOLV(same);
+}
 
 /* Whether e has one value wherever it is evaluated outside an instance:
    it is made of literals, constants, constant definitions and the
@@ -15041,7 +15078,7 @@ static __attribute__((noinline)) Value *ev_tuple(Expr *e, Ctx c) {
 static __attribute__((noinline)) Value *ev_record(Expr *e, Ctx c) {
     List keys = {0}, vals = {0};
     for (int i = 0; i < e->n; i++) { list_add(&keys, mk_str(e->segs[i].name)); list_add(&vals, eval(e->args[i], c)); }
-    Value *r = mk_fcn_from(&keys, &vals);
+    Value *r = mk_fcn_kept(&keys, &vals);   /* printed as written until normalized, as TLC */
     r->made = MADE_RECORD;
     r->u.fcn.source = source(e);
     return r;
@@ -15404,8 +15441,10 @@ static __attribute__((noinline)) Value *ev_sqact(Expr *e, Ctx c) {
     Value *a = eval(e->args[0], c);
     if (a->kind != V_BOOL) fail_at(e, "Attempted to evaluate an expression of form %s, but A was not a boolean.", sq ? "[A]_e" : "<A>_e");
     if (a->u.i == sq) return a;
-    Value *now = eval(e->args[1], c);
-    return BOOLV(veq(now, eval_primed(e->args[1], c)) == sq);
+    cov_comparing++;
+    Value *now = eval(e->args[1], c), *then = eval_primed(e->args[1], c);
+    cov_comparing--;
+    return BOOLV(veq(now, then) == sq);
 }
 
 #define EVAL(name) static Value *name(Expr *e, Ctx c)
@@ -16752,6 +16791,15 @@ NATIVE(n_tlcset) {
         if (a[1]->kind == V_BOOL && a[1]->u.i) {
             if (in_worker) worker_cannot();
             exit_requested = 1;
+        }
+        return TRUEV;
+    }
+    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "pause")) {   /* TRUE waits for Enter, in breadth-first search */
+        if (a[1]->kind == V_BOOL && a[1]->u.i && !starting && !simulating) {
+            if (in_worker) worker_cannot();
+            puts("Press enter to resume model checking.");
+            fflush(stdout);
+            getchar();
         }
         return TRUEV;
     }
@@ -19952,6 +20000,8 @@ static __attribute__((cold, noinline)) uint64_t hash_lambda(Value *v) {
 }
 
 static int unfingerprintable;   /* a fingerprint failed on a value TLC has no fingerprint for, as Nat */
+static Expr *view_expr;
+static int nsymmetry;       /* the permutations of model values */
 
 static uint64_t value_hash(Value *v) {
     uint64_t sum = 0;
@@ -20027,6 +20077,27 @@ static inline void put_tagged(Buf *b, char tag, int64_t v) {
     b->s[b->n] = 0;
 }
 
+/* A set that cannot be enumerated, as STRING, which only a VIEW leaving
+   out its variable lets a state have (with SYMMETRY, TLC refuses it): its
+   kind and operands. */
+static void encode_lazy(Buf *b, Value *v) {
+    char head[2] = {'L', (char)v->lazy};
+    buf_add(b, head, 2);
+    put_int(b, v->n);
+    switch (v->lazy) {
+    case L_NAT: case L_INT: case L_STRING: case L_ANY: return;
+    case L_TIMES: case L_RCDSET:
+        for (int i = 0; i < 2 * v->n; i++) {
+            buf_add(b, v->u.l.names[i] ? "\1" : "\0", 1);
+            if (v->u.l.names[i]) encode(b, v->u.l.names[i]);
+        }
+        return;
+    case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: encode(b, v->u.l.a), encode(b, v->u.l.b); return;
+    case L_SEQ: case L_SUBSET: case L_ENUM: case L_UNION: encode(b, v->u.l.a); return;
+    default: fail("Attempted to fingerprint %s", pretty(v));
+    }
+}
+
 static void encode(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA) v = realize(v);
     if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
@@ -20045,6 +20116,7 @@ static void encode(Buf *b, Value *v) {
     case V_MODEL: put_tagged(b, 'm', v->u.i); return;
     case V_INTERVAL: put_tagged(b, 'I', v->u.range.lo); put_int(b, v->u.range.hi); return;
     case V_SET: case V_LAZY: {
+        if (view_expr && !nsymmetry && set_is_infinite(v)) { encode_lazy(b, v); return; }
         Value *set = enumerate(v);
         put_tagged(b, 'S', set->n);
         for (int i = 0; i < set->n; i++) encode(b, set->u.set.elems[i]);
@@ -20152,6 +20224,21 @@ static Value *decode(const char **p) {
     case 's': return mk_str(get_int(p));
     case 'm': return mk_model(get_int(p));
     case 'I': { int64_t lo = get_int(p); int64_t hi = get_int(p); return mk_interval(lo, hi); }
+    case 'L': {   /* a set that cannot be enumerated (encode_lazy) */
+        Value *s = mk_lazy(*(*p)++);
+        s->n = (int)get_int(p);
+        switch (s->lazy) {
+        case L_NAT: case L_INT: case L_STRING: case L_ANY: break;
+        case L_TIMES: case L_RCDSET:
+            s->u.l.names = NEWN(Value *, 2 * s->n);
+            for (int i = 0; i < 2 * s->n; i++) s->u.l.names[i] = *(*p)++ ? decode(p) : NULL;
+            break;
+        case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: s->u.l.a = decode(p), s->u.l.b = decode(p); break;
+        default: s->u.l.a = decode(p); break;
+        }
+        decoded_as_written++;   /* it has no hash */
+        return s;
+    }
     case 'E': {   /* a register's set as written */
         Value *s = mk_lazy(L_ENUM);
         int n = s->n = (int)get_int(p);
@@ -20714,11 +20801,9 @@ typedef struct {
 } Hidden;
 static Hidden *hidden_props;
 static int nhidden_props;
-static Expr *view_expr;
 static Expr *unmerged_view;   /* view_expr while it merges no states: what -view still shows */
 static Expr *periodic_expr;   /* _PERIODIC: TLC evaluates it at its progress reports */
 static Value **symmetry;     /* permutations of model values */
-static int nsymmetry;
 static int check_deadlock = 1;
 static int validating;   /* -validateTrace: whether the spec has a behavior whose states are the trace's */
 static int loading;      /* manyan_explore: the check loads the model and stops */
@@ -20960,11 +21045,27 @@ static Value *view_of(Value **st, int64_t level) {
     return v;
 }
 
+static int holds_infinite(Value *v) {
+    if (v->kind == V_LAZY) return set_is_infinite(v);
+    if (v->kind == V_SET) {
+        for (int i = 0; i < v->n; i++) if (holds_infinite(v->u.set.elems[i])) return 1;
+    } else if (v->kind == V_TUPLE || v->kind == V_FCN) {
+        for (int i = 0; i < v->n; i++) if (holds_infinite(v->u.fcn.vals[i])) return 1;
+    }
+    return 0;
+}
+
 /* A state's values as a key: equal states have equal keys, as their
    fingerprints have without symmetry or a view. */
 static uint64_t state_key(Value **st) {
     uint64_t h = fp_polys[fp_poly];
-    for (int i = 0; i < nvars; i++) h = fp_value(h, st[i]);
+    for (int i = 0; i < nvars; i++) {
+        if (!(view_expr && !nsymmetry && holds_infinite(st[i]))) { h = fp_value(h, st[i]); continue; }
+        Buf b = {0};   /* its values cannot be fingerprinted: the bytes kept for it */
+        encode(&b, st[i]);
+        h = hash_bytes(b.s, b.n, h);
+        xfree(b.s);
+    }
     return h;
 }
 
@@ -21239,6 +21340,7 @@ static void encode_state(Buf *b, Value **st) {
         enc_last_id = xcalloc((size_t)nvars + 1, sizeof(uint32_t));
     }
     for (int i = 0; i < nvars; i++) {
+        if (view_expr && !nsymmetry && holds_infinite(st[i])) { encode(b, st[i]); continue; }   /* not interned, which hashes */
         if (layout_store && ly_store(b, i, st[i])) continue;
         if (!enc_whole[i] && exp_vals && st[i] == exp_vals[i] && exp_ids[i]) { put_tagged(b, 'v', exp_ids[i] - 1); continue; }   /* as intern_into finds it */
         if (enc_whole[i] == 2) { encode(b, st[i]); continue; }
@@ -21373,17 +21475,24 @@ static int print_shown(Value **st) {
     return 1;
 }
 
+/* a's name and, in parentheses, the arguments its definition is taken with. */
+static void action_signature(Buf *b, const Action *a) {
+    buf_puts(b, S(a->name));
+    const char *sep = "(";
+    for (int i = 0; a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
+        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
+    if (*sep == ',') buf_puts(b, ")");
+}
+
 /* An action as TLC names it, an initial predicate without a name as
    `unnamed`; outside a simulation TLC knows no initial predicate's. */
 static void action_text(Buf *b, int action, const char *unnamed) {
     if (action < 0 && !simulating) { buf_puts(b, "<Initial predicate>"); return; }
     Action *a = action < 0 ? NULL : &actions[action];
     Expr *l = a ? a->loc : init_where;
-    buf_printf(b, "<%s", a ? S(a->name) : init_name ? S(init_name) : unnamed);
-    const char *sep = "(";
-    for (int i = 0; a && a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
-        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
-    if (*sep == ',') buf_puts(b, ")");
+    buf_puts(b, "<");
+    if (a) action_signature(b, a);
+    else buf_puts(b, init_name ? S(init_name) : unnamed);
     buf_printf(b, " line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(file_module(l->mod)->name));
 }
 
@@ -21420,6 +21529,7 @@ static Value **replay_match;   /* the state found */
 static int replay_checks;     /* also evaluate the properties and invariants, as TLC does replaying Init */
 static int check_list(Check *list, int n, Value **st);
 static int check_actions(Check *list, int n, Value **from, Value **to);
+static void print_mapping(const Check *p, Value **st, Value **next);
 /* TLC's worker, after an invariant fails to evaluate, does the state's
    step again: a new successor is found, kept and, its invariants holding,
    queued; one seen is skipped; an error is the run's; a violation ends it. */
@@ -21432,6 +21542,7 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
 static int replay_fresh, replay_queued;   /* the states it finds and queues */
 static uint64_t *replay_fps;
 static void live_init_lits(void);
+static int live_branches;   /* TLC's, one for each order of solution */
 static void live_init(Value **st);
 static void eval_init_lits(Value **st);
 static uint64_t live_init_fp;   /* the initial state whose properties failed first to evaluate */
@@ -21446,6 +21557,18 @@ static Value ***replay_steps;  /* if replay_keeping, the successors up to the on
 static int nreplay_steps, replay_keeping;
 static int replay_last;        /* the last action replayed, of a successor not completely specified; 0 for all */
 static int replay_too_many;      /* a rebuild had too many successors */
+/* With -continue, the violations the replay finds: TLC reports each and goes on. */
+typedef struct { Value **st; int action, check, property; } Rebad;
+static Rebad *replay_bad;
+static int nreplay_bad;
+
+static void replay_found_bad(int check, int property) {
+    Value **st = memcpy(NEWN(Value *, nvars), gen_target, sizeof(Value *) * (size_t)nvars);
+    for (int i = 0; i < nvars; i++) materialize(st[i]);
+    replay_bad = xrealloc(replay_bad, sizeof *replay_bad * (size_t)(nreplay_bad + 1));
+    replay_bad[nreplay_bad++] = (Rebad){st, replay_action, check, property};
+}
+
 static int replay_emit(void) {
     int complete = 1;
     for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
@@ -21486,11 +21609,15 @@ static int replay_emit(void) {
         }
         if (inside >= 0) {
             replay_invariant = 1;
-            if (check_list(invariants, ninvariants, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+            int bad = check_list(invariants, ninvariants, gen_target);
+            if (bad >= 0 && !keep_going) { replay_violated = 1; raise_error(); }
+            if (bad >= 0) replay_found_bad(bad, 0);
             replay_invariant = 0;
         }
         /* as TLC, the action properties of every step, seen or not */
-        if (check_actions(action_props, naction_props, cur_state, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+        int bad = check_actions(action_props, naction_props, cur_state, gen_target);
+        if (bad >= 0 && !keep_going) { replay_violated = 1; raise_error(); }
+        if (bad >= 0) replay_found_bad(bad, 1);
         replay_queued += inside > 0;
     }
     if (replay_checks && complete) {
@@ -21744,6 +21871,9 @@ static int literal_body(Def *d) { return d->body && !d->value && !d->body->label
    its error in why. */
 static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
+    /* CONSTANT C with C <- R: R, which TLC evaluates for C. */
+    if (s && s->def->kind == D_CONST && s->def->replacement && !s->def->nparams && !s->def->replacement->nparams)
+        return s->def->replacement;
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
     if (d && d->own) d = d->own;   /* nor does a [M] line change it */
     if (s && s->def->kind == D_CONST && s->def->value && !s->def->nparams) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));
@@ -22154,7 +22284,7 @@ static int trace_states(int s1, Value **s2, int action, int print) {
     int failed = 0;
     sigjmp_buf here;
     handler = &here;
-    cov_at = NULL;   /* an evaluation error left -coverage inside its expression */
+    cov_at = NULL, cov_comparing = 0;   /* an evaluation error left -coverage inside its expression */
     const EvalFn *fns = eval_fns;
     if (!sigsetjmp(here, 0)) print_trace_states(s1, s2, action, print);
     else {
@@ -22208,7 +22338,8 @@ static void register_possibles(void) {
     }
 }
 
-/* TLC's check of the _POSSIBLE predicates, after the POSTCONDITIONs: at
+/* TLC's check of the _POSSIBLE predicates, before the configuration's
+   POSTCONDITIONs: at
    the first never witnessed, it prints the counts and fails. */
 static int check_possibles(void) {
     for (int i = 0; i < npossibles; i++) {
@@ -22272,7 +22403,7 @@ static int check_posts(int after_error) {
     checking_posts = 1;
     as_worker = 0;   /* the checker's, after an error in a worker too */
     if (nposts) register_possibles();
-    for (int i = 0, written = !te_spec; i <= nposts && !status; i++) {
+    for (int i = 0, written = !te_spec, possibled = 0; i <= nposts && !status; i++) {
         if (!written && (i == nposts || !posts[i].module)) {   /* TLC's own, after the command line's */
             written = 1;
             if (sigsetjmp(here, 0)) {
@@ -22282,6 +22413,10 @@ static int check_posts(int after_error) {
                 continue;
             }
             te_json();
+        }
+        if (!possibled && (i == nposts || !posts[i].module)) {   /* as TLC lists them: after the command line's */
+            possibled = 1;
+            if ((status = check_possibles())) break;
         }
         if (i == nposts) break;
         Buf b = {0};
@@ -22309,7 +22444,6 @@ static int check_posts(int after_error) {
         }
         xfree(b.s);
     }
-    if (!status) status = check_possibles();
     checking_posts = 0;
     post_trace.n = 0;
     region_close(r);
@@ -28936,7 +29070,12 @@ static void ids_drop(void) {
     ly_keeps_reset(1);
     scratch_resets++;   /* a value's address may now be another's */
 }
-static int dump_actions, dump_text;   /* dump_text: -dump FILE, each state as a trace prints it */
+static int dump_actions, dump_text;   /* dump_actions: the MANYAN_DUMP_* options; dump_text: -dump FILE, each state as a trace prints it */
+static char *dump_path;   /* the dot file, to copy to its snapshot */
+/* The actions coloured, in the order their first steps were written: TLC's
+   colour of the ith is i + 2. */
+static const char **dump_colors;
+static int dump_ncolors;
 static int *dump_ranked, dump_nranked, capdump_ranked, dump_written, dump_unclosed;
 static const char DUMP_HEAD[] = "strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor=\"white\";\n";
 
@@ -28990,8 +29129,18 @@ static void dump_rank(int idx) {
     dump_ranked[dump_nranked++] = idx;
 }
 
-/* A state new after prev, or initial (prev NULL). */
+/* The start of the dot file, as TLC writes it. */
+static void dump_head(FILE *f) {
+    const char *nodesep = strstr(DUMP_HEAD, "nodesep");
+    fwrite(DUMP_HEAD, 1, (size_t)(nodesep - DUMP_HEAD), f);
+    if (dump_actions & MANYAN_DUMP_COLORIZE) fputs("edge [colorscheme=\"paired12\"]\n", f);
+    fputs(nodesep, f);
+}
+
+/* A state new after prev, or initial (prev NULL); outside, one a
+   constraint discards. */
 static Value **dump_labeling;   /* the initial state whose label is being written */
+static int dump_outside;
 static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **prev) {
     if (dump_text) { dump_write(st); return; }
     /* TLC labels a state through its ALIAS, else under -difftrace a
@@ -29005,7 +29154,7 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
     char *label = alias_name || after ? dot_label(st, after, alias_name ? depth : 0) : shown;
     dump_labeling = NULL;
     if (initial) fprintf(dump_file, "%s\",style = filled]\n", label);
-    else fprintf(dump_file, "%s\",tooltip=\"%s\"];\n", label, shown);
+    else fprintf(dump_file, "%s\",tooltip=\"%s\"%s];\n", label, shown, dump_outside ? ",style = filled, fillcolor=lightyellow" : "");
     if (label != shown) xfree(label);
     xfree(shown);
 }
@@ -29016,13 +29165,83 @@ static void dump_node(int idx, Value **st, Value **prev) {
 
 static uint64_t *dump_redo;   /* the steps written expanding the state, (to's fingerprint, action) */
 static int dump_nredo;
+static int action_name_of(int name);
+/* The colour of action's steps: that of its name, without its arguments. */
+static int dump_color(int action) {
+    const char *name = S(action_name_of(actions[action].name));
+    for (int i = 0; i < dump_ncolors; i++)
+        if (!strcmp(dump_colors[i], name)) return i + 2;
+    dump_colors = xrealloc(dump_colors, sizeof *dump_colors * (size_t)(dump_ncolors + 1));
+    dump_colors[dump_ncolors++] = name;
+    return dump_ncolors + 1;
+}
+
+/* A step's line; pred, the constraint that discards its successor, or NULL. */
+static void dump_arrow(int from, uint64_t to, int action, const char *pred) {
+    if (states[from].parent >= 0) dump_rank(from);
+    char color[16] = "black";
+    if (dump_actions & MANYAN_DUMP_COLORIZE) snprintf(color, sizeof color, "%d", dump_color(action));
+    Buf label = {0};
+    buf_puts(&label, "");
+    if (dump_actions & MANYAN_DUMP_ACTIONLABELS) {
+        Buf raw = {0};
+        Action named = actions[action];
+        named.name = action_name_of(named.name);
+        action_signature(&raw, &named);
+        for (const char *c = raw.s; *c; c++) {
+            if (*c == '\\' || *c == '"') buf_add(&label, "\\", 1);
+            buf_add(&label, c, 1);
+        }
+        xfree(raw.s);
+    }
+    fprintf(dump_file, "%lld -> %lld [label=\"%s%s%s\",color=\"%s\",fontcolor=\"%s\"];\n", (long long)state_fp(from), (long long)to,
+            label.s, pred ? "\n" : "", pred ? pred : "", color, color);
+    xfree(label.s);
+}
+
 static void dump_edge(int from, uint64_t to, int action) {
     if (dump_text) return;
     dump_redo = xrealloc(dump_redo, sizeof(uint64_t) * (size_t)(dump_nredo + 2));
     dump_redo[dump_nredo++] = to, dump_redo[dump_nredo++] = (uint64_t)action;
-    if (states[from].parent >= 0) dump_rank(from);
-    fprintf(dump_file, "%lld -> %lld [label=\"%s\",color=\"black\",fontcolor=\"black\"];\n", (long long)state_fp(from),
-            (long long)to, dump_actions ? S(actions[action].name) : "");
+    dump_arrow(from, to, action, NULL);
+}
+
+static int try_fingerprint(Value **st, uint64_t *fp);
+
+/* -dump dot,constrained: the step to st, which c discards, and st. */
+static void dump_discarded(int from, Value **st, Value **prev, int action, Check *c, int depth) {
+    uint64_t fp;
+    if (dump_text || !try_fingerprint(st, &fp)) return;
+    Expr *e = c->def && c->def->body && c->expr->kind == K_CALL && c->expr->def == c->def ? c->def->body : c->expr;
+    Buf where = {0};
+    node_text(&where, e);
+    char *pred = buf_take(&where);
+    dump_arrow(from, fp, action, pred);
+    dump_outside = 1;
+    dump_state(fp, 0, depth, st, prev);
+    dump_outside = 0;
+}
+
+/* Where Java's HashMap of the actions' names holds name, of cap buckets:
+   TLC's legend is in that order. */
+static unsigned dump_bucket(const char *name, unsigned cap) {
+    uint32_t h = 0;
+    for (; *name; name++) h = 31 * h + (unsigned char)*name;
+    return (h ^ (h >> 16)) & (cap - 1);
+}
+
+static void dump_legend(void) {
+    fputs("subgraph cluster_legend {graph[style=bold];label = \"Next State Actions\" style=\"solid\"\n"
+          "node [ labeljust=\"l\",colorscheme=\"paired12\",style=filled,shape=record ]\n", dump_file);
+    unsigned cap = 16;
+    while ((unsigned)dump_ncolors > cap / 4 * 3) cap *= 2;
+    for (unsigned b = 0; b < cap; b++)
+        for (int i = 0; i < dump_ncolors; i++) {
+            if (dump_bucket(dump_colors[i], cap) != b) continue;
+            for (const char *s = dump_colors[i]; *s; s++) fputc(*s == '!' ? ':' : *s, dump_file);
+            fprintf(dump_file, " [label=\"%s\",fillcolor=%d]\n", dump_colors[i], i + 2);
+        }
+    fputc('}', dump_file);
 }
 
 /* The file cut back to its first at bytes, as TLC had written it, ranked
@@ -29036,22 +29255,74 @@ static void dump_cut(long at, int ranked) {
 /* As TLC leaves it exiting before it flushed what it wrote: as it began,
    unclosed. */
 static void dump_unflushed(void) {
-    dump_cut(dump_text ? 0 : (long)strlen(DUMP_HEAD), 0);
+    long head = (long)strlen(DUMP_HEAD) + (dump_actions & MANYAN_DUMP_COLORIZE ? (long)strlen("edge [colorscheme=\"paired12\"]\n") : 0);
+    dump_cut(dump_text ? 0 : head, 0);
     dump_unclosed = 1;
 }
 
+/* Under -dfid, TLC ranks the sources by the depth it expands each at, which
+   may differ between expansions: (depth << 32 | state), a state once a depth. */
+static uint64_t *dfid_ranks;
+static size_t dfid_nranks, dfid_capranks;
+static void dfid_rank(int depth, int idx) {
+    uint64_t r = (uint64_t)depth << 32 | (uint32_t)idx;
+    if (dfid_nranks && dfid_ranks[dfid_nranks - 1] == r) return;
+    if (dfid_nranks == dfid_capranks) dfid_ranks = xrealloc(dfid_ranks, sizeof *dfid_ranks * (dfid_capranks = 2 * dfid_capranks + 64));
+    dfid_ranks[dfid_nranks++] = r;
+}
+static int by_rank(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
 static void dump_close(void) {
+    if (dfid_nranks) {   /* the initial states' are among them */
+        for (int i = 0; i < dump_nranked; i++) dfid_rank(1, dump_ranked[i]);
+        qsort(dfid_ranks, dfid_nranks, sizeof *dfid_ranks, by_rank);
+        dump_nranked = 0;
+        for (size_t i = 0; i < dfid_nranks; i++) {
+            if (i && dfid_ranks[i] == dfid_ranks[i - 1]) continue;
+            if (!i || dfid_ranks[i] >> 32 != dfid_ranks[i - 1] >> 32) fprintf(dump_file, "%s{rank = same; ", i ? "}\n" : "");
+            fprintf(dump_file, "%lld;", (long long)state_fp((int)(uint32_t)dfid_ranks[i]));
+        }
+    }
     for (int i = 0; i < dump_nranked; i++) {
         int s = dump_ranked[i];
         if (!i || state_depth(s) != state_depth(dump_ranked[i - 1])) fprintf(dump_file, "%s{rank = same; ", i ? "}\n" : "");
         fprintf(dump_file, "%lld;", (long long)state_fp(s));
     }
-    if (!dump_text && !dump_unclosed) fprintf(dump_file, "%s}\n}", dump_nranked ? "}\n" : "");
+    if (!dump_text && !dump_unclosed) {
+        fprintf(dump_file, "%s}\n", dump_nranked || dfid_nranks ? "}\n" : "");
+        if (dump_ncolors > 1) dump_legend();
+        fputc('}', dump_file);
+    }
+    /* TLC copies the graph to the snapshot after each line: at the end, the whole of it. */
+    if (!dump_text && !dump_unclosed && dump_actions & MANYAN_DUMP_SNAPSHOT) {
+        size_t n = strlen(dump_path);
+        if (n >= 4 && !strcmp(dump_path + n - 4, ".dot")) n -= 4;   /* a library's path need not end so */
+        char *copy = xmalloc(n + sizeof "_snapshot.dot");
+        sprintf(copy, "%.*s_snapshot.dot", (int)n, dump_path);
+        FILE *to = fopen(copy, "wb");
+        if (to) {
+            char block[4096];
+            size_t got;
+            fflush(dump_file);
+            rewind(dump_file);
+            while ((got = fread(block, 1, sizeof block, dump_file))) fwrite(block, 1, got, to);
+            fclose(to);
+        }
+        xfree(copy);
+    }
+    xfree(dump_colors);
+    dump_colors = NULL;
+    dump_ncolors = 0;
     fclose(dump_file);
     dump_file = NULL;
     xfree(dump_ranked);
     dump_ranked = NULL;
     dump_nranked = capdump_ranked = 0;
+    xfree(dfid_ranks);
+    dfid_ranks = NULL, dfid_nranks = dfid_capranks = 0;
     xfree(dump_redo);
     dump_redo = NULL;
     dump_nredo = 0;
@@ -29063,12 +29334,13 @@ static void dump_close(void) {
 
 /* The check an initial state violated last, as TLC reports it, again
    after failing to resolve a postcondition. */
-static struct { int code, name; } initial_bad;
+static struct { int code, name; const Check *property; } initial_bad;
 static void report_initial(Value **st) {
     begin_message(initial_bad.code, M_ERROR);
     printf("%s %s is violated by the initial state:\n", initial_bad.code == 2107 ? "Invariant" : "Property", S(initial_bad.name));
     if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
     end_message(initial_bad.code);
+    print_mapping(initial_bad.property, st, NULL);
 }
 
 static int check_initial(Value **st) {
@@ -29076,7 +29348,7 @@ static int check_initial(Value **st) {
        successor, only the first) */
     for (int from = 0, bad; from < ninvariants && (bad = check_list(invariants + from, ninvariants - from, st)) >= 0; from = bad + 1) {
         bad += from;
-        initial_bad.code = 2107, initial_bad.name = invariants[bad].name;
+        initial_bad.code = 2107, initial_bad.name = invariants[bad].name, initial_bad.property = NULL;
         report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;   /* TLC's simulator stops */
@@ -29085,7 +29357,7 @@ static int check_initial(Value **st) {
     }
     int bad = check_list(implied_inits, nimplied_inits, st);
     if (bad >= 0) {
-        initial_bad.code = 2108, initial_bad.name = implied_inits[bad].name;
+        initial_bad.code = 2108, initial_bad.name = implied_inits[bad].name, initial_bad.property = &implied_inits[bad];
         report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;
@@ -29245,6 +29517,21 @@ static int continued_trace(const char *check, int name, Value **st) {
     return failed;
 }
 
+/* The violations the replay found, reported in the order it found them. */
+static void report_replay_bad(void) {
+    int action = cur_action, n = nreplay_bad;
+    nreplay_bad = 0;
+    for (int i = 0; i < n; i++) {
+        Rebad b = replay_bad[i];
+        int name = b.property ? action_props[b.check].name : invariants[b.check].name;
+        message(b.property ? 2112 : 2110, M_ERROR, b.property ? "Action property %s is violated.\n" : "Invariant %s is violated.\n", S(name));
+        found_violated(name);
+        cur_action = b.action;
+        continued_trace(b.property ? "action property" : "invariant", name, b.st);
+    }
+    cur_action = action;
+}
+
 static int live_fails(int own);
 static int live_fails_from(int lo, int own);
 static int live_stack(int idx);
@@ -29279,6 +29566,42 @@ static StepHeld *step_held(uint64_t fp) {
     return &steps_held[j];
 }
 
+/* -strict: under a refinement that fails, what the INSTANCE's mapping gives
+   the module's variables in the state st, and after it in next (#155). */
+static Value *mapped_value(Inst *in, int i, Value **st) {
+    Value **saved = cur_state, *v = NULL;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    cur_state = st;
+    fast_stamp++;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset(), v = NULL;
+    else v = substituted_value(in->def->subst_decl[i], (Ctx){NULL, in}, in->def->subst_expr[i]), eval_restore(es);
+    cur_state = saved;
+    fast_stamp++;
+    return v;
+}
+
+static void print_mapping(const Check *p, Value **st, Value **next) {
+    if (!strict || !p || p->expr->kind != K_INSTCALL) return;
+    Inst *in = instance_chain(p->expr, p->ctx);
+    int any = 0;
+    for (int i = 0; in && i < in->def->nsubst; i++) {
+        Def *d = in->def->subst_decl[i];
+        if (d->kind != D_VAR) continue;
+        Value *a = mapped_value(in, i, st), *b = next ? mapped_value(in, i, next) : NULL;
+        if (!a || (next && !b)) continue;
+        if (!any++)
+            printf("Manyan: the variables of module %s, as the INSTANCE's mapping gives them %s:\n",
+                   S(in->def->target->name), next ? "before and after the step that fails" : "in that state");
+        printf("  %s = %s", S(d->name), value_str(a));
+        if (next && !veq(a, b)) printf(", then %s", value_str(b));
+        else if (next) printf(", unchanged");
+        printf("\n");
+    }
+    if (any) printf("\n");
+}
+
 static int action_violated(Value **st) {
     if (!naction_props) return 0;
     if (!steps_pure) {
@@ -29305,6 +29628,7 @@ static int action_violated(Value **st) {
         return 1;
     }
     reported_trace(expanding, st, cur_action);
+    print_mapping(&action_props[bad], cur_state, st);
     violation = MANYAN_VIOLATION_LIVENESS;
     return 1;
 }
@@ -29489,8 +29813,15 @@ static int next_emit(void) {
     }
     /* As TLC: a state outside the model is not kept, but its invariants
        are checked each time it is found. */
-    if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, st) >= 0) {
+    int discarded = check_list(constraints, nconstraints, st), stepped = discarded < 0 ? check_actions(action_constraints, naction_constraints, cur_state, st) : -1;
+    if (discarded >= 0 || stepped >= 0) {
         violation_fresh = 0;
+        if (dump_file && dump_actions & MANYAN_DUMP_CONSTRAINED) {   /* a step for each constraint that fails, as TLC */
+            for (int i = 0; i < nconstraints; i++)
+                if (check_list(&constraints[i], 1, st) >= 0) dump_discarded(expanding, st, cur_state, cur_action, &constraints[i], expanding_depth + 1);
+            for (int i = 0; i < naction_constraints; i++)
+                if (check_actions(&action_constraints[i], 1, cur_state, st) >= 0) dump_discarded(expanding, st, cur_state, cur_action, &action_constraints[i], expanding_depth + 1);
+        }
         int known = outside_held(st), bad = known ? -1 : check_step(st);
         if (bad < 0 && !known) outside_add();
         if (bad >= 0) {
@@ -29566,6 +29897,7 @@ struct Cov {
     char rel;             /* a root's: 'I'nit, 'N'ext, 'P'roperty or 'C'onstraint */
     char primed;          /* in an action, an assignment or what is kept: printed though never reached */
     char unchanged;       /* UNCHANGED e, printed with the count of what it keeps */
+    char once;            /* a substitute TLC caches: counted at most once per count of the node above */
     char kept;            /* a variable UNCHANGED or [A]_e keeps: counts the steps that keep it */
     int name;             /* a root's: the name of its definition, 0 for none */
     Def *def;             /* a root's: that definition, NULL for none */
@@ -29589,6 +29921,7 @@ static int ncov_walking;
 static struct { Env *env; int n; } cov_lets[256];   /* the definitions of the LETs of the actions being generated */
 static int ncov_lets;
 static Expr *cov_enumerated;   /* the set gen enumerates once it is evaluated */
+static Expr *cov_tested, *cov_looked_up;   /* a step's = or \in on an assigned variable, and its left side: not counted */
 static EvalFn eval_cov_fns[K_WHILE + 1];
 
 static Cov **cov_all;   /* every node, in the order made: the same in every worker */
@@ -29712,6 +30045,13 @@ static void cov_walk_def(Def *d, Cov *up, int kept) {
    definitions and then its body; an instance's substitutions and then its
    definition. kept: e is kept, 1 by UNCHANGED, 2 by [A]_e as its e, 3 by
    [A]_e within its e. */
+/* Whether TLC evaluates the call e of node n as a value, its substitutes and
+   arguments lazily, once a call: an operand of a built-in operator. */
+static int cov_lazy(Cov *n, Expr *e) {
+    Expr *of = n->up ? n->up->e : NULL;
+    return of && of->kind == K_CALL && of->def->native && expr_level(e) < 2;
+}
+
 static void cov_walk(Expr *e, Cov *up, int kept) {
     if (!e || ncov > COV_MOST) return;
     Cov *n = up;
@@ -29732,7 +30072,13 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         return;
     case K_INSTCALL:
         for (int i = 0; i < e->ndefs; i++)
-            for (int j = 0; j < e->defs[i]->nsubst; j++) cov_walk(e->defs[i]->subst_expr[j], n, 0);
+            for (int j = 0; j < e->defs[i]->nsubst; j++) {
+                Expr *x = e->defs[i]->subst_expr[j];
+                Cov *before = n->last;
+                cov_walk(x, n, 0);
+                /* a compound substitute is kept by its value; a name is evaluated here at each use */
+                if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
+            }
         /* fall through */
     case K_CALL:
         cov_walk_def(e->def->replacement, n, kept);
@@ -29764,7 +30110,12 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         for (int i = 0; i < e->n; i++) cov_walk(e->args[i], cov_pair(n, e->segs[i].line, e->segs[i].col, e->args[i]), 0);
         return;
     }
-    for (int i = 0; i < e->n; i++) cov_walk(e->args[i], n, kept);
+    for (int i = 0; i < e->n; i++) {
+        Cov *before = n->last;
+        cov_walk(e->args[i], n, kept);
+        /* an argument TLC evaluates lazily too: through an instance it is counted here as passed and as used */
+        if (e->kind == K_INSTCALL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
+    }
     for (int i = 0; i < e->nb; i++) cov_walk(e->bounds[i].set, n, 0);
 }
 
@@ -29798,10 +30149,12 @@ static void cov_add_root(Cov *r) {
 
 static void cov_add_checks(Check *list, int n, char rel) {
     for (int i = 0; i < n; i++)
-        if (!list[i].possible && !(list == invariants && list[i].where)) {   /* PROPERTY []P is TLC's internal invariant */
-            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, rel == 'P' && list != invariants ? NULL : list[i].def,
-                                                rel == 'P' && list != invariants ? 0 : list[i].name));
-            if (rel == 'P' && list[i].expr->made && list[i].expr->kind == K_INSTCALL) list[i].cov->at = list[i].where;   /* through an instance: its INSTANCE */
+        if (!list[i].possible) {
+            /* TLC names no implied property, nor PROPERTY []P's internal invariant */
+            int unnamed = rel == 'P' && (list != invariants || list[i].where);
+            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name));
+            /* []P's at P as the property writes it; through an instance, at its INSTANCE */
+            if (rel == 'P' && ((list == invariants && list[i].where) || (list[i].expr->made && list[i].expr->kind == K_INSTCALL))) list[i].cov->at = list[i].where;
         }
 }
 
@@ -29828,7 +30181,10 @@ static void cov_build(void) {
     int n = init_expr ? inits == &init_expr ? 1 : init_expr->n : 0;
     for (int i = 0; i < n; i++) {
         Def *d = ninits == n ? cov_named(init_names[i]) : NULL;
-        cov_add_root(cov_root(cov_inits, 'I', inits[i], d, d ? d->name : 0));
+        Cov *r = cov_root(cov_inits, 'I', inits[i], d, d ? d->name : 0);
+        /* through a substituting instance: TLC's suffix is its INSTANCE statement */
+        if (d && init_wheres[i] && init_wheres[i]->mod != r->pred->mod) r->pred = init_wheres[i];
+        cov_add_root(r);
     }
     int first = ncov_roots;
     for (int a = 0; a < nactions; a++) {
@@ -29947,10 +30303,13 @@ static Value *eval_cov(Expr *e, Ctx c) {
         if (r->rel == 'C' && v->kind == V_BOOL) cov_inc(v->u.i ? &r->cost : &r->count, 1);
         return v;
     }
+    if (e == cov_looked_up) return eval_kind[e->kind](e, c);
     Cov *n = cov_find(at, e);
     /* As TLC, an operator's application stepped through is not evaluated,
        nor what UNCHANGED keeps. */
-    if (n && !n->kept && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) cov_inc(&n->count, 1);
+    int tested = e == cov_tested;
+    if (tested) cov_tested = NULL, cov_looked_up = e->args[0];
+    else if (n && (!n->kept || cov_comparing) && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) cov_inc(&n->count, 1);
     cov_at = n ? n : at;
     Value *v;
     switch (e->kind) {
@@ -29975,6 +30334,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
         break;
     }
     v = eval_kind[e->kind](e, c);
+    if (tested) cov_looked_up = NULL;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
     if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
         cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end */
@@ -30096,19 +30456,21 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
         ncov_lets--;
         return stop;
     }
-    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : gen_emit == replay_emit ? actions[replay_action].cov : NULL;
+    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : gen_emit == replay_emit ? actions[replay_action].cov : gen_emit == real_emit && cov_again >= 0 ? actions[cov_again].cov : NULL;
     if (!p) return gen_untracked(e, c, k);
     Cov *n = cov_find(p, e);
     if (!n) n = p;
     else if (e->kind >= K_CALL && e->kind <= K_INSTCALL) cov_bound_args(e, c, n);
-    if (e->kind == K_IN) {
+    if (e->kind == K_IN || e->kind == K_EQ) {
         int var = assignable(e->args[0], c, NULL);
-        if (var >= 0 && !gen_target[var]) cov_enumerated = e->args[1];
+        /* as TLC, which looks an assigned variable up and compares, evaluating only the right side */
+        if (var >= 0 && gen_target[var]) cov_tested = gen_init ? NULL : e;
+        else if (var >= 0 && e->kind == K_IN) cov_enumerated = e->args[1];
     }
     cov_at = n;
     int stop = gen_untracked(e, c, cov_mark(n, k)) | cov_stop;
     cov_stop = 0;
-    cov_enumerated = NULL;
+    cov_enumerated = cov_tested = cov_looked_up = NULL;
     cov_at = at;
     return stop;
 }
@@ -30131,7 +30493,7 @@ static void cov_label(Buf *b, Cov *r) {
     for (int i = 0; f && i + 1 < f->ntoks; i++) {
         Tok *t = &f->toks[i];
         if (t->line != w->l1 || t->col != w->c1) continue;
-        if (r->at) l2 = t->eline, c2 = t->ecol;
+        if (bang) l2 = t->eline, c2 = t->ecol;
         if (is_op(t + 1, "(") || is_op(t + 1, "["))
             for (int depth = 0, j = i + 1; j < f->ntoks; j++) {
                 depth += is_op(&f->toks[j], "(") || is_op(&f->toks[j], "[");
@@ -30232,6 +30594,8 @@ static void cov_print(Cov *n, int level) {
    and its tree's. */
 static void cov_report(void) {
     if ((!nactions && !simulating) || !cov_hll) return;   /* as TLC's model checker; or stopped before anything counts (limit_reached) */
+    for (int i = 0; i < ncov; i++)
+        if (cov_all[i]->once && cov_all[i]->count > cov_all[i]->up->count) cov_all[i]->count = cov_all[i]->up->count;
     message(2201, M_INFO, "The coverage statistics at %s (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).\n", now_text());
     for (int i = 0; i < nvars; i++) {
         Buf b = {0};
@@ -30278,6 +30642,9 @@ static void cov_tick(void) {
 static time_t started;   /* when checking began, for TLCGet("duration") */
 
 static long sim_traces_max = -1, sim_depth = 100;   /* a simulation's -simulate num= and -depth */
+/* -simulate stats=basic: the steps taken from each action to each, the
+   initial predicate's parts first, then the next-state relation's. */
+static long long *act_stats;
 
 /* A record of n fields, its names interned in this order, as TLC makes its own. */
 static Value *mk_record(int n, const char *const *names, Value *const *vals) {
@@ -30599,6 +30966,7 @@ static int live_error_at = -1;   /* the state TLC met an error of the properties
 static void print_counts_after(int s);
 static void live_print_state(int s);
 static int nprint_groups;   /* the groups whose evaluation prints: live_init_lits */
+static int groups_for_coverage;   /* followed only to count, which checkpoints need not stop for */
 static long *dumped_after, *dumped_from;   /* -dump: the file's length once each state was expanded, and as it began */
 static long dump_from;
 static int *ranked_after;
@@ -30878,6 +31246,7 @@ typedef struct {
     atomic_size_t claimed;
     atomic_size_t encoded;    /* the workers' half of the store, taken a chunk at a time */
     atomic_size_t vencoded;   /* and of vals */
+    size_t let_go;             /* what of the workers' half of the store is let go: a checkpoint has nothing below it */
     atomic_size_t interned;   /* the values given an id */
     ISlot *islots;            /* the table of the interned values as the level starts */
     size_t nislots;
@@ -30918,7 +31287,7 @@ static size_t region_put(Buf *r, atomic_size_t *encoded, size_t *at, size_t *end
         buf_add(r, b, n);
         return off;
     }
-    if (*at + n > *end) {
+    if (*at + n > *end || (r == &store && *at < control->let_go)) {   /* a chunk left behind is in no checkpoint */
         size_t k = n > STORE_CHUNK ? n : STORE_CHUNK;
         *at = atomic_fetch_add(encoded, k);
         *end = *at + k;
@@ -31078,7 +31447,7 @@ static void settle(Claim *c) {
         (!gen_init || check_list(implied_inits, nimplied_inits, succ) < 0)) {
         w_bytes.n = 0;
         encode_state(&w_bytes, succ);
-        if (w_at + w_bytes.n > w_end) {
+        if (w_at + w_bytes.n > w_end || w_at < control->let_go) {
             size_t n = w_bytes.n > STORE_CHUNK ? w_bytes.n : STORE_CHUNK;
             w_at = atomic_fetch_add(&control->encoded, n);
             w_end = w_at + n;
@@ -31764,6 +32133,15 @@ static const char *plain_end(const char *p) {
     switch (*p++) {
     case 'b': return p + 1;
     case 'i': case 's': case 'm': get_int(&p); return p;
+    case 'L': {
+        int kind = *p++;
+        int64_t n = get_int(&p);
+        if (kind == L_TIMES || kind == L_RCDSET) {
+            for (n *= 2; n-- > 0;) if (*p++) p = plain_end(p);
+        } else if (kind == L_CUP || kind == L_CAP || kind == L_DIFF || kind == L_FCNSET) p = plain_end(plain_end(p));
+        else if (kind != L_NAT && kind != L_INT && kind != L_STRING && kind != L_ANY) p = plain_end(p);
+        return p;
+    }
     case 'B': { int64_t n = get_int(&p); for (int64_t i = 0; i < llabs(n); i++) get_int(&p); return p; }
     case 'I': get_int(&p); get_int(&p); return p;
     case 'S': case 'T': { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(p); return p; }
@@ -32769,6 +33147,7 @@ static void let_go(int next) {
     if (low > gone_low) punch(store.s + gone_low, low - gone_low), gone_low = low;
     if (gone_high < store.cap) gone_high = store.cap;
     if (high > gone_high) punch(store.s + gone_high, high - gone_high), gone_high = high;
+    if (nworkers > 1) control->let_go = gone_high;
     gone_states = next;
 }
 
@@ -32777,7 +33156,7 @@ static void let_go(int next) {
    not keep. */
 static void checkpoint_due(int next) {
     if (coverage >= 0) cov_tick();
-    if (!checkpoint_minutes || nprint_groups) return;
+    if (!checkpoint_minutes || (nprint_groups && !groups_for_coverage)) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     if ((double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
@@ -33101,7 +33480,7 @@ static int dfid_expand(int s, int pos) {
                 if (dfid_err(MANYAN_FAILURE_EVAL, 0)) print_unspecified(t), dfid_trace(0, s, t);
                 return dfid_nonleaf;
             }
-            int status = 0;   /* TLC's NEW: one outside the model too */
+            int status = 0, known = nstates;   /* TLC's NEW: one outside the model too */
             dfid_outside = check_list(constraints, nconstraints, t) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, t) >= 0;
             if (!dfid_outside) {
                 uint64_t fp = fingerprint(t, cur_level + 1);
@@ -33111,6 +33490,11 @@ static int dfid_expand(int s, int pos) {
                     found = add_state(t, fp, s, a, 1);
                     if (found == dfid_capstatus) dfid_status = xrealloc(dfid_status, sizeof(int) * (size_t)(dfid_capstatus *= 2));
                     dfid_status[found] = dfid_level << 2 | dfid_leveled;
+                }
+                if (dump_file) {   /* TLC writes each step it takes, a state when new */
+                    if (!dump_text) fprintf(dump_file, "%lld -> %lld;\n", (long long)state_fp(s), (long long)state_fp(found));
+                    if (found >= known) dump_state(state_fp(found), 0, pos + 2, t, cur_state);
+                    if (!dump_text) dfid_rank(pos + 1, s);
                 }
                 all_done &= (status & DFID_DONE) != 0;
                 dfid_nonleaf &= !dfid_leaf(status);
@@ -33255,6 +33639,164 @@ static int trace_named(void) {
     return 1;
 }
 
+/* -validateTrace's report of where the trace stops: the trace's next
+   state, an event, against the successors of the states its first states
+   matched (the initial states where none did). By field of the event,
+   whether some successor has it; by action, its successors and the
+   closest of them, the one differing in the fewest fields. */
+static struct { Value *event; int *var, *held, nsucc, repeats, *succs, *misses; Value ***closest; } miss;
+static const char *validate_report;   /* -validateReport: where the report is written, as JSON */
+static void value_json(Buf *b, Value *v);
+
+/* The field of event that names variable k, -1 if none. */
+static int event_field(Value *event, int k) {
+    for (int i = 0; i < event->n; i++)
+        if (event->u.fcn.keys[i]->kind == V_STR && !strcmp(S(event->u.fcn.keys[i]->u.i), S(vars[k]->name))) return i;
+    return -1;
+}
+
+/* What the event has for field i, read as state st has its variable. */
+static Value *miss_wanted(int i, Value **st) { return trace_read(miss.event->u.fcn.vals[i], st[miss.var[i]]); }
+
+static int miss_emit(void) {
+    Value **st = memcpy(alloc_raw(sizeof(Value *) * (size_t)nvars), succ, sizeof(Value *) * (size_t)nvars);
+    int a = gen_init ? nactions : cur_action, misses = 0;
+    for (int i = 0; i < miss.event->n; i++) {
+        int ok = miss.var[i] < 0 || (st[miss.var[i]] && veq(miss_wanted(i, st), st[miss.var[i]]));
+        miss.held[i] |= ok, misses += !ok;
+    }
+    miss.nsucc++, miss.succs[a]++;
+    if (!miss.closest[a] || misses < miss.misses[a]) miss.closest[a] = st, miss.misses[a] = misses;
+    return 0;
+}
+
+/* Fills miss from the successors of the states lo to hi - 1, or of the initial states if lo is -1. */
+static void miss_collect(Value *event, int lo, int hi) {
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    Arena *saved_arena = arena;
+    Value **saved = cur_state;
+    arena = &perm_arena;
+    miss.event = event;
+    miss.var = NEWN(int, event->n + 1), miss.held = NEWN(int, event->n + 1);
+    miss.succs = NEWN(int, nactions + 1), miss.misses = NEWN(int, nactions + 1), miss.closest = NEWN(Value **, nactions + 1);
+    for (int i = 0; i < event->n; i++) {
+        const char *name = event->u.fcn.keys[i]->kind == V_STR ? S(event->u.fcn.keys[i]->u.i) : "";
+        int k = 0;
+        while (k < nvars && strcmp(S(vars[k]->name), name)) k++;
+        miss.var[i] = k < nvars ? k : -1;
+    }
+    sigjmp_buf here;
+    handler = &here;
+    if (!sigsetjmp(here, 0)) {
+        gen_emit = miss_emit;
+        if (lo < 0) {
+            memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+            cur_state = gen_target = succ, next_state = NULL, gen_init = 1;
+            gen(init_expr, root_ctx, NULL);
+            gen_init = 0;
+        }
+        for (int s = lo; s >= 0 && s < hi; s++) {
+            Value **from = decode_state(s);
+            cur_state = from;
+            miss.repeats |= n_tracematch(NULL, &event, (Ctx){0}) == TRUEV;
+            for (int a = 0; a < nactions; a++) {
+                cur_state = from, cur_action = a;
+                memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+                next_state = gen_target = succ;
+                gen(actions[a].e, actions[a].c, NULL);
+            }
+        }
+    }
+    handler = NULL, gen_init = 0;
+    cur_state = saved, next_state = NULL, arena = saved_arena;
+    eval_restore(es);
+    error_restore(&er);
+}
+
+static const char *validated_action_name(int action) { return action < 0 ? "Initial predicate" : S(actions[action].name); }
+
+/* The variables of the state a step reached that its event does not name: what the spec chose. */
+static void chosen_text(Buf *b, Value *event, Value **st) {
+    const char *sep = "";
+    for (int k = 0; k < nvars; k++)
+        if (event_field(event, k) < 0) buf_printf(b, "%s%s = %s", sep, S(vars[k]->name), pretty(st[k])), sep = ", ";
+}
+
+/* The report after the behavior: the steps matched and what the spec chose in each, the trace's next state, and its successors. */
+static void miss_text(Value *trace, int *path, int n, int level) {
+    Buf b = {0};
+    value_json(&b, miss.event);
+    printf("The trace's state %d is %s.\n", level + 1, b.s);
+    for (int i = 0; i < n; i++) {
+        b.n = 0, b.s[0] = 0;
+        chosen_text(&b, trace->u.fcn.vals[i], decode_state(path[i]));
+        printf("%s  %d %s%s%s\n", i ? "" : "Steps matched, and what the spec chose:\n", i + 1, validated_action_name(state_action(path[i])), *b.s ? ": " : "", b.s);
+    }
+    xfree(b.s);
+    if (!miss.nsucc) printf(level ? "No matched state has a successor.\n" : "The specification has no initial state.\n");
+    for (int a = 0; a <= nactions; a++) {
+        if (!miss.succs[a]) continue;
+        printf("%s, %d %s%s, the closest differing in", validated_action_name(a == nactions ? -1 : a), miss.succs[a], a == nactions ? "initial state" : "successor", miss.succs[a] == 1 ? "" : "s");
+        const char *sep = " ";
+        for (int i = 0; i < miss.event->n; i++)
+            if (miss.var[i] >= 0 && !veq(miss_wanted(i, miss.closest[a]), miss.closest[a][miss.var[i]]))
+                printf("%s%s: the spec has %s, the trace %s", sep, S(vars[miss.var[i]]->name), pretty(miss.closest[a][miss.var[i]]), pretty(miss_wanted(i, miss.closest[a]))), sep = "; ";
+        printf("\n");
+    }
+    const char *sep = "No successor has the trace's ";
+    for (int i = 0; i < miss.event->n; i++)
+        if (miss.var[i] >= 0 && !miss.held[i] && miss.nsucc) printf("%s%s", sep, S(vars[miss.var[i]]->name)), sep = ", ";
+    if (*sep == ',') printf(".\n");
+    else if (miss.nsucc) printf("Some successor has each variable as the trace does, but none has all.\n");
+    if (miss.repeats)
+        printf("Hint: the trace repeats state %d, and no action of Next leaves it unchanged. A trace's steps are Next's: add a stuttering action to Next, or leave the repeated state out of the trace.\n", level);
+}
+
+/* The same report as JSON, in the file -validateReport names. */
+static void miss_json(Value *trace, int *path, int n, int level, int valid) {
+    Buf b = {0};
+    buf_printf(&b, "{\"valid\":%s,\"trace_states\":%d,\"matched_states\":%d,\"steps\":[", valid ? "true" : "false", trace->n, level);
+    for (int i = 0; i < n; i++) {
+        Value **st = decode_state(path[i]);
+        buf_printf(&b, "%s{\"state\":%d,\"action\":", i ? "," : "", i + 1);
+        value_json(&b, mk_str(intern(validated_action_name(state_action(path[i])))));
+        buf_puts(&b, ",\"chosen\":{");
+        const char *sep = "";
+        for (int k = 0; k < nvars; k++)
+            if (event_field(trace->u.fcn.vals[i], k) < 0) buf_puts(&b, sep), value_json(&b, mk_str(vars[k]->name)), buf_puts(&b, ":"), value_json(&b, st[k]), sep = ",";
+        buf_puts(&b, "}}");
+    }
+    buf_puts(&b, "]");
+    if (!valid) {
+        buf_printf(&b, ",\"stopped_at\":%d,\"event\":", level + 1);
+        value_json(&b, miss.event);
+        buf_printf(&b, ",\"successors\":%d,\"repeats_state\":%s,\"no_successor_has\":[", miss.nsucc, miss.repeats ? "true" : "false");
+        const char *sep = "";
+        for (int i = 0; i < miss.event->n; i++)
+            if (miss.var[i] >= 0 && !miss.held[i] && miss.nsucc) buf_puts(&b, sep), value_json(&b, mk_str(vars[miss.var[i]]->name)), sep = ",";
+        buf_puts(&b, "],\"actions\":[");
+        sep = "";
+        for (int a = 0; a <= nactions; a++) {
+            if (!miss.succs[a]) continue;
+            buf_printf(&b, "%s{\"action\":", sep), value_json(&b, mk_str(intern(validated_action_name(a == nactions ? -1 : a)))), buf_printf(&b, ",\"successors\":%d,\"differs\":[", miss.succs[a]);
+            const char *dsep = "";
+            for (int i = 0; i < miss.event->n; i++) {
+                int k = miss.var[i];
+                if (k < 0 || veq(miss_wanted(i, miss.closest[a]), miss.closest[a][k])) continue;
+                buf_printf(&b, "%s{\"variable\":", dsep), value_json(&b, mk_str(vars[k]->name)), buf_puts(&b, ",\"spec\":"), value_json(&b, miss.closest[a][k]);
+                buf_puts(&b, ",\"trace\":"), value_json(&b, miss_wanted(i, miss.closest[a])), buf_puts(&b, "}"), dsep = ",";
+            }
+            buf_puts(&b, "]}"), sep = ",";
+        }
+        buf_puts(&b, "]");
+    }
+    buf_puts(&b, "}\n");
+    FILE *f = fopen(validate_report, "w");
+    if (!f || fputs(b.s, f) == EOF || fclose(f)) fprintf(stderr, "manyan: cannot write %s\n", validate_report);
+    xfree(b.s);
+}
+
 /* -validateTrace's verdict, as the search ends: the deepest level with a
    state its line of the trace matches is the trace's prefix the spec
    explains. Returns the exit status, 0 if it explains the whole trace. */
@@ -33270,25 +33812,29 @@ static int trace_verdict(void) {
     }
     cur_state = saved;
     level++;   /* the level of the state found */
-    if (found >= 0 && level == trace->n) {
-        printf("The trace's %d states are a behavior of the specification.\n", trace->n);
-        return MANYAN_OK;
+    int valid = found >= 0 && level == trace->n, n = 0, *path = NULL;
+    if (found >= 0) {
+        for (int s = found; s >= 0; s = states[s].parent) n++;
+        path = NEWN(int, n);
+        for (int s = found, k = n; s >= 0; s = states[s].parent) path[--k] = s;
     }
-    if (found < 0) {
-        printf("Error: No initial state of the specification is the trace's first state.\n");
-        return MANYAN_VIOLATION_SAFETY;
+    if (valid) printf("The trace's %d states are a behavior of the specification.\n", trace->n);
+    else if (found < 0) printf("Error: No initial state of the specification is the trace's first state.\n");
+    else {
+        printf("Error: No behavior of the specification has the trace's first %d states.\n", level + 1);
+        print_trace(found, NULL, 0);
     }
-    printf("Error: No behavior of the specification has the trace's first %d states.\n", level + 1);
-    print_trace(found, NULL, 0);
-    return MANYAN_VIOLATION_SAFETY;
+    if (!valid && trace->n) {
+        int lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
+        miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], lo, hi);   /* the event after the last matched */
+        miss_text(trace, path, n, found < 0 ? 0 : level);
+    }
+    if (validate_report && (valid || trace->n)) miss_json(trace, path, n, found < 0 ? 0 : level, valid);
+    return valid ? MANYAN_OK : MANYAN_VIOLATION_SAFETY;
 }
 
 /* Breadth-first search (§10.4). Returns the exit status. */
 static int search(void) {
-    if ((checkpoint_minutes || recover_from) && keep_going) {
-        fputs("manyan: -checkpoint and -recover keep not what -continue found\n", stderr);
-        return MANYAN_ERROR;
-    }
     if (dump_file || (coverage >= 0 && (nsymmetry || view_expr || keep_going))) nworkers = 1;   /* where a worker may count a state's coverage twice */
     if (tlc_nworkers > 1 && nworkers == 1)
         one_process(!FORKS ? "a build that cannot fork" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW");
@@ -33381,17 +33927,18 @@ static int search(void) {
             /* the successor, which an ALIAS or SYMMETRY may have printed as made,
                kept as printing the behavior fills succ again */
             Value **next = outside && bad < 0 && (nsymmetry || alias_name) ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
-            int found = next && !viewed && alias_finds(expanding, next);
+            int found = next && (!viewed || !nsymmetry) && alias_finds(expanding, next);
             if (!found && !nsymmetry) next = NULL;
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                if (k && nfp && (!outside || (found && !nsymmetry))) ;   /* a constraint TLC cannot fingerprint,
-                    or a successor its ALIAS printed: only the behavior again */
+                /* a constraint TLC cannot fingerprint, or a successor its ALIAS
+                   printed: only the behavior again */
+                if (k && nfp && (!outside || (found && !nsymmetry))) ;
                 else if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
                 else print_error_exception(cls, error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
                 else next_as_made = found, print_trace(expanding, found ? next : error_state, cur_action), next_as_made = 0;
                 /* between the two, the error printing it threw */
-                if (viewed && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
+                if (viewed && !(found && !nsymmetry) && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
                 else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
             int lost = bad >= 0 && states[expanding].parent >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
@@ -33509,6 +34056,14 @@ static int search(void) {
                 fp_depth = 0;
                 again = replay_error(decode_state(expanding), NULL) && !replay_violated;
                 replay_counting = 0;
+                if (nreplay_bad) {   /* each report replays too: the failure's state is kept */
+                    ErrorState first = error_save();
+                    Check *check = error_check;
+                    Value **state = error_state;
+                    int status = violation;
+                    report_replay_bad();
+                    error_restore(&first), error_check = check, error_state = state, violation = status;
+                }
                 if (again) cur_action = replay_action;   /* the successor it failed on is this action's */
                 rfp = fp_depth < 64 ? fp_depth : 64;   /* a value the replay could not fingerprint */
                 memcpy(rfps, fp_trace, sizeof(Expr *) * (size_t)rfp);
@@ -33559,7 +34114,8 @@ static int search(void) {
            that it catches, not one of a value it cannot fingerprint nor one
            of Java's, it reports by its nested expressions, and replays
            nothing: the status is the first error's. */
-        if (!keep_going && live_fails(1) && !error_java && stackless != 2) {
+        int property_fails = !keep_going && live_fails(1);
+        if (property_fails && !error_java && stackless != 2) {
             live_replay(), print_evaluating();
             print_counts(nstates - expanded);
             return status == MANYAN_VIOLATION_ASSERT ? status : MANYAN_ERROR;
@@ -33593,6 +34149,9 @@ static int search(void) {
         print_unfingerprinted(fps, nfp);
         print_counts(nstates - expanded);
         if (status == MANYAN_FAILURE_EVAL && error_module == 1 && !nfp) status = MANYAN_ERROR;
+        if (status == MANYAN_FAILURE_EVAL && !keep_going && ntemporal_props && !property_fails && !nfp && dfid_max < 0 &&
+            states[expanding].parent == -1 && tlc_fails_twice(expanding))
+            return MANYAN_ERROR;
         return status;
     }
     if (validating && !trace_named()) return MANYAN_ERROR;
@@ -33679,7 +34238,22 @@ static int search(void) {
         sigjmp_buf live;
         handler = &live;
         if (sigsetjmp(live, 0)) return live_error();
+        int64_t started = run_ms();
+        if (live_branches) {
+            char of[32] = "";
+            if (live_branches > 1) snprintf(of, sizeof of, "%d branches of ", live_branches);
+            tool_message(2192, "Checking %stemporal properties for the complete state space with %lld total distinct states at (%s)\n",
+                         of, (long long)nstates * live_branches, now_text());
+        }
         int violated = live_violated();
+        if (live_branches) {
+            long long s = (long long)(run_ms() - started) / 1000;
+            char took[48];
+            if (s > 3600) snprintf(took, sizeof took, "%02lldh %02lldmin", s / 3600, s / 60 % 60);
+            else if (s > 60) snprintf(took, sizeof took, "%02lldmin %02llds", s / 60, s % 60);
+            else snprintf(took, sizeof took, "%02llds", s);
+            tool_message(2267, "Finished checking temporal properties in %s at %s\n", took, now_text());
+        }
         if (violated == MANYAN_VIOLATION_SAFETY) return cut_reported(violated);
         if (violated) {
             int post = check_posts(2);
@@ -33761,6 +34335,11 @@ static Value *location_record(Expr *l) {
    state without one, as each of a search. */
 /* Action act as TLC's record of it: its name and location, and the values
    of the parameters that label it; -1 the initial predicate, -2 none. */
+/* TLC's name of a step: an action of no definition is its UnnamedAction. */
+static int action_name_of(int name) {
+    return name == intern("Action") && !next_named() ? intern("UnnamedAction") : name;
+}
+
 static Value *action_value(int act) {
     const char *names[] = {"name", "location", "context", "parameters"};
     if (act < -1) {
@@ -33769,7 +34348,7 @@ static Value *action_value(int act) {
     }
     Action *a = act < 0 ? NULL : &actions[act];
     int name = a ? a->name : init_name ? init_name : intern("Initial predicate");
-    if (a && name == intern("Action") && !next_named()) name = intern("UnnamedAction");   /* TLC's for an action of no definition */
+    if (a) name = action_name_of(name);
     Value *vals[] = {mk_str(name),
                      location_record(a ? a->loc : init_where), NULL, NULL};
     List keys = {0}, args = {0};
@@ -34196,6 +34775,56 @@ static EvalState sim_fresh;
    each generate num= behaviors from a seed of their own: here one process
    generates each worker's in turn. The initial states are kept for good; a
    behavior, with all it evaluates, until it ends. */
+/* An action of the graph: an initial predicate's part, then the next-state
+   relation's. */
+static const Expr *graph_at(int i) { return i < ninits ? init_wheres[i] : actions[i - ninits].loc; }
+
+/* As TLC's writeActionFlowGraphBasic: ROOT_actions.dot, a vertex for each
+   definition that is an action, and an edge for each pair, dotted where no
+   behavior took that step, unless into a named initial predicate. */
+static void write_action_graph(void) {
+    int n = ninits + nactions, m = 0, *id = NEWN(int, n), *first = NEWN(int, n);
+    for (int i = 0; i < n; i++) {
+        const Expr *a = graph_at(i), *b;
+        int k = 0;
+        for (; k < m; k++)
+            if ((b = graph_at(first[k]))->mod == a->mod && b->l1 == a->l1 && b->c1 == a->c1 && b->l2 == a->l2 && b->c2 == a->c2) break;
+        if (k == m) first[m++] = i;
+        id[i] = k;
+    }
+    long long *sum = xcalloc((size_t)m * (size_t)m + 1, sizeof *sum);
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) sum[id[i] * m + id[j]] += act_stats[i * n + j];
+    Buf file = {0};
+    buf_printf(&file, "%s_actions.dot", S(root->name));
+    FILE *f = fopen(file.s, "w");
+    if (!f) { fprintf(stderr, "manyan: cannot write %s\n", file.s); return; }
+    fputs("digraph ActionGraph {\nnodesep=0.35;\nsubgraph cluster_legend {\nlabel = \"Coverage\";\nnode [shape=point] {\n"
+          "d0 [style = invis];\nd1 [style = invis];\np0 [style = invis];\np0 [style = invis];\n}\n"
+          "d0 -> d1 [label=unseen, color=\"green\", style=dotted]\np0 -> p1 [label=seen]\n}\n", f);
+    for (int k = 0; k < m; k++) {
+        int i = first[k], name = i < ninits ? init_names[i] : actions[i - ninits].name;
+        if (i >= ninits && name == intern("Action") && !next_named()) name = 0;
+        fprintf(f, "%d [shape=box,label=\"", k);
+        const Expr *l = graph_at(i);
+        if (name) fputs(S(name), f);
+        else fprintf(f, "<Action line %d, col %d to line %d, col %d of module %s>", l->l1, l->c1, l->l2, l->c2, S(file_module(l->mod)->name));
+        fputs(i < ninits && name ? "\",style = filled]\n" : "\"]\n", f);
+    }
+    for (int k = 0; k < m; k++)
+        for (int j = 0; j < m; j++) {
+            long long taken = sum[k * m + j];
+            if (!taken && first[j] < ninits && init_names[first[j]]) continue;
+            fprintf(f, "%d -> %d", k, j);
+            if (!taken) { fputs("[color=\"green\",style=dotted];\n", f); continue; }
+            int w = (int)floor(log10(log10((double)taken + 1) + 1) * 100 + 0.5);   /* two places, as Java writes a double */
+            if (w % 10) fprintf(f, "[penwidth=%d.%02d];\n", w / 100, w % 100);
+            else fprintf(f, "[penwidth=%d.%d];\n", w / 100, w % 100 / 10);
+        }
+    fputs("}", f);
+    fclose(f);
+}
+
 static int sim_run(const ManyanOptions *o) {
     rng_seed(sim_seed = draw_seed);
     for (int64_t i = 0; i < o->aril; i++) rng_index(1);
@@ -34310,6 +34939,10 @@ static int sim_run(const ManyanOptions *o) {
     sim_reporting = 1;
     arena = &perm_arena;
     if (ntemporal_props) collect_fairnesses();
+    if (o->action_stats) {
+        split_next();
+        act_stats = xcalloc((size_t)(ninits + nactions) * (size_t)(ninits + nactions) + 1, sizeof *act_stats);
+    }
     arena = &scratch_arena;
     drawing = &draw_behaviors;   /* TLC's worker thread */
     for (long t = 0; !o->traces || t / o->traces < nwalkers; t++) {
@@ -34378,6 +35011,10 @@ static int sim_run(const ManyanOptions *o) {
             }
             int k = rng_index(sim_found.n);
             sim_deferred(st, k);
+            if (act_stats) {   /* an initial state is the last part's, as TLC labels it */
+                int from = trace->act[trace->n - 1];
+                act_stats[(from < 0 ? ninits - 1 : ninits + from) * (ninits + nactions) + ninits + sim_found.act[k]]++;
+            }
             sim_push(trace, st = sim_found.a[k], sim_found.act[k]);
         }
         if (exit_requested) break;   /* TLCSet("exit"): the simulation ends after the step */
@@ -34406,6 +35043,7 @@ static int simulate(const ManyanOptions *o) {
     int status = sim_run(o);
     if (sim_reporting) sim_progress();
     if (sim_reporting && !status) sim_summary();
+    if (act_stats) write_action_graph();
     return status;
 }
 
@@ -34833,8 +35471,9 @@ static ManyanNode ir_fail(ManyanIR *ir, const char *fmt, ...) {
         char msg[256];
         va_list ap;
         va_start(ap, fmt);
-        vsnprintf(msg, sizeof msg, fmt, ap);
+        int n = vsnprintf(msg, sizeof msg, fmt, ap);
         va_end(ap);
+        if (ir->l1 && n >= 0 && n < (int)sizeof msg) snprintf(msg + n, sizeof msg - (size_t)n, " (at line %d, col %d)", ir->l1, ir->c1);
         ir->error = strdup(msg);
         if (!ir->error) ir->oom = 1, ir->error = (char *)"out of memory";
     }
@@ -36099,8 +36738,11 @@ static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
     }
     if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN && !constant) || (s->def->thm && !checkable))
         config_error("The %s %s specified in the configuration file\nis not defined in the specification.", what, S(name));
-    if (s->def->nparams && args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
-    if (s->def->nparams && args == 's') config_error("TLC requires %s not to take any argument.", S(name));
+    if (s->def->nparams && args) {
+        error_expr = s->def->body;   /* for manyan_error_at: TLC's text names no place */
+        if (args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
+        config_error("TLC requires %s not to take any argument.", S(name));
+    }
     if (s->def->nparams) return s->def->body;   /* its parameters undefined there */
     Def *d = s->def;
     Expr *e = NEW(Expr);
@@ -37981,6 +38623,7 @@ static int setup_model(void) {
             e = config_call(it->name, "invariant", 'r');
             if (e->def->thm == 2) theorem_error("invariant", it->name);
             if (config_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
+                error_expr = config_def(e)->body;   /* for manyan_error_at */
                 begin_message(2146, M_ERROR);
                 eprintf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n"
                         "To check a temporal formula, use PROPERTY %s instead.\n", S(config_def(e)->name), S(config_def(e)->name));
@@ -37991,7 +38634,8 @@ static int setup_model(void) {
                 end_message(2146);
                 stop(MANYAN_FAILURE_SAFETY_EVAL);
             }
-            if (config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
+            /* TLC asks of an -inv nothing of its level: a constant one is checked as any */
+            if (it->op == 'i' || config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
             if (e->def->thm == 2 && e->def->body->kind == X_ASSUMEPROVE) theorem_error("property", it->name);   /* never evaluated: no expression (#452) */
@@ -38411,24 +39055,69 @@ static TF *to_tf_call(Expr *call, Def *d, Expr *body, Ctx at, int neg) {
 }
 
 /* TLC's tableau splits /\, \/, ~, => and IF, not <=>, and evaluates each
-   constant part, whatever the others are: a part that fails fails it.
-   An IF whose guard evaluates without a state is its branch (to_tf). */
+   constant part, whatever the others are: a part that fails fails it. It
+   expands a user-defined operator too, and translates the body before it
+   takes the application as one value or predicate, so it evaluates, and
+   prints, such a constant part again (Liveness.java's astToLive). An IF
+   whose guard evaluates without a state is its branch (to_tf). The parts of
+   e, not e itself, which the caller evaluates. */
 static Value *stateless_value(Expr *e, Ctx c);
+static void tf_constants(Expr *e, Ctx c);
+static void tf_constant_part(Expr *e, Ctx c) {
+    if (e->kind == X_IF && !e->label) {   /* its branch alone, where the guard chooses */
+        Value *g = stateless_value(e->args[0], c);
+        if (g && g->kind == V_BOOL) { tf_constant_part(e->args[g->u.i ? 1 : 2], c); return; }
+    }
+    tf_constants(e, c);
+    if (!level_in(e, c) && !level_in_bound(e, c) && eval(e, c)->kind != V_BOOL) not_boolean_formula(e);
+}
+
+/* The body of an operator e applies, which TLC drops an error of: it then
+   takes the application whole. */
+static void tf_expanded(Expr *body, Ctx at) {
+    /* what cannot print is not expanded: a chain of operators, each using
+       the one before twice, is as many as 2 to its length (#961) */
+    if (!(expr_scan(body) & SCAN_PRINTS)) return;
+    EvalState s = eval_save();
+    sigjmp_buf here, *outer = handler;
+    handler = &here;
+    deeper();
+    if (!sigsetjmp(here, 0)) {
+        tf_constant_part(body, at);
+        eval_depth--;
+    } else error_reset();
+    handler = outer;
+    eval_restore(s);
+}
+
 static void tf_constants(Expr *e, Ctx c) {
+    if (e->label) return;
     switch (e->kind) {
+    case X_LET: tf_constants(e->args[0], temporal_let(e, c)); break;
     case X_IF: {
-        Value *g = e->label ? NULL : stateless_value(e->args[0], c);
-        if (g && g->kind == V_BOOL) { tf_constants(e->args[g->u.i ? 1 : 2], c); return; }
+        Value *g = stateless_value(e->args[0], c);
+        if (g && g->kind == V_BOOL) { tf_constants(e->args[g->u.i ? 1 : 2], c); break; }
     }   /* fall through */
     case K_AND: case K_OR: case K_NOT: case K_IMPLIES:
-        if (!e->label) {
-            for (int i = 0; i < e->n; i++) tf_constants(e->args[i], c);
-            return;
-        }
+        for (int i = 0; i < e->n; i++) tf_constant_part(e->args[i], c);
+        break;
+    case K_CALL: {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        if (d->kind == D_OP && !d->native && !d->recursive)
+            tf_expanded(d->body, call_ctx(d, d->local == 2 ? env_find(c.env, d)->ctx_env : NULL, c.inst, e->args, c));
+        break;
+    }
+    case K_PARAMCALL: {
+        Ctx at;
+        Def *d = param_op(e, c, &at);
+        if (d && !d->recursive) tf_expanded(d->body, at);
+        break;
+    }
+    case K_INSTCALL:
+        if (e->def->kind == D_OP && !e->def->native) tf_expanded(e->def->body, instance_ctx(e, c));
         break;
     default: break;
     }
-    if (!level_in(e, c) && !level_in_bound(e, c) && eval(e, c)->kind != V_BOOL) not_boolean_formula(e);
 }
 
 /* Whether e is \A or \E over a set with no elements, as TLC, which
@@ -38482,13 +39171,18 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         if (t) return t;
     }
     int level = level_in(e, c);
-    if (level <= 2) {
-        if (!strict) {   /* -strict: as TLA+ defines them */
-            int quiet = reprinting;
-            reprinting = 1;   /* printed as translated */
-            tf_constants(e, c);
-            reprinting = quiet;
+    /* an IF whose guard chooses its branch is that branch, not evaluated whole */
+    if (!strict && level <= 2 && e->kind == X_IF && !e->label) {
+        Value *g = stateless_value(e->args[0], c);
+        if (g && g->kind == V_BOOL) {
+            deeper();
+            TF *t = to_tf(e->args[g->u.i ? 1 : 2], c, neg);
+            eval_depth--;
+            return t;
         }
+    }
+    if (level <= 2) {
+        if (!strict) tf_constants(e, c);   /* -strict: as TLA+ defines them */
         if (level == 0) level = level_in_bound(e, c);
         if (level == 0) {   /* as TLC, a constant is its value */
             Value *v = eval(e, c);
@@ -39357,6 +40051,38 @@ static signed char atom_quietly(TF *t, int s, Value **st, Value **next, int64_t 
     return v;
 }
 
+/* The states a state's successors are, for each state they all are states
+   kept, by their keys, and generating them did nothing but that: their
+   number, then each. The checks after the first make them from it (#169). */
+static int **again_states, again_cap;
+
+/* s's successors, as generate_again leaves them, s as it is kept. */
+static void successors_again(int s) {
+    if (s < again_cap && again_states[s]) {
+        real_found = (List){0};
+        for (int k = 1; k <= again_states[s][0]; k++) list_add(&real_found, (Value *)state_values(again_states[s][k]));
+        return;
+    }
+    unsigned long seen = effects;
+    generate_again(state_values(s), 0, nactions);
+    if (effects != seen) return;
+    int n = real_found.n, *at = NEWN(int, n + 1);
+    at[0] = n;
+    for (int k = 0; k < n; k++) {
+        Value **st = (Value **)real_found.v[k];
+        int to = fp_find(fingerprint(st, state_depth(s) + 1));
+        if (to < 0 || state_key(st) != state_key(state_values(to))) return;
+        at[k + 1] = to;
+    }
+    if (s >= again_cap) {
+        int cap = s < 512 ? 1024 : 2 * s;
+        again_states = xrealloc(again_states, sizeof(int *) * (size_t)cap);
+        memset(again_states + again_cap, 0, sizeof(int *) * (size_t)(cap - again_cap));
+        again_cap = cap;
+    }
+    again_states[s] = memcpy(xmalloc(sizeof(int) * (size_t)(n + 1)), at, sizeof(int) * (size_t)(n + 1));
+}
+
 static Successors *real_successors(int s) {
     Successors *r = &real_succ[s];
     if (r->fp) return r;
@@ -39365,7 +40091,7 @@ static Successors *real_successors(int s) {
     arena = &scratch_arena;   /* the successors are dropped once their atoms are known */
     Region *region = region_open();
     reprinting = 1;
-    generate_again(state_values(s), 0, nactions);
+    successors_again(s);
     reprinting = quiet;
     int n = real_found.n;
     uint64_t *fp = xcalloc((size_t)n + 1, sizeof(uint64_t));
@@ -41029,6 +41755,9 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     if (!simulating || strict) {   /* TLC's simulator takes it from the behavior */
         int a = replay(v[n - 1], v[entry], n);
         if (replay_found && !simulating) back = a;
+        /* the CounterExample's step too: under SYMMETRY the graph's action
+           may lead from another state of the orbit */
+        if (post_trace.n) post_trace.loop_act = back, post_trace.value = NULL;
     }
     replay_key = 0;
     lasso_back = NULL;
@@ -41385,6 +42114,11 @@ static int groups_print(LiveGroup *groups, int n) {
     return 0;
 }
 
+static int has_tableau(LiveGroup *groups, int n) {
+    for (int g = 0; g < n; g++) if (groups[g].ntab) return 1;
+    return 0;
+}
+
 /* Whether the steps TLC takes again where a tableau's graph meets a state
    anew can print: the actions, and the model's constraints on them. */
 static int steps_print(LiveGroup *groups, int n) {
@@ -41399,9 +42133,13 @@ static int steps_print(LiveGroup *groups, int n) {
 static void live_init_lits(void) {
     LiveGroup *groups;
     int ngroups = live_groups(&groups);
+    live_branches = ngroups;
+    if (ngroups) tool_message(2212, "Implied-temporal checking--satisfiability problem has %d branches.\n", ngroups);
     for (int g = 0; g < ngroups; g++)
         for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].tab[groups[g].init[u]].v, groups[g].tab[groups[g].init[u]].n);
-    if (!simulating && (groups_print(groups, ngroups) || steps_print(groups, ngroups))) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
+    int prints = !simulating && (groups_print(groups, ngroups) || steps_print(groups, ngroups));
+    groups_for_coverage = !prints && !simulating && coverage >= 0 && has_tableau(groups, ngroups);
+    if (prints || groups_for_coverage) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
 }
 
 /* Whether a tableau node's literal t, not of an action, is false of the
@@ -41684,6 +42422,24 @@ static void live_prefix(int n) {
     expanded = saved_expanded;
 }
 
+/* Whether a partial graph tells what the whole one will: every property and
+   fairness condition is a function of the states it is evaluated in. TLCGet's
+   "queue" is not (a state not yet expanded has none, and reads 0), nor what
+   TLCSet changes, draws or prints: then the checks wait for the search to
+   end. Sound, not sharp: any TLCGet counts. */
+static int live_by_states(void) {
+    int f = 0;
+    for (int p = 0; p < ntemporal_props; p++) {
+        const Check *k = &temporal_props[p];
+        if (k->def) f |= def_scan(k->def);   /* what its parts' parameters are given too */
+        f |= expr_scan(k->expr);
+        for (Inst *i = k->ctx.inst; i; i = i->parent)
+            for (int j = 0; j < i->def->nsubst; j++) f |= expr_scan(i->def->subst_expr[j]);
+    }
+    for (int i = 0; i < nfairness; i++) f |= expr_scan(fairness[i]);
+    return !(f & (SCAN_IMPURE | SCAN_PRINTS));
+}
+
 static void live_watch(int n) {
     if (n >= 65536 && n >= 2 * live_watched) {
         live_watched = expanding = n;
@@ -41698,7 +42454,7 @@ static void live_watch(int n) {
        not the clock, so that a model reports the same violation each time.
        Not with -minimize, whose shortest counterexample is the whole
        graph's. */
-    if (ntemporal_props && !minimize && n >= 1024 && n >= 4 * (int64_t)live_checked) {
+    if (ntemporal_props && !minimize && n >= 1024 && n >= 4 * (int64_t)live_checked && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }
@@ -41911,22 +42667,50 @@ static TF *tf_ae_or(TF *a, TF *b) {
 /* As TLC's toDNF: a conjunction's disjuncts are its conjuncts', crossed,
    the first varying slowest; a disjunction's are its disjuncts', those
    []<>X merged into one []<>(X1 \/ X2 ...) at the end. */
-static Dnf tf_dnf(TF *f) {
-    if (f->op != TF_AND && f->op != TF_OR) return dnf_one(f);
-    Dnf a = tf_dnf(f->a), b = tf_dnf(f->b), d = {0};
-    if (a.n < 0 || b.n < 0 || (long)a.n * b.n > 4096) return (Dnf){NULL, -1};
-    if (f->op == TF_AND) {
-        d.v = NEWN(TFList, a.n * b.n);
-        for (int i = 0; i < a.n; i++)
-            for (int j = 0; j < b.n; j++) {
-                TFList *l = &d.v[d.n++];
-                l->v = NEWN(TF *, a.v[i].n + b.v[j].n);
-                memcpy(l->v, a.v[i].v, sizeof(TF *) * (size_t)a.v[i].n);
-                memcpy(l->v + a.v[i].n, b.v[j].v, sizeof(TF *) * (size_t)b.v[j].n);
-                l->n = a.v[i].n + b.v[j].n;
-            }
-        return d;
+static Dnf tf_dnf(TF *f);
+
+#define DNF_MAX (1 << 20)   /* 20 strong fairness conditions in the property */
+
+static void tf_conjuncts(TF *f, List *out) {
+    if (f->op == TF_AND) tf_conjuncts(f->a, out), tf_conjuncts(f->b, out);
+    else list_add(out, (Value *)f);
+}
+
+/* A conjunction's, crossed at once: a chain of them crossed two at a time
+   would copy the product so far for each. */
+static Dnf dnf_and(TF *f) {
+    List c = {0};
+    tf_conjuncts(f, &c);
+    Dnf *each = NEWN(Dnf, c.n);
+    size_t n = 1, len = 0;
+    for (int i = 0; i < c.n; i++) {
+        each[i] = tf_dnf((TF *)c.v[i]);
+        if (each[i].n < 0 || (n *= (size_t)each[i].n) > DNF_MAX) return (Dnf){NULL, -1};
     }
+    for (int i = 0; i < c.n; i++)
+        for (int j = 0; j < each[i].n; j++) len += (size_t)each[i].v[j].n * (n / (size_t)each[i].n);
+    Dnf d = {NEWN(TFList, n), (int)n};
+    TF **at = NEWN(TF *, len);
+    int *pick = xcalloc((size_t)c.n, sizeof(int));
+    for (size_t k = 0; k < n; k++) {
+        d.v[k].v = at;
+        for (int i = 0; i < c.n; i++) {
+            TFList l = each[i].v[pick[i]];
+            memcpy(at, l.v, sizeof(TF *) * (size_t)l.n);
+            at += l.n;
+        }
+        d.v[k].n = (int)(at - d.v[k].v);
+        for (int i = c.n - 1; i >= 0 && ++pick[i] == each[i].n; i--) pick[i] = 0;
+    }
+    xfree(pick);
+    return d;
+}
+
+static Dnf tf_dnf(TF *f) {
+    if (f->op == TF_AND) return dnf_and(f);
+    if (f->op != TF_OR) return dnf_one(f);
+    Dnf a = tf_dnf(f->a), b = tf_dnf(f->b), d = {0};
+    if (a.n < 0 || b.n < 0 || (long)a.n + b.n > DNF_MAX) return (Dnf){NULL, -1};
     TF *ae = NULL;
     d.v = NEWN(TFList, a.n + b.n + 1);
     for (int i = 0; i < a.n + b.n; i++) {
@@ -41943,14 +42727,29 @@ static Dnf tf_dnf(TF *f) {
    for the tableau has an action, which TLC's tableau cannot take. */
 static int pem_of(TFList x, Pem *m) {
     *m = (Pem){0};
+    TFList *list[4] = {&m->ea, &m->aes, &m->aea, &m->tf};
+    TF **got = xmalloc(sizeof(TF *) * (size_t)(x.n + 1));
+    char *to = xmalloc((size_t)x.n + 1);
     for (int i = 0; i < x.n; i++) {
         TF *t = x.v[i];
-        if (t->op == TF_EVENTUALLY && t->a->op == TF_ALWAYS && !tf_has(t->a->a, 1)) tfl_add(&m->ea, t->a->a);
+        if (t->op == TF_EVENTUALLY && t->a->op == TF_ALWAYS && !tf_has(t->a->a, 1)) got[i] = t->a->a, to[i] = 0;
         else if (t->op == TF_ALWAYS && t->a->op == TF_EVENTUALLY && !tf_has(t->a->a, 1))
-            tfl_add(tf_has(t->a->a, 0) ? &m->aea : &m->aes, t->a->a);
-        else if (!strict && tf_has(t, 0)) return 0;   /* -strict: the tableau checks a node's actions on its steps */
-        else tfl_add(&m->tf, t);
+            got[i] = t->a->a, to[i] = tf_has(t->a->a, 0) ? 2 : 1;
+        else if (!strict && tf_has(t, 0)) {   /* -strict: the tableau checks a node's actions on its steps */
+            xfree(got); xfree(to);
+            return 0;
+        }
+        else got[i] = t, to[i] = 3;
     }
+    /* each list once, in one block: -strict's error models are up to DNF_MAX */
+    TF **v = NEWN(TF *, x.n);
+    for (int k = 0; k < 4; k++) {
+        list[k]->v = v;
+        for (int i = 0; i < x.n; i++)
+            if (to[i] == k && !tfl_has(*list[k], got[i])) list[k]->v[list[k]->n++] = got[i];
+        v += list[k]->n;
+    }
+    xfree(got); xfree(to);
     return 1;
 }
 
@@ -42098,6 +42897,81 @@ static int lits_hold(TFList l, Value **st) {
     return 1;
 }
 
+/* TLC's graph adding a state on which Next fails: from the tableau node t,
+   met there anew, it takes the state's successors, Next failing again, after
+   the nodes it meets anew after t. A node after t with nothing left to do is
+   a finite counterexample, where it returns first. */
+static int tlc_takes_next(LiveGroup *x, Value **v, int t, char *met, int *list, int *nmet, int *cut) {
+    for (int k = 0; k < x->next[t].n; k++) {
+        int u = x->next[t].v[k];
+        if (!lits_hold(x->tab[u], v)) continue;
+        if (x->accepts[u] && x->empty && !*cut) { *cut = 1; return 0; }
+        if (met[u]) continue;
+        met[u] = 1, list[(*nmet)++] = u;
+        if (tlc_takes_next(x, v, u, met, list, nmet, cut)) return 1;
+    }
+    return 1;
+}
+
+/* Whether Next fails twice as TLC adds the initial state s, on which it
+   fails, to its graphs: it adds it, and on the error adds it again for the
+   call stack. It meets a node's successors only anew, so the second time
+   fails only where the first left one unmet; then TLC keeps the first
+   error's status, 255, and replays nothing. A node it added whole the
+   first time it cannot add again: that error, its own, it drops. */
+static int tlc_fails_twice(int s) {
+    LiveGroup *groups;
+    int n = live_groups(&groups), threw = 0, quiet = reprinting;
+    if (!n) return 0;
+    reprinting = 1;
+    Value **v = decode_state(s);
+    char **met = NEWN(char *, n), **whole = NEWN(char *, n);
+    int **list = NEWN(int *, n), *nmet = NEWN(int, n), *cut = NEWN(int, n);
+    for (int g = 0; g < n; g++) {
+        LiveGroup *x = &groups[g];
+        met[g] = memset(NEWN(char, x->ntab + 1), 0, (size_t)x->ntab + 1);
+        whole[g] = memset(NEWN(char, x->ntab + 1), 0, (size_t)x->ntab + 1);
+        list[g] = NEWN(int, x->ntab + 1);
+        nmet[g] = cut[g] = 0;
+        for (int i = 0; i < x->ninit; i++) {
+            int u = x->init[i];
+            if (!met[g][u] && lits_hold(x->tab[u], v)) met[g][u] = 1, list[g][nmet[g]++] = u;
+        }
+    }
+    int twice = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        threw = 0;
+        for (int g = 0; g < n && !threw; g++) {
+            LiveGroup *x = &groups[g];
+            if (!x->ntab) {   /* no tableau: added whole */
+                if (pass && whole[g][0]) goto done;
+                whole[g][0] = 1;
+                continue;
+            }
+            for (int i = 0, had = nmet[g]; i < had && !threw; i++) {
+                int t = list[g][i], steps = 0;
+                for (int k = 0; k < x->next[t].n && !threw; k++) {
+                    int u = x->next[t].v[k];
+                    if (!lits_hold(x->tab[u], v)) continue;
+                    steps = 1;
+                    if (met[g][u]) continue;
+                    met[g][u] = 1, list[g][nmet[g]++] = u;
+                    threw = tlc_takes_next(x, v, u, met[g], list[g], &nmet[g], &cut[g]);
+                }
+                if (threw || !steps) continue;
+                if (pass && whole[g][t]) goto done;
+                whole[g][t] = 1;
+            }
+            if (!threw && cut[g]) goto done;   /* the counterexample, reported instead */
+        }
+        if (!threw) goto done;
+    }
+    twice = 1;
+done:
+    reprinting = quiet;
+    return twice;
+}
+
 /* TLC's graph of each print group with a tableau, as the search builds
    it (TableauLiveChecker): the tableau nodes it has met each state with,
    in the order it met them; whether it met a finite counterexample. */
@@ -42146,7 +43020,9 @@ static void tlc_again(int g, int s, Value **v, int t, int s0) {
     }
     for (int a = 0; a < nactions; a++) {
         Region *region = region_open();
+        if (coverage >= 0) cov_again = a;
         generate_again(v, a, 1);
+        cov_again = -1;
         List found = real_found;
         for (int j = 0; j < found.n; j++) {
             Value **st = (Value **)found.v[j];
@@ -42203,7 +43079,7 @@ static int *tlc_real, tlc_real_cap;   /* each entry's index among the successors
 static int tlc_real_succ(int s) {
     int quiet = reprinting;
     reprinting = 1;
-    generate_again(state_values(s), 0, nactions);
+    successors_again(s);
     reprinting = quiet;
     List found = real_found;
     int n = found.n + 1, c = 0, self = 0;
@@ -42267,7 +43143,7 @@ static __attribute__((noinline)) void live_print_state(int s) {
         region_close(region);
         if (tlc_cut) exit_requested = 1;
     }
-    else error_reset();   /* the search, or the check after, meets it */
+    else error_reset(), cov_again = -1, cov_at = NULL;   /* the search, or the check after, meets it */
     atoms_quiet = 1;
     eval_restore(saved);
 }
@@ -42486,7 +43362,8 @@ static void variant_expand(Variant *v) {
     Region *region = region_open();
     reprinting = 1;
     variant_failing = 1;
-    generate_again(variant_values(v), 0, nactions);
+    if (v->vals) generate_again(v->vals, 0, nactions);
+    else successors_again(v->state);
     variant_failing = 0;
     reprinting = quiet;
     int n = real_found.n, *to = xmalloc(sizeof(int) * (size_t)(n + 1));
@@ -44075,7 +44952,8 @@ static int live_violated(void) {
     int shortest = minimize ? min_violated() : -1;
     if (shortest > 0) return MANYAN_VIOLATION_LIVENESS;
     int cut = live_cut_violated();   /* TLC's first, where -minimize gives way to it */
-    if (cut) return cut;
+    /* -lncheck final: a finite counterexample alone stops the search, as TLC */
+    if (cut || (lncheck_end && live_partial)) return cut;
     int pem = pem_violated();
     if (pem > 0 && !shortest) message(1000, M_WARNING, "-minimize found no counterexample where there is one: a bug in Manyan.\n");
     if (pem >= 0) return pem ? MANYAN_VIOLATION_LIVENESS : 0;
@@ -52346,8 +53224,14 @@ static size_t memory_used(void) {
     return used;
 }
 
+void manyan_cancel(void) {
+    atomic_store(&cancelled, 1);
+    atomic_store(&limit_hit, MANYAN_CANCELLED);
+}
+
 static void limit_sample(void) {
-    if (time_limit && limit_seconds() >= time_limit + (reporting && !keep_going ? REPORT_SECONDS : 0)) limit_hit = MANYAN_TIMEOUT;
+    if (atomic_load(&cancelled)) limit_hit = MANYAN_CANCELLED;
+    else if (time_limit && limit_seconds() >= time_limit + (reporting && !keep_going ? REPORT_SECONDS : 0)) limit_hit = MANYAN_TIMEOUT;
     else if (memory_budget && memory_used() >= memory_budget) limit_hit = MANYAN_MEMORY;
 }
 
@@ -52407,7 +53291,8 @@ static void limit_reached(void) {
     if (!hit) return;
     limits_stop();
     handler = NULL;
-    if (hit == MANYAN_TIMEOUT) message(hit, M_ERROR, "The check ran out of time: -timeout gave it %g second%s.\n", time_limit, time_limit == 1 ? "" : "s");
+    if (hit == MANYAN_CANCELLED) message(hit, M_ERROR, "The check was cancelled.\n");
+    else if (hit == MANYAN_TIMEOUT) message(hit, M_ERROR, "The check ran out of time: -timeout gave it %g second%s.\n", time_limit, time_limit == 1 ? "" : "s");
     else message(hit, M_ERROR, "The check ran out of memory: -memory gave it %g MB.\n", (double)memory_budget / (1 << 20));
     if (simulating && started) {
         if (sim_reporting) sim_counts();
@@ -52426,6 +53311,7 @@ static void reset_check(void) {
     if (user_file) fclose(user_file);
     if (dump_file) fclose(dump_file);
 #define Z(x) memset(&(x), 0, sizeof(x))
+    Z(cancelled); Z(limit_hit);
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
@@ -52439,7 +53325,7 @@ static void reset_check(void) {
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(warning_keys); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(walked); Z(nwalked); Z(capwalked); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
     Z(level_walks); Z(param_probe); Z(scan_acts); Z(scan_stack); Z(capscan_stack); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
-    Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(as_errors); Z(suppressed);
+    Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
@@ -52450,24 +53336,24 @@ static void reset_check(void) {
     Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(names_bound); Z(nnames_bound); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
-    Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
+    Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(cov_comparing); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
-    Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
+    Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
-    Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
+    Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
-    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
+    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_path); Z(dump_colors); Z(dump_ncolors); Z(dump_outside); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after); Z(dfid_ranks); Z(dfid_nranks); Z(dfid_capranks);
     Z(dump_ranked); Z(dump_nranked); Z(capdump_ranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
@@ -52479,7 +53365,7 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(spec_call); Z(integers_read); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern); Z(while_f0); Z(while_g0); Z(nwhiles); Z(temporal_depth);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(met); Z(met_size); Z(nmet); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(live_branches); Z(groups_for_coverage); Z(met); Z(met_size); Z(nmet); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(tlc_vals); Z(lasso_nodes); Z(lasso_entry); Z(lasso_back); Z(replay_key); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
     Z(nfairs); Z(fair_depth); Z(tf_copy); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
@@ -52512,7 +53398,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
+    Z(cov_at); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1;
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
@@ -52701,6 +53587,7 @@ static int check_model(const ManyanOptions *o) {
     nowarning = o->nowarning;
     strict = o->strict;
     minimize = o->minimize;
+    lncheck_end = o->lncheck_end;
     if (minimize && (o->simulate || o->symbolic || o->dfid_given)) {
         fprintf(stderr, "manyan: -minimize takes no -simulate, -symbolic or -dfid\n");
         return MANYAN_ERROR;
@@ -52710,10 +53597,11 @@ static int check_model(const ManyanOptions *o) {
     view_trace = o->view;
     keep_going = o->keep_going;
     dfid_max = o->dfid_given && !o->simulate && !o->symbolic ? (int)(o->dfid < INT_MAX ? o->dfid : INT_MAX) : -1;
-    if (dfid_max >= 0 && (o->dump || o->checkpoint || o->recover)) {
-        fprintf(stderr, "manyan: -dfid takes no -dump, -checkpoint or -recover\n");
+    if (dfid_max >= 0 && o->recover) {
+        fprintf(stderr, "manyan: -dfid takes no -recover\n");
         return MANYAN_ERROR;
     }
+    if (dfid_max >= 0 && o->checkpoint) fprintf(stderr, "manyan: warning: with -dfid, no checkpoint is written\n");
     if (o->simulate && o->recover) {
         fprintf(stderr, "manyan: -simulate takes no -recover: a simulation has no checkpoint\n");
         return MANYAN_ERROR;
@@ -52854,7 +53742,7 @@ static int check_model(const ManyanOptions *o) {
     read_config(config_text, 0);
     if (cur_ir) ir_config(0);
     if (ir_roundtrip) ir_again_config();
-    for (int i = 0; i < ninvs; i++) cfg_add("INVARIANT", invs[i], 0, NULL, 0, 0, NULL);
+    for (int i = 0; i < ninvs; i++) cfg_add("INVARIANT", invs[i], 'i', NULL, 0, 0, NULL);   /* op: -inv's */
     for (const char *const *p = o->postconditions; p && *p; p++)
         cfg_add("POSTCONDITION", intern(strchr(*p, '!') + 1), 0, NULL, 0, intern_n(*p, (int)(strchr(*p, '!') - *p)), NULL);
     for (int k = 0; k < ntraces; k += 2) {   /* as TLC, a postcondition of its module, the file its constant */
@@ -52888,6 +53776,10 @@ static int check_model(const ManyanOptions *o) {
         config_error("-strict checks \\EE by model checking, not with -simulate, -symbolic or -dfid.");
     if (!init_expr && nvars)   /* as TLC, before the assumptions */
         config_error("The configuration file did not specify the initial state predicate.");
+    /* With something to check on steps, TLC asks for them as early; with
+       nothing, it computes the initial states first. */
+    if (init_expr && !next_expr && (ninvariants || naction_props || ntemporal_props))
+        config_error("The configuration file did not specify the next state predicate.");
     if (validating) check_deadlock = 0;   /* the trace may end anywhere */
 
     starting = 0;
@@ -52935,9 +53827,6 @@ static int check_model(const ManyanOptions *o) {
         if (dump) fputs("}\n}", dump), fclose(dump);
         return MANYAN_OK;
     }
-    /* With nothing to check on steps, TLC computes the initial states first. */
-    if (!next_expr && (ninvariants || naction_props || ntemporal_props))
-        config_error("The configuration file did not specify the next state predicate.");
     arena = &perm_arena;
     sigjmp_buf here;
     handler = &here;
@@ -52952,7 +53841,8 @@ static int check_model(const ManyanOptions *o) {
         if (!(dump_file = fopen(o->dump, "w+b"))) { fprintf(stderr, "manyan: cannot write %s\n", o->dump); return MANYAN_ERROR; }
         dump_actions = o->dump_actions;
         dump_text = o->dump_text;
-        if (!dump_text) fputs(DUMP_HEAD, dump_file);
+        dump_path = o->dump;
+        if (!dump_text) dump_head(dump_file);
     }
     /* A 32-bit build has one worker, which prints what TLC's of any number print. */
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
@@ -53102,7 +53992,7 @@ static const char *explore(void (*step)(long), long arg) {
         if (status == 1) error_text(&why, 1);
         else if (status == MANYAN_ERROR_PARSE && step == explore_eval) buf_printf(&why, "Parsing or semantic analysis failed for %s", explore_expr);
         else buf_printf(&why, "manyan stopped, exit %d", status);
-        if (status == MANYAN_TIMEOUT || status == MANYAN_MEMORY) exploring = 0;   /* stopped anywhere, it steps no more */
+        if (status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED) exploring = 0;   /* stopped anywhere, it steps no more */
         breakpoint = NULL;
         while (why.n && why.s[why.n - 1] == '\n') why.s[--why.n] = 0;
         explored_json.n = 0;
@@ -53432,7 +54322,7 @@ int manyan_check(const ManyanOptions *o) {
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();
-    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY);
+    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED);
     tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
     return status;
@@ -53447,6 +54337,7 @@ static int ir_run(const ManyanIR *ir, const ManyanOptions *o, int (*run)(const M
     if (!root_at || o->fmt || o->lint || o->typecheck || o->symbolic) {
         snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : nested ? "a nested module not ended" : !root_at ? "the builder has no module"
                  : "-fmt, -lint, -typecheck and -symbolic read TLA+ text, not the IR");
+        first_error_expr = NULL, nfrozen = 0;   /* and nowhere: not where the last check's error was */
         return MANYAN_ERROR;
     }
     ManyanOptions c = *o;
@@ -53473,6 +54364,7 @@ ManyanLocation manyan_error_at(void) {
         }
     }
     Expr *e = first_error_expr ? first_error_expr : nfrozen > 0 ? frozen[nfrozen - 1] : NULL;   /* else the innermost of TLC's call stack */
+    if (!strncmp(first_error, "Deadlock reached", 16) && next_expr) e = next_named() ? next_expr->def->body : next_expr;
     if (!e || !e->mod) return (ManyanLocation){0};
     snprintf(module, sizeof module, "%s", S(e->mod->name));
     return (ManyanLocation){module, e->l1, e->c1, e->l2, e->c2};
@@ -53862,7 +54754,7 @@ static int mcp_serve(const char *self) {
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
 static int command_options(int argc, char **argv, ManyanOptions *o) {
-    vacuity = 0;
+    vacuity = 0, validate_report = NULL;
     *o = (ManyanOptions){.result = &main_result};
     o->check_deadlock = 1;
     const char **properties = xcalloc((size_t)argc, sizeof(char *));
@@ -53883,7 +54775,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
         else if (strcmp(argv[i], "-simulate") == 0 || strcmp(argv[i], "-generate") == 0) {
             o->simulate = 1;
             o->generate = argv[i][1] == 'g';
-            if (i + 1 < argc && (strstr(argv[i + 1], "num=") || strstr(argv[i + 1], "file="))) {
+            if (i + 1 < argc && (strstr(argv[i + 1], "num=") || strstr(argv[i + 1], "file=") || strstr(argv[i + 1], "stats="))) {
                 for (char *arg = strtok(argv[++i], ","); arg; arg = strtok(NULL, ","))
                     if (strncmp(arg, "num=", 4) == 0) {   /* TLC's Long.parseLong; it makes at least one */
                         char *end;
@@ -53893,6 +54785,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
                         o->traces = n > 0 ? (long)n : 1;
                     }
                     else if (strncmp(arg, "file=", 5) == 0) o->trace_file = arg + 5;
+                    else if (strcmp(arg, "stats=basic") == 0) o->action_stats = 1;
                     else { fprintf(stderr, "manyan: %s %s is not supported\n", o->generate ? "-generate" : "-simulate", arg); return MANYAN_ERROR; }
             }
         }
@@ -53926,7 +54819,8 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             const char *format = argv[++i];
             int dot = !strncmp(format, "dot", 3) && (!format[3] || format[3] == ',') && i + 1 < argc;
             const char *file = dot ? argv[++i] : format, *ext = dot ? ".dot" : ".dump";
-            o->dump_actions = dot && strstr(format, "actionlabels") != NULL;
+            o->dump_actions = !dot ? 0 : (strstr(format, "actionlabels") ? MANYAN_DUMP_ACTIONLABELS : 0) | (strstr(format, "colorize") ? MANYAN_DUMP_COLORIZE : 0)
+                              | (strstr(format, "constrained") ? MANYAN_DUMP_CONSTRAINED : 0) | (strstr(format, "snapshot") ? MANYAN_DUMP_SNAPSHOT : 0);
             o->dump_text = !dot;
             size_t n = strlen(file), k = strlen(ext);
             char *path = xmalloc(n + k + 1);
@@ -54007,13 +54901,17 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             if (size <= 0 || errno || size > LLONG_MAX >> shift) { fprintf(stderr, "manyan: -memory takes a positive number of bytes, or of K, M or G, not %s\n", n); return MANYAN_ERROR; }
             o->memory = size << shift;
         }
-        /* TLC's, for its fingerprint set's files and when it checks liveness:
-           manyan checks liveness once the states are found */
+        /* TLC's, for its fingerprint set's files */
         else if (!strcmp(argv[i], "-fpbits") && i + 1 < argc) {
             long long bits = integer_arg(argv, &i);
             if (bits < 0 || bits > 30) { fprintf(stderr, "manyan: -fpbits takes an integer from 0 to 30\n"); return MANYAN_ERROR; }
         }
-        else if (!strcmp(argv[i], "-lncheck") && i + 1 < argc) i++;
+        /* TLC's: with these it does not check liveness during the search, but
+           for finite counterexamples */
+        else if (!strcmp(argv[i], "-lncheck") && i + 1 < argc) {
+            const char *when = argv[++i];
+            o->lncheck_end = !strcasecmp(when, "final") || !strcasecmp(when, "seqfinal") || !strcasecmp(when, "off");
+        }
         /* the trace spec, its behavior's JSON, and reading one back */
         else if (!strcmp(argv[i], "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = argv[++i];
         else if (!strcmp(argv[i], "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(argv[i + 1], "nomonolith");
@@ -54031,6 +54929,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             o->load_trace = argv[i += 2];
         }
         else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o->validate_trace = argv[++i];
+        else if (!strcmp(argv[i], "-validateReport") && i + 1 < argc) validate_report = argv[++i];
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o->checkpoint = strtod(n, &end);
@@ -55195,6 +56094,7 @@ static BkList bk_index(const char *release) {
     Json *j = p ? json_parse(&p, 0) : NULL, *a = json_get(j, "artifacts");
     if (!j || !a || a->kind != 'a' || !json_str(j, "release")) bk_die("%s is not a release index", url);
     l.release = xstrdup(json_str(j, "release"));
+    if (!bk_word(l.release)) bk_die("%s has a bad release", url);   /* written into installed.json and a pin */
     for (int i = 0; i < a->n; i++) {
         Json *e = a->v[i];
         const char *c = json_str(e, "checker"), *v = json_str(e, "version"), *t = json_str(e, "target"), *u = json_str(e, "url"), *s = json_str(e, "sha256");
@@ -55649,7 +56549,10 @@ static int bk_command(int argc, char **argv) {
     if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "-all")))) {
         BkList l = argc == 3 ? bk_index(NULL) : bk_installed(NULL);
         for (int i = 0; i < l.n; i++) {
-            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, bk_installed(l.v[i].name).n ? " (installed)" : "");
+            BkList have = argc == 3 ? bk_installed(l.v[i].name) : (BkList){0};
+            int installed = 0;
+            for (int j = 0; j < have.n; j++) installed |= !strcmp(have.v[j].version, l.v[i].version);
+            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, installed ? " (installed)" : "");
             else printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
         }
         return 0;
@@ -55686,7 +56589,17 @@ static int bk_command(int argc, char **argv) {
 }
 #endif
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 int main(int argc, char **argv) {
+#ifdef __GLIBC__
+    /* A state's evaluation frees its chunks as the next one asks for them
+       again, hundreds of MB late in a long trace: kept, or each state faults
+       its pages in anew (#169). The peak has been paid for by then. */
+    mallopt(M_TRIM_THRESHOLD, 1 << 30), mallopt(M_MMAP_THRESHOLD, 32 << 20);
+#endif
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
 #endif

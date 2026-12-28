@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: No behavior of the specification has the trace's first 4 states.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 9 to line 7, col 27 of module validate_trace_deadlock>
+x = 1
+
+State 3: <Next line 7, col 9 to line 7, col 27 of module validate_trace_deadlock>
+x = 2
+
+The trace's state 4 is {"x":3}.
+Steps matched, and what the spec chose:
+  1 Initial predicate
+  2 Next
+  3 Next
+No matched state has a successor.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
+--- report.json
+{"valid":false,"trace_states":4,"matched_states":3,"steps":[{"state":1,"action":"Initial predicate","chosen":{}},{"state":2,"action":"Next","chosen":{}},{"state":3,"action":"Next","chosen":{}}],"stopped_at":4,"event":{"x":3},"successors":0,"repeats_state":false,"no_successor_has":[],"actions":[]}

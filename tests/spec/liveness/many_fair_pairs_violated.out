@@ -1,0 +1,19 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Goal was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+loc = 0
+
+State 2: <Next line 7, col 12 to line 7, col 52 of module many_fair_pairs_violated>
+loc = 21
+
+State 3: <Next line 8, col 12 to line 8, col 30 of module many_fair_pairs_violated>
+loc = 0
+
+Back to state 2: <Next line 7, col 12 to line 7, col 52 of module many_fair_pairs_violated>
+
+51 states generated, 26 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13

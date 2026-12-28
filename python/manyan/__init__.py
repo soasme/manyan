@@ -2,6 +2,7 @@
 itself onto the PATH; find_manyan_bin gives where, and run runs it, giving
 what the check found as values. check does the same in this process, with
 the library beside this file, through manyan.h."""
+import contextlib
 import ctypes
 import json
 import os
@@ -120,11 +121,11 @@ class _Location(ctypes.Structure):   # manyan.h's ManyanLocation
 
 
 class _Options(ctypes.Structure):   # manyan.h's ManyanOptions, in its order
-    _fields_ = [("spec", ctypes.c_char_p), ("config", ctypes.c_char_p), ("check_deadlock", ctypes.c_int),
+    _fields_ = [("spec", ctypes.c_char_p), ("config", ctypes.c_char_p), ("check_deadlock", ctypes.c_int), ("lncheck_end", ctypes.c_int),
                 ("dump", ctypes.c_char_p), ("dump_actions", ctypes.c_int), ("dump_text", ctypes.c_int), ("nowarning", ctypes.c_int),
                 ("difftrace", ctypes.c_int), ("view", ctypes.c_int), ("keep_going", ctypes.c_int),
                 ("stack", ctypes.c_int), ("user_file", ctypes.c_char_p), ("workers", ctypes.c_int),
-                ("simulate", ctypes.c_int), ("generate", ctypes.c_int), ("traces", ctypes.c_long),
+                ("simulate", ctypes.c_int), ("generate", ctypes.c_int), ("action_stats", ctypes.c_int), ("traces", ctypes.c_long),
                 ("depth", ctypes.c_long), ("depth_given", ctypes.c_int), ("seed", ctypes.c_longlong), ("seed_given", ctypes.c_int),
                 ("fp", ctypes.c_int), ("aril", ctypes.c_longlong), ("trace_file", ctypes.c_char_p),
                 ("properties", _Strings), ("symbolic", ctypes.c_int), ("length", ctypes.c_long), ("length_given", ctypes.c_int),
@@ -144,7 +145,7 @@ def _load():
         lib = ctypes.CDLL(find_manyan_lib())
         vp, size = ctypes.c_void_p, ctypes.c_size_t
         for name, res, args in [("manyan_check", ctypes.c_int, [ctypes.POINTER(_Options)]),
-                                ("manyan_std_init", ctypes.c_int, []), ("manyan_kind", ctypes.c_int, [vp]),
+                                ("manyan_std_init", ctypes.c_int, []), ("manyan_cancel", None, []), ("manyan_kind", ctypes.c_int, [vp]),
                                 ("manyan_is_true", ctypes.c_int, [vp]), ("manyan_int_value", ctypes.c_int64, [vp]),
                                 ("manyan_string_value", ctypes.c_void_p, [vp, ctypes.POINTER(size)]),
                                 ("manyan_size", size, [vp]), ("manyan_key", vp, [vp, size]),
@@ -241,6 +242,44 @@ def _held(call):
         return r, out.read().decode(errors="replace")
 
 
+def _interruptible(lib, call):
+    """call(lib). Python runs a signal's handler between its own steps, so on
+    the main thread the call is made on another, and this one waits: what a
+    handler raises, as Ctrl-C's KeyboardInterrupt, cancels the check."""
+    if threading.current_thread() is not threading.main_thread():
+        return call(lib)
+    done, ended = [], threading.Event()
+
+    def work():
+        try:
+            done.append((call(lib), None))
+        except BaseException as e:
+            done.append((None, e))
+        finally:
+            ended.set()
+    import resource   # not on Windows, which has no library to check with
+    deep = resource.getrlimit(resource.RLIMIT_STACK)[0]   # the main thread's stack: as deep a recursion
+    was = threading.stack_size(64 << 20 if deep == resource.RLIM_INFINITY else deep)
+    try:
+        threading.Thread(target=work, daemon=True).start()
+    finally:
+        threading.stack_size(was)
+    try:
+        ended.wait()
+    except BaseException:
+        while not ended.is_set():   # the check prints and holds memory until it ends
+            try:
+                lib.manyan_cancel()
+                ended.wait(0.1)
+            except BaseException:
+                pass
+        raise
+    status, failed = done[0]
+    if failed is not None:
+        raise failed
+    return status
+
+
 def check(spec, **options):
     """Check the model spec (a path, with or without .tla) in this process:
     its exit status, what it printed and what it found. options are those
@@ -260,7 +299,7 @@ def _check(call, o):
     with _lock:
         lib = _load()
         _generation += 1
-        status, output = _held(lambda: call(lib))
+        status, output = _held(lambda: _interruptible(lib, call))
         violated = []
         if r.violated:
             while r.violated[len(violated)]:
@@ -311,6 +350,18 @@ class IR:
         self._ir = self._lib.manyan_ir_new(version)
         if not self._ir:
             raise ValueError(f"IR version {version}: not this library's")
+        self._span = (0, 0, 0, 0)   # locate's last
+
+    @contextlib.contextmanager
+    def located(self, line, col, end_line, end_col):
+        """Locate the nodes made in a with block, then where it was before:
+        a parent made after its children keeps its own place."""
+        before = self._span
+        self.locate(line, col, end_line, end_col)
+        try:
+            yield
+        finally:
+            self.locate(*before)
 
     def __del__(self):
         if getattr(self, "_ir", None):
@@ -330,6 +381,8 @@ class IR:
         f = getattr(self._lib, "manyan_ir_" + name)
 
         def call(*args):
+            if name == "locate":
+                self._span = args
             if name == "int" and not -2**63 <= args[0] < 2**63:   # past int64: its numeral, of any size
                 n = self.numeral(str(abs(args[0])))
                 return n if args[0] > 0 else self.call("-.", [n])

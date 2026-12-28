@@ -129,7 +129,8 @@ def install(m):
     check(marker["release"] == "20261223" and marker["version"] == "1.0.0" and len(marker["sha256"]) == 64, marker)
     check("installing" not in m.run("-backend-install", "tlc@1.0.0"), "installed twice")
     check(m.run("-backend-list") == f"tlc 1.0.0 {TARGET} release 20261223\n", "-backend-list")
-    check("tlc 1.0.0 (installed)" in m.run("-backend-list", "-all"), "-backend-list -all")
+    out = m.run("-backend-list", "-all")
+    check("tlc 1.0.0 (installed)" in out and "tlc 2.0.0\n" in out, "-backend-list -all marks the installed version only:\n" + out)
     m.run("-backend-install", "nope", status=255, says=["no nope"])
     m.run("-backend-install", "tlc@9", status=255, says=["no tlc 9"])
     m.run("-backend-install", "../x", status=255, says=["usage"])
@@ -314,6 +315,8 @@ def refused_downloads(m):
     m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
     m.index(dict(good, sha256="abc"))
     m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
+    m.index(good, release='2026"x')   # would leave installed.json no JSON (#638)
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=["has a bad release"])
     check(not (m.home / "backends/tlc").exists() and m.leftovers() == [], f"left behind: {list(m.home.rglob('*'))}")
     # a directory with no installed.json is no install, odd_names, as one a crash leaves
     half = m.home / f"backends/tlc/5.0.0-{TARGET}/tlc/bin"
