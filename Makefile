@@ -815,9 +815,6 @@ CLI_LIBS = $$(cat $(DEPS)/link)
 ifeq ($(shell uname),Linux)
 CLI_CFLAGS += -DMANYAN_CARES
 endif
-ifneq ($(filter CYGWIN%,$(shell uname)),)
-CLI_LIBS += -static-libgcc
-endif
 manyan: $(DEPS)/link deps/tls.h deps/unpack.h
 endif
 
