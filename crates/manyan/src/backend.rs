@@ -1837,6 +1837,26 @@ pub(crate) fn package_url(url: &[u8]) -> bool {
     }
 }
 
+/// A name in the lock's "requires" or "devRequires", or a workspace member's,
+/// with no package: a lock badly merged, which installed as it is would
+/// remove modules (#1508).
+pub(crate) fn unpackaged(lock: &Json) -> Option<String> {
+    let all = lock.get(b"packages");
+    let members: &[(Vec<u8>, Json)] = match lock.get(b"members") {
+        Some(Json::Object(m)) => m,
+        _ => &[],
+    };
+    for t in std::iter::once(lock).chain(members.iter().map(|(_, m)| m)) {
+        for key in [&b"requires"[..], b"devRequires"] {
+            let Some(Json::Object(required)) = t.get(key) else { continue };
+            if let Some((name, _)) = required.iter().find(|(name, _)| all.and_then(|a| a.get(name)).is_none()) {
+                return Some(lossy(name).to_string());
+            }
+        }
+    }
+    None
+}
+
 struct Package {
     name: Vec<u8>,
     files: Vec<Vec<u8>>,
@@ -1845,6 +1865,9 @@ struct Package {
 
 /// tlasm.lock's packages.
 fn locked(lock: &Json) -> Result<Vec<Package>> {
+    if let Some(name) = unpackaged(lock) {
+        return tl_err(format_args!("tlasm.lock: no package for {name}, which it requires; delete tlasm.lock and run manyan -sync"));
+    }
     let Some(Json::Object(all)) = lock.get(b"packages") else {
         return Ok(Vec::new());
     };

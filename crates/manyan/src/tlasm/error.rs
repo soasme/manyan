@@ -161,6 +161,10 @@ pub enum Error {
     BadLockEntry {
         name: String,
     },
+    /// A requirement of the lock's that it has no package for.
+    NoPackage {
+        name: String,
+    },
     /// A file:// package of the lock's that the manifest cannot reach.
     Unreachable {
         name: String,
@@ -310,6 +314,9 @@ impl fmt::Display for Error {
             NoLock => f.write_str("there is no tlasm.lock; run manyan -lock"),
             OutOfDate => f.write_str("tlasm.lock is out of date with tlasm.json; run manyan -lock"),
             BadLockEntry { name } => write!(f, "tlasm.lock: a bad entry for {name}"),
+            NoPackage { name } => {
+                write!(f, "tlasm.lock: no package for {name}, which it requires; delete tlasm.lock and run manyan -sync")
+            }
             Unreachable { name } => {
                 write!(f, "tlasm.lock: {name} is a file:// package, which tlasm.json has no way to reach")
             }

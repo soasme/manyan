@@ -25,7 +25,9 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::backend::{Json, file_name, nearest, package_path, package_url, parse_manifest, string, version_two, workspace_of, write_json};
+use crate::backend::{
+    Json, file_name, nearest, package_path, package_url, parse_manifest, string, unpackaged, version_two, workspace_of, write_json,
+};
 pub use cli::command;
 pub use error::{Error, Event, Requirement};
 use git::Repo;
@@ -650,6 +652,9 @@ fn resolve(repos: &mut Repos, w: &Workspace) -> Result<Vec<Package>> {
 
 /// tlasm.lock's packages.
 fn locked(lock: Option<&Json>, root: &str) -> Result<Vec<Package>> {
+    if let Some(name) = lock.and_then(unpackaged) {
+        return Err(Error::NoPackage { name });
+    }
     let Some(Json::Object(all)) = lock.and_then(|l| l.get(b"packages")) else {
         return Ok(Vec::new());
     };
