@@ -38,8 +38,9 @@ def check(cond, what):
 
 def main():
     manyan = str(Path(sys.argv[1]).resolve())
-    # a test-state-base build's: it says where it numbers from, so that a run that did not is seen
-    based = os.environ.get("FPSTOP_STATE_BASE")
+    # a test-state-base build's: it says where it numbers from, so that a run that did not is seen;
+    # only on Linux does a search number its states from there (big_search)
+    based = os.environ.get("FPSTOP_STATE_BASE") and sys.platform == "linux"
     if based:
         os.environ["MANYAN_SAY_STATE_BASE"] = "1"
     with tempfile.TemporaryDirectory() as d:
