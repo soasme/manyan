@@ -32005,6 +32005,7 @@ typedef struct {
     int level;                /* the level's depth */
     int job, per;             /* what of them a batch of per is */
     atomic_int starved;       /* a worker found the claim table full */
+    atomic_int died;          /* the worker MANYAN_DIE_CLAIMED ends has */
     FpSlot *fp_table;         /* the fingerprint set as the level starts */
     int fp_size;
     size_t nclaims;           /* the claim table's size, a power of two */
@@ -32305,6 +32306,12 @@ static void slice_next(void) {
     if (w_n > results_room()) w_clean = 0;
 }
 
+/* Set by MANYAN_DIE_CLAIMED, for tests/worker_death.py: the last worker dies
+   holding a claim it makes, a window of a few instructions. The others wait
+   for it to die before they claim; the search takes no batch, and merges once
+   it has died and the first batch is done. */
+static int die_claimed;
+
 /* The initial states, or the successors of a state, a worker finds. */
 static int worker_emit(void) {
     if (gen_init) {
@@ -32326,8 +32333,10 @@ static int worker_emit(void) {
         f.seen = fp_find(fp, NULL, 0);
         if (f.seen < 0) {
             int made = 0;
+            while (die_claimed && !gen_init && w_id != nworkers - 2 && !atomic_load(&control->died)) sched_yield();
             Claim *c = claim(fp, &made);
             if (!c) { atomic_store(&control->starved, 1); w_clean = 0; return 1; }
+            if (made && die_claimed && !gen_init) atomic_store(&control->died, 1), _exit(1);
             /* the values of a state new to the level, which coverage counts; one the search added meanwhile has them counted already */
             for (int i = 0; made && coverage >= 0 && !gen_init && i < nvars; i++) cov_hll_add(cov_hll + 1024 * i, tlc_fp(succ[i]));
             if (made || nsymmetry || view_expr) own(c);
@@ -32641,7 +32650,18 @@ static void stop_workers(void) {
     level_open = 0;
     intern_frozen = 0;
     for (int i = 0; i < nforked; i++) close(to_worker[i][1]);
-    for (int i = 0; i < nforked; i++) waitpid(worker_pids[i], NULL, 0), close(from_worker[i][0]);
+    /* One may spin on a claim a dead one holds: then the others are killed. */
+    for (int running = nforked, died = 0; running;) {
+        running = 0;
+        for (int i = 0; i < nforked; i++) {
+            int status = 0;
+            if (worker_pids[i] <= 0) continue;
+            if (!waitpid(worker_pids[i], &status, WNOHANG)) { running++; if (died) kill(worker_pids[i], SIGKILL); }
+            else died |= status != 0, worker_pids[i] = 0;
+        }
+        if (running) usleep(1000);
+    }
+    for (int i = 0; i < nforked; i++) close(from_worker[i][0]);
     nforked = 0;
     workers_running = 0;   /* atomic: Apple clang 11 assigns no int from it */
 }
@@ -32723,7 +32743,7 @@ static int worker_go(int i) {
 static int worker_said(int i, char *c) {
 #if FORKS
     struct pollfd fd = {.fd = from_worker[i][0], .events = POLLIN};
-    while (!poll(&fd, 1, 100)) limit_poll();
+    while (!poll(&fd, 1, 100)) workers_alive();   /* it may wait on a claim a dead worker holds */
 #endif
     return read(from_worker[i][0], c, 1) == 1;
 }
@@ -32783,13 +32803,14 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     workers_alive();   /* a dead one's pipe would end the search by SIGPIPE */
     /* The search's own batch, TLC's worker 0's, taken before the others
        start: it has registers as they do, however fast they are. */
-    int own_batch = job == EXPAND ? atomic_fetch_add(&control->next, 1) : -1;
+    int own_batch = job == EXPAND && !die_claimed ? atomic_fetch_add(&control->next, 1) : -1;
     for (int i = 0; i < nforked; i++)
         if (!worker_go(i)) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
     if (own_batch >= 0) steal_batch(own_batch);
+    while (die_claimed && job == EXPAND && (!atomic_load(&control->died) || !atomic_load(&batches[0].done))) sched_yield();
     level_open = 1;
     int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && !nsymmetry && !view_expr && coverage < 0 && !strict, merge_level(lo, hi));
     merging_claims = 0;
@@ -32827,6 +32848,7 @@ static int expand_level(int lo, int hi) {
 
 /* The search expands a batch as the workers do while it waits for one. */
 static int steal_batch(int b) {   /* batch b, or the next if -1 */
+    if (die_claimed) return 0;
     int (*saved_emit)(void) = gen_emit;
     in_worker = 1;
     gen_emit = worker_emit;
@@ -35609,6 +35631,7 @@ static int trace_verdict(void) {
 
 /* Breadth-first search (§10.4). Returns the exit status. */
 static int search(void) {
+    die_claimed = getenv("MANYAN_DIE_CLAIMED") != NULL;
     if (fp_more && (dfid_max >= 0 || checkpoint_minutes || recover_from)) {
         fputs("manyan: -fpwidth is not for -dfid, -checkpoint or -recover\n", stderr);
         return MANYAN_ERROR;
@@ -55384,7 +55407,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(level_open); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
