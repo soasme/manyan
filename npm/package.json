@@ -1,0 +1,40 @@
+{
+  "name": "@soasme/manyan-cli",
+  "version": "0.0.0",
+  "description": "A fast model checker for TLA+, compatible with TLC and Apalache: the native command line.",
+  "type": "module",
+  "bin": {
+    "manyan": "manyan.js"
+  },
+  "files": [
+    "manyan.js",
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/soasme/manyan.git",
+    "directory": "npm"
+  },
+  "author": "Ju Lin",
+  "license": "MIT",
+  "keywords": [
+    "tla+",
+    "tlaplus",
+    "model-checker",
+    "tlc"
+  ]
+}

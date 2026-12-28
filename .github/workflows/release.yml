@@ -406,6 +406,32 @@ jobs:
     needs: [changes]
     uses: ./.github/workflows/deps.yml
 
+  # The npm command line package, installed from this run's archives and run on
+  # each platform it carries (npm/, tests/npm_cli.py).
+  npm-cli-test:
+    needs: [version, changes, macos, linux, windows]
+    strategy:
+      fail-fast: false   # each platform's result, not the first failure's
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - if: needs.changes.outputs.code == 'true'
+        run: python3 tests/npm_cli.py dist
+        shell: bash
+
   publish:
     if: github.ref_type == 'tag'
     needs: [version, macos, linux, windows, windows-arm, sem, deps]
@@ -493,6 +519,42 @@ jobs:
           else
             # latest only for the newest version: tags publish independently
             latest=$(npm view @soasme/manyan version 2>/dev/null || echo 0)
+            tag=latest; [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] || tag=previous
+            npm publish --access public --tag $tag
+          fi
+
+  # @soasme/manyan-cli: every platform's binary, from the archives the release
+  # published. Its first publish is by hand (RELEASING.md).
+  npm-cli:
+    if: github.ref_type == 'tag'
+    needs: [version, npm-cli-test, publish]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python3 npm/stage.py dist "$RUNNER_TEMP/manyan-cli"
+          cd "$RUNNER_TEMP/manyan-cli"
+          npm install -g npm@latest
+          if [ -n "$(npm view "@soasme/manyan-cli@$VERSION" version 2>/dev/null)" ]; then
+            echo "@soasme/manyan-cli@$VERSION is already on npm"
+          else
+            # latest only for the newest version: tags publish independently
+            latest=$(npm view @soasme/manyan-cli version 2>/dev/null || echo 0)
             tag=latest; [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] || tag=previous
             npm publish --access public --tag $tag
           fi
