@@ -89,6 +89,7 @@ typedef jmp_buf sigjmp_buf;
 #define _SC_PHYS_PAGES 1
 #define _SC_PAGESIZE 2
 static int fork(void) { return -1; }
+static int getppid(void) { return -1; }
 static int waitpid(int pid, int *status, int options) { (void)pid; (void)status; (void)options; return -1; }
 static int kill(int pid, int sig) { (void)pid; (void)sig; return -1; }
 #define WNOHANG 1
@@ -277,6 +278,7 @@ static char *xstrndup(const char *s, size_t n) {
 static char *xstrdup(const char *s) { return xstrndup(s, SIZE_MAX); }
 
 static int forked;            /* this process is a worker the search forked */
+static pid_t search_pid;      /* the search, which forked them */
 static int counted_fd = -1;   /* the file of the shared memory -memory counts (map_counted), on Linux */
 
 /* The memory a check maps, for the next to unmap, and the file of each mapped from one. */
@@ -797,6 +799,7 @@ static _Noreturn void worker_cannot(void);
    string then would order it before those TLC makes first, so it gives up. */
 static int new_strings_refused;
 static void refuse_string(void);
+static void workers_alive(void);
 
 /* A string interned with workers: the slot it takes is marked as being
    written until its number and characters are there. */
@@ -819,7 +822,7 @@ static int intern_shared(const char *s, int len, uint64_t h) {
             if (id >= nstrs) nstrs = id + 1;
             return id;
         }
-        while (e < 0) e = atomic_load_explicit(&table[j], memory_order_acquire);
+        while (e < 0) workers_alive(), e = atomic_load_explicit(&table[j], memory_order_acquire);
         Str *t = &strs[e - 1];
         if (t->len == len && memcmp(t->s, s, (size_t)len) == 0) {
             if (e > nstrs) nstrs = e;
@@ -21550,7 +21553,7 @@ static uint32_t intern_value(const char *b, size_t n, uint64_t h, int *found) {
         }
         if (k != h) continue;
         uint32_t id;
-        while (!(id = atomic_load(&islots[j].id))) sched_yield();
+        while (!(id = atomic_load(&islots[j].id))) sched_yield(), workers_alive();
         if (id != INTERN_DEAD && !memcmp(vals.s + ioff[id - 1], b, n)) {   /* an encoding is no other's prefix */
             *found = 1;
             return id;
@@ -32049,8 +32052,10 @@ static void settle(Claim *c) {
 }
 
 /* A worker that died, killed or out of memory, ends the search as one that
-   stops, where it would wait for it forever; in a worker, nothing. */
+   stops, where it would wait for it forever; a worker whose search died,
+   waiting for what another left half made, ends. */
 static void workers_alive(void) {
+    if (forked && getppid() != search_pid) _exit(1);
     limit_poll();
     for (int i = 0; i < nforked; i++)
         if (waitpid(worker_pids[i], NULL, WNOHANG)) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
@@ -32407,6 +32412,7 @@ static void start_workers(int n) {
     to_worker = xmalloc(sizeof *to_worker * (size_t)nworkers);
     from_worker = xmalloc(sizeof *from_worker * (size_t)nworkers);
     worker_pids = xmalloc(sizeof(pid_t) * (size_t)nworkers);
+    search_pid = getpid();
     for (int i = 0; i < n; i++) {
         if (pipe(to_worker[i]) || pipe(from_worker[i])) { fputs("manyan: cannot start workers\n", stderr); stop(MANYAN_ERROR); }
         for (int k = 0; k < 2; k++)   /* not a compiler's the JIT runs, which would hold them open */
@@ -54127,7 +54133,7 @@ static void reset_check(void) {
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
     Z(worker_pids); Z(workers_running); Z(max_claims); Z(results_size); Z(w_id); Z(w_n);
     Z(w_at); Z(w_end); Z(wv_at); Z(wv_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
-    Z(nforked); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
+    Z(nforked); Z(search_pid); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
     Z(behavior_all); Z(behavior_b); Z(sim_failed); Z(sim_bad); Z(sim_defers); Z(sim_defers_cap);
     Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_made); Z(sim_n); Z(sim_tlc); Z(sim_pos); Z(sim_npos); Z(sim_trace_values); Z(sim_trace_acts); Z(sim_init_states); Z(sim_fresh);
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
