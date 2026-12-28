@@ -225,10 +225,28 @@ jobs:
           dir=manyan-${{ needs.version.outputs.version }}-windows-x86_64
           mkdir $dir && cp manyan.exe /usr/bin/cygwin1.dll README.md CHANGELOG.md LICENSE $dir
           zip -qr $dir.zip $dir
+      # A DLL the files import is in the zip or in Windows itself: Cygwin's
+      # own are on this runner's PATH and on no user's machine (#1569).
+      - run: |
+          dir=manyan-${{ needs.version.outputs.version }}-windows-x86_64
+          for file in $dir/*.exe $dir/*.dll; do
+            dlls=$(objdump -p $file | sed -n 's/.*DLL Name: //p')
+            test -n "$dlls"
+            for dll in $dlls; do
+              test -f $dir/$dll || test -f /cygdrive/c/Windows/System32/$dll ||
+                { echo "$file needs $dll, which neither the zip nor Windows has"; exit 1; }
+            done
+          done
+      # As it ships, with no Cygwin on the PATH.
       - shell: pwsh
         run: |
+          $env:PATH = "$env:SystemRoot\System32"
           .\manyan-${{ needs.version.outputs.version }}-windows-x86_64\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
+          Set-Location examples
+          ..\manyan-${{ needs.version.outputs.version }}-windows-x86_64\manyan.exe DieHard
+          if ($LASTEXITCODE -ne 12) { exit 1 }
+          exit 0   # not DieHard's 12, the step's otherwise
       # Windows on Arm runs the same files, emulated (windows-arm).
       - run: |
           for tag in win_amd64 win_arm64; do python3 python/wheel.py $tag wheels manyan.exe /usr/bin/cygwin1.dll; done
@@ -240,6 +258,7 @@ jobs:
         run: |
           python -m venv venv
           venv\Scripts\pip install -q (Get-Item wheels\*win_amd64.whl)
+          $env:PATH = "$env:SystemRoot\System32"   # no Cygwin (#1569)
           venv\Scripts\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
           venv\Scripts\python -c "import manyan; r = manyan.run(['DieHard'], cwd='examples'); assert r.status == 12 and len(r.result.states) == 7, r.output"
@@ -284,6 +303,7 @@ jobs:
         run: |
           python -m venv venv
           venv\Scripts\pip install -q (Get-Item wheels\*win_arm64.whl)
+          $env:PATH = "$env:SystemRoot\System32"   # no Cygwin (#1569)
           venv\Scripts\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
           venv\Scripts\python -c "import manyan; r = manyan.run(['DieHard'], cwd='examples'); assert r.status == 12 and len(r.result.states) == 7, r.output"
@@ -293,6 +313,7 @@ jobs:
       # it must use there, as two Cygwin dlls in one session conflict.
       - shell: pwsh
         run: |
+          $env:PATH = "$env:SystemRoot\System32"
           .\manyan-${{ needs.version.outputs.version }}-windows-x86_64\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
       - run: |
