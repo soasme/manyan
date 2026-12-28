@@ -385,9 +385,15 @@ jobs:
           name: release-sem-${{ matrix.name }}
           path: "*.tar.gz"
 
+  # The libraries the CLI is to link, built and tested on each platform.
+  deps:
+    if: needs.changes.outputs.code == 'true'
+    needs: [changes]
+    uses: ./.github/workflows/deps.yml
+
   publish:
     if: github.ref_type == 'tag'
-    needs: [version, macos, linux, windows, windows-arm, sem]
+    needs: [version, macos, linux, windows, windows-arm, sem, deps]
     runs-on: ubuntu-latest
     permissions:
       contents: write
