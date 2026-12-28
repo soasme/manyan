@@ -1,0 +1,78 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ d = 0
+/\ x = 1
+
+State 2: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 1
+/\ x = 3
+
+State 3: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 2
+/\ x = 7
+
+State 4: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 3
+/\ x = 15
+
+State 5: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 4
+/\ x = 31
+
+State 6: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 5
+/\ x = 63
+
+State 7: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 6
+/\ x = 127
+
+State 8: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 7
+/\ x = 255
+
+State 9: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 8
+/\ x = 511
+
+State 10: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 9
+/\ x = 1023
+
+State 11: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 10
+/\ x = 2047
+
+State 12: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 11
+/\ x = 4095
+
+State 13: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 12
+/\ x = 8191
+
+State 14: <Next line 8, col 9 to line 8, col 62 of module coverage_workers_violation>
+/\ d = 13
+/\ x = 16383
+
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<d line 6, col 14 to line 6, col 14 of module coverage_workers_violation>: 13
+<x line 6, col 11 to line 6, col 11 of module coverage_workers_violation>: 35416
+<Init line 7, col 1 to line 7, col 4 of module coverage_workers_violation>: 3:3
+  line 7, col 9 to line 7, col 22 of module coverage_workers_violation: 3
+<Next line 8, col 1 to line 8, col 4 of module coverage_workers_violation>: 16382:16434
+  line 8, col 9 to line 8, col 14 of module coverage_workers_violation: 8216
+  |line 8, col 9 to line 8, col 9 of module coverage_workers_violation: 8217
+  line 8, col 19 to line 8, col 28 of module coverage_workers_violation: 8216
+  |line 8, col 24 to line 8, col 28 of module coverage_workers_violation: 8217
+  line 8, col 34 to line 8, col 43 of module coverage_workers_violation: 8217
+  line 8, col 48 to line 8, col 61 of module coverage_workers_violation: 8216
+  |line 8, col 53 to line 8, col 61 of module coverage_workers_violation: 8217
+<Inv line 9, col 1 to line 9, col 3 of module coverage_workers_violation>
+  line 9, col 8 to line 9, col 16 of module coverage_workers_violation: 16383
+End of statistics.
+16383 states generated, 16383 distinct states found, 8191 states left on queue.
+The depth of the complete state graph search is 14.
+exit 12

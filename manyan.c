@@ -22868,7 +22868,9 @@ static Value **post_initial;   /* the initial state that violated a check, as TL
 
 static void te_json(void);
 
+static void level_tallied(void);
 static int check_posts(int after_error) {
+    level_tallied();
     Def **d = NEWN(Def *, nposts + 1);
     for (int i = 0; i < nposts; i++) {
         Buf why = {0};
@@ -23109,6 +23111,7 @@ static void report_success(int64_t generated, int64_t distinct) {
 }
 
 static void print_counts(int queued) {
+    level_tallied();
     if (part_states) {   /* most states are the partitions' */
         report_counts(generated, part_states, part_left, max_depth);
         fflush(stdout);
@@ -32626,9 +32629,12 @@ static void start_workers(int n) {
     forked_sets = checker_sets;
 }
 
+static int level_open;   /* the workers run a level, their tallies not yet taken */
+
 static void stop_workers(void) {
     if (!workers_running) return;
     atomic_store(&control->next, control->nbatches);   /* a part an error left, as run_level ends it */
+    level_open = 0;
     intern_frozen = 0;
     for (int i = 0; i < nforked; i++) close(to_worker[i][1]);
     for (int i = 0; i < nforked; i++) waitpid(worker_pids[i], NULL, 0), close(from_worker[i][0]);
@@ -32718,6 +32724,29 @@ static int worker_said(int i, char *c) {
     return read(from_worker[i][0], c, 1) == 1;
 }
 
+/* Stops the workers at the batches they have and takes their tallies. */
+static void level_close(void) {
+    if (!level_open) return;
+    level_open = 0;
+    atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
+    char c;
+    for (int i = 0; i < nforked; i++) {
+        if (!worker_said(i, &c) || (c == 't' && (!worker_go(i) || !worker_said(i, &c)))) {   /* its tallies, which did not fit */
+            fputs("manyan: a worker stopped\n", stderr);
+            stop(MANYAN_ERROR);
+        }
+        tallies_back(i);
+    }
+    nstrs = atomic_load(shared_nstrs);   /* the workers' too */
+    intern_frozen = 0;
+}
+
+/* A report in a level, as of an error, counts what the workers have so far,
+   where a check counts what they do; with -continue the level goes on. */
+static void level_tallied(void) {
+    if (!in_worker && !keep_going && (coverage >= 0 || npossibles || nposts)) level_close();
+}
+
 /* The workers take [lo, hi), states of a level or Init's slices, in
    batches of per, with room for n claims; the search merges them. */
 static int run_level(int lo, int hi, int per, size_t n, int job) {
@@ -32757,19 +32786,10 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     w_n = w_budget = 0;
     intern_frozen = 1;
     if (own_batch >= 0) steal_batch(own_batch);
+    level_open = 1;
     int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && !nsymmetry && !view_expr && coverage < 0 && !strict, merge_level(lo, hi));
     merging_claims = 0;
-    atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
-    char c;
-    for (int i = 0; i < nforked; i++) {
-        if (!worker_said(i, &c) || (c == 't' && (!worker_go(i) || !worker_said(i, &c)))) {   /* its tallies, which did not fit */
-            fputs("manyan: a worker stopped\n", stderr);
-            stop(MANYAN_ERROR);
-        }
-        tallies_back(i);
-    }
-    nstrs = atomic_load(shared_nstrs);   /* the workers' too */
-    intern_frozen = 0;
+    level_close();
     control->job = EXPAND;
     return r;
 }
@@ -55151,6 +55171,7 @@ static void limit_reached(void) {
     if (!hit) return;
     limits_stop();
     handler = NULL;
+    level_open = 0;   /* a worker's state may take for ever: the counts go without the level's */
     if (hit == MANYAN_CANCELLED) message(hit, M_ERROR, "The check was cancelled.\n");
     else if (hit == MANYAN_TIMEOUT) message(hit, M_ERROR, "The check ran out of time: -timeout gave it %g second%s.\n", time_limit, time_limit == 1 ? "" : "s");
     else message(hit, M_ERROR, "The check ran out of memory: -memory gave it %g MB.\n", (double)memory_budget / (1 << 20));
@@ -55258,7 +55279,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(level_open); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
