@@ -25,171 +25,13 @@ def m : Module :=
     assumes := [],
     defs := [
       ("vars", [], .op "<<>>" [.name "a", .name "b"]),
-      ("Init", [], .op
-  "/\\"
-  [.op
-     "="
-     [.name "a",
-      .bind
-        (.fcn)
-        "v"
-        (.name "V")
-        (.str "p")],
-   .op
-     "="
-     [.name "b",
-      .bind
-        (.fcn)
-        "v"
-        (.name "V")
-        (.str "i")]]),
-      ("Issue", ["v"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "a", .name "v"],
-            .str "p"],
-         .op
-           "="
-           [.op "app" [.name "b", .name "v"],
-            .str "i"]],
-      .op
-        "="
-        [.op "'" [.name "a"],
-         .except
-           (.name "a")
-           [([.name "v"], .str "q")]]],
-   .op
-     "="
-     [.op "'" [.name "b"],
-      .except
-        (.name "b")
-        [([.name "v"], .str "w")]]]),
-      ("Redeem", ["v"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "a", .name "v"],
-            .str "q"],
-         .op
-           "="
-           [.op "app" [.name "b", .name "v"],
-            .str "w"]],
-      .op
-        "="
-        [.op "'" [.name "a"],
-         .except
-           (.name "a")
-           [([.name "v"], .str "r")]]],
-   .op
-     "="
-     [.op "'" [.name "b"],
-      .except
-        (.name "b")
-        [([.name "v"], .str "i")]]]),
-      ("Next", [], .bind
-  (.ex)
-  "v"
-  (.name "V")
-  (.op
-    "\\/"
-    [.op "Issue" [.name "v"],
-     .op "Redeem" [.name "v"]])),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]),
-      ("Inv", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.name "a",
-         .op
-           "->"
-           [.name "V",
-            .op
-              "{}"
-              [.str "p",
-               .str "q",
-               .str "r"]]],
-      .op
-        "\\in"
-        [.name "b",
-         .op
-           "->"
-           [.name "V",
-            .op
-              "{}"
-              [.str "i",
-               .str "w",
-               .str "d"]]]],
-   .bind
-     (.all)
-     "v"
-     (.name "V")
-     (.op
-       "\\/"
-       [.op
-          "\\/"
-          [.op
-             "/\\"
-             [.op
-                "="
-                [.op
-                   "app"
-                   [.name "a", .name "v"],
-                 .str "p"],
-              .op
-                "="
-                [.op
-                   "app"
-                   [.name "b", .name "v"],
-                 .str "i"]],
-           .op
-             "/\\"
-             [.op
-                "="
-                [.op
-                   "app"
-                   [.name "a", .name "v"],
-                 .str "q"],
-              .op
-                "="
-                [.op
-                   "app"
-                   [.name "b", .name "v"],
-                 .str "w"]]],
-        .op
-          "/\\"
-          [.op
-             "="
-             [.op
-                "app"
-                [.name "a", .name "v"],
-              .str "r"],
-           .op
-             "="
-             [.op
-                "app"
-                [.name "b", .name "v"],
-              .str "d"]]])]),
-      ("Stays", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]])] }
+      ("Init", [], .op "/\\" [.op "=" [.name "a", .bind (.fcn) "v" (.name "V") (.str "p")], .op "=" [.name "b", .bind (.fcn) "v" (.name "V") (.str "i")]]),
+      ("Issue", ["v"], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "p"], .op "=" [.op "app" [.name "b", .name "v"], .str "i"]], .op "=" [.op "'" [.name "a"], .except (.name "a") [([.name "v"], .str "q")]]], .op "=" [.op "'" [.name "b"], .except (.name "b") [([.name "v"], .str "w")]]]),
+      ("Redeem", ["v"], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "q"], .op "=" [.op "app" [.name "b", .name "v"], .str "w"]], .op "=" [.op "'" [.name "a"], .except (.name "a") [([.name "v"], .str "r")]]], .op "=" [.op "'" [.name "b"], .except (.name "b") [([.name "v"], .str "i")]]]),
+      ("Next", [], .bind (.ex) "v" (.name "V") (.op "\\/" [.op "Issue" [.name "v"], .op "Redeem" [.name "v"]])),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]),
+      ("Inv", [], .op "/\\" [.op "/\\" [.op "\\in" [.name "a", .op "->" [.name "V", .op "{}" [.str "p", .str "q", .str "r"]]], .op "\\in" [.name "b", .op "->" [.name "V", .op "{}" [.str "i", .str "w", .str "d"]]]], .bind (.all) "v" (.name "V") (.op "\\/" [.op "\\/" [.op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "p"], .op "=" [.op "app" [.name "b", .name "v"], .str "i"]], .op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "q"], .op "=" [.op "app" [.name "b", .name "v"], .str "w"]]], .op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "r"], .op "=" [.op "app" [.name "b", .name "v"], .str "d"]]])]),
+      ("Stays", [], .op "=>" [.name "Spec", .op "[]" [.name "Inv"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -278,201 +120,43 @@ theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Init == a = [v \in V |-> "p"] /\ b = [v \in V |-> "i"] -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.name "a",
-      .bind
-        (.fcn)
-        "v"
-        (.name "V")
-        (.str "p")],
-   .op
-     "="
-     [.name "b",
-      .bind
-        (.fcn)
-        "v"
-        (.name "V")
-        (.str "i")]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "a", .bind (.fcn) "v" (.name "V") (.str "p")], .op "=" [.name "b", .bind (.fcn) "v" (.name "V") (.str "i")]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Issue(v) == a[v] = "p" /\ b[v] = "i" /\ a' = [a EXCEPT ![v] = "q"] /\ b' = [b EXCEPT ![v] = "w"] -/
 theorem «lookup_Issue» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Issue" = some (.op fun as => M.den (M.bindParams ["v"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "a", .name "v"],
-            .str "p"],
-         .op
-           "="
-           [.op "app" [.name "b", .name "v"],
-            .str "i"]],
-      .op
-        "="
-        [.op "'" [.name "a"],
-         .except
-           (.name "a")
-           [([.name "v"], .str "q")]]],
-   .op
-     "="
-     [.op "'" [.name "b"],
-      .except
-        (.name "b")
-        [([.name "v"], .str "w")]]])) :=
+    (S M c).lookup "Issue" = some (.op fun as => M.den (M.bindParams ["v"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "p"], .op "=" [.op "app" [.name "b", .name "v"], .str "i"]], .op "=" [.op "'" [.name "a"], .except (.name "a") [([.name "v"], .str "q")]]], .op "=" [.op "'" [.name "b"], .except (.name "b") [([.name "v"], .str "w")]]])) :=
   lookup_flat (D := D) (ps := ["v"]) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Redeem(v) == a[v] = "q" /\ b[v] = "w" /\ a' = [a EXCEPT ![v] = "r"] /\ b' = [b EXCEPT ![v] = "i"] -/
 theorem «lookup_Redeem» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Redeem" = some (.op fun as => M.den (M.bindParams ["v"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "a", .name "v"],
-            .str "q"],
-         .op
-           "="
-           [.op "app" [.name "b", .name "v"],
-            .str "w"]],
-      .op
-        "="
-        [.op "'" [.name "a"],
-         .except
-           (.name "a")
-           [([.name "v"], .str "r")]]],
-   .op
-     "="
-     [.op "'" [.name "b"],
-      .except
-        (.name "b")
-        [([.name "v"], .str "i")]]])) :=
+    (S M c).lookup "Redeem" = some (.op fun as => M.den (M.bindParams ["v"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "q"], .op "=" [.op "app" [.name "b", .name "v"], .str "w"]], .op "=" [.op "'" [.name "a"], .except (.name "a") [([.name "v"], .str "r")]]], .op "=" [.op "'" [.name "b"], .except (.name "b") [([.name "v"], .str "i")]]])) :=
   lookup_flat (D := D) (ps := ["v"]) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Next == \E v \in V : Issue(v) \/ Redeem(v) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "v"
-  (.name "V")
-  (.op
-    "\\/"
-    [.op "Issue" [.name "v"],
-     .op "Redeem" [.name "v"]])))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind (.ex) "v" (.name "V") (.op "\\/" [.op "Issue" [.name "v"], .op "Redeem" [.name "v"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Inv == a \in [V -> {"p", "q", "r"}] /\ b \in [V -> {"i", "w", "d"}] /\ \A v \in V : (a[v] = "p" /\ b[v] = "i") \/ (a[v] = "q" /\ b[v] = "w") \/ (a[v] = "r" /\ b[v] = "d") -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.name "a",
-         .op
-           "->"
-           [.name "V",
-            .op
-              "{}"
-              [.str "p",
-               .str "q",
-               .str "r"]]],
-      .op
-        "\\in"
-        [.name "b",
-         .op
-           "->"
-           [.name "V",
-            .op
-              "{}"
-              [.str "i",
-               .str "w",
-               .str "d"]]]],
-   .bind
-     (.all)
-     "v"
-     (.name "V")
-     (.op
-       "\\/"
-       [.op
-          "\\/"
-          [.op
-             "/\\"
-             [.op
-                "="
-                [.op
-                   "app"
-                   [.name "a", .name "v"],
-                 .str "p"],
-              .op
-                "="
-                [.op
-                   "app"
-                   [.name "b", .name "v"],
-                 .str "i"]],
-           .op
-             "/\\"
-             [.op
-                "="
-                [.op
-                   "app"
-                   [.name "a", .name "v"],
-                 .str "q"],
-              .op
-                "="
-                [.op
-                   "app"
-                   [.name "b", .name "v"],
-                 .str "w"]]],
-        .op
-          "/\\"
-          [.op
-             "="
-             [.op
-                "app"
-                [.name "a", .name "v"],
-              .str "r"],
-           .op
-             "="
-             [.op
-                "app"
-                [.name "b", .name "v"],
-              .str "d"]]])]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "\\in" [.name "a", .op "->" [.name "V", .op "{}" [.str "p", .str "q", .str "r"]]], .op "\\in" [.name "b", .op "->" [.name "V", .op "{}" [.str "i", .str "w", .str "d"]]]], .bind (.all) "v" (.name "V") (.op "\\/" [.op "\\/" [.op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "p"], .op "=" [.op "app" [.name "b", .name "v"], .str "i"]], .op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "q"], .op "=" [.op "app" [.name "b", .name "v"], .str "w"]]], .op "/\\" [.op "=" [.op "app" [.name "a", .name "v"], .str "r"], .op "=" [.op "app" [.name "b", .name "v"], .str "d"]]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Stays == Spec => [] Inv -/
 theorem «lookup_Stays» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]))) :=
+    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "Inv"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
@@ -726,21 +410,11 @@ def claim_Stays_11 : Expr :=
 
 /-- <1>2. Inv /\ [Next]_vars => Inv' -/
 def claim_Stays_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "vars"]], .op "'" [.name "Inv"]]
 
 /-- <1> QED of THEOREM Spec => [] Inv -/
 def claim_Stays_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "Inv"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -829,9 +503,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Stays_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (v0 : Val) (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [("V", v0)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("V", v0)] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "Inv"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("V", v0)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("V", v0)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("V", v0)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -848,21 +520,7 @@ theorem Stays_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String 
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Stays_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 set_option maxRecDepth 8192 in

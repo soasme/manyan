@@ -1,8 +1,5 @@
 Unreleased:
 
-- `manyan-sem prove` writes each expression on one line, so the generated Lean
-  files of the 171 TLAPS-Bench modules are 39 percent smaller, a big one up to
-  63 percent (#269, #376).
 - manyan-sem prove: prove the parts of a tuple known by membership or equality,
   as `t[1]` of `t \in {<<1, 2>>}` or `t \in S \X T` (#180).
 - manyan-sem prove: read a `PICK` of a tuple, `PICK <<a, b>> \in S : p`, which
