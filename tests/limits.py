@@ -36,7 +36,7 @@ Next == /\\ %(next)s
         /\\ \\/ x < N /\\ x' = x + 1 /\\ y' = y
            \\/ y < N /\\ y' = y + 1 /\\ x' = x
 Inv == %(inv)s
-Alias == [x |-> x, slow |-> \\A i \\in 1..3000000 : i > 0]
+Alias == [x |-> x, slow |-> \\A i \\in 1..1000000 : i > 0]
 ====
 """
 GROW, WORKERS = {}, ["-workers", "2"]
