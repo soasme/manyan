@@ -24,45 +24,8 @@ def m : Module :=
     assumes := [],
     defs := [
       ("vars", [], .name "counter"),
-      ("TypeOK", [], .op
-  "\\in"
-  [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]),
-      ("Gossip", ["n", "o"], .letIn
-  "Max"
-  ["a", "b"]
-  (.op
-    "IF"
-    [.op ">" [.name "a", .name "b"],
-     .name "a",
-     .name "b"])
-  (.op
-    "="
-    [.op "'" [.name "counter"],
-     .except
-       (.name "counter")
-       [([.name "o"],
-         .bind
-           (.fcn)
-           "v"
-           (.name "Node")
-           (.op
-             "Max"
-             [.op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "n"],
-                 .name "v"],
-              .op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "o"],
-                 .name "v"]]))]]))] }
+      ("TypeOK", [], .op "\\in" [.name "counter", .op "->" [.name "Node", .op "->" [.name "Node", .name "Nat"]]]),
+      ("Gossip", ["n", "o"], .letIn "Max" ["a", "b"] (.op "IF" [.op ">" [.name "a", .name "b"], .name "a", .name "b"]) (.op "=" [.op "'" [.name "counter"], .except (.name "counter") [([.name "o"], .bind (.fcn) "v" (.name "Node") (.op "Max" [.op "app" [.op "app" [.name "counter", .name "n"], .name "v"], .op "app" [.op "app" [.name "counter", .name "o"], .name "v"]]))]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -146,50 +109,13 @@ theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- TypeOK == counter \in [Node -> [Node -> Nat]] -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "counter",
-   .op
-     "->"
-     [.name "Node",
-      .op "->" [.name "Node", .name "Nat"]]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "counter", .op "->" [.name "Node", .op "->" [.name "Node", .name "Nat"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Gossip(n, o) == LET Max(a, b) == IF a > b THEN a ELSE b IN counter' = [counter EXCEPT ![o] = [v \in Node |-> Max(counter[n][v], counter[o][v])]] -/
 theorem «lookup_Gossip» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Gossip" = some (.op fun as => M.den (M.bindParams ["n", "o"] as ++ S M c) (.letIn
-  "Max"
-  ["a", "b"]
-  (.op
-    "IF"
-    [.op ">" [.name "a", .name "b"],
-     .name "a",
-     .name "b"])
-  (.op
-    "="
-    [.op "'" [.name "counter"],
-     .except
-       (.name "counter")
-       [([.name "o"],
-         .bind
-           (.fcn)
-           "v"
-           (.name "Node")
-           (.op
-             "Max"
-             [.op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "n"],
-                 .name "v"],
-              .op
-                "app"
-                [.op
-                   "app"
-                   [.name "counter", .name "o"],
-                 .name "v"]]))]]))) :=
+    (S M c).lookup "Gossip" = some (.op fun as => M.den (M.bindParams ["n", "o"] as ++ S M c) (.letIn "Max" ["a", "b"] (.op "IF" [.op ">" [.name "a", .name "b"], .name "a", .name "b"]) (.op "=" [.op "'" [.name "counter"], .except (.name "counter") [([.name "o"], .bind (.fcn) "v" (.name "Node") (.op "Max" [.op "app" [.op "app" [.name "counter", .name "n"], .name "v"], .op "app" [.op "app" [.name "counter", .name "o"], .name "v"]]))]]))) :=
   lookup_flat (D := D) (ps := ["n", "o"]) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -431,43 +357,7 @@ theorem none_12 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A n \in Node : \A o \in Node : TypeOK => ([Gossip(n, o)]_counter => \E v \in Node : counter[o][v] < counter[n][v]) -/
 def claim_Moves : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Node")
-  (.bind
-    (.all)
-    "o"
-    (.name "Node")
-    (.op
-      "=>"
-      [.name "TypeOK",
-       .op
-         "=>"
-         [.op
-            "[A]_"
-            [.op
-               "Gossip"
-               [.name "n", .name "o"],
-             .name "counter"],
-          .bind
-            (.ex)
-            "v"
-            (.name "Node")
-            (.op
-              "<"
-              [.op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "o"],
-                  .name "v"],
-               .op
-                 "app"
-                 [.op
-                    "app"
-                    [.name "counter", .name "n"],
-                  .name "v"]])]]))
+  .bind (.all) "n" (.name "Node") (.bind (.all) "o" (.name "Node") (.op "=>" [.name "TypeOK", .op "=>" [.op "[A]_" [.op "Gossip" [.name "n", .name "o"], .name "counter"], .bind (.ex) "v" (.name "Node") (.op "<" [.op "app" [.op "app" [.name "counter", .name "o"], .name "v"], .op "app" [.op "app" [.name "counter", .name "n"], .name "v"]])]]))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

@@ -24,13 +24,7 @@ def m : Module :=
     assumes := [],
     defs := [
       ("Plus", ["a"], .op "+" [.name "a", .name "x"]),
-      ("Same", [], .op
-  "=>"
-  [.op "=" [.name "x", .int 1],
-   .op
-     "="
-     [.op "Plus" [.name "x"],
-      .op "Plus" [.int 1]]])] }
+      ("Same", [], .op "=>" [.op "=" [.name "x", .int 1], .op "=" [.op "Plus" [.name "x"], .op "Plus" [.int 1]]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -113,13 +107,7 @@ theorem «lookup_Plus» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Same == x = 1 => Plus(x) = Plus(1) -/
 theorem «lookup_Same» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Same" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op "=" [.name "x", .int 1],
-   .op
-     "="
-     [.op "Plus" [.name "x"],
-      .op "Plus" [.int 1]]]))) :=
+    (S M c).lookup "Same" = some (.exp (M.den (S M c) (.op "=>" [.op "=" [.name "x", .int 1], .op "=" [.op "Plus" [.name "x"], .op "Plus" [.int 1]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -342,13 +330,7 @@ theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM x = 1 => Plus(x) = Plus(1) -/
 def claim_Same : Expr :=
-  .op
-  "=>"
-  [.op "=" [.name "x", .int 1],
-   .op
-     "="
-     [.op "Plus" [.name "x"],
-      .op "Plus" [.int 1]]]
+  .op "=>" [.op "=" [.name "x", .int 1], .op "=" [.op "Plus" [.name "x"], .op "Plus" [.int 1]]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

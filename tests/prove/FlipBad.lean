@@ -23,29 +23,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Type", [], .op
-  "\\in"
-  [.name "chan",
-   .recordSet
-     [("ack", .op "{}" [.int 0, .int 1]),
-      ("rdy", .op "{}" [.int 0, .int 1])]]),
-      ("Rcv", [], .op
-  "/\\"
-  [.op
-     "#"
-     [.op "app" [.name "chan", .str "rdy"],
-      .op "app" [.name "chan", .str "ack"]],
-   .op
-     "="
-     [.op "'" [.name "chan"],
-      .except
-        (.name "chan")
-        [([.str "ack"],
-          .op "-" [.int 2, .name "@"])]]]),
-      ("Flips", [], .op
-  "=>"
-  [.op "/\\" [.name "Type", .name "Rcv"],
-   .op "'" [.name "Type"]])] }
+      ("Type", [], .op "\\in" [.name "chan", .recordSet [("ack", .op "{}" [.int 0, .int 1]), ("rdy", .op "{}" [.int 0, .int 1])]]),
+      ("Rcv", [], .op "/\\" [.op "#" [.op "app" [.name "chan", .str "rdy"], .op "app" [.name "chan", .str "ack"]], .op "=" [.op "'" [.name "chan"], .except (.name "chan") [([.str "ack"], .op "-" [.int 2, .name "@"])]]]),
+      ("Flips", [], .op "=>" [.op "/\\" [.name "Type", .name "Rcv"], .op "'" [.name "Type"]])] }
 
 def mods : List Module := [
   ]
@@ -95,39 +75,19 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
 
 /-- Type == chan \in [ack : {0, 1}, rdy : {0, 1}] -/
 theorem «lookup_Type» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Type" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "chan",
-   .recordSet
-     [("ack", .op "{}" [.int 0, .int 1]),
-      ("rdy", .op "{}" [.int 0, .int 1])]]))) :=
+    (S M c).lookup "Type" = some (.exp (M.den (S M c) (.op "\\in" [.name "chan", .recordSet [("ack", .op "{}" [.int 0, .int 1]), ("rdy", .op "{}" [.int 0, .int 1])]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 0) rfl)
     (by decide +kernel)
 
 /-- Rcv == chan["rdy"] # chan["ack"] /\ chan' = [chan EXCEPT !["ack"] = 2 - @] -/
 theorem «lookup_Rcv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Rcv" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "#"
-     [.op "app" [.name "chan", .str "rdy"],
-      .op "app" [.name "chan", .str "ack"]],
-   .op
-     "="
-     [.op "'" [.name "chan"],
-      .except
-        (.name "chan")
-        [([.str "ack"],
-          .op "-" [.int 2, .name "@"])]]]))) :=
+    (S M c).lookup "Rcv" = some (.exp (M.den (S M c) (.op "/\\" [.op "#" [.op "app" [.name "chan", .str "rdy"], .op "app" [.name "chan", .str "ack"]], .op "=" [.op "'" [.name "chan"], .except (.name "chan") [([.str "ack"], .op "-" [.int 2, .name "@"])]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
     (by decide +kernel)
 
 /-- Flips == Type /\ Rcv => Type' -/
 theorem «lookup_Flips» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Flips" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op "/\\" [.name "Type", .name "Rcv"],
-   .op "'" [.name "Type"]]))) :=
+    (S M c).lookup "Flips" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "Type", .name "Rcv"], .op "'" [.name "Type"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
@@ -361,10 +321,7 @@ theorem none_11 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Type /\ Rcv => Type' -/
 def claim_Flips : Expr :=
-  .op
-  "=>"
-  [.op "/\\" [.name "Type", .name "Rcv"],
-   .op "'" [.name "Type"]]
+  .op "=>" [.op "/\\" [.name "Type", .name "Rcv"], .op "'" [.name "Type"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

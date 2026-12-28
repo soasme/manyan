@@ -25,29 +25,13 @@ def m : Module :=
     assumes := [],
     defs := [
       ("**", ["a", "b"], .op "+" [.name "a", .name "b"]),
-      ("|", ["a", "b"], .op
-  "/\\"
-  [.op "\\in" [.name "a", .name "Nat"],
-   .op "\\in" [.name "b", .name "Nat"]]),
+      ("|", ["a", "b"], .op "/\\" [.op "\\in" [.name "a", .name "Nat"], .op "\\in" [.name "b", .name "Nat"]]),
       ("\\prec", ["a", "b"], .op "<" [.name "a", .name "b"]),
       ("Init", [], .op "=" [.name "x", .int 0]),
-      ("Next", [], .op
-  "/\\"
-  [.op "<" [.name "x", .int 3],
-   .op
-     "="
-     [.op "'" [.name "x"],
-      .op "**" [.name "x", .int 1]]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]),
+      ("Next", [], .op "/\\" [.op "<" [.name "x", .int 3], .op "=" [.op "'" [.name "x"], .op "**" [.name "x", .int 1]]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]),
       ("TypeOK", [], .op "\\in" [.name "x", .name "Nat"]),
-      ("Safe", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "TypeOK"]])] }
+      ("Safe", [], .op "=>" [.name "Spec", .op "[]" [.name "TypeOK"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -136,10 +120,7 @@ theorem «lookup_**» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- |(a, b) == a \in Nat /\ b \in Nat -/
 theorem «lookup_|» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "|" = some (.op fun as => M.den (M.bindParams ["a", "b"] as ++ S M c) (.op
-  "/\\"
-  [.op "\\in" [.name "a", .name "Nat"],
-   .op "\\in" [.name "b", .name "Nat"]])) :=
+    (S M c).lookup "|" = some (.op fun as => M.den (M.bindParams ["a", "b"] as ++ S M c) (.op "/\\" [.op "\\in" [.name "a", .name "Nat"], .op "\\in" [.name "b", .name "Nat"]])) :=
   lookup_flat (D := D) (ps := ["a", "b"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -157,24 +138,13 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == x < 3 /\ x' = x ** 1 -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "<" [.name "x", .int 3],
-   .op
-     "="
-     [.op "'" [.name "x"],
-      .op "**" [.name "x", .int 1]]]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "/\\" [.op "<" [.name "x", .int 3], .op "=" [.op "'" [.name "x"], .op "**" [.name "x", .int 1]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_x -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
@@ -186,9 +156,7 @@ theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Safe == Spec => [] TypeOK -/
 theorem «lookup_Safe» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "TypeOK"]]))) :=
+    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "TypeOK"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
@@ -489,36 +457,19 @@ def claim_Safe_11 : Expr :=
 
 /-- <1>2. TypeOK /\ [Next]_x => TypeOK' -/
 def claim_Safe_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "[A]_" [.name "Next", .name "x"]],
-   .op "'" [.name "TypeOK"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .op "[A]_" [.name "Next", .name "x"]], .op "'" [.name "TypeOK"]]
 
 /-- <1>3. TypeOK => x | x -/
 def claim_Safe_13 : Expr :=
-  .op
-  "=>"
-  [.name "TypeOK",
-   .op "|" [.name "x", .name "x"]]
+  .op "=>" [.name "TypeOK", .op "|" [.name "x", .name "x"]]
 
 /-- <1>4. TypeOK => x \prec x + 1 -/
 def claim_Safe_14 : Expr :=
-  .op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "\\prec"
-     [.name "x",
-      .op "+" [.name "x", .int 1]]]
+  .op "=>" [.name "TypeOK", .op "\\prec" [.name "x", .op "+" [.name "x", .int 1]]]
 
 /-- <1> QED of THEOREM Spec => [] TypeOK -/
 def claim_Safe_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "TypeOK"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "TypeOK"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -619,9 +570,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "TypeOK"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "TypeOK"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι []) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [], fun _ _ => M.default⟩
   have hκ : M.constScope ι [] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -638,17 +587,7 @@ theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safe_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 set_option maxRecDepth 8192 in
