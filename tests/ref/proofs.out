@@ -863,6 +863,44 @@ property PBad proved as written
 property POth proved as written
 property PGap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
 property PDiffer not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+OpNestCl
+deadlock proved as written
+property PNest proved as written
+property PNestY proved as written (tsem, spec)
+property PNest3 proved as written
+property PNest3Y proved as written (tsem, spec)
+property PNestBad proved as written
+property PNestBadY proved as written (tsem, spec)
+property PCaseNest proved as written
+property PCaseNestY proved as written (tsem, spec)
+property PCaseNestBad proved as written
+property PCaseNestBadY proved as written (tsem, spec)
+property POuter proved as written
+property POuterY proved as written (tsem, spec)
+LetLive
+deadlock proved as written
+property P3 proved as written (tsem, spec)
+property P4 proved as written (tsem, spec)
+property P5 proved as written (tsem, spec)
+property P12 proved as written (tsem, spec)
+property P12Bad proved as written (tsem, spec)
+OpGuard
+deadlock proved as written
+property PConstFalse proved as written (tsem, spec)
+property PConstTrue proved as written (tsem, spec)
+property PConstTrueBad proved as written (tsem, spec)
+property PEnabled proved as written (tsem, spec)
+property PEnabledBad proved as written (tsem, spec)
+property PEnabledNot proved as written (tsem, spec)
+property PConstFalseX proved as written
+property PEnabledX proved as written
+OpGuard2
+deadlock proved as written
+property PConstFalse proved as written (tsem, spec)
+property PEnabled proved as written (tsem, spec)
+property PEnabledBad proved as written (tsem, spec)
+property PEnabledNot proved as written (tsem, spec)
+property PEnabledNotBad proved as written (tsem, spec)
 FragFcnLazy
 assumption 1 proved as written
 invariant Applied proved as written
@@ -973,7 +1011,7 @@ invariant Inv proved
 deadlock proved
 CaseArg
 deadlock proved as written
-property Turns proved as written
+property Turns proved as written (tsem, spec)
 InstRec
 invariant Inv proved as written
 invariant Ok proved as written

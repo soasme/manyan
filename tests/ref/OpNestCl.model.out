@@ -1,0 +1,15 @@
+states 3
+init 1
+depth 3
+property PNest holds
+property PNestY holds
+property PNest3 holds
+property PNest3Y holds
+property PNestBad violated
+property PNestBadY violated
+property PCaseNest holds
+property PCaseNestY holds
+property PCaseNestBad violated
+property PCaseNestBadY violated
+property POuter holds
+property POuterY holds

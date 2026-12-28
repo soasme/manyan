@@ -536,5 +536,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.wrapEnv_den Spec.Model.leafAtom_cl Spec.Model.toLtl_tden_cl Spec.Model.den_wraps
 #assert_axioms Spec.Model.ClEnv.params Spec.Model.mentions_namesIn Spec.Model.stay_args_plain
 #assert_axioms leafAtom_vals leafAtom_nil
+-- A closure may name its own name where `wrapEnv` wraps it (`safeOrder`: no `LET` captures a name of an earlier one), so an
+-- operator applied to an argument that calls an operator on it is read through nested closures.
+#assert_axioms Spec.Model.safeOrder_pairwise
 
 end Manyanlib.Ref

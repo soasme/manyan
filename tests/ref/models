@@ -248,6 +248,10 @@ module_override_scoped_first
 LandAfterList
 LandLor
 CaseOp
+OpNestCl
+LetLive
+OpGuard
+OpGuard2
 FragFcnLazy
 FragPart
 FragPartFcn
