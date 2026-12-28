@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 /* Whether path, taken from a directory `depth` levels below the root, stays
  * under the root. ".." may only lead it (up = 1, a symlink's target): after
@@ -62,6 +63,11 @@ static const char *unpack_place(struct archive_entry *e, const char *root)
             return "a hard link leaves the directory";
         if ((size_t)snprintf(link, sizeof link, "%s/%s", root, hard) >= sizeof link)
             return "a path is too long";
+        /* a link to a symlink is the same symlink at another depth, where
+         * its ".." may reach outside */
+        struct stat to;
+        if (lstat(link, &to) == 0 && S_ISLNK(to.st_mode))
+            return "a hard link names a symlink";
         archive_entry_copy_hardlink(e, link);
     } else if (type == AE_IFLNK) {
         if (!soft || !unpack_within(soft, unpack_depth(name), 1))

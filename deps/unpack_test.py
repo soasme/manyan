@@ -21,6 +21,10 @@ def symlink(name, target):
     return (name, tarfile.SYMTYPE, target, b"")
 
 
+def directory(name):
+    return (name, tarfile.DIRTYPE, "", b"")
+
+
 def hardlink(name, target):
     return (name, tarfile.LNKTYPE, target, b"")
 
@@ -45,6 +49,9 @@ BAD = {
     "file through a symlink": [file("d/x"), symlink("s", "d"), file("s/y")],
     "hard link up": [hardlink("h", "../out")],
     "hard link absolute": [hardlink("h", "{outside}")],
+    # d/e/s stays inside; the same link as "h", at the top, does not
+    "hard link to a symlink": [directory("d"), directory("d/e"),
+                               symlink("d/e/s", "../.."), hardlink("h", "d/e/s")],
     "fifo": [("p", tarfile.FIFOTYPE, "", b"")],
 }
 
