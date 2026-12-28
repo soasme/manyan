@@ -3806,6 +3806,7 @@ struct Def {
     int kind;
     int name;
     char selected;        /* a subexpression, made by a selector */
+    struct CovArg *cov_arg;   /* -coverage, a parameter's in the call under way: what its first read counts */
     int arity;            /* of an operator parameter or declared constant: F(_, _) */
     int nparams;
     Def **params;
@@ -15162,10 +15163,13 @@ static __attribute__((noinline)) Value *ev_record(Expr *e, Ctx c) {
 }
 
 static Value *rcdset_of(Expr *e, Ctx c) {
-    List keys = {0}, vals = {0};
+    List keys = {0}, vals = {0}, fields = {0}, written = {0};
+    int replaced = 0;
     for (int i = 0; i < e->n; i++) {
         Value *s = eval(e->args[i], c);
-        if (!is_set(s) && after_empty(vals.v, vals.n)) s = mk_set(0);
+        list_add(&fields, mk_str(e->segs[i].name));
+        list_add(&written, s);
+        if (!is_set(s) && after_empty(vals.v, vals.n)) s = mk_set(0), replaced = 1;
         list_add(&keys, mk_str(e->segs[i].name));
         list_add(&vals, s);
     }
@@ -15175,6 +15179,7 @@ static Value *rcdset_of(Expr *e, Ctx c) {
     s->n = e->n;
     s->u.l.names = NEWN(Value *, 2 * e->n);
     for (int i = 0; i < e->n; i++) { s->u.l.names[i] = r->u.fcn.keys[i]; s->u.l.names[e->n + i] = r->u.fcn.vals[i]; }
+    if (replaced) s->u.l.a = mk_fcn_from(&fields, &written);   /* for IsInjective, which TLC gives them */
     return s;
 }
 
@@ -15761,7 +15766,9 @@ static Value *copy_value(Value *v, long *budget) {
         c->u.l.b = c->u.l.set = NULL;   /* what it kept */
         switch (v->lazy) {
         case L_NAT: case L_INT: case L_STRING: case L_ANY: return c;
-        case L_TIMES: case L_RCDSET: return (c->u.l.names = copy_values(v->u.l.names, 2 * v->n, budget)) ? c : NULL;
+        case L_TIMES: case L_RCDSET:
+            if (v->lazy == L_RCDSET && v->u.l.a && !(c->u.l.a = copy_value(v->u.l.a, budget))) return NULL;
+            return (c->u.l.names = copy_values(v->u.l.names, 2 * v->n, budget)) ? c : NULL;
         case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: if (!(c->u.l.b = copy_value(v->u.l.b, budget))) return NULL; break;
         case L_UNION: case L_SEQ: case L_SUBSET: case L_ENUM: break;
         default: return NULL;
@@ -16052,6 +16059,7 @@ Value *manyan_value(Value *v, size_t i) { return realize(v->u.fcn.vals[i]); }
    field to its set; NULL for another value, or with -strict. For manyan-std. */
 Value *manyan_record_set_fields(Value *v) {
     if (strict || v->kind != V_LAZY || v->lazy != L_RCDSET) return NULL;
+    if (v->u.l.a) return v->u.l.a;   /* a non-set after an empty set, as written */
     return manyan_record((size_t)v->n, v->u.l.names, v->u.l.names + v->n);
 }
 
@@ -16890,7 +16898,14 @@ NATIVE(n_tlcset) {
             if (in_worker) worker_cannot();
             puts("Press enter to resume model checking.");
             fflush(stdout);
+#if FORKS
+            struct pollfd in = {.fd = 0, .events = POLLIN};
+            while (!poll(&in, 1, 100)) limit_poll();   /* -timeout, -memory and manyan_cancel hold meanwhile */
+            char enter;   /* read, not getchar: what stdio held back poll would not see at the next pause */
+            if (read(0, &enter, 1) < 0) {}
+#else
             getchar();
+#endif
         }
         return TRUEV;
     }
@@ -17976,9 +17991,10 @@ static int builtin_module(int name) {
    names, as TLC loads its classes by the module's name: one the user
    supplies too, where an operator of the native's arity is the native.
    With -strict a supplied module of a built-in's name means what it
-   defines, and so does an override unlike its definition. */
-static void bind_natives(void) {
-    for (int i = 0; i < nmodules; i++) {
+   defines, and so does an override unlike its definition. From the module
+   first: those loaded later are bound then. */
+static void bind_natives(int first) {
+    for (int i = first; i < nmodules; i++) {
         Module *m = modules[i];
         if (strict && m->supplied && builtin_module(m->name)) continue;
         for (int u = 0; u < m->nunits; u++) {
@@ -20881,7 +20897,7 @@ static Value **decode_state(int idx) {
 
 /* expr, in ctx; possible: 1 + its _POSSIBLE's index; where: a property's
    part's location, as TLCGet("spec") gives it; cov: its coverage */
-typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; Cov *cov; void *fast; char fair; } Check;
+typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; Expr *tracked; Cov *cov; void *fast; char fair; } Check;
 /* fast: its fast_check, once made; fair: a property's safety part checked with the fairness (use_parts) */
 
 static Expr *init_expr, *next_expr;
@@ -20890,11 +20906,13 @@ static Expr *init_expr, *next_expr;
 static int init_name;   /* the initial predicate's name in a simulation, 0 if none */
 static Expr *init_where;
 static int *init_names, ninits;   /* each part's, as TLCGet("spec") gives them */
+static Def *init_def, **init_defs;   /* the definition each part is, NULL if it is no reference */
 static Expr **init_wheres;
 static void add_init(void) {
     init_names = xrealloc(init_names, sizeof(int) * (size_t)(ninits + 1));
     init_wheres = xrealloc(init_wheres, sizeof(Expr *) * (size_t)(ninits + 1));
-    init_names[ninits] = init_name, init_wheres[ninits++] = init_where;
+    init_defs = xrealloc(init_defs, sizeof(Def *) * (size_t)(ninits + 1));
+    init_defs[ninits] = init_def, init_names[ninits] = init_name, init_wheres[ninits++] = init_where;
 }
 static Ctx root_ctx;
 static Check *invariants, *implied_inits, *constraints, *action_constraints, *action_props, *temporal_props;
@@ -22424,10 +22442,12 @@ static int64_t *possible_counts, *possibles_before;   /* before: as a worker beg
 
 /* Counts an evaluation of a _POSSIBLE predicate, which TLC adds to the
    constraints, as satisfied. */
+static int possible_held;   /* a tracked predicate's _Track took its true branch */
 static int count_possible(Check *c, Value *v) {
     int64_t *w = &possible_counts[c->possible - 1];
     if (*w < 0) *w = 0;
-    *w += v->u.i;
+    *w += c->tracked ? possible_held : v->u.i;
+    possible_held = 0;
     return 1;
 }
 
@@ -30002,11 +30022,14 @@ struct Cov {
     Expr *e;              /* NULL for a root */
     Expr *at;             /* a root's: where TLC puts it, if not at pred */
     Cov *up, *root, *kids, *last, *next;
+    Cov *same;            /* a LAMBDA's body where it is at another node too: that node */
     int64_t count, cost;  /* a root's, as TLC's: its primary and secondary counts */
     char rel;             /* a root's: 'I'nit, 'N'ext, 'P'roperty or 'C'onstraint */
     char primed;          /* in an action, an assignment or what is kept: printed though never reached */
     char unchanged;       /* UNCHANGED e, printed with the count of what it keeps */
     char once;            /* a substitute TLC caches: counted at most once per count of the node above */
+    char cached;          /* a property's substitute, whose unprimed reads TLC caches */
+    int64_t read;         /* the evaluation a cached one last counted an unprimed read in */
     char kept;            /* a variable UNCHANGED or [A]_e keeps: counts the steps that keep it */
     int name;             /* a root's: the name of its definition, 0 for none */
     Def *def;             /* a root's: that definition, NULL for none */
@@ -30031,6 +30054,7 @@ static struct { Env *env; int n; } cov_lets[256];   /* the definitions of the LE
 static int ncov_lets;
 static Expr *cov_enumerated;   /* the set gen enumerates once it is evaluated */
 static Expr *cov_tested, *cov_looked_up;   /* a step's = or \in on an assigned variable, and its left side: not counted */
+static int64_t cov_evals;   /* evaluations of checks begun */
 static EvalFn eval_cov_fns[K_WHILE + 1];
 
 static Cov **cov_all;   /* every node, in the order made: the same in every worker */
@@ -30149,6 +30173,52 @@ static void cov_walk_def(Def *d, Cov *up, int kept) {
     ncov_walking--;
 }
 
+/* TLC's higher-order operators: the LAMBDAs given to the calls being
+   walked, and the applications of them met, under which their bodies go. */
+static struct { Def *param; Expr *lambda; } cov_ops[64];
+static int ncov_ops;
+static struct { Expr *lambda; Cov *node; } *cov_waits;
+static int ncov_waits, capcov_waits;
+
+/* Whether the operator argument a has a body SANY walks there: a LAMBDA,
+   or a defined operator's name. */
+static int cov_has_body(Expr *a) {
+    return a->kind == X_LAMBDA ||
+           (a->kind == K_CALL && !a->n && a->def->kind == D_OP && !a->def->native && a->def->body);
+}
+
+/* The argument whose body the operator argument a stands for, itself or by
+   a parameter's name. */
+static Expr *cov_lambda(Expr *a) {
+    if (cov_has_body(a)) return a;
+    for (int i = ncov_ops; a->def && i--;) if (cov_ops[i].param == a->def) return cov_ops[i].lambda;
+    return NULL;
+}
+
+static void cov_alias(Cov *up, Cov *n) { cov_add(up, n->e)->same = n; }
+
+
+/* The LAMBDA a, an argument at n: its body is one node, under each of its
+   applications since from and under n. */
+static void cov_walk_lambda(Expr *a, Cov *n, int from) {
+    Cov *body = NULL;
+    for (int i = from; i < ncov_waits;) {
+        if (cov_waits[i].lambda != a) {
+            i++;
+            continue;
+        }
+        Cov *at = cov_waits[i].node, *before = at->last;
+        memmove(cov_waits + i, cov_waits + i + 1, sizeof *cov_waits * (size_t)(--ncov_waits - i));
+        if (body) cov_alias(at, body);
+        else {
+            cov_walk_def(a->def, at, 0);
+            if (at->last != before) body = at->last;
+        }
+    }
+    if (body) cov_alias(n, body);
+    else cov_walk_def(a->def, n, 0);
+}
+
 /* e's nodes under up, in SANY's order: an application's operator, so a
    definition's body, then its arguments and its bounds' sets; a LET's
    definitions and then its body; an instance's substitutions and then its
@@ -30172,6 +30242,7 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         n->kept = kept && cov_var(e);
     }
     kept = e->kind == K_UNCHANGED ? 1 : kept && (e->kind == X_TUPLE || (e->kind == K_CALL && !e->n)) ? (kept == 1 ? 1 : 3) : 0;
+    int ops = ncov_ops, waits = ncov_waits;
     switch (e->kind) {
     case X_LET:
         for (int i = 0; i < e->ndefs; i++)
@@ -30187,11 +30258,27 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
                 cov_walk(x, n, 0);
                 /* a compound substitute is kept by its value; a name is evaluated here at each use */
                 if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
+                if (x->kind == K_DECL && n->last != before && n->root->rel == 'P') n->last->cached = 1;
             }
         /* fall through */
-    case K_CALL:
+    case K_CALL: {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        for (int i = 0; i < e->n && i < d->nparams; i++) {
+            Expr *l = d->params[i]->arity ? cov_lambda(e->args[i]) : NULL;
+            if (l && ncov_ops < 64) cov_ops[ncov_ops].param = d->params[i], cov_ops[ncov_ops++].lambda = l;
+        }
         cov_walk_def(e->def->replacement, n, kept);
         cov_walk_def(e->def, n, kept);
+        break;
+    }
+    case K_PARAMCALL:
+        for (int i = ncov_ops; n != up && i--;) {
+            if (cov_ops[i].param != e->def) continue;
+            if (ncov_waits == capcov_waits)
+                cov_waits = xrealloc(cov_waits, sizeof *cov_waits * (size_t)(capcov_waits = capcov_waits ? 2 * capcov_waits : 16));
+            cov_waits[ncov_waits].lambda = cov_ops[i].lambda, cov_waits[ncov_waits++].node = n;
+            break;
+        }
         break;
     case X_SQACT:
         cov_walk(e->args[0], n, 0);
@@ -30221,11 +30308,15 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
     }
     for (int i = 0; i < e->n; i++) {
         Cov *before = n->last;
-        cov_walk(e->args[i], n, kept);
+        Def *of = (e->kind == K_CALL || e->kind == K_INSTCALL) && i < e->def->nparams ? e->def : NULL;
+        if (of && of->params[i]->arity) {   /* an operator: a standard module's override counts nothing in it */
+            if (!of->native && cov_has_body(e->args[i])) cov_walk_lambda(e->args[i], n, waits);
+        } else cov_walk(e->args[i], n, kept);
         /* an argument TLC evaluates lazily too: through an instance it is counted here as passed and as used */
         if (e->kind == K_INSTCALL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
     }
     for (int i = 0; i < e->nb; i++) cov_walk(e->bounds[i].set, n, 0);
+    ncov_ops = ops;
 }
 
 /* A root of TLC's for pred: a definition called with no arguments as its
@@ -30236,7 +30327,12 @@ static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name) {
     if ((pred->kind == K_CALL || pred->kind == K_INSTCALL) && !pred->n && pred->def->kind == D_OP && !pred->def->native && pred->def->body) {
         if (pred->kind == K_INSTCALL)
             for (int i = 0; i < pred->ndefs; i++)
-                for (int j = 0; j < pred->defs[i]->nsubst; j++) cov_walk(pred->defs[i]->subst_expr[j], r, 0);
+                for (int j = 0; j < pred->defs[i]->nsubst; j++) {
+                    Expr *x = pred->defs[i]->subst_expr[j];
+                    Cov *before = r->last;
+                    cov_walk(x, r, 0);
+                    if (rel == 'P' && x->kind == K_DECL && r->last != before) r->last->cached = 1;
+                }
         if (!r->def && rel != 'P') r->def = pred->def, r->name = pred->def->name;
         pred = pred->def->body;
     }
@@ -30256,14 +30352,24 @@ static void cov_add_root(Cov *r) {
     cov_roots[ncov_roots++] = r;
 }
 
+/* A definition the configuration names that an unnamed INSTANCE with
+   substitutions made: SANY locates it at the statement, as r's header does. */
+static void cov_at_instance(Cov *r, Expr *call) {
+    if (!call || call->kind != K_INSTCALL || call->defs[0]->name || !call->defs[0]->nsubst) return;
+    r->at = r->pred = call->defs[0]->where;
+}
+
+static Def *spec_def;
+
 static void cov_add_checks(Check *list, int n, char rel) {
     for (int i = 0; i < n; i++)
-        if (!list[i].possible) {
+        if (!list[i].possible || list[i].tracked) {
             /* TLC names no implied property, nor PROPERTY []P's internal invariant */
             int unnamed = rel == 'P' && (list != invariants || list[i].where);
             cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name));
             /* []P's at P as the property writes it; through an instance, at its INSTANCE */
             if (rel == 'P' && ((list == invariants && list[i].where) || (list[i].expr->made && list[i].expr->kind == K_INSTCALL))) list[i].cov->at = list[i].where;
+            if (!unnamed && !list[i].where) cov_at_instance(list[i].cov, list[i].expr);
         }
 }
 
@@ -30290,9 +30396,20 @@ static void cov_build(void) {
     int n = init_expr ? inits == &init_expr ? 1 : init_expr->n : 0;
     for (int i = 0; i < n; i++) {
         Def *d = ninits == n ? cov_named(init_names[i]) : NULL;
-        Cov *r = cov_root(cov_inits, 'I', inits[i], d, d ? d->name : 0);
+        if (!d && ninits == n && init_defs[i] && init_names[i] == init_defs[i]->name) d = init_defs[i];   /* I!Spec's Init, no name here */
+        /* TLC takes an operator applied to arguments at its body */
+        Expr *e = inits[i];
+        if (spec_def && !d && e->kind == K_CALL && e->n && !e->def->native && !e->def->replacement) e = e->def->body;
+        if (d && e == d->body && e->kind == K_INSTCALL) {   /* Init == B!Init: cov_root is to open Init, not B!Init too */
+            e = NEW(Expr);
+            e->kind = K_CALL, e->def = d, e->mod = d->mod;
+        }
+        Cov *r = cov_root(cov_inits, 'I', e, d, d ? d->name : 0);
         /* through a substituting instance: TLC's suffix is its INSTANCE statement */
         if (d && init_wheres[i] && init_wheres[i]->mod != r->pred->mod) r->pred = init_wheres[i];
+        if (!spec_def) cov_at_instance(r, inits[i]);   /* INIT's own name */
+        if (!d && ninits == n && init_names[i] && strchr(S(init_names[i]), '!'))
+            r->at = r->pred = init_wheres[i], r->name = init_names[i];   /* a specification's B!Init, as B!Next */
         cov_add_root(r);
     }
     int first = ncov_roots;
@@ -30326,7 +30443,7 @@ static Cov *cov_find(Cov *n, Expr *e) {
     if (n->e == e) return n;
     for (Cov *a = n; a; a = a->up)
         for (Cov *k = a->kids; k; k = k->next) {
-            if (k->e == e) return k;
+            if (k->e == e) return k->same ? k->same : k;
             if (!k->e || k->e->made == COV_PAIR) for (Cov *g = k->kids; g; g = g->next) if (g->e == e) return g;
             /* a LET function's body and set, under its constructor, which
                may itself be under the reference that applies it */
@@ -30336,15 +30453,43 @@ static Cov *cov_find(Cov *n, Expr *e) {
     return NULL;
 }
 
-/* An operator's argument TLC evaluates once called, where Manyan binds its
-   value at once. */
+/* An operator's argument that is a bound name, which TLC evaluates when the
+   operator first uses it and Manyan bound at once: cov_arg_used counts its
+   node then. One passed on counts its caller's too. A stack, as a recursive
+   operator's calls each have their own. */
+typedef struct CovArg CovArg;
+struct CovArg {
+    Def *param;
+    CovArg *prev;   /* the parameter's before this call, set back after it */
+    CovArg *from;   /* the caller's, of the parameter passed on */
+    Cov *node;
+    char used;
+};
+static CovArg cov_args[1024];   /* a call past these counts nothing */
+static int ncov_args;
+
 static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     Def *d = e->def->replacement ? e->def->replacement : e->def;
     if (d->kind != D_OP || d->native) return;
-    for (int i = 0; i < e->n; i++) {
+    int first = ncov_args;
+    for (int i = 0; i < e->n && i < d->nparams && ncov_args < (int)(sizeof cov_args / sizeof *cov_args); i++) {
         Env *b = e->args[i]->kind == K_BOUND ? env_find(c.env, e->args[i]->def) : NULL;
         Cov *a = b && b->v && !b->stateful ? cov_find(n, e->args[i]) : NULL;
-        if (a && a != n) cov_inc(&a->count, 1);
+        cov_args[ncov_args++] = (CovArg){d->params[i], d->params[i]->cov_arg, b ? e->args[i]->def->cov_arg : NULL, a == n ? NULL : a, 0};
+    }
+    /* only now: the arguments are the caller's, which may be the same parameters */
+    for (int i = first; i < ncov_args; i++) cov_args[i].param->cov_arg = &cov_args[i];
+}
+
+/* The calls since the stack held `held` are over. */
+static void cov_args_end(int held) {
+    while (ncov_args > held) ncov_args--, cov_args[ncov_args].param->cov_arg = cov_args[ncov_args].prev;
+}
+
+static void cov_arg_used(CovArg *a) {
+    for (; a && !a->used; a = a->from) {
+        a->used = 1;
+        if (a->node) cov_inc(&a->node->count, 1);
     }
 }
 
@@ -30407,13 +30552,21 @@ static Value *eval_cov(Expr *e, Ctx c) {
         Cov *r = error_check ? error_check->cov : NULL;
         if (!r) return eval_kind[e->kind](e, c);
         cov_at = r;
+        cov_evals++;
         Value *v = eval_cov(e, c);
         cov_at = NULL;
         if (r->rel == 'C' && v->kind == V_BOOL) cov_inc(v->u.i ? &r->cost : &r->count, 1);
         return v;
     }
+    if (e->kind == K_BOUND && e->def->cov_arg) cov_arg_used(e->def->cov_arg);
     if (e == cov_looked_up) return eval_kind[e->kind](e, c);
     Cov *n = cov_find(at, e);
+    if (n && n->cached && !prime_now) {
+        if (n->read == cov_evals) return eval_kind[e->kind](e, c);
+        n->read = cov_evals;
+    }
+    if (n && e->kind == K_INSTCALL)   /* TLC caches them for one application */
+        for (Cov *k = n->kids; k; k = k->next) if (k->cached) k->read = 0;
     /* As TLC, an operator's application stepped through is not evaluated,
        nor what UNCHANGED keeps. */
     int tested = e == cov_tested;
@@ -30421,6 +30574,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
     else if (n && (!n->kept || cov_comparing) && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) cov_inc(&n->count, 1);
     cov_at = n ? n : at;
     Value *v;
+    int held = ncov_args;
     switch (e->kind) {
     case K_CALL:
         if (e->def->local == 2 && !e->n && cov_let(e, c, at, &v)) {
@@ -30443,7 +30597,9 @@ static Value *eval_cov(Expr *e, Ctx c) {
         break;
     }
     v = eval_kind[e->kind](e, c);
+    cov_args_end(held);
     if (tested) cov_looked_up = NULL;
+    if (error_check && e == error_check->tracked) possible_held = 1;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
     if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
         cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end */
@@ -30568,6 +30724,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
     Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : gen_emit == replay_emit ? actions[replay_action].cov : gen_emit == real_emit && cov_again >= 0 ? actions[cov_again].cov : NULL;
     if (!p) return gen_untracked(e, c, k);
     Cov *n = cov_find(p, e);
+    int held = ncov_args;
     if (!n) n = p;
     else if (e->kind >= K_CALL && e->kind <= K_INSTCALL) cov_bound_args(e, c, n);
     if (e->kind == K_IN || e->kind == K_EQ) {
@@ -30578,6 +30735,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
     }
     cov_at = n;
     int stop = gen_untracked(e, c, cov_mark(n, k)) | cov_stop;
+    cov_args_end(held);
     cov_stop = 0;
     cov_enumerated = cov_tested = cov_looked_up = NULL;
     cov_at = at;
@@ -30624,7 +30782,8 @@ typedef struct { int64_t a, b; } CovPair;
 typedef struct { CovPair *v; int n, cap; } CovPairs;
 
 static void cov_collect(Cov *n, CovPairs *s) {
-    for (Cov *k = n->kids; k; k = k->next) {
+    for (Cov *a = n->kids; a; a = a->next) {
+        Cov *k = a->same ? a->same : a;
         int i = 0;
         if (k->count || k->cost || k->primed || k->unchanged) {
             for (; i < s->n && (s->v[i].a != k->count || s->v[i].b != k->cost); i++) ;
@@ -30669,6 +30828,7 @@ static void cov_print_kids(Cov *n, int level) {
 /* A node and the nodes below it, as TLC's OpApplNodeWrapper prints them:
    a node whose nodes below all count alike stands for them. */
 static void cov_print(Cov *n, int level) {
+    if (n->same) n = n->same;
     CovPairs s = {0};
     cov_collect(n, &s);
     if (n->unchanged) {
@@ -31865,7 +32025,7 @@ static void (*scratch_clean)(void);   /* removes the scratch directories of the 
 
 static volatile pid_t bk_child;   /* -backend's checker, while it runs */
 
-/* SIGINT, SIGTERM or SIGHUP ends the check as it would, but first stops
+/* SIGINT, SIGTERM, SIGHUP or SIGPIPE ends the check as it would, but first stops
    what would outlive it: -backend's checker, the workers, a build of -jit, the run's files
    but the last checkpoint, the command's scratch directories. Taken only
    from the default: a program that loads Manyan keeps its own. */
@@ -31891,8 +32051,8 @@ static void ended_by(int sig) {
     raise(sig);
 }
 static void catch_ends(void) {
-    int sigs[] = {SIGINT, SIGTERM, SIGHUP};
-    for (int i = 0; i < 3; i++) {
+    int sigs[] = {SIGINT, SIGTERM, SIGHUP, SIGPIPE};
+    for (int i = 0; i < 4; i++) {
         struct sigaction was;
         if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == SIG_DFL) signal(sigs[i], ended_by);
     }
@@ -32004,6 +32164,26 @@ static int merge_init(int lo, int hi);
 static int merge_atoms(void);
 
 /* What worker i says, waited for; 0 if it ended. */
+/* Tells worker i to go on. One that died since workers_alive looked fails
+   the write, whose SIGPIPE, blocked and then taken, does not end the search
+   without a word; one sent meanwhile by another is delivered after, as
+   ignoring it here would not. */
+static int worker_go(int i) {
+#if FORKS
+    sigset_t broken, was;
+    sigemptyset(&broken), sigaddset(&broken, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &broken, &was);
+#endif
+    int ok = write(to_worker[i][1], "x", 1) == 1;
+#if FORKS
+    sigset_t pending;
+    int sig;
+    if (!ok && !sigpending(&pending) && sigismember(&pending, SIGPIPE)) sigwait(&broken, &sig);
+    pthread_sigmask(SIG_SETMASK, &was, NULL);
+#endif
+    return ok;
+}
+
 static int worker_said(int i, char *c) {
 #if FORKS
     struct pollfd fd = {.fd = from_worker[i][0], .events = POLLIN};
@@ -32043,7 +32223,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     fflush(stdout);
     workers_alive();   /* a dead one's pipe would end the search by SIGPIPE */
     for (int i = 0; i < nforked; i++)
-        if (write(to_worker[i][1], "x", 1) != 1) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
+        if (!worker_go(i)) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
@@ -32051,7 +32231,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
     char c;
     for (int i = 0; i < nforked; i++) {
-        if (!worker_said(i, &c) || (c == 't' && (write(to_worker[i][1], "x", 1) != 1 || !worker_said(i, &c)))) {   /* its tallies, which did not fit */
+        if (!worker_said(i, &c) || (c == 't' && (!worker_go(i) || !worker_said(i, &c)))) {   /* its tallies, which did not fit */
             fputs("manyan: a worker stopped\n", stderr);
             stop(MANYAN_ERROR);
         }
@@ -32336,15 +32516,37 @@ static void dist_drop(int i, const char *why) {
     for (int b = 0; b < ndist_batches; b++) if (dist_batches[b].peer == i) dist_batches[b].peer = -1;   /* sent again */
 }
 
-/* Lets the workers go, told the check has ended: one whose connection
-   closes untold says its coordinator is gone. */
-static void dist_stop(void) {
+/* Tells the workers the check has ended and waits, ten seconds at most,
+   for each to close: one closed here with its results still coming would be
+   reset, its DIST_END lost, and it would say its coordinator is gone. */
+static void dist_let_go(void) {
     for (int i = 0; i < npeers; i++)
-        if (peers[i].fd >= 0) {
-            dist_end(&peers[i].out, dist_begin(&peers[i].out, DIST_END));
-            dist_flush(&peers[i]);
-            dist_drop(i, NULL);
+        if (peers[i].fd >= 0) dist_end(&peers[i].out, dist_begin(&peers[i].out, DIST_END));
+    struct pollfd *fds = xmalloc(sizeof *fds * (size_t)(npeers ? npeers : 1));
+    for (time_t until = time(NULL) + 10; time(NULL) <= until;) {
+        int open = 0;
+        for (int i = 0; i < npeers; i++) {
+            Peer *w = &peers[i];
+            if (w->fd >= 0) dist_flush(w), open++;
+            if (w->fd >= 0 && !w->out.n) shutdown(w->fd, SHUT_WR);
+            fds[i] = (struct pollfd){.fd = w->fd, .events = (short)(POLLIN | (w->out.n ? POLLOUT : 0))};
         }
+        if (!open) break;
+        if (poll(fds, (nfds_t)npeers, 100) <= 0) continue;
+        for (int i = 0; i < npeers; i++) {
+            char unread[4096];
+            if (peers[i].fd < 0 || !(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+            ssize_t k = read(peers[i].fd, unread, sizeof unread);
+            if (!k || (k < 0 && errno != EAGAIN && errno != EINTR)) dist_drop(i, NULL);
+        }
+    }
+    xfree(fds);
+    for (int i = 0; i < npeers; i++)
+        if (peers[i].fd >= 0) dist_drop(i, NULL);
+}
+
+static void dist_stop(void) {
+    dist_let_go();
     if (dist_listener >= 0) close(dist_listener);
     dist_listener = -1;
     npeers = ndist_batches = dist_serial = dist_clash = 0;
@@ -36885,6 +37087,48 @@ static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
 
 static Expr *config_call(int name, const char *what, int args) { return config_sym_call(root_sym(name), name, what, args); }
 
+static void bind_natives(int first);
+
+/* TLC checks the _POSSIBLE predicates through a module it makes of them,
+   _PossibleModule_N, N the time in milliseconds, whose definitions
+   _PossibleAC_P_N == _Track(P, "P") are the constraints it adds: under
+   coverage, its blocks. Manyan checks each predicate so then. */
+static void track_possibles(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    long long ms = (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+    char name[64];
+    sprintf(name, "_PossibleModule_%lld", ms);
+    Buf text = {0};
+    buf_printf(&text, "---- MODULE %s ----\nEXTENDS %s, _Possible\n\n", name, S(root->name));
+    for (int i = 0; i < npossibles; i++) {
+        const char *p = S(possibles[i].name);
+        buf_printf(&text, "_PossibleAC_%s_%lld == _Track(%s, \"%s\")\n\n", p, ms, p, p);
+    }
+    buf_puts(&text, "\n====\n");
+    Module *m = parse_text(text.s, xstrdup(name));
+    int first = nmodules;
+    modules = xrealloc(modules, sizeof(Module *) * (size_t)(nmodules + 1));
+    modules[nmodules++] = m;
+    load_references(m);
+    finish_module(m);
+    resolve_module(m);
+    bind_natives(first);
+    for (int l = 0; l < 2; l++)
+        for (int i = 0; i < (l ? naction_constraints : nconstraints); i++) {
+            Check *c = l ? &action_constraints[i] : &constraints[i];
+            if (!c->possible) continue;
+            Buf def = {0};
+            buf_printf(&def, "_PossibleAC_%s_%lld", S(c->name), ms);
+            int ac = intern(def.s);
+            xfree(def.s);
+            Expr *e = config_sym_call(module_lookup(m, ac), ac, "constraint", 'r');
+            c->expr = e, c->def = e->def, c->name = e->def->name;
+            /* _Track(P, "P") == _Update(LAMBDA old, b: IF b THEN ... */
+            c->tracked = e->def->body->def->body->args[0]->def->body->args[1];
+        }
+}
+
 /* The definition e is of, as TLC resolves what the configuration names:
    C <- R makes it R, whose level and name are then what is checked. */
 static Def *config_def(Expr *e) { return e->def->replacement ? e->def->replacement : e->def; }
@@ -37281,6 +37525,7 @@ static int renames_variable(Def *in) {
    action would be (split_action). */
 static void name_init(Expr *e) {
     Def *d = named_def(e), *in = NULL;
+    init_def = d;
     init_name = d ? d->name : 0;
     init_where = d ? d->body : e;
     if (e->kind == K_INSTCALL && e->def->kind == D_OP && !e->def->native) {
@@ -38860,6 +39105,7 @@ static int setup_model(void) {
         }
     }
     }
+    if (npossibles && coverage >= 0 && !symbolic_mode) track_possibles();
     /* TLC evaluates it once it has read the rest of the configuration, unless
        that lacks a behavior to check. */
     if (symmetry_name && !lacks_behavior()) use_symmetry(symmetry_name);
@@ -53508,7 +53754,7 @@ static void reset_check(void) {
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
-    Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
+    Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
@@ -53566,8 +53812,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1;
-    Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
+    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
@@ -53902,7 +54147,7 @@ static int check_model(const ManyanOptions *o) {
             return MANYAN_ERROR;
         }
     }
-    bind_natives();
+    bind_natives(0);
     integers_read |= find_module(intern("Integers")) != NULL;   /* its class, loaded after Naturals', overrides theirs */
     jr_seed(&draw_model, draw_seed);
     jr_seed(&draw_behaviors, draw_seed);
@@ -55751,6 +55996,17 @@ static TlPackages tl_resolve(Json *manifest) {
 static TlPackages tl_locked(Json *lock) {
     TlPackages ps = {0};
     Json *all = json_get(lock, "packages");
+    /* one badly merged or edited by hand may have no package for what it
+       requires: installed as it is, it would remove modules (#1508) */
+    static const char *const tables[] = {"requires", "devRequires"};
+    Json *members = json_get(lock, "members");   /* a workspace's require theirs there */
+    int nmembers = members && members->kind == 'o' ? members->n : 0;
+    for (int m = -1; m < nmembers; m++)
+        for (int k = 0; k < 2; k++) {
+            Json *t = json_get(m < 0 ? lock : members->v[m], tables[k]);
+            for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
+                if (!json_get(all, t->keys[i])) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]);
+        }
     for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
         Json *j = all->v[i], *files = json_get(j, "files");
         const char *git = json_str(j, "git"), *commit = json_str(j, "commit"), *hash = json_str(j, "hash");
