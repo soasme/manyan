@@ -20906,11 +20906,13 @@ static Expr *init_expr, *next_expr;
 static int init_name;   /* the initial predicate's name in a simulation, 0 if none */
 static Expr *init_where;
 static int *init_names, ninits;   /* each part's, as TLCGet("spec") gives them */
+static Def *init_def, **init_defs;   /* the definition each part is, NULL if it is no reference */
 static Expr **init_wheres;
 static void add_init(void) {
     init_names = xrealloc(init_names, sizeof(int) * (size_t)(ninits + 1));
     init_wheres = xrealloc(init_wheres, sizeof(Expr *) * (size_t)(ninits + 1));
-    init_names[ninits] = init_name, init_wheres[ninits++] = init_where;
+    init_defs = xrealloc(init_defs, sizeof(Def *) * (size_t)(ninits + 1));
+    init_defs[ninits] = init_def, init_names[ninits] = init_name, init_wheres[ninits++] = init_where;
 }
 static Ctx root_ctx;
 static Check *invariants, *implied_inits, *constraints, *action_constraints, *action_props, *temporal_props;
@@ -30341,6 +30343,15 @@ static void cov_add_root(Cov *r) {
     cov_roots[ncov_roots++] = r;
 }
 
+/* A definition the configuration names that an unnamed INSTANCE with
+   substitutions made: SANY locates it at the statement, as r's header does. */
+static void cov_at_instance(Cov *r, Expr *call) {
+    if (!call || call->kind != K_INSTCALL || call->defs[0]->name || !call->defs[0]->nsubst) return;
+    r->at = r->pred = call->defs[0]->where;
+}
+
+static Def *spec_def;
+
 static void cov_add_checks(Check *list, int n, char rel) {
     for (int i = 0; i < n; i++)
         if (!list[i].possible || list[i].tracked) {
@@ -30349,6 +30360,7 @@ static void cov_add_checks(Check *list, int n, char rel) {
             cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name));
             /* []P's at P as the property writes it; through an instance, at its INSTANCE */
             if (rel == 'P' && ((list == invariants && list[i].where) || (list[i].expr->made && list[i].expr->kind == K_INSTCALL))) list[i].cov->at = list[i].where;
+            if (!unnamed && !list[i].where) cov_at_instance(list[i].cov, list[i].expr);
         }
 }
 
@@ -30375,9 +30387,16 @@ static void cov_build(void) {
     int n = init_expr ? inits == &init_expr ? 1 : init_expr->n : 0;
     for (int i = 0; i < n; i++) {
         Def *d = ninits == n ? cov_named(init_names[i]) : NULL;
-        Cov *r = cov_root(cov_inits, 'I', inits[i], d, d ? d->name : 0);
+        if (!d && ninits == n && init_defs[i] && init_names[i] == init_defs[i]->name) d = init_defs[i];   /* I!Spec's Init, no name here */
+        /* TLC takes an operator applied to arguments at its body */
+        Expr *e = inits[i];
+        if (spec_def && !d && e->kind == K_CALL && e->n && !e->def->native && !e->def->replacement) e = e->def->body;
+        Cov *r = cov_root(cov_inits, 'I', e, d, d ? d->name : 0);
         /* through a substituting instance: TLC's suffix is its INSTANCE statement */
         if (d && init_wheres[i] && init_wheres[i]->mod != r->pred->mod) r->pred = init_wheres[i];
+        if (!spec_def) cov_at_instance(r, inits[i]);   /* INIT's own name */
+        if (!d && ninits == n && init_names[i] && strchr(S(init_names[i]), '!'))
+            r->at = r->pred = init_wheres[i], r->name = init_names[i];   /* a specification's B!Init, as B!Next */
         cov_add_root(r);
     }
     int first = ncov_roots;
@@ -37486,6 +37505,7 @@ static int renames_variable(Def *in) {
    action would be (split_action). */
 static void name_init(Expr *e) {
     Def *d = named_def(e), *in = NULL;
+    init_def = d;
     init_name = d ? d->name : 0;
     init_where = d ? d->body : e;
     if (e->kind == K_INSTCALL && e->def->kind == D_OP && !e->def->native) {
@@ -53714,7 +53734,7 @@ static void reset_check(void) {
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
-    Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
+    Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
