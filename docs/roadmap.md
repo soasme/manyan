@@ -810,23 +810,29 @@ Pulling an RPC or cluster framework into the core breaks the one C file,
 no dependencies rule: the workers use plain POSIX sockets, behind
 opt-in options, never changing what a check without them prints.
 
-### A new implementation for the CLI and tlasm
+### The library and the CLI, split
 
 Direction from the owner ([#1435](https://github.com/soasme/manyan/issues/1435),
-December 2026): `manyan.c` stays the model checker, and what a user touches
-beyond checking a spec moves to a new implementation in another language.
+December 2026, milestone 0.38.0): `manyan.c` becomes the C library only (the
+IR, lint, typecheck, fmt, and model checking with workers), with no
+dependency, and `make install` installs it and nothing else. The command
+line moves to a new `manyan-cli.c`, in C, because the build is easy. Only the
+CLI links libraries: libcurl for HTTPS, libssh2 for SSH and SFTP, libarchive
+for tar and zip, and a small TOML parser.
 
-- `make install` installs only the C library (`libmanyan`, `manyan.h`): no
-  package manager, network code, `curl`, `tar` or `git`.
-- tlasm (`-add`, `-remove`, `-lock`, `-sync`, workspaces),
-  `-backend-install` and the command line move to the new implementation,
-  which calls the checker through its API. It is written in Rust.
-- Its seed is the Rust tlasm of #1432 (`crates/manyan`). The Python and
-  npm packages and the CLI later become layers over it, in place of the
-  copies of tlasm each has today.
+- tlasm (`-add`, `-remove`, `-lock`, `-sync`, workspaces) and
+  `-backend-install` live in `manyan-cli.c`. npm, PyPI and crates.io wrap that
+  one binary, so all three expose the same CLI.
+- `manyan-cli.c` is supported on Windows, Intel macOS, Apple Silicon macOS and
+  Linux, like Manyan today. [safe-c](https://github.com/safe-c-project/safe-c)
+  checks it as a CI job on Linux only, with the version pinned, and it is not
+  part of the build. It is a dev tool: users need only a C compiler (gcc, clang,
+  MSVC), and the annotations compile to nothing under them. OS-specific code is a
+  small file per OS, reviewed by hand.
+- The manifest and lockfile parsers have fuzz targets from the start.
 
-The open questions are in #1435. This is not the next release: 0.37.0 and
-0.38.0 ship as planned.
+The issues are the children of #1435. Whether 0.38.0 also carries the
+`-backend` set (#1432) is open.
 
 ### `-compile`
 
