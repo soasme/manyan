@@ -32578,7 +32578,7 @@ static void ended_by(int sig) {
             if (!left) kill(bk_child, SIGKILL), waitpid(bk_child, NULL, 0);
         }
         if (scratch_clean) scratch_clean();
-        for (int i = 0; i < nforked; i++) kill(worker_pids[i], SIGKILL);
+        for (int i = 0; i < nforked; i++) if (worker_pids[i] > 0) kill(worker_pids[i], SIGKILL);   /* 0: reaped, and the whole group */
         JitBuild *p = jit_pending;
         if (p && p->owner == getpid()) {
             if (kill(-p->pid, SIGTERM)) kill(p->pid, SIGTERM);
@@ -55219,7 +55219,7 @@ static size_t memory_used(void) {
         int workers = nforked;
         used = memory_of(getpid(), exact);
         used -= used < memory_before ? used : memory_before;
-        for (int i = 0; i < workers; i++) used += memory_of(worker_pids[i], exact);
+        for (int i = 0; i < workers; i++) if (worker_pids[i] > 0) used += memory_of(worker_pids[i], exact);
 #ifdef __linux__
         struct stat file;
         if (counted_fd >= 0 && !fstat(counted_fd, &file)) used += (size_t)file.st_blocks * 512;
@@ -56337,7 +56337,7 @@ int manyan_check(const ManyanOptions *o) {
     sigjmp_buf here;
     int status = sigsetjmp(here, 0);
     if (status) {   /* stopped by an error: the workers may be anywhere */
-        for (int i = 0; workers_running && i < nforked; i++) kill(worker_pids[i], SIGKILL);
+        for (int i = 0; workers_running && i < nforked; i++) if (worker_pids[i] > 0) kill(worker_pids[i], SIGKILL);
         stop_workers();
         if (dump_file) dump_close();
     } else {
