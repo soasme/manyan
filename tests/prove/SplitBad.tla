@@ -1,6 +1,6 @@
 ---- MODULE SplitBad ----
 \* Split with Redeem leaving `b[v]` at "i": that step is false, left open.
-\* open: STEPS
+\* open: Stays_12
 EXTENDS TLAPS
 CONSTANT V
 VARIABLES a, b
