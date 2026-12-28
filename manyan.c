@@ -213,7 +213,7 @@ static _Noreturn void stop(int status) {
    by the poll itself; limit_poll, in each loop that may be long, stops the
    check there. */
 static atomic_int limit_hit;
-static atomic_int cancelled;   /* by manyan_cancel, until the next check starts */
+static atomic_int cancel_state;   /* 0 no check runs, 1 one does (or a step of an exploration), 2 manyan_cancel stops it */
 static void limit_reached(void);
 static void limits_stop(void);
 #if !FORKS
@@ -53813,12 +53813,12 @@ static size_t memory_used(void) {
 }
 
 void manyan_cancel(void) {
-    atomic_store(&cancelled, 1);
-    atomic_store(&limit_hit, MANYAN_CANCELLED);
+    int running = 1;
+    if (atomic_compare_exchange_strong(&cancel_state, &running, 2)) atomic_store(&limit_hit, MANYAN_CANCELLED);
 }
 
 static void limit_sample(void) {
-    if (atomic_load(&cancelled)) limit_hit = MANYAN_CANCELLED;
+    if (atomic_load(&cancel_state) == 2) limit_hit = MANYAN_CANCELLED;
     else if (time_limit && limit_seconds() >= time_limit + (reporting && !keep_going ? REPORT_SECONDS : 0)) limit_hit = MANYAN_TIMEOUT;
     else if (memory_budget && memory_used() >= memory_budget) limit_hit = MANYAN_MEMORY;
 }
@@ -53900,7 +53900,6 @@ static void reset_check(void) {
     if (user_file) fclose(user_file);
     if (dump_file) fclose(dump_file);
 #define Z(x) memset(&(x), 0, sizeof(x))
-    Z(cancelled); Z(limit_hit);
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
@@ -54570,7 +54569,11 @@ static const char *explore(void (*step)(long), long arg) {
     Arena *saved_arena = arena;
     arena = &perm_arena;   /* the states found outlive the step */
     sigjmp_buf here;
-    if (!limits_start()) return NULL;   /* each step's its own */
+    atomic_store(&cancel_state, 1);   /* manyan_cancel stops a step too */
+    if (!limits_start()) {   /* each step's its own */
+        atomic_store(&cancel_state, 0);
+        return NULL;
+    }
     handler = quit = &here;   /* an error jumps with 1, a stop, as an expression's parse error, with its exit status */
     int status = sigsetjmp(here, 0);
     if (!status) step(arg);
@@ -54590,6 +54593,7 @@ static const char *explore(void (*step)(long), long arg) {
         xfree(why.s);
     }
     handler = NULL, quit = NULL;
+    atomic_store(&cancel_state, 0);
     limits_stop();
     arena = saved_arena;
     eval_restore(s);
@@ -54887,6 +54891,7 @@ static void te_generate(void) {
 }
 
 int manyan_check(const ManyanOptions *o) {
+    atomic_store(&cancel_state, 1);   /* before anything: a cancel from here on stops this check */
     reset_check();
     stack_measure();
     exploring = 0;   /* a check ends manyan_explore's model */
@@ -54907,6 +54912,7 @@ int manyan_check(const ManyanOptions *o) {
         status = check_model(o);
     }
     quit = NULL;
+    atomic_store(&cancel_state, 0);   /* a late limit_hit, limit_reached finds gone */
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();
