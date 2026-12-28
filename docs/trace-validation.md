@@ -81,45 +81,103 @@ manyan -DTLA-Library=CommunityModules.jar -allow-io LockTrace
 ## 4 Read the result
 
 The exit status is 0 if the run is a behavior of the specification and 12
-if it is not. When the lock's trace says that node 2 unlocks a lock it
-never took, `-validateTrace` says how far the trace could be followed:
-
-```
-Error: No behavior of the specification has the trace's first 3 states.
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
-holder = "none"
-
-State 2: <Next line 4, col 12 to line 4, col 52 of module L>
-holder = "1"
-```
-
-and a trace specification gives `TraceMatched`'s violation, with the
-states that were followed:
+if it is not. Suppose the lock's log says in its second event that node 2
+unlocks the lock node 1 holds. A trace specification gives
+`TraceMatched`'s violation, with the states that were followed:
 
 ```
 Error: Temporal property TraceMatched was violated.
 ...
-State 3: <Next line 15, col 12 to line 15, col 76 of module LockTrace>
-/\ l = 3
-/\ holder = "none"
+State 2: <Next line 14, col 12 to line 14, col 76 of module LockTrace>
+/\ l = 2
+/\ holder = "1"
 /\ count = 1
 ```
 
-The last state shown has `l = 3`: the third event is the one no action can
-take. Look there at the code that logged it, the event before it, and the
-action it names. Either the code is wrong, or the specification says less
-than the code does.
+The last state shown has `l = 2`: the second event is the one no action
+can take. Look there at the code that logged it, the event before it, and
+the action it names. Either the code is wrong, or the specification says
+less than the code does.
+
+`-validateTrace` says more. With the lock as module `L`, whose `Next` is
+`\E n \in {"1", "2"} : Lock(n) \/ Unlock(n)`, and these states,
+
+```json
+{"holder":"none"}
+{"holder":"1","count":1}
+{"holder":"2"}
+```
+
+it prints the behavior that got furthest, then:
+
+```
+The trace's state 3 is {"holder":"2"}.
+Steps matched, and what the spec chose:
+  1 Initial predicate: count = 0
+  2 Lock
+Unlock, 1 successor, the closest differing in holder: the spec has "none", the trace "2"
+No successor has the trace's holder.
+```
+
+Read it from the bottom. No step from state 2 gives `holder` the value
+`"2"`. The one action that was enabled, `Unlock`, would give `"none"`: the
+log lacks the unlock, or the code took the lock without one.
+`-validateReport report.json` writes the same as JSON, for a passing trace
+too ([the manual](manual.md#trace-validation)).
 
 ## 5 In CI
 
-The check is a command that exits 12 on failure, so a job needs no more:
+The check is a command that exits 12 on failure, so a job needs no more
+than the trace, the modules and Manyan. A GitHub Actions workflow for the
+lock, with its files in `spec/`:
 
 ```yaml
-- run: pip install manyan
-- run: cd examples/trace && manyan -DTLA-Library=CommunityModules.jar -allow-io LockTrace
+name: trace
+on: [push, pull_request]
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install manyan
+      - run: curl -fsSL -o CommunityModules.jar https://github.com/tlaplus/CommunityModules/releases/download/202612160103/CommunityModules-deps.jar
+      - run: cd spec && manyan -DTLA-Library=../CommunityModules.jar -allow-io LockTrace
 ```
+
+In a real job a step before the last one runs the system's tests and
+writes the log, and `TRACE=path` names it.
 
 A long trace costs time and memory in proportion to its states' size; a
 specification whose state keeps the whole log grows with the square of the
 trace.
+
+## 6 etcd/raft's log
+
+[etcd/raft](https://github.com/etcd-io/raft/blob/main/tla/README.md) logs
+its state transitions and checks them against its specification with
+`Traceetcdraft.tla`. This repository runs that trace specification, unchanged,
+on the log etcd ships (`tla/example.ndjson`, 4,888 events):
+
+```sh
+make etcd-example                  # the whole log
+make etcd-example MAX_TRACE=2000   # its first 2000 events
+```
+
+The [Makefile](../Makefile) fetches etcd/raft (Apache-2.0) at a pinned
+commit, so none of its files are copied here. The
+[`traces`](../.github/workflows/traces.yml) workflow is the CI job: it fails
+where the check does, and puts Manyan's time and peak memory beside TLC's in
+the run's summary. A change to the checker runs 2000 events; a weekly run
+and the release gates run the whole log.
+
+| etcd/raft | Manyan | TLC, as `validate.sh` runs it |
+|---|---:|---:|
+| 2000 events | 16 s, 169 MB | 2 min 20 s, 2.98 GB |
+| 4,888 events | 11 min 22 s, 1.55 GB | 40 min 32 s, 4.44 GB |
+
+Each is one run: TLC's and Manyan's 2000 events on GitHub's `ubuntu-24.04`
+runners, Manyan's whole log on a shared 8-core Linux machine at a load of 10
+to 19, so compare that row roughly.
+
+The state of this specification keeps each node's log, so time and memory
+grow faster than the trace, in TLC too.
