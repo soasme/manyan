@@ -74,6 +74,7 @@ import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
 import Manyanlib.Ref.Spec.TypeRows
 import Manyanlib.Ref.Spec.Laws
+import Manyanlib.Ref.Spec.EnabledBox
 import Manyanlib.Ref.Spec.Pointwise
 
 /-!
@@ -286,6 +287,13 @@ namespace Manyanlib.Ref
 -- Of a SPECIFICATION tsemOk? covers too, the fairness read as tsem reads the specification.
 #assert_axioms Spec.Model.model_property_holds_spec Spec.Model.property_violated_model_init
 #assert_axioms Spec.Model.model_property_violated_spec
+-- The same where an action of the model's `[]` is an atom of the fragment, `ENABLED` too (`specOkA?`:
+-- `[](ENABLED Next)` among the conjuncts of a specification), the first one of `Core`.
+#assert_axioms Spec.Model.specOkA?_sound Spec.Model.fragmentOfA?_sound Spec.Model.reachedA Spec.Model.behavior_runA
+#assert_axioms Spec.Model.property_holds_modelA Spec.Model.property_violated_model_initA Spec.Model.property_violated_modelA
+#assert_axioms Spec.Model.model_property_holds_calmA Spec.Model.model_property_violated_modelA
+#assert_axioms Spec.Model.model_property_holds_tsemA Spec.Model.model_property_violated_tsemA
+#assert_axioms Spec.Model.model_property_holds_specA Spec.Model.model_property_violated_specA
 -- An assumption `ref model` finds TRUE or FALSE, of such a configuration, is so in every
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
