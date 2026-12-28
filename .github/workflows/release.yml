@@ -135,9 +135,10 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: |
           make cares
-          make LDFLAGS=-static CARES=.obj/cares
-          # c-ares is linked in: its notice goes with every binary
-          cp .obj/cares/THIRD-PARTY-NOTICES .
+          make LDFLAGS="-static -Wl,-Map=manyan.map" CARES=.obj/cares
+          # what is linked in, by the linker's map, with its licence: the
+          # notices go with every copy of the executable
+          sh scripts/notices.sh manyan.map .obj/cares/THIRD-PARTY-NOTICES > THIRD-PARTY-NOTICES
       - if: needs.changes.outputs.code == 'true'
         run: |
           python3 tests/spec_runner.py ./manyan --strict --verbose
