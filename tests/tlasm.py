@@ -1177,7 +1177,7 @@ def forge(manyan, base):
     old = lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
     new = lib.commit({"Lib.tla": module("Lib", "New == 1")}, "v1.1.0", annotated=True)
     head = mods.commit({"modules/Mod.tla": module("Mod"), "Root.tla": module("Root")})
-    marked = crlf.commit({"Crlf.tla": module("Crlf"), ".gitattributes": "*.tla export-subst\n"}, "v1.0.0")
+    marked = crlf.commit({"Crlf.tla": module("Crlf"), "sub/.gitattributes": "*.tla export-subst\n"}, "v1.0.0")
 
     def publish(host, path, repo, commits):
         refs = web / host / f"{path}.git" / "info" / "refs"

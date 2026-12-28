@@ -1128,11 +1128,22 @@ static int tl_advertised(TlRepo *r) {
     return 1;
 }
 
-/* Whether the attributes in the file make an archive's files differ from the
-   commit's. */
-static int tl_rewrites(const char *path) {
-    char *text = cli_read_file(path);
-    return text && (strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident"));
+/* Whether a .gitattributes in dir or below makes an archive's files differ
+   from the commit's. */
+static int tl_rewrites(const char *dir) {
+    DIR *d = opendir(dir);
+    int rewrites = !d;
+    for (struct dirent *e; !rewrites && d && (e = readdir(d));) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char *path = tl_cat("%s/%s", dir, e->d_name), *text;
+        struct stat st;
+        if (lstat(path, &st)) continue;
+        if (S_ISDIR(st.st_mode)) rewrites = tl_rewrites(path);
+        else if (!strcmp(e->d_name, ".gitattributes") && (text = cli_read_file(path)))
+            rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident");
+    }
+    if (d) closedir(d);
+    return rewrites;
 }
 
 /* commit's files in r->tree, from the host's archive of it; whether they were
@@ -1164,7 +1175,7 @@ static int tl_archive(TlRepo *r, const char *commit) {
         if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "pax_global_header")) top = tl_cat("%s/%s", dir, e->d_name), entries++;
     if (d) closedir(d);
     if (entries != 1 || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
-    if (tl_rewrites(tl_cat("%s/.gitattributes", top)) || tl_rewrites(tl_cat("%s/modules/.gitattributes", top))) return 0;
+    if (tl_rewrites(top)) return 0;
     r->tree = top, r->had = cli_strdup(commit);
     return 1;
 }
