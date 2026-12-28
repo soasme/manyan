@@ -23,7 +23,7 @@ The specs are those of tests/spec, which are small, and of specs/: thousands
 of states, past where `manyan` first checks liveness while still searching.
 
 Not part of `make test`: it builds Lasso (`lake build` in both directories).
-Exit status: 0 where all that were decided agree.
+Exit status: 0 where some property was decided and all that were agree.
 """
 import argparse
 import collections
@@ -324,7 +324,9 @@ def main():
     print(f"{len(paths)} specs:", ", ".join(f"{n} {kind}" for kind, n in sorted(total.items())))
     for why, n in reasons.most_common(15):
         print(f"  skipped {n}: {why}")
-    return 1 if differences else 0
+    if not total["agree"]:
+        print("nothing decided")
+    return 1 if differences or not total["agree"] else 0
 
 
 if __name__ == "__main__":
