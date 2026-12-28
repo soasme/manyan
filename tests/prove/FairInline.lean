@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -12,8 +13,11 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace FairInline
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "FairInline", extends_ := ["TLAPS", "Naturals"], consts := ["Procs", "N"], vars := ["done"],
@@ -267,10 +271,11 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  rw [sem, M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl, Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -1225,23 +1230,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Cup_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cup_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_CupNext»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish», «lookup_CupNext»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Cup_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cup_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Cup_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cup_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 theorem Cup_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1317,6 +1322,7 @@ def fragKinds : Kinds :=
     sets := fun x => ([] : List _root_.String).contains x
     recs := fun x => ([] : List _root_.String).contains x }
 
+set_option maxRecDepth 8192 in
 /-- Cup, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1419,23 +1425,23 @@ theorem Cup_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
   [.name "Procs", .op "{}" [.int 0]]) h_v_CupAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_CupAt1 _).2 (Cup_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_CupAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Cross_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_CrossNext»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish», «lookup_CrossNext»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Cross_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Cross_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 theorem Cross_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1468,6 +1474,7 @@ theorem Cross_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "CrossNext", .name "vars"]) (by decide +kernel), sem_eq M c (.op "\\X" [.name "Procs", .name "Procs"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Cross_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Cross, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1566,23 +1573,23 @@ theorem Cross_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
         .op "Finish" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op "\\X" [.name "Procs", .name "Procs"]) h_v_CrossAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op "\\X" [.name "Procs", .name "Procs"]) h_v_CrossAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_CrossAt1 _).2 (Cross_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_CrossAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Range_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Range_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_RangeNext»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish», «lookup_RangeNext»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Range_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Range_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Range_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Range_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 theorem Range_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1615,6 +1622,7 @@ theorem Range_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "RangeNext", .name "vars"]) (by decide +kernel), sem_eq M c (.op ".." [.int 1, .name "N"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Range_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Range, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1707,23 +1715,23 @@ theorem Range_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
         .op "Finish" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op ".." [.int 1, .name "N"]) h_v_RangeAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op ".." [.int 1, .name "N"]) h_v_RangeAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_RangeAt1 _).2 (Range_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_RangeAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Filt_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Filt_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_FiltNext»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish», «lookup_FiltNext»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Filt_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Filt_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Filt_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Filt_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Finish»]) | sorry
 
 theorem Filt_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1784,6 +1792,7 @@ theorem Filt_holds {U : Type} (M : Model U) (c : Consts U)
   (.op "#" [.name "q", .int 0])) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Filt_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Filt, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same

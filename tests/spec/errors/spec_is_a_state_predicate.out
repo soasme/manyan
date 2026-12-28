@@ -1,0 +1,3 @@
+Error: The operator drained, which equals line 2, col 10 to line 2, col 16 of module spec_is_a_state_predicate,
+cannot be used as a spec
+exit 151

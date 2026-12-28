@@ -1121,6 +1121,41 @@ static ManyanValue *ring_network(ManyanCall *call, ManyanValue **a) {
     return manyan_record(2, names, at);
 }
 
+/* SVG's PointOnLine(from, to, segment): in doubles, as TLC's Java, then
+   toward zero. */
+static ManyanValue *point_on_line(ManyanCall *call, ManyanValue **a) {
+    static const char *const fields[] = {"x", "y"};
+    double segment = (double)manyan_int_value(a[2]);
+    ManyanValue *names[2], *at[2];
+    for (int i = 0; i < 2; i++) {
+        ManyanValue *from = manyan_field(a[0], fields[i]), *to = manyan_field(a[1], fields[i]);
+        if (!from || !to) manyan_throw(call, "null");
+        int32_t f = (int32_t)manyan_int_value(from), t = (int32_t)manyan_int_value(to);
+        names[i] = str(fields[i]);
+        at[i] = manyan_int(java_d2i(f + (int32_t)((uint32_t)t - (uint32_t)f) / segment));
+    }
+    return manyan_record(2, names, at);
+}
+
+/* ---------------------------------------------------------------- DyadicRationals */
+
+/* Reduce(p): p's num and den divided by their greatest common divisor, as
+   TLC's Java: the definition's CHOOSE fails on a num of zero or less. */
+static ManyanValue *dyadic_reduce(ManyanCall *call, ManyanValue **a) {
+    if (!is_record(a[0])) manyan_fail(call, "The argument of Half should be a record, but instead it is:\n%s", manyan_print(a[0]));
+    ManyanValue *den = manyan_field(a[0], "den"), *num = manyan_field(a[0], "num");
+    if (!den || !num) manyan_throw(call, "null");
+    int64_t d = manyan_int_value(den), n = manyan_int_value(num), g = n < 0 ? -n : n;
+    for (int64_t r = d < 0 ? -d : d; r;) {
+        int64_t next = g % r;
+        g = r, r = next;
+    }
+    if (g == 1) return a[0];
+    if (!g) manyan_throw(call, "/ by zero");
+    ManyanValue *names[] = {str("den"), str("num")}, *values[] = {manyan_int(d / g), manyan_int(n / g)};
+    return manyan_record(2, names, values);
+}
+
 /* ---------------------------------------------------------------- Json */
 
 /* JSON text as Json's getValue makes it a value: an array a tuple, an
@@ -1556,15 +1591,24 @@ static ManyanValue *connected_components(ManyanCall *call, ManyanValue **a) {
    another, or one leaving the nodes, is none, as in Graphs' definitions. */
 typedef struct { size_t n, *start, *to; } Arcs;
 
-static Arcs arcs_of(ManyanValue *nodes, ManyanValue *edges, int transpose) {
-    size_t n = manyan_size(nodes), m = manyan_size(edges), k = 0;
+static Arcs arcs_of(ManyanValue *nodes, ManyanValue *edges, int transpose, int undirected) {
+    size_t n = manyan_size(nodes), m = manyan_size(edges) * (undirected ? 2 : 1), k = 0;
     long *from = xmalloc(sizeof(long) * (m + 1)), *to = xmalloc(sizeof(long) * (m + 1));
     Arcs a = {n, xcalloc(n + 2, sizeof(size_t)), xmalloc(sizeof(size_t) * (m + 1))};
-    for (size_t i = 0; i < m; i++) {
-        ManyanValue *e = manyan_element(edges, i);
-        if (manyan_kind(e) != MANYAN_TUPLE || manyan_size(e) != 2) continue;
-        from[k] = position(nodes, manyan_value(e, transpose)), to[k] = position(nodes, manyan_value(e, !transpose));
-        if (from[k] >= 0 && to[k] >= 0) a.start[from[k] + 2]++, k++;
+    for (size_t i = 0; i < manyan_size(edges); i++) {
+        ManyanValue *e = manyan_element(edges, i), *u, *v;
+        if (undirected) {   /* a set of one or two nodes, an arc each way */
+            ManyanValue *ends = manyan_elements(e);
+            if (!ends || manyan_size(ends) == 0 || manyan_size(ends) > 2) continue;
+            u = manyan_element(ends, 0), v = manyan_element(ends, manyan_size(ends) - 1);
+        } else {
+            if (manyan_kind(e) != MANYAN_TUPLE || manyan_size(e) != 2) continue;
+            u = manyan_value(e, transpose), v = manyan_value(e, !transpose);
+        }
+        long f = position(nodes, u), t = position(nodes, v);
+        if (f < 0 || t < 0) continue;
+        from[k] = f, to[k] = t, a.start[f + 2]++, k++;
+        if (undirected && f != t) from[k] = t, to[k] = f, a.start[t + 2]++, k++;
     }
     for (size_t i = 2; i <= n + 1; i++) a.start[i] += a.start[i - 1];
     for (size_t i = 0; i < k; i++) a.to[a.start[from[i] + 1]++] = (size_t)to[i];   /* start[f + 1]: f's next arc */
@@ -1585,13 +1629,13 @@ static size_t reach(Arcs a, size_t s, char *seen) {
     return tail;
 }
 
-static ManyanValue *are_connected_in(ManyanCall *call, ManyanValue **a) {
+static ManyanValue *connected(ManyanCall *call, ManyanValue **a, int undirected) {
     ManyanValue *nodes, *edges;
-    to_graph(call, "AreConnectedIn", "third", "graph", a[2], &nodes, &edges);
+    to_graph(call, "AreConnectedIn", "third", undirected ? "undirected graph" : "graph", a[2], &nodes, &edges);
     long m = position(nodes, a[0]), n = position(nodes, a[1]);
     if (m < 0 || n < 0) return manyan_bool(0);
     if (m == n) return manyan_bool(1);
-    Arcs arcs = arcs_of(nodes, edges, 0);
+    Arcs arcs = arcs_of(nodes, edges, 0, undirected);
     char *seen = xcalloc(arcs.n, 1);
     reach(arcs, (size_t)m, seen);
     int r = seen[n];
@@ -1605,7 +1649,7 @@ static ManyanValue *is_strongly_connected(ManyanCall *call, ManyanValue **a) {
     to_graph(call, "IsStronglyConnected", "first", "graph", a[0], &nodes, &edges);
     int r = 1;
     for (int transpose = 0; transpose < 2 && r && manyan_size(nodes); transpose++) {
-        Arcs arcs = arcs_of(nodes, edges, transpose);
+        Arcs arcs = arcs_of(nodes, edges, transpose, 0);
         char *seen = xcalloc(arcs.n, 1);
         r = reach(arcs, 0, seen) == arcs.n;
         free(seen), arcs_free(arcs);
@@ -1627,10 +1671,10 @@ static void simple_paths(Arcs a, size_t *path, size_t n, char *on, ManyanValue *
         }
 }
 
-static ManyanValue *simple_path(ManyanCall *call, ManyanValue **a) {
+static ManyanValue *paths(ManyanCall *call, ManyanValue **a, int undirected) {
     ManyanValue *nodes, *edges;
-    to_graph(call, "SimplePath", "first", "graph", a[0], &nodes, &edges);
-    Arcs arcs = arcs_of(nodes, edges, 0);
+    to_graph(call, "SimplePath", "first", undirected ? "undirected graph" : "graph", a[0], &nodes, &edges);
+    Arcs arcs = arcs_of(nodes, edges, 0, undirected);
     size_t *path = xmalloc(sizeof(size_t) * (arcs.n + 1));
     char *on = xcalloc(arcs.n + 1, 1);
     Values out = {0};
@@ -1639,6 +1683,11 @@ static ManyanValue *simple_path(ManyanCall *call, ManyanValue **a) {
     free(out.v), free(on), free(path), arcs_free(arcs);
     return r;
 }
+
+static ManyanValue *are_connected_in(ManyanCall *call, ManyanValue **a) { return connected(call, a, 0); }
+static ManyanValue *simple_path(ManyanCall *call, ManyanValue **a) { return paths(call, a, 0); }
+static ManyanValue *undirected_connected_in(ManyanCall *call, ManyanValue **a) { return connected(call, a, 1); }
+static ManyanValue *undirected_simple_path(ManyanCall *call, ManyanValue **a) { return paths(call, a, 1); }
 
 /* ---------------------------------------------------------------- CSV */
 
@@ -2013,6 +2062,8 @@ int manyan_std_init(void) {
          OVERRIDE("Functions", "foldFunctionOnSet(" J_OP "," J_V "," J_V "," J_V ")")},
         {"SVG", "SVGElemToString", 1, svg_elem_to_string, OVERRIDE("SVG", "SVGElemToString(" J_V ")")},
         {"SVG", "NodeOfRingNetwork", 5, ring_network, OVERRIDE("SVG", "ringNetwork(" J_I "," J_I "," J_I "," J_I "," J_I ")")},
+        {"SVG", "PointOnLine", 3, point_on_line, OVERRIDE("SVG", "pointOnLine(tlc2.value.impl.RecordValue,tlc2.value.impl.RecordValue," J_I ") throws java.lang.Exception")},
+        {"DyadicRationals", "Reduce", 1, dyadic_reduce, OVERRIDE("DyadicRationals", "reduce(" J_V ")")},
         {"Json", "JsonDeserialize", 1, json_deserialize,
          "public static tlc2.value.IValue tlc2.overrides.Json.deserialize(tlc2.value.impl.StringValue) throws java.io.IOException"},
         {"Json", "ndJsonDeserialize", 1, nd_json_deserialize,
@@ -2037,6 +2088,9 @@ int manyan_std_init(void) {
         {"Statistics", "ChiSquare", 3, chi_square, OVERRIDE("Statistics", "chiSquare(" J_V "," J_V "," J_V ")")},
         {"UndirectedGraphs", "ConnectedComponents", 1, connected_components,
          OVERRIDE("UndirectedGraphs", "connectedComponents(" J_V ")")},
+        {"UndirectedGraphs", "SimplePath", 1, undirected_simple_path, OVERRIDE("UndirectedGraphs", "simplePath(" J_V ")")},
+        {"UndirectedGraphs", "AreConnectedIn", 3, undirected_connected_in,
+         OVERRIDE("UndirectedGraphs", "areConnectedIn(" J_V "," J_V "," J_V ")")},
     };
     /* Those that read or write the environment or a file (manyan_io); the others are pure. */
     static const ManyanNative io[] = {io_env, io_exec, io_env_exec, json_deserialize, nd_json_deserialize, json_serialize,

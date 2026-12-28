@@ -1,0 +1,3 @@
+---- MODULE PruneStdBase ----
+Yes == TRUE
+====

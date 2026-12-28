@@ -1,0 +1,16 @@
+Error: Attempted to compute the number of elements in the integer 42.
+While working on the initial state:
+stock = 42
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 4, column 9 to line 4, column 18 in subset_of_integer
+1. Line 6, column 12 to line 6, column 47 in subset_of_integer
+2. Line 6, column 24 to line 6, column 35 in subset_of_integer
+
+Reason:
+Attempted to compute the number of elements in the integer 42.
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

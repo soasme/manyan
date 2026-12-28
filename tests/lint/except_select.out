@@ -1,0 +1,25 @@
+SEMANTIC ERROR
+line 7, col 13 to line 7, col 13 of module except_select
+Selecting subexpression of an EXCEPT not yet implemented.
+line 8, col 13 to line 8, col 13 of module except_select
+Selecting subexpression of an EXCEPT not yet implemented.
+line 9, col 13 to line 9, col 13 of module except_select
+Nonexistent operand specified by `argument selector 4'.
+line 11, col 13 to line 11, col 14 of module except_select
+Nonexistent operand specified by `>>'.
+line 12, col 13 to line 12, col 15 of module except_select
+Nonexistent operand specified by `!(...)'.
+line 13, col 13 to line 13, col 13 of module except_select
+Nonexistent operand specified by `@'.
+line 15, col 11 to line 15, col 11 of module except_select
+Selecting subexpression of an EXCEPT not yet implemented.
+line 16, col 13 to line 16, col 13 of module except_select
+Nonexistent operand specified by `argument selector 1'.
+line 17, col 13 to line 17, col 13 of module except_select
+Nonexistent operand specified by `argument selector 2'.
+line 20, col 11 to line 20, col 11 of module except_select
+Selecting subexpression of an EXCEPT not yet implemented.
+line 21, col 11 to line 21, col 11 of module except_select
+Selecting subexpression of an EXCEPT not yet implemented.
+line 23, col 23 to line 23, col 23 of module except_select
+Selecting subexpression of an EXCEPT not yet implemented.

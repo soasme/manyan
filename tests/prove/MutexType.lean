@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -11,8 +12,11 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace MutexType
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "MutexType", extends_ := ["Naturals", "TLAPS"], consts := ["N"], vars := ["pc", "owner"],
@@ -200,10 +204,11 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  rw [sem, M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl, Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -704,23 +709,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Procs», «lookup_Init», «lookup_TypeOK», «lookup_Inv»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Procs», «lookup_Init», «lookup_TypeOK», «lookup_Inv»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Procs», «lookup_vars», «lookup_Enter», «lookup_Exit», «lookup_Next», «lookup_TypeOK», «lookup_Inv»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Procs», «lookup_vars», «lookup_Enter», «lookup_Exit», «lookup_Next», «lookup_TypeOK», «lookup_Inv»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Mutex», «lookup_Inv»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Mutex», «lookup_Inv»]) | tla_bounded 2000000 (unfold_defs [«lookup_Mutex», «lookup_Inv»] at *; tla_rigid; tla_close h) | sorry
 
 theorem Safety_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -771,6 +776,7 @@ theorem sem_D {U : Type} (M : Model U) (c : Consts U) (e : Expr) : M.sem (κ M c
   rw [Model.sem, scopeRec_flat D_later]
   rfl
 
+set_option maxRecDepth 8192 in
 /-- Safety, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -814,6 +820,7 @@ theorem Safety_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
         [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safety_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
+set_option maxRecDepth 8192 in
 /-- Safety: `Mutex` holds at each state of each behavior of
 `specSys` where the constants have `Γ`'s values and the model `md` has
 `Init` as an atom of the first state and `[Next]_vars` as an action of each step. -/
@@ -825,10 +832,10 @@ theorem Safety_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String 
       ∀ k, M.holds (M.sem (M.constScope ι Γ) D (.name "Mutex") (M.moment ι (b k) (b k))) :=
   spec_of_steps (ρ := S M (⟨cOf M ι Γ, fun _ _ => M.default⟩))
     (by rw [constScope_eq (by rw [hΓ]; decide +kernel), hΓ]; rfl)
-    D_later (S_none M _ _ (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
+    D_later (S_none M _ _ (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
     (Safety_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
 
 end MutexType

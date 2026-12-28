@@ -323,8 +323,9 @@ Next == \\/ c = 0 /\\ x' \\in 0..5999 /\\ c' = 1
     return None
 
 
-def named(engine):
-    """A coordinator names a file by a path: the worker, which was not told -allow-io, keeps to its own directory."""
+def named(engine, prefix=b""):
+    """A coordinator names a file by a path, or after a NUL: the worker, which was not told -allow-io, keeps to
+    its own directory."""
     u32 = lambda n: struct.pack("<I", n)
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / "precious.txt"
@@ -337,7 +338,7 @@ def named(engine):
         peer, _ = srv.accept()
         peer.settimeout(10)
         peer.recv(4096)
-        name, text = str(target).encode(), b"written by the coordinator's file name"
+        name, text = prefix + str(target).encode(), b"written by the coordinator's file name"
         payload = struct.pack("<Q", 0) + u32(1) + u32(1) + b"F" + u32(len(name)) + name + u32(len(text)) + text
         peer.sendall(b"S" + struct.pack("<Q", len(payload)) + payload)
         try:
@@ -346,6 +347,41 @@ def named(engine):
             worker.kill()
             worker.communicate()
         return None if target.exists() and target.read_text() == "the worker user's own file" else "the worker wrote or removed a file the coordinator named by its path"
+
+
+def overlong(engine):
+    """A coordinator's lengths reach past its message: the worker refuses the model, reading no further."""
+    u32 = lambda n: struct.pack("<I", n)
+    start = struct.pack("<Q", 0)
+    huge = 0x7fffffff
+    payloads = {
+        "an argument count": start + u32(huge),
+        "an argument": start + u32(1) + u32(huge) + b"x",
+        "a skipped argument": start + u32(2) + u32(7) + b"-result" + u32(huge),
+        "a file name": start + u32(0) + u32(huge) + b"x",
+        "a file": start + u32(0) + u32(1) + b"M" + u32(huge) + b"x",
+        "a half length": start + u32(0) + b"\1\0",
+    }
+    for what, payload in payloads.items():
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        worker = subprocess.Popen(engine + ["-join", f"127.0.0.1:{srv.getsockname()[1]}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        srv.settimeout(10)
+        peer, _ = srv.accept()
+        peer.settimeout(10)
+        peer.recv(4096)
+        peer.sendall(b"S" + struct.pack("<Q", len(payload)) + payload)
+        try:
+            err = worker.communicate(timeout=30)[1]
+        except subprocess.TimeoutExpired:
+            worker.kill()
+            err = worker.communicate()[1]
+        peer.close()
+        srv.close()
+        if worker.returncode != 255 or b"cut short" not in err:
+            return f"{what}: exit {worker.returncode}, {err[-200:]!r}"
+    return None
 
 
 def main():
@@ -359,6 +395,8 @@ def main():
     cases["no files"] = lambda: unfiled(engine)
     cases["interrupted"] = lambda: interrupted(engine)
     cases["named file"] = lambda: named(engine)
+    cases["named after a NUL"] = lambda: named(engine, b"x\0")
+    cases["overlong"] = lambda: overlong(engine)
     passed = 0
     for name, run in cases.items():
         failed = run()

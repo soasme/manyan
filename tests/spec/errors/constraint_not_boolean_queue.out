@@ -1,0 +1,26 @@
+Finished computing initial states: 3 distinct states generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: TLC expected a boolean value, but did not find one. line 8, col 11 to line 8, col 39 of module constraint_not_boolean_queue
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ level = 0
+/\ tank = "red"
+
+State 2: <Tick line 7, col 9 to line 7, col 57 of module constraint_not_boolean_queue>
+/\ level = 2
+/\ tank = "red"
+
+State 3: <Tick line 7, col 9 to line 7, col 57 of module constraint_not_boolean_queue>
+/\ level = 4
+/\ tank = "red"
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+    The error call stack is empty.
+
+7 states generated, 6 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 2.
+exit 75

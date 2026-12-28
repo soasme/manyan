@@ -1,0 +1,8 @@
+Finished computing initial states: 1 distinct state generated.
+Warning: Vacuity: Where it is evaluated, the antecedent of this implication never holds in any of the 3 states checked:
+line 11, col 8 to line 11, col 27 of module vacuity_implies
+(Use the -nowarning option to disable this warning.)
+Model checking completed. No error has been found.
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0

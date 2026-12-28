@@ -186,6 +186,75 @@ Its arguments are `module`, `init`, `next`, `specification`, `invariants`,
 (`CONSTANT Jug <- MCJug`; `replace={"Voting": {"Ballot": "MCBallot"}}` is
 `Ballot <-[Voting] MCBallot`, in that module only).
 
+## One executable
+
+A spec can be built into one program that checks it. Copy that program to a
+machine that has no Python and no Manyan, and run it there.
+
+### Build
+
+You need what a check needs (Python and `libmanyan`), a C compiler (`CC`, by
+default `cc`) and Manyan's sources (`MANYAN_SRC`, by default this repository).
+From the root of this repository:
+
+```sh
+make lib
+export MANYAN_LIB=$PWD/libmanyan.so PYTHONPATH=python:examples/pyspec
+python3 -m manyan_pyspec build examples/pyspec/specs/diehard.py -o diehard
+```
+
+A spec states its model with `@invariant` and the like. For a model that a
+`models.py` beside the spec states, give the directory and the model's name:
+
+```sh
+python3 -m manyan_pyspec build examples/pyspec/specs/DieHard DieHard -o diehard
+```
+
+The build writes out, in C, the calls that make the spec's IR, and compiles
+them with `manyan.c`. The first build takes a minute or so, mostly on
+`manyan.c`; later builds reuse the object, kept in `~/.cache/manyan-pyspec`
+(or `$XDG_CACHE_HOME`). A spec that is rejected is rejected here, with its
+file, line and column.
+
+### Run
+
+```console
+$ ./diehard -workers 4
+manyan version 0.35.1
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant NotSolved is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ big = 0
+/\ small = 0
+...
+66 states generated, 13 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 7.
+```
+
+It takes Manyan's flags and exits with Manyan's status, 12 here. The line
+numbers in a trace are the Python spec's.
+
+### What it gives up
+
+- The spec and its model are fixed when it is built. To change a constant,
+  edit the model and build again.
+- The report is the one `manyan` prints on a TLA+ spec: values are written as
+  in TLA+, such as `/\ big = 0`. `python3 -m manyan_pyspec SPEC.py` prints
+  a shorter report.
+- `-mcp`, `-join`, `-add`, `-remove`, `-lock` and `-sync` are not there.
+- It runs on the system and processor it was built for.
+
+### Linux and macOS
+
+On Linux the program is linked statically and loads nothing. The linker warns
+about `dlopen` and `getaddrinfo`: `-jit` and `-coordinator` need, when they
+run, the shared libraries of the glibc version used to build. A check without
+those two flags needs nothing.
+
+macOS has no static system library, so the program loads `libSystem`, which
+every Mac has, and nothing else.
+
 ## What is not supported
 
 manyan-pyspec rejects these with the file, line and column:
@@ -226,7 +295,8 @@ make test-pyspec
 
 It runs the tests with pytest on this repository's own Python package and
 library, then `ty check`. Both come from `uv`. `make test-pyspec-ports` fetches
-tlaplus/Examples and checks every port; CI runs it on a push to `main`.
+tlaplus/Examples and checks every port; CI runs it on a push to `main`, and weekly
+with `PYSPEC_BINARIES=1`, which also builds every port as a binary.
 
 Each demo spec has a twin in TLA+ text under [`tests/tla`](tests/tla), and
 [`tests/forms`](tests/forms) has specs that use every form above, each with a

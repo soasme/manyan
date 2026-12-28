@@ -1,0 +1,24 @@
+SEMANTIC ERROR
+line 11, col 1 to line 11, col 23 of module instance_constant_operator
+Wrong number of arguments (0) given to operator 'Edge',
+which requires 1 arguments.
+line 11, col 1 to line 11, col 23 of module instance_constant_operator
+Substitution missing for symbol vv declared at line 7, col 10 to line 7, col 11 of module instance_constant_operator
+and instantiated in module instance_constant_operator.
+line 12, col 1 to line 12, col 49 of module instance_constant_operator
+Wrong number of arguments (0) given to operator 'Edge',
+which requires 1 arguments.
+line 12, col 37 to line 12, col 40 of module instance_constant_operator
+The operator Edge requires 1 arguments.
+line 13, col 1 to line 13, col 53 of module instance_constant_operator
+Wrong number of arguments (0) given to operator 'Edge',
+which requires 1 arguments.
+line 14, col 1 to line 14, col 47 of module instance_constant_operator
+Wrong number of arguments (0) given to operator 'Edge',
+which requires 1 arguments.
+line 15, col 7 to line 15, col 10 of module instance_constant_operator
+Multiply-defined symbol 'Edge': this definition or declaration conflicts
+with the one at line 10, col 1 to line 10, col 12 of module instance_constant_operator.
+line 15, col 1 to line 15, col 42 of module instance_constant_operator
+Wrong number of arguments (0) given to operator 'Edge',
+which requires 1 arguments.

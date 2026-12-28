@@ -1,0 +1,28 @@
+# A ready pull request to main, but a bug fix's (a fix-* branch, whose session runs
+# the suites): the build and the spec suite, in a few minutes. The heavy checks run on
+# the batch it lands in (gates.yml on gates/**), on main, and by hand.
+name: quick
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+    paths: ["**", "!docs/**", "!**/*.md", "!.specular/**"]
+
+# A new push to a pull request cancels its older run.
+concurrency:
+  group: quick-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    if: ${{ !github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: cc -O2 -w manyan.c manyan-std.c -lm -lpthread -o manyan
+      - run: python3 tests/spec_runner.py ./manyan --strict

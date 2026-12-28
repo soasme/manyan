@@ -30,7 +30,7 @@ names in `lean-toolchain`:
 [[require]]
 name = "manyanlib"
 git = "https://github.com/soasme/manyan"
-rev = "v0.36.0"
+rev = "v0.36.1"
 ```
 
 Each release carries Manyanlib's build for Linux x86-64 and macOS arm64
@@ -70,6 +70,28 @@ full, and fails if one rests on an axiom beyond Lean's three
 (`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
 `native_decide` or `implemented_by` beneath it would add one.
 
+## Rechecking with other kernels
+
+Lean's kernel accepts each proof as `lake build` makes it. Two more
+checkers read the result:
+
+- `make check-kernel` runs `leanchecker` (lean4checker, shipped with the
+  toolchain) over the `.olean` files of `Manyanlib` and `Manyanlib.Ref.Audit`:
+  each declaration is replayed through the kernel in a separate process,
+  which also catches an `.olean` changed after the build. `make test-sem`, which CI runs, includes it.
+  Lean 4.34.0, Linux x86-64, 4 cores: 106 modules replayed, none
+  rejected, 44 s and 4.7 GB.
+- nanoda 0.4.33, an independent kernel in Rust, checked the same
+  declarations once (not in CI): `lean4export` v4.34.0 writes
+  `Manyanlib` and what it imports (1.1 GB), and `nanoda_bin` with the
+  Nat and String extensions, 4 threads, and the three axioms of Lean
+  plus `Lean.trustCompiler` permitted, checked 188414 declarations
+  with no error in 60 s and 1.5 GB. Its export declares `sorryAx`, which core has, so it is
+  skipped, and nanoda would have failed on a declaration that used it.
+
+So a `proved` verdict rests on three kernels that agree: Lean's, `leanchecker`'s and
+nanoda's. The first two check each change; nanoda has checked this tree once.
+
 A line `EXPR<TAB>VALUE` asks whether `EXPR` equals `VALUE`: `same`, or
 `differs: ` and its value. `make fuzz-sem` sends it random expressions
 with the values Manyan prints for them.
@@ -79,7 +101,10 @@ gives is its meaning in every model of TLAPS's axioms (`model_value`),
 and `same` or `differs` whether every model has the two equal
 (`model_same`). `manyan-sem proof -values` says, line by line, which answers a
 theorem covers (`tests/ref/exprs.proofs.out`), each `proved` made of the
-theorem and the values it found (`proofLine`).
+theorem and the values it found (`proofLine`). Where it says `undefined`, `<<>>[n]` is
+`proved open`: two models of the axioms, which differ in the value they give a function
+outside its domain, give it different values (`apply_open`,
+`Manyanlib/Ref/Spec/Undefined.lean`). Other `undefined` answers are `not proved`.
 
 `manyan-sem print` writes an expression back as TLA⁺, with only the parentheses
 the precedence table needs (`Manyanlib/Ref/Print.lean`), and checks that the
@@ -153,6 +178,13 @@ instance's own definitions use the one it gives again, they mean its
 own (TLC), which flattening cannot keep apart: `unknown` unless the two
 are written alike (`InstOwn`).
 
+A `LET` of an expression read from standard input that redefines a symbol
+the prelude defines (`+`, `\supseteq`, `-.`, ...) means the user's definition,
+which `Parse` writes under `sym ++ "$user"` (`Print` writes the source name
+back). That is for expressions on standard input only: on a module, SANY
+rejects a `LET` that redefines a symbol its `EXTENDS` already defines
+(multiply-defined), so the renaming never applies there.
+
 What *Specifying Systems* calls illegal is an error too, as SANY has
 it. Two operators whose precedence ranges overlap (Table 6) are not
 written next to each other without parentheses: `a + b % c`, `a = b =
@@ -204,8 +236,15 @@ occurrence is `e`. An argument written in `N` is expanded into the
 (`Expr.instEnabled`, `enabledAt`; `BookInstance`, `InstEnabled`). TLC
 takes `v` by name instead: it finds §17.8's `I!C` FALSE. A recursive
 operator or LET the expansion reaches is `unknown`. Over a universe,
-whose states give no such values, it is `unknown`; where `INSTANCE N`
-gives `v` itself, `v'` is the instancing module's. The configuration's
+whose states give no such values, it is `unknown`, as is an `ENABLED`
+around such a one. Where the instance keeps `v`, `INSTANCE N` renames it
+as `v <- v`: `Try(q' = 2)` of `Try(A) == ENABLED (q' = 1 /\ A)` is TRUE.
+(Unnamed and keeping `v`, only where a definition with parameters reaches
+an `ENABLED`: elsewhere no prime from outside can get in.) `modSem`, which
+`manyan-sem prove` proves theorems of, does so for the `ENABLED`s of
+`N`'s own definitions: `prove` refuses an instance of a module with one
+only in a module it `EXTENDS`. The `ENABLED` inside a `WF_v` or `SF_v`
+of `N` is not renamed there, and `prove` accepts it. The configuration's
 `D <- E` and `D = e`, where `D` is a definition the specification has
 from a module it extends (or instantiates without a name, that module
 having no constant or variable), reach every use of that definition, those
@@ -277,7 +316,10 @@ or enumerated, else `unknown` (`Model.candidates`); so the search is
 the states it counts are the reachable states, each once
 (`Model.states_exact`, by `explore_nodup`). It reads no `SYMMETRY`: where TLC
 counts one state of each class of states a permutation of model values
-maps to each other, `manyan-sem` counts them all.
+maps to each other, `manyan-sem` counts them all. States ref tells apart can be one in every
+model (`x = ""` and `x = <<>>`): where `=` finds each two of the states it counts apart
+(`statesApart`, whose `untold` lists the pairs it does not), each model has the same number of
+distinct states (`states_distinct`, `Manyanlib/Ref/Spec/Count.lean`).
 
 A property's verdict comes from the tableau (`Manyanlib/Ref/Tableau.lean`).
 `number` numbers a formula by its subformulas, each operand before the
@@ -318,8 +360,17 @@ or `UNCHANGED`, nor name undefined but `Nat`, `Int`, `STRING` and
 on such a guard is the branch it takes, and a `CASE` on such guards the
 arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
 `LET` or an operator's argument of such is its value, as `\A` and `\E`
-bind one (`foldDef`); a `CASE` of several guards TRUE, which chooses among their arms, or of
-guards not constant, is unknown. So where `manyan-sem model` says a property holds, it
+bind one (`foldDef`); a `CASE` of constant guards that leave its value open (several TRUE
+with arms that differ, or none TRUE and no `OTHER`) is unknown. A `CASE` whose guards change
+is read only where at every step the search reaches they leave it no value open
+(`Graph.settledAt`; `CalmIn` in the theorems), and is unknown otherwise. An operator the module defines applied to arguments that are not
+constants (`Lt(F, G) == F ~> G`, `Wf(a) == WF_v(a)`, `Sf(a) == SF_v(a)`: `Lt(x = 0, <>(x = 1))`,
+`Wf(Next)`) and a `LET` of an operator of a quiet expression (`LET F(a) == a = 1 IN []<>F(x)`) are read
+as well, where the arguments are expressions each in the scope it was written in (`ClEnv`, `toLtl_tden_cl`,
+`Spec/TemporalRun.lean`): `toLtl` writes an atom with the closures it names wrapped around it as `LET`s
+(`wrapEnv`, `leafAtom`), which mean what the environment binds (`wrapEnv_den`); an argument that is itself
+a name bound to a temporal argument (`Lt(F, G) == F ~> G` applied to `Lt2(A, B) == Lt(A, B)`), a `LAMBDA`,
+or a value a call folds is left to what the theorems said before (`tests/ref/LiveOps`). An operator applied to an argument that calls an operator on it (`N(a) == M(a)`, `N(Y)`), and a `CASE` in either whose guards include a constant or an `ENABLED`, are read the same way (`tests/ref/OpNestCl`, `OpGuard`, `OpGuard2`); an operator applied to a bare variable rather than a definition of it is proved as written, not against `tsem`. So where `manyan-sem model` says a property holds, it
 holds, so defined, of every fair behavior of the specification in every
 model (`model_property_holds_tsem`): it evaluates each atom on each step
 of the graph, and where one has no value, neither has the property
@@ -333,8 +384,10 @@ conjunctions of state predicates, `[]P` and `[][A]_v`, without a
 `CONSTRAINT` (`While.check`; `model_whilePlus_holds`,
 `model_whilePlus_violated`, of the specification's behaviors in every
 model, `F` and `G` read by `tden`, where `whileOk?` covers them;
-`tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`); of other forms, and of
-an `F` no state satisfies, it is unknown.
+`tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`). Where that gives no
+answer (another form, a `CONSTRAINT`, an `F` no state satisfies), an
+unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
+`model_whilePlus_of_property`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
 of a specification is of its own conjuncts (`mkModel_fairness`), so of
@@ -1167,6 +1220,13 @@ Not proved there yet:
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` in an invariant (`atomIn` reads
   only a property's atoms).
+- `(ENABLED A)'` as a conjunct of the next-state action (`PrimedEnabled`, deadlock
+  2): `manyan-sem proof` says "ENABLED A in the next-state action is not of the fragment".
+  `specOk?` requires the box's head (the action `Gen` enumerates next states from) and
+  `md.next` to be `Core`, which has no `ENABLED` (it is an `AtomE` constructor only), so
+  `ENABLED` would have to join `Core`, read at the primed state, with `Gen`'s enumeration
+  and the correspondence with `den` proved for it: a change to the fragment, not a case of
+  `BoxOk.atoms`.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
@@ -1179,6 +1239,23 @@ Not proved there yet:
   as an operator; `=` of two sets kept unevaluated, which `manyan-sem` leaves
   open, as a value kept unevaluated stands for a set only as `\in` answers
   of it.
+
+The open part of the semantics scoreboard's rows 15 (`f[x]`, `DOMAIN`), 16
+(`[x \in S |-> e]`), 28 (`LET`) and 44 (higher-order operators), each a function
+or set ref keeps unevaluated (`tests/ref`):
+
+- A function whose body is a set or a function, named or applied in place
+  (`Sub == [i \in Nat |-> SUBSET {i}]`, `[i \in Nat |-> [j \in Nat |-> i + j]]`:
+  `FragFcnLazy` Outside*, `FragPartLazy` OutsideBody and OutsideApart,
+  `FragPartFcn` OutsideMember, `ExceptLazy` 4 and 5, `FcnLazyOps` 6). `LazyFcnRep`
+  and `FcnValRep` give a `Rep` where the function is applied, which is a value written
+  out; the application of these is a set or a function kept unevaluated, which has
+  no rep yet (`SetRep` on application, `EnvRep` and `update_fcnValRep` for it).
+- A recursive function `[fact EXCEPT ![0] = 5]` (`ExceptLazy` 6): `fact` is read only
+  where it is applied inside its own body (`appSelf`), and `FcnE` names only the
+  definitions `f == [x \in S |-> e]` (`θ.fcns`).
+- An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
+  (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it
@@ -1237,7 +1314,15 @@ TLAPS's axioms and for any values of the constants its `ASSUME`s hold
 of. A `USE` or `HIDE` of the module's gives or takes back facts and
 definitions of the theorems after it. A `BY` fact of a positional name
 (`<1>1!2`, `A!:`) cites the whole step or name; one that is an expression
-is not cited. A step's goal is of the module's definitions in order (`Valid`, of
+is not cited. A `BY` or `USE` of an earlier theorem of the module by its
+name cites it, if that theorem is assembled of its steps; so does one of a
+theorem of a module it extends, which the file then proves again, as its own
+(where its proof is written: `OMITTED` leaves nothing to prove;
+`tests/prove/EuclidEx`, of `GCD`'s `GCD1`-`GCD3`). Such a fact, and
+that of a step of no label (`<1>`), is tried after the step as it is (a step proved without it
+rests on neither): first as it stands, no operator unfolded in it, and last, within Lean's default
+heartbeats (`tla_capped`), where one that needs a cited theorem's also unfolds what
+that proof unfolds, `DEF` or not. A step's goal is of the module's definitions in order (`Valid`, of
 `S`); the theorem is then proved of `modSem`, the module as written
 (`<Thm>_holds`, by `sem_eq`). A temporal claim is stated only in the
 forms below (INV1, leads-to, refinement); other temporal steps are left open,
@@ -1310,20 +1395,40 @@ checker's verdicts are proved of, where the model has `Init` as an atom
 of the first state and `[Next]_v` as an action of each step.
 Each step is tried at once. A step whose `BY` cites the three premises
 of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`; the third not
-needed where `P` is `I`) is proved by `inv1`; any other is tried with `tla`, which unfolds the definitions,
+needed where `P` is `I`) is proved by `inv1`, also where `I` applies operators that take parameters,
+none applying itself (`tests/prove/InvOp`; where `I` is not known to be a state predicate it is left open
+and no `<Thm>_spec` is written). A subscript may be another name of the same one (`vars == x`, a step's `[Next]_vars`
+for the property's `[Next]_x`; `tests/prove/InvVars`). A `QED` that cites an earlier `Spec => []J` is proved too: of
+`J /\ I /\ [Next]_v => I'` for `[]I`, of `J /\ [Next]_v => [A]_w` for `[][A]_w` (`tests/prove/InvCite`).
+A step `BY PTL` that reads `[]P` of a hypothesis as `P` stays open where its claim names the temporal formula
+(`Spec => Inv`): that is read of one moment, where `[]` is `default`, which the axioms do not fix
+(`tests/prove/PtlBox`). Any other step is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, and where that fails, on each case of the
-action the conjunct names (`tla_split`; `tests/prove/Split`), with a budget of 4000000
-heartbeats, of which the cases have at most an eighth. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
+action the conjunct names (`tla_action_split`; `tests/prove/Split`), with a budget of 2000000
+thousand heartbeats (ten times Lean's default); a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
 `Append` and `\o` give (`Spec/TlaSeq.lean`; `tests/prove/SeqFacts`). Where `grind` fails,
 integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 `*`, `\div` and `%` (by a literal divisor), the orders and `IF`, and
-closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). A step it cannot prove is left
+closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). Last, each `IF a = b` is Lean's
+`if`, so a `CASE` on the condition picks a branch (`tests/prove/IfStep`). A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
-rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
-its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
+rests on `sorryAx`. So is any theorem of the file whose proof fails, by an
+error, its heartbeats or its recursion depth (`Spec/OpenOnError.lean`): the
+file builds (`tests/prove/OpenOnError`). As in TLAPS, a step unfolds only the definitions
+its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since
+(an operator by its symbol, `DEF **`; `tests/prove/OpSym`; but see a cited theorem, above);
 the others are opaque, and INV1's `QED` needs `DEF` of the names its
-claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
+claim unfolds (`Spec`). An opaque operator that reads its arguments only where it is applied (its body
+no `'`, `ENABLED`, `UNCHANGED`, `[A]_v` or temporal operator, applying only such operators:
+`pw?`, `Spec/Pointwise.lean`, run in the file by `kdecide`) means the same of arguments that mean the same
+at a moment (`plainMeaning_pointwise`, the file's `agree_X`). So `tla` takes `X(x, y)`, `x` and `y`
+variables, as `X` of their values there (`norm_X`), and, where the body reads no variable
+(`GCD` of `Divides`), a function of those values at any moment (`val_X`): `GCD(x, y) = GCD(M, N)`
+of `x = M` and `y = N`, and a cited `GCD3` of `GCD(m, n)`, meet (`tests/prove/EuclidEx`;
+`EuclidExBad`, whose false step stays open). A conditional holds where its branch does
+(`holds_cond`), and where the rest fails the integers and the operators' values are tried together
+(`tla_arith_grind`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
 `Mutex` and `TwoPhase` (two-phase commit, its messages records), all of
 it, for any number of processes; `MutexWrong`, a false step, and
@@ -1389,7 +1494,10 @@ modules it extends too.
 
 A module two others extend, as `TLAPS` often is, has its definitions once
 in a plain module's file, as SANY loads it once; `sem_eq` is then by
-`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`).
+`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`). Its side condition
+(`once?`) is proved a module and a definition at a time, each in a theorem
+of its own, with one theorem checked at a time: one `decide +kernel` over
+every definition took 7 to 12 GB on the largest modules.
 
 A module with instances is read as `ref` flattens it, without the static
 checks, which reject a module and change no definition
@@ -1453,18 +1561,27 @@ A module whose first `EXTENDS` has instances (`X_proof` over `X`) is read
 with `X` written in its place (`splice`, `Spec/Splice.lean`; `modSem_splice`,
 where `splices?` holds: what `X` extends and instantiates is plain, neither
 module has anything `LOCAL`, `X`'s instances are named, and `X` mentions no
-name the module's other `EXTENDS` export; `tests/prove/Splice`). Not yet: an
-`X` with instances that is extended after another module.
+name the module's other `EXTENDS` export; `tests/prove/Splice`). When the
+spliced module then reaches a plain module twice, `inline` is applied to it
+as well (`tests/prove/SpliceInline`). Not yet: an `X` with instances that is
+extended after another module.
+
+A module of theorems, as `SequenceTheorems`, may `LOCAL INSTANCE` one for
+their proofs, which no definition or statement of its own uses. Where that
+alone keeps the module from being plain, the file reads it without the
+instance (`prune`, `Spec/Prune.lean`; `modSem_prune` gives that this means
+the same where `prunes?` holds; `tests/prove/Pruned`), after the static
+checks of it as written (`tests/prove/PrunedClash`).
 
 Not yet, so of TLAPS-Bench's twelve modules that would list a definition twice
-only `Consensus/Voting` is read whole: one where `X` also lists a definition
-twice (`PaxosCommit_proof`); one where the duplicates come of an unnamed
-`LOCAL INSTANCE`, as `SequenceTheorems`' of `NaturalsInduction` (`tcp_proof`,
-`SumSequence`, `OpenAddressing_proof`, `Quicksort`,
-`SchedulingAllocator_proof`, `bcastByz`, `BlockingQueueFair_proofs`); and an
-instance of a module with `ENABLED` whose variables it substitutes
-(`EWD998_proof`, `BlockingQueueFair`). Their files do not build (`D_nodup` or
-`flat_ok` is false).
+`Consensus/Voting`, `Quicksort`, `SchedulingAllocator_proof`, `bcastByz`,
+`SumSequence`, `OpenAddressing_proof` and `tcp_proof` are read without one:
+one where `X` also lists a definition twice (`PaxosCommit_proof`); one with
+instances of its own beside (`BlockingQueueFair_proofs`); and an instance of a
+module with `ENABLED` whose variables it substitutes (`EWD998_proof`,
+`BlockingQueueFair`). Their files do not build (`D_nodup` or `flat_ok` is
+false); those of the last kind are not measured since such a module is
+twinned first.
 
 A `<Thm>_spec` over a constant set assumes (`h_v_s`) that ref gives it back
 in the order of `vs`, as it does where `vs` is canonical: not yet proved of
@@ -1501,17 +1618,19 @@ What the proofs rest on but do not cover, each checked another way:
   definition of that part (`withParts`, `select`, `Manyanlib/Ref/Check.lean`,
   `Manyanlib/Ref/Parse.lean`: read as the parser is, not proved), is `modSem`
   (`Manyanlib/Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
-  in it are as Specifying Systems §17.8 has them; an `ENABLED A` of the
-  instantiated module is not: `modSem` reads it as `ENABLED` of the
-  substituted `A`, where §17.8 first renames the module's primed
-  variables in `A` apart, as `manyan-sem` does (`Expr.instEnabled`).
-  So "proved as written" takes no `ENABLED` of an instance that
-  substitutes a variable (`InstOk.noEnabled`). Where the instance keeps
-  every variable it does, and there the two readings differ only where
-  an operator passed in primes a variable under `N`'s `ENABLED`
-  (`Try(A) == ENABLED (q' = 1 /\ A)` of `INSTANCE N`, `Try(q' = 2)`): `modSem`, as
-  `manyan-sem` and TLC, reads both primes as the one variable's, FALSE;
-  §17.8 renames `N`'s own apart, TRUE. Fixing `modSem` to §17.8 is open.
+  in it, and an `ENABLED` in an instantiated module's own definitions, are
+  as Specifying Systems §17.8 has them (`twinOf`: each primed variable
+  under it renamed apart). Not yet: an `ENABLED` in a module the
+  instantiated one `EXTENDS` (`prove` refuses it), one reached through a
+  nested instance's arguments, and `WF_` and `SF_` (#898).
+  `prove` replaces each instantiated module with its twin first
+  (`modSem_twin`), and proves of the result where flattening then renames
+  nothing. `manyan-sem model` marks `ENABLED` instead; `modSem` is proved
+  to mean what its flattening means with each mark read as unmarked
+  (`modSem_eq_unmarked`, `join_try` on `Try(q' = 2)`), and what `atomIn`
+  reads of a marked `ENABLED` is that unmarked one, its parameters given
+  values (`atomIn_eq_twin`). That the evaluator reads a mark so elsewhere,
+  and any verdict theorem over a mark, are not proved (#916).
   Flattening is proved to keep that meaning for a module that, with
   each it extends, has no `LOCAL` definition and no `INSTANCE` but of
   a standard module (`LOCAL INSTANCE Naturals`, as Bags and
@@ -1528,9 +1647,10 @@ What the proofs rest on but do not cover, each checked another way:
   `I == INSTANCE N WITH c <- e` or `INSTANCE N WITH c <- e`
   (`flatten_instances`,
   `Manyanlib/Ref/Spec/Instances.lean`), where each `N`, with each module it
-  extends, is such a module, `N` has no
-  `ENABLED` unless the instance keeps each of its variables (`WF_v(A)`
-  of `INSTANCE N`, `tests/ref/InstEn`), no recursive definition, each
+  extends, is such a module, flattening marks no `ENABLED`, `WF_` or
+  `SF_` of `N` (`N` has none, keeps each of its variables as `WF_v(A)`
+  of `INSTANCE N` does, `tests/ref/InstEn`, or is a twin already,
+  `modSem_twin`), no recursive definition, each
   `e` for a constant that takes arguments, `Op(_)`, is a `LAMBDA` of
   as many parameters, a name bound there or an operator of the prelude
   (`Cardinality`; flattening defines `I!$Op(#p0, ..)`, its arguments read as values,
@@ -1601,7 +1721,8 @@ What the proofs rest on but do not cover, each checked another way:
   substitution may name a definition before it (`tests/ref/OpNest`).
   Flattening other instances (an instance with parameters of a module
   that itself instantiates, of a module with `LOCAL` definitions,
-  `ENABLED` where a variable is substituted) and a module that extends one
+  a substituted variable's `ENABLED` in a module the instantiated one
+  extends) and a module that extends one
   with an instance of a module of its own are not yet proved to keep it:
   `tests/ref` and the specs of `tests/spec` check it, and mutants of it
   are caught.

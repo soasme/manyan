@@ -40,3 +40,25 @@ example (M : Model Nat) (hM : M.Axioms) (ν : Assign Nat) (hν : ν.Ok) (v : Nat
         · cases ha)
 
 #guard typedRows.any (·.src == "Head(s)")
+
+/-! `tla_frame`: a clause of the invariant over variables a branch leaves as they were. -/
+section Frame
+variable {U : Type} (s t : String → U) (P Q : U → Prop)
+
+example (h : (P (s "x") ∧ Q (s "y")) ∧ ((t "x" = s "x" ∧ t "y" = s "y") ∨ (t "y" = s "x" ∧ t "x" = s "x"))) :
+    P (t "x") := by
+  tla_frame
+
+/-- A branch that sets `x`: nothing is framed. -/
+example (hP : ∀ v, P v) (_h : (P (s "x") ∧ Q (s "y")) ∧ ((t "x" = s "x" ∧ t "y" = s "y") ∨ t "x" = s "y")) :
+    P (t "x") := by
+  fail_if_success tla_frame
+  exact hP _
+
+/-- Where every branch sets `x`. -/
+example (hP : ∀ v, P v) (_h : (P (s "x") ∧ Q (s "y")) ∧ (t "x" = s "y" ∨ t "x" = s "y")) :
+    P (t "x") := by
+  fail_if_success tla_frame
+  exact hP _
+
+end Frame

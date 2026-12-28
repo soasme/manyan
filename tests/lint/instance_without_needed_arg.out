@@ -1,0 +1,6 @@
+SEMANTIC ERROR
+line 6, col 13 to line 6, col 18 of module instance_without_needed_arg
+The operator Edge requires 0 arguments.
+line 9, col 1 to line 9, col 23 of module instance_without_needed_arg
+Wrong number of arguments (0) given to operator 'Edge',
+which requires 1 arguments.

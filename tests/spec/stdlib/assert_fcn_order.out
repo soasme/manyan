@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 52 of module assert_fcn_order failed.
+The first argument of Assert evaluated to FALSE; the second argument was:
+[fld1 |-> 0, fld2 |-> 0]
+exit 10

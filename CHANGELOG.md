@@ -1,5 +1,54 @@
 Unreleased:
 
+- manyan-sem prove: prove the parts of a tuple known by membership or equality,
+  as `t[1]` of `t \in {<<1, 2>>}` or `t \in S \X T` (#180).
+- manyan-sem prove: read a `PICK` of a tuple, `PICK <<a, b>> \in S : p`, which
+  left its step open (#180).
+- manyan-sem prove: a module of some 300 definitions, as ZooKeeper_LowLevel/ZkV3_7_0,
+  builds: its `sem_eq` has 4,000,000 heartbeats and leaves open a fact the
+  kernel cannot compute (#376).
+- manyan-sem prove: a fact the kernel finds false in the proof of a flattened
+  module or of `<Thm>_spec` is left open as `sorry`, so Paxos/Voting builds,
+  where it stopped with errors (#178).
+2026-12-26 0.36.1:
+
+- The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
+  backslash inside a string (#628).
+- A -join worker read past a coordinator's message cut short of the lengths it
+  gave (#666).
+- A TLCSet counter in an action ended lower than TLC's under WF, SF or a
+  <>[] of ENABLED, which TLC evaluates twice in a state (#440).
+- TLCGet("config") lacked the install and the fingerprint, which TLC has (#439).
+- An INSTANCE was accepted where the module defines with arguments a name the
+  instanced module declares as a constant or variable (#202).
+- -backend-install crashed when another process removed the install between
+  its two looks (#667).
+- A NUL byte in a string of the configuration was read as the byte 0x01, so
+  two different strings were equal (#626).
+- SYMMETRY naming a declared constant whose value is {} crashed (#618).
+- A -join worker removed any file a coordinator named after a NUL byte in a
+  file name, without -allow-io (#621).
+- -lint refused `[]` or `<>` over a LET with an action, where SANY accepts it
+  (#442).
+- -lint refused the name of a DEFINE step in a DEF list, where SANY accepts it
+  (#443).
+- -lint accepted `!:` after an operand selector, or not after a name, where SANY
+  refuses it (#444).
+- -lint accepted a selector of an update of EXCEPT, as `E!2`, where SANY refuses it
+  (#445).
+- -lint accepted a label on a nested ASSUME ... PROVE where a label is not allowed,
+  where SANY refuses it (#446).
+- -lint accepted an INSTANCE step of a module nested in the file, where SANY reads
+  it as a file too and reports it twice defined (#448).
+- -lint accepted proofs nested more than 100 deep, where SANY stops with a parse
+  error (#447).
+- A tab between the dashes of a module header and MODULE was read as a header,
+  where SANY gives a parse error (#449).
+- -lint gave other errors than SANY for built-in operator symbols declared, an
+  instance of a parameterized module in a path, an INSTANCE that meets an
+  operator for a constant, a LET that hides a parameter, a step named `<*>a`,
+  an undefined operator symbol as an argument, a step HAVE, TAKE or WITNESS
+  with a proof, `WF_[v]`, `{a ∈ b : c ∈ d}` and `-|-` (part of #450).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
@@ -29,6 +78,25 @@ Unreleased:
 - `-strict` reported a violation no fair behavior has, or missed one, for a
   temporal property under SYMMETRY; it now checks such a model without the
   symmetry (#523).
+- `LET IN e`, with no definition, was accepted; it is a parse error, as
+  SANY's (#520).
+- A LET's f[x \in S] applied, then used whole (DOMAIN f), evaluated every
+  element again; it is one value, lazy where applied first, as TLC (#397).
+- A SPECIFICATION built through an operator argument had no initial state
+  predicate (#382).
+- A CONSTANT of the configuration may name an instance's definition, I!D = v
+  or I!D <- E, as TLC (#393).
+- TLCSet of a value holding a set of mixed kinds was an error (#399).
+- CommunityModules' PointOnLine, DyadicRationals' Reduce and Half, and
+  UndirectedGraphs' SimplePath and AreConnectedIn give what TLC's Java
+  gives (#401).
+- A POSTCONDITION using _Possible's _Counts, or TLCGet("all:named"), saw no
+  counts of the _POSSIBLE predicates (#405).
+- A product or record set with an empty factor, beside values TLC cannot
+  compare, raised a comparison error on =, Cardinality or \A (#398).
+- `ToString` and `Assert` showed the pairs of a function made by `@@`, and the
+  fields of a record in `Assert`, in the order of the names, where TLC shows
+  them as written (#558).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
@@ -51,6 +119,9 @@ Unreleased:
   through a named instance, as the module has it (#388), as TLC.
 - A model value is in no `Seq(S)`, function, record or product set:
   `FALSE`, as TLC, not an error (#394).
+- Under a VIEW, a property was violated by a fair step back to a state that
+  follows another such step, where TLC sees only the first; `-strict` still
+  reports it (#497).
 
 2026-12-25 0.36.0:
 

@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Young is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ years = 0
+/\ age = 0
+
+State 2: <Step line 6, col 9 to line 6, col 22 of module alias_conditional_field_order>
+/\ years = 1
+/\ age = 12
+
+State 3: <Step line 6, col 9 to line 6, col 22 of module alias_conditional_field_order>
+/\ years = 2
+/\ age = 24
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
