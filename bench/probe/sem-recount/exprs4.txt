@@ -1,0 +1,16 @@
+LET Id(S) == S IN Id(Nat)
+LET Id(S) == S IN 3 \in Id(Nat)
+LET Id(S) == S IN Id(Nat) = Nat
+LET N == Nat IN 3 \in N
+LET N == Nat IN N
+LET Id(S) == S IN Id(Int)
+LET Id(S) == S IN 3 \in Id(Int)
+LET Id(S) == S IN <<Id(Nat)>>
+LET F(S) == 3 \in S IN F(Nat)
+LET F(S) == 3 \in S IN F(Nat \ {5})
+LET Id(S) == S IN 3 \in Id(Nat \ {5})
+Nat
+<<Nat>>
+3 \in (Nat \cup {-1})
+LET f == [x \in Nat |-> x] IN DOMAIN f
+LET Id(S) == S IN DOMAIN [x \in Id(Nat) |-> x]

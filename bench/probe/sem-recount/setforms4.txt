@@ -1,0 +1,18 @@
+LET F(a) == a + 1 IN F(n) = n + 1
+LET F(a) == {a} IN F(n) = {n}
+LET F(a) == {a, 2} IN F(n) = {n, 2}
+LET F(S) == Cardinality(S) IN F({n}) = 1
+LET F(S) == 1 IN F({n}) = 1
+LET F(S) == 1 IN F({1}) = 1
+LET F(S) == S IN F({1}) = {1}
+LET F(S) == S IN F({n}) = {n}
+LET F(S) == S IN F({n, 2}) = {n, 2}
+LET F(S) == S IN F(<<n>>) = <<n>>
+LET F(S) == S IN F([a |-> n]) = [a |-> n]
+LET F(S) == S IN F([a |-> n]).a = n
+LET F(S) == S IN F({<<n, 2>>}) = {<<n, 2>>}
+LET F(S) == S IN F(n) = n
+LET F(S) == S IN F({1} \X {n}) = {<<1, n>>}
+LET F(S) == S IN F({x \in {1,2} : x = n}) = {n}
+LET G(a) == a IN LET F(S) == G(S) IN F({n}) = {n}
+LET F(S, k) == S \cup {k} IN F({1}, n) = {1, n}

@@ -1,0 +1,43 @@
+LET Id(S) == S IN Id({n, 2}) = {n, 2}
+LET Id(S) == S IN Id({n}) = {n}
+LET Id(S) == S IN Id(1..n) = 1..n
+LET Id(S) == S IN Id({n} \cup {2}) = {n, 2}
+LET Id(S) == S IN Id({n} \cap {1, n}) = {n}
+LET Id(S) == S IN Id({1, 2} \ {n}) # {}
+LET Id(S) == S IN Id({x \in {1,2,3} : x > n}) # {}
+LET Id(S) == S IN Id({x + n : x \in {1,2}}) # {}
+LET Id(S) == S IN Id(SUBSET {n}) # {}
+LET Id(S) == S IN Id(UNION {{n}}) = {n}
+LET Id(S, T) == S \cup T IN Id({n}, {2}) = {n, 2}
+LET Id(S, T) == S \cap T IN Id({n, 2}, {2}) = {2}
+LET Id(S, T) == S \ T IN Id({n, 2}, {2}) = {n}
+LET Un(S) == UNION S IN Un({{n}, {2}}) = {n, 2}
+LET P(S) == S \X {2} IN P({n}) = {<<n, 2>>}
+LET Ex(S) == \E x \in S : x = n IN Ex({n, 2})
+LET Ex(S) == \E x \in S : x = n IN Ex({n} \cup {2})
+LET Ex(S) == \E x \in S : x = n IN Ex({x \in {1,2,3} : x > 0})
+LET Ex(S) == \E x \in S : x = n IN Ex(UNION {{n}})
+LET Ex(S) == \E x \in S : x = n IN Ex({n} \X {2} \X {3} = {})
+LET Ex(S) == \E x \in S : x = n IN Ex(1..3)
+{x \in {1,2} \cup {3} : x > n} # {}
+{x \in {n} \cup {3} : x > 1} # {}
+{x \in UNION {{n}, {2}} : x > 1} # {}
+{x \in {1,2} \X {n} : x[2] = n} # {}
+{x \in [a : {n}] : x.a = n} # {}
+{x \in [{1} -> {n}] : x[1] = n} # {}
+{x \in SUBSET {n} : x = {}} # {}
+{x \in {y \in {1,2,3} : y > 1} : x > n} # {}
+{x \in {n, 2} : x > 1} = {2}
+{x \in {n, 2} : x > 1}
+{x \in {n} \cup {2} : x > 1} = {2}
+{x \in {n} \cap {1,2,3} : x > 0} = {n}
+{x \in {1,2,3} \ {n} : x > 0} # {}
+{x \in 1..3 : x # n} # {}
+{x \in 1..n : x = 1} = {1}
+{<<a, b>> \in {1, 2} \X {n} : a = 2} = {<<2, n>>}
+{<<a, b>> \in {1, 2} \X {3} : a = n} # {}
+{<<a, b>> \in {1, 2} \X {n} : a = 2}
+{[a |-> x] : x \in {x \in {1,2} : x > n}} # {}
+{x \in {1,2} : x > n} \cup {5} # {}
+{x \in {1,2} : x > n} \cup {5} = {5}
+({x \in {1,2} : x > n} \cup {5}) # {}

@@ -1,0 +1,75 @@
+({n} \cup {2}) = {n, 2}
+<<{n} \cup {2}>> = <<{n, 2}>>
+[a |-> {n} \cap {1,2}] = [a |-> {1} \cap {n}]
+{n} \cup {2} \subseteq {1,2,3}
+{x \in SUBSET {n, 2} : n \in x} = {{n}, {n, 2}}
+Cardinality({x \in SUBSET {1, 2, 3} : n \in x}) = 4
+{x \in {1,2,3} \X {4} : x[1] > n} # {}
+<<{x \in SUBSET {n} : x # {}}>>[1] = {{n}}
+{y \in [{1,2} -> {n}] : TRUE} = {<<n, n>>}
+{y \in [a : {n}, b : {2}] : y.a = n} = {[a |-> n, b |-> 2]}
+UNION SUBSET {n, 2} = {n, 2}
+UNION {SUBSET {n}, {{2}}} = {{}, {n}, {2}}
+<<UNION SUBSET {n}>>[1] = {n}
+SUBSET {n} = {{}, {n}}
+SUBSET ({n} \cup {2}) = SUBSET {n, 2}
+<<SUBSET {n}, SUBSET {2}>> = <<{{}, {n}}, {{}, {2}}>>
+[a |-> SUBSET {n}].a = {{}, {n}}
+[[a |-> SUBSET {n}] EXCEPT !.a = {}].a = {}
+{SUBSET {n}} = {{{}, {n}}}
+(SUBSET {n}) \cup {{2}} = {{}, {n}, {2}}
+(SUBSET {n, 2}) \ {{}} # {}
+Cardinality(SUBSET {n, 2}) = 4
+{s \in SUBSET {1,2,3} : Cardinality(s) = n} # {}
+{<<s, t>> \in SUBSET {1} \X SUBSET {2} : s = {} } # {}
+[S \in SUBSET {1,2} |-> Cardinality(S)][{1}] = 1
+[{1,2} -> {n}] = {<<n, n>>}
+[{1} -> {n, 2}] = {<<n>>, <<2>>}
+Cardinality([{1,2} -> {n, 3}]) = 4
+<<[{1} -> {n}]>>[1] = {<<n>>}
+[a : {n}, b : {2}] = {[a |-> n, b |-> 2]}
+[a : {n, 2}] = {[a |-> n], [a |-> 2]}
+<<[a : {n}]>>[1] = {[a |-> n]}
+Cardinality([a : {1,2}, b : {n, 3}]) = 4
+{n} \X {2} = {<<n, 2>>}
+{n, 2} \X {3} = {<<n, 3>>, <<2, 3>>}
+Cardinality({n} \X {1,2} \X {3}) = 2
+<<{n} \X {2}>>[1] = {<<n, 2>>}
+<<n, 2>> \in {n} \X {2}
+<<n, 2, 3>> \in {n} \X {2} \X {3}
+({n} \X {2}) \X {3} = {<<<<n, 2>>, 3>>}
+{<<a, b>> \in {1,2} \X {n} : a = 1} = {<<1, n>>}
+<<SUBSET {n}>> \in Seq(SUBSET {n})
+<<SUBSET {n}>> \notin [Nat -> SUBSET {n}]
+<<{n}>> \in Seq(SUBSET {n})
+<<n>> \in [{1} -> {n, 2}]
+\E s \in SUBSET {n, 2} : s = {n}
+\A s \in SUBSET {n} : s \subseteq {n}
+TRUE
+(CHOOSE s \in SUBSET {n} : s # {}) = {n}
+IF n = 1 THEN SUBSET {n} = {{}, {1}} ELSE TRUE
+LET S == SUBSET {n} IN S = {{}, {n}}
+LET S == SUBSET {n} IN {n} \in S
+LET S(k) == SUBSET {k} IN S(n) = {{}, {n}}
+LET P == {n} \X {2} IN P = {<<n, 2>>}
+LET P == [{1} -> {n}] IN P = {<<n>>}
+LET R == [a : {n}] IN R = {[a |-> n]}
+LET U == {n} \cup {2} IN U = {n, 2}
+LET U == {n} \cup {2} IN <<U>> = <<{n, 2}>>
+LET F == [x \in Nat |-> x] IN F[n] = n
+LET F == [x \in Nat |-> x] IN [F EXCEPT ![n] = 7][n] = 7
+LET F == [x \in Nat |-> x] IN DOMAIN F = Nat
+LET F == [x \in Nat |-> x + n] IN F[1] = 1 + n
+LET F == [i \in Nat |-> [j \in Nat |-> i + j]] IN F[n][1] = n + 1
+[i \in Nat |-> [j \in Nat |-> i + j]][n][1] = n + 1
+[[i \in Nat |-> i] EXCEPT ![n] = 0][n] = 0
+[i \in Nat |-> i] = [i \in Nat |-> i]
+[i \in Nat |-> i][n] = n
+DOMAIN [i \in Nat |-> i] = Nat
+<<[i \in Nat |-> i]>>[1][n] = n
+[a |-> [i \in Nat |-> i]].a[n] = n
+[i \in Nat |-> {i}][n] = {n}
+[i \in Nat |-> SUBSET {i}][n] = {{}, {n}}
+[i \in Nat |-> {i} \cup {1}][n] = {n, 1}
+[i \in Int |-> i][n] = n
+[i \in 1..3 |-> i] = <<1, 2, 3>>
