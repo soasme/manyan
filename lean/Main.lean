@@ -394,7 +394,7 @@ def proof (args : List String) : IO UInt32 := do
     let cfg₀ := cfg
     let (m, cfg) ← Manyanlib.checked mods m cfg
     -- the overrides `checked` wrote in place, `Nat <- NatOverride`
-    let O := cfg₀.substs.filter (!cfg.substs.contains ·)
+    let O := Manyanlib.writtenOverrides cfg₀ m cfg
     let Ns := cfg.allSubsts.map Prod.fst
     match hw : mkWorld m cfg with
     | .error e => throw e

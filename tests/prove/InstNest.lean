@@ -23,10 +23,7 @@ def m : Module :=
     instances := [{ name := "V", params := [], module := "InstNestN", substs := [("y", .name "x")], isLocal := false, after := 0 }],
     assumes := [],
     defs := [
-      ("Refines", [], .op
-  "=>"
-  [.name "V!NInit",
-   .op "=" [.name "x", .int 0]])] }
+      ("Refines", [], .op "=>" [.name "V!NInit", .op "=" [.name "x", .int 0]])] }
 
 def mods : List Module := [
   { name := "InstNestN", extends_ := [], consts := [], vars := ["y"],
@@ -69,10 +66,7 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("V!K!$z", [], .name "V!$y"),
   ("V!K!KInit", [], .op "=" [.name "V!K!$z", .int 0]),
   ("V!NInit", [], .name "V!K!KInit"),
-  ("Refines", [], .op
-  "=>"
-  [.name "V!NInit",
-   .op "=" [.name "x", .int 0]])]
+  ("Refines", [], .op "=>" [.name "V!NInit", .op "=" [.name "x", .int 0]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["V!$y", "V!K!$z"]
@@ -135,10 +129,7 @@ theorem «lookup_V!NInit» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Refines == V!NInit => x = 0 -/
 theorem «lookup_Refines» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Refines" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "V!NInit",
-   .op "=" [.name "x", .int 0]]))) :=
+    (S M c).lookup "Refines" = some (.exp (M.den (S M c) (.op "=>" [.name "V!NInit", .op "=" [.name "x", .int 0]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -340,10 +331,7 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM V!NInit => x = 0 -/
 def claim_Refines : Expr :=
-  .op
-  "=>"
-  [.name "V!NInit",
-   .op "=" [.name "x", .int 0]]
+  .op "=>" [.name "V!NInit", .op "=" [.name "x", .int 0]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

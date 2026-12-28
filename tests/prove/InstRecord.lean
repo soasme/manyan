@@ -24,60 +24,13 @@ def m : Module :=
     instances := [{ name := "C", params := [], module := "InstRecordBase", substs := [], isLocal := false, after := 7 }],
     assumes := [],
     defs := [
-      ("T", [], .recordSet
-  [("lo", .name "Nat"), ("hi", .name "Nat")]),
-      ("TypeOK", [], .op
-  "\\in"
-  [.name "s",
-   .op "->" [.name "P", .name "T"]]),
-      ("Init", [], .op
-  "="
-  [.name "s",
-   .bind
-     (.fcn)
-     "p"
-     (.name "P")
-     (.record
-       [("lo", .int 0), ("hi", .int 0)])]),
-      ("Set", ["p", "b"], .op
-  "/\\"
-  [.op
-     "<"
-     [.op
-        "app"
-        [.op "app" [.name "s", .name "p"],
-         .str "lo"],
-      .name "b"],
-   .op
-     "="
-     [.op "'" [.name "s"],
-      .except
-        (.name "s")
-        [([.name "p", .str "lo"],
-          .name "b")]]]),
-      ("Next", [], .bind
-  (.ex)
-  "p"
-  (.name "P")
-  (.bind
-    (.ex)
-    "b"
-    (.name "Nat")
-    (.op "Set" [.name "p", .name "b"]))),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]),
-      ("m", [], .bind
-  (.fcn)
-  "p"
-  (.name "P")
-  (.op
-    "app"
-    [.op "app" [.name "s", .name "p"],
-     .str "lo"])),
+      ("T", [], .recordSet [("lo", .name "Nat"), ("hi", .name "Nat")]),
+      ("TypeOK", [], .op "\\in" [.name "s", .op "->" [.name "P", .name "T"]]),
+      ("Init", [], .op "=" [.name "s", .bind (.fcn) "p" (.name "P") (.record [("lo", .int 0), ("hi", .int 0)])]),
+      ("Set", ["p", "b"], .op "/\\" [.op "<" [.op "app" [.op "app" [.name "s", .name "p"], .str "lo"], .name "b"], .op "=" [.op "'" [.name "s"], .except (.name "s") [([.name "p", .str "lo"], .name "b")]]]),
+      ("Next", [], .bind (.ex) "p" (.name "P") (.bind (.ex) "b" (.name "Nat") (.op "Set" [.name "p", .name "b"]))),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]),
+      ("m", [], .bind (.fcn) "p" (.name "P") (.op "app" [.op "app" [.name "s", .name "p"], .str "lo"])),
       ("Refines", [], .op "=>" [.name "Spec", .name "C!Spec"])] }
 
 def mods : List Module := [
@@ -94,41 +47,10 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Init", [], .op
-  "="
-  [.name "m",
-   .bind
-     (.fcn)
-     "p"
-     (.name "P")
-     (.int 0)]),
-      ("Raise", ["p", "b"], .op
-  "/\\"
-  [.op
-     "<"
-     [.op "app" [.name "m", .name "p"],
-      .name "b"],
-   .op
-     "="
-     [.op "'" [.name "m"],
-      .except
-        (.name "m")
-        [([.name "p"], .name "b")]]]),
-      ("Next", [], .bind
-  (.ex)
-  "p"
-  (.name "P")
-  (.bind
-    (.ex)
-    "b"
-    (.name "Nat")
-    (.op "Raise" [.name "p", .name "b"]))),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "m"]]])] }]
+      ("Init", [], .op "=" [.name "m", .bind (.fcn) "p" (.name "P") (.int 0)]),
+      ("Raise", ["p", "b"], .op "/\\" [.op "<" [.op "app" [.name "m", .name "p"], .name "b"], .op "=" [.op "'" [.name "m"], .except (.name "m") [([.name "p"], .name "b")]]]),
+      ("Next", [], .bind (.ex) "p" (.name "P") (.bind (.ex) "b" (.name "Nat") (.op "Raise" [.name "p", .name "b"]))),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "m"]]])] }]
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := ["P"]
@@ -156,99 +78,19 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
-  ("T", [], .recordSet
-  [("lo", .name "Nat"), ("hi", .name "Nat")]),
-  ("TypeOK", [], .op
-  "\\in"
-  [.name "s",
-   .op "->" [.name "P", .name "T"]]),
-  ("Init", [], .op
-  "="
-  [.name "s",
-   .bind
-     (.fcn)
-     "p"
-     (.name "P")
-     (.record
-       [("lo", .int 0), ("hi", .int 0)])]),
-  ("Set", ["p", "b"], .op
-  "/\\"
-  [.op
-     "<"
-     [.op
-        "app"
-        [.op "app" [.name "s", .name "p"],
-         .str "lo"],
-      .name "b"],
-   .op
-     "="
-     [.op "'" [.name "s"],
-      .except
-        (.name "s")
-        [([.name "p", .str "lo"],
-          .name "b")]]]),
-  ("Next", [], .bind
-  (.ex)
-  "p"
-  (.name "P")
-  (.bind
-    (.ex)
-    "b"
-    (.name "Nat")
-    (.op "Set" [.name "p", .name "b"]))),
-  ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]),
-  ("m", [], .bind
-  (.fcn)
-  "p"
-  (.name "P")
-  (.op
-    "app"
-    [.op "app" [.name "s", .name "p"],
-     .str "lo"])),
+  ("T", [], .recordSet [("lo", .name "Nat"), ("hi", .name "Nat")]),
+  ("TypeOK", [], .op "\\in" [.name "s", .op "->" [.name "P", .name "T"]]),
+  ("Init", [], .op "=" [.name "s", .bind (.fcn) "p" (.name "P") (.record [("lo", .int 0), ("hi", .int 0)])]),
+  ("Set", ["p", "b"], .op "/\\" [.op "<" [.op "app" [.op "app" [.name "s", .name "p"], .str "lo"], .name "b"], .op "=" [.op "'" [.name "s"], .except (.name "s") [([.name "p", .str "lo"], .name "b")]]]),
+  ("Next", [], .bind (.ex) "p" (.name "P") (.bind (.ex) "b" (.name "Nat") (.op "Set" [.name "p", .name "b"]))),
+  ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]),
+  ("m", [], .bind (.fcn) "p" (.name "P") (.op "app" [.op "app" [.name "s", .name "p"], .str "lo"])),
   ("C!$m", [], .name "m"),
   ("C!$P", [], .name "P"),
-  ("C!Init", [], .op
-  "="
-  [.name "C!$m",
-   .bind
-     (.fcn)
-     "p"
-     (.name "C!$P")
-     (.int 0)]),
-  ("C!Raise", ["p", "b"], .op
-  "/\\"
-  [.op
-     "<"
-     [.op "app" [.name "C!$m", .name "p"],
-      .name "b"],
-   .op
-     "="
-     [.op "'" [.name "C!$m"],
-      .except
-        (.name "C!$m")
-        [([.name "p"], .name "b")]]]),
-  ("C!Next", [], .bind
-  (.ex)
-  "p"
-  (.name "C!$P")
-  (.bind
-    (.ex)
-    "b"
-    (.name "Nat")
-    (.op "C!Raise" [.name "p", .name "b"]))),
-  ("C!Spec", [], .op
-  "/\\"
-  [.name "C!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "C!Next", .name "C!$m"]]]),
+  ("C!Init", [], .op "=" [.name "C!$m", .bind (.fcn) "p" (.name "C!$P") (.int 0)]),
+  ("C!Raise", ["p", "b"], .op "/\\" [.op "<" [.op "app" [.name "C!$m", .name "p"], .name "b"], .op "=" [.op "'" [.name "C!$m"], .except (.name "C!$m") [([.name "p"], .name "b")]]]),
+  ("C!Next", [], .bind (.ex) "p" (.name "C!$P") (.bind (.ex) "b" (.name "Nat") (.op "C!Raise" [.name "p", .name "b"]))),
+  ("C!Spec", [], .op "/\\" [.name "C!Init", .op "[]" [.op "[A]_" [.name "C!Next", .name "C!$m"]]]),
   ("Refines", [], .op "=>" [.name "Spec", .name "C!Spec"])]
 
 /-- An expression that names none of the names the flattening makes. -/
@@ -355,90 +197,43 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- T == [lo : Nat, hi : Nat] -/
 theorem «lookup_T» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "T" = some (.exp (M.den (S M c) (.recordSet
-  [("lo", .name "Nat"), ("hi", .name "Nat")]))) :=
+    (S M c).lookup "T" = some (.exp (M.den (S M c) (.recordSet [("lo", .name "Nat"), ("hi", .name "Nat")]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- TypeOK == s \in [P -> T] -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "s",
-   .op "->" [.name "P", .name "T"]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "s", .op "->" [.name "P", .name "T"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Init == s = [p \in P |-> [lo |-> 0, hi |-> 0]] -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "="
-  [.name "s",
-   .bind
-     (.fcn)
-     "p"
-     (.name "P")
-     (.record
-       [("lo", .int 0), ("hi", .int 0)])]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "=" [.name "s", .bind (.fcn) "p" (.name "P") (.record [("lo", .int 0), ("hi", .int 0)])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Set(p, b) == s[p]["lo"] < b /\ s' = [s EXCEPT ![p]["lo"] = b] -/
 theorem «lookup_Set» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Set" = some (.op fun as => M.den (M.bindParams ["p", "b"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "<"
-     [.op
-        "app"
-        [.op "app" [.name "s", .name "p"],
-         .str "lo"],
-      .name "b"],
-   .op
-     "="
-     [.op "'" [.name "s"],
-      .except
-        (.name "s")
-        [([.name "p", .str "lo"],
-          .name "b")]]])) :=
+    (S M c).lookup "Set" = some (.op fun as => M.den (M.bindParams ["p", "b"] as ++ S M c) (.op "/\\" [.op "<" [.op "app" [.op "app" [.name "s", .name "p"], .str "lo"], .name "b"], .op "=" [.op "'" [.name "s"], .except (.name "s") [([.name "p", .str "lo"], .name "b")]]])) :=
   lookup_flat (D := D) (ps := ["p", "b"]) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Next == \E p \in P : \E b \in Nat : Set(p, b) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.name "P")
-  (.bind
-    (.ex)
-    "b"
-    (.name "Nat")
-    (.op "Set" [.name "p", .name "b"]))))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.name "P") (.bind (.ex) "b" (.name "Nat") (.op "Set" [.name "p", .name "b"]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_s -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- m == [p \in P |-> s[p]["lo"]] -/
 theorem «lookup_m» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "m" = some (.exp (M.den (S M c) (.bind
-  (.fcn)
-  "p"
-  (.name "P")
-  (.op
-    "app"
-    [.op "app" [.name "s", .name "p"],
-     .str "lo"])))) :=
+    (S M c).lookup "m" = some (.exp (M.den (S M c) (.bind (.fcn) "p" (.name "P") (.op "app" [.op "app" [.name "s", .name "p"], .str "lo"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
@@ -456,58 +251,25 @@ theorem «lookup_C!$P» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- C!Init == ? -/
 theorem «lookup_C!Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "C!Init" = some (.exp (M.den (S M c) (.op
-  "="
-  [.name "C!$m",
-   .bind
-     (.fcn)
-     "p"
-     (.name "C!$P")
-     (.int 0)]))) :=
+    (S M c).lookup "C!Init" = some (.exp (M.den (S M c) (.op "=" [.name "C!$m", .bind (.fcn) "p" (.name "C!$P") (.int 0)]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
 /-- C!Raise(p, b) == ? -/
 theorem «lookup_C!Raise» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "C!Raise" = some (.op fun as => M.den (M.bindParams ["p", "b"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "<"
-     [.op "app" [.name "C!$m", .name "p"],
-      .name "b"],
-   .op
-     "="
-     [.op "'" [.name "C!$m"],
-      .except
-        (.name "C!$m")
-        [([.name "p"], .name "b")]]])) :=
+    (S M c).lookup "C!Raise" = some (.op fun as => M.den (M.bindParams ["p", "b"] as ++ S M c) (.op "/\\" [.op "<" [.op "app" [.name "C!$m", .name "p"], .name "b"], .op "=" [.op "'" [.name "C!$m"], .except (.name "C!$m") [([.name "p"], .name "b")]]])) :=
   lookup_flat (D := D) (ps := ["p", "b"]) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- C!Next == ? -/
 theorem «lookup_C!Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "C!Next" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.name "C!$P")
-  (.bind
-    (.ex)
-    "b"
-    (.name "Nat")
-    (.op "C!Raise" [.name "p", .name "b"]))))) :=
+    (S M c).lookup "C!Next" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.name "C!$P") (.bind (.ex) "b" (.name "Nat") (.op "C!Raise" [.name "p", .name "b"]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
 /-- C!Spec == ? -/
 theorem «lookup_C!Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "C!Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "C!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "C!Next", .name "C!$m"]]]))) :=
+    (S M c).lookup "C!Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "C!Init", .op "[]" [.op "[A]_" [.name "C!Next", .name "C!$m"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 15) rfl)
     (by decide +kernel)
 
@@ -767,129 +529,35 @@ def claim_Refines_12 : Expr :=
 
 /-- <1>3. TypeOK /\ [Next]_s => TypeOK' -/
 def claim_Refines_13 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "[A]_" [.name "Next", .name "s"]],
-   .op "'" [.name "TypeOK"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .op "[A]_" [.name "Next", .name "s"]], .op "'" [.name "TypeOK"]]
 
 /-- <2>1. UNCHANGED s => UNCHANGED m -/
 def claim_Refines_14_21 : Expr :=
-  .op
-  "=>"
-  [.op "UNCHANGED" [.name "s"],
-   .op "UNCHANGED" [.name "m"]]
+  .op "=>" [.op "UNCHANGED" [.name "s"], .op "UNCHANGED" [.name "m"]]
 
 /-- <3>. SUFFICES C!Raise(p, b) -/
 def claim_Refines_14_22_3 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "p"
-     (.name "P")
-     (.bind
-       (.all)
-       "b"
-       (.name "Nat")
-       (.op
-         "=>"
-         [.name "TypeOK",
-          .op
-            "=>"
-            [.op "Set" [.name "p", .name "b"],
-             .op
-               "C!Raise"
-               [.name "p", .name "b"]]])),
-   .op
-     "=>"
-     [.op
-        "/\\"
-        [.name "TypeOK", .name "Next"],
-      .name "C!Next"]]
+  .op "=>" [.bind (.all) "p" (.name "P") (.bind (.all) "b" (.name "Nat") (.op "=>" [.name "TypeOK", .op "=>" [.op "Set" [.name "p", .name "b"], .op "C!Raise" [.name "p", .name "b"]]])), .op "=>" [.op "/\\" [.name "TypeOK", .name "Next"], .name "C!Next"]]
 
 /-- <3>1. m[p] < b -/
 def claim_Refines_14_22_31 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "P")
-  (.bind
-    (.all)
-    "b"
-    (.name "Nat")
-    (.op
-      "=>"
-      [.name "TypeOK",
-       .op
-         "=>"
-         [.op "Set" [.name "p", .name "b"],
-          .op
-            "<"
-            [.op "app" [.name "m", .name "p"],
-             .name "b"]]]))
+  .bind (.all) "p" (.name "P") (.bind (.all) "b" (.name "Nat") (.op "=>" [.name "TypeOK", .op "=>" [.op "Set" [.name "p", .name "b"], .op "<" [.op "app" [.name "m", .name "p"], .name "b"]]]))
 
 /-- <3>2. m' = [m EXCEPT ![p] = b] -/
 def claim_Refines_14_22_32 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "P")
-  (.bind
-    (.all)
-    "b"
-    (.name "Nat")
-    (.op
-      "=>"
-      [.name "TypeOK",
-       .op
-         "=>"
-         [.op "Set" [.name "p", .name "b"],
-          .op
-            "="
-            [.op "'" [.name "m"],
-             .except
-               (.name "m")
-               [([.name "p"], .name "b")]]]]))
+  .bind (.all) "p" (.name "P") (.bind (.all) "b" (.name "Nat") (.op "=>" [.name "TypeOK", .op "=>" [.op "Set" [.name "p", .name "b"], .op "=" [.op "'" [.name "m"], .except (.name "m") [([.name "p"], .name "b")]]]]))
 
 /-- <3>3 QED of <2>2. TypeOK /\ Next => C!Next -/
 def claim_Refines_14_22_3_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "P")
-  (.bind
-    (.all)
-    "b"
-    (.name "Nat")
-    (.op
-      "=>"
-      [.name "TypeOK",
-       .op
-         "=>"
-         [.op "Set" [.name "p", .name "b"],
-          .op
-            "C!Raise"
-            [.name "p", .name "b"]]]))
+  .bind (.all) "p" (.name "P") (.bind (.all) "b" (.name "Nat") (.op "=>" [.name "TypeOK", .op "=>" [.op "Set" [.name "p", .name "b"], .op "C!Raise" [.name "p", .name "b"]]]))
 
 /-- QED of <2>2. TypeOK /\ Next => C!Next -/
 def claim_Refines_14_22_qed : Expr :=
-  .op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Next"],
-   .name "C!Next"]
+  .op "=>" [.op "/\\" [.name "TypeOK", .name "Next"], .name "C!Next"]
 
 /-- <2>3 QED of <1>4. TypeOK /\ [Next]_s => [C!Next]_m -/
 def claim_Refines_14_qed : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "[A]_" [.name "Next", .name "s"]],
-   .op "[A]_" [.name "C!Next", .name "m"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .op "[A]_" [.name "Next", .name "s"]], .op "[A]_" [.name "C!Next", .name "m"]]
 
 /-- <1> QED of THEOREM Spec => C!Spec -/
 def claim_Refines_qed : Expr :=
@@ -969,26 +637,7 @@ theorem Refines_14_22_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Refines_14_22_3 : ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_3 { cur := s, nxt := t }))
     (h_Refines_14_22_3_qed : ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_3_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14_22_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "p"
-  (.name "P")
-  (.bind
-    (.all)
-    "b"
-    (.name "Nat")
-    (.op
-      "=>"
-      [.name "TypeOK",
-       .op
-         "=>"
-         [.op "Set" [.name "p", .name "b"],
-          .op
-            "C!Raise"
-            [.name "p", .name "b"]]]))) (.op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Next"],
-   .name "C!Next"]) (by decide +kernel) h_Refines_14_22_3 h_Refines_14_22_3_qed
+  mp M c [] (.bind (.all) "p" (.name "P") (.bind (.all) "b" (.name "Nat") (.op "=>" [.name "TypeOK", .op "=>" [.op "Set" [.name "p", .name "b"], .op "C!Raise" [.name "p", .name "b"]]]))) (.op "=>" [.op "/\\" [.name "TypeOK", .name "Next"], .name "C!Next"]) (by decide +kernel) h_Refines_14_22_3 h_Refines_14_22_3_qed
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14_qed {U : Type} (M : Model U) (c : Consts U)
@@ -1075,24 +724,7 @@ theorem Refines_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "C!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "C!Next", .name "C!$m"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) ((hr _ (fun _ h => by simp at h)).trans (by first | (unfold_defs [«lookup_m», «lookup_C!$m», «lookup_C!$P»]; done) | sorry)))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "s"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "C!Init", .op "[]" [.op "[A]_" [.name "C!Next", .name "C!$m"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) ((hr _ (fun _ h => by simp at h)).trans (by first | (unfold_defs [«lookup_m», «lookup_C!$m», «lookup_C!$P»]; done) | sorry)))))))
     (by decide) (fun b ⟨H0, Hb⟩ => ⟨atom_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).1, box_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).2⟩)
 
 end InstRecord

@@ -24,21 +24,9 @@ def m : Module :=
     assumes := [],
     defs := [
       ("Init", [], .op "=" [.name "x", .int 0]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "x"], .name "x"]),
+      ("Next", [], .op "=" [.op "'" [.name "x"], .name "x"]),
       ("Inv", [], .op "=" [.name "x", .int 0]),
-      ("Spec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "x"]]],
-   .op "[]" [.name "Inv"]]),
+      ("Spec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]], .op "[]" [.name "Inv"]]),
       ("Stays", [], .op "=>" [.name "Spec", .name "Inv"])] }
 
 def mods : List Module := [
@@ -125,9 +113,7 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == x' = x -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "x"], .name "x"]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "x"], .name "x"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -139,17 +125,7 @@ theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Spec == Init /\ [] [Next]_x /\ [] Inv -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "x"]]],
-   .op "[]" [.name "Inv"]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]], .op "[]" [.name "Inv"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 

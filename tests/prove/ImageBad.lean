@@ -23,29 +23,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Range", ["f"], .bind
-  (.map)
-  "x"
-  (.op "DOMAIN" [.name "f"])
-  (.op "app" [.name "f", .name "x"])),
-      ("Hit", ["f", "S"], .op
-  "\\in"
-  [.name "S", .op "Range" [.name "f"]]),
-      ("Diagonal", [], .bind
-  (.all)
-  "f"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "x"
-       (.op "DOMAIN" [.name "f"])
-       (.op
-         "\\in"
-         [.name "x",
-          .op "app" [.name "f", .name "x"]]),
-     .op "Range" [.name "f"]]))] }
+      ("Range", ["f"], .bind (.map) "x" (.op "DOMAIN" [.name "f"]) (.op "app" [.name "f", .name "x"])),
+      ("Hit", ["f", "S"], .op "\\in" [.name "S", .op "Range" [.name "f"]]),
+      ("Diagonal", [], .bind (.all) "f" (.name "$any") (.op "\\notin" [.bind (.filter) "x" (.op "DOMAIN" [.name "f"]) (.op "\\in" [.name "x", .op "app" [.name "f", .name "x"]]), .op "Range" [.name "f"]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -123,39 +103,19 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Range(f) == {f[x] : x \in (DOMAIN f)} -/
 theorem «lookup_Range» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Range" = some (.op fun as => M.den (M.bindParams ["f"] as ++ S M c) (.bind
-  (.map)
-  "x"
-  (.op "DOMAIN" [.name "f"])
-  (.op "app" [.name "f", .name "x"]))) :=
+    (S M c).lookup "Range" = some (.op fun as => M.den (M.bindParams ["f"] as ++ S M c) (.bind (.map) "x" (.op "DOMAIN" [.name "f"]) (.op "app" [.name "f", .name "x"]))) :=
   lookup_flat (D := D) (ps := ["f"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Hit(f, S) == S \in Range(f) -/
 theorem «lookup_Hit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Hit" = some (.op fun as => M.den (M.bindParams ["f", "S"] as ++ S M c) (.op
-  "\\in"
-  [.name "S", .op "Range" [.name "f"]])) :=
+    (S M c).lookup "Hit" = some (.op fun as => M.den (M.bindParams ["f", "S"] as ++ S M c) (.op "\\in" [.name "S", .op "Range" [.name "f"]])) :=
   lookup_flat (D := D) (ps := ["f", "S"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Diagonal == \A f : {x \in (DOMAIN f) : x \in f[x]} \notin Range(f) -/
 theorem «lookup_Diagonal» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Diagonal" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "f"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "x"
-       (.op "DOMAIN" [.name "f"])
-       (.op
-         "\\in"
-         [.name "x",
-          .op "app" [.name "f", .name "x"]]),
-     .op "Range" [.name "f"]])))) :=
+    (S M c).lookup "Diagonal" = some (.exp (M.den (S M c) (.bind (.all) "f" (.name "$any") (.op "\\notin" [.bind (.filter) "x" (.op "DOMAIN" [.name "f"]) (.op "\\in" [.name "x", .op "app" [.name "f", .name "x"]]), .op "Range" [.name "f"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -420,38 +380,11 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A f : {x \in (DOMAIN f) : x \in f[x]} \notin Range(f) -/
 def claim_Diagonal : Expr :=
-  .bind
-  (.all)
-  "f"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "x"
-       (.op "DOMAIN" [.name "f"])
-       (.op
-         "\\in"
-         [.name "x",
-          .op "app" [.name "f", .name "x"]]),
-     .op "Range" [.name "f"]])
+  .bind (.all) "f" (.name "$any") (.op "\\notin" [.bind (.filter) "x" (.op "DOMAIN" [.name "f"]) (.op "\\in" [.name "x", .op "app" [.name "f", .name "x"]]), .op "Range" [.name "f"]])
 
 /-- THEOREM (~ \E f : Hit(f, {})) => \E f : Hit(f, {}) -/
 def claim_Opaque : Expr :=
-  .op
-  "=>"
-  [.op
-     "~"
-     [.bind
-        (.ex)
-        "f"
-        (.name "$any")
-        (.op "Hit" [.name "f", .op "{}" []])],
-   .bind
-     (.ex)
-     "f"
-     (.name "$any")
-     (.op "Hit" [.name "f", .op "{}" []])]
+  .op "=>" [.op "~" [.bind (.ex) "f" (.name "$any") (.op "Hit" [.name "f", .op "{}" []])], .bind (.ex) "f" (.name "$any") (.op "Hit" [.name "f", .op "{}" []])]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

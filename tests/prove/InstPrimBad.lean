@@ -24,12 +24,7 @@ def m : Module :=
     assumes := [],
     defs := [
       ("S", [], .op "{}" [.int 1, .int 2]),
-      ("Same", [], .op
-  "="
-  [.name "C!Size",
-   .op
-     "+"
-     [.op "Cardinality" [.name "S"], .int 1]])] }
+      ("Same", [], .op "=" [.name "C!Size", .op "+" [.op "Cardinality" [.name "S"], .int 1]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -74,17 +69,10 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
   ("S", [], .op "{}" [.int 1, .int 2]),
-  ("C!$Cardinality", ["#p0"], .op
-  "Cardinality"
-  [.letIn "#z" [] (.name "#p0") (.name "#z")]),
+  ("C!$Cardinality", ["#p0"], .op "Cardinality" [.letIn "#z" [] (.name "#p0") (.name "#z")]),
   ("C!$S", [], .name "S"),
   ("C!Size", [], .op "C!$Cardinality" [.name "C!$S"]),
-  ("Same", [], .op
-  "="
-  [.name "C!Size",
-   .op
-     "+"
-     [.op "Cardinality" [.name "S"], .int 1]])]
+  ("Same", [], .op "=" [.name "C!Size", .op "+" [.op "Cardinality" [.name "S"], .int 1]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["C!$Cardinality", "C!$S"]
@@ -187,9 +175,7 @@ theorem «lookup_S» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- C!$Cardinality(#p0) == ? -/
 theorem «lookup_C!$Cardinality» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "C!$Cardinality" = some (.op fun as => M.den (M.bindParams ["#p0"] as ++ S M c) (.op
-  "Cardinality"
-  [.letIn "#z" [] (.name "#p0") (.name "#z")])) :=
+    (S M c).lookup "C!$Cardinality" = some (.op fun as => M.den (M.bindParams ["#p0"] as ++ S M c) (.op "Cardinality" [.letIn "#z" [] (.name "#p0") (.name "#z")])) :=
   lookup_flat (D := D) (ps := ["#p0"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -207,12 +193,7 @@ theorem «lookup_C!Size» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Same == C!Size = Cardinality(S) + 1 -/
 theorem «lookup_Same» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Same" = some (.exp (M.den (S M c) (.op
-  "="
-  [.name "C!Size",
-   .op
-     "+"
-     [.op "Cardinality" [.name "S"], .int 1]]))) :=
+    (S M c).lookup "Same" = some (.exp (M.den (S M c) (.op "=" [.name "C!Size", .op "+" [.op "Cardinality" [.name "S"], .int 1]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -414,12 +395,7 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM C!Size = Cardinality(S) + 1 -/
 def claim_Same : Expr :=
-  .op
-  "="
-  [.name "C!Size",
-   .op
-     "+"
-     [.op "Cardinality" [.name "S"], .int 1]]
+  .op "=" [.name "C!Size", .op "+" [.op "Cardinality" [.name "S"], .int 1]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
