@@ -645,15 +645,19 @@ interval has it where `a <= b`, and `P(a)` is then a goal of `tla_finish`, `a..b
 context says. -/
 syntax "tla_lo " term : tactic
 
+-- Bounded: a `grind` that has not closed the goal by 100000 thousand heartbeats (the most one
+-- that did cost, in the proofs this was measured on, was 81000) is not going to, and a step
+-- of `tla_branch; all_goals tla_grind` runs one for each branch. Heartbeats differ between toolchains: measure again
+-- (`bench/probe/tb-grind/README.md`) when the toolchain changes.
 macro_rules
-  | `(tactic| tla_grind $h) => `(tactic|
+  | `(tactic| tla_grind $h) => `(tactic| tla_bounded 100000 (
     grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, ofInt_mem_Nat $h, addint_ofInt $h, subint_ofInt $h,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h, subint_mem_Int $h, mod_mem_intvl $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
-      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
+      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h]))
 
 open Lean Meta Elab Tactic TlaFrame in
 /-- `tla_branch`: of a goal about the next state, one goal for each branch of the
