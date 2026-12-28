@@ -136,7 +136,7 @@ those given, read and written in memory).
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
 | `-timeout SECONDS` | stop the check once it has run so long, a fraction too, with its counts so far and exit status 124 ([limits](#limits)) |
-| `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125 ([limits](#limits)) |
+| `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125; on Linux without it or `-metadir`, SIZE is the machine's or the cgroup's memory less a margin ([limits](#limits)) |
 | `-fpbits N`, `-cleanup` | accepted for TLC's command lines, and ignored |
 | `-lncheck WHEN` | with `final`, `seqfinal` or `off`, as TLC, check temporal properties only once the search ends, but for finite counterexamples (`off` does not turn them off, as it does in TLC) |
 | `-add [-dev] URL[@TAG]`, `-remove NAME`, `-lock`, `-sync`, `-test` | manage the project's packages and check its models, each alone on the command line ([tlasm](#packages-tlasm)) |
@@ -585,7 +585,7 @@ SANY's table of the root module's names.
 | 77 | a temporal property is a tautology |
 | 120 | `-typecheck`, `-symbolic`: a type error |
 | 124 | `-timeout`'s time ran out: no verdict |
-| 125 | `-memory`'s memory ran out: no verdict |
+| 125 | `-memory`'s memory ran out, or on Linux without it the default's: no verdict |
 | 150 | the spec does not parse or fails semantic checks |
 | 151 | the configuration names what the spec does not have, or a constant invariant that is not `TRUE` |
 | 255 | another error, such as a configuration that does not parse |
@@ -604,6 +604,22 @@ its counts so far, and exits 124 or 125, its workers ended and its
 Error: The check ran out of time: -timeout gave it 60 seconds.
 5516101 states generated, 1863629 distinct states found, 24929 states left on queue.
 ```
+
+On Linux the command line takes a `-memory` without one: all of the
+machine's memory, or of the least limit of the process's cgroups (v2, as a
+container's or a systemd unit's `MemoryMax`), less a sixteenth, 112 MB at
+least and half at most. A check too large for it so ends with its counts,
+where the kernel would kill it with none:
+
+```
+Error: The check ran out of memory: without -memory it takes 400 MB of the 512 MB its cgroup allows.
+```
+
+`-memory SIZE` sets another limit; one past the machine's memory leaves the
+check to the system, as for one that fits only with swap. With `-metadir`,
+whose files take what does not fit, there is no default, nor in the library,
+a worker that joined, or on other systems. It does not count other
+processes' memory: beside them the kernel may still kill the check.
 
 A verdict reached first stands. An error already being reported when the
 time runs out has 10 seconds more to be reported whole (but with

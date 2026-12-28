@@ -20690,12 +20690,15 @@ static int metadir_shift(void) {
 }
 
 static size_t memory_budget;   /* -memory, 0 for none */
+static int memory_default;     /* main's: on Linux, a check without -memory or -metadir takes one (#1518) */
+static int memory_defaulted;   /* memory_budget is that one, not the caller's */
+static size_t memory_of_all;   /* and the memory it is taken from */
 
 /* The memory the run may take: -memory's, the machine's, or the least
    limit of the Linux cgroups (v2) the process is in, from its own up. */
 static size_t memory_size(void) {
     size_t n = (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE);
-    if (memory_budget && memory_budget < n) n = memory_budget;
+    if (memory_budget && !memory_defaulted && memory_budget < n) n = memory_budget;   /* -fpmem's shares and the rest are of all */
     char path[4096] = "/sys/fs/cgroup";
     FILE *f = fopen("/proc/self/cgroup", "r");
     if (f && fscanf(f, "0::%4000s", path + strlen(path)) != 1) path[strlen("/sys/fs/cgroup")] = 0;
@@ -53707,6 +53710,9 @@ static void limit_reached(void) {
     handler = NULL;
     if (hit == MANYAN_CANCELLED) message(hit, M_ERROR, "The check was cancelled.\n");
     else if (hit == MANYAN_TIMEOUT) message(hit, M_ERROR, "The check ran out of time: -timeout gave it %g second%s.\n", time_limit, time_limit == 1 ? "" : "s");
+    else if (memory_defaulted)
+        message(hit, M_ERROR, "The check ran out of memory: without -memory it takes %g MB of the %g MB %s.\n", (double)(memory_budget >> 20), (double)(memory_of_all >> 20),
+                memory_of_all < (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE) ? "its cgroup allows" : "of the machine");
     else message(hit, M_ERROR, "The check ran out of memory: -memory gave it %g MB.\n", (double)memory_budget / (1 << 20));
     if (simulating && started) {
         if (sim_reporting) sim_counts();
@@ -53818,7 +53824,7 @@ static void reset_check(void) {
     Z(post_initial); Z(stutter_number);
     scan_cut = INT_MAX;
     frame_floor = -1;
-    Z(dist_frozen); Z(inv_next); Z(time_limit); Z(memory_budget); Z(reporting); Z(counted_size); Z(limited_at); Z(memory_before);
+    Z(dist_frozen); Z(inv_next); Z(time_limit); Z(memory_budget); Z(memory_defaulted); Z(memory_of_all); Z(reporting); Z(counted_size); Z(limited_at); Z(memory_before);
 #if FORKS
     Z(limit_thread); Z(limit_wake);
 #else
@@ -53915,7 +53921,17 @@ static int check_model(const ManyanOptions *o) {
     }
     time_limit = o->timeout, memory_budget = (unsigned long long)o->memory > SIZE_MAX ? SIZE_MAX : (size_t)o->memory;
     memory_before = process_memory(getpid(), 0);
-    if ((memory_budget && memory_before == NO_MEMORY) || !limits_start()) {
+    if (memory_default && !memory_budget && !o->metadir && memory_before != NO_MEMORY) {
+        /* short of all by what is touched between two samples and what is not
+           counted: a sixteenth, 112 MB at least, half at most */
+        memory_of_all = memory_size();
+        size_t margin = memory_of_all / 16 > (size_t)112 << 20 ? memory_of_all / 16 : (size_t)112 << 20;
+        memory_budget = memory_of_all - (margin < memory_of_all / 2 ? margin : memory_of_all / 2);
+        memory_defaulted = 1;
+    }
+    int limiting = (!memory_budget || memory_before != NO_MEMORY) && limits_start();
+    if (!limiting && memory_defaulted) memory_budget = 0, memory_defaulted = 0, limiting = limits_start();   /* no limit of the caller's to keep */
+    if (!limiting) {
         fprintf(stderr, "manyan: -timeout and -memory cannot be kept on this system\n");
         return MANYAN_ERROR;
     }
@@ -57035,7 +57051,11 @@ int main(int argc, char **argv) {
     ManyanOptions o;
     int status = command_options(argc, argv, &o);
     if (status >= 0) return status;
+#ifdef __linux__
+    memory_default = 1;   /* the kernel kills what does not fit, with no counts */
+#endif
     status = manyan_check(&o);
+    memory_default = 0;   /* a process may check again (tests/again.c) */
     if (result_file) write_result();
 #ifdef MANYAN_LEAK_CHECK
     __lsan_do_leak_check();   /* what manyan_check made and returned without is lost */
