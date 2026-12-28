@@ -42440,6 +42440,13 @@ static int live_by_states(void) {
     return !(f & (SCAN_IMPURE | SCAN_PRINTS));
 }
 
+/* The states expanded from which the violations are looked for during the
+   search; MANYAN_LIVE_LEVEL changes it for the tests. */
+static int64_t live_level(void) {
+    const char *level = getenv("MANYAN_LIVE_LEVEL");
+    return level && atoll(level) > 0 ? atoll(level) : 1024;
+}
+
 static void live_watch(int n) {
     if (n >= 65536 && n >= 2 * live_watched) {
         live_watched = expanding = n;
@@ -42454,7 +42461,7 @@ static void live_watch(int n) {
        not the clock, so that a model reports the same violation each time.
        Not with -minimize, whose shortest counterexample is the whole
        graph's. */
-    if (ntemporal_props && !minimize && n >= 1024 && n >= 4 * (int64_t)live_checked && live_by_states()) {
+    if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }
