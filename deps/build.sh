@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the libraries manyan-cli.c links, statically, from pinned releases:
-# zlib, OpenSSL, libssh2, curl and libarchive. libmanyan links none of them.
+# zlib, OpenSSL, libssh2, curl and libarchive, and c-ares on Linux.
+# libmanyan links none of them.
 # Usage: sh deps/build.sh PREFIX [ARCH]   (ARCH: macOS's arm64 or x86_64)
 # Writes PREFIX/link: the flags that link all of them, after -IPREFIX/include.
 # Needs a C compiler, make, perl, cmake and curl.
@@ -13,6 +14,7 @@ OPENSSL=3.5.10   # LTS, supported to 2030-04-08
 LIBSSH2=8e93749dc25ebf3db627500078f1c735ac991b56
 CURL=8.24.0
 LIBARCHIVE=3.8.12
+CARES=1.34.9
 
 prefix=$1
 mkdir -p "$prefix/src" "$prefix/include" "$prefix/lib"
@@ -49,6 +51,8 @@ ssl_libs="-lssl -lcrypto"
 system_libs=   # the operating system's own
 curl_tls=
 curl_cppflags=
+curl_resolver=
+cares_lib=
 cmake_args=
 case $(uname) in
   Darwin)
@@ -70,7 +74,11 @@ case $(uname) in
     # choose by its name and which knows no /cygdrive
     cmake_args=-DCMAKE_MAKE_PROGRAM=/usr/bin/make ;;
   Linux)
-    system_libs="-ldl -lpthread" ;;
+    system_libs="-ldl -lpthread"
+    # A static glibc's getaddrinfo loads the host's NSS modules, and crashes
+    # on some (Fedora's, #1541): c-ares looks names up itself.
+    curl_resolver=--enable-ares="$prefix"
+    cares_lib="$prefix/lib/libcares.a" ;;
   *) echo "deps/build.sh: unknown system $(uname)" >&2; exit 1 ;;
 esac
 export CFLAGS
@@ -92,9 +100,18 @@ echo "== libssh2 $LIBSSH2"
     $([ "$(uname)" = Darwin ] && echo -DCMAKE_OSX_ARCHITECTURES=${arch:-} -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0) &&
   cmake --build build -j "$jobs" && cmake --install build) >"$src/libssh2.log" 2>&1
 
+if [ -n "$curl_resolver" ]; then
+  echo "== c-ares $CARES"
+  fetch cares https://github.com/c-ares/c-ares/releases/download/v$CARES/c-ares-$CARES.tar.gz \
+    9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
+  (cd "$src/cares" && ./configure --prefix="$prefix" --libdir="$prefix/lib" --disable-shared --enable-static \
+      --disable-tests && make -j"$jobs" install) >"$src/cares.log" 2>&1
+  cp "$src/cares/LICENSE.md" "$prefix/c-ares-license"
+fi
+
 echo "== curl $CURL"
 (cd "$src/curl" && ./configure $host --prefix="$prefix" --disable-shared --enable-static \
-    --with-openssl="$prefix" --with-libssh2="$prefix" --with-zlib="$prefix" $curl_tls \
+    --with-openssl="$prefix" --with-libssh2="$prefix" --with-zlib="$prefix" $curl_tls $curl_resolver \
     --without-ca-bundle --without-ca-path --without-libpsl --without-libidn2 --without-nghttp2 \
     --without-nghttp3 --without-ngtcp2 --without-quiche --without-brotli --without-zstd \
     --without-librtmp --disable-ldap --disable-ldaps --disable-manual --disable-docs \
@@ -113,7 +130,7 @@ echo "== libarchive $LIBARCHIVE"
     CPPFLAGS="-I$prefix/include" LDFLAGS="-L$prefix/lib" &&
   make -j"$jobs" install) >"$src/libarchive.log" 2>&1
 
-echo "-DCURL_STATICLIB $prefix/lib/libarchive.a $prefix/lib/libcurl.a $prefix/lib/libssh2.a $prefix/lib/libssl.a $prefix/lib/libcrypto.a $prefix/lib/libz.a $system_libs" >"$prefix/link"
+echo "-DCURL_STATICLIB $prefix/lib/libarchive.a $prefix/lib/libcurl.a $cares_lib $prefix/lib/libssh2.a $prefix/lib/libssl.a $prefix/lib/libcrypto.a $prefix/lib/libz.a $system_libs" >"$prefix/link"
 
 # the licences the release archives owe
 mkdir -p "$prefix/licenses"
@@ -122,3 +139,4 @@ cp "$src/openssl/LICENSE.txt" "$prefix/licenses/openssl"
 cp "$src/libssh2/COPYING" "$prefix/licenses/libssh2"
 cp "$src/curl/COPYING" "$prefix/licenses/curl"
 cp "$src/libarchive/COPYING" "$prefix/licenses/libarchive"
+[ -z "$curl_resolver" ] || mv "$prefix/c-ares-license" "$prefix/licenses/c-ares"

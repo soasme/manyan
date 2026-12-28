@@ -41,6 +41,8 @@ jobs:
       # curl answers "localhost" itself; a peer's name goes to getaddrinfo,
       # which in a static executable reads the host's nsswitch.conf
       - name: Name lookup on other distributions
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           d=$(dirname .obj/deps/*/link_test)
           docker network create names
@@ -52,6 +54,15 @@ jobs:
             docker run --rm --network names -v "$PWD:$PWD" -w "$PWD" $image $d/link_test https://peer:1/ || status=$?
             # 7: the name resolved, and nothing listens on the port
             [ $status = 7 ] || { echo "::error::$image: exit $status, want 7"; exit 1; }
+          done
+          echo "== PROBE: the released manyan"
+          gh release download -R soasme/manyan -p '*linux-*.tar.gz' -D "$RUNNER_TEMP/rel"
+          arch=$([ "$(uname -m)" = x86_64 ] && echo x86_64 || echo arm64)
+          tar -xzf "$RUNNER_TEMP"/rel/*linux-$arch.tar.gz -C "$RUNNER_TEMP/rel"
+          for image in alpine:3.23 debian:11 fedora:44; do
+            status=0
+            docker run --rm --network names -v "$RUNNER_TEMP/rel:/rel" $image sh -c '/rel/manyan-*/manyan -join peer:1' || status=$?
+            echo "PROBE $image: exit $status"
           done
           docker rm -f peer
           docker network rm names
