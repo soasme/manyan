@@ -1194,7 +1194,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
       next hn' =>
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hb
       obtain ⟨⟨⟨hnc, hP⟩, harms⟩, hother⟩ := hb
-      simp only [hnc, Bool.false_eq_true, ↓reduceIte] at h
+      simp only [hnc, Bool.false_eq_true, ↓reduceIte, caseEnv_vals (valsOk?_noClosure hρ)] at h
       obtain ⟨z, hz, h⟩ := bind_ok h
       cases z
       · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
@@ -1964,6 +1964,7 @@ theorem enabledArg_eq {e y : Expr} (h : enabledArg e = some y) : e = .op "ENABLE
 
 section Check
 variable (c : Ctx) (defs : List (_root_.String × List _root_.String × Expr)) (T Mb : _root_.String → Bool)
+  (θ : Kinds) (O Rs : List _root_.String)
 
 /-- Where `ρ` binds a name to a closure, the names `temW?` takes as temporal: those the module's
 definitions give and `ρ` does not bind, and those `ρ` binds to an expression temporal wherever read. -/
@@ -1987,6 +1988,15 @@ def stayArg? (ρ : Env) (a : Expr) : Bool :=
 /-- A part not temporal that `toLtl` writes as an atom with the closures it names wrapped around it. -/
 def clLeafOk? (ρ : Env) (e : Expr) : Bool :=
   (constBool c ρ e).isNone && quiet? (quietMb Mb ρ) e && clLeaf ρ e
+
+/-- A guard of a `CASE` read where `ρ` has closures: a part `toLtl` writes as an atom (`clLeafOk?`), no `ENABLED`,
+that `wrapEnv` wraps the closures of `ρ` around, the wrapped guard no constant and, in the empty environment the
+check of the guards reads it in (`caseEnv`), of the fragment. -/
+def clGuard? (ρ : Env) (g : Expr) : Bool :=
+  clLeafOk? c Mb ρ g && (enabledArg g).isNone && match wrapEnv 64 ρ g with
+    | some g' => (constBool c [] g').isNone && leafOk? c θ O Rs [] g' &&
+        (leaf c [] true g').atoms.all fun a => valsOk? Rs a.2 && atomOk? θ O Rs a.1
+    | none => false
 
 /-- Whether the bridge for closures covers `e` (`~e`, if not `pos`), as `toLtl` writes it of an environment `ρ` of
 closures: the connectives, `[]`, `<>`, `~>`, `WF`, `SF` and `IF`; a name of a temporal definition, or of a closure
@@ -2013,6 +2023,8 @@ def clOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
   | .op "SF_" [v, a] => clLeafOk? c Mb ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) &&
       clLeafOk? c Mb ρ (.op "<<A>>_" [a.unmark, v])
   | .op "IF" [p, a, b] => clLeafOk? c Mb ρ p && clOk? ρ pos a depth && clOk? ρ pos b depth
+  | .case arms other => !arms.isEmpty && arms.all (fun q => clGuard? c Mb θ O Rs ρ q.1) &&
+      arms.attach.all (fun q => clOk? ρ pos q.1.2 depth) && (match other with | some o => clOk? ρ pos o depth | none => true)
   | .letIn x ps d body =>
     if ps.isEmpty then
       (match foldDef c (.expr d ρ) with | .expr _ _ => true | _ => false) && admit? Mb ρ d &&
@@ -2031,7 +2043,7 @@ def clOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
     | _ => false
   | _ => false
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega) | (apply Prod.Lex.right; have := List.sizeOf_lt_of_mem (Subtype.property ‹{x // x ∈ arms}›); have := pair_snd_lt (Subtype.val ‹{x // x ∈ arms}›); simp at *; omega)
 
 end Check
 
@@ -2301,14 +2313,107 @@ theorem clLeafOk?_iff {c : Ctx} {ρ : Env} {e : Expr} (h : clLeafOk? c Mb ρ e =
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
 
+theorem clGuard?_iff {c : Ctx} {Mb : _root_.String → Bool} {θ : Kinds} {O Rs : List _root_.String} {ρ : Env} {g : Expr}
+    (h : clGuard? c Mb θ O Rs ρ g = true) :
+    clLeafOk? c Mb ρ g = true ∧ enabledArg g = none ∧ ∃ g', wrapEnv 64 ρ g = some g' ∧
+      constBool c [] g' = none ∧ leafOk? c θ O Rs [] g' = true ∧
+      ((leaf c [] true g').atoms.all fun a => valsOk? Rs a.2 && atomOk? θ O Rs a.1) = true := by
+  unfold clGuard? at h
+  split at h
+  · next g' hg' =>
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+    exact ⟨h.1.1, h.1.2, g', hg', h.2.1.1, h.2.1.2, h.2.2⟩
+  · simp at h
+
+theorem pairs_mem_right {β γ : Type} {R : β → γ → Prop} : ∀ {l : List β} {r : List γ}, Pairs R l r →
+    ∀ y ∈ r, ∃ x ∈ l, R x y
+  | _, _, .nil, y, hy => by cases hy
+  | _, _, .cons h hp, y, hy => by
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact ⟨_, .head _, h⟩
+    · obtain ⟨x, hx, hr⟩ := pairs_mem_right hp y hy
+      exact ⟨x, .tail _ hx, hr⟩
+
+theorem pairs_mem_left {β γ : Type} {R : β → γ → Prop} : ∀ {l : List β} {r : List γ}, Pairs R l r →
+    ∀ x ∈ l, ∃ y ∈ r, R x y
+  | _, _, .nil, x, hx => by cases hx
+  | _, _, .cons h hp, x, hx => by
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact ⟨_, .head _, h⟩
+    · obtain ⟨y, hy, hr⟩ := pairs_mem_left hp x hx
+      exact ⟨y, .tail _ hy, hr⟩
+
+/-- Of lists paired, what is computed of the elements of each is equal where the pairs agree on it. -/
+theorem pairs_map_eq {β γ δ : Type} {R : β → γ → Prop} {f : β → δ} {f' : γ → δ} (hf : ∀ x y, R x y → f x = f' y) :
+    ∀ {l : List β} {r : List γ}, Pairs R l r → l.map f = r.map f'
+  | _, _, .nil => rfl
+  | _, _, .cons h hp => by simp only [List.map_cons, hf _ _ h, pairs_map_eq hf hp]
+
+theorem pairs_comp {β γ δ : Type} {R : β → δ → Prop} {S : β → γ → Prop} {R' : γ → δ → Prop}
+    (h : ∀ x y z, S x y → R x z → R' y z) :
+    ∀ {l : List β} {l' : List γ} {r : List δ}, Pairs S l l' → Pairs R l r → Pairs R' l' r
+  | _, _, _, .nil, .nil => .nil
+  | _, _, _, .cons hs hp, .cons hr hq => .cons (h _ _ _ hs hr) (pairs_comp h hp hq)
+
+/-- Guards that leave no value open, read as the guards of arms that agree with them are. -/
+theorem settledE_pairs {G G' : Expr → Prop} {o : Bool} {arms arms' : List (Expr × Expr)}
+    (hp : Pairs (fun q q' => q'.2 = q.2 ∧ (G' q'.1 ↔ G q.1)) arms arms') :
+    SettledE G' arms' o ↔ SettledE G arms o := by
+  induction hp with
+  | nil => exact Iff.rfl
+  | @cons q q' l l' hr hp ih =>
+    obtain ⟨g, a⟩ := q
+    obtain ⟨g', a'⟩ := q'
+    obtain ⟨h2, h1⟩ := hr
+    simp only at h2 h1
+    subst h2
+    have hall : (∀ x ∈ l', ¬ x.2.same a' = true → ¬ G' x.1) ↔ (∀ x ∈ l, ¬ x.2.same a' = true → ¬ G x.1) := by
+      constructor
+      · intro H x hx hs hg
+        obtain ⟨y, hy, e2, e1⟩ := pairs_mem_left hp x hx
+        exact H y hy (by rw [e2]; exact hs) (e1.2 hg)
+      · intro H y hy hs hg
+        obtain ⟨x, hx, e2, e1⟩ := pairs_mem_right hp y hy
+        exact H x hx (by rw [← e2]; exact hs) (e1.1 hg)
+    simp only [SettledE, h1, ih, hall]
+
+theorem wrapArms_of {ρ : Env} : ∀ {arms : List (Expr × Expr)}, (∀ q ∈ arms, (wrapEnv 64 ρ q.1).isSome = true) →
+    ∃ arms', wrapArms ρ arms = some arms' ∧
+      Pairs (fun q q' => wrapEnv 64 ρ q.1 = some q'.1 ∧ q'.2 = q.2) arms arms'
+  | [], _ => ⟨[], rfl, .nil⟩
+  | q :: arms, h => by
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.1 (h q (.head _))
+    obtain ⟨arms', ha, hp⟩ := wrapArms_of (arms := arms) fun q' hq' => h q' (.tail _ hq')
+    refine ⟨(g, q.2) :: arms', ?_, .cons ⟨hg, rfl⟩ hp⟩
+    have ha' : arms.mapM (fun q => (wrapEnv 64 ρ q.1).map fun g => (g, q.2)) = some arms' := ha
+    simp [wrapArms, List.mapM_cons, hg, ha']
+
+/-- The arms of a `CASE` the guards of which `wrapEnv` wraps, `caseEnv` reads in the empty environment, paired with
+the arms they were. -/
+theorem caseEnv_pairs {ρ : Env} {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ0 defs T Mb ρ σ τ)
+    {arms : List (Expr × Expr)} (h : ∀ q ∈ arms, (wrapEnv 64 ρ q.1).isSome = true) :
+    ∃ arms', caseEnv ρ arms = ([], arms') ∧
+      Pairs (fun q q' => wrapEnv 64 ρ q.1 = some q'.1 ∧ q'.2 = q.2) arms arms' := by
+  by_cases ha : ρ.any (·.2.isClosure) = true
+  · obtain ⟨arms', hw, hp⟩ := wrapArms_of h
+    exact ⟨arms', by unfold caseEnv; simp [ha, hw], hp⟩
+  · have ha' : ρ.any (·.2.isClosure) = false := by simpa using ha
+    obtain rfl := hc.any_closure ha'
+    refine ⟨arms, caseEnv_vals ha' arms, ?_⟩
+    clear h
+    induction arms with
+    | nil => exact .nil
+    | cons q l ih => exact .cons ⟨wrapEnv_nil 63 q.1, rfl⟩ ih
+
 include hM hι mo hw hwd hwv in
 /-- The formula `toLtl` writes of a formula `clOk?` covers, of an environment of closures, holds of a behavior just where
 `tden` says the formula does. -/
 theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ0 defs T Mb ρ σ τ) (pos : Bool) (e : Expr)
     (depth : _root_.Nat) {f : Formula} {Z : Calm}
     (h : toLtl (tie Oracle.exec w n) ρ pos e depth Z = .ok f)
-    (hb : clOk? (tie Oracle.exec w n) defs T Mb ρ pos e depth = true)
-    (hT : ∀ y, T y = true → ρ.lookup y = none → Mentions y e → tflag τ y = true) (b : Behavior U) :
+    (hb : clOk? (tie Oracle.exec w n) defs T Mb θ (opsOf defs S) Rs ρ pos e depth = true)
+    (hT : ∀ y, T y = true → ρ.lookup y = none → Mentions y e → tflag τ y = true) (b : Behavior U)
+    (hS : CalmIn M ι Γ defs (tie Oracle.exec w n) (AtomOkP θ (opsOf defs S) Rs vars defs) Z b := by assumption) :
     f.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔ (M.tden σ τ e b ↔ pos = true) := by
   have hMb : ∀ y, tflag τ y = true → quietMb Mb ρ y = true := fun y hy => by
     rcases hc.tflag hy with ⟨-, hm⟩ | hv
@@ -2412,7 +2517,7 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
     next a =>
     obtain ⟨F, hF, h⟩ := bind_ok h
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
-    have i := fun j => toLtl_tden_cl ρ hc pos a depth hF hb (sub rfl (.head _)) (fun k => b (j + k))
+    have i := fun j => toLtl_tden_cl ρ hc pos a depth hF hb (sub rfl (.head _)) (fun k => b (j + k)) (hS.shift j)
     rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
     simp only [Model.tprim, List.map_cons, List.map_nil]
     cases pos
@@ -2422,7 +2527,7 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
     next a =>
     obtain ⟨F, hF, h⟩ := bind_ok h
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
-    have i := fun j => toLtl_tden_cl ρ hc pos a depth hF hb (sub rfl (.head _)) (fun k => b (j + k))
+    have i := fun j => toLtl_tden_cl ρ hc pos a depth hF hb (sub rfl (.head _)) (fun k => b (j + k)) (hS.shift j)
     rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
     simp only [Model.tprim, List.map_cons, List.map_nil]
     cases pos
@@ -2434,9 +2539,9 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
     obtain ⟨G, hG, h⟩ := bind_ok h
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
     try simp only [Bool.and_eq_true] at hb
-    have iF := fun j => toLtl_tden_cl ρ hc (!pos) a depth hF hb.1 (sub rfl (.head _)) (fun k => b (j + k))
+    have iF := fun j => toLtl_tden_cl ρ hc (!pos) a depth hF hb.1 (sub rfl (.head _)) (fun k => b (j + k)) (hS.shift j)
     have iG := fun j l => toLtl_tden_cl ρ hc pos g depth hG hb.2 (sub rfl (.tail _ (.head _)))
-      (fun k => b (j + (l + k)))
+      (fun k => b (j + (l + k))) ((hS.shift j).shift l)
     rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives])) (by decide)]
     simp only [Model.tprim, List.map_cons, List.map_nil]
     cases pos
@@ -2507,8 +2612,115 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
         by_cases hq : M.atom σ p b <;> simp [hq]
       · simp only [↓reduceIte, Bool.not_true, Ltl.conj_sat, Ltl.disj_sat, iA, iG, iP]
         by_cases hq : M.atom σ p b <;> simp [hq]
-  · -- CASE
-    simp at hb
+  · -- CASE, its guards not constants: read where they leave no value open
+    next arms other =>
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at hb
+    obtain ⟨⟨⟨hne, hgd⟩, harms⟩, hother⟩ := hb
+    obtain ⟨q0, hq0⟩ : ∃ q0, q0 ∈ arms := by
+      cases arms with
+      | nil => simp at hne
+      | cons q t => exact ⟨q, .head _⟩
+    have hconst : ∀ q ∈ arms, constBool (tie Oracle.exec w n) ρ q.1 = none := fun q hq =>
+      (clLeafOk?_iff (clGuard?_iff (hgd q hq)).1).1
+    have hca : caseArm (tie Oracle.exec w n) ρ arms other = none := by
+      unfold caseArm
+      have : (arms.any fun q => (constBool (tie Oracle.exec w n) ρ q.1).isNone) = true :=
+        List.any_eq_true.2 ⟨q0, hq0, by simp [hconst q0 hq0]⟩
+      simp [this]
+    have hnc : (arms.all fun q => (constBool (tie Oracle.exec w n) ρ q.1).isSome) = false := by
+      cases hh : arms.all (fun q => (constBool (tie Oracle.exec w n) ρ q.1).isSome) with
+      | false => rfl
+      | true =>
+        have := List.all_eq_true.1 hh q0 hq0
+        simp [hconst q0 hq0] at this
+    split at h
+    · next a ha => rw [hca] at ha; cases ha
+    next hn =>
+    simp only [hnc, Bool.false_eq_true, ↓reduceIte] at h
+    have hwr : ∀ q ∈ arms, (wrapEnv 64 ρ q.1).isSome = true := fun q hq => by
+      obtain ⟨-, -, g', hg', -⟩ := clGuard?_iff (hgd q hq)
+      simp [hg']
+    obtain ⟨arms', hce, hpw⟩ := caseEnv_pairs hc hwr
+    simp only [hce] at h
+    obtain ⟨z, hz, h⟩ := bind_ok h
+    cases z
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+    simp only [↓reduceIte] at h
+    obtain ⟨fs, hfs, h⟩ := bind_ok h
+    -- each guard, wrapped: the guard of the scope, an atom of the fragment
+    have hfacts : ∀ q ∈ arms, ∀ q' : Expr × Expr, wrapEnv 64 ρ q.1 = some q'.1 →
+        leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs [] q'.1 = true ∧
+        ((leaf (tie Oracle.exec w n) [] true q'.1).atoms.all fun a => valsOk? Rs a.2 && atomOk? θ (opsOf defs S) Rs a.1) = true ∧
+        (M.atom σ q.1 b ↔ M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q'.1 b) := by
+      intro q hq q' hr
+      obtain ⟨hcl, hen, g', hg', hn', hlo, hat⟩ := clGuard?_iff (hgd q hq)
+      rw [hr] at hg'
+      obtain rfl : q'.1 = g' := Option.some.inj hg'
+      refine ⟨hlo, hat, ?_⟩
+      obtain ⟨hn, -, hl⟩ := clLeafOk?_iff hcl
+      have e1 := leafAtom_cl hc (pos := true) hn hl b
+      have e2 := leaf_tden hM hι mo hw hwd hwv (ρ := []) (pos := true) (e := q'.1) (by simp [valsOk?]) hlo b
+      have hla : leafAtom (tie Oracle.exec w n) ρ true q.1 = leaf (tie Oracle.exec w n) [] true q'.1 := by
+        simp only [leafAtom, leaf, hn, hn', leafAtomOf_plain hc hen hr]
+      rw [hla] at e1
+      have := e1.symm.trans e2
+      simpa using this
+    have hG' : ∀ (p : Bool), ∀ q' ∈ arms', (leaf (tie Oracle.exec w n) [] p q'.1).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+        (M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q'.1 b ↔ p = true) := fun p q' hq' => by
+      obtain ⟨q, hq, hr, -⟩ := pairs_mem_right hpw q' hq'
+      exact leaf_tden hM hι mo hw hwd hwv (ρ := []) (by simp [valsOk?]) (hfacts q hq q' hr).1 b
+    have hpR : Pairs (fun q q' => q'.2 = q.2 ∧ (M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q'.1 b ↔ M.atom σ q.1 b)) arms arms' :=
+      pairs_mono hpw fun q hq q' hr => ⟨hr.2, (hfacts q hq q' hr.1).2.2.symm⟩
+    have hQ : ∀ q' ∈ arms', (leaf (tie Oracle.exec w n) [] true q'.1).All (AtomOkP θ (opsOf defs S) Rs vars defs) :=
+      fun q' hq' => by
+        obtain ⟨q, hq, hr, -⟩ := pairs_mem_right hpw q' hq'
+        exact Ltl.All_of_atoms fun a ha => by
+          have := List.all_eq_true.1 (hfacts q hq q' hr).2.1 a ha
+          simp only [Bool.and_eq_true] at this
+          exact ⟨valsOk?_sound this.1, valsOk?_apart this.1, .atom (atomOk?_sound this.2)⟩
+    -- the guards leave no value open at `b`
+    have hset : SettledE (fun p => M.atom σ p b) arms other.isSome := by
+      have := hS [] arms' other.isSome hz hQ 0
+      simp only [Nat.zero_add] at this
+      have h1 := (((settledF_sat (I := AtomSat M ι (M.constScope ι Γ) defs) (b := b) (c := tie Oracle.exec w n) (ρ := [])
+        (G := fun p => M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) p b) true other.isSome hG').1 this).2 rfl)
+      exact (settledE_pairs hpR).1 h1
+    have hp : Pairs (fun (q : Expr × Expr) (g : Formula) => g.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+        (M.tden σ τ q.2 b ↔ pos = true)) arms fs :=
+      pairs_mono (pairs_of_mapM (fun _ _ h => h) hfs) fun q hq g hg =>
+        toLtl_tden_cl ρ hc pos q.2 depth hg (harms ⟨q, hq⟩ (List.mem_attach _ _))
+          (fun y hy hl hm => hT y hy hl (.arm hq hm)) b
+    have hp' : Pairs (fun (q : Expr × Expr) (g : Formula) => g.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+        (M.tden σ τ q.2 b ↔ pos = true)) arms' fs :=
+      pairs_comp (fun q q' g hs hr => by rw [hs.1]; exact hr) hpR hp
+    have hmap : arms'.map (fun q => (M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q.1 b, M.tden σ τ q.2 b)) =
+        arms.map (fun q => (M.atom σ q.1 b, M.tden σ τ q.2 b)) :=
+      (pairs_map_eq (fun q q' hr => by
+        obtain ⟨h1, h2⟩ := hr
+        show (_, _) = (_, _)
+        rw [h1, propext h2]) hpR).symm
+    have hcs := caseSat_first hM (gs := arms.map fun q => (M.atom σ q.1 b, M.tden σ τ q.2 b))
+      (o := other.map fun e => M.tden σ τ e b)
+      (by simpa using settledE_caseSettled (A := fun e => M.tden σ τ e b) hset)
+    rw [Model.tden]
+    simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    rw [tdenArms_eq, tdenOther_eq, hcs]
+    cases other with
+    | none =>
+      simp only [pure, Except.pure, bind, Except.bind, Except.ok.injEq] at h; subst h
+      rw [caseFormula_sat (G := fun p => M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) p b)
+        (A := fun e => M.tden σ τ e b) (O := False) pos
+        (by cases pos <;> simp [Ltl.Sat]) hp' hG', hmap]
+      simp
+    | some e =>
+      obtain ⟨o, ho, h⟩ := bind_ok h
+      simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      have hO := toLtl_tden_cl ρ hc pos e depth ho hother
+        (fun y hy hl hm => hT y hy hl (.other hm)) b
+      rw [caseFormula_sat (G := fun p => M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) p b)
+        (A := fun e => M.tden σ τ e b)
+        (O := M.tden σ τ e b) pos hO hp' hG', hmap]
+      simp only [Option.map_some, Option.getD_some]
   · -- LET
     next x ps d body =>
     have hTb : ∀ (t : Option (TEntry U)) (d' : Def), (∀ y, T y = true → ρ.lookup y = none → Mentions y (.letIn x ps d body) →
@@ -3123,7 +3335,7 @@ def tsemOk? (c : Ctx) (θ : Kinds) (O Rs : List _root_.String) (defs : List (_ro
   worldOk? θ.recs defs && (bridgeOk? c θ O Rs (fun y => (worldKinds θ.recs defs).1.contains y)
     (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) [] pos e ||
     clOk? c defs (fun y => (worldKinds θ.recs defs).1.contains y)
-      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) [] pos e)
+      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) θ O Rs [] pos e)
 
 include hM hι mo hw hwd hwv in
 /-- The formula `toLtl` writes of a module's formula `e` (of `~e`, if not

@@ -631,6 +631,13 @@ deadlock proved
 CfgInstMod
 invariant Inv proved
 deadlock proved
+CfgReplaceInstance
+not proved: the substitution Tag <- Size is not of the fragment
+CfgReplaceNamed
+not proved: the substitution Tag <- Size is not of the fragment
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet
@@ -753,6 +760,15 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
+ExtOwnInst
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstMore
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstParams
+invariant Inv proved as written
+deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
@@ -786,6 +802,25 @@ invariant OfSubset proved as written
 invariant OfDef proved as written
 invariant OfUnion proved as written
 invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+CaseGuard
+deadlock proved as written
+property Cycle proved as written (tsem, spec)
+property Wrong proved as written (tsem, spec)
+property Other proved as written (tsem, spec)
+property NotOther proved as written (tsem, spec)
+CaseClash
+deadlock proved as written
+property Clash not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseGap
+deadlock proved as written
+property Gap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseSame
+deadlock proved as written
+property Same proved as written (tsem, spec)
+property SameBad proved as written (tsem, spec)
+CaseReach
+deadlock proved as written
+property Reach proved as written (tsem, spec)
 FragMapApp
 assumption 1 proved as written
 invariant Enumerated proved as written
@@ -821,6 +856,13 @@ assumption 1 proved as written
 assumption 2 proved as written
 LandLor
 assumption 1 proved as written
+CaseOp
+deadlock proved as written
+property PTotal proved as written
+property PBad proved as written
+property POth proved as written
+property PGap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+property PDiffer not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
 FragFcnLazy
 assumption 1 proved as written
 invariant Applied proved as written
@@ -919,41 +961,6 @@ invariant Minus3 proved as written
 invariant Minus4 proved as written
 invariant Minus5 proved as written
 invariant OutsideCapFun not proved: <<SUBSET {n}>> is not of the fragment
-CfgReplaceInstance
-not proved: the substitution Tag <- Size is not of the fragment
-CfgReplaceNamed
-not proved: the substitution Tag <- Size is not of the fragment
-CfgOverrideInstance
-invariant Kept proved
-deadlock proved
-ExtOwnInst
-invariant Inv proved as written
-deadlock proved as written
-ExtOwnInstMore
-invariant Inv proved as written
-deadlock proved as written
-ExtOwnInstParams
-invariant Inv proved as written
-deadlock proved as written
-CaseGuard
-deadlock proved as written
-property Cycle proved as written (tsem, spec)
-property Wrong proved as written (tsem, spec)
-property Other proved as written (tsem, spec)
-property NotOther proved as written (tsem, spec)
-CaseClash
-deadlock proved as written
-property Clash not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
-CaseGap
-deadlock proved as written
-property Gap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
-CaseSame
-deadlock proved as written
-property Same proved as written (tsem, spec)
-property SameBad proved as written (tsem, spec)
-CaseReach
-deadlock proved as written
-property Reach proved as written (tsem, spec)
 CfgRows
 invariant Inv proved
 invariant Bad proved

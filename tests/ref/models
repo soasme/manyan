@@ -182,6 +182,9 @@ DefValueInst
 CfgInst
 CfgInstEq
 CfgInstMod
+CfgReplaceInstance
+CfgReplaceNamed
+CfgOverrideInstance
 Diamond
 BoundSet
 BoundSetOk
@@ -217,6 +220,9 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+ExtOwnInst
+ExtOwnInstMore
+ExtOwnInstParams
 OpArgHigher
 ActCdot
 InstEnabledAtom
@@ -227,6 +233,11 @@ UnansweredAssume
 RecLocal
 RecLocalInst
 FragUnion
+CaseGuard
+CaseClash
+CaseGap
+CaseSame
+CaseReach
 FragMapApp
 FragTupleApp
 FragRecApp
@@ -236,6 +247,7 @@ module_override_unscoped
 module_override_scoped_first
 LandAfterList
 LandLor
+CaseOp
 FragFcnLazy
 FragPart
 FragPartFcn
@@ -244,17 +256,6 @@ FragPartLazy
 FragPartCup
 FragPartFun
 FragPartCap
-CfgReplaceInstance
-CfgReplaceNamed
-CfgOverrideInstance
-ExtOwnInst
-ExtOwnInstMore
-ExtOwnInstParams
-CaseGuard
-CaseClash
-CaseGap
-CaseSame
-CaseReach
 CfgRows
 OverrideOpInstSeq
 CfgNamesArg

@@ -1129,6 +1129,25 @@ theorem leafAtom_vals {c : Ctx} {ρ : Env} (h : ρ.any (·.2.isClosure) = false)
 theorem leafAtom_nil (c : Ctx) (pos : Bool) (e : Expr) : leafAtom c [] pos e = leaf c [] pos e :=
   leafAtom_vals rfl pos e
 
+/-- The arms of a `CASE`, each guard (`wrapEnv`) with the closures of `ρ` it names wrapped around it, to be
+read in the empty environment: the arm's expression is kept. None where a guard cannot be wrapped. -/
+def wrapArms (ρ : Env) (arms : List (Expr × Expr)) : Option (List (Expr × Expr)) :=
+  arms.mapM fun q => (wrapEnv 64 ρ q.1).map fun g => (g, q.2)
+
+/-- The environment and arms the guards of a `CASE` are read in: where `ρ` has closures, the empty one and the
+arms with their guards wrapped (`wrapArms`), so that a guard is the one written at the call site with what it
+names around it; else `ρ` and the arms. -/
+def caseEnv (ρ : Env) (arms : List (Expr × Expr)) : Env × List (Expr × Expr) :=
+  if ρ.any (·.2.isClosure) then
+    match wrapArms ρ arms with
+    | some arms' => ([], arms')
+    | none => (ρ, arms)
+  else (ρ, arms)
+
+theorem caseEnv_vals {ρ : Env} (h : ρ.any (·.2.isClosure) = false) (arms : List (Expr × Expr)) :
+    caseEnv ρ arms = (ρ, arms) := by
+  unfold caseEnv; simp only [h]; rfl
+
 /-- The arm a `CASE` whose guards are of constant level takes: that of
 the true guards if they all have the same arm, else `OTHER` if none is.
 (Of true arms that differ, `CASE` chooses among them.) -/
@@ -1254,12 +1273,12 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) (settl
       -- guards all constants and none the one TRUE: TLA⁺ leaves it open
       if arms.all (fun q => (constBool c ρ q.1).isSome) then
         unknown "a CASE in a temporal formula whose guards are not constant, or of several TRUE"
-      else if ← settled ρ arms other.isSome then do
+      else if ← settled (caseEnv ρ arms).1 (caseEnv ρ arms).2 other.isSome then do
         let fs ← arms.mapM fun q => toLtl c ρ pos q.2 depth settled
         let o ← match other with
           | some o => toLtl c ρ pos o depth settled
           | none => pure (if pos then .ff else .tt)
-        pure (caseFormula c ρ pos arms fs o)
+        pure (caseFormula c (caseEnv ρ arms).1 pos (caseEnv ρ arms).2 fs o)
       else unknown "a CASE in a temporal formula whose guards leave a value open at a state"
   | .letIn x ps d b => toLtl c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) pos b depth settled
   | .bind .all x s b | .bind .ex x s b => do
