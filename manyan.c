@@ -31148,7 +31148,7 @@ static int cov_emit(Cov *leaf) {
     cov_at = at;
     if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit) {
         cov_inc(&r->count, 1);
-        if (simulating) r->cost++;
+        if (simulating) r->cost += !stop;   /* as TLC, not one a check stopped at */
         else if (nstates > was) {   /* a worker's new states are counted as the search merges them */
             r->cost++;
             for (int i = 0; i < nvars && !stop; i++) cov_hll_add(cov_hll + 1024 * i, tlc_fp(gen_target[i]));   /* one no check stopped at */
@@ -31195,7 +31195,7 @@ static int cov_rest(Cov *leaf, Cont *k) {
     cov_at = at;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit))) {
+    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
