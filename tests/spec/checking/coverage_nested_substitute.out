@@ -1,0 +1,28 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<a line 6, col 11 to line 6, col 11 of module coverage_nested_substitute>: 2
+<Init line 10, col 1 to line 10, col 4 of module coverage_nested_substitute>: 1:1
+  line 10, col 9 to line 10, col 13 of module coverage_nested_substitute: 1
+<I!Up line 8, col 1 to line 8, col 1 of module coverage_nested_substitute>: 2:2
+  line 8, col 1 to line 8, col 33 of module coverage_nested_substitute: 5
+  line 5, col 7 to line 5, col 11 of module CoverageSubstituted: 2
+  |line 5, col 7 to line 5, col 7 of module CoverageSubstituted: 3
+  line 5, col 16 to line 5, col 25 of module CoverageSubstituted: 2
+<Action line 8, col 1 to line 8, col 33 of module coverage_nested_substitute>
+  line 8, col 1 to line 8, col 33 of module coverage_nested_substitute: 1
+  line 4, col 10 to line 4, col 14 of module CoverageSubstituted: 1
+<Action line 8, col 1 to line 8, col 33 of module coverage_nested_substitute>
+  line 8, col 1 to line 8, col 33 of module coverage_nested_substitute: 1
+  line 4, col 19 to line 4, col 23 of module CoverageSubstituted: 1
+<Action line 12, col 22 to line 12, col 45 of module coverage_nested_substitute>
+  line 12, col 22 to line 12, col 45 of module coverage_nested_substitute: 2
+  |line 12, col 23 to line 12, col 42 of module coverage_nested_substitute: 2
+  ||line 12, col 39 to line 12, col 42 of module coverage_nested_substitute: 4
+  |||line 8, col 1 to line 8, col 33 of module coverage_nested_substitute: 8
+  |||line 5, col 7 to line 5, col 25 of module CoverageSubstituted: 4
+  ||line 12, col 32 to line 12, col 35 of module coverage_nested_substitute: 2
+End of statistics.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0
