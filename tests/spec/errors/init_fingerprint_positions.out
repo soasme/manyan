@@ -1,0 +1,70 @@
+<<"p", 1>>
+Error: Attempted to check if the value:
+1
+is an element of the integer 1
+While working on the initial state:
+/\ x = 1
+/\ y = <<1, 1>>
+/\ z = {<<1, 2>>}
+
+<<"p", 1>>
+<<"p", 2>>
+<<"p", 3>>
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 8, column 5 to line 11, column 37 in init_fingerprint_positions
+1. Line 8, column 8 to line 8, column 22 in init_fingerprint_positions
+2. Line 9, column 8 to line 9, column 25 in init_fingerprint_positions
+3. Line 10, column 8 to line 10, column 31 in init_fingerprint_positions
+4. Line 11, column 8 to line 11, column 37 in init_fingerprint_positions
+5. Line 12, column 6 to line 12, column 20 in init_fingerprint_positions
+6. Line 12, column 6 to line 12, column 8 in init_fingerprint_positions
+7. Line 9, column 8 to line 9, column 25 in init_fingerprint_positions
+8. Line 9, column 15 to line 9, column 24 in init_fingerprint_positions
+9. Line 9, column 17 to line 9, column 19 in init_fingerprint_positions
+10. Line 9, column 22 to line 9, column 22 in init_fingerprint_positions
+11. Line 10, column 8 to line 10, column 31 in init_fingerprint_positions
+12. Line 10, column 12 to line 10, column 31 in init_fingerprint_positions
+13. Line 10, column 19 to line 10, column 24 in init_fingerprint_positions
+14. Line 10, column 20 to line 10, column 20 in init_fingerprint_positions
+15. Line 10, column 23 to line 10, column 23 in init_fingerprint_positions
+16. Line 10, column 30 to line 10, column 30 in init_fingerprint_positions
+17. Line 11, column 8 to line 11, column 37 in init_fingerprint_positions
+18. Line 11, column 14 to line 11, column 37 in init_fingerprint_positions
+19. Line 11, column 15 to line 11, column 24 in init_fingerprint_positions
+20. Line 11, column 15 to line 11, column 17 in init_fingerprint_positions
+21. Line 11, column 16 to line 11, column 16 in init_fingerprint_positions
+22. Line 11, column 22 to line 11, column 24 in init_fingerprint_positions
+23. Line 11, column 23 to line 11, column 23 in init_fingerprint_positions
+24. Line 11, column 27 to line 11, column 36 in init_fingerprint_positions
+25. Line 11, column 34 to line 11, column 36 in init_fingerprint_positions
+26. Line 11, column 35 to line 11, column 35 in init_fingerprint_positions
+27. Line 9, column 8 to line 9, column 25 in init_fingerprint_positions
+28. Line 9, column 15 to line 9, column 24 in init_fingerprint_positions
+29. Line 9, column 17 to line 9, column 19 in init_fingerprint_positions
+30. Line 9, column 22 to line 9, column 22 in init_fingerprint_positions
+31. Line 10, column 8 to line 10, column 31 in init_fingerprint_positions
+32. Line 10, column 12 to line 10, column 31 in init_fingerprint_positions
+33. Line 10, column 19 to line 10, column 24 in init_fingerprint_positions
+34. Line 10, column 20 to line 10, column 20 in init_fingerprint_positions
+35. Line 10, column 23 to line 10, column 23 in init_fingerprint_positions
+36. Line 10, column 30 to line 10, column 30 in init_fingerprint_positions
+37. Line 11, column 8 to line 11, column 37 in init_fingerprint_positions
+38. Line 11, column 14 to line 11, column 37 in init_fingerprint_positions
+39. Line 11, column 15 to line 11, column 24 in init_fingerprint_positions
+40. Line 11, column 15 to line 11, column 17 in init_fingerprint_positions
+41. Line 11, column 16 to line 11, column 16 in init_fingerprint_positions
+42. Line 11, column 22 to line 11, column 24 in init_fingerprint_positions
+43. Line 11, column 23 to line 11, column 23 in init_fingerprint_positions
+44. Line 11, column 27 to line 11, column 36 in init_fingerprint_positions
+45. Line 11, column 34 to line 11, column 36 in init_fingerprint_positions
+46. Line 11, column 35 to line 11, column 35 in init_fingerprint_positions
+
+Reason:
+Attempted to check if the value:
+1
+is an element of the integer 1
+6 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
