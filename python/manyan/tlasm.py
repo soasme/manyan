@@ -901,7 +901,20 @@ def resolve(w):
     return packages
 
 
+def check_required(lock):
+    """A lock with no package for what it requires, as a bad merge leaves one,
+    is broken: installed as it is, it would remove modules (#1508)."""
+    all_, members = get(lock, "packages"), get(lock, "members")
+    for entry in [lock] + ([m for _, m in members] if isinstance(members, Obj) else []):
+        for key in ("requires", "devRequires"):
+            required = get(entry, key)
+            for name, _ in required if isinstance(required, Obj) else []:
+                if not (isinstance(all_, Obj) and has(all_, name)):
+                    die(f"tlasm.lock: no package for {name}, which it requires; delete tlasm.lock and run manyan -sync")
+
+
 def locked_packages(lock, root):
+    check_required(lock)
     packages = []
     all_ = get(lock, "packages")
     for name, j in all_ if isinstance(all_, Obj) else []:
