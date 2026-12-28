@@ -8,7 +8,8 @@ Ask(p) == pc[p] = "idle" /\ pc' = [pc EXCEPT ![p] = "wait"]
 Enter(p) == pc[p] = "wait" /\ (\A q \in P : pc[q] # "cs") /\ pc' = [pc EXCEPT ![p] = "cs"]
 Exit(p) == pc[p] = "cs" /\ pc' = [pc EXCEPT ![p] = "idle"]
 Next == \E p \in P : Ask(p) \/ Enter(p) \/ Exit(p)
-Spec == Init /\ [][Next]_pc /\ \A p \in P : WF_pc(Enter(p)) /\ WF_pc(Exit(p))
+Fair == WF_pc(\E p \in P : Enter(p)) /\ WF_pc(\E p \in P : Exit(p))
+Spec == Init /\ [][Next]_pc /\ Fair
 First == (pc[1] = "wait") ~> (pc[1] = "cs")
 Some == (\E p \in P : pc[p] = "wait") ~> (\E p \in P : pc[p] = "cs")
 Free == []<>(\A p \in P : pc[p] # "cs")

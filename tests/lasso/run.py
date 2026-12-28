@@ -94,32 +94,37 @@ def stage(path, directory):
     return sections(config)
 
 
-def resident(pid):
-    """The process's resident set in MB, where /proc says it."""
+def peak(pid):
+    """The process's peak resident set in MB, where /proc says it."""
     try:
-        found = re.search(r"^VmRSS:\s+(\d+)", Path(f"/proc/{pid}/status").read_text(), flags=re.M)
+        found = re.search(r"^VmHWM:\s+(\d+)", Path(f"/proc/{pid}/status").read_text(), flags=re.M)
     except OSError:
         return 0
     return int(found[1]) // 1024 if found else 0
 
 
 def run(command, directory, timeout, memory):
-    """(exit status, output), or ("timeout" or "out of memory", "") of a process
-    killed: past timeout seconds, or past memory MB resident, before the
-    system kills it or another."""
+    """(exit status, output, cost) of a process, or ("timeout" or "out of
+    memory", "", cost) of one killed: past timeout seconds, or past memory MB
+    resident, before the system kills it or another. The cost is its time and
+    peak memory, as text."""
     with tempfile.TemporaryFile("w+", errors="replace") as out:
         with subprocess.Popen(command, cwd=directory, stdout=out, stderr=subprocess.DEVNULL) as p:
-            end = time.monotonic() + timeout
+            start, most, why = time.monotonic(), 0, None
             while p.returncode is None:
                 try:
                     p.wait(0.1)
                 except subprocess.TimeoutExpired:
-                    why = "timeout" if time.monotonic() > end else "out of memory" if resident(p.pid) > memory else None
+                    most = max(most, peak(p.pid))
+                    why = "timeout" if time.monotonic() > start + timeout else "out of memory" if most > memory else None
                     if why:
                         p.kill()
-                        return why, ""
+                        break
+        cost = f"{time.monotonic() - start:.0f} s, peak {most} MB"
+        if why:
+            return why, "", cost
         out.seek(0)
-        return p.returncode, out.read()
+        return p.returncode, out.read(), cost
 
 
 def ended(status):
@@ -128,20 +133,20 @@ def ended(status):
 
 def export(module, directory, timeout, memory):
     """The exporter's lines, or why there are none."""
-    status, out = run([EXPORT, module, "c.cfg"], directory, timeout, memory)
+    status, out, cost = run([EXPORT, module, "c.cfg"], directory, timeout, memory)
     if status == 0:
         return out, None
     why = next((line[7:] for line in out.splitlines() if line.startswith("error: ")), None)
-    return None, why or f"the exporter: {ended(status)}"
+    return None, why or f"the exporter: {ended(status)} ({cost})"
 
 
 def lasso(text, directory, timeout, memory):
     """{property: violated, holds or skip WHY} of an export, or how Lasso
     ended without answers."""
     (directory / "export.txt").write_text(text)
-    status, out = run([CHECK, "export.txt"], directory, timeout, memory)
+    status, out, cost = run([CHECK, "export.txt"], directory, timeout, memory)
     if status != 0:
-        return ended(status)
+        return f"{ended(status)} ({cost})"
     found = (re.match(r"property (\S+) (.*)", line) for line in out.splitlines())
     return {m[1]: m[2] for m in found if m}
 
@@ -163,12 +168,13 @@ def properties(parts):
 
 
 def check_one(command, module, parts, name, directory, timeout, memory):
-    """(holds, violated or what else it ended with, exit status) of one property."""
+    """(holds, violated or what else it ended with, exit status, cost) of one
+    property."""
     (directory / "p.cfg").write_text(config_of(parts, name))
-    status, _ = run(command + ["-noGenerateSpecTE", "-workers", "1", "-deadlock", "-metadir", "md", "-config", "p.cfg", module],
+    status, _, cost = run(command + ["-noGenerateSpecTE", "-workers", "1", "-deadlock", "-metadir", "md", "-config", "p.cfg", module],
                     directory, timeout, memory)
     # 12: a []P property, which TLC checks as it finds states
-    return {0: "holds", 12: "violated", 13: "violated"}.get(status, ended(status)), status
+    return {0: "holds", 12: "violated", 13: "violated"}.get(status, ended(status)), status, cost
 
 
 def record(path, args):
@@ -178,7 +184,7 @@ def record(path, args):
         tmp = Path(tmp)
         parts = stage(path, tmp)
         for name in properties(parts):
-            said, status = check_one(shlex.split(args.tlc) + ["-fp", "0"], path.name, parts, name, tmp, args.timeout, args.memory)
+            said, status, _ = check_one(shlex.split(args.tlc) + ["-fp", "0"], path.name, parts, name, tmp, args.timeout, args.memory)
             out[name] = {"verdict": said, "exit": status}
     return path, out
 
@@ -213,8 +219,10 @@ def one(path, args, tlc):
                 out.append((name, "DIFF", f"Lasso: {answer}; manyan-sem's tableau: violated={tableau}"))
                 continue
             expected = "violated" if answer == "violated" or box == "true" else "holds"
-            got = [(engine, check_one([args.manyan, *mode], path.name, parts, name, tmp, args.timeout, args.memory)[0])
-                   for engine, mode in (("manyan -strict", ["-strict"]), ("manyan", []))]
+            got = []
+            for engine, mode in (("manyan -strict", ["-strict"]), ("manyan", [])):
+                verdict, status, cost = check_one([args.manyan, *mode], path.name, parts, name, tmp, args.timeout, args.memory)
+                got.append((engine, verdict if verdict in ("holds", "violated") else f"{verdict} ({cost})"))
             saved = tlc.get(key(path), {}).get(name)
             if saved:
                 got.append(("TLC", saved["verdict"]))
@@ -305,7 +313,9 @@ def main():
             for name, kind, detail in results:
                 total[kind] += 1
                 if kind == "skip":
-                    reasons[re.sub(r"\d+", "N", detail)[:70]] += 1
+                    reasons[re.sub(r"\d+", "N", re.sub(r" \(\d+ s, peak \d+ MB\)", "", detail))[:70]] += 1
+                    if " s, peak " in detail:   # a limit or a failure: which spec, and what it took
+                        print(f"skip {key(path)} {name}: {detail}", flush=True)
                 elif kind == "DIFF":
                     differences += 1
                     print(f"DIFF {key(path)} {name}: {detail}", flush=True)
