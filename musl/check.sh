@@ -15,6 +15,18 @@ for w in 1 4; do
   say "-- -workers $w"
   bench/quick.sh -workers $w $out/manyan-glibc $out/manyan-glibc14 $out/manyan-musl $out/manyan-mimalloc | tee -a $out/results.txt
 done
+say "== where the slow cases spend their time (perf, -workers 1, self time, top 8)"
+command -v perf >/dev/null || sudo apt-get install -y -qq linux-tools-common linux-tools-$(uname -r) >/dev/null 2>&1
+for spec in closure tree; do
+  d=$(mktemp -d)
+  python3 -c "import sys, pathlib; sys.path.insert(0, 'tests'); import spec_runner; spec_runner.stage(pathlib.Path('bench/$spec.tla'), pathlib.Path('$d'))"
+  for b in glibc14 musl mimalloc; do
+    (cd $d && sudo perf record -q -o $out/$spec-$b.perf $out/manyan-$b -workers 1 -config $spec.cfg $spec >/dev/null 2>&1)
+    say "-- $spec $b"
+    sudo perf report -i $out/$spec-$b.perf --no-children --sort sym 2>/dev/null | grep -v '^#\|^$' | head -8 | tee -a $out/results.txt
+  done
+  sudo rm -rf $d $out/$spec-*.perf
+done
 say "== release job's tests"
 for b in glibc musl mimalloc; do
   m=$out/manyan-$b
