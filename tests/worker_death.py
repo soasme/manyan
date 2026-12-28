@@ -251,6 +251,41 @@ def stranger(engine):
         return None
 
 
+def unasked(engine):
+    """A peer that answers a batch it was not given is dropped, not given more; the check goes on with a worker."""
+    with tempfile.TemporaryDirectory() as tmp:
+        search, port = coordinated(engine, CASES["busy"][0].replace("y < 40", "y < 3"), tmp)
+        time.sleep(0.5)
+        version = subprocess.run(engine + ["-version"], capture_output=True, text=True).stdout.split()[-1]
+
+        def message(kind, body):
+            return kind + struct.pack("<Q", len(body)) + body
+        with socket.create_connection(("127.0.0.1", int(port))) as peer:
+            peer.settimeout(30)
+            peer.sendall(message(b"H", f"manyan {version}".encode()))
+            peer.sendall(message(b"R", struct.pack("<IQ", 0, 0xcbf29ce484222325)))   # it has no string
+            peer.sendall(message(b"D", struct.pack("<II", 0xffffffff, 0)))
+            try:
+                while peer.recv(1 << 20):
+                    pass
+            except ConnectionResetError:
+                pass
+            except socket.timeout:
+                ended(search)
+                return "the peer still connected after 30 s"
+        worker = subprocess.Popen(engine + ["-join", f"127.0.0.1:{port}"], stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            out, err = search.communicate(timeout=120)
+        except subprocess.TimeoutExpired:
+            return "the check still running two minutes after"
+        finally:
+            ended(search, worker)
+        if search.returncode or "a batch it was not given" not in err or "distinct states found" not in out:
+            return f"exit {search.returncode}: {err.strip()!r}"
+        return None
+
+
 def unfiled(engine):
     def few():
         import resource
@@ -419,6 +454,7 @@ def main():
     cases["coordinator gone"] = lambda: gone(engine)
     cases["violation"] = lambda: violated(engine)
     cases["stranger"] = lambda: stranger(engine)
+    cases["unasked"] = lambda: unasked(engine)
     cases["no files"] = lambda: unfiled(engine)
     cases["interrupted"] = lambda: interrupted(engine)
     cases["named file"] = lambda: named(engine)

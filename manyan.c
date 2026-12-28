@@ -32620,14 +32620,18 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         if (ns > (uint32_t)nstrs || dist_get64(&p) != strs_hash((int)ns)) { dist_drop(i, "read the model otherwise and left"); return; }
         w->strs = (int)ns, w->ready = 1;
     } else if (type == DIST_DONE) {
-        uint32_t serial = dist_get32(&p), b = dist_get32(&p);
-        w->held--;
-        if ((int)serial == dist_serial && b < (uint32_t)ndist_batches && dist_batches[b].peer == i) {
-            Buf *r = &dist_batches[b].result;
-            r->n = 0;
-            buf_add(r, p, n - 2 * sizeof(uint32_t));
-            dist_batches[b].peer = -2;
+        uint32_t serial = 0, b = 0;
+        if (n >= 2 * sizeof(uint32_t)) serial = dist_get32(&p), b = dist_get32(&p);
+        /* one it does not hold would have it sent more than DIST_HELD */
+        if (n < 2 * sizeof(uint32_t) || (int)serial != dist_serial || b >= (uint32_t)ndist_batches || dist_batches[b].peer != i) {
+            dist_drop(i, "answered a batch it was not given and left");
+            return;
         }
+        w->held--;
+        Buf *r = &dist_batches[b].result;
+        r->n = 0;
+        buf_add(r, p, n - 2 * sizeof(uint32_t));
+        dist_batches[b].peer = -2;
     } else if (type != DIST_ALIVE) dist_drop(i, "sent what it should not and left");
 }
 
