@@ -133,7 +133,12 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7
       - if: needs.changes.outputs.code == 'true'
-        run: make LDFLAGS=-static
+        run: |
+          make cares
+          make LDFLAGS="-static -Wl,-Map=manyan.map" CARES=.obj/cares
+          # what is linked in, by the linker's map, with its licence: the
+          # notices go with every copy of the executable
+          sh scripts/notices.sh manyan.map .obj/cares/THIRD-PARTY-NOTICES > THIRD-PARTY-NOTICES
       - if: needs.changes.outputs.code == 'true'
         run: |
           python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -143,6 +148,10 @@ jobs:
           python3 tests/limits.py ./manyan
           python3 tests/tlasm.py ./manyan
           python3 tests/release_sweep.py --check ./manyan
+      # A name looked up in the static executable, where the distribution's
+      # NSS modules crashed it (#1576): it must say so, not die.
+      - if: needs.changes.outputs.code == 'true'
+        run: sh tests/join_lookup.sh ./manyan
       # -jit's code loads in the static executable on a newer glibc than its
       # own (#146): a check long enough to load it, to its count.
       - if: needs.changes.outputs.code == 'true'
@@ -164,8 +173,9 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: |
           dir=manyan-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}
-          mkdir $dir && cp manyan README.md CHANGELOG.md LICENSE $dir
+          mkdir $dir && cp manyan README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES $dir
           tar -czf $dir.tar.gz $dir
+          tar -tzf $dir.tar.gz | grep -qx $dir/THIRD-PARTY-NOTICES || { echo "::error::no THIRD-PARTY-NOTICES in $dir.tar.gz"; exit 1; }
       # The executable, linked statically, runs on any Linux libc; the
       # library is built for each, in PyPA's image of it, a wheel each:
       # gnu11, as glibc 2.17 knows no _DEFAULT_SOURCE.
@@ -179,9 +189,14 @@ jobs:
               gcc -O2 -std=gnu11 -pthread -c manyan.c -o manyan.o
               gcc -O2 -std=gnu11 -pthread -c manyan-std.c -o manyan-std.o
               rm -f libmanyan.a && ar rcs libmanyan.a manyan-cli.o manyan.o manyan-std.o && rm manyan-cli.o manyan.o manyan-std.o
-              python3.12 python/wheel.py $TAG wheels manyan libmanyan.so libmanyan.a manyan.h manyan-std.h
+              python3.12 python/wheel.py $TAG wheels manyan libmanyan.so libmanyan.a manyan.h manyan-std.h THIRD-PARTY-NOTICES
               python3.12 -m venv /tmp/venv && /tmp/venv/bin/pip install -q wheels/*-$TAG.whl && /tmp/venv/bin/manyan -version
               cd examples && /tmp/venv/bin/python -c "import manyan, re; r = manyan.run([\"DieHard\"]); assert r.status == 12 and len(r.result.states) == 7, r.output; t = lambda x: (x.status, x.result, re.sub(\"_TTrace_[0-9]+\", \"\", x.output)); assert t(manyan.check(\"DieHard\")) == t(r)"'
+          done
+      - if: needs.changes.outputs.code == 'true'
+        run: |
+          for wheel in wheels/*.whl; do
+            unzip -l $wheel | grep -q /licenses/THIRD-PARTY-NOTICES || { echo "::error::no THIRD-PARTY-NOTICES in $wheel"; exit 1; }
           done
       - if: needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v4

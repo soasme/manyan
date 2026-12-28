@@ -1,6 +1,12 @@
 CC = cc
 CFLAGS = -O2 -std=c11 -Wall -Wextra -Wpedantic
 LDLIBS = -lm
+# c-ares's prefix (make cares), which the static Linux release looks names
+# up with.
+ifdef CARES
+CFLAGS += -DMANYAN_CARES -I$(CARES)/include
+LDLIBS += $(CARES)/lib/libcares.a
+endif
 # Windows' main thread, with Cygwin or MinGW, has the stack its executable
 # reserves, less than the 8 MB elsewhere: evaluation nests 5000 deep before
 # TLC's StackOverflowError.
@@ -804,7 +810,11 @@ ifeq ($(shell uname),Darwin)
 DEPS_LDFLAGS = -arch $(ARCH) -mmacosx-version-min=11.0
 endif
 
-.PHONY: deps test-deps
+.PHONY: deps test-deps cares
+
+# c-ares alone, for the static Linux release.
+cares:
+	sh deps/build.sh $(OBJDIR)/cares cares
 
 $(DEPS)/link:
 	sh deps/build.sh $(DEPS) $(ARCH)
