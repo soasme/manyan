@@ -1,0 +1,17 @@
+SEMANTIC ERROR
+line 4, col 21 to line 4, col 92 of module label_in_nested_assume
+Label not in definition or proof step.
+line 6, col 21 to line 6, col 58 of module label_in_nested_assume
+Label not in definition or proof step.
+line 8, col 21 to line 8, col 52 of module label_in_nested_assume
+Label not in definition or proof step.
+line 10, col 21 to line 10, col 34 of module label_in_nested_assume
+Label not in definition or proof step.
+line 12, col 41 to line 12, col 72 of module label_in_nested_assume
+Label not in definition or proof step.
+line 14, col 28 to line 14, col 56 of module label_in_nested_assume
+Label not in definition or proof step.
+line 16, col 58 to line 16, col 89 of module label_in_nested_assume
+Label not allowed within scope of declaration in nested ASSUME/PROVE.
+line 20, col 50 to line 20, col 81 of module label_in_nested_assume
+Label not allowed within scope of declaration in nested ASSUME/PROVE.

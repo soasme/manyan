@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -12,8 +13,11 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace FairOne
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "FairOne", extends_ := ["TLAPS"], consts := ["t", "u"], vars := ["done", "n"],
@@ -91,10 +95,11 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  rw [sem, M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl, Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -543,23 +548,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem One_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem One_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem One_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 theorem One_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -596,29 +601,29 @@ theorem One_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "Procs") (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using One_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_10 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Procs»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Procs»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -634,7 +639,7 @@ theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
   have G0_Two_10 : M.WF (M.den (S M c) (.op "Step" [.name "t"])) (M.den (S M c) (.name "vars")) b := by
     rw [den_elem (ρ := S M c) (ρ0 := S M c) (y := "p") (t := "t") (a := .op "Step" [.name "p"]) (a' := .op "Step" [.name "t"]) (by simp [Expr.renameTo, Expr.rename]) (const_t M c) (fun _ _ _ => rfl) (by decide +kernel) (by decide +kernel) (by decide +kernel),
       den_skip (y := "p") (w := .exp fun _ => c.val "t") (e := .name "vars") (by decide +kernel)]
-    exact F0 (c.val "t") (mem_const (const_t M c) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) (S_none M c "\\in" (by decide +kernel)) h_Two_10)
+    exact F0 (c.val "t") (mem_const (const_t M c) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) (S_none M c "\\in" (by decide +kernel)) h_Two_10)
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Two_11 h_Two_12 h_Two_13 b Hb G0_Two_10 k hk
 
 /-- Two, of its steps, in the module's definitions. -/
@@ -685,6 +690,7 @@ def fragKinds : Kinds :=
     sets := fun x => ([] : List _root_.String).contains x
     recs := fun x => ([] : List _root_.String).contains x }
 
+set_option maxRecDepth 8192 in
 /-- Two, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -728,29 +734,29 @@ theorem Two_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
     (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .bind (.all) "p" (.name "Procs") (.op "WF_" [.name "vars", .op "Step" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .bind (.all) "p" (.name "Procs") (.op "WF_" [.name "vars", .op "Step" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .name "Procs") h_v_Procs (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_leadsTo (temporal_calm calm_world (by decide +kernel) 64) (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => leadsTo_sat.2 (Two_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_Procs _).1 (fun w hw => wf_sat.1 (F0 w hw)))))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_10 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
 theorem Lit_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -766,7 +772,7 @@ theorem Lit_qed {U : Type} (M : Model U) (c : Consts U)
   have G0_Lit_10 : M.WF (M.den (S M c) (.op "Set" [.int 1, .int 0])) (M.den (S M c) (.name "n")) b := by
     rw [den_lit (ρ := S M c) (y := "p") (o := "Set") (t := .int 1) (u := M.ofInt (1)) (args := [.name "p", .int 0]) (a' := .op "Set" [.int 1, .int 0]) (by simp [litArg]) rfl (fun _ => by rw [Model.den]) (by decide +kernel) (by decide +kernel),
       den_skip (y := "p") (w := .exp fun _ => M.ofInt (1)) (e := .name "n") (by decide +kernel)]
-    exact F0 (M.ofInt (1)) (mem_lit (t := .int 1) (u := M.ofInt (1)) (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) (S_none M c "\\in" (by decide +kernel)) h_Lit_10)
+    exact F0 (M.ofInt (1)) (mem_lit (t := .int 1) (u := M.ofInt (1)) (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) (S_none M c "\\in" (by decide +kernel)) h_Lit_10)
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Lit_11 h_Lit_12 h_Lit_13 b Hb G0_Lit_10 k hk
 
 /-- Lit, of its steps, in the module's definitions. -/
@@ -788,6 +794,7 @@ theorem Lit_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.op "=" [.name "n", .op "{}" []]) (by decide +kernel), sem_eq M c (.op "[A]_" [.bind (.ex) "p" (.op "{}" [.int 1, .int 2]) (.op "Set" [.name "p", .int 0]), .name "n"]) (by decide +kernel), sem_eq M c (.op "{}" [.int 1, .int 2]) (by decide +kernel), sem_eq M c (.op "\\notin" [.int 1, .name "n"]) (by decide +kernel), sem_eq M c (.op "\\in" [.int 1, .name "n"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Lit_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Lit, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -832,29 +839,29 @@ theorem Lit_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
     (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.op "=" [.name "n", .op "{}" []], .op "[]" [.op "[A]_" [.bind (.ex) "p" (.op "{}" [.int 1, .int 2]) (.op "Set" [.name "p", .int 0]), .name "n"]]], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "WF_" [.name "n", .op "Set" [.name "p", .int 0]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.op "=" [.name "n", .op "{}" []], .op "[]" [.op "[A]_" [.bind (.ex) "p" (.op "{}" [.int 1, .int 2]) (.op "Set" [.name "p", .int 0]), .name "n"]]], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "WF_" [.name "n", .op "Set" [.name "p", .int 0]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op "{}" [.int 1, .int 2]) h_v_LitAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_leadsTo (temporal_calm calm_world (by decide +kernel) 64) (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => leadsTo_sat.2 (Lit_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_LitAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_10 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Set»]) | sorry
 
 theorem Str_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -870,7 +877,7 @@ theorem Str_qed {U : Type} (M : Model U) (c : Consts U)
   have G0_Str_10 : M.WF (M.den (S M c) (.op "Set" [.str "a", .int 0])) (M.den (S M c) (.name "n")) b := by
     rw [den_lit (ρ := S M c) (y := "p") (o := "Set") (t := .str "a") (u := M.str "a") (args := [.name "p", .int 0]) (a' := .op "Set" [.str "a", .int 0]) (by simp [litArg]) rfl (fun _ => by rw [Model.den]) (by decide +kernel) (by decide +kernel),
       den_skip (y := "p") (w := .exp fun _ => M.str "a") (e := .name "n") (by decide +kernel)]
-    exact F0 (M.str "a") (mem_lit (t := .str "a") (u := M.str "a") (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) (S_none M c "\\in" (by decide +kernel)) h_Str_10)
+    exact F0 (M.str "a") (mem_lit (t := .str "a") (u := M.str "a") (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) (S_none M c "\\in" (by decide +kernel)) h_Str_10)
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Str_11 h_Str_12 h_Str_13 b Hb G0_Str_10 k hk
 
 /-- Str, of its steps, in the module's definitions. -/
@@ -892,6 +899,7 @@ theorem Str_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.op "=" [.name "n", .op "{}" []]) (by decide +kernel), sem_eq M c (.op "[A]_" [.bind (.ex) "p" (.op "{}" [.str "a", .str "b"]) (.op "Set" [.name "p", .int 0]), .name "n"]) (by decide +kernel), sem_eq M c (.op "{}" [.str "a", .str "b"]) (by decide +kernel), sem_eq M c (.op "\\notin" [.str "a", .name "n"]) (by decide +kernel), sem_eq M c (.op "\\in" [.str "a", .name "n"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Str_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Str, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same

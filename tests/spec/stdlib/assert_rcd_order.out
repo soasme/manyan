@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 46 of module assert_rcd_order failed.
+The first argument of Assert evaluated to FALSE; the second argument was:
+[fld1 |-> 1, fld2 |-> 2]
+exit 10

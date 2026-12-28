@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -10,8 +11,11 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace Parity
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "Parity", extends_ := ["Integers", "TLAPS"], consts := [], vars := [],
@@ -81,10 +85,11 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  rw [sem, M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl, Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -160,6 +165,69 @@ a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Even reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Even» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Even"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Even» M c) (by kdecide)
+
+/-- Even of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Even» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Even" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Even» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Even reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Even» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Even"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Even» M c) (by kdecide)
+
+/-- Even of expressions means a function of their values, at any moment. -/
+theorem «val_Even» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Even" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Even» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- Odd reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Odd» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Odd", "Even"] (S M c) :=
+  PwScope.op («pw_Even» M c) («lookup_Odd» M c) (by kdecide)
+
+/-- Odd of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Odd» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Odd" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Odd» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Odd reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Odd» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Odd", "Even"] (S M c) :=
+  PwScope.op («rigid_Even» M c) («lookup_Odd» M c) (by kdecide)
+
+/-- Odd of expressions means a function of their values, at any moment. -/
+theorem «val_Odd» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Odd" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Odd» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- Min reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Min» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Min", "Odd", "Even"] (S M c) :=
+  PwScope.op («pw_Odd» M c) («lookup_Min» M c) (by kdecide)
+
+/-- Min of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Min» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Min" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Min» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Min reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Min» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Min", "Odd", "Even"] (S M c) :=
+  PwScope.op («rigid_Odd» M c) («lookup_Min» M c) (by kdecide)
+
+/-- Min of expressions means a function of their values, at any moment. -/
+theorem «val_Min» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Min" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_Min» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
 
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
@@ -433,11 +501,11 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Double {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Double { cur := s, nxt := t }) := by
-  first | tla [«lookup_Even»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Even»]) | sorry
 
 /-- Double, of its steps, in the module's definitions. -/
 theorem Double_steps {U : Type} (M : Model U) (c : Consts U)
@@ -452,11 +520,11 @@ theorem Double_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Double (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Double_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Either {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Either { cur := s, nxt := t }) := by
-  first | tla [«lookup_Even», «lookup_Odd»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Even», «lookup_Odd»]) | sorry
 
 /-- Either, of its steps, in the module's definitions. -/
 theorem Either_steps {U : Type} (M : Model U) (c : Consts U)
@@ -471,11 +539,11 @@ theorem Either_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Either (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Either_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Least {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Least { cur := s, nxt := t }) := by
-  first | tla [«lookup_Min»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Min»]) | sorry
 
 /-- Least, of its steps, in the module's definitions. -/
 theorem Least_steps {U : Type} (M : Model U) (c : Consts U)
@@ -490,11 +558,11 @@ theorem Least_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Least (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Least_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Floor {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Floor { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Floor, of its steps, in the module's definitions. -/
 theorem Floor_steps {U : Type} (M : Model U) (c : Consts U)
@@ -509,11 +577,11 @@ theorem Floor_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Floor (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Floor_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Below {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Below { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Below, of its steps, in the module's definitions. -/
 theorem Below_steps {U : Type} (M : Model U) (c : Consts U)

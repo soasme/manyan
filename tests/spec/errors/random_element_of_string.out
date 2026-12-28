@@ -1,0 +1,11 @@
+Error: Applying RandomElement to the following value,
+which is not a finite set:
+"abc"
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 4, column 10 to line 4, column 33 in random_element_of_string
+1. Line 4, column 14 to line 4, column 33 in random_element_of_string
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75

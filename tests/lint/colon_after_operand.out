@@ -1,0 +1,25 @@
+SEMANTIC ERROR
+line 6, col 14 to line 6, col 14 of module colon_after_operand
+!: should not follow an operand selector.
+line 7, col 12 to line 7, col 12 of module colon_after_operand
+!: should not follow an operand selector.
+line 9, col 12 to line 9, col 12 of module colon_after_operand
+`!:' can be used only after a name and either at the end after an
+operator name or before an operator name.
+line 10, col 13 to line 10, col 13 of module colon_after_operand
+`!:' can be used only after a name and either at the end after an
+operator name or before an operator name.
+line 11, col 13 to line 11, col 13 of module colon_after_operand
+!: should not follow an operand selector.
+line 12, col 12 to line 12, col 13 of module colon_after_operand
+!: should not follow an operand selector.
+line 13, col 14 to line 13, col 14 of module colon_after_operand
+!: should not follow an operand selector.
+line 14, col 14 to line 14, col 14 of module colon_after_operand
+!: should not follow an operand selector.
+line 15, col 12 to line 15, col 12 of module colon_after_operand
+!: should not follow an operand selector.
+line 17, col 12 to line 17, col 12 of module colon_after_operand
+!: should not follow an operand selector.
+line 18, col 12 to line 18, col 12 of module colon_after_operand
+Second selector for CASE subexpression must specify  one of two operands.

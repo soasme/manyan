@@ -1,0 +1,23 @@
+Finished computing initial states: 3 distinct states generated.
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ level = 0
+/\ tank = "red"
+
+State 2: <Tick line 7, col 9 to line 7, col 57 of module constraint_error_queue>
+/\ level = 2
+/\ tank = "red"
+
+State 3: <Tick line 7, col 9 to line 7, col 57 of module constraint_error_queue>
+/\ level = 4
+/\ tank = "red"
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 11 to line 8, column 33 in constraint_error_queue
+1. Line 8, column 11 to line 8, column 29 in constraint_error_queue
+
+7 states generated, 6 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

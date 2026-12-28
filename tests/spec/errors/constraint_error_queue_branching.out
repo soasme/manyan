@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The second argument of % should be a positive number, but instead it is:
+0
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+rung = 1
+
+State 2: <Move line 6, col 9 to line 6, col 51 of module constraint_error_queue_branching>
+rung = 2
+
+State 3: <Move line 6, col 9 to line 6, col 51 of module constraint_error_queue_branching>
+rung = 4
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 7, column 11 to line 7, column 46 in constraint_error_queue_branching
+1. Line 7, column 23 to line 7, column 46 in constraint_error_queue_branching
+2. Line 7, column 23 to line 7, column 42 in constraint_error_queue_branching
+
+4 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

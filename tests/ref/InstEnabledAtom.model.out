@@ -1,0 +1,7 @@
+states 2
+init 1
+depth 2
+property Both holds
+property NotE violated
+property Impl holds
+property Iff holds

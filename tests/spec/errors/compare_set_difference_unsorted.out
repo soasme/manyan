@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 3, col 8 to line 3, col 39 of module compare_set_difference_unsorted failed.
+Attempted to check equality of integer 9 with non-integer:
+<<8>>
+exit 10

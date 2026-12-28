@@ -1,0 +1,52 @@
+SEMANTIC ERROR
+line 6, col 16 to line 6, col 16 of module undefined_operator_argument
+Could not find declaration or definition of symbol '*'.
+line 6, col 10 to line 6, col 21 of module undefined_operator_argument
+Argument number 1 to operator 'Fold'
+should be a 2-parameter operator.
+line 7, col 17 to line 7, col 18 of module undefined_operator_argument
+Could not find declaration or definition of symbol '-.'.
+line 7, col 11 to line 7, col 23 of module undefined_operator_argument
+Argument number 1 to operator 'Each'
+should be a 1-parameter operator.
+line 8, col 16 to line 8, col 17 of module undefined_operator_argument
+Could not find declaration or definition of symbol '-.'.
+line 8, col 11 to line 8, col 21 of module undefined_operator_argument
+Argument number 1 to operator 'Each'
+should be a 1-parameter operator.
+line 9, col 17 to line 9, col 17 of module undefined_operator_argument
+Could not find declaration or definition of symbol '+'.
+line 9, col 11 to line 9, col 22 of module undefined_operator_argument
+Argument number 1 to operator 'Fold'
+should be a 2-parameter operator.
+line 11, col 11 to line 11, col 14 of module undefined_operator_argument
+Operator with incorrect arity passed as argument.
+Operator '\lnot' of arity 1 is argument number 1 (counting from 1) to operator `line 4, col 1 to line 4, col 33 of module undefined_operator_argument',
+but an operator of arity 2 was expected.
+line 11, col 11 to line 11, col 26 of module undefined_operator_argument
+Argument number 1 to operator 'Fold'
+should be a 2-parameter operator.
+line 12, col 17 to line 12, col 19 of module undefined_operator_argument
+Unknown operator: `Foo'.
+line 12, col 11 to line 12, col 24 of module undefined_operator_argument
+Argument number 1 to operator 'Each'
+should be a 1-parameter operator.
+line 13, col 17 to line 13, col 19 of module undefined_operator_argument
+Unknown operator: `Foo'.
+line 13, col 11 to line 13, col 24 of module undefined_operator_argument
+Argument number 1 to operator 'Fold'
+should be a 2-parameter operator.
+line 14, col 12 to line 14, col 15 of module undefined_operator_argument
+Operator with incorrect arity passed as argument.
+Operator ''' of arity 1 is argument number 1 (counting from 1) to operator `line 4, col 1 to line 4, col 33 of module undefined_operator_argument',
+but an operator of arity 2 was expected.
+line 14, col 12 to line 14, col 23 of module undefined_operator_argument
+Argument number 1 to operator 'Fold'
+should be a 2-parameter operator.
+line 16, col 12 to line 16, col 15 of module undefined_operator_argument
+Operator with incorrect arity passed as argument.
+Operator '\union' of arity 2 is argument number 1 (counting from 1) to operator `line 5, col 1 to line 5, col 27 of module undefined_operator_argument',
+but an operator of arity 1 was expected.
+line 16, col 12 to line 16, col 26 of module undefined_operator_argument
+Argument number 1 to operator 'Each'
+should be a 1-parameter operator.

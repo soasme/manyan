@@ -349,6 +349,41 @@ def named(engine, prefix=b""):
         return None if target.exists() and target.read_text() == "the worker user's own file" else "the worker wrote or removed a file the coordinator named by its path"
 
 
+def overlong(engine):
+    """A coordinator's lengths reach past its message: the worker refuses the model, reading no further."""
+    u32 = lambda n: struct.pack("<I", n)
+    start = struct.pack("<Q", 0)
+    huge = 0x7fffffff
+    payloads = {
+        "an argument count": start + u32(huge),
+        "an argument": start + u32(1) + u32(huge) + b"x",
+        "a skipped argument": start + u32(2) + u32(7) + b"-result" + u32(huge),
+        "a file name": start + u32(0) + u32(huge) + b"x",
+        "a file": start + u32(0) + u32(1) + b"M" + u32(huge) + b"x",
+        "a half length": start + u32(0) + b"\1\0",
+    }
+    for what, payload in payloads.items():
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        worker = subprocess.Popen(engine + ["-join", f"127.0.0.1:{srv.getsockname()[1]}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        srv.settimeout(10)
+        peer, _ = srv.accept()
+        peer.settimeout(10)
+        peer.recv(4096)
+        peer.sendall(b"S" + struct.pack("<Q", len(payload)) + payload)
+        try:
+            err = worker.communicate(timeout=30)[1]
+        except subprocess.TimeoutExpired:
+            worker.kill()
+            err = worker.communicate()[1]
+        peer.close()
+        srv.close()
+        if worker.returncode != 255 or b"cut short" not in err:
+            return f"{what}: exit {worker.returncode}, {err[-200:]!r}"
+    return None
+
+
 def main():
     engine = [str(Path(sys.argv[1]).resolve())]
     cases = {name: lambda m=model, a=after: case(engine, m, a) for name, (model, after) in CASES.items()}
@@ -361,6 +396,7 @@ def main():
     cases["interrupted"] = lambda: interrupted(engine)
     cases["named file"] = lambda: named(engine)
     cases["named after a NUL"] = lambda: named(engine, b"x\0")
+    cases["overlong"] = lambda: overlong(engine)
     passed = 0
     for name, run in cases.items():
         failed = run()

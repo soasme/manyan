@@ -69,8 +69,8 @@ MUTANTS = [
     ("<<A>>_v without v changing", DEN, 'fun m => M.conj (a m) (M.not (M.eq (M.prime v m) (v m)))', 'fun m => M.conj (a m) M.TRUE'),
     ("UNCHANGED v one way", DEN, 'fun m => M.eq (M.prime a m) (a m)', 'fun m => M.imp (a m) (M.prime a m)'),
     ("ENABLED A of the step taken", DEN, 'M.ofProp (∃ t, M.holds (a { cur := m.cur, nxt := t }))', 'M.ofProp (M.holds (a { cur := m.cur, nxt := m.nxt }))'),
-    ("ENABLED A from any state", DEN, '(a { cur := m.cur, nxt := t })', '(a { cur := t, nxt := t })'),
-    ("ENABLED A of the primes it is under", DEN, '(a { cur := m.cur, nxt := t })', '(a { m with nxt := t })'),
+    ("ENABLED A from any state", DEN, '(a { cur := m.cur, nxt := t }))', '(a { cur := t, nxt := t }))'),
+    ("ENABLED A of the primes it is under", DEN, '(a { cur := m.cur, nxt := t }))', '(a { m with nxt := t }))'),
     # scopes
     ("an operator's arguments read where it is applied", DEN, '| some (.op f) => f (denArgs ρ args)\n    | some (.exp e) => if',
      '| some (.op f) => fun m => f ((denArgs ρ args).map fun | .exp e => .exp fun _ => e m | a => a) m\n    | some (.exp e) => if'),
@@ -116,7 +116,7 @@ MUTANTS = [
     ("tden: WF of ENABLED A, not ENABLED <<A>>_v", TDEN, '(∀ j, M.atom ρ (.op "ENABLED" [.op "<<A>>_" [a, v]])', '(∀ j, M.atom ρ (.op "ENABLED" [a])'),
     ("tden: SF of A, not <<A>>_v", TDEN, '      ∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a.unmark, v])', '      ∀ i, ¬ ∀ j, ¬ M.atom ρ a.unmark'),
     ("tden: a temporal \\E of every value", TDEN, '∃ u, M.inBound ρ s u b ∧', '∀ u, M.inBound ρ s u b →'),
-    ("tden: an atom of the second step", TDEN, '  | _ => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)', '  | _ => M.holds (M.den ρ e ⟨b 1, b 2, false⟩)'),
+    ("tden: an atom of the second step", TDEN, 'M.atomAt ρ e ⟨b 0, b 1, false⟩', 'M.atomAt ρ e ⟨b 1, b 2, false⟩'),
 ]
 
 DECL = re.compile(r'^(?:@\[.*?\] *)?(?:private |protected |noncomputable |local )*(theorem|def|structure|inductive|instance|example|abbrev|#\w+)\s*(\S*)')

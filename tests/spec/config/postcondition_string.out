@@ -1,0 +1,20 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 6, col 9 to line 6, col 27 of module postcondition_string>
+x = 1
+
+State 3: <Next line 6, col 9 to line 6, col 27 of module postcondition_string>
+x = 2
+
+State 4: <Next line 6, col 9 to line 6, col 27 of module postcondition_string>
+x = 3
+
+Error: Evaluating postcondition Post at line 8, col 9 to line 8, col 11 of module postcondition_string failed.
+TLC expected a boolean value, but did not find one. line 8, col 9 to line 8, col 11 of module postcondition_string
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 11

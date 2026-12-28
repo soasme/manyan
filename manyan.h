@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANYAN_VERSION "0.36.0"
+#define MANYAN_VERSION "0.36.1"
 
 /* Exit statuses, as TLC reports them (docs/standards/tla2.md, 11.3). */
 enum {
@@ -247,6 +247,8 @@ ManyanNode manyan_ir_replace_in(ManyanIR *, const char *module, const char *cons
    with its root module and model for options' spec and config. */
 int manyan_check_ir(const ManyanIR *, const ManyanOptions *);
 int manyan_explore_ir(const ManyanIR *, const ManyanOptions *);
+/* manyan_check_ir with a command line's arguments, SPEC any name; not where manyan.c has -DMANYAN_NO_MAIN. */
+int manyan_check_ir_args(const ManyanIR *, int argc, char **argv);
 /* The last check's error: its message as printed, and where it is (the
    first location the message names, else the innermost expression TLC
    was evaluating), or NULL and a location of NULL module. They live
@@ -310,7 +312,7 @@ int manyan_equal(ManyanValue *, ManyanValue *);     /* TLC's equals: 1 or 0, or 
 const char *manyan_print(ManyanValue *);         /* as TLC prints it */
 const char *manyan_to_string(ManyanValue *);     /* as TLC's toString gives it: on one line */
 const char *manyan_class(ManyanValue *);         /* the Java class TLC keeps it in, as "IntValue" */
-size_t manyan_kept(ManyanValue *record, size_t i);   /* the index of field i as TLC's Java sees a record it has not normalized: as written */
+size_t manyan_kept(ManyanValue *record, size_t i);   /* the index of field i as TLC's Java sees a record or an @@ function it has not normalized: as written */
 void *manyan_alloc(size_t);   /* zeroed memory that lives as values do: freed by the next check, so a failing native loses none */
 /* Java's String.format(fmt, args...), each arg a string; its exception
    the native's, as manyan_throw. */

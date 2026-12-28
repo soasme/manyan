@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -11,8 +12,11 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace ChainWeak
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "ChainWeak", extends_ := ["Naturals", "TLAPS"], consts := [], vars := ["x"],
@@ -82,10 +86,11 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  rw [sem, M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl, Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -450,23 +455,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_A0»]) | sorry
 
 theorem Live_14 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -480,23 +485,23 @@ theorem Live_14 {U : Type} (M : Model U) (c : Consts U)
   intro b H0 Hb F0 k hk
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Live_11 h_Live_12 h_Live_13 b Hb F0 k hk
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_15 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_15 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_16 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_16 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_17 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_17 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A1»] | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_A1»]) | sorry
 
 theorem Live_18 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -601,6 +606,7 @@ theorem sem_D {U : Type} (M : Model U) (c : Consts U) (e : Expr) : M.sem (κ M c
   rw [Model.sem, scopeRec_flat D_later]
   rfl
 
+set_option maxRecDepth 8192 in
 /-- Live, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
