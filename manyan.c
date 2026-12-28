@@ -46,6 +46,7 @@
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #elif defined(__linux__)
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #ifndef SYS_memfd_create   /* an old system's headers, whose kernel may be newer */
 #ifdef __aarch64__
@@ -57052,7 +57053,11 @@ int main(int argc, char **argv) {
     int status = command_options(argc, argv, &o);
     if (status >= 0) return status;
 #ifdef __linux__
-    memory_default = 1;   /* the kernel kills what does not fit, with no counts */
+    /* The kernel kills what does not fit, with no counts. Not under `ulimit
+       -f`: a budget counts shared memory in a file (map_counted), which that
+       caps. */
+    struct rlimit files;
+    memory_default = !getrlimit(RLIMIT_FSIZE, &files) && files.rlim_cur == RLIM_INFINITY;
 #endif
     status = manyan_check(&o);
     memory_default = 0;   /* a process may check again (tests/again.c) */

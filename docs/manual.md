@@ -617,8 +617,8 @@ Error: The check ran out of memory: without -memory it takes 400 MB of the 512 M
 
 `-memory SIZE` sets another limit; one past the machine's memory leaves the
 check to the system, as for one that fits only with swap. With `-metadir`,
-whose files take what does not fit, there is no default, nor in the library,
-a worker that joined, or on other systems. It does not count other
+whose files take what does not fit, there is no default, nor under a
+`ulimit -f`, nor in the library, a worker that joined, or on other systems. It does not count other
 processes' memory: beside them the kernel may still kill the check.
 
 A verdict reached first stands. An error already being reported when the

@@ -263,12 +263,20 @@ def cgroups():
         return False
 
 
+def file_limit(engine, tmp):
+    """Under `ulimit -f`, a check without -memory takes none: it would count shared memory in a file (#1518)."""
+    write(tmp, {}, 100, "CHECK_DEADLOCK FALSE\n")
+    p, out = run(["sh", "-c", 'ulimit -f 100000; exec "$@"', "sh", *engine], tmp, WORKERS)
+    if p.returncode != 0 or "No error has been found" not in out:
+        return f"exit {p.returncode}:\n{out[-800:]}"
+
+
 def main():
     engine = shlex.split(sys.argv[1])
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit)]
     if cgroups():
         cases += [(f"capped {name} {' '.join(options)}", lambda e, t, a=(parts, options): capped(e, t, *a)) for name, parts, options in CAPPED]
     else:
