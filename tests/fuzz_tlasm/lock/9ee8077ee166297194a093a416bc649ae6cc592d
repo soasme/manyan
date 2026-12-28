@@ -1,0 +1,18 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "lib": {
+      "git": "file:///tmp/x/other_hands/lib.git",
+      "version": "1.0.0"
+    }
+  },
+  "packages": {
+    "lib": {
+      "git": "file:///tmp/x/other_hands/lib.git",
+      "commit": "314b3946b7b8d5efd87cd67fe5e7b4828b55186b",
+      "tag": "v1.0.0",
+      "files": ["Lib.tla","More.tla"],
+      "hash": "sha256:ce86d8ac64a59022764a0787e5f66176e4bed599b4c11170c7f3a4933f3834a5"
+    }
+  }
+}

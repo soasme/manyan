@@ -1,0 +1,18 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "lib": {
+      "git": "file:///tmp/x/locked_tag/lib.git",
+      "tag": "v1.0"
+    }
+  },
+  "packages": {
+    "lib": {
+      "git": "file:///tmp/x/locked_tag/lib.git",
+      "commit": "1c9293c7cd434934b13faee057cab27bc2a4cbcc",
+      "tag": "v1.0",
+      "files": ["Lib.tla"],
+      "hash": "sha256:b521f4fd2ab9f7f1040442c35c49c51e690865e8fa0cca23eca13fc35ac7c709"
+    }
+  }
+}

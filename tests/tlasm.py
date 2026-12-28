@@ -135,8 +135,11 @@ class Project:
         """The lock just written is the one MANYAN writes."""
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp) / "p"
-            copy.mkdir()
-            shutil.copyfile(self.dir / "tlasm.json", copy / "tlasm.json")
+            if "workspace" in json.loads((self.dir / "tlasm.json").read_bytes()):   # its members too
+                shutil.copytree(self.dir, copy, ignore=shutil.ignore_patterns("tlasm_modules", "tlasm.lock*"))
+            else:
+                copy.mkdir()
+                shutil.copyfile(self.dir / "tlasm.json", copy / "tlasm.json")
             p = subprocess.run([self.manyan, "-lock"], cwd=copy, env=ENV, capture_output=True, text=True, timeout=600)
             check(not p.returncode, f"{args}: manyan cannot lock its tlasm.json:\n{p.stdout}{p.stderr}")
             mine, its = (self.dir / "tlasm.lock").read_text(), (copy / "tlasm.lock").read_text()
@@ -797,6 +800,149 @@ ASSUME PrintT(<<IsPrefix(<<1>>, <<1, 2>>), IsStronglyConnected([node |-> {1}, ed
 }
 
 
+def workspaces(manyan, base):
+    """One lock for the members, and a member taken by path as a link."""
+    base.mkdir()
+    util = Repo(base, "util")
+    util.commit({"Util.tla": module("Util", "Twice(x) == 2 * x")}, "v1.0.0")
+    util.commit({"Util.tla": module("Util", "Twice(x) == x + x")}, "v1.2.0")
+    p = Project(manyan, base, "mono")
+    root, specs = p.dir, p.dir / "specs"
+    paxos, raft, common = specs / "paxos", specs / "raft", specs / "common"
+
+    def write(d, manifest=None, **files):
+        d.mkdir(parents=True, exist_ok=True)
+        if manifest is not None:
+            (d / "tlasm.json").write_text(json.dumps(manifest))
+        for name, text in files.items():
+            (d / name.replace("_", ".")).write_text(text)
+
+    top = {"tlasm": 2, "workspace": {"members": ["specs/*"], "exclude": ["specs/draft"]}}
+    shared = {"git": util.url, "version": "^1.0.0"}
+    paxos_manifest = {"tlasm": 2, "name": "paxos",
+                      "dependencies": {"common": {"path": "../common", "version": "^1.0.0"}, "util": shared}}
+    raft_manifest = {"tlasm": 1, "name": "raft", "dependencies": {"util": {"git": util.url, "version": ">=1.2.0"}},
+                     "models": [{"spec": "Raft.tla"}]}
+    write(root, top)
+    write(common, {"tlasm": 1, "name": "common", "version": "1.2.0"}, Common_tla=module("Common", "Four == 4"))
+    write(paxos, paxos_manifest, Paxos_tla=module("Paxos", "ASSUME PrintT(<<Four, Twice(Four)>>)", "Naturals, TLC, Common, Util"),
+          Paxos_cfg="")
+    write(raft, raft_manifest, Raft_tla=module("Raft", "VARIABLE x\nInit == x = Twice(1)\nNext == UNCHANGED x", "Naturals, Util"),
+          Raft_cfg="INIT Init\nNEXT Next\n")
+    write(specs / "draft", {"tlasm": 1, "dependencies": {"nothing": {}}})   # excluded
+    write(specs / "notes")                                                    # matched, no manifest
+
+    # from the root: both packages, util at the highest minimum
+    p.run("-sync", says=["installed 2 packages", " + common specs/common", " + util v1.2.0"])
+    lock = p.read("tlasm.lock")
+    check(lock["tlasm"] == 2 and list(lock["members"]) == ["specs/paxos", "specs/raft"] and lock["requires"] == {}, lock)
+    check(lock["packages"]["common"] == {"path": "specs/common", "version": "1.2.0", "files": ["Common.tla"],
+                                         "hash": sha(common, ["Common.tla"])}, lock["packages"]["common"])
+    link = root / "tlasm_modules/Common.tla"
+    linked = link.is_symlink()   # on Windows it may be a copy
+    check(linked or sys.platform in ("cygwin", "win32"), "the member is not linked")
+    check(os.readlink(link) == "../specs/common/Common.tla" if linked else link.read_bytes() == (common / "Common.tla").read_bytes(),
+          "the member's link")
+    check(not (root / "tlasm_modules/Util.tla").is_symlink() and p.installed() == ["Common.tla", "Util.tla"], "installed")
+
+    # from a member: the same project, and no lock of its own
+    before = (root / "tlasm.lock").read_bytes()
+    p.run("-sync", cwd=paxos, says=["2 packages up to date"])
+    p.run("-lock", "-locked", cwd=raft, says=["up to date"])
+    check(not (paxos / "tlasm.lock").exists() and not (paxos / "tlasm_modules").exists(), "a member's own")
+    (root / "tlasm.lock").unlink()
+    p.run("-lock", cwd=raft, says=["locked 2 packages"])
+    check((root / "tlasm.lock").read_bytes() == before, "the lock is not stable")
+    p.run("Paxos", cwd=paxos, says=["<<4, 8>>"])
+    p.run("-test", says=["ok    specs/raft/Raft.tla", "1 model, 0 failed"])
+
+    # an edit of the member is read at once through a link, and locked by the next sync
+    (common / "Common.tla").write_text(module("Common", "Four == 5"))
+    p.run("Paxos", cwd=paxos, says=["<<5, 10>>" if linked else "<<4, 8>>"])
+    p.fails("-lock", "-locked", says=["out of date"])
+    p.fails("-sync", "-frozen", says=["do not have tlasm.lock's hash"])
+    p.run("-sync", cwd=paxos, says=["installed 2 packages"] + ([] if linked else ["copied tlasm_modules", "run manyan -sync after editing specs/common"]))
+    p.run("Paxos", cwd=paxos, says=["<<5, 10>>"])
+    check(p.read("tlasm.lock")["packages"]["common"]["hash"] == sha(common, ["Common.tla"]), "the new hash")
+    p.run("-sync", "-locked", says=["up to date"])
+    if linked:
+        link.unlink()
+        link.write_text((common / "Common.tla").read_text())   # a copy where a link belongs
+        p.run("-sync", says=["installed 2 packages"])
+        check(link.is_symlink(), "the link is back")
+
+    # -add and -remove edit the manifest of where they run
+    top_text, paxos_text = (root / "tlasm.json").read_text(), (paxos / "tlasm.json").read_text()
+    p.run("-add", "../common", cwd=raft)
+    got = json.loads((raft / "tlasm.json").read_text())
+    check(got["tlasm"] == 2 and got["dependencies"]["common"] == {"path": "../common", "version": "^1.2.0"}, got)
+    p.run("-remove", "common", cwd=raft)
+    check("common" not in json.loads((raft / "tlasm.json").read_text())["dependencies"], "-remove")
+    check((root / "tlasm.json").read_text() == top_text and (paxos / "tlasm.json").read_text() == paxos_text, "another's manifest")
+
+    # what is refused changes nothing
+    def refused(d, manifest, says):
+        had = (d / "tlasm.json").read_text()
+        write(d, manifest)
+        p.fails("-sync", says=[says])
+        (d / "tlasm.json").write_text(had)
+
+    def with_common(**dep):
+        return {**paxos_manifest, "dependencies": {"common": dep}}
+
+    refused(paxos, with_common(path="../common", version="^2.0.0"),
+            "member specs/paxos requires version ^2.0.0 of common, which is 1.2.0")
+    refused(paxos, with_common(path="../draft"), "../draft is not a member of the workspace")
+    refused(paxos, with_common(path="../common", tag="v1"), 'common takes "path", with "version" if wanted')
+    refused(paxos, {**paxos_manifest, "tlasm": 1}, 'a path dependency needs "tlasm": 2')
+    refused(raft, {**raft_manifest, "dependencies": {"common": {"git": util.url, "version": "^1.0.0"}}},
+            "conflicting requirements for common:")
+    refused(raft, {**raft_manifest, "workspace": {"members": []}}, 'a workspace member cannot have a "workspace"')
+    refused(root, {**top, "tlasm": 1}, 'a "workspace" needs "tlasm": 2')
+    refused(root, {**top, "workspace": {"members": ["specs/none"]}}, "workspace member specs/none has no tlasm.json")
+    refused(root, {**top, "workspace": {"members": ["../x"]}}, "not a path under the root")
+    (raft / "tlasm.lock").write_text("{}")
+    p.fails("-sync", says=["specs/raft/tlasm.lock: a workspace has one lock, at its root"])
+    (raft / "tlasm.lock").unlink()
+    # "modules" of a member taken by path: the lock stays current
+    (common / "More.tla").write_text(module("More", "Five == 5"))
+    had = (paxos / "tlasm.json").read_text()
+    write(paxos, with_common(path="../common", modules=["Common.tla"]))
+    p.run("-sync", says=["installed"])
+    check(p.read("tlasm.lock")["packages"]["common"]["files"] == ["Common.tla"], "the modules taken")
+    p.run("-sync", "-locked", says=["up to date"])
+    raft_had = (raft / "tlasm.json").read_text()
+    write(raft, {**raft_manifest, "tlasm": 2, "dependencies": {"common": {"path": "../common", "modules": ["More.tla"]}}})
+    p.fails("-sync", says=["conflicting requirements for common:", "member specs/paxos requires the member specs/common"])
+    (raft / "tlasm.json").write_text(raft_had)
+    (paxos / "tlasm.json").write_text(had)
+
+    # "*" is the one wildcard, and never a leading "."
+    write(specs / ".hidden", {"tlasm": 1, "workspace": {}})
+    write(root, {**top, "workspace": {"members": ["specs/*", "spec?/paxos"]}})
+    p.fails("-sync", says=["workspace member spec?/paxos has no tlasm.json"])
+
+    # each "*" takes any length, from the last back; many take no longer (#1557)
+    write(specs / ("a" * 30))
+    stars = ["specs/p*o*s", "specs/r*a*t", "specs/com*o*", "specs/" + "*a" * 30 + "*b"]
+    write(root, {**top, "workspace": {"members": stars}})
+    p.run("-lock")
+    check(list(p.read("tlasm.lock")["members"]) == ["specs/paxos", "specs/raft"], p.read("tlasm.lock"))
+    (root / "tlasm.json").write_text(top_text)
+
+    # a package that becomes a workspace's root locks as one
+    grown = Project(manyan, base, "grown", {})
+    grown.run("-sync")
+    check(grown.read("tlasm.lock")["tlasm"] == 1, "a package's lock")
+    (grown.dir / "tlasm.json").write_text(json.dumps({"tlasm": 2, "workspace": {"members": []}}))
+    grown.run("-lock")
+    check(grown.read("tlasm.lock")["tlasm"] == 2, "the workspace's lock")
+
+    alone = Project(manyan, base, "alone")
+    (alone.dir / "tlasm.json").write_text(json.dumps({"tlasm": 2, "dependencies": {"common": {"path": "../common"}}}))
+    alone.fails("-sync", says=["a path dependency needs a workspace"])
+
+
 def lock_without_packages(manyan, base):
     """A lock with no package for what it requires removes nothing (#1508)."""
     base.mkdir()
@@ -810,6 +956,21 @@ def lock_without_packages(manyan, base):
     lock = p.read("tlasm.lock")
     had = lock["packages"]
     for packages, missing in [({}, "a"), ([], "a"), (None, "a"), ({"b": had["b"]}, "a"), ({"a": had["a"]}, "b")]:
+        (p.dir / "tlasm.lock").write_text(json.dumps({**lock, "packages": packages}))
+        for args in (["-sync"], ["-sync", "-locked"], ["-sync", "-frozen"], ["-lock"], ["-lock", "-locked"]):
+            p.fails(*args, says=[f"tlasm.lock: no package for {missing}, which it requires"])
+    check(p.installed() == ["A.tla", "B.tla"], p.installed())
+
+    # a workspace's member requires in the lock's "members"
+    p = Project(manyan, base, "ws")
+    (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 2, "workspace": {"members": ["m"]}}))
+    (p.dir / "m").mkdir()
+    (p.dir / "m" / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"a": {"git": a.url, "version": "1"}},
+                                                        "devDependencies": {"b": {"git": b.url, "version": "1"}}}))
+    p.run("-sync")
+    lock = p.read("tlasm.lock")
+    had = lock["packages"]
+    for packages, missing in [({}, "a"), ({"a": had["a"]}, "b")]:
         (p.dir / "tlasm.lock").write_text(json.dumps({**lock, "packages": packages}))
         for args in (["-sync"], ["-sync", "-locked"], ["-sync", "-frozen"], ["-lock"], ["-lock", "-locked"]):
             p.fails(*args, says=[f"tlasm.lock: no package for {missing}, which it requires"])
@@ -871,7 +1032,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:

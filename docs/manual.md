@@ -111,7 +111,7 @@ those given, read and written in memory).
 | `-stack N` | let expressions nest and definitions call at most N deep, and report TLC's `StackOverflowError` past that (exit 255 while parsing, 75 while evaluating); TLC's own depth depends on its Java stack. Without it calls go 5000 deep and parsing as deep as the C stack goes; either stops with the same error short of the stack's end, on a library caller's thread too, where the system tells it (macOS, glibc Linux, Windows) |
 | `-integers 64` | integers of 64 bits instead of TLC's 32, for models of code whose integers are wider, as Rust's `u64` or TypeScript's `number`: numerals, the configuration's numbers and every result from −2^63 to 2^63 − 1, past which is TLC's overflow error at that bound. `-integers 32` is TLC's, as without it. The CommunityModules operators TLC computes in Java, as `atoi`, `Bits`' and `Json`'s, keep Java's 32-bit `int` |
 | `-userFile FILE` | write the output of `Print` and `PrintT` to FILE instead of standard output |
-| `-tool` | frame each message as TLC's `-tool` does, for the TLA⁺ VSCode extension and the Toolbox: `@!@!@STARTMSG code:class @!@!@`, the message's lines, `@!@!@ENDMSG code @!@!@`, with TLC's message codes and classes (0 info, 1 error, 2 bug, 3 warning, 4 state); a message within another's text is framed too, and the run's stages, times and last progress are printed, as TLC's are. No `_TTrace` spec is written but with `-generateSpecTE`, as TLC. Manyan leaves out what it does not compute: the outdegree of the state graph (2268) and the probability of a collision based on the actual fingerprints |
+| `-tool` | frame each message as TLC's `-tool` does, for the TLA⁺ VSCode extension and the Toolbox: `@!@!@STARTMSG code:class @!@!@`, the message's lines, `@!@!@ENDMSG code @!@!@`, with TLC's message codes and classes (0 info, 1 error, 2 bug, 3 warning, 4 state); a message within another's text is framed too, and the run's stages, times and last progress are printed, as TLC's are. No `_TTrace` spec is written but with `-generateSpecTE`, as TLC. Manyan leaves out what it does not compute: the outdegree of the state graph (2268) |
 | `-difftrace` | print each state of a trace after the first as the variables that changed, as TLC does; the last state model checking reports is printed whole |
 | `-inv EXPR` | also check `EXPR` as an invariant, after the configuration's, as TLC's `-inv`: an operator of the spec keeps its name, another expression is named `__DebuggerExpr__` and the time in milliseconds |
 | `-invlevel N` | report the first behavior of N states, as TLC's: the invariant `TLCGet("level") < N` |
@@ -134,9 +134,11 @@ those given, read and written in memory).
 | `-checkpoint N` | every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of `-metadir`'s DIR or else `states`, printing TLC's `Checkpointing of run DIR/...` and `Checkpointing completed at (...)`. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search builds TLC's graphs of them, as it does where their conditions, the actions or the constraints print (`Print`), none is written. With `-continue` too, as TLC: a run that goes on from it does not report again what was found before |
 | `-recover DIR` | go on from the checkpoint in a run's directory, as TLC prints `Starting recovery from checkpoint DIR/` and `Recovery completed. N states examined. M states on queue.`, instead of computing the initial states: then the check prints what one not stopped prints, its counts too, but what the spec printed before the checkpoint. The model and its configuration must be those checkpointed, with any number of workers. The checkpoint is Manyan's, its version's; TLC's is its JVM's. Not with `-simulate`, which writes no checkpoint (`-checkpoint` is then ignored, with a warning) |
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
+| `-partitions N` | with `-coordinator`, keep the states and their fingerprints on N workers that join, not on the coordinator ([Partitions](#partitions)) |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
+| `-fpwidth N` | tell the states found apart by N bits of fingerprint, 64 (without it), 96 or 128, for models of so many states that two may have one fingerprint of 64 bits, the second then taken for found: among n states about n²/2⁶⁵ pairs do, some 24 among 30 billion. 96 and 128 add 4 and 8 bytes a state, and the time to fingerprint it a second time, by TLC's function. What TLC's fingerprints order or seed (`-fp`, `-dump`) is as without it. One process checks, whatever `-workers` says; not with `-coordinator`, `-join`, `-dfid`, `-checkpoint` or `-recover`. TLC has no such option, and the libraries have not this one |
 | `-timeout SECONDS` | stop the check once it has run so long, a fraction too, with its counts so far and exit status 124 ([limits](#limits)) |
-| `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125 ([limits](#limits)) |
+| `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125; on Linux without it or `-metadir`, SIZE is the machine's or the cgroup's memory less a margin ([limits](#limits)) |
 | `-fpbits N`, `-cleanup` | accepted for TLC's command lines, and ignored |
 | `-lncheck WHEN` | with `final`, `seqfinal` or `off`, as TLC, check temporal properties only once the search ends, but for finite counterexamples (`off` does not turn them off, as it does in TLC) |
 | `-add [-dev] URL[@TAG]`, `-remove NAME`, `-lock`, `-sync`, `-test` | manage the project's packages and check its models, each alone on the command line ([tlasm](#packages-tlasm)) |
@@ -585,7 +587,8 @@ SANY's table of the root module's names.
 | 77 | a temporal property is a tautology |
 | 120 | `-typecheck`, `-symbolic`: a type error |
 | 124 | `-timeout`'s time ran out: no verdict |
-| 125 | `-memory`'s memory ran out: no verdict |
+| 123 | a partition of `-partitions` is full at its `-fpmem`: no verdict |
+| 125 | `-memory`'s memory ran out, or on Linux without it the default's: no verdict |
 | 150 | the spec does not parse or fails semantic checks |
 | 151 | the configuration names what the spec does not have, or a constant invariant that is not `TRUE` |
 | 255 | another error, such as a configuration that does not parse |
@@ -604,6 +607,22 @@ its counts so far, and exits 124 or 125, its workers ended and its
 Error: The check ran out of time: -timeout gave it 60 seconds.
 5516101 states generated, 1863629 distinct states found, 24929 states left on queue.
 ```
+
+On Linux the command line takes a `-memory` without one: all of the
+machine's memory, or of the least limit of the process's cgroups (v2, as a
+container's or a systemd unit's `MemoryMax`), less a sixteenth, 112 MB at
+least and half at most. A check too large for it so ends with its counts,
+where the kernel would kill it with none:
+
+```
+Error: The check ran out of memory: without -memory it takes 400 MB of the 512 MB its cgroup allows.
+```
+
+`-memory SIZE` sets another limit; one past the machine's memory leaves the
+check to the system, as for one that fits only with swap. With `-metadir`,
+whose files take what does not fit, there is no default, nor under a
+`ulimit -f`, nor in the library, a worker that joined, or on other systems. It does not count other
+processes' memory: beside them the kernel may still kill the check.
 
 A verdict reached first stands. An error already being reported when the
 time runs out has 10 seconds more to be reported whole (but with
@@ -767,6 +786,67 @@ The coordinator listens on every interface and sends the model to
 whatever connects, and trusts what a worker sends back: use it on a
 network you trust. A worker joins a check with `-allow-io` only if it
 was started with `-allow-io` itself.
+
+### Partitions
+
+`-coordinator` spreads the expansion of states, not their memory: the
+coordinator keeps every state. With `-partitions N` it keeps the initial
+states, and, while it expands a state a worker could not, the behavior to
+it. Each of N workers owns a range of fingerprints and keeps, for the states
+in it, their fingerprints, each with its parent's, and the states
+of the level being expanded and of the next. So more machines hold a larger
+model. Manyan waits for N workers; `-join -workers 3` is three of them.
+
+The workers send successors straight to each other, each listening on a port
+the system picks, and accepting only a worker of the same check. Where any
+two cannot reach each other (a firewall, or a tunnel that leads only to the
+coordinator), the coordinator passes the successors on instead, as it does with
+`MANYAN_PARTITION_RELAY` set in its environment; standard error says which.
+
+```sh
+manyan -coordinator 9000 -partitions 4 Spec        # one machine
+manyan -join that-machine:9000 -workers 2          # on each of two others
+```
+
+What works: invariants; properties of the forms `[]P` and `[][A]_v`, and
+predicates on the initial states; `SYMMETRY`; deadlocks, assertions and
+evaluation errors, each with its behavior.
+
+What the counts promise:
+
+- A search that completes gives the states generated, distinct states and
+  depth of a run on one machine.
+- An error is reported with one process's exit status and a shortest trace,
+  which may be another of that length. The counts are of the levels expanded,
+  and where one level holds errors of two kinds, which is reported may differ.
+- With `SYMMETRY`, the state of a class that is expanded is the one found from
+  the parent of least fingerprint, so a trace is the same each run, though not
+  always the one a plain run prints.
+- `PrintT` output of a level comes partition by partition, and what `TLCGet`
+  reads of the counts and registers is each worker's.
+
+What is refused, and why:
+
+| Refused | Why |
+| --- | --- |
+| liveness properties, and fairness a property needs | the check reads the states again as it walks the graph, so it needs them all on one machine: check without `-partitions`, as plain `-coordinator` does |
+| `VIEW` | two states of one view differ in their successors, and the behavior could not be replayed |
+| `-checkpoint`, `-recover`, `-metadir`, `-dump` | the states are on the workers, not where these write them |
+| `-continue`, `-coverage`, `-vacuity`, `_POSSIBLE`, postconditions, `-dfid`, `-validateTrace` | each needs what one search sees whole, or another search |
+| `PickSuccessor` | it marks states the partitions keep |
+| a spec with no variables | it has one state: there is nothing to partition |
+
+A state whose step only the coordinator can expand, as one that reads
+`TLCGet("duration")` or `TLCSet`, costs it the whole behavior to that state
+again: a model with many such is slow.
+
+`-fpmem` gives each worker's budget for its set of fingerprints and parents,
+16 bytes a slot, three slots in four used: a fraction of its machine's
+memory, or bytes past 1. A partition that fills it stops the check with exit
+status 123. Without `-fpmem` there is no limit. The states of two levels are
+kept beside it. A lost worker takes its states with it, so the check ends,
+exit 255. The states go between the workers, or through the coordinator,
+unencrypted: keep them on the same trusted network as above.
 
 ## Library
 

@@ -1,0 +1,25 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "graphs": {
+      "git": "file:///tmp/x/packages/graphs.git",
+      "version": "^0.1.0"
+    }
+  },
+  "packages": {
+    "graphs": {
+      "git": "file:///tmp/x/packages/graphs.git",
+      "commit": "8288668fa436c5be5f2aed643fc4e841f778cb58",
+      "tag": "v0.1.0",
+      "files": ["modules/Graphs.tla"],
+      "hash": "sha256:bd9b4e6d870e40b2c1504d1273ff2014d4440d41b9d47b7b0e8476fabf44fd8f"
+    },
+    "util": {
+      "git": "file:///tmp/x/packages/util.git",
+      "commit": "371e6df20aa3eb9b49ed6ae247e53eff0a0df711",
+      "tag": "v1.0.0",
+      "files": ["Util.tla"],
+      "hash": "sha256:edbd4fdedaba6ef28673aaa790645b9a104a7fa7f49160a1607cf3b671d0b7ac"
+    }
+  }
+}

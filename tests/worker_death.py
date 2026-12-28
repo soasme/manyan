@@ -24,6 +24,7 @@ builds leaves nothing it started: no worker, compiler or file. A coordinator tha
 names a file by a path, not a name, has no file of the worker's written or removed.
 """
 import os
+import random
 import re
 import signal
 import socket
@@ -117,12 +118,10 @@ def case(engine, model, after):
 
 def joined(engine):
     model = CASES["busy"][0].replace("y < 40", "y < 20")
-    with tempfile.TemporaryDirectory() as tmp, socket.socket() as s:
+    with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "D.tla").write_text(model)
         (Path(tmp) / "D.cfg").write_text("INIT Init\nNEXT Next\n")
-        s.bind(("127.0.0.1", 0))
-        port = str(s.getsockname()[1])
-        s.close()
+        port = free_port()
         search = subprocess.Popen(engine + ["-coordinator", port, "-deadlock", "D"], cwd=tmp, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, start_new_session=True)
         join = engine + ["-join", f"127.0.0.1:{port}", "-workers", "2"]
@@ -167,13 +166,24 @@ def stopped(engine):
         return None
 
 
+def free_port():
+    """A port free on every address, below those the system gives out, as distributed.py's: one of those,
+    released for a coordinator, can be taken before it listens (#1534), and its worker then tries for a minute."""
+    while True:
+        port = random.randrange(20000, 32000)
+        with socket.socket() as s:
+            try:
+                s.bind(("", port))
+                return str(port)
+            except OSError:
+                pass
+
+
 def coordinated(engine, model, tmp, options=(), more=""):
     """A coordinator of model on a port of its own, and the port."""
     (Path(tmp) / "D.tla").write_text(model)
     (Path(tmp) / "D.cfg").write_text("INIT Init\nNEXT Next\n" + more)
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = str(s.getsockname()[1])
+    port = free_port()
     return subprocess.Popen(engine + ["-coordinator", port, "-deadlock", "D"], cwd=tmp, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, start_new_session=True, **dict(options)), port
 
@@ -205,6 +215,20 @@ def gone(engine):
         return None
 
 
+def stuck(**ps):
+    """Which of ps still run, where, by macOS's sample, and what each printed to stderr (#1534)."""
+    said = []
+    running = [name for name, p in ps.items() if p.poll() is None]
+    for name in running:
+        if sys.platform == "darwin":
+            said.append(subprocess.run(["sample", str(ps[name].pid), "1"], capture_output=True, text=True).stdout[:6000])
+    for name, p in ps.items():
+        p.kill()
+        err = p.communicate(timeout=30)[1]   # with a timeout: so ended() may communicate again
+        said.append(f"{name} exit {p.returncode}: {err[-1000:]!r}")
+    return f"{', '.join(running) or 'neither'} still running\n" + "\n".join(said)
+
+
 def violated(engine):
     """A check that ends on a violation, batches out, lets its worker exit 0; several times, as the end is raced."""
     model = """---- MODULE D ----
@@ -223,7 +247,7 @@ Inv == x # 40000
                 search.communicate(timeout=60)
                 said = worker.communicate(timeout=20)[1]
             except subprocess.TimeoutExpired:
-                return "still running"
+                return stuck(search=search, worker=worker)
             finally:
                 ended(search, worker)
         if search.returncode != 12 or worker.returncode != 0:
@@ -247,6 +271,41 @@ def stranger(engine):
                 return "the check still running two minutes after"
         ended(worker)
         if search.returncode or "another byte order" not in err or "distinct states found" not in out:
+            return f"exit {search.returncode}: {err.strip()!r}"
+        return None
+
+
+def unasked(engine):
+    """A peer that answers a batch it was not given is dropped, not given more; the check goes on with a worker."""
+    with tempfile.TemporaryDirectory() as tmp:
+        search, port = coordinated(engine, CASES["busy"][0].replace("y < 40", "y < 3"), tmp)
+        time.sleep(0.5)
+        version = subprocess.run(engine + ["-version"], capture_output=True, text=True).stdout.split()[-1]
+
+        def message(kind, body):
+            return kind + struct.pack("<Q", len(body)) + body
+        with socket.create_connection(("127.0.0.1", int(port))) as peer:
+            peer.settimeout(30)
+            peer.sendall(message(b"H", f"manyan {version}".encode()))
+            peer.sendall(message(b"R", struct.pack("<IQ", 0, 0xcbf29ce484222325)))   # it has no string
+            peer.sendall(message(b"D", struct.pack("<II", 0xffffffff, 0)))
+            try:
+                while peer.recv(1 << 20):
+                    pass
+            except ConnectionResetError:
+                pass
+            except socket.timeout:
+                ended(search)
+                return "the peer still connected after 30 s"
+        worker = subprocess.Popen(engine + ["-join", f"127.0.0.1:{port}"], stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            out, err = search.communicate(timeout=120)
+        except subprocess.TimeoutExpired:
+            return "the check still running two minutes after"
+        finally:
+            ended(search, worker)
+        if search.returncode or "a batch it was not given" not in err or "distinct states found" not in out:
             return f"exit {search.returncode}: {err.strip()!r}"
         return None
 
@@ -419,6 +478,7 @@ def main():
     cases["coordinator gone"] = lambda: gone(engine)
     cases["violation"] = lambda: violated(engine)
     cases["stranger"] = lambda: stranger(engine)
+    cases["unasked"] = lambda: unasked(engine)
     cases["no files"] = lambda: unfiled(engine)
     cases["interrupted"] = lambda: interrupted(engine)
     cases["named file"] = lambda: named(engine)

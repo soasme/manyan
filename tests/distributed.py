@@ -82,7 +82,7 @@ def run(port, out):
 
 def lost(port, out):
     out.seek(0)
-    return f"manyan: cannot listen on port {port}\n".encode() in out.read()
+    return f"manyan: cannot listen on port {port}:".encode() in out.read()
 
 
 env = dict(os.environ, MANYAN_DIST_LEVEL="1")

@@ -20,15 +20,18 @@ KEPT = {
         "at_def computed_each_time fast_act_none fast_none fast_rec_none in_builtins builtins_module",
     "the caller's, given before the check": "cur_ir defined ndefined library nlibrary quit result_file validate_report main_result "
         "explore_expr explore_exprs nexplore_exprs explore_invs nexplore_invs explored explored_json exploring loading",
-    "the executable's command line, which checks once": "vacuity ir_roundtrip jit_on jit_after mcp_out mcp_self tl_tmp",
-    "the signal handling of -backend, tlasm and -join, which only the executable runs": "bk_child scratch_clean join_dir",
-    "-coordinator and -join, which only the executable runs": "dist_argc dist_argv dist_port dist_remote dist_workers "
+    "the executable's command line, which checks once": "fp_width vacuity ir_roundtrip jit_on jit_after mcp_out mcp_self tl_tmp",
+    "the signal handling of -backend, tlasm and -join, which only the executable runs": "bk_child bk_read_scratch scratch_clean join_dir",
+    "-coordinator and -join, which only the executable runs": "dist_argc cappart_unclean dist_host links nlinks part_direct part_listener self_part part_whole whole_cap whole_map whole_n part_budget npart_unclean part_adds part_at part_cap part_full part_left part_max "
+        "part_n part_nadds part_next part_next_fps part_now part_peer part_printed part_set part_states "
+        "part_unclean partitions dist_argv dist_port dist_remote dist_workers "
         "dist_fd dist_batches dist_count dist_new dist_counts dist_found dist_known dist_sent dist_order ndist_order "
-        "capdist_order",
+        "capdist_order part_alive.said part_turn.order part_turn.cap part_expand.one part_expand.printed part_expand.unclean "
+        "part_expand.succs part_behavior.chain part_behavior.kept part_behavior.cap part_behavior.found link_poll.fds",
     "set anew by each use before it is read": "assume_arena bk_made bk_nmade cp_s1 cp_s2 dump_redo forked graph_seen "
         "jit_built njit_built capjit_built jit_gn njit_gn capjit_gn jit_index jit_index_cap ly_fail_kind ly_fail_line "
         "ly_real_emit psearch_shared sym_replay_status",
-    "put back by what set them, however the check ends": "limit_hit limited nrun_files run_path peers call_primes.depth",
+    "put back by what set them, however the check ends": "cancel_state memory_default limit_hit limited nrun_files run_path peers call_primes.depth",
     # functions' statics, as function.name
     "rewritten by each call before it is read": "manyan_error_at.module mcp_tool.result mcp_tool.tmp dist_poll.fds",
     "zeros, only read": "sim_alone.none sim_alone.first",

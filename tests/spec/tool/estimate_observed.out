@@ -1,0 +1,9 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.1E-10
+  based on the actual fingerprints:  val = *
+95233 states generated, 32768 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 94.
+exit 0

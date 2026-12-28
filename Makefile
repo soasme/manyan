@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example
+.PHONY: all lib test test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer
 
 all: manyan
 
@@ -109,7 +109,7 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-verdicts test-corpus test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples
+test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans
 
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
@@ -120,6 +120,7 @@ test-spec: manyan
 	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
 	python3 tests/distributed_port.py ./manyan
+	python3 tests/partitions.py ./manyan
 
 # tests/corpus: an expression a case over the standard and CommunityModules'
 # operators, with TLC's exit status and output. No Java.
@@ -137,7 +138,12 @@ $(OBJDIR)/manyan-result: tests/result.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/result.c manyan-std.c $(LDLIBS) -o $@
 
-test-result: $(OBJDIR)/manyan-result
+$(OBJDIR)/manyan-cancel: tests/cancel.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -DMANYAN_NO_MAIN tests/cancel.c $(SRC) $(LDLIBS) -o $@
+
+test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel
+	cd tests/cancel && ../../$(OBJDIR)/manyan-cancel
 	python3 tests/spec_runner.py $(OBJDIR)/manyan-result --strict
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-result -workers 4 -result result.json" --strict
 
@@ -166,6 +172,27 @@ $(OBJDIR)/fuzz-ir: tests/fuzz_ir.c $(SRC) $(HDR)
 fuzz-ir: $(OBJDIR)/fuzz-ir
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir $(RUNS) $(SEED)
 
+# tlasm's parsers of the manifest and the lockfile on the seeds of
+# tests/fuzz_tlasm, with the sanitizers; fuzz-tlasm-libfuzzer, which needs
+# clang, then fuzzes each for FUZZ_TIME seconds, and keeps what crashes or
+# hangs it in $(OBJDIR).
+FUZZ_TIME ?= 60
+$(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock: tests/fuzz_tlasm.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $@
+
+fuzz-tlasm: $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-manifest tests/fuzz_tlasm/manifest/*
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-lock tests/fuzz_tlasm/lock/*
+
+fuzz-tlasm-libfuzzer:
+	mkdir -p $(OBJDIR)/corpus-manifest $(OBJDIR)/corpus-lock
+	set -e; for t in manifest lock; do \
+	  flag=; [ $$t = lock ] && flag=-DFUZZ_LOCK; \
+	  clang $(CFLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING $$flag tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $(OBJDIR)/libfuzz-$$t; \
+	  $(OBJDIR)/libfuzz-$$t -max_total_time=$(FUZZ_TIME) -timeout=20 -rss_limit_mb=4096 -close_fd_mask=2 -print_final_stats=1 -artifact_prefix=$(OBJDIR)/$$t- $(OBJDIR)/corpus-$$t tests/fuzz_tlasm/$$t; \
+	done
+
 # A second check in one process prints what a first does, every global reset.
 $(OBJDIR)/manyan-again: tests/again.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
@@ -185,12 +212,27 @@ $(OBJDIR)/manyan-parallel: $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) -DPARALLEL_LEVEL=1 $(SRC) $(LDLIBS) -o $@
 
+# The decoded states' slots do not run together (tests/decoded.c).
+$(OBJDIR)/manyan-decoded: tests/decoded.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/decoded.c manyan-std.c $(LDLIBS) -o $@
+
+test-decoded: $(OBJDIR)/manyan-decoded
+	$(OBJDIR)/manyan-decoded
+
 # A claim table of 2^12 and results of 2^16 bytes, which levels outgrow:
 # each is expanded in parts that fit, by the workers, its states as one
 # process finds them.
 $(OBJDIR)/manyan-claims: tests/claims.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c $(LDLIBS) -o $@
+
+$(OBJDIR)/manyan-orphans: tests/orphans.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/orphans.c manyan-std.c $(LDLIBS) -o $@
+
+test-orphans: $(OBJDIR)/manyan-orphans
+	$(OBJDIR)/manyan-orphans
 
 test-claims: manyan $(OBJDIR)/manyan-claims
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-claims -workers 4" --strict
@@ -228,6 +270,14 @@ test-signals: manyan
 
 test-proc:
 	python3 tests/proc_memory.py .
+
+# -fpwidth, on a build that keeps 16 bits of a state's fingerprint.
+$(OBJDIR)/manyan-fp16: $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -DMANYAN_FP_BITS=16 $(SRC) $(LDLIBS) -o $@
+
+test-fpwidth: manyan $(OBJDIR)/manyan-fp16
+	python3 tests/fpwidth.py ./manyan $(OBJDIR)/manyan-fp16
 
 # -mcp's server: each tool, through one session.
 test-value-semantics: manyan

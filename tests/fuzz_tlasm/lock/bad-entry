@@ -1,0 +1,1 @@
+{"tlasm": 1, "packages": {"u": {"git": "https://example.com/r.git", "commit": "0000000000000000000000000000000000000000", "tag": "v1.0.0", "hash": "x", "files": ["modules/U.tla"]}}}

@@ -1,0 +1,1 @@
+{"tlasm": 1, "dependencies": {"util": {"git": "file:///tmp/x/packages/util.git", "version": "1.0.0"}, "nets": {"git": "file:///tmp/x/packages/nets.git", "version": "1.0.0"}}}

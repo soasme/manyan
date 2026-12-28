@@ -1,0 +1,1 @@
+{"tlasm": 1, "requires": {"a": {"git": "file:///tmp/x/lock_without_packages/a.git", "version": "1"}}, "devRequires": {"b": {"git": "file:///tmp/x/lock_without_packages/b.git", "version": "1"}}, "packages": null}

@@ -1,0 +1,1 @@
+{"tlasm": 1, "dependencies": {"lib": {"git": "file:///tmp/x/locked_tag/lib.git", "tag": "v1.0"}}}

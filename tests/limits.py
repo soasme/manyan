@@ -36,7 +36,7 @@ Next == /\\ %(next)s
         /\\ \\/ x < N /\\ x' = x + 1 /\\ y' = y
            \\/ y < N /\\ y' = y + 1 /\\ x' = x
 Inv == %(inv)s
-Alias == [x |-> x, slow |-> \\A i \\in 1..3000000 : i > 0]
+Alias == [x |-> x, slow |-> \\A i \\in 1..1000000 : i > 0]
 ====
 """
 GROW, WORKERS = {}, ["-workers", "2"]
@@ -60,21 +60,26 @@ BAD = [("-timeout", v) for v in ("0", "-1", "x", "1s", "nan", "inf", "")] + \
       [("-memory", v) for v in ("0", "-1", "x", "1.5G", "1KB", "1T", "99999999999G", "")]
 
 
+# without -memory, under a cgroup of 512 MB that kills (#1518)
+CAPPED = [("search", GROW, []), ("search", GROW, WORKERS), ("search", GROW, ["-workers", "4"]), ("a set", STOPPED[-1][1], [])]
+SCOPE = ["systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=512M", "-p", "MemorySwapMax=0"]
+
+
 def write(tmp, parts, n=100000, more=""):
     (Path(tmp) / "L.tla").write_text(MODULE % {"assume": "TRUE", "init": "TRUE", "next": "TRUE", "inv": "TRUE", **parts})
     (Path(tmp) / "L.cfg").write_text(f"INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTANT N = {n}\n{more}")
 
 
-def run(engine, tmp, options):
+def run(engine, tmp, options, timeout=60):
     """The process of a check in a session and a TMPDIR of its own, once it ended, and its output."""
     (Path(tmp) / "tmp").mkdir(exist_ok=True)
     p = subprocess.Popen(engine + ["-noTE", *options, "L"], cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          start_new_session=True, env=dict(os.environ, TMPDIR=f"{tmp}/tmp"))
     try:
-        return p, p.communicate(timeout=60)[0]
+        return p, p.communicate(timeout=timeout)[0]
     except subprocess.TimeoutExpired:
         os.killpg(p.pid, 9)
-        return p, p.communicate()[0] + "\nstill running after a minute"
+        return p, p.communicate()[0] + f"\nstill running after {timeout} s"
 
 
 def left(p, tmp):
@@ -241,12 +246,41 @@ def early_check(engine, tmp):
     return None
 
 
+def capped(engine, tmp, parts, options):
+    write(tmp, parts, n=100000000)
+    p, out = run(SCOPE + engine, tmp, options, timeout=600)   # fills 400 MB, on a busy runner slowly
+    if p.returncode != 125 or "without -memory it takes 400 MB of the 512 MB its cgroup allows" not in out:
+        return f"exit {p.returncode}:\n{out[-800:]}"
+    if "distinct states found" not in out:
+        return f"no counts:\n{out[-800:]}"
+
+
+def cgroups():
+    """Whether this system can run a command under a memory limit of its own."""
+    try:
+        return sys.platform.startswith("linux") and subprocess.run(SCOPE + ["true"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def file_limit(engine, tmp):
+    """Under `ulimit -f`, a check without -memory takes none: it would count shared memory in a file (#1518)."""
+    write(tmp, {}, 100, "CHECK_DEADLOCK FALSE\n")
+    p, out = run(["sh", "-c", 'ulimit -f 100000; exec "$@"', "sh", *engine], tmp, WORKERS)
+    if p.returncode != 0 or "No error has been found" not in out:
+        return f"exit {p.returncode}:\n{out[-800:]}"
+
+
 def main():
     engine = shlex.split(sys.argv[1])
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit)]
+    if cgroups():
+        cases += [(f"capped {name} {' '.join(options)}", lambda e, t, a=(parts, options): capped(e, t, *a)) for name, parts, options in CAPPED]
+    else:
+        print("limits.py: the default -memory cases skipped, no systemd-run --user scope here")
     passed = 0
     for name, case in cases:
         with tempfile.TemporaryDirectory() as tmp:
