@@ -109,6 +109,13 @@ def main():
         status, out = run("-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "-recover", str(left[0].parent))
         check(status == 123 and left[0].exists(), f"resumed too small: {status}, {left[0].exists()}:\n{out[-2000:]}")
         shutil.rmtree(Path(d, "m"))
+        if based and sys.platform == "linux":
+            # a set of more states than an int counts, mapped and hardly touched; and no more than 2^30 with coverage, which counts them with one
+            Path(d, "Tiny.tla").write_text("---- MODULE Tiny ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 100\n====\n")
+            Path(d, "Tiny.cfg").write_text("INIT Init\nNEXT Next\n")
+            for extra, room in ([], 1200000000), (["-workers", "4"], 1200000000), (["-coverage", "1"], (1 << 30) - 1):
+                p = subprocess.run([manyan, "-metadir", "m", "-fpmem", "12000000000", "-fpstop", *extra, "Tiny"], cwd=d, capture_output=True, text=True)
+                check(p.returncode == 0 and f"room for {room} states" in p.stderr, f"{extra} room: {p.returncode}:\n{p.stdout}{p.stderr}")
         # where states are asked for by fingerprint, as liveness's steps are, the table with their indexes
         Path(d, "Live.tla").write_text("---- MODULE Live ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n"
                                        "Next == x' = (x + 1) % 1000\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\n"

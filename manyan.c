@@ -20754,13 +20754,17 @@ typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps
    store. The arrays of an element per state are mapped this long: they
    are sparse, taken as they are touched. */
 #define MAX_STATES (metadir ? INT_MAX >> metadir_shift() : 1 << 29)
-#define STORE_BYTES ((size_t)1 << (metadir ? 38 - metadir_shift() : 36))
+#define STORE_BYTES ((size_t)1 << (metadir ? (big_search() ? 39 : 38) - metadir_shift() : 36))
 static int metadir_shift(void);
+static int big_search(void);
+/* A search of big_search's has as many records as a parent can name, and a
+   store, with the workers' half, as far as an offset reaches. */
+#define MAX_RECORDS (big_search() ? (((int64_t)1 << 35) - 2) >> metadir_shift() : (int64_t)MAX_STATES)
 
 /* The bytes of vals, the values states share, which are far fewer than
    the states'; one that finds no room is kept whole. Every byte reserved
    costs each worker's fork and exit. */
-#define VALS_BYTES (STORE_BYTES >> 4)
+#define VALS_BYTES ((size_t)1 << (metadir ? 34 - metadir_shift() : 32))
 
 static StateRec *states;
 static StateId nstates, capstates;   /* the next state's number; the records states has room for */
@@ -20833,7 +20837,7 @@ static int nworkers = 1;   /* processes expanding states; with more than one, th
 static int tlc_nworkers = 1;   /* TLC's workers, as -workers asks, though Manyan may use fewer */
 static FpSlot *fp_table;
 static int fp_size;
-static int fp_cap;            /* the slots the table may grow to, then its states go to the file; 0 for no end */
+static int64_t fp_cap;        /* the slots the table may grow to, then its states go to the file; 0 for no end */
 static double fp_budget;      /* -fpmem's bytes, with -metadir */
 /* -fpstop, where nothing asks which state a fingerprint is: in place of the
    table and fp_recent, the fingerprints alone, 8 bytes a slot, four slots
@@ -21233,7 +21237,7 @@ static double fp_bytes_each(void) {
    tail past level n summed. 0 where the growth has not fallen off enough to
    say: the last three ratios of a level to the one before each less than the
    one before, the last under 1.25, and the sum within 5 times the states. */
-static double levels_projection(const int *l, int n) {
+static double levels_projection(const StateId *l, int n) {
     if (n < 8) return 0;
     double r[4], seen = 0;
     for (int i = 0; i < n; i++) seen += l[i];
@@ -21274,13 +21278,13 @@ static double levels_projection(const int *l, int n) {
 static void fp_project(void) {
     int n = nlevels - 1;   /* the last is still being found */
     if (n < 2) return;
-    int *l = xmalloc(sizeof *l * (size_t)n);
-    for (int i = 0; i < n; i++) l[i] = (int)(level_at[i + 1] - level_at[i]);   /* a level's states: under 2^31 */
+    StateId *l = xmalloc(sizeof *l * (size_t)n);
+    for (int i = 0; i < n; i++) l[i] = level_at[i + 1] - level_at[i];
     double total = levels_projection(l, n);
-    fprintf(stderr, "manyan: level %d has %d states, %.2f times the level before; ", n, l[n - 1], (double)l[n - 1] / (l[n - 2] ? l[n - 2] : 1));
+    fprintf(stderr, "manyan: level %d has %" PRId64 " states, %.2f times the level before; ", n, l[n - 1], (double)l[n - 1] / (l[n - 2] ? l[n - 2] : 1));
     if (total > 0) fprintf(stderr, "projection: about %.3g states in all (rough)", total < state_count() ? (double)state_count() : total);
     else fputs("no projection of the states in all: the levels have not yet fallen off", stderr);
-    fprintf(stderr, ", %" PRId64 " found, room for %d\n", state_count(), fp_cap / 2);
+    fprintf(stderr, ", %" PRId64 " found, room for %" PRId64 "\n", state_count(), fp_cap / 2);
     xfree(l);
 }
 
@@ -21295,13 +21299,31 @@ static void fp_overflow(void) {
 
 static int fp_index_asked(void);
 
+/* -fpstop: whether the set is to be the fingerprints alone. */
+static int compact_set(void) { return fp_stop && fp_cap && !fp_index_asked(); }
+
+/* Whether the search may hold more states than an int counts (#1149): with
+   the compact set, and nothing that numbers states with one. Linux only:
+   elsewhere a file far past its volume may be refused. */
+static int big_search(void) {
+#ifdef __linux__
+    return compact_set() && !dist_port && !vacuity && coverage < 0;
+#else
+    return 0;
+#endif
+}
+
 static void fp_insert(StateId idx) {
     /* not while workers read the table at a level, but that -fpstop, which
        moves nothing, ends the check at the first state past its budget */
     if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
-    if (!fp_compact && !fp_size && fp_stop && fp_cap && !fp_index_asked()) {
-        double states_held = fp_budget / 10;   /* the records end at MAX_STATES */
-        fp_cap = 2 * (int)(states_held < MAX_STATES / 2 ? states_held : MAX_STATES / 2);
+    if (!fp_compact && !fp_size && compact_set()) {
+        double states_held = fp_budget / 10;   /* the records end at MAX_RECORDS */
+        double most = big_search() ? (double)MAX_RECORDS : (double)(MAX_STATES / 2);
+        fp_cap = 2 * (int64_t)(states_held < most ? states_held : most);
+#ifdef MANYAN_STATE_BASE
+        if (getenv("MANYAN_SAY_STATE_BASE")) fprintf(stderr, "manyan: room for %" PRId64 " states\n", fp_cap / 2);
+#endif
         fp_slots = (size_t)(fp_cap / 2) * 5 / 4 + 1;
         fp_compact = nworkers > 1 ? shared(sizeof *fp_compact * fp_slots) : mapped(sizeof *fp_compact * fp_slots);
         fp_gen++;   /* workers forked before have it not */
@@ -23214,7 +23236,7 @@ static void sort_fps(uint64_t *a, size_t n, int shift) {
    marked. It takes no memory: the table, at most half full, becomes its
    fingerprints in order, so no state can be looked up after. */
 static uint64_t least_fp_distance(void) {
-    int n = 0;
+    int64_t n = 0;   /* fp_compact's can be past an int's */
     uint64_t *table = fp_compact;
     if (fp_compact)   /* the fingerprints are all it has */
         for (size_t j = 0; j < fp_slots; j++) { if (fp_compact[j]) fp_compact[n++] = fp_compact[j]; }
@@ -23226,13 +23248,13 @@ static uint64_t least_fp_distance(void) {
     fp_sorted = fp_size, fp_size = 0;
     sort_fps(table, (size_t)n, 56);
     sort_fps(picked_explored, (size_t)npicked_explored, 56);
-    int at[FP_RUNS + 2] = {0};
+    int64_t at[FP_RUNS + 2] = {0};
     uint64_t last = 0, least = INT64_MAX;
     for (int64_t taken = 0;; taken++) {
         int from = -1;
         uint64_t next = 0;
         for (int r = 0; r < nfp_runs + 2; r++) {
-            int end = r < nfp_runs ? fp_runs[r].n : r == nfp_runs ? n : npicked_explored;
+            int64_t end = r < nfp_runs ? fp_runs[r].n : r == nfp_runs ? n : npicked_explored;
             if (at[r] >= end) continue;
             uint64_t fp = r < nfp_runs ? fp_runs[r].e[at[r]].fp : r == nfp_runs ? table[at[r]] : picked_explored[at[r]];
             if (from < 0 || fp < next) from = r, next = fp;
@@ -32307,7 +32329,7 @@ static void share_search(void) {
     store.s = region("store", 2 * store.cap, 1);
     vals.s = region("values", 2 * vals.cap, 1);
     store_mapped = 1;
-    capstates = MAX_STATES >> shift;
+    capstates = MAX_RECORDS >> shift;
     states = region("states", sizeof(StateRec) * (size_t)capstates, 1);
     fp_region_size = ((size_t)1 << 36) >> shift;
     fp_region = shared(fp_region_size);
@@ -32319,7 +32341,7 @@ static void share_search(void) {
     ioff = shared(sizeof(uint64_t) * capids);
     intern_region_size = ((size_t)1 << 34) >> shift;
     intern_region = shared(intern_region_size);
-    batches = shared(sizeof(Batch) * (size_t)(capstates / BATCH + 1));
+    batches = shared(sizeof(Batch) * (size_t)((capstates < MAX_STATES ? capstates : MAX_STATES) / BATCH + 1));   /* a run_level's states: as many as claims, or an int */
     max_claims = ((size_t)1 << CLAIMS_LOG2) >> shift;
     claims = shared(sizeof(Claim) * max_claims);
     results_size = ((size_t)1 << RESULTS_LOG2) >> shift;
@@ -35787,7 +35809,7 @@ static int trace_verdict(void) {
    alone, and nothing that reads states from 0, numbers them from the base. */
 static void number_states(void) {
 #ifdef MANYAN_STATE_BASE
-    if (fp_stop && metadir && !dist_port && dfid_max < 0 && !vacuity && coverage < 0 && !fp_index_asked()) state_base = MANYAN_STATE_BASE;
+    if (big_search()) state_base = MANYAN_STATE_BASE;
     nstates = expanded = fp_seen = state_base;
     if (state_base && getenv("MANYAN_SAY_STATE_BASE")) fprintf(stderr, "manyan: states number from %" PRId64 "\n", state_base);
 #endif
@@ -35820,8 +35842,8 @@ static int search(void) {
         else if (!dist_listen()) return MANYAN_ERROR;
     }
     if (nworkers > 1) share_search();
-    else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_STATES, 0))) {
-        capstates = MAX_STATES, states_mapped = 1;
+    else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_RECORDS, 0))) {
+        capstates = MAX_RECORDS, states_mapped = 1;
         char *s = region("store", STORE_BYTES, 0), *v = s ? region("values", VALS_BYTES, 0) : NULL;
         if (v) {
             if (store.s) memcpy(s, store.s, store.n + 1), xfree(store.s);
