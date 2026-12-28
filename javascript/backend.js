@@ -899,6 +899,15 @@ export function packageUrl(url) {
  *  member's, taken by path, {path, version} too, its git and commit "path:PATH". */
 export function locked(lock) {
   const all = get(lock, "packages");
+  // one badly merged or edited by hand may have no package for what it
+  // requires: installed as it is, it would remove modules (#1508). A workspace's
+  // members require theirs in "members".
+  const members = get(lock, "members");
+  const tables = [lock, ...(isObject(members) ? members.o.map(([, m]) => m) : [])]
+    .flatMap((t) => [get(t, "requires"), get(t, "devRequires")]);
+  for (const t of tables)
+    for (const [name] of isObject(t) ? t.o : [])
+      if (get(all, name) === undefined) tlDie(`tlasm.lock: no package for ${text(name)}, which it requires; delete tlasm.lock and run manyan -sync`);
   if (!isObject(all)) return [];
   return all.o.map(([name, j]) => {
     let [git, commit, hash, files] = ["git", "commit", "hash", "files"].map((k) => get(j, k));
