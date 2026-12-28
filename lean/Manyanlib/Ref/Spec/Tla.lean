@@ -1035,9 +1035,9 @@ open Lean Elab Tactic in
 -- and the operators as they are 500000 thousand: more than `tla_capped`'s, so that a `tla_close`
 -- they reach bounds the unknowns again, and so that running out of the caller's leaves no step
 -- after them. A step the unknowns ran out of heartbeats on, whether the operators as they are
--- then ran out or failed, has the unknowns again with 300000:
--- `Refinement_12_2_qed` of Peterson and `ShowsSafety_T_17_25_31_qed` of Voting_proof close past
--- the first bound.
+-- then ran out or failed, has the unknowns again with the caller's: `ReturnMutex_13` of Allocator
+-- closes in 770000 thousand of them, `Refinement_12_2_qed` of Peterson and
+-- `ShowsSafety_T_17_25_31_qed` of Voting_proof close past the first bound too.
 elab_rules : tactic
   | `(tactic| tla_close $h) => do
     let unk ← `(tactic| (tla_opaque; tla_close_plain $h))
@@ -1059,7 +1059,7 @@ elab_rules : tactic
         fun ex => do s.restore; pure (some ex.isRuntime)
       let some _ := out' | return
       if ranOut then
-        tryCatchRuntimeEx (bounded 300000 unk)
+        tryCatchRuntimeEx (withoutRecover <| evalTactic unk)
           fun _ => do s.restore; throwError "tla_close: out of heartbeats, or failed"
       else throwError "tla_close: failed"
 
