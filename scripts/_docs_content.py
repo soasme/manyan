@@ -415,7 +415,7 @@ cargo add manyan              # Rust, in process''')}
 <p><code>-workers N</code> explores states in parallel. Manyan merges results in one worker's order, so the violation and trace it reports are the same for any number of workers.</p>
 
 <h2 id="embeddable">Small and Embeddable</h2>
-<p>The checker is written in C11, its core in one file, <code>manyan.c</code>, with no runtime or dependencies. <code>manyan.h</code> exposes it as a C API, and <code>manyan-std.c</code> adds the operators TLC computes in Java on that same API. <a href="https://tanny.julin.ai/" target="_blank" rel="noopener">Tanny</a> links it in process to model-check Python specifications.</p>
+<p>The checker is written in C11, its core a library in one file, <code>manyan.c</code>, with no runtime or dependencies. <code>manyan.h</code> exposes it as a C API, and <code>manyan-std.c</code> adds the operators TLC computes in Java on that same API. <a href="https://tanny.julin.ai/" target="_blank" rel="noopener">Tanny</a> links it in process to model-check Python specifications.</p>
 
 <h2 id="beyond">Beyond Checking</h2>
 <p><code>manyan -backend</code> <a href="{{ROOT}}manual/backends/">runs other checkers</a>, pinned per project. tlasm <a href="{{ROOT}}manual/packages/">shares modules</a> as packages. <a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a> and <a href="{{ROOT}}reference/manyanlib/">Manyanlib</a> give TLA⁺'s semantics in Lean 4, with proofs. Python, Rust and JavaScript programs use Manyan as a library.</p>
@@ -461,8 +461,8 @@ uv tool install manyan''')}
 {_code("bash", f'''git clone {REPO}.git
 cd manyan
 make                          # builds ./manyan; needs a C11 compiler
-make install                  # installs to /usr/local/bin
-make install PREFIX=~/.local  # or to ~/.local/bin''')}
+cp manyan ~/.local/bin/       # the command, anywhere on your PATH
+make install                  # the C library and its headers, under /usr/local''')}
 <p><a href="{{ROOT}}manual/building/">Building</a> says how <code>make</code> builds it profile-guided, and what it needs.</p>
 
 <h2 id="lean">5. The Lean Library</h2>

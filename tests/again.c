@@ -6,6 +6,7 @@
    with exit status 98. The engine of `make test-again`. */
 #define main manyan_main
 #include "../manyan.c"
+#include "../manyan-cli.c"
 #undef main
 
 #ifdef __APPLE__

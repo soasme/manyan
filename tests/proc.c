@@ -5,3 +5,4 @@
 #include <stdlib.h>
 #define PROC_PATH(b, n, pid, file) snprintf(b, n, "%s/%s", getenv("PROC_DIR"), file)
 #include "../manyan.c"
+#include "../manyan-cli.c"

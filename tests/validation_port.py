@@ -66,8 +66,8 @@ __attribute__((destructor)) static void dump(void) {
 def build(directory):
     (directory / "coverage.c").write_text(COVERAGE)
     engine = directory / "manyan"
-    subprocess.run(["cc", "-O0", "-std=c11", "-fsanitize-coverage=edge,inline-8bit-counters", "manyan.c",
-                    "manyan-std.c", str(directory / "coverage.c"), "-lm",
+    subprocess.run(["cc", "-O0", "-std=c11", "-fsanitize-coverage=edge,inline-8bit-counters", "manyan-cli.c",
+                    "manyan.c", "manyan-std.c", str(directory / "coverage.c"), "-lm",
                     "-o", str(engine)], cwd=ROOT, check=True)
     return engine
 

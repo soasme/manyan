@@ -10,8 +10,8 @@ Annotation Standard](standards/types.md); this manual covers how to run it.
 ## Building
 
 ```sh
-make            # builds ./manyan from manyan.c and manyan-std.c; needs a C11 compiler
-make install    # installs bin/manyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
+make            # builds ./manyan from manyan-cli.c, manyan.c and manyan-std.c; needs a C11 compiler
+make install    # installs the C library, not the command: lib/libmanyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
 ```
 
 `make` builds Manyan instrumented, runs the conformance suite with it, and
@@ -914,7 +914,7 @@ record is. The npm package's `run` and the Python package's `manyan.run`
 give it as their languages' values; `manyan.check` gives the same from
 the library, in Python's process.
 
-Compile `manyan.c` with `-DMANYAN_NO_MAIN` to link it into another program, with
+To link the library, `manyan.c`, into another program, compile it with
 `manyan-std.c` and a call of `manyan_std_init()` before `manyan_check` for the
 operators of [std.md](std.md). `manyan_define` adds a native operator of your
 own, as std.md shows. `make lib` builds the two as `libmanyan.so`
