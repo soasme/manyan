@@ -24,6 +24,7 @@ curl -fsSL https://manyan.julin.ai/install.sh | sh   # the binary, to ~/.local/b
 pip install manyan            # or: uv tool install manyan
 npx @soasme/manyan-cli DieHard  # the binary, through npm (from 0.38.0)
 npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
+cargo install manyan-cli      # the binary, through cargo
 cargo add manyan              # Rust, in process
 ```
 

@@ -362,9 +362,9 @@ jobs:
           name: release-sem-${{ matrix.name }}
           path: "*.tar.gz"
 
-  # The npm command line package, installed from this run's archives and run on
-  # each platform it carries (npm/, tests/npm_cli.py).
-  npm-cli-test:
+  # The npm and cargo command line packages, installed from this run's archives
+  # and run on each platform (tests/npm_cli.py, tests/crate_cli.py).
+  cli-test:
     needs: [version, changes, macos, linux, windows]
     strategy:
       matrix:
@@ -385,6 +385,11 @@ jobs:
           merge-multiple: true
       - if: needs.changes.outputs.code == 'true'
         run: python3 tests/npm_cli.py dist
+        shell: bash
+      - if: needs.changes.outputs.code == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: needs.changes.outputs.code == 'true'
+        run: python3 tests/crate_cli.py dist
         shell: bash
 
   publish:
@@ -482,7 +487,7 @@ jobs:
   # published. Its first publish is by hand (RELEASING.md).
   npm-cli:
     if: github.ref_type == 'tag'
-    needs: [version, npm-cli-test, publish]
+    needs: [version, cli-test, publish]
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -536,7 +541,7 @@ jobs:
   # environment.
   crates:
     if: github.ref_type == 'tag'
-    needs: [version, rust, windows-native, publish]
+    needs: [version, rust, windows-native, cli-test, publish]
     runs-on: ubuntu-latest
     environment: crates-io
     permissions:
@@ -548,6 +553,7 @@ jobs:
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
       - env:
+          GH_TOKEN: ${{ github.token }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
@@ -569,4 +575,12 @@ jobs:
             echo "manyan $VERSION is already on crates.io"
           else
             cargo publish --manifest-path crates/Cargo.toml -p manyan
+          fi
+          # manyan-cli carries the published archives' SHA-256s. Its first
+          # publish is by hand (RELEASING.md).
+          if published manyan-cli; then
+            echo "manyan-cli $VERSION is already on crates.io"
+          else
+            gh release download "v$VERSION" --pattern SHA256SUMS --output crates/manyan-cli/SHA256SUMS --clobber
+            cargo publish --manifest-path crates/Cargo.toml -p manyan-cli --allow-dirty
           fi

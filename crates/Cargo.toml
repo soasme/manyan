@@ -1,5 +1,5 @@
 [workspace]
-members = ["manyan-sys", "manyan"]
+members = ["manyan-sys", "manyan", "manyan-cli"]
 resolver = "3"
 
 [workspace.package]

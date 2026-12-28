@@ -1,0 +1,27 @@
+[package]
+name = "manyan-cli"
+description = "Manyan, a TLA+ model checker: the manyan command, fetched from its release."
+readme = "README.md"
+categories = ["command-line-utilities", "development-tools::testing"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+
+[[bin]]
+name = "manyan"
+path = "src/main.rs"
+doc = false   # its name is the library's
+
+[dependencies]
+flate2 = "1"
+sha2 = "0.10"
+tar = "0.4"
+ureq = "3"
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = ">=2, <10", default-features = false, features = ["deflate"] }
