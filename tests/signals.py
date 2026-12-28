@@ -1,6 +1,6 @@
 """SIGTERM and SIGINT end Manyan with no scratch directory left behind (#343):
 the fetched repositories of tlasm, a backend's install and run, and -join's
-files. Each case starts a command that blocks, waits for its scratch directory,
+files; SIGPIPE, a check's run directory (#1471). Each case starts a command that blocks, waits for its scratch directory,
 signals Manyan alone (as timeout(1) does), and expects TMPDIR to be empty.
 
 usage: signals.py MANYAN
@@ -115,9 +115,8 @@ def backend_run(base):
     signalled("backend run SIGTERM", signal.SIGTERM, ["-backend", "tlc", "Spec"], env, base, base / "tmp", lambda: scratch(base))
 
 
-def join(base):
-    base = base / "join"
-    (base / "tmp").mkdir(parents=True)
+def big(base):
+    """A model of 64 million states, more than a case waits for."""
     (base / "Big.tla").write_text(
         "---- MODULE Big ----\nEXTENDS Naturals\nVARIABLES a, b, c\nInit == a = 0 /\\ b = 0 /\\ c = 0\n"
         "Next == \\/ a < 400 /\\ a' = a + 1 /\\ UNCHANGED <<b, c>>\n"
@@ -125,6 +124,20 @@ def join(base):
         "        \\/ c < 400 /\\ c' = c + 1 /\\ UNCHANGED <<a, b>>\n"
         "Spec == Init /\\ [][Next]_<<a, b, c>>\n====\n")
     (base / "Big.cfg").write_text("SPECIFICATION Spec\n")
+
+
+def check(base, workers):
+    base = base / f"check{workers}"
+    (base / "tmp").mkdir(parents=True)
+    big(base)
+    signalled(f"check -workers {workers} SIGPIPE", signal.SIGPIPE, ["-workers", str(workers), "-metadir", "tmp", "-config", "Big.cfg", "Big"],
+              dict(os.environ), base, base / "tmp", lambda: any((base / "tmp").iterdir()))
+
+
+def join(base):
+    base = base / "join"
+    (base / "tmp").mkdir(parents=True)
+    big(base)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -147,6 +160,8 @@ with tempfile.TemporaryDirectory() as d:
     backend_install(base)
     backend_run(base)
     join(base)
+    check(base, 1)
+    check(base, 4)
 if failed:
     sys.exit("signals.py: FAILED:\n" + "\n".join(failed))
 print("signals.py: passed")
