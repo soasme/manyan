@@ -1139,7 +1139,9 @@ enum {
    MADE_HELD: a V_SET that TLC keeps as its definition, a UNION or a \cup, \cap
    or \ of such sets, so that a filter or function over it is lazy (§6.5);
    MADE_WRITTEN: a MADE_LAMBDA whose S is written as a set, which TLC seeks
-   an argument in as it does in that set */
+   an argument in as it does in that set, or a V_SET written as a part of a
+   product, record set, function set or Seq, which TLC has not sorted and so
+   searches element by element */
 enum Made { MADE_PLAIN, MADE_RECORD, MADE_LAMBDA, MADE_HELD, MADE_WRITTEN };
 
 enum LazyKind {
@@ -3244,6 +3246,34 @@ static _Noreturn void typed_member(Value *v, Value *s) {
 
 static int element_of(Value *v, Value *s);
 
+/* Whether a and b are of kinds TLC neither orders nor finds unequal. */
+static int unlike(Value *a, Value *b) {
+    return a->kind != b->kind && !(is_set(a) && is_set(b)) && !(is_fcn(a) && is_fcn(b)) &&
+           a->kind != V_MODEL && b->kind != V_MODEL && a->kind != V_LAMBDA && b->kind != V_LAMBDA;
+}
+
+static int known_empty(Value *s);
+
+static int unsorted(Value *s);
+static int holds_non_set(Value *s);
+
+/* TLC prints a set of functions, records or tuples, in an error, by
+   enumerating it, which sorts each of its sets up to the first empty one
+   and fails at one it cannot sort. */
+static void sort_printed(Value *s) {
+    Value **parts = s->lazy == L_FCNSET ? NULL : s->u.l.names + s->n;
+    int n = parts ? s->n : 2;
+    for (int i = 0; i < n; i++)
+        if (set_is_infinite(parts ? parts[i] : i ? s->u.l.b : s->u.l.a)) return;   /* printed as it is defined */
+    for (int i = 0; i < n; i++) {
+        Value *part = parts ? parts[i] : i ? s->u.l.b : s->u.l.a;
+        if (!is_set(part) || holds_non_set(part)) continue;   /* printed as it is made */
+        if (known_empty(part)) return;
+        int64_t size = unsorted(part) ? 0 : set_size(part);   /* a large one is not listed to print it */
+        if (size >= 0 && size < 2000 && !enumerate(part)->n) return;
+    }
+}
+
 static int set_member(Value *v, Value *s) {
     if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
         return element_of(v, s);
@@ -3264,6 +3294,11 @@ static int element_of(Value *v, Value *s) {
             return 0;
         }
         if (s->u.set.product) return set_member(v, s->u.set.product);   /* as TLC, by its parts */
+        if (s->made == MADE_WRITTEN && s->n && !strict && unlike(v, s->u.set.elems[0])) {
+            /* TLC's error is of its equality with an element, not of an order */
+            for (int i = 0; i < s->n; i++) if (veq(s->u.set.elems[i], v)) return 1;
+            return 0;
+        }
         /* TLC's search: its probes decide which element an error names. */
         while (lo < hi) {
             int mid = (lo + hi) >> 1;
@@ -3306,8 +3341,10 @@ static int element_of(Value *v, Value *s) {
             return 1;
         case L_FCNSET: {
             if (v->kind == V_LAMBDA) count_infinite(v->u.l.a);   /* TLC cannot make it a function of its pairs */
-            if (!is_fcn(v))
+            if (!is_fcn(v)) {
+                sort_printed(s);
                 fail("Attempted to check if \n%s\nwhich is not a TLC function value, is in the set of functions:\n%s", value_str(v), pretty(s));
+            }
             if (user_set(s->u.l.a) || !is_set(s->u.l.a)) {   /* TLC compares the function's domain with it, which fails if it is Nat or the like, or no set */
                 Value *keys = mk_set(v->n);
                 for (int i = 0; i < v->n; i++) keys->u.set.elems[i] = fcn_key(v, i);
@@ -3326,8 +3363,10 @@ static int element_of(Value *v, Value *s) {
             return 1;
         }
         case L_RCDSET: {
-            if (!is_fcn(v) || !(v->n == 0 || fcn_is_record(v)))
+            if (!is_fcn(v) || !(v->n == 0 || fcn_is_record(v))) {
+                sort_printed(s);
                 fail("Attempted to check if non-record\n%s\nis in the set of records:\n%s", value_str(v), pretty(s));
+            }
             if (v->kind != V_FCN || v->n != s->n) return 0;
             for (int i = 0; i < s->n; i++) {
                 if (!veq(v->u.fcn.keys[i], s->u.l.names[i])) return 0;
@@ -3339,7 +3378,10 @@ static int element_of(Value *v, Value *s) {
             if (!is_fcn(v) || !fcn_is_tuple(v)) {   /* a function of numbers is not in it */
                 int numbers = is_fcn(v);
                 for (int i = 0; numbers && i < v->n; i++) numbers = v->u.fcn.keys[i]->kind == V_INT || v->u.fcn.keys[i]->kind == V_BIG;
-                if (!numbers) fail("Attempted to check if non-tuple\n%s\nis in the set of tuples:\n%s", pretty(v), pretty(s));
+                if (!numbers) {
+                    sort_printed(s);
+                    fail("Attempted to check if non-tuple\n%s\nis in the set of tuples:\n%s", pretty(v), pretty(s));
+                }
                 return 0;
             }
             if (v->n != s->n) return 0;
@@ -3554,7 +3596,18 @@ static Value *lambda_apply(Value *f, Value *a);
 /* The index of a in the domain of the function or tuple f, or -1. */
 static int fcn_index(Value *f, Value *a) {
     if (f->kind == V_TUPLE) return a->kind == V_INT && a->u.i >= 1 && a->u.i <= f->n ? (int)a->u.i - 1 : -1;
-    if (typed_models && (a->kind == V_MODEL || (f->n && f->u.fcn.keys[0]->kind == V_MODEL))) {   /* each key in turn, as TLC */
+    if (typed_models && (a->kind == V_MODEL || (f->n && f->u.fcn.keys[0]->kind == V_MODEL))) {
+        /* as TLC: in a sorted function of 32 keys or more by halves, each
+           compared with a, else each key in turn for equality */
+        if (f->made == MADE_PLAIN && f->n >= 32)
+            for (int lo = 0, hi = f->n - 1; lo <= hi; ) {
+                int mid = (lo + hi) >> 1;
+                typed_error(f->u.fcn.keys[mid], a, 0);
+                int c = vcmp(f->u.fcn.keys[mid], a);
+                if (!c) return mid;
+                if (c < 0) lo = mid + 1; else hi = mid - 1;
+            }
+        else
         for (int i = 0; i < f->n; i++) if (veq(f->u.fcn.keys[i], a)) return i;
         return -1;
     }
@@ -13082,6 +13135,7 @@ static inline void read_state(void) {
 static Value *at_value;         /* @ in an EXCEPT */
 static int keep_lazy;           /* TLC's KeepLazy: evaluating a function to apply it (§6.6) */
 static int64_t cur_level;       /* TLCGet("level") */
+static int seeking;             /* the \in and \notin being evaluated */
 static int alias_stutters;      /* evaluating the ALIAS of a state followed by itself */
 static int eval_depth;
 
@@ -14819,7 +14873,7 @@ static int seq_member(Value *v, Expr *seq, Ctx c) {
     return 1;
 }
 
-static __attribute__((noinline)) Value *ev_in(Expr *e, Ctx c) {
+static __attribute__((noinline)) Value *in_of(Expr *e, Ctx c) {
     Expr *x = e->args[0], *t = e->args[1];
     Value *v = NULL, *s = NULL, *xs[4];   /* in >= 0 where they are not set */
     int in = -1;
@@ -14846,6 +14900,13 @@ static __attribute__((noinline)) Value *ev_in(Expr *e, Ctx c) {
     }
     if (in < 0) in = set_member(v, s);
     return BOOLV(e->kind == K_IN ? in : !in);
+}
+
+static Value *ev_in(Expr *e, Ctx c) {
+    seeking++;
+    Value *v = in_of(e, c);
+    seeking--;
+    return v;
 }
 
 /* The kind of the elements of finite set s, as elem_kind finds it. */
@@ -15114,6 +15175,14 @@ static int after_empty(Value **parts, int n) {
     return 0;
 }
 
+/* Marks v, the value of e as a part of another set, where e writes it in the
+   set of an \in: built to be sought in, not kept in a state, which TLC
+   would sort. */
+static Value *written_part(Value *v, Expr *e) {
+    if (seeking && e->kind == X_SETENUM && v->kind == V_SET) v->made = MADE_WRITTEN;
+    return v;
+}
+
 static Value *product(Expr *e, Ctx c) {
     Value *s = mk_lazy(L_TIMES);
     s->u.l.expr = source(e);
@@ -15121,7 +15190,7 @@ static Value *product(Expr *e, Ctx c) {
     s->u.l.names = NEWN(Value *, 2 * e->n);
     int keep = 0;   /* a part to fail where TLC sorts it */
     for (int i = 0; i < e->n; i++) {
-        Value *a = eval(e->args[i], c);
+        Value *a = written_part(eval(e->args[i], c), e->args[i]);
         if (!is_set(a) && after_empty(s->u.l.names + e->n, i)) a = mk_set(0);
         s->u.l.names[e->n + i] = a;
         keep |= unsorted(a) || !is_set(a);
@@ -15178,7 +15247,7 @@ static Value *rcdset_of(Expr *e, Ctx c) {
     List keys = {0}, vals = {0}, fields = {0}, written = {0};
     int replaced = 0;
     for (int i = 0; i < e->n; i++) {
-        Value *s = eval(e->args[i], c);
+        Value *s = written_part(eval(e->args[i], c), e->args[i]);
         list_add(&fields, mk_str(e->segs[i].name));
         list_add(&written, s);
         if (!is_set(s) && after_empty(vals.v, vals.n)) s = mk_set(0), replaced = 1;
@@ -15198,8 +15267,8 @@ static Value *rcdset_of(Expr *e, Ctx c) {
 static Value *fcnset_of(Expr *e, Ctx c) {
     Value *s = mk_lazy(L_FCNSET);
     s->u.l.expr = source(e);
-    s->u.l.a = eval(e->args[0], c);
-    s->u.l.b = eval(e->args[1], c);
+    s->u.l.a = written_part(eval(e->args[0], c), e->args[0]);
+    s->u.l.b = written_part(eval(e->args[1], c), e->args[1]);
     /* from an empty domain, only the empty function, whatever the range */
     if (!is_set(s->u.l.b) && known_empty(s->u.l.a)) s->u.l.b = mk_set(0);
     return s;
@@ -15747,7 +15816,10 @@ static void materialize(Value *v) {
     case L_SUBSET: materialize(v->u.l.a); return;
     case L_TIMES: case L_RCDSET: for (int i = 0; i < v->n; i++) materialize(v->u.l.names[v->n + i]); return;
     }
-    if (v->kind == V_SET) for (int i = 0; i < v->n; i++) materialize(v->u.set.elems[i]);
+    if (v->kind == V_SET) {
+        if (v->made == MADE_WRITTEN) v->made = MADE_PLAIN;
+        for (int i = 0; i < v->n; i++) materialize(v->u.set.elems[i]);
+    }
     if (!is_fcn(v)) return;
     normalize(v);
     for (int i = 0; i < v->n; i++) materialize(v->u.fcn.vals[i]);
@@ -16393,7 +16465,7 @@ NATIVE(n_seq) {
         return enum_set(&l, NULL);
     }
     Value *s = mk_lazy(L_SEQ);
-    s->u.l.a = a[0];
+    s->u.l.a = call && call->n == 1 ? written_part(a[0], call->args[0]) : a[0];
     return s;
 }
 
@@ -18221,12 +18293,13 @@ typedef struct {
     uint64_t prime_now;
     int shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors, reprinting, unchanged_enabled;
     Cov *cov_at;
+    int seeking;
 } EvalState;
 
 static EvalState eval_save(void) {
     return (EvalState){handler, arena, cur_state, next_state, gen_target, enabled_seen, at_value, prime_inst, enabled_now, enabled_out, gen_emit, cur_level, prime_now,
                        shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors,
-                       reprinting, unchanged_enabled, cov_at};
+                       reprinting, unchanged_enabled, cov_at, seeking};
 }
 
 static void eval_restore(EvalState s) {
@@ -18238,6 +18311,7 @@ static void eval_restore(EvalState s) {
     java_depth = s.java_depth; eval_depth = s.eval_depth; keep_lazy = s.keep_lazy; fp_depth = s.fp_depth;
     nregions = s.nregions; nframes = s.nframes; silent_errors = s.silent_errors; reprinting = s.reprinting; unchanged_enabled = s.unchanged_enabled;
     cov_at = s.cov_at;
+    seeking = s.seeking;
 }
 
 /* The predicate of filter s for v, as TLC's SetPredValue.member, which
@@ -53857,7 +53931,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
