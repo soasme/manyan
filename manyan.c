@@ -19034,6 +19034,11 @@ static int gen_member_large(int var, Value *s, Cont *k) {
     return each_product(s, product_sets(s, NULL), gen_member_reused, &g);
 }
 
+/* With coverage, the cost of the set gen_member enumerates, one written as
+   its elements: each counted, and its end. */
+static int64_t *cov_taken;
+static inline void cov_inc(int64_t *at, int64_t by);
+
 static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     /* TLC enumerates any set it can, failing there for an infinite one. */
     if (!is_set(s) || user_set(s))
@@ -19048,6 +19053,8 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
         return 0;
     }
     int r = 0;
+    int64_t *taken = cov_taken;
+    cov_taken = NULL;
     /* Sliced among workers, each would walk all of a large set before its
        first state is checked: left to one process. */
     if (slice_counting && too_large(s)) fail("A set this large is taken by one process.");
@@ -19062,7 +19069,9 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
         r = gen_member_large(var, s, k);
     } else {
         s = elements(s);
-        for (int i = 0; i < s->n && !r; i++) if (!slicing || choice_take()) r = gen_assign(var, s->u.set.elems[i], k);
+        int i = 0;
+        for (; i < s->n && !r; i++) if (!slicing || choice_take()) r = gen_assign(var, s->u.set.elems[i], k);
+        if (r && taken) cov_inc(taken, i - s->n - 1);   /* as TLC's, stopped there */
     }
     if (slicing) choice_depth--;
     return r;
@@ -30609,7 +30618,8 @@ static Value *eval_cov(Expr *e, Ctx c) {
     if (error_check && e == error_check->tracked) possible_held = 1;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
     if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
-        cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end */
+        cov_inc(&n->cost, elements(v)->n + 1),   /* as TLC's, enumerated to its end */
+        cov_taken = e == cov_enumerated ? &n->cost : NULL;
     if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, e, v);
     cov_at = at;
     return v;
@@ -53858,7 +53868,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(cov_taken); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
