@@ -37952,7 +37952,9 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
     }
     if (e->kind == K_ALWAYS) {   /* as TLC, []N with N a name is named N */
         Expr *b = e->args[0];
+        Def *in;
         if ((b->kind == K_CALL || b->kind == K_DECL || b->kind == K_BOUND) && b->n == 0) name = b->def->name;
+        else if (b->kind == K_INSTCALL && b->n == 0) name = instance_name(b, &in);
         else if (b->kind == X_BOOL) name = intern(b->num ? "TRUE" : "FALSE");
     }
     *out = xrealloc(*out, sizeof(Part) * (size_t)(*n + 1));
