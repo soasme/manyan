@@ -99,12 +99,26 @@ elab "tla_bounded " n:num t:tacticSeq : tactic => do
       let used := (← IO.getNumHeartbeats) - ctx.initHeartbeats
       if used ≥ total then throwError "tla_bounded: the step's heartbeats are spent"
       pure (total - used)
-  tryCatchRuntimeEx
-    (withoutRecover <| withCurrHeartbeats <|
-      withTheReader Core.Context
-        (fun c => { c with maxHeartbeats := budget, options := c.options.setBool `tla.bounded true }) <|
-        evalTactic t)
-    fun _ => do s.restore; throwError "tla_bounded: out of heartbeats or depth"
+  -- PROBE: a wall clock for a step, `TLA_WALL_SECS` seconds, as heartbeats do not count a loop that allocates little.
+  let wall := ((← IO.getEnv "TLA_WALL_SECS").bind String.toNat?).getD 0
+  let tk ← IO.CancelToken.new
+  let done ← IO.mkRef false
+  let outer := wall > 0 && !ctx.options.getBool `tla.bounded false
+  if outer then
+    let _ ← IO.asTask (prio := .dedicated) do
+      let mut ms := 0
+      while ms < wall * 1000 && !(← done.get) do
+        IO.sleep 200; ms := ms + 200
+      unless (← done.get) do tk.set
+  try
+    tryCatchRuntimeEx
+      (withoutRecover <| withCurrHeartbeats <|
+        withTheReader Core.Context
+          (fun c => { c with maxHeartbeats := budget, options := c.options.setBool `tla.bounded true
+                             cancelTk? := if outer then some tk else c.cancelTk? }) <|
+          evalTactic t)
+      fun _ => do s.restore; throwError "tla_bounded: out of heartbeats or depth"
+  finally done.set true
 
 open Lean Meta Elab Tactic in
 /-- `tla_wit`: of a goal `∃ z : Int, P z`, a witness found among `1`, `0`, the integers
