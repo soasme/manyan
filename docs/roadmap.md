@@ -826,7 +826,9 @@ for tar and zip, and a small TOML parser.
 - `manyan-cli.c` is supported on Windows, Intel macOS, Apple Silicon macOS and
   Linux, like Manyan today. [safe-c](https://github.com/safe-c-project/safe-c)
   checks it as a CI job on Linux only, with the version pinned, and it is not
-  part of the build. OS-specific code is a small file per OS, reviewed by hand.
+  part of the build. It is a dev tool: users need only a C compiler (gcc, clang,
+  MSVC), and the annotations compile to nothing under them. OS-specific code is a
+  small file per OS, reviewed by hand.
 - The manifest and lockfile parsers have fuzz targets from the start.
 
 The issues are the children of #1435. Whether 0.38.0 also carries the
