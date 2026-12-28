@@ -17991,9 +17991,10 @@ static int builtin_module(int name) {
    names, as TLC loads its classes by the module's name: one the user
    supplies too, where an operator of the native's arity is the native.
    With -strict a supplied module of a built-in's name means what it
-   defines, and so does an override unlike its definition. */
-static void bind_natives(void) {
-    for (int i = 0; i < nmodules; i++) {
+   defines, and so does an override unlike its definition. From the module
+   first: those loaded later are bound then. */
+static void bind_natives(int first) {
+    for (int i = first; i < nmodules; i++) {
         Module *m = modules[i];
         if (strict && m->supplied && builtin_module(m->name)) continue;
         for (int u = 0; u < m->nunits; u++) {
@@ -20896,7 +20897,7 @@ static Value **decode_state(int idx) {
 
 /* expr, in ctx; possible: 1 + its _POSSIBLE's index; where: a property's
    part's location, as TLCGet("spec") gives it; cov: its coverage */
-typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; Cov *cov; void *fast; char fair; } Check;
+typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; Expr *tracked; Cov *cov; void *fast; char fair; } Check;
 /* fast: its fast_check, once made; fair: a property's safety part checked with the fairness (use_parts) */
 
 static Expr *init_expr, *next_expr;
@@ -22439,10 +22440,12 @@ static int64_t *possible_counts, *possibles_before;   /* before: as a worker beg
 
 /* Counts an evaluation of a _POSSIBLE predicate, which TLC adds to the
    constraints, as satisfied. */
+static int possible_held;   /* a tracked predicate's _Track took its true branch */
 static int count_possible(Check *c, Value *v) {
     int64_t *w = &possible_counts[c->possible - 1];
     if (*w < 0) *w = 0;
-    *w += v->u.i;
+    *w += c->tracked ? possible_held : v->u.i;
+    possible_held = 0;
     return 1;
 }
 
@@ -30017,6 +30020,7 @@ struct Cov {
     Expr *e;              /* NULL for a root */
     Expr *at;             /* a root's: where TLC puts it, if not at pred */
     Cov *up, *root, *kids, *last, *next;
+    Cov *same;            /* a LAMBDA's body where it is at another node too: that node */
     int64_t count, cost;  /* a root's, as TLC's: its primary and secondary counts */
     char rel;             /* a root's: 'I'nit, 'N'ext, 'P'roperty or 'C'onstraint */
     char primed;          /* in an action, an assignment or what is kept: printed though never reached */
@@ -30164,6 +30168,52 @@ static void cov_walk_def(Def *d, Cov *up, int kept) {
     ncov_walking--;
 }
 
+/* TLC's higher-order operators: the LAMBDAs given to the calls being
+   walked, and the applications of them met, under which their bodies go. */
+static struct { Def *param; Expr *lambda; } cov_ops[64];
+static int ncov_ops;
+static struct { Expr *lambda; Cov *node; } *cov_waits;
+static int ncov_waits, capcov_waits;
+
+/* Whether the operator argument a has a body SANY walks there: a LAMBDA,
+   or a defined operator's name. */
+static int cov_has_body(Expr *a) {
+    return a->kind == X_LAMBDA ||
+           (a->kind == K_CALL && !a->n && a->def->kind == D_OP && !a->def->native && a->def->body);
+}
+
+/* The argument whose body the operator argument a stands for, itself or by
+   a parameter's name. */
+static Expr *cov_lambda(Expr *a) {
+    if (cov_has_body(a)) return a;
+    for (int i = ncov_ops; a->def && i--;) if (cov_ops[i].param == a->def) return cov_ops[i].lambda;
+    return NULL;
+}
+
+static void cov_alias(Cov *up, Cov *n) { cov_add(up, n->e)->same = n; }
+
+
+/* The LAMBDA a, an argument at n: its body is one node, under each of its
+   applications since from and under n. */
+static void cov_walk_lambda(Expr *a, Cov *n, int from) {
+    Cov *body = NULL;
+    for (int i = from; i < ncov_waits;) {
+        if (cov_waits[i].lambda != a) {
+            i++;
+            continue;
+        }
+        Cov *at = cov_waits[i].node, *before = at->last;
+        memmove(cov_waits + i, cov_waits + i + 1, sizeof *cov_waits * (size_t)(--ncov_waits - i));
+        if (body) cov_alias(at, body);
+        else {
+            cov_walk_def(a->def, at, 0);
+            if (at->last != before) body = at->last;
+        }
+    }
+    if (body) cov_alias(n, body);
+    else cov_walk_def(a->def, n, 0);
+}
+
 /* e's nodes under up, in SANY's order: an application's operator, so a
    definition's body, then its arguments and its bounds' sets; a LET's
    definitions and then its body; an instance's substitutions and then its
@@ -30187,6 +30237,7 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         n->kept = kept && cov_var(e);
     }
     kept = e->kind == K_UNCHANGED ? 1 : kept && (e->kind == X_TUPLE || (e->kind == K_CALL && !e->n)) ? (kept == 1 ? 1 : 3) : 0;
+    int ops = ncov_ops, waits = ncov_waits;
     switch (e->kind) {
     case X_LET:
         for (int i = 0; i < e->ndefs; i++)
@@ -30204,9 +30255,24 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
                 if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
             }
         /* fall through */
-    case K_CALL:
+    case K_CALL: {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        for (int i = 0; i < e->n && i < d->nparams; i++) {
+            Expr *l = d->params[i]->arity ? cov_lambda(e->args[i]) : NULL;
+            if (l && ncov_ops < 64) cov_ops[ncov_ops].param = d->params[i], cov_ops[ncov_ops++].lambda = l;
+        }
         cov_walk_def(e->def->replacement, n, kept);
         cov_walk_def(e->def, n, kept);
+        break;
+    }
+    case K_PARAMCALL:
+        for (int i = ncov_ops; n != up && i--;) {
+            if (cov_ops[i].param != e->def) continue;
+            if (ncov_waits == capcov_waits)
+                cov_waits = xrealloc(cov_waits, sizeof *cov_waits * (size_t)(capcov_waits = capcov_waits ? 2 * capcov_waits : 16));
+            cov_waits[ncov_waits].lambda = cov_ops[i].lambda, cov_waits[ncov_waits++].node = n;
+            break;
+        }
         break;
     case X_SQACT:
         cov_walk(e->args[0], n, 0);
@@ -30236,11 +30302,15 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
     }
     for (int i = 0; i < e->n; i++) {
         Cov *before = n->last;
-        cov_walk(e->args[i], n, kept);
+        Def *of = (e->kind == K_CALL || e->kind == K_INSTCALL) && i < e->def->nparams ? e->def : NULL;
+        if (of && of->params[i]->arity) {   /* an operator: a standard module's override counts nothing in it */
+            if (!of->native && cov_has_body(e->args[i])) cov_walk_lambda(e->args[i], n, waits);
+        } else cov_walk(e->args[i], n, kept);
         /* an argument TLC evaluates lazily too: through an instance it is counted here as passed and as used */
         if (e->kind == K_INSTCALL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
     }
     for (int i = 0; i < e->nb; i++) cov_walk(e->bounds[i].set, n, 0);
+    ncov_ops = ops;
 }
 
 /* A root of TLC's for pred: a definition called with no arguments as its
@@ -30273,7 +30343,7 @@ static void cov_add_root(Cov *r) {
 
 static void cov_add_checks(Check *list, int n, char rel) {
     for (int i = 0; i < n; i++)
-        if (!list[i].possible) {
+        if (!list[i].possible || list[i].tracked) {
             /* TLC names no implied property, nor PROPERTY []P's internal invariant */
             int unnamed = rel == 'P' && (list != invariants || list[i].where);
             cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name));
@@ -30341,7 +30411,7 @@ static Cov *cov_find(Cov *n, Expr *e) {
     if (n->e == e) return n;
     for (Cov *a = n; a; a = a->up)
         for (Cov *k = a->kids; k; k = k->next) {
-            if (k->e == e) return k;
+            if (k->e == e) return k->same ? k->same : k;
             if (!k->e || k->e->made == COV_PAIR) for (Cov *g = k->kids; g; g = g->next) if (g->e == e) return g;
             /* a LET function's body and set, under its constructor, which
                may itself be under the reference that applies it */
@@ -30490,6 +30560,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
     v = eval_kind[e->kind](e, c);
     cov_args_end(held);
     if (tested) cov_looked_up = NULL;
+    if (error_check && e == error_check->tracked) possible_held = 1;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
     if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
         cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end */
@@ -30672,7 +30743,8 @@ typedef struct { int64_t a, b; } CovPair;
 typedef struct { CovPair *v; int n, cap; } CovPairs;
 
 static void cov_collect(Cov *n, CovPairs *s) {
-    for (Cov *k = n->kids; k; k = k->next) {
+    for (Cov *a = n->kids; a; a = a->next) {
+        Cov *k = a->same ? a->same : a;
         int i = 0;
         if (k->count || k->cost || k->primed || k->unchanged) {
             for (; i < s->n && (s->v[i].a != k->count || s->v[i].b != k->cost); i++) ;
@@ -30717,6 +30789,7 @@ static void cov_print_kids(Cov *n, int level) {
 /* A node and the nodes below it, as TLC's OpApplNodeWrapper prints them:
    a node whose nodes below all count alike stands for them. */
 static void cov_print(Cov *n, int level) {
+    if (n->same) n = n->same;
     CovPairs s = {0};
     cov_collect(n, &s);
     if (n->unchanged) {
@@ -36975,6 +37048,48 @@ static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
 
 static Expr *config_call(int name, const char *what, int args) { return config_sym_call(root_sym(name), name, what, args); }
 
+static void bind_natives(int first);
+
+/* TLC checks the _POSSIBLE predicates through a module it makes of them,
+   _PossibleModule_N, N the time in milliseconds, whose definitions
+   _PossibleAC_P_N == _Track(P, "P") are the constraints it adds: under
+   coverage, its blocks. Manyan checks each predicate so then. */
+static void track_possibles(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    long long ms = (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+    char name[64];
+    sprintf(name, "_PossibleModule_%lld", ms);
+    Buf text = {0};
+    buf_printf(&text, "---- MODULE %s ----\nEXTENDS %s, _Possible\n\n", name, S(root->name));
+    for (int i = 0; i < npossibles; i++) {
+        const char *p = S(possibles[i].name);
+        buf_printf(&text, "_PossibleAC_%s_%lld == _Track(%s, \"%s\")\n\n", p, ms, p, p);
+    }
+    buf_puts(&text, "\n====\n");
+    Module *m = parse_text(text.s, xstrdup(name));
+    int first = nmodules;
+    modules = xrealloc(modules, sizeof(Module *) * (size_t)(nmodules + 1));
+    modules[nmodules++] = m;
+    load_references(m);
+    finish_module(m);
+    resolve_module(m);
+    bind_natives(first);
+    for (int l = 0; l < 2; l++)
+        for (int i = 0; i < (l ? naction_constraints : nconstraints); i++) {
+            Check *c = l ? &action_constraints[i] : &constraints[i];
+            if (!c->possible) continue;
+            Buf def = {0};
+            buf_printf(&def, "_PossibleAC_%s_%lld", S(c->name), ms);
+            int ac = intern(def.s);
+            xfree(def.s);
+            Expr *e = config_sym_call(module_lookup(m, ac), ac, "constraint", 'r');
+            c->expr = e, c->def = e->def, c->name = e->def->name;
+            /* _Track(P, "P") == _Update(LAMBDA old, b: IF b THEN ... */
+            c->tracked = e->def->body->def->body->args[0]->def->body->args[1];
+        }
+}
+
 /* The definition e is of, as TLC resolves what the configuration names:
    C <- R makes it R, whose level and name are then what is checked. */
 static Def *config_def(Expr *e) { return e->def->replacement ? e->def->replacement : e->def; }
@@ -38950,6 +39065,7 @@ static int setup_model(void) {
         }
     }
     }
+    if (npossibles && coverage >= 0 && !symbolic_mode) track_possibles();
     /* TLC evaluates it once it has read the rest of the configuration, unless
        that lacks a behavior to check. */
     if (symmetry_name && !lacks_behavior()) use_symmetry(symmetry_name);
@@ -53656,8 +53772,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1;
-    Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
+    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
@@ -53992,7 +54107,7 @@ static int check_model(const ManyanOptions *o) {
             return MANYAN_ERROR;
         }
     }
-    bind_natives();
+    bind_natives(0);
     integers_read |= find_module(intern("Integers")) != NULL;   /* its class, loaded after Naturals', overrides theirs */
     jr_seed(&draw_model, draw_seed);
     jr_seed(&draw_behaviors, draw_seed);
