@@ -5982,6 +5982,7 @@ static Expr *parse_assume_prove(Tok *t, Tok *box, int ordinary) {
 
 /* A module: ---- MODULE Name ---- units ====. */
 static Module *parse_module(Module *outer) {
+    too_deep_if_low();   /* a module nests in another */
     Module *m = NEW(Module);
     m->outer = outer;
     m->toks = P->t, m->ntoks = P->n;   /* its file's, a nested module's too */
@@ -12382,6 +12383,7 @@ static void resolve_module(Module *m) {
         stop(MANYAN_ERROR_PARSE);
     }
     if (m->resolved) return;
+    too_deep_if_low();
     m->resolved = 1;
     int found = nsemantic_found;
     Module *saved = cur_module;
@@ -20671,6 +20673,7 @@ static Value *decode(const char **p) {
         }
         return decoded_ids[id] ? decoded_ids[id] : (decoded_ids[id] = decode(&q));
     }
+    too_deep_if_low();   /* a value nests as deep as a behavior makes it */
     char tag = *(*p)++;
     uint64_t sum = 0;
     switch (tag) {
@@ -52140,6 +52143,7 @@ static char *tp_memoized;
 
 static PR tp_type(int i) {
     if (i <= tp_n && tp_memoized[i]) return tp_memo[i];
+    too_deep_if_low();
     Type **args;
     int n;
     PR r = tp_args(i, &args, &n);   /* operator */
