@@ -796,6 +796,10 @@ DEPS = $(OBJDIR)/deps/$(shell uname)-$(ARCH)-$(firstword $(shell cat deps/build.
 ifeq ($(shell uname),Linux)
 DEPS_LDFLAGS = -static
 endif
+ifneq ($(filter CYGWIN%,$(shell uname)),)
+# else it needs cyggcc_s-seh-1.dll beside it, which the release does not carry
+DEPS_LDFLAGS = -static-libgcc
+endif
 ifeq ($(shell uname),Darwin)
 DEPS_LDFLAGS = -arch $(ARCH) -mmacosx-version-min=11.0
 endif
