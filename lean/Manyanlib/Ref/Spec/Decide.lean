@@ -1653,29 +1653,44 @@ operator where the body applies it, and along each call `o(.., q, ..)` in
 `y`: where `q` names an operator, a set or an operator parameter of `y`,
 `o`'s parameter is one; where `o`'s parameter is one, so is `y`'s `q`. A
 guess the checkers above check. -/
-def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds :=
-  let all := defs ++ defs.flatMap fun q => (subs q.2.2).filterMap fun
-    | .letIn y ps d _ => some (y, ps, d)
-    | _ => none
-  -- the names of operators and of sets
-  let named := fixpoint (fun N => (all.filter fun q => let θ₀ : Kinds := { params := fun _ => [] }
-    !q.2.1.isEmpty || !core? θ₀ N [] q.2.2 && setE? θ₀ N [] q.2.2).map (·.1)) (all.length + 1) []
-  let calls := all.map fun (y, qs, d) => (y, qs, subs d)
+def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String × Expr)) : Kinds :=
+  -- each operator with its scope, the index of the definition it is or is in, and whether it is a `LET`'s
+  let allS : List (_root_.Nat × Bool × _root_.String × List _root_.String × Expr) :=
+    defs.zipIdx.map (fun (q, i) => (i, false, q.1, q.2.1, q.2.2)) ++
+    defs.zipIdx.flatMap fun (q, i) => (subs q.2.2).filterMap fun
+      | .letIn y ps d _ => some (i, true, y, ps, d)
+      | _ => none
+  let all := allS.map fun (_, _, y, ps, d) => (y, ps, d)
+  -- the operators of scope `c` that a call in `c` of `o` may mean: the `LET`s of `c`, and the definitions
+  -- (those a `LET` of `c` called `o` hides, where `shadow`): no other definition's `LET` is one
+  let recv (c : _root_.Nat) (o : _root_.String) (e : _root_.Nat × Bool × _root_.String × List _root_.String × Expr) : Bool :=
+    e.2.2.1 == o && (if e.2.1 then e.1 == c else
+      !shadow || e.1 == c || !allS.any fun e' => e'.2.1 && e'.1 == c && e'.2.2.1 == o)
+  -- the names of operators and of sets, with their scopes; those in sight of scope `c`
+  let vis := fun (N : List (_root_.Nat × Bool × _root_.String)) (c : _root_.Nat) =>
+    (N.filter fun e => !e.2.1 || e.1 == c).map (·.2.2)
+  let named := fixpoint (fun N => (allS.filter fun (s, _, _, ps, d) => let θ₀ : Kinds := { params := fun _ => [] }
+    !ps.isEmpty || !core? θ₀ (vis N s) [] d && setE? θ₀ (vis N s) [] d).map fun (s, m, y, _) => (s, m, y))
+    (all.length + 1) []
+  let calls := allS.map fun (c, _, _, _, d) => (c, subs d)
   -- an argument that is a set expression, no name: its parameter is bound to a set, one of the names that are sets
-  let isSetArg (a : Expr) : Bool := (match a with | .name _ | .lambda .. => false | _ => true) &&
-    !core? { params := fun _ => [] } named [] a && setE? { params := fun _ => [] } named [] a
-  let params (ks : List (_root_.String × List Bool)) := all.map fun (x, ps, d) => (x, ps.zipIdx.map fun (p, i) =>
-    (subs d).any (fun | .op o (_ :: _) => o == p | _ => false) ||
-    calls.any fun (y, qs, es) => es.any fun
+  let isSetArg (c : _root_.Nat) (a : Expr) : Bool := (match a with | .name _ | .lambda .. => false | _ => true) &&
+    !core? { params := fun _ => [] } (vis named c) [] a && setE? { params := fun _ => [] } (vis named c) [] a
+  let params (ks : List (List Bool)) := allS.zipIdx.map fun (e, ix) => (e.2.2.2.1.zipIdx.map fun (p, i) =>
+    (subs e.2.2.2.2).any (fun | .op o (_ :: _) => o == p | _ => false) ||
+    calls.zipIdx.any fun ((c, es), iy) => es.any fun
       | .op o args => (List.range args.length).any fun j => match args[j]? with
         | some (.name q) =>
-          (o == x && j == i && (named.contains q || (((ks.lookup y).getD []).zip qs).any fun (k, q') => k && q' == q)) ||
-          (y == x && q == p && ((ks.lookup o).getD []).getD j false)
-        | some a => o == x && j == i && isSetArg a
+          (recv c o e && j == i && ((vis named c).contains q ||
+              (((ks.getD iy []).zip (allS.getD iy e).2.2.2.1).any fun (k, q') => k && q' == q))) ||
+          (iy == ix && q == p && allS.zipIdx.any fun (e', ie') => recv c o e' && (ks.getD ie' []).getD j false)
+        | some a => recv c o e && j == i && isSetArg c a
         | _ => false
       | _ => false)
   let ks := fixpoint params (all.foldl (· + ·.2.1.length) 1) []
-  let θ : Kinds := { params := fun x => (ks.lookup x).getD [] }
+  let θ : Kinds := { params := fun x => match allS.zipIdx.find? (fun (e, _) => e.2.2.1 == x) with
+    | some (_, ix) => ks.getD ix []
+    | none => [] }
   let O := opsOf defs (setsOf θ defs).1
   let spans := spanNames defs
   let recs := fun x => defs.any (fun q => q.1 == x && !q.2.1.isEmpty) && spans.contains x
@@ -1699,6 +1714,10 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
 
+/-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
+(`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
+def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds := kindsOfGen true defs
+
 /-- The kinds of the operators an expression's `LET`s define, as a module's definitions have them
 (`kindsOf`), but for the recursive operators and the functions kept unevaluated, which no `LET` makes
 (a `LET` operator's body does not see the operator itself). -/
@@ -1708,7 +1727,7 @@ def letKinds (e : Expr) : Kinds :=
   let fcns := fun f => (subs e).any (fun
     | .letIn y [] (.bind .fcn _ _ _) _ => y == f
     | _ => false)
-  { kindsOf (((subs e).filterMap fun
+  { kindsOfGen false (((subs e).filterMap fun
       | .letIn y ps d _ => some (y, ps, d)
       | _ => none) ++ [("$main", [], e)]) with recs := fun _ => false, fcns := fcns }
 

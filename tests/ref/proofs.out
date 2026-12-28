@@ -1038,3 +1038,7 @@ invariant Compared proved as written
 Bad
 invariant Bad proved
 invariant Good proved
+KindsScope
+invariant A proved as written
+KindsScopeSame
+invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment

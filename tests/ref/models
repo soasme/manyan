@@ -271,3 +271,5 @@ RecursiveUnfixedMany
 MutualFcn
 FragLetFcn
 Bad
+KindsScope
+KindsScopeSame
