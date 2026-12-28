@@ -162,6 +162,24 @@ def violated(engine, tmp):
     return None
 
 
+def paused(engine, tmp):
+    """TLCSet("pause") waiting for enter keeps to -timeout; each enter given resumes one."""
+    write(tmp, {"next": '(x + y \\in {1, 2} => TLCSet("pause", TRUE))'}, 2, "CHECK_DEADLOCK FALSE\n")
+    with subprocess.Popen(engine + ["-noTE", "-timeout", "1", "L"], cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
+        try:
+            p.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            return "still waiting for enter after 30 s"
+        out = p.stdout.read()
+    if p.returncode != 124 or "Press enter" not in out:
+        return f"exit {p.returncode}: {out[-300:]!r}"
+    done = subprocess.run(engine + ["-noTE", "-timeout", "60", "L"], cwd=tmp, input="\n" * 100, capture_output=True, text=True, timeout=60)
+    if done.returncode != 0 or done.stdout.count("Press enter") < 2:
+        return f"with enters: exit {done.returncode}: {done.stdout[-300:]!r}"
+    return None
+
+
 def usage(engine, tmp):
     write(tmp, {}, 1)
     for option, v in BAD:
@@ -228,7 +246,7 @@ def main():
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, usage, coordinator, early_check)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check)]
     passed = 0
     for name, case in cases:
         with tempfile.TemporaryDirectory() as tmp:
