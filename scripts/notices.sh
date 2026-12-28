@@ -1,23 +1,24 @@
 #!/bin/sh
-# The THIRD-PARTY-NOTICES of a statically linked Linux executable, on
-# stdout, checked against what the linker put into it: a library linked and
-# not noticed fails.
+# The THIRD-PARTY-NOTICES of a release executable, on stdout, checked against
+# what the linker put into it: a library linked and not noticed fails.
 # Usage: sh scripts/notices.sh MAP NOTICES
-#   MAP      the executable's link map (-Wl,-Map=MAP)
+#   MAP      the executable's link map (-Wl,-Map=MAP; macOS: -Wl,-map,MAP)
 #   NOTICES  deps/build.sh's, for the libraries it built
-# Needs a Debian or Ubuntu build machine, for glibc's licence.
+# A statically linked glibc needs a Debian or Ubuntu build machine, for its
+# licence.
 set -eu
 map=$1
 all=$(mktemp)
 trap 'rm -f "$all"' EXIT
 cat "$2" >"$all"
 
-# the archives a member of which is in the executable
-linked=$(grep -o '[^ ()]*\.a(' "$map" | sed 's|.*/||; s|($||' | sort -u)
+# the archives a member of which is in the executable: lib.a(member.o), or
+# in newer macOS maps lib.a[2](member.o)
+linked=$(grep -o '[^ ()]*\.a[([]' "$map" | sed 's|.$||' | sort -u)
 [ -n "$linked" ] || { echo "$map: no archive member; not a link map?" >&2; exit 1; }
 
 case $linked in
-  *libc.a*)
+  */libc.a*)
     {
       printf '\n== glibc %s\nhttps://sourceware.org/git/glibc.git\n\n' "$(dpkg-query -W -f='${Version}' libc6-dev)"
       echo "Linked statically. This program's own source, to link it with another glibc,"
@@ -28,11 +29,18 @@ case $linked in
 esac
 
 missing=0
-for archive in $linked; do
+for path in $linked; do
+  # Windows' own import libraries, as MinGW-w64 makes them for Cygwin
+  case $path in */w32api/*) continue ;; esac
+  archive=${path##*/}
   case $archive in
     libc.a | libm.a | libm-[0-9]*.a | libmvec.a | libpthread.a | libdl.a | librt.a) name=glibc ;;
     # GPL with the runtime library exception: no notice owed
     libgcc.a | libgcc_eh.a) continue ;;
+    # cygwin1.dll's, noticed with it (notices_dll.sh)
+    libcygwin.a) continue ;;
+    # the compiler's runtime on macOS: LLVM's exception asks no notice
+    libclang_rt.*.a) continue ;;
     libcares.a) name=c-ares ;;
     libz.a) name=zlib ;;
     libssl.a | libcrypto.a) name=OpenSSL ;;

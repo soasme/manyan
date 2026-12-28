@@ -3,7 +3,6 @@
 # zlib, OpenSSL, libssh2, curl and libarchive, and c-ares on Linux.
 # libmanyan links none of them.
 # Usage: sh deps/build.sh PREFIX [ARCH]   (ARCH: macOS's arm64 or x86_64)
-#        sh deps/build.sh PREFIX cares    (c-ares alone, for manyan's own lookups)
 # Writes PREFIX/link: the flags that link all of them, after -IPREFIX/include,
 # and PREFIX/THIRD-PARTY-NOTICES, what a binary linking them ships.
 # Needs a C compiler, make, perl, cmake and curl.
@@ -51,11 +50,6 @@ build_cares() {
       --disable-tests && make -j"$jobs" install) >"$src/cares.log" 2>&1
   notice c-ares $CARES https://github.com/c-ares/c-ares "$src/cares/LICENSE.md"
 }
-
-if [ "${2:-}" = cares ]; then
-  build_cares
-  exit
-fi
 
 fetch zlib https://github.com/madler/zlib/releases/download/v$ZLIB/zlib-$ZLIB.tar.gz \
   bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
