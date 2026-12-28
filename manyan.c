@@ -32488,7 +32488,7 @@ static int dist_listen(void) {
         if (bind(fd, (struct sockaddr *)&a, sizeof a)) close(fd), fd = -1;
     }
     if (fd < 0 || listen(fd, 64) || fcntl(fd, F_SETFL, O_NONBLOCK)) {
-        fprintf(stderr, "manyan: cannot listen on port %ld\n", port);
+        fprintf(stderr, "manyan: cannot listen on port %ld: %s\n", port, strerror(errno));
         return 0;
     }
     dist_listener = fd;
