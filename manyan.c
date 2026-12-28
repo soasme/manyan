@@ -39836,7 +39836,10 @@ static int decoded_full;
 static unsigned ndecodes;
 
 static Decoded *decoded_slot(Decoded *table, int cap, int s) {
-    unsigned j = (unsigned)s & (unsigned)(cap - 1);   /* states decoded together are near: so are their slots */
+    /* States decoded together are near, so sixteen keep their slots together.
+       The sixteens are hashed: else ranges of states a capacity apart run into
+       one another, and every probe walks them all. */
+    unsigned j = ((unsigned)fmix((uint64_t)(unsigned)s >> 4) << 4 | ((unsigned)s & 15)) & (unsigned)(cap - 1);
     while (table[j].values && table[j].state != s) j = (j + 1) & (unsigned)(cap - 1);
     return &table[j];
 }
