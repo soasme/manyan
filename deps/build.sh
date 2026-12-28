@@ -53,7 +53,8 @@ cmake_args=
 case $(uname) in
   Darwin)
     arch=${2:-$(uname -m)}
-    CFLAGS="-O2 -arch $arch -mmacosx-version-min=11.0"
+    # a call to something newer than macOS 11 is an error, not a crash there
+    CFLAGS="-O2 -arch $arch -mmacosx-version-min=11.0 -Werror=unguarded-availability-new"
     host=--host=$([ "$arch" = arm64 ] && echo aarch64 || echo x86_64)-apple-darwin
     ssl_target=darwin64-$arch-cc
     # Apple's SecTrust verifies certificates; curl has no Secure Transport.

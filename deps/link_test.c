@@ -1,7 +1,9 @@
 /* Calls each library the CLI links (deps/build.sh).
  *   link_test                 their versions, and a tar.gz and a zip round trip
  *   link_test URL [CAFILE]    an HTTPS GET, exiting with curl's code; with no
- *                             CAFILE, trusting what the system trusts */
+ *                             CAFILE, trusting what the system trusts
+ *   link_test unpack FILE DIR unpack.h's, exiting 1 if it refuses */
+#define _DEFAULT_SOURCE /* realpath, under -std=c11 */
 #include <archive.h>
 #include <archive_entry.h>
 #include <libssh2.h>
@@ -9,6 +11,7 @@
 #include <string.h>
 
 #include "tls.h"
+#include "unpack.h"
 
 #define CHECK(x)                                                         \
     do {                                                                 \
@@ -81,6 +84,13 @@ static int round_trip(int zip)
 int main(int argc, char **argv)
 {
     CHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == 0);
+    if (argc == 4 && strcmp(argv[1], "unpack") == 0) {
+        char error[PATH_MAX + 200];
+        int refused = unpack(argv[2], argv[3], error, sizeof error);
+        if (refused)
+            fprintf(stderr, "%s\n", error);
+        return refused;
+    }
     if (argc > 1)
         return get(argv[1], argc > 2 ? argv[2] : NULL);
 

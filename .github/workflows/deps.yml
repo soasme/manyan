@@ -5,6 +5,10 @@ name: deps
 
 on:
   workflow_call:
+  # main's caches are the ones pull requests and tags can restore
+  push:
+    branches: [main]
+    paths: ["deps/**", ".github/workflows/deps.yml"]
   pull_request:
     paths: ["deps/**", ".github/workflows/deps.yml"]
   workflow_dispatch:
@@ -34,6 +38,23 @@ jobs:
           sudo cp $d/certs/ca.pem /usr/local/share/ca-certificates/manyan-test.crt
           sudo update-ca-certificates
           python3 deps/tls_test.py run --trusted $d/certs $d/link_test
+      # curl answers "localhost" itself; a peer's name goes to getaddrinfo,
+      # which in a static executable reads the host's nsswitch.conf
+      - name: Name lookup on other distributions
+        run: |
+          d=$(dirname .obj/deps/*/link_test)
+          docker network create names
+          docker run -d --name peer --network names alpine:3.23 sleep 600
+          for image in alpine:3.23 debian:11 fedora:44; do
+            echo "== $image"
+            docker run --rm $image sh -c 'grep "^hosts:" /etc/nsswitch.conf || true'
+            status=0
+            docker run --rm --network names -v "$PWD:$PWD" -w "$PWD" $image $d/link_test https://peer:1/ || status=$?
+            # 7: the name resolved, and nothing listens on the port
+            [ $status = 7 ] || { echo "::error::$image: exit $status, want 7"; exit 1; }
+          done
+          docker rm -f peer
+          docker network rm names
       - name: The same executable on other distributions
         run: |
           d=$(dirname .obj/deps/*/link_test)

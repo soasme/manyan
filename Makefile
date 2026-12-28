@@ -811,13 +811,14 @@ $(DEPS)/link:
 
 deps: $(DEPS)/link
 
-$(DEPS)/link_test: deps/link_test.c deps/tls.h $(DEPS)/link
+$(DEPS)/link_test: deps/link_test.c deps/tls.h deps/unpack.h $(DEPS)/link
 	$(CC) $(CFLAGS) $(DEPS_LDFLAGS) -I$(DEPS)/include deps/link_test.c $$(cat $(DEPS)/link) -o $@
 
 test-deps: $(DEPS)/link_test
 	$(DEPS)/link_test
 	python3 deps/tls_test.py certs $(CURDIR)/$(DEPS)/bin/openssl $(DEPS)/certs
 	python3 deps/tls_test.py run $(DEPS)/certs $(DEPS)/link_test
+	python3 deps/unpack_test.py $(DEPS)/link_test
 
 $(OBJDIR)/libmanyan.a: $(LIB_SRC) $(HDR)
 	@mkdir -p $(OBJDIR)

@@ -416,7 +416,7 @@ jobs:
   # the pypi environment, so no token is stored.
   pypi:
     if: github.ref_type == 'tag'
-    needs: [version, macos, linux, windows, windows-arm]
+    needs: [version, macos, linux, windows, windows-arm, deps]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
