@@ -6,6 +6,8 @@ LDLIBS = -lm
 # TLC's StackOverflowError.
 ifneq ($(filter CYGWIN% MINGW%,$(shell uname)),)
 LDLIBS += -Wl,--stack,67108864
+# A release ships no libgcc DLL beside the executable (#1569).
+LDLIBS += -static-libgcc
 endif
 # AddressSanitizer hangs at startup on recent macOS; there, Guard Malloc
 # catches overruns and use-after-free instead.
