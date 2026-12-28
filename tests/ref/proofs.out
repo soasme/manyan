@@ -1052,3 +1052,14 @@ KindsScopeSame
 invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
 KindsScopeOrder
 invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+SetArgs
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+assumption 6 proved as written
+SetArgsBad
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
