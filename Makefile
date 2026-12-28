@@ -590,8 +590,11 @@ fuzz-kept: manyan
 fuzz-workers: manyan
 	python3 tests/fuzz.py workers ./manyan --runs $(RUNS) --seed $(SEED)
 
+# BENCH_BASE=PATH, the binary of an earlier release BENCH_BASE_NAME, is timed
+# in turn with this one.
 bench: manyan $(TLA_JAR) $(COMMUNITY)
-	python3 bench/compare.py ./manyan --tlc "$(TLC)"
+	python3 bench/compare.py ./manyan --tlc "$(TLC)" \
+		$(if $(BENCH_BASE),--base $(BENCH_BASE) --base-name $(BENCH_BASE_NAME))
 
 # tlaplus/Examples, pinned, with the TLAPS modules its CI puts on TLC's
 # class path too. Move a pin with its date in the commit.

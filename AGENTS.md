@@ -109,7 +109,8 @@ reaches: workers, `-coordinator`/`-join`, `-metadir`, checkpoints,
 * Before tagging and pushing a release, re-measure `docs/benchmark.md` at the
   release commit on CI (`gh workflow run bench.yml --ref <release branch>`,
   which runs `make bench`) and commit the report it gives.
-  Stop at any bench issue (a regression against the last report, a wrong or
+  Stop at any bench issue (a regression against the release before, which the
+  report times on the same machine, a wrong or
   failing program, an engine that cannot be measured) and report it instead
   of tagging.
 * Bump SCHEDULED_REF and FUZZTLA_REV in .github/workflows/fuzztla.yml.
