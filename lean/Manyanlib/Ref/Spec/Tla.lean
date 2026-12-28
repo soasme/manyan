@@ -1034,7 +1034,8 @@ open Lean Elab Tactic in
 -- of them, for a `grind` on unknowns to instantiate a `∀` with has a search that may not end,
 -- and the operators as they are 500000 thousand: more than `tla_capped`'s, so that a `tla_close`
 -- they reach bounds the unknowns again, and so that running out of the caller's leaves no step
--- after them. A step both ran out of heartbeats on has the unknowns again with 300000:
+-- after them. A step the unknowns ran out of heartbeats on, whether the operators as they are
+-- then ran out or failed, has the unknowns again with 300000:
 -- `Refinement_12_2_qed` of Peterson and `ShowsSafety_T_17_25_31_qed` of Voting_proof close past
 -- the first bound.
 elab_rules : tactic
@@ -1056,8 +1057,8 @@ elab_rules : tactic
       let s ← saveState
       let out' ← tryCatchRuntimeEx (do bounded 500000 plain; pure none)
         fun ex => do s.restore; pure (some ex.isRuntime)
-      let some ranOut' := out' | return
-      if ranOut && ranOut' then
+      let some _ := out' | return
+      if ranOut then
         tryCatchRuntimeEx (bounded 300000 unk)
           fun _ => do s.restore; throwError "tla_close: out of heartbeats, or failed"
       else throwError "tla_close: failed"
