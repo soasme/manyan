@@ -3806,6 +3806,7 @@ struct Def {
     int kind;
     int name;
     char selected;        /* a subexpression, made by a selector */
+    struct CovArg *cov_arg;   /* -coverage, a parameter's in the call under way: what its first read counts */
     int arity;            /* of an operator parameter or declared constant: F(_, _) */
     int nparams;
     Def **params;
@@ -30336,15 +30337,43 @@ static Cov *cov_find(Cov *n, Expr *e) {
     return NULL;
 }
 
-/* An operator's argument TLC evaluates once called, where Manyan binds its
-   value at once. */
+/* An operator's argument that is a bound name, which TLC evaluates when the
+   operator first uses it and Manyan bound at once: cov_arg_used counts its
+   node then. One passed on counts its caller's too. A stack, as a recursive
+   operator's calls each have their own. */
+typedef struct CovArg CovArg;
+struct CovArg {
+    Def *param;
+    CovArg *prev;   /* the parameter's before this call, set back after it */
+    CovArg *from;   /* the caller's, of the parameter passed on */
+    Cov *node;
+    char used;
+};
+static CovArg cov_args[1024];   /* a call past these counts nothing */
+static int ncov_args;
+
 static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     Def *d = e->def->replacement ? e->def->replacement : e->def;
     if (d->kind != D_OP || d->native) return;
-    for (int i = 0; i < e->n; i++) {
+    int first = ncov_args;
+    for (int i = 0; i < e->n && i < d->nparams && ncov_args < (int)(sizeof cov_args / sizeof *cov_args); i++) {
         Env *b = e->args[i]->kind == K_BOUND ? env_find(c.env, e->args[i]->def) : NULL;
         Cov *a = b && b->v && !b->stateful ? cov_find(n, e->args[i]) : NULL;
-        if (a && a != n) cov_inc(&a->count, 1);
+        cov_args[ncov_args++] = (CovArg){d->params[i], d->params[i]->cov_arg, b ? e->args[i]->def->cov_arg : NULL, a == n ? NULL : a, 0};
+    }
+    /* only now: the arguments are the caller's, which may be the same parameters */
+    for (int i = first; i < ncov_args; i++) cov_args[i].param->cov_arg = &cov_args[i];
+}
+
+/* The calls since the stack held `held` are over. */
+static void cov_args_end(int held) {
+    while (ncov_args > held) ncov_args--, cov_args[ncov_args].param->cov_arg = cov_args[ncov_args].prev;
+}
+
+static void cov_arg_used(CovArg *a) {
+    for (; a && !a->used; a = a->from) {
+        a->used = 1;
+        if (a->node) cov_inc(&a->node->count, 1);
     }
 }
 
@@ -30412,6 +30441,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
         if (r->rel == 'C' && v->kind == V_BOOL) cov_inc(v->u.i ? &r->cost : &r->count, 1);
         return v;
     }
+    if (e->kind == K_BOUND && e->def->cov_arg) cov_arg_used(e->def->cov_arg);
     if (e == cov_looked_up) return eval_kind[e->kind](e, c);
     Cov *n = cov_find(at, e);
     /* As TLC, an operator's application stepped through is not evaluated,
@@ -30421,6 +30451,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
     else if (n && (!n->kept || cov_comparing) && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) cov_inc(&n->count, 1);
     cov_at = n ? n : at;
     Value *v;
+    int held = ncov_args;
     switch (e->kind) {
     case K_CALL:
         if (e->def->local == 2 && !e->n && cov_let(e, c, at, &v)) {
@@ -30443,6 +30474,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
         break;
     }
     v = eval_kind[e->kind](e, c);
+    cov_args_end(held);
     if (tested) cov_looked_up = NULL;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
     if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
@@ -30568,6 +30600,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
     Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit || gen_emit == dfid_emit) ? actions[cur_action].cov : gen_emit == replay_emit ? actions[replay_action].cov : gen_emit == real_emit && cov_again >= 0 ? actions[cov_again].cov : NULL;
     if (!p) return gen_untracked(e, c, k);
     Cov *n = cov_find(p, e);
+    int held = ncov_args;
     if (!n) n = p;
     else if (e->kind >= K_CALL && e->kind <= K_INSTCALL) cov_bound_args(e, c, n);
     if (e->kind == K_IN || e->kind == K_EQ) {
@@ -30578,6 +30611,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
     }
     cov_at = n;
     int stop = gen_untracked(e, c, cov_mark(n, k)) | cov_stop;
+    cov_args_end(held);
     cov_stop = 0;
     cov_enumerated = cov_tested = cov_looked_up = NULL;
     cov_at = at;
@@ -53566,7 +53600,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1;
+    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1;
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
