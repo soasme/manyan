@@ -7,7 +7,7 @@
 
 `--record` needs no Lean: it saves TLC's verdict on each property in
 tlc_verdicts.json, each run with that property alone, no invariant and no
-deadlock check, SYMMETRY or VIEW.
+deadlock check, SYMMETRY or VIEW. Given specs, it keeps the others' verdicts.
 
 The comparison needs no TLC. `export/` (on Manyanlib's Lean) writes each
 property's state graph, fairness, negation and atoms as `manyan-sem` reads
@@ -15,7 +15,12 @@ them; `check/` (on Lasso's, another version of Lean, so a program of its own)
 decides it. A property is violated where Lasso finds a fair behavior against
 it, or where one of the states or steps TLC checks as it finds them is (`[]P`;
 `manyan-sem`'s answer, not Lasso's). That is compared with `manyan-sem`'s
-tableau, with `manyan -strict` and with the TLC verdict saved.
+tableau, with `manyan -strict`, with `manyan` and with the TLC verdict saved.
+Where `manyan` and TLC agree and only they differ, it is a `semantics:`
+deviation if the spec says so.
+
+The specs are those of tests/spec, which are small, and of specs/: thousands
+of states, past where `manyan` first checks liveness while still searching.
 
 Not part of `make test`: it builds Lasso (`lake build` in both directories).
 Exit status: 0 where all that were decided agree.
@@ -30,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -88,29 +94,54 @@ def stage(path, directory):
     return sections(config)
 
 
-def run(command, directory, timeout):
+def resident(pid):
+    """The process's resident set in MB, where /proc says it."""
     try:
-        p = subprocess.run(command, cwd=directory, capture_output=True, text=True, errors="replace", timeout=timeout)
-        return p.returncode, p.stdout
-    except subprocess.TimeoutExpired:
-        return None, ""
+        found = re.search(r"^VmRSS:\s+(\d+)", Path(f"/proc/{pid}/status").read_text(), flags=re.M)
+    except OSError:
+        return 0
+    return int(found[1]) // 1024 if found else 0
 
 
-def export(module, directory, timeout):
+def run(command, directory, timeout, memory):
+    """(exit status, output), or ("timeout" or "out of memory", "") of a process
+    killed: past timeout seconds, or past memory MB resident, before the
+    system kills it or another."""
+    with tempfile.TemporaryFile("w+", errors="replace") as out:
+        with subprocess.Popen(command, cwd=directory, stdout=out, stderr=subprocess.DEVNULL) as p:
+            end = time.monotonic() + timeout
+            while p.returncode is None:
+                try:
+                    p.wait(0.1)
+                except subprocess.TimeoutExpired:
+                    why = "timeout" if time.monotonic() > end else "out of memory" if resident(p.pid) > memory else None
+                    if why:
+                        p.kill()
+                        return why, ""
+        out.seek(0)
+        return p.returncode, out.read()
+
+
+def ended(status):
+    return status if isinstance(status, str) else f"exit {status}"
+
+
+def export(module, directory, timeout, memory):
     """The exporter's lines, or why there are none."""
-    status, out = run([EXPORT, module, "c.cfg"], directory, timeout)
+    status, out = run([EXPORT, module, "c.cfg"], directory, timeout, memory)
     if status == 0:
         return out, None
     why = next((line[7:] for line in out.splitlines() if line.startswith("error: ")), None)
-    return None, why or ("timeout" if status is None else f"the exporter's exit status {status}")
+    return None, why or f"the exporter: {ended(status)}"
 
 
-def lasso(text, directory, timeout):
-    """{property: violated, holds or skip WHY} of an export."""
+def lasso(text, directory, timeout, memory):
+    """{property: violated, holds or skip WHY} of an export, or how Lasso
+    ended without answers."""
     (directory / "export.txt").write_text(text)
-    status, out = run([CHECK, "export.txt"], directory, timeout)
+    status, out = run([CHECK, "export.txt"], directory, timeout, memory)
     if status != 0:
-        return None
+        return ended(status)
     found = (re.match(r"property (\S+) (.*)", line) for line in out.splitlines())
     return {m[1]: m[2] for m in found if m}
 
@@ -131,13 +162,13 @@ def properties(parts):
     return [p for k, w in parts if k in ("PROPERTY", "PROPERTIES") for p in w]
 
 
-def check_one(command, module, parts, name, directory, timeout):
+def check_one(command, module, parts, name, directory, timeout, memory):
     """(holds, violated or what else it ended with, exit status) of one property."""
     (directory / "p.cfg").write_text(config_of(parts, name))
     status, _ = run(command + ["-noGenerateSpecTE", "-workers", "1", "-deadlock", "-metadir", "md", "-config", "p.cfg", module],
-                    directory, timeout)
+                    directory, timeout, memory)
     # 12: a []P property, which TLC checks as it finds states
-    return {0: "holds", 12: "violated", 13: "violated", None: "timeout"}.get(status, f"exit {status}"), status
+    return {0: "holds", 12: "violated", 13: "violated"}.get(status, ended(status)), status
 
 
 def record(path, args):
@@ -147,9 +178,17 @@ def record(path, args):
         tmp = Path(tmp)
         parts = stage(path, tmp)
         for name in properties(parts):
-            said, status = check_one(shlex.split(args.tlc) + ["-fp", "0"], path.name, parts, name, tmp, args.timeout)
+            said, status = check_one(shlex.split(args.tlc) + ["-fp", "0"], path.name, parts, name, tmp, args.timeout, args.memory)
             out[name] = {"verdict": said, "exit": status}
     return path, out
+
+
+def key(path):
+    """A spec's name in the verdicts and the report."""
+    for root in (SPEC, HERE):
+        if path.is_relative_to(root):
+            return str(path.relative_to(root))
+    return str(path)
 
 
 def one(path, args, tlc):
@@ -159,12 +198,12 @@ def one(path, args, tlc):
         tmp = Path(tmp)
         parts = stage(path, tmp)
         (tmp / "c.cfg").write_text(config_of(parts))
-        text, why = export(path.name, tmp, args.timeout)
+        text, why = export(path.name, tmp, args.timeout, args.memory)
         if text is None:
             return path, [("*", "skip", why)]
-        answers = lasso(text, tmp, args.timeout)
-        if answers is None:
-            return path, [("*", "skip", "Lasso: no answer in time")]
+        answers = lasso(text, tmp, args.timeout, args.memory)
+        if isinstance(answers, str):
+            return path, [("*", "skip", f"Lasso: {answers}")]
         for name, said in blocks(text).items():
             answer, box, tableau = answers.get(name, "skip no answer"), said["box"], said["tableau"]
             if answer.startswith("skip") or box.startswith("unknown"):
@@ -174,8 +213,9 @@ def one(path, args, tlc):
                 out.append((name, "DIFF", f"Lasso: {answer}; manyan-sem's tableau: violated={tableau}"))
                 continue
             expected = "violated" if answer == "violated" or box == "true" else "holds"
-            got = [("manyan -strict", check_one([args.manyan, "-strict"], path.name, parts, name, tmp, args.timeout)[0])]
-            saved = tlc.get(str(path.relative_to(SPEC)) if path.is_relative_to(SPEC) else str(path), {}).get(name)
+            got = [(engine, check_one([args.manyan, *mode], path.name, parts, name, tmp, args.timeout, args.memory)[0])
+                   for engine, mode in (("manyan -strict", ["-strict"]), ("manyan", []))]
+            saved = tlc.get(key(path), {}).get(name)
             if saved:
                 got.append(("TLC", saved["verdict"]))
             wrong = [f"{engine}: {v}" for engine, v in got if v in ("holds", "violated") and v != expected]
@@ -195,7 +235,7 @@ def selftest(args):
         tmp = Path(tmp)
         (tmp / "M.tla").write_text(SELF)
         (tmp / "c.cfg").write_text("SPECIFICATION Spec\nPROPERTY L\n")
-        text, why = export("M.tla", tmp, args.timeout)
+        text, why = export("M.tla", tmp, args.timeout, args.memory)
         if text is None:
             sys.exit(f"selftest: {why}")
         lines = text.splitlines()
@@ -213,7 +253,8 @@ def selftest(args):
                         if not re.fullmatch(r"edge (\d+) \1", e)]
                 mutant = "\n".join(f"atom {l.split()[1]} {''.join(l.split()[2][i] for i in kept)}" if l.startswith("atom ")
                                    else l for l in mutant.splitlines())
-            got = (lasso(mutant + "\n", tmp, args.timeout) or {}).get("L", "no answer")
+            answers = lasso(mutant + "\n", tmp, args.timeout, args.memory)
+            got = answers if isinstance(answers, str) else answers.get("L", "no answer")
             ok = got.startswith(want)
             failed += not ok
             print(f"{'ok  ' if ok else 'FAIL'} {name}: {got}")
@@ -223,15 +264,16 @@ def selftest(args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("manyan", nargs="?")
-    ap.add_argument("specs", nargs="*", type=Path, help="tests with a configuration (default: those of tests/spec)")
+    ap.add_argument("specs", nargs="*", type=Path, help="tests with a configuration (default: those of tests/spec and specs/)")
     ap.add_argument("--record", action="store_true", help="save TLC's verdicts, and check nothing else")
     ap.add_argument("--tlc", help="the command that runs TLC, for --record")
     ap.add_argument("--verdicts", type=Path, default=VERDICTS, help="TLC's saved verdicts")
     ap.add_argument("--revision", default="", help="TLC's revision, which --record writes down")
     ap.add_argument("--timeout", type=int, default=60)
+    ap.add_argument("--memory", type=int, default=3000, help="MB a process may have resident (Linux)")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--selftest", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_intermixed_args()
     if args.selftest:
         return selftest(args)
     if args.record:
@@ -243,15 +285,16 @@ def main():
         ap.error("which manyan?")
     else:
         args.manyan = str(Path(args.manyan).resolve())
-    paths = args.specs or sorted(p for p in SPEC.rglob("*.tla") if ".files" not in str(p))
+    paths = args.specs or sorted(p for root in (SPEC, HERE / "specs") for p in root.rglob("*.tla") if ".files" not in str(p))
     paths = [p.resolve() for p in paths if re.search(r"^\s*PROPERT(Y|IES)\b", p.read_text(errors="replace"), flags=re.M)]
     if args.record:
         specs, said = {}, collections.Counter()
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             for path, result in pool.map(lambda p: record(p, args), paths):
-                key = str(path.relative_to(SPEC)) if path.is_relative_to(SPEC) else str(path)
-                specs[key] = result
+                specs[key(path)] = result
                 said.update(r["verdict"] for r in result.values())
+        if args.specs and args.verdicts.exists():
+            specs = json.loads(args.verdicts.read_text())["specs"] | specs
         args.verdicts.write_text(json.dumps({"tlc": args.revision, "specs": specs}, indent=1, sort_keys=True) + "\n")
         print(f"{len(specs)} specs:", ", ".join(f"{n} {v}" for v, n in sorted(said.items())))
         return 0
@@ -265,7 +308,7 @@ def main():
                     reasons[re.sub(r"\d+", "N", detail)[:70]] += 1
                 elif kind == "DIFF":
                     differences += 1
-                    print(f"DIFF {path.relative_to(SPEC) if path.is_relative_to(SPEC) else path} {name}: {detail}", flush=True)
+                    print(f"DIFF {key(path)} {name}: {detail}", flush=True)
                 else:
                     total[f"agree, {detail}"] += 1
     print(f"{len(paths)} specs:", ", ".join(f"{n} {kind}" for kind, n in sorted(total.items())))

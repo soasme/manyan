@@ -4604,6 +4604,130 @@
     "verdict": "violated"
    }
   },
+  "specs/chain.tla": {
+   "Climbs": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Ends": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Moves": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Rests": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
+  "specs/gate_strong.tla": {
+   "Both": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Served": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Ticks": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/gate_weak.tla": {
+   "Both": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Served": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Ticks": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/grid.tla": {
+   "Climbs": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Corner": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Reached": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/lock_strong.tla": {
+   "First": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Free": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Some": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/lock_weak.tla": {
+   "First": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Free": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Some": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/queue.tla": {
+   "Busy": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Drains": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Gets": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Relieved": {
+    "exit": 0,
+    "verdict": "holds"
+   }
+  },
+  "specs/starved.tla": {
+   "Around": {
+    "exit": 0,
+    "verdict": "holds"
+   },
+   "Next4": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Stays": {
+    "exit": 13,
+    "verdict": "violated"
+   },
+   "Top": {
+    "exit": 13,
+    "verdict": "violated"
+   }
+  },
   "stdlib/tlc_ext_counter_example_property.tla": {
    "InitProp": {
     "exit": 13,
