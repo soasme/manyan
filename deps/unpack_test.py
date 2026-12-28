@@ -33,6 +33,7 @@ GOOD = [
     file("./M.tla", b"hello"),
     file("a/b/N.tla"),
     symlink("a/b/up", "../../M.tla"),
+    symlink("a/via", "b/../b/N.tla"),
     hardlink("a/H.tla", "M.tla"),
 ]
 # what each would reach is beside the directory unpacked into: "out"
@@ -52,6 +53,10 @@ BAD = {
     # d/e/s stays inside; the same link as "h", at the top, does not
     "hard link to a symlink": [directory("d"), directory("d/e"),
                                symlink("d/e/s", "../.."), hardlink("h", "d/e/s")],
+    "symlink chain": [symlink("a", "c/../.."), symlink("c", ".")],
+    "symlink loop": [symlink("l", "l")],
+    "hard link through a symlink": [symlink("s", "d/../.."), hardlink("h", "s/out")],
+    "symlink then a refused entry": [symlink("s", "d/../.."), file("../out")],
     "fifo": [("p", tarfile.FIFOTYPE, "", b"")],
 }
 
