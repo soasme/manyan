@@ -1,0 +1,11 @@
+Nat
+TRUE
+<<Int, STRING, Seq({1})>>
+[a |-> SUBSET (1..40), b |-> {1, 2}]
+TRUE
+TRUE
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0

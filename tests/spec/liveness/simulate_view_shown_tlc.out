@@ -1,0 +1,14 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Lt was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Init line 6, col 9 to line 6, col 13 of module simulate_view_shown_tlc>
+0
+State 2: <A line 7, col 6 to line 7, col 15 of module simulate_view_shown_tlc>
+1
+State 3: Stuttering
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+exit 13

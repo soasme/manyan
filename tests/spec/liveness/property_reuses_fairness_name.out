@@ -1,0 +1,10 @@
+Warning: Implied-temporal checking is a tautology.
+The temporal formula Progress at line 7, col 1 to line 7, col 27 of module property_reuses_fairness_name equals
+the fairness constraints of the behavior specification Walk at line 8, col 1 to line 8, col 44 of module property_reuses_fairness_name.
+Therefore, checking whether Walk => Progress using TLC will never result in a violation of Progress.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0

@@ -48,8 +48,8 @@ GNext == \\/ w = 0 /\\ w' = 1 /\\ UNCHANGED <<x, y, z>>
          \\/ w = 2 /\\ y < 103 /\\ y' = y + 3 /\\ UNCHANGED <<x, w, z>>
 \\* what the checkpoint keeps beside the states: TLCSet's registers, and
 \\* whether a _POSSIBLE predicate was witnessed, here only before it
-CInit == Init /\\ TLCSet(1, 0)
-CNext == Next /\\ TLCSet(1, TLCGet(1) + 1)
+CInit == Init /\\ TLCSet(1, 0) /\\ TLCSet(2, <<Nat, SUBSET (1..40), Seq({1})>>)
+CNext == Next /\\ TLCSet(1, TLCGet(1) + 1) /\\ x \\in TLCGet(2)[1] /\\ {1} \\in TLCGet(2)[2]
 Early == x + y + w < 2
 Post == PrintT(<<"expansions", TLCGet(1)>>)
 \\* -strict's integers past 64 bits, in the states and their fingerprints
@@ -70,6 +70,8 @@ EVERY = ["-checkpoint", "0.000001"]   # each 256 states and level
 COORD = ["-coordinator", "PORT"]
 CASES = [  # the config, the options checkpointing, the checkpoint killed after, the options recovering
     ("invariant", EVERY, 40, []),
+    ("invariant", EVERY + ["-continue"], 40, ["-continue"]),   # its violations are all past the checkpoint
+    ("invariant", EVERY + ["-continue", "-workers", "4"], 40, ["-continue", "-workers", "3"]),
     ("invariant", EVERY + ["-workers", "4"], 40, ["-workers", "3"]),
     ("invariant", EVERY, 40, ["-workers", "2"]),
     ("invariant", EVERY + ["-gzip"], 40, []),
@@ -79,7 +81,7 @@ CASES = [  # the config, the options checkpointing, the checkpoint killed after,
     ("invariant", EVERY + ["-gzip"], "gzip", []),   # or one gzip stops compressing
     ("counted", EVERY, 40, []),
     ("big", EVERY + ["-strict", "-metadir", "meta", "-workers", "2"], 10, ["-strict", "-metadir", "meta"]),
-    ("deadlock", EVERY + ["-coverage", "1"], 40, ["-coverage", "1"]),
+    ("deadlock", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),   # no report before the end, however slow
     ("holds", ["-checkpoint", "0.002"], 3, []),   # past the checks of liveness at 2^16 states and 2^17
     ("fails", ["-checkpoint", "0.002", "-workers", "4"], 1, []),   # liveness checked during the search (#554) fails it before a second
     ("invariant", EVERY + COORD, 40, COORD),
@@ -192,6 +194,30 @@ def let_go(engine, tmp):
     return sizes[0] - sizes[1] > store // 2 and got == want
 
 
+def left_behind(engine, tmp):
+    """With -metadir and many workers, the checkpoint has also what a worker
+    wrote after the states around its chunk of the store were let go (#1441):
+    each of 24 goes on to what a check not stopped prints. Which worker is
+    left behind is by chance; before the fix some of the 24 failed."""
+    vs = "x y z u".split()
+    (Path(tmp) / "Q.tla").write_text("---- MODULE Q ----\nEXTENDS Naturals\nVARIABLES x, y, z, u\n"
+        "Init == x = 0 /\\ y \\in 0..1 /\\ z = 0 /\\ u = 0\n"
+        + "".join(f"A{v} == {v}' = ({v} + 1) % 23 /\\ UNCHANGED <<{', '.join(w for w in vs if w != v)}>>\n" for v in vs)
+        + "B == x <= (u + 1) % 23 /\\ x' = (y + 3) % 23 /\\ UNCHANGED <<y, z, u>>\n"
+        "Next == Ax \\/ Ay \\/ Az \\/ Au \\/ B\n====\n")
+    (Path(tmp) / "Q.cfg").write_text("INIT Init\nNEXT Next\n")
+    options = engine + ["-deadlock", "-workers", "16", "-metadir", "meta"]
+    want = subprocess.run(options + ["Q"], cwd=tmp, capture_output=True, text=True).stdout.splitlines()[-2:]
+    for k in range(10, 58, 2):
+        run = killed(options + EVERY + ["Q"], tmp, k)
+        if not run or not (Path(tmp) / run / "checkpoint").exists():   # it ended before the kill
+            continue
+        got = subprocess.run(options + ["-recover", run, "Q"], cwd=tmp, capture_output=True, text=True).stdout.splitlines()[-2:]
+        if got != want:
+            return False
+    return True
+
+
 def simulated(engine, tmp):
     """-simulate has no checkpoint to go on from: -recover is refused."""
     run = killed(engine + EVERY + ["R"], tmp, 40)
@@ -250,7 +276,8 @@ def main():
                 with joined(engine + options + ["R"]) as command:
                     p = subprocess.run(command, cwd=tmp, capture_output=True, text=True)
                     err[:] = [f"exit {p.returncode}", *p.stderr.splitlines()[-3:]]
-                    return re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", "TIME", re.sub(r"_TTrace_\d+", "_TTrace_N", p.stdout))
+                    out = re.sub(r"(?m)^Progress\(.*\n", "", p.stdout)   # each minute, as under the sanitizers
+                    return re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", "TIME", re.sub(r"_TTrace_\d+", "_TTrace_N", out))
             extra = [] if config == "invariant" else ["-deadlock"]
             want = [l for l in check(extra + recovering).splitlines() if not l.startswith("Finished computing initial")]
             command = engine + extra + checkpointing + ["R"]
@@ -261,13 +288,13 @@ def main():
             if not same:
                 print(f"FAIL {config} {' '.join(checkpointing)} / {' '.join(recovering)}: " + (f"{got[:3]} {err}" if run else f"no checkpoint {last}"))
     total = len(cases)
-    for name, test in (("damaged", damaged), ("let go", let_go), ("simulated", simulated), ("disk full", disk_full)):
+    for name, test in (("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("simulated", simulated), ("disk full", disk_full)):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL.replace("x < 60 /\\ y < 60 /\\ w < 60", "x < 600 /\\ y < 600 /\\ w < 600") if name == "disk full" else MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS["deadlock" if name == "disk full" else "invariant"])
-            ok = test(engine, tmp)
+            ok = test(engine, tmp) if forks(engine) or test is not left_behind else None
         if ok is None:
-            print(f"recover: {name} left out: no small disk to fill")
+            print(f"recover: {name} left out: " + ("this build cannot fork" if name == "left behind" else "no small disk to fill"))
             continue
         total += 1
         passed += ok

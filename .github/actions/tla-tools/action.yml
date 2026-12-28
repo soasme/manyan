@@ -1,0 +1,18 @@
+# TLC's jar and CommunityModules, from a cache keyed on the pins in the Makefile. The
+# download of TLC's parts comes from hosts that answer a CI burst with a 503, and a
+# job that cannot fetch them fails; with the cache, only the first job after a pin
+# moves fetches.
+name: tla-tools
+description: Restore and save .obj/tla and .obj/CommunityModules-* by the Makefile's pins
+runs:
+  using: composite
+  steps:
+    - id: pins
+      shell: bash
+      run: echo "key=$(sed -n '/^TLA_PARTS/,/^COMMUNITY_SHA256/p' Makefile | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .obj/tla
+          .obj/CommunityModules-*
+        key: tla-tools-${{ runner.os }}-${{ steps.pins.outputs.key }}

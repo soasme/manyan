@@ -77,10 +77,11 @@ those given, read and written in memory).
 | `-workers N` | expand states with N processes; `auto` uses one per core |
 | `-coordinator PORT` | take workers on other machines that join on PORT, `manyan -join HOST:PORT [-workers N]`, and wait for the first ([Workers on other machines](#workers-on-other-machines)) |
 | `-jit` | once the check has run about twice as long as compiling would take, compile the checks, guards and actions to native code with the system's C compiler (`cc`, or `MANYAN_JIT_CC`), the check going on meanwhile, and load it, in the workers too; the same report, faster where they dominate, and a short check compiles nothing. Without a compiler, or on Windows without Cygwin and WebAssembly, Manyan warns and checks as without it |
-| `-dump dot FILE` | write the state graph to `FILE.dot` (FILE if it ends in `.dot`) in Graphviz dot format, as TLC does, with one worker; `-dump dot,actionlabels FILE` labels each step with its action |
+| `-dump dot FILE` | write the state graph to `FILE.dot` (FILE if it ends in `.dot`) in Graphviz dot format, as TLC does, with one worker; `-dump dot,actionlabels FILE` labels each step with its action, `colorize` colours it by its action and adds a legend, `constrained` also draws the successors a constraint discards, and `snapshot` copies the graph to `FILE_snapshot.dot` |
 | `-dump FILE` | write each state found to `FILE.dump` (FILE if it ends in `.dump`), `State N:` and the state as a trace prints it, numbered in the order written, as TLC does, with one worker; with temporal properties each state again after its successors |
-| `-simulate [num=N]` | check N random behaviors (no limit by default) instead of every state; N below 1 is 1, as TLC's |
+| `-simulate [num=N]` | check N random behaviors (no limit by default) instead of every state; N below 1 is 1, as TLC's. With `-workers W`, as TLC's, each of W workers generates N from a seed of its own, N×W in all, which one process does in turn |
 | `-generate` | simulate, building each successor by random choices instead of all of an action's successors, as TLC's `-generate`; takes `-simulate`'s `num=` and `file=` |
+| `-simulate stats=basic` | also write `SPEC_actions.dot`, a graph of the actions, each edge weighted by how often a behavior took that step, or dotted where none did, as TLC does; a run with an error counts the behaviors up to it. `stats=full` is not supported |
 | `-simulate file=FILE` | also write each behavior that ends without an error to `FILE_0_N`, a module defining its states `STATE_1`, `STATE_2`, ..., each after a comment naming its action, as TLC does |
 | `-depth D` | the length of each random behavior, in steps (100); 0 or below, the initial state alone; -1 (or 2147483647) no bound, an error then reported with its state alone, as TLC keeps no behavior |
 | `-seed S`, `-aril A` | choose the random behaviors, as TLC's options do |
@@ -101,14 +102,14 @@ those given, read and written in memory).
 | `-messagesAsErrors CODES` | as TLC's: make the warnings of these message codes, comma-separated, errors, `-nowarning` or not. TLC stops as it starts, with `Error:` and the warning (exit 255); an EXCEPT outside the domain (2144) is an error where it is evaluated; the warnings after a stuttering counterexample (2257, 2259) are an exception (exit 1); SANY's, as 4800 of two extended modules' definitions alike, are printed as `Warning treated as error:`, and the parse fails (exit 150) |
 | `-suppressMessages CODES` | as TLC's: print no warning of these message codes, comma-separated, TLC's or SANY's (as 4800, which then is not counted either). TLC refuses a code of a SANY error, `-nowarning` beside it, and a code also given to `-messagesAsErrors`. A suppressed warning still counts as printed, so the next has no line on `-nowarning`. TLC also hides any other message of these codes; Manyan only its warnings |
 | `-continue` | go on after a violated invariant or action property, as TLC does: each new state's first violated invariant and each step's violated action property is reported, and the search ends with `No error has been found.`; a simulation ends the behavior and exits 255 at the end |
-| `-dfid N` | search depth-first, as TLC's iterative deepening: from the initial states to depth 2, then 3, and so on up to N, each iteration expanding again the states it meets above the depth it found them at, and printing TLC's `Starting level L:` with the counts so far. Its counts are of the states each iteration generates; a trace is the search's stack, its states labeled `State n:` (an invariant's `State n: `). As TLC, it ends with `No error has been found.` only once an iteration finds no state deeper, checks no temporal property, and takes one worker; nor does it apply the `ALIAS` or check `POSTCONDITION`s. Not with `-dump`, `-checkpoint` or `-recover` |
+| `-dfid N` | search depth-first, as TLC's iterative deepening: from the initial states to depth 2, then 3, and so on up to N, each iteration expanding again the states it meets above the depth it found them at, and printing TLC's `Starting level L:` with the counts so far. Its counts are of the states each iteration generates; a trace is the search's stack, its states labeled `State n:` (an invariant's `State n: `). As TLC, it ends with `No error has been found.` only once an iteration finds no state deeper, checks no temporal property, and takes one worker; nor does it apply the `ALIAS` or check `POSTCONDITION`s. `-dump` writes, as TLC does, every step each iteration takes, so a dot graph repeats its edges, unlabelled. `-checkpoint` is accepted with a warning and writes none; not with `-recover` |
 | `-terse` | print a value TLC keeps unevaluated as it is written, as TLC does: `SUBSET S`, `[S -> T]`, `[a: S]`, `(S \X T)`, `UNION(S)`, `{x \in S : <expression ...> }`, `\cup`, `\cap` and `\` of such sets, and a function TLC keeps lazy, as `[x \in S \|-> <expression ...>]`; in `Print`, an `Assert`'s message and a trace's states. A set or function TLC computes prints in full |
 | `-view` | print each state an error reports as the value of the configuration's `VIEW`, as TLC does: a tuple as long as the constants and variables the VIEW uses as `/\ name = value` lines, its values paired with them in the order of the state, one constant first |
 | `-Dk=v` | set Java's system property `k`, which `TLCGet("-Dk")` reads, as `java -Dk=v` does; `-Dtlc2.tool.impl.Tool.cdot=true` turns on TLC's incomplete action composition `A \cdot B`; `-DTLA-Library=DIR:DIR` names the directories, `;`-separated on Windows, where a module not beside the spec is looked for, in order, before the standard modules, as TLC's; a `.jar` or `.zip` among them is looked in as a directory, its top-level files only, as TLC finds a jar's on its class path, so `CommunityModules-deps.jar` needs no unzipping |
 | `-stack N` | let expressions nest and definitions call at most N deep, and report TLC's `StackOverflowError` past that (exit 255 while parsing, 75 while evaluating); TLC's own depth depends on its Java stack. Without it calls go 5000 deep and parsing as deep as the C stack goes; either stops with the same error short of the stack's end, on a library caller's thread too, where the system tells it (macOS, glibc Linux, Windows) |
 | `-integers 64` | integers of 64 bits instead of TLC's 32, for models of code whose integers are wider, as Rust's `u64` or TypeScript's `number`: numerals, the configuration's numbers and every result from −2^63 to 2^63 − 1, past which is TLC's overflow error at that bound. `-integers 32` is TLC's, as without it. The CommunityModules operators TLC computes in Java, as `atoi`, `Bits`' and `Json`'s, keep Java's 32-bit `int` |
 | `-userFile FILE` | write the output of `Print` and `PrintT` to FILE instead of standard output |
-| `-tool` | frame each message as TLC's `-tool` does, for the TLA⁺ VSCode extension and the Toolbox: `@!@!@STARTMSG code:class @!@!@`, the message's lines, `@!@!@ENDMSG code @!@!@`, with TLC's message codes and classes (0 info, 1 error, 2 bug, 3 warning, 4 state); a message within another's text is framed too, and the run's stages, times and last progress are printed, as TLC's are. No `_TTrace` spec is written, as TLC writes none. Manyan leaves out what it does not compute: the outdegree of the state graph (2268) and the probability of a collision based on the actual fingerprints |
+| `-tool` | frame each message as TLC's `-tool` does, for the TLA⁺ VSCode extension and the Toolbox: `@!@!@STARTMSG code:class @!@!@`, the message's lines, `@!@!@ENDMSG code @!@!@`, with TLC's message codes and classes (0 info, 1 error, 2 bug, 3 warning, 4 state); a message within another's text is framed too, and the run's stages, times and last progress are printed, as TLC's are. No `_TTrace` spec is written but with `-generateSpecTE`, as TLC. Manyan leaves out what it does not compute: the outdegree of the state graph (2268) and the probability of a collision based on the actual fingerprints |
 | `-difftrace` | print each state of a trace after the first as the variables that changed, as TLC does; the last state model checking reports is printed whole |
 | `-inv EXPR` | also check `EXPR` as an invariant, after the configuration's, as TLC's `-inv`: an operator of the spec keeps its name, another expression is named `__DebuggerExpr__` and the time in milliseconds |
 | `-invlevel N` | report the first behavior of N states, as TLC's: the invariant `TLCGet("level") < N` |
@@ -122,20 +123,22 @@ those given, read and written in memory).
 | `-noGenerateSpecTEBin`, `-noTEBin` | write the trace spec without its behavior's JSON |
 | `-loadTrace json FILE` | check only the behavior FILE holds, as `-dumpTrace json` or the trace spec writes it, as TLC's: the states found must be its states, level by level, through `_JsonTrace`'s constraint, and its view, unless the configuration has a `VIEW`; a lasso's last state is told apart from the one it returns to by that view, so the property it violates is violated again |
 | `-validateTrace FILE` | check that the spec has a behavior whose states are the trace's in FILE, ndJSON or ITF, each naming some variables ([trace validation](#trace-validation)) |
+| `-validateReport FILE` | with `-validateTrace`, write its report to FILE as JSON ([trace validation](#trace-validation)) |
 | `-mcp` | serve the Model Context Protocol over standard input and output, alone on the command line ([MCP](#mcp)) |
 | `-maxSetSize N` | fail to build a set of more than N elements (10^6), as TLC: `Attempted to construct a set with too many elements (>N).`, where TLC builds the set, enumerating it; a set it only counts or tests, as an interval or `SUBSET S` compared, is not bounded. Rebuilding a trace, an action with more than N successors from one of its states fails as TLC's does, `Too many possible next states for the last state in the trace.` |
 | `-coverage N` | print TLC's coverage statistics every N minutes, the first 3 seconds in, and as the check ends (with `-tool` each line a message): each variable's distinct values, as TLC's HyperLogLog estimates them; for `Init` and each action the states generated and found; and for them, the invariants, the constraints and the implied properties, how often each operator application in them was evaluated, a definition's body under each call, indented as TLC nests them. The counts are TLC's, but for the second count of a line within (`N:M`), what TLC's values cost as it enumerates them: Manyan's are a function's constructor, a set written out and `[S -> T]` enumerated, and where TLC has other costs it prints the lines below that Manyan leaves folded. At an error the counts are those up to it: TLC's also count its search for the behavior's steps. With workers, each counts what it evaluates and Manyan sums the counts as each level ends, so they are the same for every N, but for one worker with `SYMMETRY`, `VIEW` or `-continue`; simulating, the variables are not counted, as TLC; the symbolic checker has none |
 | `-fp N` | take TLC's fingerprints with its Nth polynomial, 0 to 130 (0 without it, where TLC picks one at random): they order a state's successors in a temporal property's check, and so its counterexample, seed the draws of `RandomElement` and the Randomization module when model checking, and are `TLCFP`'s values |
 | `-metadir DIR` | keep the states found in files of the run's directory in DIR, named as TLC names it, `yy-MM-dd-HH-mm-ss.SSS`: the system writes their pages to disk and drops them as memory fills, so a model of more states than memory holds can be checked. The fingerprint set keeps the latest states in memory, in `-fpmem`'s share of it, and the older ones in a sorted file, as TLC's `DiskFPSet` does; with workers a level's states stay in memory until the next level starts. Without a temporal property to check, the states expanded leave the file, as TLC keeps only those still to expand, and a behavior to print is rebuilt from its states' fingerprints, as TLC's is. The steps liveness checks are in files too. The values states share, kept once, are in a file too; the table that finds them stays in memory, in at most a sixteenth of it, and a value met past that is kept whole with its state. What the check of a temporal property computes from the steps stays in memory. The files are sparse, and they and the directory are removed as the check ends |
-| `-checkpoint N` | every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of `-metadir`'s DIR or else `states`, printing TLC's `Checkpointing of run DIR/...` and `Checkpointing completed at (...)`. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search builds TLC's graphs of them, as it does where their conditions, the actions or the constraints print (`Print`), none is written. Not with `-continue`, whose state Manyan does not keep |
+| `-checkpoint N` | every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of `-metadir`'s DIR or else `states`, printing TLC's `Checkpointing of run DIR/...` and `Checkpointing completed at (...)`. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search builds TLC's graphs of them, as it does where their conditions, the actions or the constraints print (`Print`), none is written. With `-continue` too, as TLC: a run that goes on from it does not report again what was found before |
 | `-recover DIR` | go on from the checkpoint in a run's directory, as TLC prints `Starting recovery from checkpoint DIR/` and `Recovery completed. N states examined. M states on queue.`, instead of computing the initial states: then the check prints what one not stopped prints, its counts too, but what the spec printed before the checkpoint. The model and its configuration must be those checkpointed, with any number of workers. The checkpoint is Manyan's, its version's; TLC's is its JVM's. Not with `-simulate`, which writes no checkpoint (`-checkpoint` is then ignored, with a warning) |
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
 | `-partitions N` | with `-coordinator`, keep the states and their fingerprints on N workers that join, not on the coordinator ([Partitions](#partitions)) |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
 | `-timeout SECONDS` | stop the check once it has run so long, a fraction too, with its counts so far and exit status 124 ([limits](#limits)) |
 | `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125 ([limits](#limits)) |
-| `-fpbits N`, `-cleanup`, `-lncheck WHEN` | accepted for TLC's command lines, and ignored: Manyan checks liveness once the states are found, as `-lncheck final` |
-| `-add URL[@TAG]`, `-remove NAME`, `-lock`, `-sync` | manage the project's packages, each alone on the command line ([tlasm](#packages-tlasm)) |
+| `-fpbits N`, `-cleanup` | accepted for TLC's command lines, and ignored |
+| `-lncheck WHEN` | with `final`, `seqfinal` or `off`, as TLC, check temporal properties only once the search ends, but for finite counterexamples (`off` does not turn them off, as it does in TLC) |
+| `-add [-dev] URL[@TAG]`, `-remove NAME`, `-lock`, `-sync`, `-test` | manage the project's packages and check its models, each alone on the command line ([tlasm](#packages-tlasm)) |
 | `-backend NAME[@VERSION]` | alone first on the command line: run another checker, TLC, Apalache or tlc-rs, on the same options where it has them ([Other checkers](backends.md)); `-backend-list [-all]`, `-backend-install`, `-backend-remove` and `-backend-pin NAME[@VERSION]` manage them |
 | `-h` | print the usage and exit |
 
@@ -252,6 +255,7 @@ temporal properties are checked under.
 ## What is checked
 
 - **Assumptions.** Each `ASSUME` must be true, or the run stops (exit 10).
+- **Division.** `a \div b` and `a % b` are errors for `b <= 0`, as TLC: the divisor must be positive.
 - **The next-state relation.** In `SPECIFICATION`, `[][Next]_v` allows
   every step that leaves `v` unchanged. Manyan explores `Next`'s steps,
   and that is the whole specification only when `v` is a tuple (through
@@ -357,7 +361,34 @@ state. The configuration's invariants are checked on the states it
 keeps. A trace of events, not states, maps each event to the variables
 it shows; a mapping beyond that, as an event naming an action, is
 written in TLA⁺ as TLC's trace validation does, with `Json`'s
-`ndJsonDeserialize`.
+`ndJsonDeserialize`. [Checking a system's logs against its
+spec](trace-validation.md) goes through both, from what to log to a CI job.
+
+When no behavior matches, the report follows the behavior it prints, the
+one that has the most states of the trace. It gives the trace's next
+state, each step matched with its action and the variables the trace did
+not name, which the spec chose, and what the spec could do at the step
+that failed: for each action, its successors from the states that matched
+and the variables where the closest differs from the trace, and the
+variables of the trace's state that no successor has. It adds a hint where the
+trace repeats a state that `Next` does not leave unchanged. These lines
+are Manyan's: TLC has no `-validateTrace`.
+
+```
+The trace's state 3 is {"got":[2]}.
+Steps matched, and what the spec chose:
+  1 Initial predicate: got = {}
+  2 Send: q = <<1>>, got = {}
+Send, 1 successor, the closest differing in got: the spec has {}, the trace {2}
+Recv, 1 successor, the closest differing in got: the spec has {1}, the trace {2}
+No successor has the trace's got.
+```
+
+`-validateReport FILE` writes the same report as JSON, for a passing trace
+too: `valid`, `steps` (each its `action` and the `chosen` variables), and
+when invalid `stopped_at` (the trace's state that no step reaches),
+`event`, `no_successor_has`, and `actions`, each with its `successors` and
+where the closest `differs`. Values are written as ITF writes them.
 
 ## Model-based testing
 
@@ -377,6 +408,9 @@ model.eval(init, "Len(q)")            # an expression's value in a state
 tests = model.sample("2 \\in got", n=3)          # the shortest behaviors to such states
 runs = model.simulate(n=10, depth=20, seed=1)     # random ones
 ```
+
+`sample` searches no further than a state where the test holds, so one reached
+only through another is not found, and it may give fewer than `n`.
 
 A test is a behavior, a list of Steps. Offline, `mbt.replay(test, driver)`
 runs one on the system: the driver's method named as each step's action
@@ -660,7 +694,7 @@ process checks the model, ...`):
 
 | With | Why |
 |---|---|
-| `-simulate` | a simulation draws its behaviors one after another, from one seed |
+| `-simulate` | a simulation draws its behaviors one after another, each worker's from its seed |
 | `-dump` | the file is written as each state is found and each step taken, in one process's order, an `ALIAS` label evaluated there |
 | `-coverage` with `SYMMETRY`, `VIEW` or `-continue` | a worker may count a state's coverage that another finds again |
 | a build that cannot fork (WebAssembly, 32-bit, Windows without Cygwin) | there are no workers to fork |
@@ -838,6 +872,8 @@ A program may check again, one model at a time: each check is as the
 first in a process, and an error, even a parse error, returns its status
 rather than exiting. The values live until the next check, which frees
 what the last made as it starts.
+`manyan_cancel()`, from another thread or a signal handler, stops the check
+running: it returns 130 with the counts so far, and no verdict.
 
 `-result FILE` writes the executable's result as one JSON object, its
 fields those above, a count it does not report `null`. A value is written
@@ -861,12 +897,14 @@ own, as std.md shows. `make lib` builds the two as `libmanyan.so`
 make test              # tests/spec with 1 and with 4 workers, also checking each result against its report and each second check in a process against a first; recovery from checkpoints; a worker killed; the Python package
 make test-javascript   # tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)
 make site              # docs/ as the site's HTML pages, with the playground, in .obj/site (needs Python-Markdown)
+make test-corpus       # expressions over the module operators, against TLC's recorded answers (no Java)
+make test-verdicts     # exit statuses against TLC's recorded ones, liveness among them (no Java)
 make test-spec-oracle  # also runs TLC on every test (downloads tla2tools 1.8.0)
 make test-sem          # builds lean/'s proofs and tests manyan-sem on tests/ref (needs Lean 4)
 make mutants-sem       # checks that manyan-sem's tests catch changes to it
 make test-jit          # tests/spec with -jit, each check compiled as it starts: the same reports (needs cc)
 make bless ONLY=name   # writes a test's expected output from TLC
-make sanitize          # tests/spec, tests/lint and tests/fmt under UBSan (and Guard Malloc on macOS)
+make sanitize          # tests/spec, tests/lint, tests/fmt and -recover under UBSan (and Guard Malloc on macOS)
 make fuzz              # mutated tests/spec models under the sanitizer build
 make fuzz-fmt          # mutated modules formatted under the sanitizer build (idempotence + comments)
 make fuzz-lint         # mutated modules linted under the sanitizer build
@@ -1007,6 +1045,8 @@ stutters, make `F` hold of it (Lamport, *The Temporal Logic of Actions*,
 searches the state graph with the set of values `h` may have; the property
 is violated, `Temporal properties were violated` (exit 13), when a behavior
 leaves none, and the trace is that behavior.
+`\AA h : F` and `~\EE h : ~F` are not checked: TLC's error, as without
+`-strict`.
 
 - `F` must say the values of `h` as `Init` and `Next` say a variable's:
   `h = e` or `h \in S` initially, and `h' = e`, `h' \in S` or
@@ -1023,6 +1063,9 @@ leaves none, and the trace is that behavior.
   on each state of the graph, every step of their actions is a `Next` step.
   Else, or with a constraint, `\EE` is refused.
 - `manyan-sem` does not decide `\EE` yet.
+
+To check a refinement instead of `\EE`, with history, stuttering and
+prophecy variables, see [refinement.md](refinement.md).
 
 ## Machine closure: -strict -lint
 
@@ -1084,9 +1127,13 @@ Not supported, by decision, each for the reason given:
   at each four times as many (an evaluation error in a property from 2^16,
   each time they double; a property's `PrintT` prints at each check), so
   the two stop at other states, with other counts and traces (with
-  `-minimize`, Manyan checks only once the search ends). A check that
+  `-minimize`, Manyan checks only once the search ends; with `-lncheck
+  final` only a finite counterexample stops it). A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
+- an invariant that fails to evaluate on an initial state under `-dfid`:
+  TLC reports the error and exits 0, without its nested expressions;
+  Manyan exits 75 and prints them, as both do searching breadth-first.
 - `-dfid`'s order: TLC picks the initial state and the successor to
   search next at random, so where a state is reached on several paths
   its counts and traces change from run to run. Manyan takes the first.
@@ -1145,7 +1192,7 @@ miss a counterexample of a property such as `P ~> Q`, or report another.
 A simulated behavior prints each record with its fields in the standard
 order; TLC prints a record in its constructor's order until it first
 compares or fingerprints it, which it does as it goes. Real numbers
-(`Reals`, decimals), `\AA` and `\EE` (but with [`-strict`](#hidden-variables-ee)) give TLC's errors, as TLC cannot
+(`Reals`, decimals), `\AA`, and `\EE` (but with [`-strict`](#hidden-variables-ee)) give TLC's errors, as TLC cannot
 check them either. `RandomElement`, `RandomSubset` and
 `RandomSetOfSubsets` draw as TLC in a simulation, and in the assumptions
 and constants when model checking. SANY also parses `\A <<>> \in S :
@@ -1256,9 +1303,37 @@ and a configuration of `INIT` and `NEXT`:
   With `CONSTRAINT Near` and `INVARIANT Note NotFar`, Manyan reports `Failed to
   recover the initial state from its fingerprint.` with the state, and exits 1,
   as for any state it cannot find again.
+- An operator of a standard module named through a parameterised instance:
+  TLC hands the instance's arguments to the operator's Java method (#1099).
+
+  ```tla
+  VARIABLE y
+  I(v) == INSTANCE Base WITH x <- v   \* Base: EXTENDS TLC, Sequences; VARIABLE x
+  Start == y = 0
+  Step == UNCHANGED y
+  Short == I(5)!Len(<<1>>) = 1
+  ```
+
+  With `INVARIANT Short`, TLC: `Attempted to apply the operator overridden by
+  the Java method ... array is not of length 1`, exit 75. Manyan: no error,
+  exit 0, which is correct. With `I(5)!TLCEval(1) = 1` TLC gets the argument,
+  5, and reports the invariant false.
 
 Known gaps, not decisions, each to be closed:
 
+- Under a `VIEW`, a function, a filter or a union over an infinite set that
+  the view leaves out is refused (`fingerprint an operator` for a function
+  over `Nat`), where TLC accepts it; a set such as `STRING`, `SUBSET Nat` or
+  `[S -> Nat]` is kept (#400). With `INIT`, `NEXT` and `VIEW Clock`, TLC
+  passes this and Manyan exits 75:
+
+  ```tla
+  EXTENDS Integers
+  VARIABLES price, hour
+  Start == price = [n \in Nat |-> 3 * n] /\ hour = 9
+  Step == hour < 11 /\ hour' = hour + 1 /\ UNCHANGED price
+  Clock == hour
+  ```
 - An `e` of `{e : <<a, b>> \in S}` or `[<<a, b>> \in S |-> e]` that names
   `a` or `b` is TLC's error on an element that is no pair, even where it
   does not evaluate them there (`IF FALSE THEN a ELSE 0`).

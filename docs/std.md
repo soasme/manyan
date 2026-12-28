@@ -28,6 +28,8 @@ is read from the spec's directory, as TLC reads it from its class path. Its
 operators come from their definitions, except those below: TLC overrides
 them in Java from the jar, and Manyan in `manyan-std.c`, giving what that Java
 gives, error messages included.
+With `-strict` they stand too, but for those that give another value than
+their definitions ([strict.md](strict.md)).
 
 | module | operators |
 |---|---|
@@ -39,12 +41,22 @@ gives, error messages included.
 | DyadicRationals | `Reduce`, and so `Add` and `Half` |
 | Functions | `FoldFunction`, `FoldFunctionOnSet`, `IsInjective`, `AntiFunction` |
 | Graphs | `SimplePath`, `AreConnectedIn`, `IsStronglyConnected` |
-| IOUtils | `IOEnv`, `atoi`, `IOExec`, `IOEnvExec`, `IOExecTemplate`, `IOEnvExecTemplate`, `Serialize` (format `TXT`; another format is the definition's; an error evaluating its value or file stops the check, where TLC gives `exitValue` 1 and the error's Java text, and a value or file not a string gives that record without the text); `Deserialize` is the definition's for every format, TLC's `TXT` not yet; `IOSerialize`, `IODeserialize` (TLC's binary values, gzip'd by the `gzip` program; not a model value, which TLC writes as its index in the run: the check stops, saying so; a string as Java's low byte of each UTF-16 unit) |
+| IOUtils | `IOEnv`, `atoi`, `IOExec`, `IOEnvExec`, `IOExecTemplate`, `IOEnvExecTemplate`, `Serialize` (format `TXT`; another format is the definition's; an error evaluating its value or file stops the check, where TLC gives `exitValue` 1 and the error's Java text, where a value, file or charset not a string gives it, as TLC, with its `ClassCastException`), `Deserialize` (format `TXT`, in UTF-8, US-ASCII, ISO-8859-1 or UTF-16; another format or charset is the definition's; an error evaluating its file stops the check); `IOSerialize`, `IODeserialize` (TLC's binary values, gzip'd by the `gzip` program; not a model value, which TLC writes as its index in the run: the check stops, saying so; a string as Java's low byte of each UTF-16 unit) |
 | Json | `ToJson`, `ToJsonArray`, `ToJsonObject`, `JsonSerialize`, `ndJsonSerialize`, `JsonDeserialize`, `ndJsonDeserialize` |
 | SequencesExt | `SetToSeq`, `SetToSeqs`, `Contains`, `LongestCommonPrefix`, `FoldSeq`, `FoldLeft`, `FoldRight`, `FoldLeftDomain`, `FoldRightDomain`, `ReplaceFirstSubSeq` and `ReplaceAllSubSeqs` (of strings; of other values the definitions'), `SelectInSeq`, `SelectInSubSeq`, `SelectLastInSeq`, `SelectLastInSubSeq`, `RemoveFirst`, `RemoveFirstMatch`, `Suffixes`, `AllSubSeqs`, `IsPrefix` |
 | Statistics | `ChiSquare` |
 | SVG | `SVGElemToString`, `NodeOfRingNetwork`, `PointOnLine` |
 | UndirectedGraphs | `SimplePath`, `AreConnectedIn`, `ConnectedComponents` |
+| VectorClocks | `CausalOrder` |
+
+`VectorClocks`' `CausalOrder` leaves the order of concurrent entries
+unspecified. TLC sorts them in Java by their fingerprints' hash, so its order
+changes with `-fp`, which it picks at random unless given; Manyan takes the
+least first, in TLC's order of values, as the definition's `CHOOSE` does, and
+so may differ from it. A spec must not depend on that order: what holds of
+every causal order, and the number of states, do not. As TLC, it fails on a
+log that lacks events its clocks name; with `-strict`, a `VectorClocks`
+module on the search path keeps its definition.
 
 Those that run a program, read the environment, or read or write a file
 work only with `-allow-io` (`ManyanOptions.allow_io`), as the

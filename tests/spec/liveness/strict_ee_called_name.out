@@ -1,0 +1,9 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal properties were violated: PE. No values of what its \EE hides satisfy it on this behavior.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 13

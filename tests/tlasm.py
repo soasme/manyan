@@ -1,7 +1,13 @@
 """The TLA+ spec manager, manyan -add, -remove, -lock and -sync (docs/tlasm.md),
 on git repositories made here and reached by file://.
 
-usage: tlasm.py MANYAN [--community DIR] [--net]
+usage: tlasm.py MANYAN [--impl c|python|js|rust] [--only TEST] [--community DIR] [--net]
+
+The conformance suite of docs/tlasm.md. With --impl, the tlasm commands
+(-add, -remove, -lock, -sync) go to that implementation's shim; specs are
+still checked, and -test run, by MANYAN. A shim is run with git, curl and tar
+failing on PATH, and each tlasm.lock it writes must be, byte for byte, the
+one MANYAN writes for the same project.
 
 With --community, also CommunityModules, from the module files in DIR.
 With --net, also CommunityModules from GitHub at its tag NET_TAG: the one
@@ -25,6 +31,28 @@ NET_TAG = "202611060952"
 ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
            GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org",
            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org")
+
+
+COMMANDS = ("-add", "-remove", "-lock", "-sync")
+# the shim of each implementation, and what its environment has besides ENV
+SHIMS = {"python": ([sys.executable, "-m", "manyan.tlasm"], {"PYTHONPATH": str(ROOT / "python")}),
+         "js": (["node", str(ROOT / "javascript" / "tlasm-cli.js")], {}),
+         "rust": ([str(ROOT / "crates" / "target" / "debug" / "examples" / "tlasm")], {})}
+SHIM = None   # (command, environment) of --impl, None for MANYAN itself
+
+
+def use_shim(impl, tmp):
+    """The shim of impl, with a PATH on which git, curl and tar fail."""
+    global SHIM
+    command, extra = SHIMS[impl]
+    check(shutil.which(command[0]), f"--impl {impl}: there is no {command[0]}")
+    stubs = tmp / "stubs"
+    stubs.mkdir()
+    for name in ("git", "curl", "tar"):
+        (stubs / name).write_text(f"#!/bin/sh\necho 'tlasm.py: {name} was run' >&2\nexit 99\n")
+        (stubs / name).chmod(0o755)
+    command = [shutil.which(command[0]), *command[1:]]
+    SHIM = command, dict(ENV, **extra, PATH=f"{stubs}{os.pathsep}{ENV['PATH']}")
 
 
 def check(cond, what):
@@ -65,6 +93,14 @@ class Repo:
         return self.git("rev-parse", "HEAD")
 
 
+def contents(path):
+    """path's bytes, or None where there are none to read."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 class Project:
     def __init__(self, manyan, base, name, deps=None):
         self.manyan, self.dir = manyan, base / name
@@ -79,13 +115,32 @@ class Project:
         def cap():   # a file-size limit, whose write fails as a full disk's does
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
             resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
-        p = subprocess.run([self.manyan, *args], cwd=cwd or self.dir, env=ENV, capture_output=True, text=True,
-                           preexec_fn=cap if limit else None)
+        shim = SHIM if args and args[0] in COMMANDS else None
+        command, env = shim or ([self.manyan], ENV)
+        lock = self.dir / "tlasm.lock"
+        had = contents(lock)
+        p = subprocess.run([*command, *args], cwd=cwd or self.dir, env=env, capture_output=True, text=True,
+                           preexec_fn=cap if limit else None, timeout=600)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
             check(s in out, f"{args}: no {s!r} in:\n{out}")
+        if shim:
+            check("tlasm.py: " not in out, f"{args}: a subprocess:\n{out}")
+            if not p.returncode and contents(lock) not in (None, had):
+                self.same_lock(args)
         return out
+
+    def same_lock(self, args):
+        """The lock just written is the one MANYAN writes."""
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "p"
+            copy.mkdir()
+            shutil.copyfile(self.dir / "tlasm.json", copy / "tlasm.json")
+            p = subprocess.run([self.manyan, "-lock"], cwd=copy, env=ENV, capture_output=True, text=True, timeout=600)
+            check(not p.returncode, f"{args}: manyan cannot lock its tlasm.json:\n{p.stdout}{p.stderr}")
+            mine, its = (self.dir / "tlasm.lock").read_text(), (copy / "tlasm.lock").read_text()
+            check(mine == its, f"{args}: tlasm.lock is not manyan's:\n{mine}\nmanyan's:\n{its}")
 
     def fails(self, *args, says, limit=None):
         """args fail saying says, and change nothing."""
@@ -317,7 +372,7 @@ def unreadable(manyan, base):
 
     # a string that a backslash ends: refused without reading past it (make sanitize sees that)
     (p.dir / "tlasm.json").write_text('{"tlasm":1,"x":"abc\\')
-    p.run("-lock", status=255, says=["tlasm.json is not a JSON object"])
+    p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
 def undeletable(manyan, base):
@@ -412,6 +467,124 @@ def unknown_fields(manyan, base):
     check({k: got[k] for k in extra} == extra, f"the manifest's unknown fields: {got}")
 
 
+def models(manyan, base):
+    """-test checks the manifest's models and writes nothing."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib", "Top == 2")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    spec = p.dir / "spec"
+    spec.mkdir()
+    (spec / "Count.tla").write_text(module("Count", "VARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\n"
+                                           "Spec == Init /\\ [][Next]_x\nSmall == x < 2\nDone == <>(x = 2)\nAny == TRUE"))
+    for name, cfg in [("Count", "INIT Init\nNEXT Next\n"), ("Bug", "INIT Init\nNEXT Next\nINVARIANT Small\n"),
+                      ("Live", "SPECIFICATION Spec\nPROPERTY Done\n")]:
+        (spec / f"{name}.cfg").write_text(cfg)
+
+    def manifest(models, **more):
+        (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, "models": models, **more}))
+
+    def tests(models, status, says, **more):
+        manifest(models, **more)
+        before = p.files()
+        p.run("-test", status=status, says=says)
+        check(p.files() == before, f"-test of {models} changed the project")
+
+    count = {"spec": "spec/Count.tla", "options": ["-deadlock", "-workers", "1"]}
+    deadlock = {"spec": "spec/Count.tla", "result": "deadlock failure"}
+    bug = {"spec": "spec/Count.tla", "config": "spec/Bug.cfg", "result": "safety failure"}
+    live = {"spec": "spec/Count.tla", "config": "spec/Live.cfg", "result": "liveness failure", "options": ["-deadlock"]}
+    simulated = {"spec": "spec/Count.tla", "options": ["-deadlock", "-simulate", "num=2", "-depth", "5"]}
+    tests([count, deadlock, bug, live, simulated], 0,
+          ["ok    spec/Count.tla spec/Bug.cfg: safety failure", "tlasm: 5 models, 0 failed"])
+    tests([{**bug, "result": "success"}, count], 255,
+          ["FAIL  spec/Count.tla spec/Bug.cfg: expected success, got safety failure (exit 12)", "Invariant Small is violated",
+           "ok    spec/Count.tla spec/Count.cfg: success", "tlasm: 2 models, 1 failed"])
+    (spec / "Broken.tla").write_text(module("Broken", "Init == y"))
+    tests([{"spec": "spec/Broken.tla", "config": "spec/Count.cfg"}], 255, ["got an error (exit"])
+    # what is wrong with an entry is told before any model runs
+    for models_, says in [(None, 'no "models" to test'), ([], 'no "models" to test'),
+                          ([count, {"spec": "../Count.tla"}], 'models[1]: "spec" is not the path of a module'),
+                          ([count, {"spec": "spec/No.tla"}], "models[1]: there is no file spec/No.tla"),
+                          ([count, {**bug, "config": "spec/No.cfg"}], "there is no file spec/No.cfg"),
+                          ([count, {**bug, "result": "failure"}], 'models[1]: "result" is not one of'),
+                          ([count, {**bug, "options": ["-dump", "dot", "x"]}], "not -dump"),
+                          ([count, {**bug, "options": ["-simulate"]}], "not -simulate"),
+                          ([count, {**bug, "options": ["-workers", "auto"]}], "not -workers")]:
+        manifest(models_)
+        out = p.run("-test", status=255, says=[says])
+        check("ok    " not in out, f"-test ran a model of {models_}")
+    # dependencies are tested as locked and installed
+    uses = [{"spec": "spec/Uses.tla", "config": "spec/Count.cfg", "options": ["-deadlock"]}]
+    (spec / "Uses.tla").write_text(module("Uses", "VARIABLE x\nInit == x = Top\nNext == UNCHANGED x", "Naturals, Lib"))
+    deps = {"lib": {"git": lib.url, "version": "^1.0.0"}}
+    tests(uses, 255, ["there is no tlasm.lock"], dependencies=deps)
+    p.run("-sync")
+    tests(uses, 0, ["1 model, 0 failed"], dependencies=deps)
+    (p.dir / "tlasm_modules" / "Lib.tla").write_text(module("Lib", "Top == 3"))
+    tests(uses, 255, ["tlasm_modules does not match tlasm.lock"], dependencies=deps)
+    tests(uses, 255, ["out of date"], dependencies={})
+    p.run("-test", "-locked", status=255, says=["usage:"])
+
+
+def dev_dependencies(manyan, base):
+    """devDependencies are the root's alone, locked and installed with the rest."""
+    base.mkdir()
+    tool, inner, lib = Repo(base, "tool"), Repo(base, "inner"), Repo(base, "lib")
+    tool.commit({"Tool.tla": module("Tool")}, "v1.0.0")
+    inner.commit({"Inner.tla": module("Inner")}, "v1.0.0")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0", name="lib",
+               devDependencies={"tool": {"git": tool.url, "version": "1"}})
+    p = Project(manyan, base, "p")
+    p.run("-add", lib.url)
+    check(p.installed() == ["Lib.tla"], f"a dependency's devDependencies were installed: {p.installed()}")
+    check("devRequires" not in p.read("tlasm.lock") and "devDependencies" not in p.read("tlasm.json"), "an empty table was written")
+    p.run("-add", "-dev", inner.url)
+    check(list(p.read("tlasm.json")["devDependencies"]) == ["inner"], "-add -dev wrote elsewhere")
+    check(p.read("tlasm.lock")["devRequires"] == p.read("tlasm.json")["devDependencies"], "devRequires is not a copy")
+    check(p.installed() == ["Inner.tla", "Lib.tla"], f"installed {p.installed()}")
+    p.run("-sync", "-locked", says=["up to date"])
+    p.fails("-add", "-dev", lib.url, says=['lib is in both "dependencies" and "devDependencies"'])
+    p.fails("-add", inner.url, says=['inner is in both'])
+    m = p.read("tlasm.json")
+    (p.dir / "tlasm.json").write_text(json.dumps({**m, "devDependencies": {}}))
+    p.fails("-sync", "-locked", says=["out of date"])
+    (p.dir / "tlasm.json").write_text(json.dumps({**m, "devDependencies": []}))
+    p.fails("-sync", says=['"devDependencies" is not an object'])
+    (p.dir / "tlasm.json").write_text(json.dumps(m))
+    p.run("-remove", "inner")
+    check(p.installed() == ["Lib.tla"] and "devRequires" not in p.read("tlasm.lock"), "-remove left a dev dependency")
+    p.fails("-remove", "inner", says=["no dependency inner"])
+
+
+def package_files(manyan, base):
+    """A package's "files" come with it, hashed and locked as its modules are."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    def manifest(files, **more):
+        return {"tlasm.json": json.dumps({"tlasm": 1, "files": files, **more})}
+
+    lib.commit({"Lib.tla": module("Lib"), "Other.tla": module("Other"), "data/table.csv": "1\n",
+                **manifest(["data/table.csv"], name="lib")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "1", "modules": ["Lib.tla"]}})
+    p.run("-sync")
+    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir())
+    check(got == ["Lib.tla", "table.csv"], f"installed {got}")
+    entry = p.read("tlasm.lock")["packages"]["lib"]
+    check(entry["files"] == ["Lib.tla", "data/table.csv"] and entry["hash"] == sha(p.dir / "tlasm_modules", got), entry)
+    (p.dir / "tlasm_modules" / "table.csv").write_text("2\n")
+    p.run("-sync", says=["restored", "table.csv"])
+    (p.dir / "tlasm_modules" / "mine.txt").write_text("kept")
+    p.run("-remove", "lib")
+    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir())
+    check(got == ["mine.txt"], f"after -remove: {got}")
+    for i, files in enumerate([["Other.tla"], ["../x"], ["nothing.csv"], "data/table.csv"]):
+        bad = Repo(base, f"bad{i}")
+        bad.commit({"Lib.tla": module("Lib"), "Other.tla": module("Other"), **manifest(files)}, "v1.0.0")
+        q = Project(manyan, base, f"q{i}", {"bad": {"git": bad.url, "version": "1"}})
+        q.fails("-sync", says=["bad"])
+
+
 def kept_link_and_mode(manyan, base):
     """A rewritten manifest keeps its symlink and its permissions."""
     base.mkdir()
@@ -426,6 +599,138 @@ def kept_link_and_mode(manyan, base):
     check((p.dir / "tlasm.json").is_symlink(), "the manifest's symlink was replaced")
     check(json.loads(shared.read_text())["dependencies"], "the shared manifest was not written")
     check(shared.stat().st_mode & 0o7777 == 0o600, f"the manifest's mode: {oct(shared.stat().st_mode)}")
+
+
+def pinned_order(manyan, base):
+    """A commit pinned by tag and by hash locks the same in either order."""
+    base.mkdir()
+    util = Repo(base, "util")
+    commit = util.commit({"Util.tla": module("Util")}, "v1.0.0")
+    for name, pin in [("viatag", {"tag": "v1.0.0"}), ("viacommit", {"commit": commit})]:
+        Repo(base, name).commit({f"{name.title()}.tla": module(name.title())}, "v1.0.0", deps={"util": {"git": util.url, **pin}}, name=name)
+    locks = []
+    for i, order in enumerate([["viatag", "viacommit"], ["viacommit", "viatag"]]):
+        p = Project(manyan, base, f"p{i}", {n: {"git": f"file://{base}/{n}.git", "tag": "v1.0.0"} for n in order})
+        p.run("-lock")
+        locks.append(p.read("tlasm.lock")["packages"]["util"])
+    check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.0", f"the lock depends on the order: {locks}")
+    util.git("tag", "v1.0.1")   # two tags on the commit, a range and both pins
+    util.git("push", "-qf", str(util.bare), "--tags")
+    Repo(base, "viarange").commit({"Viarange.tla": module("Viarange")}, "v1.0.0", deps={"util": {"git": util.url, "version": "^1.0.0"}}, name="viarange")
+    Repo(base, "viatag1").commit({"Viatag1.tla": module("Viatag1")}, "v1.0.0", deps={"util": {"git": util.url, "tag": "v1.0.1"}}, name="viatag1")
+    locks = []
+    for i, order in enumerate([["viacommit", "viatag1", "viarange"], ["viatag1", "viacommit", "viarange"]]):
+        p = Project(manyan, base, f"q{i}", {n: {"git": f"file://{base}/{n}.git", "tag": "v1.0.0"} for n in order})
+        p.run("-lock")
+        locks.append(p.read("tlasm.lock")["packages"]["util"])
+    check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.1", f"with a range, the lock depends on the order: {locks}")
+
+
+def other_hands(manyan, base):
+    """MANYAN's lock of a repository whose objects and refs are packed, deltas
+    among them, installs the same files by the implementation's sync."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    body = "".join(f"Op{i} == {i}\n" for i in range(2000))
+    lib.commit({"Lib.tla": module("Lib", body), "More.tla": module("More", body)}, "v1.0.0", annotated=True)
+    lib.commit({"Lib.tla": module("Lib", body + "Last == 1"), "More.tla": module("More", body + "Last == 1")}, "v1.1.0")
+    subprocess.run(["git", "gc", "-q"], cwd=lib.bare, env=ENV, check=True)
+    for version in "1.0.0", "1.1.0":
+        p = Project(manyan, base, f"p{version}", {"lib": {"git": lib.url, "version": version}})
+        locked = subprocess.run([manyan, "-lock"], cwd=p.dir, env=ENV, capture_output=True, text=True, timeout=600)
+        check(not locked.returncode, locked.stderr)
+        lock = (p.dir / "tlasm.lock").read_bytes()
+        p.run("-sync", says=["installed 1 package"])
+        check((p.dir / "tlasm.lock").read_bytes() == lock, "a sync rewrote MANYAN's lock")
+    # modes git itself no longer writes: a file 100664, a directory 040000
+    def stored(kind, data):
+        return subprocess.run(["git", "hash-object", "-w", "--literally", "-t", kind, "--stdin"], cwd=lib.work, env=ENV,
+                              input=data, check=True, capture_output=True).stdout.decode().strip()
+
+    blob = bytes.fromhex(stored("blob", module("Old").encode()))
+    inner = bytes.fromhex(stored("tree", b"100664 Old.tla\0" + blob))
+    tree = stored("tree", b"040000 modules\0" + inner)
+    commit = lib.git("commit-tree", "-m", "old", tree)
+    lib.git("tag", "v3.0.0", commit)
+    lib.git("push", "-q", str(lib.bare), "v3.0.0")
+    for name, dep in ("listed", {}), ("named", {"modules": ["modules/Old.tla"]}):
+        p = Project(manyan, base, name, {"lib": {"git": lib.url, "version": "3.0.0", **dep}})
+        p.run("-sync")
+        check(p.installed() == ["Old.tla"], p.installed())
+
+
+
+def ssh_sources(manyan, base):
+    """user@host:path and ssh:// sources, over a fake ssh that runs
+    git-upload-pack here, and what it is given."""
+    base.mkdir()
+    lib = Repo(base, "o'lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0", annotated=True)
+    log, fake = base / "argv", base / "fake-ssh"
+    # the remote command is the last argument, a line for the server's shell
+    fake.write_text(f"""#!/bin/sh
+printf '%s\\n' "$@" "$GIT_PROTOCOL" >> '{str(log).replace("'", "'\\''")}'
+for last; do :; done
+PATH='{ENV["PATH"].replace("'", "'\\''")}' exec sh -c "$last"
+""")
+    fake.chmod(0o755)
+    named = str(fake).replace("'", "'\\''")
+    envs = [ENV] + ([SHIM[1]] if SHIM else [])
+    for env in envs:
+        env.update(GIT_SSH_COMMAND=f"'{named}'", GIT_SSH_VARIANT="ssh")
+    try:
+        path = str(lib.bare)
+        remote = "git-upload-pack '" + path.replace("'", "'\\''") + "'"
+        for i, (url, args) in enumerate([(f"git@example.org:{path}", ["git@example.org"]),
+                                         (f"ssh://git@example.org:2222{path}", ["-p", "2222", "git@example.org"])]):
+            p = Project(manyan, base, f"p{i}", {"lib": {"git": url, "version": "1"}})
+            log.write_text("")
+            p.run("-lock", says=["locked 1 package"])
+            if SHIM:   # each run of ssh, as git's, and MANYAN's after
+                asked = ["-o", "SendEnv=GIT_PROTOCOL", *args, remote, "version=2"]
+                got = log.read_text().splitlines()
+                check(got[:len(asked)] == asked, f"ssh was given {got[:len(asked)]}, not {asked}")
+                check("StrictHostKeyChecking=no" not in log.read_text(), "ssh's checks turned off")
+            p.run("-sync", says=["installed 1 package"])
+            check(p.installed() == ["Lib.tla"], p.installed())
+        # a server that takes no GIT_PROTOCOL answers in version 0: a tag's commit,
+        # and one that is no ref's, which such a server gives only with all of them
+        old = lib.git("rev-parse", "v1.0.0^{commit}")
+        lib.commit({"Lib.tla": module("Lib", "One == 1")}, "v1.1.0")
+        fake.write_text(fake.read_text().replace("exec sh -c", "unset GIT_PROTOCOL; exec sh -c"))
+        for name, dep in [("tagged", {"version": "1.1"}), ("pinned", {"commit": old}), ("absent", {"commit": "0" * 40})]:
+            p = Project(manyan, base, name, {"lib": {"git": f"git@example.org:{path}", **dep}})
+            if name == "absent":
+                p.fails("-sync", says=["has no commit " + "0" * 40])
+                continue
+            p.run("-sync", says=["installed 1 package"])
+            check(p.installed() == ["Lib.tla"], p.installed())
+    finally:
+        for env in envs:
+            del env["GIT_SSH_COMMAND"], env["GIT_SSH_VARIANT"]
+    if SHIM:
+        p = Project(manyan, base, "none", {"a": {"git": "ssh://git@example.org:22/a/b.git", "version": "1"}})
+        had = SHIM[1]["PATH"]
+        SHIM[1]["PATH"] = had.split(os.pathsep)[0]   # the stubs alone
+        SHIM[1].pop("GIT_SSH", None)
+        try:
+            p.fails("-sync", says=["SSH needs an ssh program on PATH, or write it https://example.org/a/b"])
+        finally:
+            SHIM[1]["PATH"] = had
+
+
+def malformed(manyan, base):
+    """A manifest that is not JSON is refused, not repaired."""
+    base.mkdir()
+    p = Project(manyan, base, "p")
+    texts = ['{"tlasm": 1 "dependencies": {}}', '{"tlasm": 1, "dependencies": {},}', '{"tlasm": 1,, "dependencies": {}}',
+             '{"tlasm": 1, "x": [1 2]}', '{"tlasm": 0x1}', '{"tlasm": 1, "x": nan}', '{"tlasm": 1, "x": 01}',
+             '{"tlasm": 1, "x": "a\\q"}']
+    for text in texts:
+        (p.dir / "tlasm.json").write_text(text)
+        p.fails("-lock", says=["tlasm.json is not valid JSON"])
+    (p.dir / "tlasm.json").write_bytes(b'\xef\xbb\xbf{"tlasm": 1}')
+    p.fails("-lock", says=["byte order mark"])
 
 
 def refused(manyan, base):
@@ -536,6 +841,8 @@ def community_net(manyan, base):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
+    ap.add_argument("--impl", choices=["c", *SHIMS], default="c")
+    ap.add_argument("--only", action="append", help="run this test (repeatable)")
     ap.add_argument("--community")
     ap.add_argument("--net", action="store_true")
     args = ap.parse_args()
@@ -543,9 +850,14 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, kept_link_and_mode, refused, standard_name]
+        if args.impl != "c":
+            use_shim(args.impl, tmp)
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources]
+        unknown = set(args.only or []) - {t.__name__ for t in tests}
+        check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
-            test(manyan, tmp / test.__name__)
+            if not args.only or test.__name__ in args.only:
+                test(manyan, tmp / test.__name__)
         if args.community:
             community_local(manyan, tmp / "community", args.community)
         if args.net:

@@ -1,0 +1,19 @@
+[nib |-> 1, tip |-> 2]
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant P is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ v = [nib |-> <<[nib |-> 2, tip |-> 1]>>, tip |-> TRUE]
+/\ w = << [nib |-> <<[nib |-> 2, tip |-> 1]>>, tip |-> TRUE],
+   [nib |-> "nib", tip |-> "tip"] >>
+/\ x = [tip |-> <<[nib |-> 2, tip |-> 1]>>, nib |-> 0]
+
+State 2: <N line 8, col 6 to line 8, col 37 of module alias_record_field_order>
+/\ v = [nib |-> <<[nib |-> 2, tip |-> 1]>>, tip |-> TRUE]
+/\ w = << [nib |-> <<[nib |-> 2, tip |-> 1]>>, tip |-> TRUE],
+   [nib |-> "nib", tip |-> "tip"] >>
+/\ x = [tip |-> <<[nib |-> 2, tip |-> 1]>>, nib |-> 1]
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12

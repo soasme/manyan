@@ -1,0 +1,54 @@
+# scripts/install.sh is what https://manyan.julin.ai/install.sh serves: run it
+# on both systems against the latest release, a pinned one, and a corrupted
+# SHA256SUMS, which must fail.
+name: install
+
+on:
+  pull_request:
+    paths: [scripts/install.sh, .github/workflows/install.yml]
+  push:
+    branches: [main]
+    paths: [scripts/install.sh, .github/workflows/install.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: latest
+        run: |
+          d=$(mktemp -d)
+          MANYAN_INSTALL_DIR=$d sh scripts/install.sh
+          "$d/manyan" -version
+      - name: pinned
+        run: |
+          d=$(mktemp -d)
+          MANYAN_VERSION=0.36.17 MANYAN_INSTALL_DIR=$d sh scripts/install.sh
+          "$d/manyan" -version | grep 0.36.17
+      - name: corrupted checksum fails
+        run: |
+          # A curl that changes the first digit of every SHA256SUMS it fetches.
+          real=$(command -v curl)
+          shim=$(mktemp -d)
+          cat > "$shim/curl" <<SH
+          #!/bin/sh
+          "$real" "\$@" || exit \$?
+          for a in "\$@"; do
+            case "\$a" in */SHA256SUMS) if [ -f "\$a" ]; then sed -e 's/^0/f/' -e t -e 's/^./0/' "\$a" > "\$a.x"; mv "\$a.x" "\$a"; fi ;; esac
+          done
+          exit 0
+          SH
+          chmod +x "$shim/curl"
+          d=$(mktemp -d)
+          if PATH="$shim:$PATH" MANYAN_INSTALL_DIR=$d sh scripts/install.sh; then
+            echo "install succeeded on a bad checksum"; exit 1
+          fi
+          test ! -e "$d/manyan"

@@ -1,0 +1,19 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"c"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 7, column 17 in strict_forall_step_assert_tlc
+1. Line 6, column 10 to line 6, column 83 in strict_forall_step_assert_tlc
+2. Line 6, column 37 to line 6, column 83 in strict_forall_step_assert_tlc
+3. Line 6, column 77 to line 6, column 83 in strict_forall_step_assert_tlc
+4. Line 6, column 37 to line 6, column 83 in strict_forall_step_assert_tlc
+5. Line 6, column 53 to line 6, column 70 in strict_forall_step_assert_tlc
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 14

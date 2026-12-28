@@ -1,0 +1,13 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Successor state is not completely specified by action Idle of the next-state relation. The following variable is not defined: dial.
+
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+dial = 5
+
+State 2: <Idle line 9, col 12 to line 9, col 15 of module action_location_constant_definition>
+dial = null
+
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

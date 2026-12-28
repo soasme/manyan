@@ -11,7 +11,8 @@ one, and every triple of the factors of the errors, properties and config
 groups, where features.toml allows them together. gen writes them in DIR;
 run checks a shard of them in TLC and in Manyan's modes, shrinks each
 failure to the features it needs, and writes what it found as JSON. It
-fails on a failure known.toml does not name. report merges the shards into
+compares the exit status, the first error, the distinct states and the
+counterexample, and fails on a failure known.toml does not name. report merges the shards into
 the coverage numbers. tests adds to tests/spec/pairs, blessed from TLC,
 the specs Manyan passes that together hold the most pairs.
 """
@@ -241,12 +242,14 @@ def render(spec, name="P"):
 # Errors TLC reports as a verdict; any other is an evaluation error.
 VERDICT = re.compile(r"^Error: (Invariant \S+ is violated|Deadlock reached|Temporal propert|Action property .* is violated"
                      r"|Property \S+ is violated|The behavior up to this point|The following behavior|The postcondition)")
+SAFETY = re.compile(r"Error: (Invariant \S+ is violated|Deadlock reached|Action property .* is violated)")
 DISTINCT = re.compile(r"(\d+) distinct states found")
 
 
 def signature(output):
     """What is compared of a normalized output: its exit status, the first
-    error with the two lines that follow it, and the distinct states."""
+    error with the two lines that follow it, the distinct states, and the
+    counterexample: each state's variables, then where a liveness one ends."""
     lines = output.splitlines()
     error = []
     for i, line in enumerate(lines):
@@ -259,7 +262,28 @@ def signature(output):
             break
     found = DISTINCT.findall(output)
     exit_ = re.findall(r"^exit (\S+)$", output, re.M)
-    return {"exit": exit_[-1] if exit_ else "?", "error": "\n".join(error), "distinct": int(found[-1]) if found else None}
+    return {"exit": exit_[-1] if exit_ else "?", "error": "\n".join(error), "distinct": int(found[-1]) if found else None,
+            "trace": trace(lines)}
+
+
+def trace(lines):
+    """The states of the counterexample in lines, as each one's variable lines
+    joined, then the end of a liveness one (`Back to state N`, `Stuttering`);
+    the positions of their actions are left out, tests/spec pins them."""
+    states = []
+    start = next((i for i, line in enumerate(lines) if line.startswith("State 1: ")), len(lines))
+    for line in lines[start:]:
+        if re.match(r"State \d+: Stuttering", line):
+            return states + ["Stuttering"]
+        elif re.match(r"State \d+: ", line):
+            states.append("")
+        elif line.startswith("Back to state "):
+            return states + [line.split(":")[0]]
+        elif line.startswith("/\\ "):
+            states[-1] += line + "\n"
+        elif line:
+            break
+    return states
 
 
 class Checker:
@@ -330,11 +354,17 @@ class Checker:
         if mode == "ir" and "Outside the IR: " in output:
             return False
         got = signature(output)
-        compared = {"exit": True, "error": mode != "workers", "distinct": mode != "simulate"}
+        compared = {"exit": True, "error": mode != "workers", "distinct": mode != "simulate", "trace": mode != "simulate"}
         if mode == "workers":
             compared["distinct"] = want["exit"] == "0"
             got["error"], want = got["error"].split("\n")[0], {**want, "error": want["error"].split("\n")[0]}
             compared["error"] = True
+            # Four workers explore a level in any order: only a breadth-first
+            # safety error has a trace of one length.
+            if SAFETY.match(want["error"]):
+                got["trace"], want["trace"] = len(got["trace"]), len(want["trace"])
+            else:
+                compared["trace"] = False
         differs = [k for k, c in compared.items() if c and got[k] != want[k]]
         if "-jit: the generated code was not built or loaded" in output:
             differs.append("jit")

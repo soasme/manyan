@@ -18,9 +18,11 @@ python3 tests/pairs/pairs.py report shard-*.json --out coverage.json --docs docs
 The table below is from commit 6fae7a570 (CI run 51412424033). Every failing
 pair comes from a filed issue, listed in
 [known.toml](../tests/pairs/known.toml). `manyan-sem` gave a verdict to compare
-on 96 of the specs, and 82 had a behavior to validate. Only the exit status,
-the first error and the distinct-state count are compared, not traces or
-positions.
+on 96 of the specs, and 82 had a behavior to validate. The exit status, the first
+error, the distinct-state count and the counterexample (each state's
+variables, and where a liveness one ends) are compared, not positions. With
+four workers only the length of a breadth-first safety trace is compared,
+and when simulating, no trace.
 
 <!-- table -->
 
