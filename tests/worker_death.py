@@ -255,6 +255,35 @@ Inv == x # 40000
     return None
 
 
+def claimed(engine):
+    """A worker that dies holding a claim others wait on, as -coverage's do, forced by MANYAN_DIE_CLAIMED: the
+    check ends, whether the search stops the level at a violation or at an error it could not evaluate."""
+    # The first batch claims nothing (with -coverage a state that violates an invariant is claimed too), so the
+    # search stops while the others wait on the dead one's claim: all successors are one state.
+    model = """---- MODULE D ----
+EXTENDS Naturals
+VARIABLE x, y
+Init == x \\in 1..3000 /\\ y = 0
+Next == y < 1 /\\ y' = 1 /\\ IF x > 32 THEN x' = 0 ELSE %s
+====
+"""
+    for first, said in (("FALSE", "a worker stopped"), ("x = 1 /\\ x' = 1 \\div 0", "")):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "D.tla").write_text(model % first)
+            (Path(tmp) / "D.cfg").write_text("INIT Init\nNEXT Next\n")
+            p = subprocess.Popen(engine + ["-workers", "4", "-coverage", "999", "D"], cwd=tmp, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, start_new_session=True, env=dict(os.environ, MANYAN_DIE_CLAIMED="1"))
+            try:
+                err = p.communicate(timeout=60)[1]
+            except subprocess.TimeoutExpired:
+                return f"{first}: still running after a minute"
+            finally:
+                ended(p)
+        if not p.returncode or said not in err:
+            return f"{first}: exit {p.returncode}: {err[-300:]!r}"
+    return None
+
+
 def stranger(engine):
     with tempfile.TemporaryDirectory() as tmp:
         search, port = coordinated(engine, CASES["busy"][0].replace("y < 40", "y < 3"), tmp)
@@ -477,6 +506,7 @@ def main():
     cases["error"] = lambda: error(engine)
     cases["coordinator gone"] = lambda: gone(engine)
     cases["violation"] = lambda: violated(engine)
+    cases["claimed"] = lambda: claimed(engine)
     cases["stranger"] = lambda: stranger(engine)
     cases["unasked"] = lambda: unasked(engine)
     cases["no files"] = lambda: unfiled(engine)
