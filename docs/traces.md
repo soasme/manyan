@@ -112,7 +112,7 @@ releases. The spec takes the log from
 
 Run the check where the tests run, and fail the build on a nonzero exit.
 Install with `curl -fsSL https://manyan.julin.ai/install.sh | sh`, `pip install manyan`,
-or build from source (`make install`).
+or build from source (`make`).
 A job for a log your tests write:
 
 ```yaml

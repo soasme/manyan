@@ -65,18 +65,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # arm64 profile-guided; x86_64 from the same profile, run under Rosetta.
+      # the command with its libraries (deps/build.sh), each arch with its
+      # own, and the notices of what the linker put into it
       - run: |
-          make
           mkdir arm64 x86_64
+          make CLI_DEPS=1 LDFLAGS=-Wl,-map,arm64.map
           mv manyan arm64/manyan
-          cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch x86_64 manyan.c manyan-std.c -lm -o x86_64/manyan
+          make deps ARCH=x86_64
+          cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch x86_64 manyan-cli.c manyan.c manyan-std.c \
+            $(make -s cli-flags CLI_DEPS=1 ARCH=x86_64) -lm -Wl,-map,x86_64.map -o x86_64/manyan
           for arch in arm64 x86_64; do
-            cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch $arch -shared -fPIC -DMANYAN_NO_MAIN \
+            sh scripts/notices.sh $arch.map .obj/deps/Darwin-$arch-*/THIRD-PARTY-NOTICES > $arch/THIRD-PARTY-NOTICES
+            if otool -L $arch/manyan | tail -n +2 | grep -v -e '^[[:space:]]/usr/lib/' -e '^[[:space:]]/System/'; then exit 1; fi
+            cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch $arch -shared -fPIC \
               manyan.c manyan-std.c -lm -o $arch/libmanyan.dylib
             # for a pyspec build to link: main renamed, so the options stay
-            cc -O2 -std=c11 -arch $arch -c -Dmain=manyan_main manyan.c -o $arch/manyan.o
+            cc -O2 -std=c11 -arch $arch -c -Dmain=manyan_main manyan-cli.c -o $arch/manyan-cli.o
+            cc -O2 -std=c11 -arch $arch -c manyan.c -o $arch/manyan.o
             cc -O2 -std=c11 -arch $arch -c manyan-std.c -o $arch/manyan-std.o
-            ar rcs $arch/libmanyan.a $arch/manyan.o $arch/manyan-std.o
+            ar rcs $arch/libmanyan.a $arch/manyan-cli.o $arch/manyan.o $arch/manyan-std.o
           done
       - uses: astral-sh/setup-uv@v10.4.2
       - run: make -o manyan -o libmanyan.dylib test-pyspec PYSPEC_BIN=$PWD/arm64/manyan PYSPEC_LIB=$PWD/arm64/libmanyan.dylib
@@ -95,12 +102,16 @@ jobs:
       - run: |
           for arch in arm64 x86_64; do
             dir=manyan-${{ needs.version.outputs.version }}-macos-$arch
-            mkdir $dir && cp $arch/manyan README.md CHANGELOG.md LICENSE $dir
+            mkdir $dir && cp $arch/manyan $arch/THIRD-PARTY-NOTICES README.md CHANGELOG.md LICENSE $dir
             tar -czf $dir.tar.gz $dir
+            tar -tzf $dir.tar.gz | grep -qx $dir/THIRD-PARTY-NOTICES || { echo "::error::no THIRD-PARTY-NOTICES in $dir.tar.gz"; exit 1; }
           done
       - run: |
-          python3 python/wheel.py macosx_11_0_arm64 wheels arm64/manyan arm64/libmanyan.dylib arm64/libmanyan.a manyan.h manyan-std.h
-          python3 python/wheel.py macosx_11_0_x86_64 wheels x86_64/manyan x86_64/libmanyan.dylib x86_64/libmanyan.a manyan.h manyan-std.h
+          python3 python/wheel.py macosx_11_0_arm64 wheels arm64/manyan arm64/libmanyan.dylib arm64/libmanyan.a manyan.h manyan-std.h arm64/THIRD-PARTY-NOTICES
+          python3 python/wheel.py macosx_11_0_x86_64 wheels x86_64/manyan x86_64/libmanyan.dylib x86_64/libmanyan.a manyan.h manyan-std.h x86_64/THIRD-PARTY-NOTICES
+          for wheel in wheels/*.whl; do
+            unzip -Z1 $wheel | grep -q /licenses/THIRD-PARTY-NOTICES || { echo "::error::no THIRD-PARTY-NOTICES in $wheel"; exit 1; }
+          done
           python3 -m venv venv && venv/bin/pip install -q wheels/*arm64.whl && venv/bin/manyan -version
           # pyspec away from the checkout, so that it links the wheel's library
           cp -R examples/pyspec "$RUNNER_TEMP/pyspec" && cd "$RUNNER_TEMP/pyspec"
@@ -132,7 +143,11 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7
       - if: needs.changes.outputs.code == 'true'
-        run: make LDFLAGS=-static
+        run: |
+          make CLI_DEPS=1 LDFLAGS="-static -Wl,-Map=manyan.map"
+          # what is linked in, by the linker's map, with its licence: the
+          # notices go with every copy of the executable
+          sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > THIRD-PARTY-NOTICES
       - if: needs.changes.outputs.code == 'true'
         run: |
           python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -142,6 +157,10 @@ jobs:
           python3 tests/limits.py ./manyan
           python3 tests/tlasm.py ./manyan
           python3 tests/release_sweep.py --check ./manyan
+      # A name looked up in the static executable, where the distribution's
+      # NSS modules crashed it (#1576): it must say so, not die.
+      - if: needs.changes.outputs.code == 'true'
+        run: sh tests/join_lookup.sh ./manyan
       # -jit's code loads in the static executable on a newer glibc than its
       # own (#146): a check long enough to load it, to its count.
       - if: needs.changes.outputs.code == 'true'
@@ -163,8 +182,9 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: |
           dir=manyan-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}
-          mkdir $dir && cp manyan README.md CHANGELOG.md LICENSE $dir
+          mkdir $dir && cp manyan README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES $dir
           tar -czf $dir.tar.gz $dir
+          tar -tzf $dir.tar.gz | grep -qx $dir/THIRD-PARTY-NOTICES || { echo "::error::no THIRD-PARTY-NOTICES in $dir.tar.gz"; exit 1; }
       # The executable, linked statically, runs on any Linux libc; the
       # library is built for each, in PyPA's image of it, a wheel each:
       # gnu11, as glibc 2.17 knows no _DEFAULT_SOURCE.
@@ -173,13 +193,19 @@ jobs:
           for libc in manylinux_2_17 musllinux_1_2; do
             image=quay.io/pypa/$([ $libc = manylinux_2_17 ] && echo manylinux2014 || echo $libc)_${{ matrix.wheel }}
             docker run --rm -e TAG=${libc}_${{ matrix.wheel }} -v "$PWD":/io -w /io $image sh -ec '
-              gcc -O2 -std=gnu11 -shared -fPIC -DMANYAN_NO_MAIN manyan.c manyan-std.c -lm -pthread -o libmanyan.so
-              gcc -O2 -std=gnu11 -pthread -c -Dmain=manyan_main manyan.c -o manyan.o
+              gcc -O2 -std=gnu11 -shared -fPIC manyan.c manyan-std.c -lm -pthread -o libmanyan.so
+              gcc -O2 -std=gnu11 -pthread -c -Dmain=manyan_main manyan-cli.c -o manyan-cli.o
+              gcc -O2 -std=gnu11 -pthread -c manyan.c -o manyan.o
               gcc -O2 -std=gnu11 -pthread -c manyan-std.c -o manyan-std.o
-              rm -f libmanyan.a && ar rcs libmanyan.a manyan.o manyan-std.o && rm manyan.o manyan-std.o
-              python3.12 python/wheel.py $TAG wheels manyan libmanyan.so libmanyan.a manyan.h manyan-std.h
+              rm -f libmanyan.a && ar rcs libmanyan.a manyan-cli.o manyan.o manyan-std.o && rm manyan-cli.o manyan.o manyan-std.o
+              python3.12 python/wheel.py $TAG wheels manyan libmanyan.so libmanyan.a manyan.h manyan-std.h THIRD-PARTY-NOTICES
               python3.12 -m venv /tmp/venv && /tmp/venv/bin/pip install -q wheels/*-$TAG.whl && /tmp/venv/bin/manyan -version
               cd examples && /tmp/venv/bin/python -c "import manyan, re; r = manyan.run([\"DieHard\"]); assert r.status == 12 and len(r.result.states) == 7, r.output; t = lambda x: (x.status, x.result, re.sub(\"_TTrace_[0-9]+\", \"\", x.output)); assert t(manyan.check(\"DieHard\")) == t(r)"'
+          done
+      - if: needs.changes.outputs.code == 'true'
+        run: |
+          for wheel in wheels/*.whl; do
+            unzip -l $wheel | grep -q /licenses/THIRD-PARTY-NOTICES || { echo "::error::no THIRD-PARTY-NOTICES in $wheel"; exit 1; }
           done
       - if: needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v4
@@ -208,12 +234,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cygwin/cygwin-install-action@v4
         with:
-          packages: gcc-core make python3 zip
+          packages: gcc-core make python3 zip unzip curl perl w32api-headers
       # spec_runner kills a case under 4 GB of free disk (#1512): the Cygwin packages' download
       # cache is not needed once they are installed, and the free space is logged to say which
       # drive runs low.
       - run: rm -rf /cygdrive/c/cygwin-packages; df -h / /tmp . || true
-      - run: make
+      # the command with its libraries (deps/build.sh)
+      - run: make CLI_DEPS=1 LDFLAGS=-Wl,-Map=manyan.map
       - run: |
           trap 'df -h / /tmp . || true' EXIT   # also when a pass fails, the case to see
           python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -221,15 +248,49 @@ jobs:
           python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
       - run: |
           dir=manyan-${{ needs.version.outputs.version }}-windows-x86_64
-          mkdir $dir && cp manyan.exe /usr/bin/cygwin1.dll README.md CHANGELOG.md LICENSE $dir
+          # cacert.pem, the roots a fresh Windows lacks (deps/tls.h), goes
+          # beside the executable
+          cp .obj/deps/*/cacert.pem .
+          mkdir $dir && cp manyan.exe /usr/bin/cygwin1.dll cacert.pem README.md CHANGELOG.md LICENSE $dir
+          # a notice for every DLL that ships, and for what is linked in
+          sh scripts/notices_dll.sh $dir
+          sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > linked
+          sed 1d linked >> $dir/THIRD-PARTY-NOTICES
           zip -qr $dir.zip $dir
+          for f in THIRD-PARTY-NOTICES cacert.pem; do
+            unzip -Z1 $dir.zip | grep -qx $dir/$f || { echo "::error::no $f in $dir.zip"; exit 1; }
+          done
+          grep -q '^== cacert.pem ' $dir/THIRD-PARTY-NOTICES
+          cp $dir/THIRD-PARTY-NOTICES .
+      # A DLL the files import is in the zip or in Windows itself: Cygwin's
+      # own are on this runner's PATH and on no user's machine (#1569).
+      - run: |
+          dir=manyan-${{ needs.version.outputs.version }}-windows-x86_64
+          for file in $dir/*.exe $dir/*.dll; do
+            dlls=$(objdump -p $file | sed -n 's/.*DLL Name: //p')
+            test -n "$dlls"
+            for dll in $dlls; do
+              test -f $dir/$dll || test -f /cygdrive/c/Windows/System32/$dll ||
+                { echo "$file needs $dll, which neither the zip nor Windows has"; exit 1; }
+            done
+          done
+      # As it ships, with no Cygwin on the PATH.
       - shell: pwsh
         run: |
+          $env:PATH = "$env:SystemRoot\System32"
           .\manyan-${{ needs.version.outputs.version }}-windows-x86_64\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
+          Set-Location examples
+          ..\manyan-${{ needs.version.outputs.version }}-windows-x86_64\manyan.exe DieHard
+          if ($LASTEXITCODE -ne 12) { exit 1 }
+          exit 0   # not DieHard's 12, the step's otherwise
       # Windows on Arm runs the same files, emulated (windows-arm).
       - run: |
-          for tag in win_amd64 win_arm64; do python3 python/wheel.py $tag wheels manyan.exe /usr/bin/cygwin1.dll; done
+          for tag in win_amd64 win_arm64; do python3 python/wheel.py $tag wheels manyan.exe /usr/bin/cygwin1.dll cacert.pem THIRD-PARTY-NOTICES; done
+          for wheel in wheels/*.whl; do
+            unzip -Z1 $wheel | grep -q /licenses/THIRD-PARTY-NOTICES || { echo "::error::no THIRD-PARTY-NOTICES in $wheel"; exit 1; }
+            unzip -Z1 $wheel | grep -q /scripts/cacert.pem || { echo "::error::no cacert.pem in $wheel"; exit 1; }
+          done
       # Windows' own Python, where Cygwin's comes first on the PATH.
       - uses: actions/setup-python@v5
         with:
@@ -238,6 +299,7 @@ jobs:
         run: |
           python -m venv venv
           venv\Scripts\pip install -q (Get-Item wheels\*win_amd64.whl)
+          $env:PATH = "$env:SystemRoot\System32"   # no Cygwin (#1569)
           venv\Scripts\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
           venv\Scripts\python -c "import manyan; r = manyan.run(['DieHard'], cwd='examples'); assert r.status == 12 and len(r.result.states) == 7, r.output"
@@ -282,6 +344,7 @@ jobs:
         run: |
           python -m venv venv
           venv\Scripts\pip install -q (Get-Item wheels\*win_arm64.whl)
+          $env:PATH = "$env:SystemRoot\System32"   # no Cygwin (#1569)
           venv\Scripts\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
           venv\Scripts\python -c "import manyan; r = manyan.run(['DieHard'], cwd='examples'); assert r.status == 12 and len(r.result.states) == 7, r.output"
@@ -291,6 +354,7 @@ jobs:
       # it must use there, as two Cygwin dlls in one session conflict.
       - shell: pwsh
         run: |
+          $env:PATH = "$env:SystemRoot\System32"
           .\manyan-${{ needs.version.outputs.version }}-windows-x86_64\manyan.exe -version
           if ($LASTEXITCODE) { exit 1 }
       - run: |
@@ -362,9 +426,46 @@ jobs:
           name: release-sem-${{ matrix.name }}
           path: "*.tar.gz"
 
+  # The libraries the CLI is to link, built and tested on each platform.
+  deps:
+    if: needs.changes.outputs.code == 'true'
+    needs: [changes]
+    uses: ./.github/workflows/deps.yml
+
+  # The npm and cargo command line packages, installed from this run's archives
+  # and run on each platform (tests/npm_cli.py, tests/crate_cli.py).
+  cli-test:
+    needs: [version, changes, macos, linux, windows]
+    strategy:
+      fail-fast: false   # each platform's result, not the first failure's
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - if: needs.changes.outputs.code == 'true'
+        run: python3 tests/npm_cli.py dist
+        shell: bash
+      - if: needs.changes.outputs.code == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: needs.changes.outputs.code == 'true'
+        run: python3 tests/crate_cli.py dist
+        shell: bash
+
   publish:
     if: github.ref_type == 'tag'
-    needs: [version, macos, linux, windows, windows-arm, sem]
+    needs: [version, macos, linux, windows, windows-arm, sem, deps]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -387,7 +488,7 @@ jobs:
   # the pypi environment, so no token is stored.
   pypi:
     if: github.ref_type == 'tag'
-    needs: [version, macos, linux, windows, windows-arm]
+    needs: [version, macos, linux, windows, windows-arm, deps]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -453,6 +554,42 @@ jobs:
             npm publish --access public --tag $tag
           fi
 
+  # @soasme/manyan-cli: every platform's binary, from the archives the release
+  # published. Its first publish is by hand (RELEASING.md).
+  npm-cli:
+    if: github.ref_type == 'tag'
+    needs: [version, cli-test, publish]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python3 npm/stage.py dist "$RUNNER_TEMP/manyan-cli"
+          cd "$RUNNER_TEMP/manyan-cli"
+          npm install -g npm@latest
+          if [ -n "$(npm view "@soasme/manyan-cli@$VERSION" version 2>/dev/null)" ]; then
+            echo "@soasme/manyan-cli@$VERSION is already on npm"
+          else
+            # latest only for the newest version: tags publish independently
+            latest=$(npm view @soasme/manyan-cli version 2>/dev/null || echo 0)
+            tag=latest; [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] || tag=previous
+            npm publish --access public --tag $tag
+          fi
+
   # The Rust crates (crates/): manyan-sys compiles manyan.c and manyan-std.c
   # from source; manyan wraps it.
   rust:
@@ -475,7 +612,7 @@ jobs:
   # environment.
   crates:
     if: github.ref_type == 'tag'
-    needs: [version, rust, windows-native, publish]
+    needs: [version, rust, windows-native, cli-test, publish]
     runs-on: ubuntu-latest
     environment: crates-io
     permissions:
@@ -487,6 +624,7 @@ jobs:
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
       - env:
+          GH_TOKEN: ${{ github.token }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
@@ -508,4 +646,12 @@ jobs:
             echo "manyan $VERSION is already on crates.io"
           else
             cargo publish --manifest-path crates/Cargo.toml -p manyan
+          fi
+          # manyan-cli carries the published archives' SHA-256s. Its first
+          # publish is by hand (RELEASING.md).
+          if published manyan-cli; then
+            echo "manyan-cli $VERSION is already on crates.io"
+          else
+            gh release download "v$VERSION" --pattern SHA256SUMS --output crates/manyan-cli/SHA256SUMS --clobber
+            cargo publish --manifest-path crates/Cargo.toml -p manyan-cli --allow-dirty
           fi

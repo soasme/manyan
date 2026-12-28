@@ -6,6 +6,8 @@ LDLIBS = -lm
 # TLC's StackOverflowError.
 ifneq ($(filter CYGWIN% MINGW%,$(shell uname)),)
 LDLIBS += -Wl,--stack,67108864
+# A release ships no libgcc DLL beside the executable (#1569).
+LDLIBS += -static-libgcc
 endif
 # AddressSanitizer hangs at startup on recent macOS; there, Guard Malloc
 # catches overruns and use-after-free instead.
@@ -70,7 +72,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer
+.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install
 
 all: manyan
 
@@ -94,22 +96,24 @@ PGO_USE = -fprofile-use=$(PGO) -fprofile-partial-training
 PGO_MERGE = true
 endif
 
-SRC = manyan.c manyan-std.c
+# The library, libmanyan, and the manyan command over it.
+LIB_SRC = manyan.c manyan-std.c
+SRC = manyan-cli.c $(LIB_SRC)
 HDR = manyan.h manyan-std.h
 
 manyan: $(SRC) $(HDR)
 ifeq ($(PGO_TOOLS),)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $@
 else
 	rm -rf $(PGO) && mkdir -p $(PGO)
-	$(CC) $(CFLAGS) $(PGO_GEN) $(LDFLAGS) $(SRC) $(LDLIBS) -o $(PGO)/manyan
+	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_GEN) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $(PGO)/manyan
 	LLVM_PROFILE_FILE=$(PGO)/%m.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > /dev/null
 	$(PGO_MERGE)
-	$(CC) $(CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $@
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans
+test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install
 
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
@@ -140,7 +144,7 @@ $(OBJDIR)/manyan-result: tests/result.c $(SRC) $(HDR)
 
 $(OBJDIR)/manyan-cancel: tests/cancel.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) -DMANYAN_NO_MAIN tests/cancel.c $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/cancel.c $(LIB_SRC) $(LDLIBS) -o $@
 
 test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel
 	cd tests/cancel && ../../$(OBJDIR)/manyan-cancel
@@ -152,7 +156,7 @@ test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel
 # tests/spec made again through it, with the same output.
 $(OBJDIR)/manyan-ir: tests/ir.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) -DMANYAN_NO_MAIN tests/ir.c $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/ir.c $(LIB_SRC) $(LDLIBS) -o $@
 
 $(OBJDIR)/manyan-abi: tests/abi.c $(HDR)
 	mkdir -p $(OBJDIR)
@@ -167,7 +171,7 @@ test-ir: manyan $(OBJDIR)/manyan-ir $(OBJDIR)/manyan-abi
 # (tests/fuzz_ir.c is a libFuzzer target too, built with -DFUZZING).
 $(OBJDIR)/fuzz-ir: tests/fuzz_ir.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all -DMANYAN_NO_MAIN tests/fuzz_ir.c $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all tests/fuzz_ir.c $(LIB_SRC) $(LDLIBS) -o $@
 
 fuzz-ir: $(OBJDIR)/fuzz-ir
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir $(RUNS) $(SEED)
@@ -175,7 +179,8 @@ fuzz-ir: $(OBJDIR)/fuzz-ir
 # tlasm's parsers of the manifest and the lockfile on the seeds of
 # tests/fuzz_tlasm, with the sanitizers; fuzz-tlasm-libfuzzer, which needs
 # clang, then fuzzes each for FUZZ_TIME seconds, and keeps what crashes or
-# hangs it in $(OBJDIR).
+# hangs it in $(OBJDIR). No leaks: the command's memory is its own until it
+# ends.
 FUZZ_TIME ?= 60
 $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock: tests/fuzz_tlasm.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
@@ -190,7 +195,7 @@ fuzz-tlasm-libfuzzer:
 	set -e; for t in manifest lock; do \
 	  flag=; [ $$t = lock ] && flag=-DFUZZ_LOCK; \
 	  clang $(CFLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING $$flag tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $(OBJDIR)/libfuzz-$$t; \
-	  $(OBJDIR)/libfuzz-$$t -max_total_time=$(FUZZ_TIME) -timeout=20 -rss_limit_mb=4096 -close_fd_mask=2 -print_final_stats=1 -artifact_prefix=$(OBJDIR)/$$t- $(OBJDIR)/corpus-$$t tests/fuzz_tlasm/$$t; \
+	  ASAN_OPTIONS=detect_leaks=0 $(OBJDIR)/libfuzz-$$t -max_total_time=$(FUZZ_TIME) -timeout=20 -rss_limit_mb=4096 -close_fd_mask=2 -print_final_stats=1 -artifact_prefix=$(OBJDIR)/$$t- $(OBJDIR)/corpus-$$t tests/fuzz_tlasm/$$t; \
 	done
 
 # A second check in one process prints what a first does, every global reset.
@@ -243,13 +248,17 @@ test-claims: manyan $(OBJDIR)/manyan-claims
 		|| { echo "test-claims: Narrow took 4 s or more, or failed"; exit 1; }
 	@echo "claims                     ok"
 
-# manyan.c and manyan-std.c built to link at run time, as the Python
+# The library built to link at run time, as the Python
 # package's check() loads them.
 SOEXT = $(if $(findstring Darwin,$(shell uname)),dylib,so)
 LIB = libmanyan.$(SOEXT)
 lib: $(LIB)
-$(LIB): $(SRC) $(HDR)
-	$(CC) $(CFLAGS) -shared -fPIC -DMANYAN_NO_MAIN $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
+ifeq ($(SOEXT),dylib)
+# Room for install to name it by a longer PREFIX.
+$(LIB): LDFLAGS += -Wl,-headerpad_max_install_names
+endif
+$(LIB): $(LIB_SRC) $(HDR)
+	$(CC) $(CFLAGS) -shared -fPIC $(LDFLAGS) $(LIB_SRC) $(LDLIBS) -o $@
 
 # A check killed after a checkpoint goes on from it with -recover.
 test-recover: manyan
@@ -262,6 +271,14 @@ test-worker-death: manyan
 # A check past -timeout or -memory ends itself, wherever it is.
 test-limits: manyan
 	python3 tests/limits.py ./manyan
+
+# Each output, where writing it fails as on a full disk.
+test-full-disk: manyan
+	python3 tests/full_disk.py ./manyan
+
+# Inputs nested past the stack end with TLC's StackOverflowError.
+test-too-deep: manyan
+	python3 tests/too_deep.py ./manyan
 
 # -memory whatever Linux's /proc gives, as tests/proc.c reads it (Linux only).
 # SIGTERM and SIGINT leave no scratch directory (tlasm, -backend, -join).
@@ -278,6 +295,27 @@ $(OBJDIR)/manyan-fp16: $(SRC) $(HDR)
 
 test-fpwidth: manyan $(OBJDIR)/manyan-fp16
 	python3 tests/fpwidth.py ./manyan $(OBJDIR)/manyan-fp16
+
+test-fpstop: manyan
+	python3 tests/fpstop.py ./manyan
+
+# State parents past 2^32: a build that keeps each with that added.
+$(OBJDIR)/manyan-wide: $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -DMANYAN_PARENT_BIAS=0x500000000LL $(SRC) $(LDLIBS) -o $@
+
+test-wide: $(OBJDIR)/manyan-wide
+	python3 tests/spec_runner.py $(OBJDIR)/manyan-wide
+	python3 tests/recover_runner.py $(OBJDIR)/manyan-wide
+
+# State numbers past 2^32: a build in which -fpstop numbers its states from
+# there, where a number cut to 32 bits is no state's and its use aborts.
+$(OBJDIR)/manyan-base: $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -DMANYAN_STATE_BASE=0x100000000LL $(SRC) $(LDLIBS) -o $@
+
+test-state-base: $(OBJDIR)/manyan-base
+	FPSTOP_STATE_BASE=1 python3 tests/fpstop.py $(OBJDIR)/manyan-base
 
 # -mcp's server: each tool, through one session.
 test-value-semantics: manyan
@@ -737,7 +775,7 @@ test-javascript: javascript/manyan.mjs
 	python3 tests/spec_runner.py "node $(abspath javascript/cli.js)" --strict --no-exec
 	cd javascript && node test.mjs
 
-# The Rust crates (crates/): manyan-sys builds manyan.c and manyan-std.c
+# The Rust crates (crates/): manyan-sys builds the library, manyan.c and manyan-std.c,
 # from source; manyan wraps it.
 test-rust:
 	@broken=$$(find -L crates -type l); if [ -n "$$broken" ]; then echo "links to nothing: $$broken"; exit 1; fi
@@ -758,10 +796,72 @@ site: javascript/manyan.mjs
 	cp scripts/install.sh $(OBJDIR)/site/install.sh
 	git rev-parse HEAD > $(OBJDIR)/site/commit.txt
 
-install: manyan
-	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/include
-	install manyan $(DESTDIR)$(PREFIX)/bin/manyan
+# The libraries manyan-cli.c links, statically, from pinned releases
+# (deps/build.sh), and their tests. Nothing else builds or fetches them.
+# ARCH is macOS's: arm64 or x86_64.
+ARCH ?= $(shell uname -m)
+DEPS = $(OBJDIR)/deps/$(shell uname)-$(ARCH)-$(firstword $(shell cat deps/build.sh deps/cygwin-wincrypt.h | cksum))
+ifeq ($(shell uname),Linux)
+DEPS_LDFLAGS = -static
+endif
+ifneq ($(filter CYGWIN%,$(shell uname)),)
+# else it needs cyggcc_s-seh-1.dll beside it, which the release does not carry
+DEPS_LDFLAGS = -static-libgcc
+endif
+ifeq ($(shell uname),Darwin)
+DEPS_LDFLAGS = -arch $(ARCH) -mmacosx-version-min=11.0
+endif
+
+.PHONY: deps test-deps cli-flags
+
+# make CLI_DEPS=1: the manyan command with those libraries, as releases have
+# it: manyan-cli.c uses them under MANYAN_DEPS, and on Linux manyan.c looks
+# names up with c-ares, not a static glibc's NSS. libmanyan never links them.
+ifdef CLI_DEPS
+CLI_CFLAGS = -DMANYAN_DEPS -I$(DEPS)/include
+CLI_LIBS = $$(cat $(DEPS)/link)
+ifeq ($(shell uname),Linux)
+CLI_CFLAGS += -DMANYAN_CARES
+endif
+manyan: $(DEPS)/link deps/tls.h deps/unpack.h
+endif
+
+# for a build of the command not made by the rule above
+cli-flags:
+	@echo $(CLI_CFLAGS) $(CLI_LIBS)
+
+$(DEPS)/link:
+	sh deps/build.sh $(DEPS) $(ARCH)
+
+deps: $(DEPS)/link
+
+$(DEPS)/link_test: deps/link_test.c deps/tls.h deps/unpack.h $(DEPS)/link
+	$(CC) $(CFLAGS) $(DEPS_LDFLAGS) -I$(DEPS)/include deps/link_test.c $$(cat $(DEPS)/link) -o $@
+
+test-deps: $(DEPS)/link_test
+	$(DEPS)/link_test
+	python3 deps/tls_test.py certs $(CURDIR)/$(DEPS)/bin/openssl $(DEPS)/certs
+	python3 deps/tls_test.py run $(DEPS)/certs $(DEPS)/link_test
+	python3 deps/unpack_test.py $(DEPS)/link_test
+
+$(OBJDIR)/libmanyan.a: $(LIB_SRC) $(HDR)
+	@mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) -fPIC -c manyan.c -o $(OBJDIR)/libmanyan.o
+	$(CC) $(CFLAGS) -fPIC -c manyan-std.c -o $(OBJDIR)/libmanyan-std.o
+	rm -f $@ && $(AR) rcs $@ $(OBJDIR)/libmanyan.o $(OBJDIR)/libmanyan-std.o
+
+# The library and its headers alone; the manyan command is not installed.
+install: $(LIB) $(OBJDIR)/libmanyan.a
+	install -d $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include
+	install -m 644 $(OBJDIR)/libmanyan.a $(DESTDIR)$(PREFIX)/lib/
+	install $(LIB) $(DESTDIR)$(PREFIX)/lib/
+ifeq ($(SOEXT),dylib)
+	install_name_tool -id $(PREFIX)/lib/$(LIB) $(DESTDIR)$(PREFIX)/lib/$(LIB)
+endif
 	install -m 644 manyan.h manyan-std.h $(DESTDIR)$(PREFIX)/include/
+
+test-install:
+	python3 tests/install_runner.py
 
 clean:
 	rm -f manyan libmanyan.so libmanyan.dylib javascript/manyan.mjs javascript/manyan.wasm

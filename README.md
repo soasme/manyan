@@ -22,7 +22,9 @@ The website is [manyan.julin.ai](https://manyan.julin.ai). Manyan is before
 ```sh
 curl -fsSL https://manyan.julin.ai/install.sh | sh   # the binary, to ~/.local/bin
 pip install manyan            # or: uv tool install manyan
+npx @soasme/manyan-cli DieHard  # the binary, through npm (from 0.38.0)
 npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
+cargo install manyan-cli      # the binary, through cargo (from 0.38.0)
 cargo add manyan              # Rust, in process
 ```
 
@@ -31,8 +33,8 @@ built for macOS, Linux and Windows. To build from source:
 
 ```sh
 make                          # builds ./manyan; needs a C11 compiler
-make install                  # installs to /usr/local/bin
-make install PREFIX=~/.local  # or to ~/.local/bin
+cp manyan ~/.local/bin/       # the command, anywhere on your PATH
+make install                  # the C library and its headers, under /usr/local
 ```
 
 ## A first check
@@ -45,7 +47,7 @@ repository, or with that file and
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.37.6
+manyan version 0.37.7
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:
@@ -166,7 +168,8 @@ transformation, as of the states of a system.
 ## Layout
 
 ```
-manyan.c, manyan.h          the checker and its C API
+manyan.c, manyan.h          the checker library and its C API
+manyan-cli.c                the manyan command
 manyan-std.c, manyan-std.h  the operators TLC computes in Java, on that API
 crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs

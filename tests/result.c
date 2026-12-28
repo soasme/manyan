@@ -5,6 +5,7 @@
    with exit status 99. The engine of `make test-result`. */
 #define main manyan_main
 #include "../manyan.c"
+#include "../manyan-cli.c"
 #undef main
 
 static int saved_fd, out_fd, bad;

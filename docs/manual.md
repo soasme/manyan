@@ -10,8 +10,8 @@ Annotation Standard](standards/types.md); this manual covers how to run it.
 ## Building
 
 ```sh
-make            # builds ./manyan from manyan.c and manyan-std.c; needs a C11 compiler
-make install    # installs bin/manyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
+make            # builds ./manyan from manyan-cli.c, manyan.c and manyan-std.c; needs a C11 compiler
+make install    # installs the C library, not the command: lib/libmanyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
 ```
 
 `make` builds Manyan instrumented, runs the conformance suite with it, and
@@ -137,6 +137,7 @@ those given, read and written in memory).
 | `-partitions N` | with `-coordinator`, keep the states and their fingerprints on N workers that join, not on the coordinator ([Partitions](#partitions)) |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
 | `-fpwidth N` | tell the states found apart by N bits of fingerprint, 64 (without it), 96 or 128, for models of so many states that two may have one fingerprint of 64 bits, the second then taken for found: among n states about n²/2⁶⁵ pairs do, some 24 among 30 billion. 96 and 128 add 4 and 8 bytes a state, and the time to fingerprint it a second time, by TLC's function. What TLC's fingerprints order or seed (`-fp`, `-dump`) is as without it. One process checks, whatever `-workers` says; not with `-coordinator`, `-join`, `-dfid`, `-checkpoint` or `-recover`. TLC has no such option, and the libraries have not this one |
+| `-fpstop` | on the command line only: with `-metadir`, keep every fingerprint in memory: where the set, of `-fpmem`'s size, would go to its file, stop, with the counts so far and exit status 123, and no verdict. The states still go to `-metadir`'s files. Where nothing asks which state a fingerprint is (no liveness or `\EE` property, `-dump`, `-dfid`, `-fpwidth`, `-validateTrace` or `-simulate`), the set is the fingerprints alone, 10 bytes a state when full, all allocated at once. On Linux, without `-coordinator`, `-vacuity` or `-coverage`, it holds as many states as the disk and memory do, up to 2^35 - 2, and the states' values still to expand up to 1 TiB in all; each state is also 20 bytes in `-metadir`'s files. Otherwise it holds at most 2^30 states, and the indexed set, 16 bytes a state (20 or 24 with `-fpwidth`), at most 2^29. Just before the set fills, a checkpoint is written, with or without `-checkpoint`, and kept at the stop: `-recover` with its directory and a larger `-fpmem` goes on from there. Where one level more than doubles the states found, as may be with workers, the set may fill first, and only an older checkpoint, or none, is left. Not with `-continue`, nor with `-fpwidth`, whose extra bits a checkpoint does not keep. The stop, and standard error at the end of a check, say how many it held and at how many bytes a state, to size `-fpmem` by. Each minute and at the stop, standard error says how many states the newest level has, against the one before, and, once the levels fall off, a projection of the states in all from a bell curve through their sizes. It is rough: on the tlaplus/Examples models it was tried on, 4 in 5 projections were within a factor of 2, the worst 18 times off, and many models give none until late, or never. TLC has no such option |
 | `-timeout SECONDS` | stop the check once it has run so long, a fraction too, with its counts so far and exit status 124 ([limits](#limits)) |
 | `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125; on Linux without it or `-metadir`, SIZE is the machine's or the cgroup's memory less a margin ([limits](#limits)) |
 | `-fpbits N`, `-cleanup` | accepted for TLC's command lines, and ignored |
@@ -194,6 +195,12 @@ So a file `Counter.tla` beside the spec is read before a module
 JavaScript, whose files are a directory in memory) finds modules so, and
 so does `lean/`'s `manyan-sem` (`tests/ref/scope`), but for
 `tlasm_modules/`, which it takes as `-DTLA-Library=tlasm_modules`.
+
+TLC also loads a Java override, `Counter.class` beside the spec or in a
+directory or jar of `-DTLA-Library`, in place of module `Counter`'s
+definitions. Manyan cannot run Java: it warns of one on standard error and
+checks the TLA+ definitions, so its verdict may differ from TLC's. With
+`-strict` too: the definitions are what the module means in TLA+.
 
 ## Packages: tlasm
 
@@ -576,7 +583,7 @@ SANY's table of the root module's names.
 | status | meaning |
 |---:|---|
 | 0 | no error |
-| 1 | as TLC: a state it cannot find again by its fingerprint, or a warning made an error (`-messagesAsErrors`) that ends a liveness check |
+| 1 | as TLC: a state it cannot find again by its fingerprint, or a warning made an error (`-messagesAsErrors`) that ends a liveness check. Also an output that could not be written, as on a full disk, standard output's too, by a check that would otherwise exit 0 |
 | 10 | an assumption is false |
 | 11 | deadlock |
 | 12 | an invariant is violated |
@@ -587,7 +594,7 @@ SANY's table of the root module's names.
 | 77 | a temporal property is a tautology |
 | 120 | `-typecheck`, `-symbolic`: a type error |
 | 124 | `-timeout`'s time ran out: no verdict |
-| 123 | a partition of `-partitions` is full at its `-fpmem`: no verdict |
+| 123 | the fingerprint set is full, under `-fpstop` or in a partition of `-partitions` at its `-fpmem`: no verdict |
 | 125 | `-memory`'s memory ran out, or on Linux without it the default's: no verdict |
 | 150 | the spec does not parse or fails semantic checks |
 | 151 | the configuration names what the spec does not have, or a constant invariant that is not `TRUE` |
@@ -913,7 +920,7 @@ record is. The npm package's `run` and the Python package's `manyan.run`
 give it as their languages' values; `manyan.check` gives the same from
 the library, in Python's process.
 
-Compile `manyan.c` with `-DMANYAN_NO_MAIN` to link it into another program, with
+To link the library, `manyan.c`, into another program, compile it with
 `manyan-std.c` and a call of `manyan_std_init()` before `manyan_check` for the
 operators of [std.md](std.md). `manyan_define` adds a native operator of your
 own, as std.md shows. `make lib` builds the two as `libmanyan.so`
@@ -923,6 +930,8 @@ own, as std.md shows. `make lib` builds the two as `libmanyan.so`
 
 ```sh
 make test              # tests/spec with 1 and with 4 workers, also checking each result against its report and each second check in a process against a first; recovery from checkpoints; a worker killed; the Python package
+make test-full-disk    # each output where writing it fails, as on a full disk: said, and not exit 0
+make test-too-deep     # inputs nested past the stack: StackOverflowError, not a crash
 make test-javascript   # tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)
 make site              # docs/ as the site's HTML pages, with the playground, in .obj/site (needs Python-Markdown)
 make test-corpus       # expressions over the module operators, against TLC's recorded answers (no Java)

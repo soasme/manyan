@@ -6,6 +6,7 @@
    with exit status 98. The engine of `make test-again`. */
 #define main manyan_main
 #include "../manyan.c"
+#include "../manyan-cli.c"
 #undef main
 
 #ifdef __APPLE__
@@ -61,13 +62,15 @@ int main(int argc, char **argv) {
     if (!getcwd(here, sizeof here) || system(copy) || chdir(dir)) return MANYAN_ERROR;
     if (!freopen(input, "r", stdin)) return MANYAN_ERROR;
     fflush(stdout);
-    int out = dup(1), null = open("/dev/null", O_WRONLY);
+    int out = dup(1), err = dup(2), null = open("/dev/null", O_WRONLY);
     dup2(null, 1);
+    dup2(null, 2);
     char **args = malloc(sizeof(char *) * (size_t)(argc + 1));   /* main's strtok cuts its arguments */
     for (int i = 0; i <= argc; i++) args[i] = argv[i] ? strdup(argv[i]) : NULL;
     manyan_main(argc, args);
     fflush(stdout);
     dup2(out, 1);
+    dup2(err, 2);
     if (chdir(here)) return MANYAN_ERROR;
     snprintf(copy, sizeof copy, "rm -rf %s", dir);
     if (system(copy) || !freopen(input, "r", stdin)) return MANYAN_ERROR;

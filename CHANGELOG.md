@@ -1,5 +1,18 @@
 Unreleased:
 
+2026-12-29 0.37.7:
+
+Manyan 0.37.7: the Windows zip and wheels start again on a machine without Cygwin. Since 0.36.0 they needed Cygwin's libgcc DLL on PATH and failed to start without it; that runtime is now built into manyan.exe. Install: https://manyan.julin.ai/install.sh
+
+Fix:
+
+- The Windows release (the zip and the win_amd64 and win_arm64 wheels)
+  imported cyggcc_s-seh-1.dll, which it did not ship, so on a machine
+  without Cygwin manyan.exe did not start. It now links libgcc
+  statically. release.yml checks that every DLL the files import is in
+  the zip or in Windows itself, and runs the zip and the wheels with
+  only System32 on PATH (#1569).
+
 2026-12-29 0.37.6:
 
 Manyan 0.37.6: a soundness fix. Under a VIEW, an error in a fairness action on a successor that has the view of a state already found is now reported, as TLC does; before, the check could pass. Install: https://manyan.julin.ai/install.sh

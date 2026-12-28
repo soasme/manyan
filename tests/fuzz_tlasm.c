@@ -19,6 +19,7 @@ static _Noreturn void fuzz_exit(int status);
 #define exit(status) fuzz_exit(status)
 #define main manyan_main
 #include "../manyan.c"
+#include "../manyan-cli.c"
 #undef main
 #undef exit
 
@@ -30,7 +31,7 @@ static _Noreturn void fuzz_exit(int status) {
 static char fixture[64];   /* a workspace's directory, with a "/" */
 static long whole;       /* inputs every stage of which ran to its end */
 
-static void put(const char *name, const char *text) {
+static void seed_file(const char *name, const char *text) {
     char path[128];
     snprintf(path, sizeof path, "%s%s", fixture, name);
     FILE *f = fopen(path, "wb");
@@ -60,16 +61,16 @@ static void setup(void) {
         snprintf(path, sizeof path, "%s%s", fixture, dirs[i]);
         if (mkdir(path, 0700)) abort();
     }
-    put("M.tla", "---- MODULE M ----\n====\n");
-    put("M.cfg", "");
-    put("m/tlasm.json", MEMBER);
-    put("m/M.tla", "---- MODULE M ----\n====\n");
-    put("modules/R.tla", "---- MODULE R ----\n====\n");
-    put("n/tlasm.json", "{\"tlasm\": 1, \"name\": \"n\", \"version\": \"1.2.3\"}");
+    seed_file("M.tla", "---- MODULE M ----\n====\n");
+    seed_file("M.cfg", "");
+    seed_file("m/tlasm.json", MEMBER);
+    seed_file("m/M.tla", "---- MODULE M ----\n====\n");
+    seed_file("modules/R.tla", "---- MODULE R ----\n====\n");
+    seed_file("n/tlasm.json", "{\"tlasm\": 1, \"name\": \"n\", \"version\": \"1.2.3\"}");
 }
 
 /* What a stage leaves to the next: static, for a longjmp to keep it. */
-static Json *m, *l;
+static CliJson *m, *l;
 static TlWorkspace w;
 static TlPackages ps;
 static TlReqs q;
@@ -99,11 +100,11 @@ __attribute__((unused)) static int manifest(const char *text) {
                 if (!strcmp(q.v[r].how, "version")) STAGE(tl_in_range(q.v[r].spec, (long long[3]){1, 2, 3}));
         }
     STAGE(q = (TlReqs){0}; tl_require(&q, m, "dependencies", "a package", 0, &w, -1));   /* a fetched one's */
-    STAGE(Json *models = json_get(m, "models");
+    STAGE(CliJson *models = cli_json_get(m, "models");
           for (int i = 0; models && models->kind == 'a' && i < models->n; i++) tl_model(fixture, "", models->v[i], i));
     STAGE(tl_member_requires(&w));
     /* -add writes it back: as what reads the same */
-    STAGE(Buf a = {0}; Buf b = {0}; tl_write(&a, m, 0); tl_write(&b, tl_parse(a.s, "tlasm.json written back"), 0);
+    STAGE(CliBuf a = {0}; CliBuf b = {0}; tl_write(&a, m, 0); tl_write(&b, tl_parse(a.s, "tlasm.json written back"), 0);
           if (a.n != b.n || memcmp(a.s, b.s, a.n)) abort());
     return clean;
 }
@@ -135,10 +136,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 #ifdef FUZZ_LOCK
     whole += lock(text, second);
 #else
-    if (*second) put("m/tlasm.json", second);
+    if (*second) seed_file("m/tlasm.json", second);
     whole += manifest(text);
     if (*second) {
-        put("m/tlasm.json", MEMBER);
+        seed_file("m/tlasm.json", MEMBER);
     }
 #endif
     free(text);

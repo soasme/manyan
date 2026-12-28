@@ -7,6 +7,7 @@
 #define RESULTS_LOG2 16
 #define main manyan_main
 #include "../manyan.c"
+#include "../manyan-cli.c"
 #undef main
 
 int main(int argc, char **argv) {

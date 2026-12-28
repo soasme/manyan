@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 55 of module atat_written_except failed.
+Attempted to check equality of string "z" with non-string:
+0
+exit 10

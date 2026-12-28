@@ -1,0 +1,4 @@
+manyan: warning: Lights.class is a Java override of module Lights, which TLC loads in place of its definitions; manyan cannot run it and uses the TLA+ definitions
+Error: Invariant Lit is violated by the initial state:
+x = FALSE
+exit 12

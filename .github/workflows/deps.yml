@@ -1,0 +1,156 @@
+# The libraries the CLI links statically (deps/build.sh): builds them on each
+# platform manyan is released for, calls each, and checks that TLS verification
+# refuses bad certificates. release.yml runs it before publishing.
+name: deps
+
+on:
+  workflow_call:
+  # main's caches are the ones pull requests and tags can restore
+  push:
+    branches: [main]
+    paths: ["deps/**", ".github/workflows/deps.yml"]
+  pull_request:
+    paths: ["deps/**", "scripts/notices*.sh", ".github/workflows/deps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        with:
+          path: .obj/deps
+          key: deps-${{ matrix.runner }}-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+      - run: make test-deps
+      - name: The command links them, and each is noticed
+        run: |
+          make CLI_DEPS=1 LDFLAGS="-static -Wl,-Map=manyan.map"
+          sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > /dev/null
+          python3 tests/tlasm.py ./manyan
+          sh tests/join_lookup.sh ./manyan
+      - name: Static, and trusting what the system trusts
+        run: |
+          d=$(dirname .obj/deps/*/link_test)
+          ls -l $d/link_test
+          if ldd $d/link_test; then echo "::error::link_test is not static"; exit 1; fi
+          sudo cp $d/certs/ca.pem /usr/local/share/ca-certificates/manyan-test.crt
+          sudo update-ca-certificates
+          python3 deps/tls_test.py run --trusted $d/certs $d/link_test
+      # curl answers "localhost" itself; a peer's name goes to getaddrinfo,
+      # which in a static executable reads the host's nsswitch.conf
+      - name: Name lookup on other distributions
+        run: |
+          d=$(dirname .obj/deps/*/link_test)
+          docker network create names
+          docker run -d --name peer --network names alpine:3.23 sleep 600
+          for image in alpine:3.23 debian:11 fedora:44; do
+            echo "== $image"
+            docker run --rm $image sh -c 'grep "^hosts:" /etc/nsswitch.conf || true'
+            status=0
+            docker run --rm --network names -v "$PWD:$PWD" -w "$PWD" $image $d/link_test https://peer:1/ || status=$?
+            # 7: the name resolved, and nothing listens on the port
+            [ $status = 7 ] || { echo "::error::$image: exit $status, want 7"; exit 1; }
+          done
+          docker rm -f peer
+          docker network rm names
+      - name: The same executable on other distributions
+        run: |
+          d=$(dirname .obj/deps/*/link_test)
+          cp $d/certs/ca.pem "$RUNNER_TEMP/ca.pem"
+          run="docker run --rm --network host -v $PWD:$PWD -w $PWD"
+          for image in alpine:3.23 debian:11 fedora:44; do
+            echo "== $image"
+            $run $image $d/link_test
+            # its own bundle's path, holding the test CA only
+            path=/etc/ssl/certs/ca-certificates.crt
+            case $image in fedora:*) path=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem ;; esac
+            python3 deps/tls_test.py run --trusted $d/certs $run -v "$RUNNER_TEMP/ca.pem:$path:ro" $image $d/link_test
+          done
+
+  # one runner for both architectures: macOS runners are few
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        with:
+          path: .obj/deps
+          key: deps-macos-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+      - run: softwareupdate --install-rosetta --agree-to-license
+      - run: make test-deps ARCH=arm64
+      - run: make test-deps ARCH=x86_64
+      - name: The command links them, and each is noticed
+        run: |
+          make CLI_DEPS=1 LDFLAGS=-Wl,-map,manyan.map
+          sh scripts/notices.sh manyan.map .obj/deps/Darwin-arm64-*/THIRD-PARTY-NOTICES > /dev/null
+          if otool -L manyan | tail -n +2 | grep -v -e '^[[:space:]]/usr/lib/' -e '^[[:space:]]/System/'; then exit 1; fi
+          python3 tests/tlasm.py ./manyan
+      - name: Only the system's libraries, and trusting what the system trusts
+        run: |
+          for t in .obj/deps/*/link_test; do
+            file $t
+            ls -l $t
+            otool -L $t
+            if otool -L $t | tail -n +2 | grep -v -e '^[[:space:]]/usr/lib/' -e '^[[:space:]]/System/'; then exit 1; fi
+          done
+          a=$(echo .obj/deps/Darwin-arm64-*)
+          sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain $a/certs/ca.pem
+          for d in .obj/deps/*; do
+            python3 deps/tls_test.py run --trusted $a/certs $d/link_test
+          done
+
+  # the release's Windows executable is Cygwin's
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: C:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
+    env:
+      CHERE_INVOKING: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@v7
+      - uses: cygwin/cygwin-install-action@v4
+        with:
+          packages: gcc-core make python3 perl curl w32api-headers
+      - uses: actions/cache@v4
+        with:
+          path: .obj/deps
+          key: deps-cygwin-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+      - run: make test-deps
+      - name: The command links them, and each is noticed
+        run: |
+          make CLI_DEPS=1 LDFLAGS=-Wl,-Map=manyan.map
+          sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > /dev/null
+          ./manyan.exe -version
+      # The runner's image has every root Windows would fetch; a container of
+      # Windows Server has what a fresh machine has, where cacert.pem, beside
+      # the executable, must do.
+      - name: Real sites, on the runner and on a fresh Windows
+        run: |
+          d=$(dirname .obj/deps/*/link_test.exe)
+          mkdir fresh
+          cp $d/link_test.exe $d/cacert.pem /usr/bin/cygwin1.dll fresh/
+          for url in https://github.com https://www.actalis.com https://www.harica.gr; do
+            $d/link_test.exe $url
+            docker run --rm -v "$(cygpath -w $PWD/fresh):C:\\t" mcr.microsoft.com/windows/servercore:ltsc2025 'C:\t\link_test.exe' $url
+          done
+      - name: Only Cygwin's and Windows' libraries, and trusting what Windows trusts
+        run: |
+          d=$(dirname .obj/deps/*/link_test.exe)
+          ls -l $d/link_test.exe
+          cygcheck $d/link_test.exe
+          if cygcheck $d/link_test.exe | grep -i '\\cyg[^\\]*\.dll' | grep -iv cygwin1.dll; then
+            echo "::error::link_test needs a DLL the release does not carry"; exit 1
+          fi
+          certutil -addstore -f Root "$(cygpath -w $d/certs/ca.pem)"
+          python3 deps/tls_test.py run --trusted $d/certs $d/link_test

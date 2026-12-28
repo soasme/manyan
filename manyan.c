@@ -790,6 +790,7 @@ static int as_worker;   /* expanding a state, as a worker of TLC: the search is 
 static int exit_requested;   /* TLCSet("exit", TRUE) */
 static const char *dist_port;   /* -coordinator PORT: workers on other machines may join the search */
 static int fp_width;            /* -fpwidth, which only the executable has: ManyanOptions takes no more fields (tests/abi.c) */
+static int fp_stop;             /* -fpstop, likewise */
 static int dist_remote;         /* this process is such a worker (-join) */
 static int partitions;          /* -partitions N: the states and their fingerprints are kept by N workers */
 static double part_budget;      /* -fpmem, of each partition's fingerprints */
@@ -942,6 +943,9 @@ static void fp_leave(Expr *where) { fp_depth -= where != NULL; }
    through. */
 static int tracking;   /* 1 while replaying an error; 2 while counting coverage, which does not */
 
+/* A state's number: past 2^31 under -fpstop (#1149). */
+typedef int64_t StateId;
+
 /* -vacuity: each disjunct, implication antecedent, ~> and fairness the
    pass after the check looks at, and whether it ever did anything. */
 typedef struct { Expr *e, *loc; Env *env; char kind, did; } Vacuum;   /* what is noted is e in env, and told of at loc */
@@ -962,7 +966,7 @@ static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
 static void print_empty_stack(void);
 static void print_evaluating(void);
-static int tlc_fails_twice(int s);
+static int tlc_fails_twice(StateId s);
 static void live_replay(void);
 static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
 
@@ -1801,6 +1805,7 @@ static void print_operand(Buf *b, Value *v) {
 static int subset_paren(Value *s) { return s->kind == V_INTERVAL || (s->kind == V_LAZY && s->lazy >= L_CUP); }
 
 static int printing_kept;   /* printing as ToString */
+static int printing_held;   /* printing for an error: what carries a written order, in it */
 
 static void print_value(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
@@ -1899,7 +1904,7 @@ static void print_value(Buf *b, Value *v) {
         } else if (printed_as_record(v)) {
             buf_puts(b, "[");
             for (int i = 0; i < v->n; i++) {
-                size_t k = printing_kept ? manyan_kept(v, (size_t)i) : (size_t)i;
+                size_t k = printing_kept || (printing_held && v->kind == V_FCN && v->u.fcn.kept) ? manyan_kept(v, (size_t)i) : (size_t)i;
                 if (i) buf_puts(b, ", ");
                 buf_printf(b, "%s |-> ", S(v->u.fcn.keys[k]->u.i));
                 print_value(b, v->u.fcn.vals[k]);
@@ -2005,7 +2010,7 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
     int seplen = (int)strlen(sep), divlen = (int)strlen(div), divpad = 4;
     char *inner = pad_more(pad, divpad);
     for (int i = 0; i < f->n; i++) {
-        size_t k = printing_kept ? manyan_kept(f, (size_t)i) : (size_t)i;
+        size_t k = printing_kept || (printing_held && f->kind == V_FCN && f->u.fcn.kept) ? manyan_kept(f, (size_t)i) : (size_t)i;
         Value *key = f->u.fcn.keys[k], *val = f->u.fcn.vals[k];
         char *ks = record ? S(key->u.i) : value_str(key);
         char *vs = value_str(val);
@@ -2058,6 +2063,14 @@ static char *pretty(Value *v) {
     Buf b = {0};
     pp_format(&b, v, 80, 0, "");
     return buf_take(&b);
+}
+
+/* v for an error as TLC has it, which may not have sorted a function @@ made. */
+static char *as_kept(Value *v) {
+    printing_held++;
+    char *text = pretty(v);
+    printing_held--;
+    return text;
 }
 
 /* ---------------------------------------------------------------- environments */
@@ -2113,6 +2126,14 @@ static Value *filter_member_test(Value *s, Value *v, int member);
 
 static int vcmp(Value *a, Value *b);
 static int veq(Value *a, Value *b);
+static const int in_order[1];   /* kept of a record TLC has put in order */
+
+/* As TLC's FcnRcdValue, which sorts itself to be compared: a function @@
+   made is printed and enumerated in order from then on. A record is left:
+   the checker compares some that TLC has not. */
+static inline void compared(Value *v) {
+    if (v->kind == V_FCN && v->u.fcn.kept && v->made != MADE_RECORD) v->u.fcn.kept = NULL;
+}
 static int64_t k_subset_count(Value *s, int64_t *k);
 static int64_t powerset_count(Value *s);
 
@@ -2267,6 +2288,7 @@ static inline int identical(Value *a, Value *b) { return a == b && (!lambdas_mad
 
 static int vcmp(Value *a, Value *b) {
     if (a->kind == b->kind && ID_ATOM(a->kind)) return (a->u.i > b->u.i) - (a->u.i < b->u.i);
+    compared(a), compared(b);
     if (identical(a, b)) return 0;
     if (a->kind == b->kind && (a->kind == V_SET || a->kind == V_TUPLE)) {   /* of atoms, as the cases below */
         if (a->n != b->n) return a->n < b->n ? -1 : 1;
@@ -2430,6 +2452,7 @@ static int holds_huge(Value *v) {
 }
 
 static int veq(Value *a, Value *b) {
+    compared(a), compared(b);
     /* a value is equal to itself, but TLC counts an interval to say so (#854) */
     if (identical(a, b) && (!huge_intervals || strict || !holds_huge(a))) return 1;
     if (a->kind == V_LAMBDA || b->kind == V_LAMBDA) realize_both(&a, &b);
@@ -3292,6 +3315,7 @@ static void sort_printed(Value *s) {
 }
 
 static int set_member(Value *v, Value *s) {
+    compared(v);   /* as TLC's sets, to seek it */
     if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
         return element_of(v, s);
     fp_enter(s->u.l.expr);   /* a failing test goes through the set's source, as TLC's */
@@ -3699,13 +3723,14 @@ static Value *fcn_apply(Value *f, Value *a, Expr *where) {
     if (f->made >= MADE_LAMBDA)
         fail("In applying the function\n%s,\nthe first argument is:\n%s\nwhich is not in its domain.\n", pretty(f), pretty(a));
     fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
-         pretty(f), pretty(a));
+         as_kept(f), pretty(a));
 }
 
 static Value *fcn_domain(Value *f) {
     if (f->kind == V_LAMBDA) return f->u.l.a;
     if (f->kind == V_TUPLE) return mk_interval(1, f->n);
     if (f->range && f->made != MADE_RECORD && f->n) return mk_interval(f->u.fcn.keys[0]->u.i, f->u.fcn.keys[f->n - 1]->u.i);
+    compared(f);
     Value *s = mk_set(f->n);
     for (int i = 0; i < f->n; i++) s->u.set.elems[i] = f->u.fcn.keys[i];
     return s;
@@ -5966,6 +5991,7 @@ static Expr *parse_assume_prove(Tok *t, Tok *box, int ordinary) {
 
 /* A module: ---- MODULE Name ---- units ====. */
 static Module *parse_module(Module *outer) {
+    too_deep_if_low();   /* a module nests in another */
     Module *m = NEW(Module);
     m->outer = outer;
     m->toks = P->t, m->ntoks = P->n;   /* its file's, a nested module's too */
@@ -7383,11 +7409,6 @@ static Json *json_get(Json *j, const char *key) {
     return NULL;
 }
 
-static const char *json_str(Json *j, const char *key) {
-    Json *v = json_get(j, key);
-    return v && v->kind == 's' ? v->s : NULL;
-}
-
 #ifdef _WIN32
 /* The absolute path of path, its separators / (PATH_MAX characters at most). */
 static char *tl_realpath(const char *path, char *real) {
@@ -7469,6 +7490,11 @@ static char *tlasm_root(const char *dir) {
     char *root = tlasm_nearest(dir);
     return root ? tlasm_workspace(root, tlasm_manifest) : NULL;
 }
+#if defined(__CYGWIN__) || defined(_WIN32)
+#define PATH_SEPARATOR ";"   /* as Java's File.pathSeparator */
+#else
+#define PATH_SEPARATOR ":"
+#endif
 static char *tlasm_project;   /* the spec's, found once a check (tlasm_looked) */
 static int tlasm_looked;
 
@@ -7491,11 +7517,7 @@ static Module *read_module(int name, Module *from) {
        before the standard modules; separated as Java's File.pathSeparator */
     int *dirs = prop("-DTLA-Library");
     for (const char *d = *dirs == intern("-DTLA-Library") ? "" : S(*dirs); !file && *d; ) {
-#if defined(__CYGWIN__) || defined(_WIN32)
-        size_t n = strcspn(d, ";");
-#else
-        size_t n = strcspn(d, ":");
-#endif
+        size_t n = strcspn(d, PATH_SEPARATOR);
         path = xrealloc(path, n + strlen(S(name)) + 8);
         sprintf(path, "%.*s/%s.tla", n ? (int)n : 1, n ? d : ".", S(name));
         file = n > 4 && (!strncmp(d + n - 4, ".jar", 4) || !strncmp(d + n - 4, ".zip", 4)) ? read_jar(path, n) : read_file(path);
@@ -7564,6 +7586,39 @@ static Module *module_seen(int name, Module *from, int at) {
         for (int i = 0; i < o->nnested; i++) if (o->nested[i]->name == name && o->nested[i]->end < at) return o->nested[i];
     Module *path[64], *n = extended_nested(name, from, path, 0);
     return n ? n : read_as_file(name);
+}
+
+/* Whether NAME.class is where TLC looks for a module's Java override: the
+   spec's directory, then each directory or jar of -DTLA-Library. */
+static int override_beside(const char *name) {
+    char *path = xmalloc(strlen(spec_dir) + strlen(name) + 8), *found;
+    sprintf(path, "%s%s.class", spec_dir, name);
+    found = read_file(path);
+    int *dirs = prop("-DTLA-Library");
+    for (const char *d = *dirs == intern("-DTLA-Library") ? "" : S(*dirs); !found && *d; ) {
+        size_t n = strcspn(d, PATH_SEPARATOR);
+        path = xrealloc(path, n + strlen(name) + 8);
+        sprintf(path, "%.*s/%s.class", n ? (int)n : 1, n ? d : ".", name);
+        found = n > 4 && (!strncmp(d + n - 4, ".jar", 4) || !strncmp(d + n - 4, ".zip", 4)) ? read_jar(path, n) : read_file(path);
+        d += n + !!d[n];
+    }
+    int beside = found != NULL;
+    xfree(found);
+    xfree(path);
+    return beside;
+}
+
+/* TLC loads a module's Java override in place of its definitions, which may
+   give another verdict: said of each. The definitions are the module's TLA+
+   meaning, so -strict checks them too. */
+static void check_overrides(Module *root) {
+    for (int i = -1; i < nmodules; i++) {
+        Module *m = i < 0 ? root : modules[i];
+        if (m->standard || m->outer || (i >= 0 && m == root) || !override_beside(S(m->name))) continue;
+        fprintf(stderr, "manyan: warning: %s.class is a Java override of module %s, which TLC loads in place of its definitions; "
+                "manyan cannot run it and uses the TLA+ definitions%s\n", S(m->name), S(m->name),
+                strict ? "" : ", so its verdict may differ from TLC's");
+    }
 }
 
 static Module *load_module(int name, Module *from, int at) {
@@ -12337,6 +12392,7 @@ static void resolve_module(Module *m) {
         stop(MANYAN_ERROR_PARSE);
     }
     if (m->resolved) return;
+    too_deep_if_low();
     m->resolved = 1;
     int found = nsemantic_found;
     Module *saved = cur_module;
@@ -14678,6 +14734,9 @@ static Value *except_along(Value *f, Path *p, int i, Value **keys, Expr *val, Ct
     if (f->kind == V_FCN && f->made == MADE_RECORD && key->kind != V_STR) fail("Attempted to access record by a non-string argument: %s", pretty(key));
     if (f->kind == V_FCN && f->range && f->made != MADE_RECORD && key->kind != V_INT)   /* TLC's EXCEPT makes it a function over the interval */
         fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(key));
+    /* TLC compares the key with each of a function it has not sorted, as written: which fails to compare */
+    if (f->kind == V_FCN && f->made != MADE_RECORD && f->u.fcn.kept)
+        for (int j = 0; j < f->n && !veq(f->u.fcn.keys[manyan_kept(f, (size_t)j)], key); j++) {}
     int k = f->kind == V_LAMBDA ? -1 : fcn_index(f, key);
     if (f->kind == V_LAMBDA ? !set_member(key, f->u.l.a) : k < 0) { warn_except(where->args[0]); return f; }
     Value *old = k >= 0 ? f->u.fcn.vals[k] : fcn_apply(f, key, where);
@@ -15534,19 +15593,18 @@ static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
         int i = e->field;
         if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) e->field = i = fcn_index(r, field);
         if (i < 0) {
-            int kept = r->u.fcn.kept != NULL;   /* one that knows the order it was made in, as TLC prints it here */
-            printing_kept += kept;
-            const char *text = pretty(r);
-            printing_kept -= kept;
-            fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), text);
+            fail_at(e, "Attempted to select nonexistent field \"%s\" from the record\n%s", S(e->op), as_kept(r));
         }
         return r->u.fcn.vals[i];
     }
     if (r->kind == V_TUPLE || r->range) fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(field));
     /* TLC compares each element of the domain with the field, in order. */
-    for (int i = 0; i < r->n; i++) if (veq(r->u.fcn.keys[i], field)) return r->u.fcn.vals[i];
+    for (int i = 0; i < r->n; i++) {
+        size_t k = manyan_kept(r, (size_t)i);
+        if (veq(r->u.fcn.keys[k], field)) return r->u.fcn.vals[k];
+    }
     fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
-         pretty(r), pretty(field));
+         as_kept(r), pretty(field));
 }
 
 static __attribute__((noinline)) Value *ev_except(Expr *e, Ctx c) {
@@ -16020,7 +16078,6 @@ static Value *apply_oper(Value *op, Value **args, int n, Expr *where) {
 
 /* TLC's normalize of a function: a lambda is made a function, and a record's
    fields are put in order, where they were as written. */
-static const int in_order[1];   /* kept of a record so put */
 static void normalize(Value *v) {
     if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;
     else if (v->kind == V_FCN && v->made == MADE_RECORD) v->u.fcn.kept = (int *)in_order;
@@ -16040,6 +16097,7 @@ static void materialize(Value *v) {
     }
     if (!is_fcn(v)) return;
     normalize(v);
+    compared(v);
     for (int i = 0; i < v->n; i++) materialize(v->u.fcn.vals[i]);
 }
 
@@ -16943,6 +17001,19 @@ static Value *printable(Value *v, const char *null) {
 #define NORMALIZED "Cannot invoke \"tlc2.value.impl.Value.deepNormalize()\" because \"values[i]\" is null"
 
 static FILE *user_file;   /* where Print writes, -userFile; NULL for standard output */
+static int unwritten;     /* an output was lost: the check does not end as successful */
+static void cannot_write(const char *path) {
+    fprintf(stderr, "manyan: cannot write %s\n", path);
+    unwritten = 1;
+}
+/* Closes f, written at path: whether all that was written is there, which
+   on a full disk it may not be, and else said so. */
+static int close_written(FILE *f, const char *path) {
+    int lost = ferror(f);
+    if (!fclose(f) && !lost) return 1;
+    cannot_write(path);
+    return 0;
+}
 static int reprinting;    /* a constant computed again, which has printed */
 static int expansion_printed;   /* since the state being expanded began */
 static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
@@ -19674,10 +19745,12 @@ typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *f
 
 static Action *actions;
 static int nactions;
+#define ACTIONS_MOST (1 << 20)   /* a state keeps its action in 21 bits, signed (StateRec) */
 
 static Expr *split_call;   /* the innermost call split into its body */
 
 static void add_action(Expr *e, Ctx c, int name, Expr *loc, Def *op) {
+    if (nactions >= ACTIONS_MOST) { fputs("manyan: too many actions\n", stderr); stop(MANYAN_ERROR); }
     actions = xrealloc(actions, sizeof(Action) * (size_t)(nactions + 1));
     Expr *site = split_call && split_call->n && split_call->def->body == e ? split_call : e;
     actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL, site};
@@ -20429,6 +20502,7 @@ static int nsymmetry;       /* the permutations of model values */
 
 static uint64_t value_hash(Value *v) {
     uint64_t sum = 0;
+    compared(v);   /* as TLC, which sorts what it fingerprints */
     switch (v->kind) {
     case V_BOOL: case V_INT: case V_STR: case V_MODEL: return elem_hash(v);
     case V_BIG: {
@@ -20648,6 +20722,7 @@ static Value *decode(const char **p) {
         }
         return decoded_ids[id] ? decoded_ids[id] : (decoded_ids[id] = decode(&q));
     }
+    too_deep_if_low();   /* a value nests as deep as a behavior makes it */
     char tag = *(*p)++;
     uint64_t sum = 0;
     switch (tag) {
@@ -20760,9 +20835,23 @@ static uint64_t fp_encoded(uint64_t fp, const char **p) {
     }
 }
 
-/* A state's fingerprint, its parent, and its offset in the store, 40
-   bits, beside the action that found it, 24: 20 bytes. */
-typedef struct { uint32_t fp_lo, fp_hi; int parent; uint32_t off_lo, off_hi_action; } StateRec;
+/* A state's fingerprint, its offset in the store, 40 bits, its parent, 35,
+   and the action that found it, 21: 20 bytes. high holds the offset's top 8
+   bits, the parent's top 3 and the action, from its lowest bit up. The parent
+   is kept as parent + 1, 0 for none, so that 2^35 - 2 states can be one. */
+typedef struct { uint32_t fp_lo, fp_hi, parent_lo, off_lo, high; } StateRec;
+#define PARENT_SHIFT 8
+#define ACTION_SHIFT 11
+/* A test's: what every parent kept has added, so that none fits 32 bits. */
+#ifndef MANYAN_PARENT_BIAS
+#define MANYAN_PARENT_BIAS 0
+#endif
+
+static inline StateRec state_rec(uint64_t fp, int64_t parent, size_t off, int action) {
+    uint64_t p = parent < 0 ? 0 : (uint64_t)(parent + 1) + MANYAN_PARENT_BIAS;   /* parent: from the base */
+    return (StateRec){(uint32_t)fp, (uint32_t)(fp >> 32), (uint32_t)p, (uint32_t)off,
+                      (uint32_t)((uint64_t)off >> 32 & 0xff) | (uint32_t)(p >> 32 & 7) << PARENT_SHIFT | (uint32_t)action << ACTION_SHIFT};
+}
 typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps, (target, action) pairs */
 
 /* The states a search can hold: with -metadir as many as an int indexes,
@@ -20770,25 +20859,49 @@ typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps
    store. The arrays of an element per state are mapped this long: they
    are sparse, taken as they are touched. */
 #define MAX_STATES (metadir ? INT_MAX >> metadir_shift() : 1 << 29)
-#define STORE_BYTES ((size_t)1 << (metadir ? 38 - metadir_shift() : 36))
+#define STORE_BYTES ((size_t)1 << (metadir ? (big_search() ? 39 : 38) - metadir_shift() : 36))
 static int metadir_shift(void);
+static int big_search(void);
+/* A search of big_search's has as many records as a parent can name, and a
+   store, with the workers' half, as far as an offset reaches. */
+#define MAX_RECORDS (big_search() ? (((int64_t)1 << 35) - 2) >> metadir_shift() : (int64_t)MAX_STATES)
 
 /* The bytes of vals, the values states share, which are far fewer than
    the states'; one that finds no room is kept whole. Every byte reserved
    costs each worker's fork and exit. */
-#define VALS_BYTES (STORE_BYTES >> 4)
+#define VALS_BYTES ((size_t)1 << (metadir ? 34 - metadir_shift() : 32))
 
 static StateRec *states;
+static StateId nstates, capstates;   /* the next state's number; the records states has room for */
 
-static inline uint64_t state_fp(int s) { return (uint64_t)states[s].fp_hi << 32 | states[s].fp_lo; }
-static inline size_t state_off(int s) { return (size_t)((uint64_t)(states[s].off_hi_action & 0xff) << 32 | states[s].off_lo); }
-static inline int state_action(int s) { return (int32_t)states[s].off_hi_action >> 8; }
-static int *level_at, nlevels, caplevels;   /* the first state of each level: states are added level by level */
+/* A test's (test-state-base): the number -fpstop's first state has, so that a
+   number cut to 32 bits is no state's and its use aborts. 0 otherwise. */
+#ifdef MANYAN_STATE_BASE
+static StateId state_base;
+static inline StateRec *state_at(StateId s) {
+    if (s < state_base || s - state_base >= capstates) abort();
+    return &states[s - state_base];
+}
+#else
+#define state_base ((StateId)0)
+static inline StateRec *state_at(StateId s) { return &states[s]; }
+#endif
+static inline StateId state_count(void) { return nstates - state_base; }
+static inline uint64_t state_fp(StateId s) { return (uint64_t)state_at(s)->fp_hi << 32 | state_at(s)->fp_lo; }
+static inline size_t state_off(StateId s) { return (size_t)((uint64_t)(state_at(s)->high & 0xff) << 32 | state_at(s)->off_lo); }
+static inline int state_action(StateId s) { return (int32_t)state_at(s)->high >> ACTION_SHIFT; }
+/* The state s was found from, or -1 for an initial state. */
+static inline StateId state_parent(StateId s) {
+    uint64_t p = (uint64_t)(state_at(s)->high >> PARENT_SHIFT & 7) << 32 | state_at(s)->parent_lo;
+    return p ? (StateId)(p - 1 - MANYAN_PARENT_BIAS) + state_base : -1;
+}
+static StateId *level_at;
+static int nlevels, caplevels;   /* the first state of each level: states are added level by level */
 
 static int depth_last;   /* the level state_depth found last: it is asked of one level's states in a row */
 
 /* The level of state s, 1 for an initial state. */
-static int state_depth(int s) {
+static int state_depth(StateId s) {
     int at = depth_last;
     if (at < nlevels && level_at[at] <= s && (at + 1 == nlevels || level_at[at + 1] > s)) return at + 1;
     int lo = 0, hi = nlevels;   /* the last level that starts at or before s */
@@ -20801,7 +20914,6 @@ static int state_depth(int s) {
 }
 static Edges *state_edges;   /* each state's, kept for liveness checking */
 static int capedges;
-static int nstates, capstates;
 static Buf store;   /* the states' values, each state's in turn */
 static Buf vals;    /* the values states share, interned: apart from the states, so that those expanded can go */
 /* The fingerprint set: open addressing on the fingerprint, each slot its
@@ -20830,7 +20942,14 @@ static int nworkers = 1;   /* processes expanding states; with more than one, th
 static int tlc_nworkers = 1;   /* TLC's workers, as -workers asks, though Manyan may use fewer */
 static FpSlot *fp_table;
 static int fp_size;
-static int fp_cap;            /* the slots the table may grow to, then its states go to the file; 0 for no end */
+static int64_t fp_cap;        /* the slots the table may grow to, then its states go to the file; 0 for no end */
+static double fp_budget;      /* -fpmem's bytes, with -metadir */
+/* -fpstop, where nothing asks which state a fingerprint is: in place of the
+   table and fp_recent, the fingerprints alone, 8 bytes a slot, four slots
+   in five used, all of -fpmem's size at once. fp_cap is then twice the
+   states they hold, as where half the table is used. */
+static uint64_t *fp_compact;
+static size_t fp_slots;
 static int fp_spilled;        /* the states in the runs; the table has the later ones */
 static int intern_frozen;     /* workers are at a level: the tables keep their size */
 static uint64_t *fp_recent;   /* with runs, the table's states' fingerprints, from the first not in them: no record is read */
@@ -20883,9 +21002,18 @@ static int fp_find_run(const FpRun *r, uint64_t fp, Value **st, int64_t level) {
     return -1;
 }
 
+/* fp's slot in fp_compact, or the empty one it goes in; 0 is kept as
+   another fingerprint, as two of one fingerprint are one state. */
+static uint64_t *compact_slot(uint64_t fp) {
+    size_t j = (size_t)((fp = fp ? fp : ~fp) % fp_slots);
+    while (fp_compact[j] && fp_compact[j] != fp) j = j + 1 < fp_slots ? j + 1 : 0;
+    return &fp_compact[j];
+}
+
 /* fp_find; wide: whether -fpwidth. Each of the two is compiled for itself,
    as the further bits' cost the search without them would pay. */
 static inline __attribute__((always_inline)) int fp_probe(uint64_t fp, Value **st, int64_t level, int wide) {
+    if (!wide && fp_compact) return *compact_slot(fp) ? 0 : -1;   /* 0 for any: it keeps no index */
     if (!fp_size) return -1;
     for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
         if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp &&
@@ -20908,12 +21036,13 @@ static int fp_find(uint64_t fp, Value **st, int64_t level) {
 /* Asks for what fp_find(fp) reads first: its slot; with record, the slot
    at hand, the fingerprint of the state there. */
 static inline void fp_prefetch(uint64_t fp, int record) {
+    if (fp_compact) __builtin_prefetch(&fp_compact[(fp ? fp : ~fp) % fp_slots]);
     if (!fp_size) return;
     FpSlot *slot = &fp_table[fp & (uint64_t)(fp_size - 1)];
     if (!record) __builtin_prefetch(slot);
     else if (slot->state && slot->state >> 30 == fp >> 62) {
         int s = FP_INDEX(slot->state);
-        __builtin_prefetch(fp_recent ? (void *)&fp_recent[s - fp_spilled] : (void *)&states[s]);
+        __builtin_prefetch(fp_recent ? (void *)&fp_recent[s - fp_spilled] : (void *)state_at(s));
     }
 }
 
@@ -21191,15 +21320,124 @@ static void fp_spill(void) {
         fp_runs[nfp_runs-- - 2] = m;
     }
     fp_gen++;
-    fp_spilled = nstates;
+    fp_spilled = (int)nstates;
     memset(fp_table, 0, sizeof *fp_table * (size_t)fp_size);
 }
 
 /* Whether the table is full, so its states go to the file. */
-static int fp_full(void) { return fp_cap && (nstates - fp_spilled + 1) * 2 >= fp_cap; }
+static int fp_full(void) { return fp_cap && (state_count() - fp_spilled + 1) * 2 >= fp_cap; }
 
-static void fp_insert(int idx) {
-    if ((nworkers == 1 || !intern_frozen) && fp_full()) fp_spill();   /* not while workers read the table at a level */
+static void print_counts(StateId queued);
+static StateId expanded;
+
+/* The bytes of fingerprint set a state found takes. */
+static int fp_sorted;   /* the table's size, once least_fp_distance has put its fingerprints in order */
+static double fp_bytes_each(void) {
+    if (fp_compact) return (double)fp_slots * sizeof *fp_compact / (fp_cap / 2);   /* when full */
+    return ((double)(fp_size ? fp_size : fp_sorted) * sizeof(FpSlot) + (double)nstates * (double)(sizeof *fp_recent + sizeof *fp_wide * (size_t)fp_more)) / (nstates ? nstates : 1);
+}
+
+/* The states in all, from a parabola through the logarithms of the sizes of
+   the levels l[0..n), fitted over the later two thirds: a bell curve, its
+   tail past level n summed. 0 where the growth has not fallen off enough to
+   say: the last three ratios of a level to the one before each less than the
+   one before, the last under 1.25, and the sum within 5 times the states. */
+static double levels_projection(const StateId *l, int n) {
+    if (n < 8) return 0;
+    double r[4], seen = 0;
+    for (int i = 0; i < n; i++) seen += l[i];
+    for (int i = 0; i < 4; i++) r[i] = (double)l[n - 4 + i] / (l[n - 5 + i] ? l[n - 5 + i] : 1);
+    if (!(r[1] < r[0] && r[2] < r[1] && r[3] < r[2] && r[3] < 1.25)) return 0;
+    int from = n / 3;
+    double m[3][4] = {{0}}, c[3];
+    for (int i = from; i < n; i++) {
+        double x = i - from, v[3] = {1, x, x * x}, y = log(l[i] ? (double)l[i] : 1);
+        for (int j = 0; j < 3; j++) {
+            for (int k = 0; k < 3; k++) m[j][k] += v[j] * v[k];
+            m[j][3] += v[j] * y;
+        }
+    }
+    for (int i = 0; i < 3; i++)
+        for (int k = i + 1; k < 3; k++) {
+            double f = m[k][i] / m[i][i];
+            for (int j = i; j < 4; j++) m[k][j] -= f * m[i][j];
+        }
+    for (int i = 2; i >= 0; i--) {
+        c[i] = m[i][3];
+        for (int j = i + 1; j < 3; j++) c[i] -= m[i][j] * c[j];
+        c[i] /= m[i][i];
+    }
+    if (!(c[2] < -1e-9)) return 0;
+    double total = seen;
+    for (int i = n; i < n + 100000; i++) {
+        double x = i - from, v = exp(c[0] + c[1] * x + c[2] * x * x);
+        total += v;
+        if (!(total <= 5 * seen)) return 0;
+        if (v < 0.5) break;
+    }
+    return total;
+}
+
+/* -fpstop: how the levels grow and where that leads, on standard error,
+   apart from TLC's lines. */
+static void fp_project(void) {
+    int n = nlevels - 1;   /* the last is still being found */
+    if (n < 2) return;
+    StateId *l = xmalloc(sizeof *l * (size_t)n);
+    for (int i = 0; i < n; i++) l[i] = level_at[i + 1] - level_at[i];
+    double total = levels_projection(l, n);
+    fprintf(stderr, "manyan: level %d has %" PRId64 " states, %.2f times the level before; ", n, l[n - 1], (double)l[n - 1] / (l[n - 2] ? l[n - 2] : 1));
+    if (total > 0) fprintf(stderr, "projection: about %.3g states in all (rough)", total < state_count() ? (double)state_count() : total);
+    else fputs("no projection of the states in all: the levels have not yet fallen off", stderr);
+    fprintf(stderr, ", %" PRId64 " found, room for %" PRId64 "\n", state_count(), fp_cap / 2);
+    xfree(l);
+}
+
+/* A full table goes to the file, or with -fpstop ends the check. */
+static void fp_overflow(void) {
+    if (!fp_stop) { fp_spill(); return; }
+    message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %" PRId64 " states, at %.1f bytes a state.\n", state_count(), fp_bytes_each());
+    fp_project();
+    print_counts(nstates - expanded);
+    stop(MANYAN_FPSET_FULL);
+}
+
+static int fp_index_asked(void);
+
+/* -fpstop: whether the set is to be the fingerprints alone. */
+static int compact_set(void) { return fp_stop && fp_cap && !fp_index_asked(); }
+
+/* Whether the search may hold more states than an int counts (#1149): with
+   the compact set, and nothing that numbers states with one. Linux only:
+   elsewhere a file far past its volume may be refused. */
+static int big_search(void) {
+#ifdef __linux__
+    return compact_set() && !dist_port && !vacuity && coverage < 0;
+#else
+    return 0;
+#endif
+}
+
+static void fp_insert(StateId idx) {
+    /* not while workers read the table at a level, but that -fpstop, which
+       moves nothing, ends the check at the first state past its budget */
+    if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
+    if (!fp_compact && !fp_size && compact_set()) {
+        double states_held = fp_budget / 10;   /* the records end at MAX_RECORDS */
+        double most = big_search() ? (double)MAX_RECORDS : (double)(MAX_STATES / 2);
+        fp_cap = 2 * (int64_t)(states_held < most ? states_held : most);
+#ifdef MANYAN_STATE_BASE
+        if (getenv("MANYAN_SAY_STATE_BASE")) fprintf(stderr, "manyan: room for %" PRId64 " states\n", fp_cap / 2);
+#endif
+        fp_slots = (size_t)(fp_cap / 2) * 5 / 4 + 1;
+        fp_compact = nworkers > 1 ? shared(sizeof *fp_compact * fp_slots) : mapped(sizeof *fp_compact * fp_slots);
+        fp_gen++;   /* workers forked before have it not */
+    }
+    if (fp_compact) {
+        uint64_t fp = state_fp(idx);
+        *compact_slot(fp) = fp ? fp : ~fp;
+        return;
+    }
     if ((nstates - fp_spilled + 1) * 2 >= fp_size) {
         if (fp_size >= 1 << 30) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         int size = fp_size ? fp_size * 2 : 1 << 16;
@@ -21227,18 +21465,19 @@ static void fp_insert(int idx) {
     }
     if (fp_cap && !fp_recent) fp_recent = nworkers > 1 ? shared(sizeof *fp_recent << 29) : mapped(sizeof *fp_recent << 29);
     if (fp_recent) fp_recent[idx - fp_spilled] = state_fp(idx);
-    fp_put(fp_table, fp_size, state_fp(idx), idx);
+    fp_put(fp_table, fp_size, state_fp(idx), (int)idx);
 }
 
 /* With -metadir, and no temporal property to check them again, the
    states expanded are let go as TLC's DiskStateQueue does: those before
    gone_states may have left the store, and a trace rebuilds them from
    their fingerprints, as TLC rebuilds its from its trace file. */
-static int queue_only, gone_states;
+static int queue_only;
+static StateId gone_states;
 static size_t gone_low, gone_high;   /* the store's bytes let go: to gone_low, and of the workers' half to gone_high */
-static int recovered_states;   /* a checkpoint's, its workers' half after the search's: in no order */
+static StateId recovered_states;   /* a checkpoint's, its workers' half after the search's: in no order */
 
-static Value **decode_state(int idx) {
+static Value **decode_state(StateId idx) {
     Value **st = NEWN(Value *, nvars);
     const char *p = store.s + state_off(idx);
     for (int i = 0; i < nvars; i++) st[i] = decode(&p);
@@ -21648,7 +21887,7 @@ static int store_mapped;   /* and so is the store */
 
 /* Room for state s's steps: as many as there may be states, mapped once
    from a file with -metadir. */
-static void edges_cover(int s) {
+static void edges_cover(StateId s) {
     if (s < capedges) return;
     if (!state_edges && (state_edges = backed("state_edges", sizeof(Edges) * (size_t)MAX_STATES))) {
         capedges = MAX_STATES;
@@ -21664,9 +21903,9 @@ static void edges_cover(int s) {
 /* The further bits of the new state s, which is st. */
 static void keep_wide(int s, Value **st, int64_t level) {
     if (!fp_more) return;
-    if (s >= capfp_wide) {   /* with -metadir in a file, as the states */
+    if (s >= capfp_wide) {   /* with -metadir in a file, as the states; -fpstop keeps the set in memory */
         size_t one = sizeof *fp_wide * (size_t)fp_more;
-        if (!fp_wide && (fp_wide = backed("fp_wide", one * (size_t)MAX_STATES))) capfp_wide = MAX_STATES;
+        if (!fp_wide && !fp_stop && (fp_wide = backed("fp_wide", one * (size_t)MAX_STATES))) capfp_wide = MAX_STATES;
         else capfp_wide = capfp_wide ? 2 * capfp_wide : 1024, fp_wide = xrealloc(fp_wide, one * (size_t)capfp_wide);
     }
     uint32_t w[2];
@@ -21675,15 +21914,15 @@ static void keep_wide(int s, Value **st, int64_t level) {
 }
 
 /* A new state, encoded at off in the store. */
-static int add_record(size_t off, uint64_t fp, int parent, int action, int depth) {
-    if (nstates == capstates) {
+static StateId add_record(size_t off, uint64_t fp, StateId parent, int action, int depth) {
+    if (state_count() == capstates) {
         if (nworkers > 1 || states_mapped) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         capstates = capstates ? capstates * 2 : 1024;
         states = xrealloc(states, sizeof(StateRec) * (size_t)capstates);
     }
-    states[nstates] = (StateRec){(uint32_t)fp, (uint32_t)(fp >> 32), parent, (uint32_t)off, (uint32_t)((uint64_t)off >> 32 & 0xff) | (uint32_t)action << 8};
+    *state_at(nstates) = state_rec(fp, parent < 0 ? -1 : parent - state_base, off, action);
     while (nlevels < depth) {
-        if (nlevels == caplevels) level_at = xrealloc(level_at, sizeof(int) * (size_t)(caplevels = caplevels ? 2 * caplevels : 64));
+        if (nlevels == caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = caplevels ? 2 * caplevels : 64));
         level_at[nlevels++] = nstates;
     }
     if (ntemporal_props) edges_cover(nstates);
@@ -21878,20 +22117,20 @@ static void encode_viewed(Buf *b, Value **st) {
 }
 
 static Buf add_one;   /* the state's values go in the store before it */
-static int add_state(Value **st, uint64_t fp, int parent, int action, int depth) {
+static StateId add_state(Value **st, uint64_t fp, StateId parent, int action, int depth) {
     if (layout_checking) layout_check(st);
     add_one.n = 0;
     if (view_expr) encode_viewed(&add_one, st);
     else encode_state(&add_one, st);
-    int s = add_record(store_put(add_one.s, add_one.n), fp, parent, action, depth);
-    keep_wide(s, st, depth);
+    StateId s = add_record(store_put(add_one.s, add_one.n), fp, parent, action, depth);
+    keep_wide((int)s, st, depth);   /* -fpwidth's states end at an int's */
     return s;
 }
 
 /* ---------------------------------------------------------------- reporting */
 
 static int max_depth = 1;
-static int expanded;          /* states taken off the queue */
+static StateId expanded;      /* states taken off the queue */
 
 static void fprint_state(FILE *f, Value **st) {
     if (nvars == 1) {
@@ -22039,9 +22278,9 @@ static void print_mapping(const Check *p, Value **st, Value **next);
    queued; one seen is skipped; an error is the run's; a violation ends it. */
 static int replay_counting, replay_violated, replay_invariant;   /* replay_invariant: the error was an invariant's */
 static int replay_action, replay_dumped;   /* the action replayed; the steps it finds, less those written before */
-static int expanding;
+static StateId expanding;
 static FILE *dump_file;
-static void dump_edge(int from, uint64_t to, int action);
+static void dump_edge(StateId from, uint64_t to, int action);
 static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **prev);
 static int replay_fresh, replay_queued;   /* the states it finds and queues */
 static uint64_t *replay_fps;
@@ -22297,7 +22536,7 @@ static int state_prints(Value **st) {
     return printed;
 }
 
-static _Noreturn void unrecovered(int bug, int s, Value **st) {
+static _Noreturn void unrecovered(int bug, StateId s, Value **st) {
     message(2123, M_ERROR, "Failed to recover the initial state from its fingerprint.\n");
     if (bug == 2) message(2128, M_ERROR, "This is probably a TLC bug(2 %lld).\n", (long long)state_fp(s));
     else message(2128, M_ERROR, "This is probably a TLC bug(%d).\n", bug);
@@ -22314,16 +22553,17 @@ static _Noreturn void unrecovered(int bug, int s, Value **st) {
 
 /* State s, at level `level`, as TLC rebuilds it from `from`: from st, its
    values, or, gone, from its fingerprint. One not found is TLC's bug
-   (unless 0, where st is kept). */
-static Value **rebuilt(Value **from, Value **st, int s, int64_t level, int bug) {
-    if (st) replay(from, st, level);
-    else replay_to(from, state_fp(s), 1, level);
+   (unless 0, where st is kept). *action, its step's, becomes, as TLC's, that
+   of the state found: under a VIEW, maybe not the one the search kept. */
+static Value **rebuilt(Value **from, Value **st, StateId s, int64_t level, int bug, int *action) {
+    int a = st ? replay(from, st, level) : replay_to(from, state_fp(s), 1, level);
     if (!replay_found && (bug || !st)) unrecovered(bug ? bug : 2, s, st);
+    if (replay_found) *action = a;
     return replay_match;
 }
 
 /* State s's values, or NULL if it is gone. */
-static Value **kept_state(int s) { return s < gone_states ? NULL : decode_state(s); }
+static Value **kept_state(StateId s) { return s < gone_states ? NULL : decode_state(s); }
 
 /* After an evaluation error TLC evaluates Init, or the next-state action
    of the state it failed in, again to locate the error: from == NULL
@@ -22506,14 +22746,14 @@ static int fingerprints(Value **st, int level) {
    that it cannot fingerprint, finds next again and prints it: as observed,
    with an ALIAS that gives a record, unless that keeps a variable of an
    initial s as it is. */
-static int alias_finds(int s, Value **next) {
+static int alias_finds(StateId s, Value **next) {
     if (!alias_name) return 0;
     Value **st = decode_state(s);
     Buf why = {0};
     Value *v = alias_value(st, next, state_depth(s) + 1, &why, NULL);
     xfree(why.s);
     if (!v || !fcn_is_record(v)) return 0;
-    for (int i = 0; i < v->n && states[s].parent < 0; i++)
+    for (int i = 0; i < v->n && state_parent(s) < 0; i++)
         for (int j = 0; j < nvars; j++)
             if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) return 0;
     /* TLC prints next by its own record; where that names every variable,
@@ -22754,32 +22994,33 @@ static void print_error_exception(const char *cls, const char *then) {
 static int next_as_made;
 static Value **lost_next;
 
-static void print_trace_states(int s1, Value **s2, int action, int print) {
+static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     int n = 0;
-    for (int i = s1; i >= 0; i = states[i].parent) n++;
-    int *path = NEWN(int, n);
+    for (StateId i = s1; i >= 0; i = state_parent(i)) n++;
+    StateId *path = NEWN(StateId, n);
     Value ***st = NEWN(Value **, n + 1);
     int k = n;
-    for (int i = s1; i >= 0; i = states[i].parent) path[--k] = i;
-    for (int i = 0; i < n; i++) st[i] = kept_state(path[i]);
+    for (StateId i = s1; i >= 0; i = state_parent(i)) path[--k] = i;
+    int *acts = NEWN(int, n + 1);
+    for (int i = 0; i < n; i++) st[i] = kept_state(path[i]), acts[i] = i ? state_action(path[i]) : -1;
     /* Each state as TLC rebuilds it, from the one before as rebuilt. */
-    for (int i = 0; i + 1 < n; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0);
+    for (int i = 0; i + 1 < n; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0, &acts[i]);
     /* The last state is printed whole, as TLC prints it. TLC prints an
        initial one as it has it, but rebuilds it to rebuild the behavior. */
     if (print) message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i + 1 < n && print; i++)
-        print_numbered(i + 1, state_action(path[i]), st[i], i ? st[i - 1] : NULL, st[i + 1]);
+        print_numbered(i + 1, acts[i], st[i], i ? st[i - 1] : NULL, st[i + 1]);
     int bug = print != 1 ? 0 : n > 1 ? 4 : 3;
-    if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug);
+    if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug, &acts[n - 1]);
     else {   /* as TLC made it, quietly */
         const EvalFn *fns = eval_fns;
         if (s2) eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
-        reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug), reprinting--;
+        reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug, &acts[0]), reprinting--;
         eval_fns = fns;
     }
     int saved_alias = alias_name;
     if (n == 1 && !s2 && !lost_next) alias_name = 0;   /* TLC prints an initial state alone as it is, not by the ALIAS */
-    if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
+    if (print) print_numbered(n, acts[n - 1], st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
     alias_name = saved_alias;
     if (s2) {
         if (!next_as_made) {
@@ -22791,8 +23032,6 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
         st[n] = s2 = next_as_made || view_expr || nsymmetry ? s2 : replay_match;
         if (print) print_numbered(n + 1, action, s2, NULL, s2);
     }
-    int *acts = NEWN(int, n + 1);
-    for (int i = 0; i < n; i++) acts[i] = i ? state_action(path[i]) : -1;
     acts[n] = action;
     if (print) found_behavior(st, acts, n + (s2 != NULL), 0, 0);
     else post_behavior(st, acts, n + (s2 != NULL), 0, 0, 1);
@@ -22809,7 +23048,7 @@ static const char *trace_failure_java;
    2: the error is left unreported). As TLC, an error rebuilding a state
    ends the behavior there, reported as an exception: returns the exit
    status of that error, 0 if none. */
-static int trace_states(int s1, Value **s2, int action, int print) {
+static int trace_states(StateId s1, Value **s2, int action, int print) {
     integers_read |= print;
     EvalState s = eval_save();
     ErrorState e = error_save();
@@ -22835,7 +23074,7 @@ static int trace_states(int s1, Value **s2, int action, int print) {
     error_restore(&e);
     return failed;
 }
-static int print_trace(int s1, Value **s2, int action) { return trace_states(s1, s2, action, 1); }
+static int print_trace(StateId s1, Value **s2, int action) { return trace_states(s1, s2, action, 1); }
 
 static struct { int name, module; } *posts;   /* the POSTCONDITIONs, and the module of each -postCondition */
 static int nposts;
@@ -22993,13 +23232,13 @@ static int check_posts(int after_error) {
    by its rebuilding the behavior for its POSTCONDITIONs, which evaluates
    Init and Next again, then checking them; after an error evaluating
    (erred), their CounterExample is empty. */
-static void rebuild_for_posts(int s1, Value **s2, int action, int erred) {
+static void rebuild_for_posts(StateId s1, Value **s2, int action, int erred) {
     trace_states(s1, s2, action, 0);
     if (erred) post_trace.n = 0;
     check_posts(1);
 }
 
-static int reported_trace(int s1, Value **s2, int action) {
+static int reported_trace(StateId s1, Value **s2, int action) {
     int failed = print_trace(s1, s2, action);
     rebuild_for_posts(s1, s2, action, 0);
     return failed;
@@ -23008,7 +23247,7 @@ static int reported_trace(int s1, Value **s2, int action) {
 /* TLC's report of an error evaluating a step from state s1, to s2 by
    action: an error of its own evaluator as an unexpected exception, one
    of a standard module's operators plainly. */
-static void print_next_failure(int s1, Value **s2, int action, int status) {
+static void print_next_failure(StateId s1, Value **s2, int action, int status) {
     if (status == MANYAN_FAILURE_EVAL && error_module != 1)
         print_error_exception(error_java ? error_java : "java.lang.RuntimeException", ": ");
     else
@@ -23102,20 +23341,25 @@ static void sort_fps(uint64_t *a, size_t n, int shift) {
    marked. It takes no memory: the table, at most half full, becomes its
    fingerprints in order, so no state can be looked up after. */
 static uint64_t least_fp_distance(void) {
-    int n = 0;
-    for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
-    uint64_t *table = (uint64_t *)fp_table;
-    for (int j = 0; j < n; j++) table[j] = table_fp(fp_spilled + j);   /* the states past those spilled, in order */
-    fp_size = 0;
+    int64_t n = 0;   /* fp_compact's can be past an int's */
+    uint64_t *table = fp_compact;
+    if (fp_compact)   /* the fingerprints are all it has */
+        for (size_t j = 0; j < fp_slots; j++) { if (fp_compact[j]) fp_compact[n++] = fp_compact[j]; }
+    else {
+        for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
+        table = (uint64_t *)fp_table;
+        for (int j = 0; j < n; j++) table[j] = table_fp(fp_spilled + j);   /* the states past those spilled, in order */
+    }
+    fp_sorted = fp_size, fp_size = 0;
     sort_fps(table, (size_t)n, 56);
     sort_fps(picked_explored, (size_t)npicked_explored, 56);
-    int at[FP_RUNS + 2] = {0};
+    int64_t at[FP_RUNS + 2] = {0};
     uint64_t last = 0, least = INT64_MAX;
     for (int64_t taken = 0;; taken++) {
         int from = -1;
         uint64_t next = 0;
         for (int r = 0; r < nfp_runs + 2; r++) {
-            int end = r < nfp_runs ? fp_runs[r].n : r == nfp_runs ? n : npicked_explored;
+            int64_t end = r < nfp_runs ? fp_runs[r].n : r == nfp_runs ? n : npicked_explored;
             if (at[r] >= end) continue;
             uint64_t fp = r < nfp_runs ? fp_runs[r].e[at[r]].fp : r == nfp_runs ? table[at[r]] : picked_explored[at[r]];
             if (from < 0 || fp < next) from = r, next = fp;
@@ -23150,7 +23394,7 @@ static void report_success(int64_t generated, int64_t distinct) {
     end_message(2193);
 }
 
-static void print_counts(int queued) {
+static void print_counts(StateId queued) {
     level_tallied();
     if (part_states) {   /* most states are the partitions' */
         report_counts(generated, part_states, part_left, max_depth);
@@ -23158,19 +23402,19 @@ static void print_counts(int queued) {
         return;
     }
     if (dfid_max >= 0) {   /* TLC's -dfid counts no queue and no depth */
-        tool_message(2206, "Progress(-1) at %s: %" PRId64 " states generated, %d distinct states found, -1 states left on queue.\n", now_text(), generated, nstates);
-        message(2204, M_INFO, "%" PRId64 " states generated, %d distinct states found.\n", generated, nstates);
+        tool_message(2206, "Progress(-1) at %s: %" PRId64 " states generated, %" PRId64 " distinct states found, -1 states left on queue.\n", now_text(), generated, nstates);
+        message(2204, M_INFO, "%" PRId64 " states generated, %" PRId64 " distinct states found.\n", generated, nstates);
         found_counts(generated, nstates, -1, -1);
         fflush(stdout);
         return;
     }
-    report_counts(generated, nstates + npicked_explored + replay_fresh, queued + replay_queued, generated ? max_depth : 0);
+    report_counts(generated, state_count() + npicked_explored + replay_fresh, queued + replay_queued, generated ? max_depth : 0);
     fflush(stdout);
 }
 
 /* ---------------------------------------------------------------- search */
 
-static int expanding = -1;    /* the state whose successors are generated */
+static StateId expanding = -1;    /* the state whose successors are generated */
 static int expanding_depth;   /* its depth */
 static Value **expanding_state;
 static Value **succ;          /* the assignment the generator fills */
@@ -25810,7 +26054,7 @@ static int guard_fails(FastAct *fa) {
 }
 
 static int ly_lowered(int a);
-static void add_edge(int from, int to, int action);
+static void add_edge(StateId from, StateId to, int action);
 static int *fg_first, *fg_last, fg_capacts;   /* each action's successors in fg_out; fg_first -1 if the interpreter's */
 
 /* The successors of the actions from the current state, from action
@@ -28901,7 +29145,7 @@ static LyAct *ly_lower_action(Action *a) {
 static uint64_t *ly_cw, *ly_nw;   /* the state's words, its successor's */
 static uint64_t *ly_out;          /* the successors found, ly_words each */
 static int ly_nout, ly_capout;
-static int ly_loaded = -1;        /* the state ly_cw holds, -1 none */
+static StateId ly_loaded = -1;    /* the state ly_cw holds, -1 none */
 static uint64_t *ly_chash;        /* each variable's hash in it, once found */
 static char *ly_chashed;
 static uint64_t *ly_csum, *ly_cn; /* a subset variable's: its elements' hashes' sum, their number */
@@ -29249,7 +29493,7 @@ static void ly_gen(Ln *s, LyK *k) {
 static int ly_lowered(int a) { return layout_lowering && ly_acts && ly_acts[a]; }
 
 /* State idx's words: 0 if a value of it is not packed. */
-static int ly_load(int idx) {
+static int ly_load(StateId idx) {
     if (ly_loaded == idx) return 1;
     if (!ly_woff) {
         ly_woff = xcalloc((size_t)nvars + 1, sizeof(int));
@@ -29410,7 +29654,7 @@ static void ly_add(int j, uint64_t fp) {
         buf_add(&ly_record, (const char *)(w + ly_woff[i]), (size_t)(layouts[i]->bits + 7) / 8);
     }
     int depth = expanding_depth + 1;
-    int idx = add_record(store_put(ly_record.s, ly_record.n), fp, expanding, cur_action, depth);
+    StateId idx = add_record(store_put(ly_record.s, ly_record.n), fp, expanding, cur_action, depth);
     if (depth > max_depth) max_depth = depth;
     if (ntemporal_props) add_edge(expanding, idx, cur_action);
     succ_count++, generated++, violation_fresh = 0;
@@ -29449,7 +29693,7 @@ static int ly_compare_emit(void) {
 
 /* Action a from state idx, lowered: its successors emitted, 1; 0 if the
    engine is to generate it. */
-static int ly_expand(int idx, int a) {
+static int ly_expand(StateId idx, int a) {
     if (!ly_acts) {
         ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
         for (int i = 0; i < nactions; i++) ly_acts[i] = ly_lower_action(&actions[i]);
@@ -29654,11 +29898,11 @@ static void edges_room(Edges *r) {
     r->capedges = r->nedges + 1;
 }
 
-static void add_edge(int from, int to, int action) {
+static void add_edge(StateId from, StateId to, int action) {
     Edges *r = &state_edges[from];
     for (int i = 0; i < r->nedges; i++) if (r->edges[2 * i] == to) return;
     if (r->nedges == r->capedges) edges_room(r);
-    r->edges[2 * r->nedges] = to;
+    r->edges[2 * r->nedges] = (int)to;   /* liveness's states number from 0 */
     r->edges[2 * r->nedges + 1] = action;
     r->nedges++;
 }
@@ -29685,7 +29929,7 @@ static void drop_sources(Value *v) {
 }
 /* A state as made, which TLC's state queue gives back as written, but,
    written out and read back, with no sources. */
-static void keep_made(int idx, Value **st) {
+static void keep_made(StateId idx, Value **st) {
     if (!dump_file) return;
     if (idx >= nmade) {
         int n = nmade ? nmade : 64;
@@ -29703,7 +29947,7 @@ static void keep_made(int idx, Value **st) {
     }
     arena = saved;
 }
-static Value **expanded_state(int idx) {
+static Value **expanded_state(StateId idx) {
     if (idx < nmade && made_states[idx]) return made_states[idx];
     ids_on = !dump_file;
     Value **st = NEWN(Value *, nvars);
@@ -29780,10 +30024,10 @@ static char *dot_label(Value **st, Value **prev, int level) {
     return b.s;
 }
 
-static void dump_rank(int idx) {
+static void dump_rank(StateId idx) {
     if (dump_nranked && dump_ranked[dump_nranked - 1] == idx) return;
     if (dump_nranked == capdump_ranked) dump_ranked = xrealloc(dump_ranked, sizeof(int) * (size_t)(capdump_ranked = 2 * capdump_ranked + 16));
-    dump_ranked[dump_nranked++] = idx;
+    dump_ranked[dump_nranked++] = (int)idx;
 }
 
 /* The start of the dot file, as TLC writes it. */
@@ -29815,9 +30059,9 @@ static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **
     if (label != shown) xfree(label);
     xfree(shown);
 }
-static void dump_node(int idx, Value **st, Value **prev) {
-    dump_state(state_fp(idx), states[idx].parent < 0, state_depth(idx), st, prev);
-    if (!dump_text && states[idx].parent < 0) dump_rank(idx);
+static void dump_node(StateId idx, Value **st, Value **prev) {
+    dump_state(state_fp(idx), state_parent(idx) < 0, state_depth(idx), st, prev);
+    if (!dump_text && state_parent(idx) < 0) dump_rank(idx);
 }
 
 static uint64_t *dump_redo;   /* the steps written expanding the state, (to's fingerprint, action) */
@@ -29834,8 +30078,8 @@ static int dump_color(int action) {
 }
 
 /* A step's line; pred, the constraint that discards its successor, or NULL. */
-static void dump_arrow(int from, uint64_t to, int action, const char *pred) {
-    if (states[from].parent >= 0) dump_rank(from);
+static void dump_arrow(StateId from, uint64_t to, int action, const char *pred) {
+    if (state_parent(from) >= 0) dump_rank(from);
     char color[16] = "black";
     if (dump_actions & MANYAN_DUMP_COLORIZE) snprintf(color, sizeof color, "%d", dump_color(action));
     Buf label = {0};
@@ -29856,7 +30100,7 @@ static void dump_arrow(int from, uint64_t to, int action, const char *pred) {
     xfree(label.s);
 }
 
-static void dump_edge(int from, uint64_t to, int action) {
+static void dump_edge(StateId from, uint64_t to, int action) {
     if (dump_text) return;
     dump_redo = xrealloc(dump_redo, sizeof(uint64_t) * (size_t)(dump_nredo + 2));
     dump_redo[dump_nredo++] = to, dump_redo[dump_nredo++] = (uint64_t)action;
@@ -29866,7 +30110,7 @@ static void dump_edge(int from, uint64_t to, int action) {
 static int try_fingerprint(Value **st, uint64_t *fp);
 
 /* -dump dot,constrained: the step to st, which c discards, and st. */
-static void dump_discarded(int from, Value **st, Value **prev, int action, Check *c, int depth) {
+static void dump_discarded(StateId from, Value **st, Value **prev, int action, Check *c, int depth) {
     uint64_t fp;
     if (dump_text || !try_fingerprint(st, &fp)) return;
     Expr *e = c->def && c->def->body && c->expr->kind == K_CALL && c->expr->def == c->def ? c->def->body : c->expr;
@@ -29964,16 +30208,16 @@ static void dump_close(void) {
             char block[4096];
             size_t got;
             fflush(dump_file);
-            rewind(dump_file);
+            fseek(dump_file, 0, SEEK_SET);   /* not rewind, which forgets a failed write */
             while ((got = fread(block, 1, sizeof block, dump_file))) fwrite(block, 1, got, to);
-            fclose(to);
-        }
+            close_written(to, copy);
+        } else cannot_write(copy);
         xfree(copy);
     }
     xfree(dump_colors);
     dump_colors = NULL;
     dump_ncolors = 0;
-    fclose(dump_file);
+    close_written(dump_file, dump_path);
     dump_file = NULL;
     xfree(dump_ranked);
     dump_ranked = NULL;
@@ -30061,7 +30305,7 @@ static int init_emit(void) {
         violation = check_initial(st);
         return violation != 0;
     }
-    int idx = add_state(st, fp, -1, -1, 1);
+    StateId idx = add_state(st, fp, -1, -1, 1);
     keep_made(idx, st);
     if (dump_file) dump_node(idx, st, NULL);
     Region *r = region_open();   /* what checking the state made: one of many */
@@ -30194,7 +30438,7 @@ static void report_replay_bad(void) {
 
 static int live_fails(int own);
 static int live_fails_from(int lo, int own);
-static int live_stack(int idx);
+static int live_stack(StateId idx);
 static int live_report(int fp);
 static void live_print(int fp);
 static void live_watch(int n);
@@ -30426,9 +30670,9 @@ static int check_step(Value **st) {
     return bad;
 }
 
-static void note_expanded(int idx);
-static int live_cut_in(int n);
-static int checked_by_worker(uint64_t fp, int idx);
+static void note_expanded(StateId idx);
+static int live_cut_in(StateId n);
+static int checked_by_worker(uint64_t fp, StateId idx);
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -30516,7 +30760,7 @@ static int next_emit(void) {
     violation_fresh = found < 0;
     if (found < 0) {
         int depth = expanding_depth + 1;
-        int idx = add_state(st, fp, expanding, cur_action, depth);
+        StateId idx = add_state(st, fp, expanding, cur_action, depth);
         keep_made(idx, st);
         if (dump_file) dump_edge(expanding, fp, cur_action), dump_node(idx, st, cur_state);
         if (depth > max_depth) max_depth = depth;
@@ -31169,7 +31413,7 @@ static int64_t cov_hll_count(const unsigned char *m) {
    it, and a new state of the model found by an action, and its values. */
 static int cov_emit(Cov *leaf) {
     Cov *r = leaf->root, *at = cov_at;
-    int was = nstates;
+    StateId was = nstates;
     cov_reached++;
     if (gen_init) cov_inc(&leaf->count, 1), cov_inc(&r->count, r->rel == 'I');
     cov_at = NULL;
@@ -31177,7 +31421,7 @@ static int cov_emit(Cov *leaf) {
     cov_at = at;
     if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit) {
         cov_inc(&r->count, 1);
-        if (simulating) r->cost++;
+        if (simulating) r->cost += !stop;   /* as TLC, not one a check stopped at */
         else if (nstates > was) {   /* a worker's new states are counted as the search merges them */
             r->cost++;
             for (int i = 0; i < nvars && !stop; i++) cov_hll_add(cov_hll + 1024 * i, tlc_fp(gen_target[i]));   /* one no check stopped at */
@@ -31224,7 +31468,7 @@ static int cov_rest(Cov *leaf, Cont *k) {
     cov_at = at;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit))) {
+    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
@@ -31370,7 +31614,7 @@ static void cov_print(Cov *n, int level) {
     } else if (s.n == 1 && s.v[0].a < n->count) {
         cov_line(level, n->e, n->count, n->cost);
         cov_print_kids(n, level + 1);
-    } else if (s.n == 1 && !n->primed && !n->count && !n->cost) {
+    } else if (s.n == 1 && !n->primed && !n->count && !n->cost && (s.v[0].a || s.v[0].b)) {
         cov_line(level, n->e, s.v[0].a, s.v[0].b);
     } else if (s.n == 1 && !n->count && !n->cost && !s.v[0].a && !s.v[0].b) {
         if (n->primed) cov_line(level++, n->e, n->count, n->cost);
@@ -31741,7 +31985,7 @@ static int64_t search_counter(const char *key) {
         int found = last_seen(live_expanded) + 1;
         return which == 1 ? found : found - live_expanded - 1;
     }
-    return which == 1 ? nstates : which == 2 ? nstates - expanded - violation_fresh : which == 3 ? max_depth : generated;
+    return which == 1 ? state_count() : which == 2 ? nstates - expanded - violation_fresh : which == 3 ? max_depth : generated;
 }
 
 static void collect_fairnesses(void);
@@ -31758,16 +32002,16 @@ static int ngen_after;
 static int live_cut = -1;   /* the state TLC stopped expanding at in its temporal checks */
 static int live_error_at = -1;   /* the state TLC met an error of the properties at, as it looks for one before */
 static void print_counts_after(int s);
-static void live_print_state(int s);
+static void live_print_state(StateId s);
 static int nprint_groups;   /* the groups whose evaluation prints: live_init_lits */
 static int groups_for_coverage;   /* followed only to count, which checkpoints need not stop for */
 static long *dumped_after, *dumped_from;   /* -dump: the file's length once each state was expanded, and as it began */
 static long dump_from;
 static int *ranked_after;
-static void note_expanded(int idx) {
+static void note_expanded(StateId idx) {
     if (!ntemporal_props) return;
     if (idx >= ngen_after) {
-        int n = idx + 1 > 2 * ngen_after ? idx + 1 : 2 * ngen_after;
+        int n = idx + 1 > 2 * ngen_after ? (int)idx + 1 : 2 * ngen_after;
         gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)n);
         if (dump_file) {
             dumped_after = xrealloc(dumped_after, sizeof(long) * (size_t)n);
@@ -31786,9 +32030,9 @@ static void note_expanded(int idx) {
    first n states are expanded; if so it is printed. */
 static int open_prefix(void);
 
-static int live_cut_in(int n) {
+static int live_cut_in(StateId n) {
     if (minimize) return 0;
-    int saved_expanded = expanded;
+    StateId saved_expanded = expanded;
     expanded = n;
     /* Mid-search, the step's values are in the scratch arena, which the
        checks reset: they have one of their own. */
@@ -31841,10 +32085,10 @@ static void dump_again(int s) {
    states are numbered in the order it finds them. */
 static int *seen_after, nseen_after;
 static int last_seen(int s) {
-    if (s >= expanded && expanded > 0) s = expanded - 1;   /* none found since */
+    if (s >= expanded && expanded > 0) s = (int)expanded - 1;   /* none found since */
     for (; nseen_after <= s; nseen_after++) {
         int seen = nseen_after ? seen_after[nseen_after - 1] : 0, i = nseen_after;
-        if (!i) while (seen + 1 < nstates && states[seen + 1].parent == -1) seen++;
+        if (!i) while (seen + 1 < nstates && state_parent(seen + 1) == -1) seen++;
         for (int e = 0; e < state_edges[i].nedges; e++) if (state_edges[i].edges[2 * e] > seen) seen = state_edges[i].edges[2 * e];
         seen_after = xrealloc(seen_after, sizeof(int) * (size_t)(nseen_after + 1));
         seen_after[nseen_after] = seen;
@@ -31869,8 +32113,8 @@ static void one_process(const char *why) {
 /* TLC's report of the search's progress each minute, the first after a
    minute: what a long check has found so far, and once if the workers
    gave back most states. */
-static int64_t progress_ms, progress_generated, progress_expanded;
-static int progress_distinct, progress_noted;
+static int64_t progress_ms, progress_generated, progress_expanded, progress_distinct;
+static int progress_noted;
 static int64_t given_back;        /* states the workers gave back to the search */
 static void progress_from_now(void) {
     progress_ms = run_ms(), progress_generated = generated, progress_distinct = nstates, progress_expanded = expanded;
@@ -31882,26 +32126,27 @@ static void progress(void) {
     char g[32], d[32], l[32], gm[32], dm[32];
     message(2200, M_INFO, "Progress(%d) at %s: %s states generated (%s s/min), %s distinct states found (%s ds/min), %s states left on queue.\n",
             max_depth, now_text(), grouped(generated, g), grouped((int64_t)((double)(generated - progress_generated) / minutes), gm),
-            grouped(nstates, d), grouped((int64_t)((double)(nstates - progress_distinct) / minutes), dm), grouped(nstates - expanded, l));
+            grouped(state_count(), d), grouped((int64_t)((double)(nstates - progress_distinct) / minutes), dm), grouped(nstates - expanded, l));
     fflush(stdout);
     if (!progress_noted && given_back * 2 > expanded - progress_expanded)
         fprintf(stderr, "manyan: the workers gave back %lld of the %lld states expanded in the last minute, for one process to expand (https://manyan.julin.ai/manual/workers/)\n",
                 (long long)given_back, (long long)(expanded - progress_expanded)), progress_noted = 1;
     given_back = 0;
     progress_from_now();
+    if (fp_stop) fp_project();
 }
 
 /* Expands state idx: its successors join the search. Returns the exit
    status of a violation it reports, 0 if none. */
-static int expand_successors(int idx);
-static int expand_state(int idx) {
+static int expand_successors(StateId idx);
+static int expand_state(StateId idx) {
     as_worker = 1;
     int status = expand_successors(idx);
     as_worker = 0;
     return status;
 }
-static int expand_one(int idx);
-static int expand_successors(int idx) {
+static int expand_one(StateId idx);
+static int expand_successors(StateId idx) {
     if (state_memo_arena.head && state_memo_arena.head->next) arena_reset(&state_memo_arena);
     ids_drop();
     subst_memos_drop();
@@ -31911,7 +32156,7 @@ static int expand_successors(int idx) {
     return v;
 }
 
-static int expand_one(int idx) {
+static int expand_one(StateId idx) {
     limit_poll();
     if (jit_on) jit_expanding(idx);
     expansion_printed = 0;
@@ -31944,7 +32189,7 @@ static int expand_one(int idx) {
             /* an error there TLC reports as it does any after the first: where it was */
             if (ntemporal_props) {
                 expanding = idx + 1;
-                if (live_fails_from(idx, 0)) print_evaluating();
+                if (live_fails_from((int)idx, 0)) print_evaluating();
                 expanding = idx;
             }
             print_counts(nstates - expanded - violation_fresh);
@@ -32030,10 +32275,12 @@ enum { CLAIMED, SETTLED, FAILED, WRITING };    /* a claim's state: its invariant
 
 typedef struct {
     atomic_int next;          /* the next batch to take */
-    int lo, hi, nbatches;     /* the level, Init's slices or the states for liveness */
+    StateId lo, hi;
+    int nbatches;     /* the level, Init's slices or the states for liveness */
     int level;                /* the level's depth */
     int job, per;             /* what of them a batch of per is */
     atomic_int starved;       /* a worker found the claim table full */
+    atomic_int died;          /* the worker MANYAN_DIE_CLAIMED ends has */
     FpSlot *fp_table;         /* the fingerprint set as the level starts */
     int fp_size;
     size_t nclaims;           /* the claim table's size, a power of two */
@@ -32181,7 +32428,7 @@ static void share_search(void) {
     store.s = region("store", 2 * store.cap, 1);
     vals.s = region("values", 2 * vals.cap, 1);
     store_mapped = 1;
-    capstates = MAX_STATES >> shift;
+    capstates = MAX_RECORDS >> shift;
     states = region("states", sizeof(StateRec) * (size_t)capstates, 1);
     fp_region_size = ((size_t)1 << 36) >> shift;
     fp_region = shared(fp_region_size);
@@ -32193,7 +32440,7 @@ static void share_search(void) {
     ioff = shared(sizeof(uint64_t) * capids);
     intern_region_size = ((size_t)1 << 34) >> shift;
     intern_region = shared(intern_region_size);
-    batches = shared(sizeof(Batch) * (size_t)(capstates / BATCH + 1));
+    batches = shared(sizeof(Batch) * (size_t)((capstates < MAX_STATES ? capstates : MAX_STATES) / BATCH + 1));   /* a run_level's states: as many as claims, or an int */
     max_claims = ((size_t)1 << CLAIMS_LOG2) >> shift;
     claims = shared(sizeof(Claim) * max_claims);
     results_size = ((size_t)1 << RESULTS_LOG2) >> shift;
@@ -32289,13 +32536,13 @@ static void workers_alive(void) {
 /* Whether a worker checked the invariants of the new state fp, setting
    registers, as the search, expanding a state itself, adds it: idx. The
    search claims it otherwise, so that no worker checks it too. */
-static int checked_by_worker(uint64_t fp, int idx) {
+static int checked_by_worker(uint64_t fp, StateId idx) {
     if (!merging_claims) return 0;
     int made = 0;
     Claim *c = claim(fp, &made);
     if (!c) return 0;   /* no room: no worker finds room either */
     if (made) {
-        c->merged = idx + 1;
+        c->merged = idx < INT_MAX ? (int)idx + 1 : INT_MAX;
         atomic_store(&c->owner, (uint64_t)UINT32_MAX << 2 | SETTLED);
         return 0;
     }
@@ -32334,6 +32581,12 @@ static void slice_next(void) {
     if (w_n > results_room()) w_clean = 0;
 }
 
+/* Set by MANYAN_DIE_CLAIMED, for tests/worker_death.py: the last worker dies
+   holding a claim it makes, a window of a few instructions. The others wait
+   for it to die before they claim; the search takes no batch, and merges once
+   it has died and the first batch is done. */
+static int die_claimed;
+
 /* The initial states, or the successors of a state, a worker finds. */
 static int worker_emit(void) {
     if (gen_init) {
@@ -32355,8 +32608,10 @@ static int worker_emit(void) {
         f.seen = fp_find(fp, NULL, 0);
         if (f.seen < 0) {
             int made = 0;
+            while (die_claimed && !gen_init && w_id != nworkers - 2 && !atomic_load(&control->died)) sched_yield();
             Claim *c = claim(fp, &made);
             if (!c) { atomic_store(&control->starved, 1); w_clean = 0; return 1; }
+            if (made && die_claimed && !gen_init) atomic_store(&control->died, 1), _exit(1);
             /* the values of a state new to the level, which coverage counts; one the search added meanwhile has them counted already */
             for (int i = 0; made && coverage >= 0 && !gen_init && i < nvars; i++) cov_hll_add(cov_hll + 1024 * i, tlc_fp(succ[i]));
             if (made || nsymmetry || view_expr) own(c);
@@ -32378,7 +32633,7 @@ static int worker_emit(void) {
 }
 
 static int mergeable(const Found *f, int nfound);
-static void worker_expand(int idx) {
+static void worker_expand(StateId idx) {
     as_worker = 1, cov_noting = coverage >= 0;
     w_unit = idx;
     size_t head = w_n;
@@ -32478,17 +32733,17 @@ static int run_batch(int b) {
     }
     batches[b].worker = w_id;
     batches[b].off = w_n;
-    int lo = control->lo + b * control->per, hi = lo + control->per < control->hi ? lo + control->per : control->hi;
-    if (control->job == INIT) worker_init(lo, hi);
-    else if (control->job == ATOMS) worker_atoms(lo, hi);
-    else if (control->job == EVALS) worker_evals(lo, hi);
-    else if (control->job == FPS) worker_fps(lo, hi);
-    else if (control->job == ORDERS) worker_orders(lo, hi);
-    else if (control->job == GROUPS) worker_groups(lo, hi);
-    else if (control->job == OFFERS) worker_offers(lo, hi);
-    else if (control->job == STEPS) worker_steps(lo, hi);
-    else if (control->job == PEMS) worker_pems(lo, hi);
-    else for (int idx = lo; idx < hi; idx++) worker_expand(idx);
+    StateId lo = control->lo + b * control->per, hi = lo + control->per < control->hi ? lo + control->per : control->hi;
+    if (control->job == INIT) worker_init((int)lo, (int)hi);
+    else if (control->job == ATOMS) worker_atoms((int)lo, (int)hi);
+    else if (control->job == EVALS) worker_evals((int)lo, (int)hi);
+    else if (control->job == FPS) worker_fps((int)lo, (int)hi);
+    else if (control->job == ORDERS) worker_orders((int)lo, (int)hi);
+    else if (control->job == GROUPS) worker_groups((int)lo, (int)hi);
+    else if (control->job == OFFERS) worker_offers((int)lo, (int)hi);
+    else if (control->job == STEPS) worker_steps((int)lo, (int)hi);
+    else if (control->job == PEMS) worker_pems((int)lo, (int)hi);
+    else for (StateId idx = lo; idx < hi; idx++) worker_expand(idx);
     atomic_store(&batches[b].done, 1);
     return 1;
 }
@@ -32598,7 +32853,7 @@ static void ended_by(int sig) {
             if (!left) kill(bk_child, SIGKILL), waitpid(bk_child, NULL, 0);
         }
         if (scratch_clean) scratch_clean();
-        for (int i = 0; i < nforked; i++) kill(worker_pids[i], SIGKILL);
+        for (int i = 0; i < nforked; i++) if (worker_pids[i] > 0) kill(worker_pids[i], SIGKILL);   /* 0: reaped, and the whole group */
         JitBuild *p = jit_pending;
         if (p && p->owner == getpid()) {
             if (kill(-p->pid, SIGTERM)) kill(p->pid, SIGTERM);
@@ -32670,7 +32925,18 @@ static void stop_workers(void) {
     level_open = 0;
     intern_frozen = 0;
     for (int i = 0; i < nforked; i++) close(to_worker[i][1]);
-    for (int i = 0; i < nforked; i++) waitpid(worker_pids[i], NULL, 0), close(from_worker[i][0]);
+    /* One may spin on a claim a dead one holds: then the others are killed. */
+    for (int running = nforked, died = 0; running;) {
+        running = 0;
+        for (int i = 0; i < nforked; i++) {
+            int status = 0;
+            if (worker_pids[i] <= 0) continue;
+            if (!waitpid(worker_pids[i], &status, WNOHANG)) { running++; if (died) kill(worker_pids[i], SIGKILL); }
+            else died |= status != 0, worker_pids[i] = 0;
+        }
+        if (running) usleep(1000);
+    }
+    for (int i = 0; i < nforked; i++) close(from_worker[i][0]);
     nforked = 0;
     workers_running = 0;   /* atomic: Apple clang 11 assigns no int from it */
 }
@@ -32690,10 +32956,10 @@ static int mergeable(const Found *f, int nfound) {
 
 /* The states a worker found from the state parent, or initial ones if it
    is -1, in order. */
-static void merge_found(int parent, const Found *f, int nfound) {
+static void merge_found(StateId parent, const Found *f, int nfound) {
     for (int k = 0; k < nfound; k++) {
         generated++;
-        int found = f[k].seen;
+        StateId found = f[k].seen;
         if (found == CONSTRAINED) continue;
         if (found <= CLAIM) {
             /* New this level: merged already, or added by the search itself. */
@@ -32710,22 +32976,22 @@ static void merge_found(int parent, const Found *f, int nfound) {
                     region_close(r);
                 }
             }
-            c->merged = found + 1;
+            c->merged = found < INT_MAX ? (int)found + 1 : INT_MAX;   /* past it, only that it is */
         }
         if (ntemporal_props && parent >= 0) add_edge(parent, found, f[k].action);
     }
 }
 
-static void merge_state(int idx, const Found *f, int nfound) {
+static void merge_state(StateId idx, const Found *f, int nfound) {
     expanding = idx;
     expanded = idx + 1;
     merge_found(idx, f, nfound);
     note_expanded(idx);
 }
 
-static int merge_level(int lo, int hi);
+static int merge_level(StateId lo, StateId hi);
 static int steal_batch(int b);
-static int merge_init(int lo, int hi);
+static int merge_init(StateId lo, StateId hi);
 static int merge_atoms(void);
 
 /* What worker i says, waited for; 0 if it ended. */
@@ -32752,7 +33018,7 @@ static int worker_go(int i) {
 static int worker_said(int i, char *c) {
 #if FORKS
     struct pollfd fd = {.fd = from_worker[i][0], .events = POLLIN};
-    while (!poll(&fd, 1, 100)) limit_poll();
+    while (!poll(&fd, 1, 100)) workers_alive();   /* it may wait on a claim a dead worker holds */
 #endif
     return read(from_worker[i][0], c, 1) == 1;
 }
@@ -32782,10 +33048,10 @@ static void level_tallied(void) {
 
 /* The workers take [lo, hi), states of a level or Init's slices, in
    batches of per, with room for n claims; the search merges them. */
-static int run_level(int lo, int hi, int per, size_t n, int job) {
-    int nbatches = (hi - lo + per - 1) / per;
+static int run_level(StateId lo, StateId hi, int per, size_t n, int job) {
+    int nbatches = (int)((hi - lo + per - 1) / per);
     int want = job == EXPAND || job == INIT || nbatches >= nworkers ? nworkers - 1 : nbatches - 1;
-    if (job == EXPAND && fp_full()) fp_spill();
+    if (job == EXPAND && fp_full()) fp_overflow();
     if (jit_on && job == EXPAND) jit_expanding(lo);
     if (workers_running && (fp_gen != forked_fp_gen || nforked < want || forked_jit != jit_loads ||
                             (job == EXPAND && forked_sets != checker_sets))) stop_workers();
@@ -32812,13 +33078,14 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     workers_alive();   /* a dead one's pipe would end the search by SIGPIPE */
     /* The search's own batch, TLC's worker 0's, taken before the others
        start: it has registers as they do, however fast they are. */
-    int own_batch = job == EXPAND ? atomic_fetch_add(&control->next, 1) : -1;
+    int own_batch = job == EXPAND && !die_claimed ? atomic_fetch_add(&control->next, 1) : -1;
     for (int i = 0; i < nforked; i++)
         if (!worker_go(i)) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
     if (own_batch >= 0) steal_batch(own_batch);
+    while (die_claimed && job == EXPAND && (!atomic_load(&control->died) || !atomic_load(&batches[0].done))) sched_yield();
     level_open = 1;
     int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && !nsymmetry && !view_expr && coverage < 0 && !strict, merge_level(lo, hi));
     merging_claims = 0;
@@ -32834,13 +33101,13 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
    table holds at most 16 claims a state of the level, so that a level
    after one of few states and many successors costs what its states do,
    not what all the states found do. */
-static int expand_level(int lo, int hi) {
+static int expand_level(StateId lo, StateId hi) {
     double g = growth > 1 ? growth : 1;
     int halved = 0;
-    for (int at = lo; at < hi;) {
-        int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : hi - lo;
+    for (StateId at = lo; at < hi;) {
+        int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : (int)(hi - lo);
         if ((part >>= halved) < 1) part = 1;   /* a state of more successors than claims: those that do not fit are given back */
-        int end = hi - at > part ? at + part : hi;
+        StateId end = hi - at > part ? at + part : hi;
         size_t want = (size_t)(4 * (end - at) * g), n = 4096;
         while (n < want && n < max_claims && n < 16 * (size_t)(hi - lo)) n *= 2;
         int64_t before = generated;
@@ -32856,6 +33123,7 @@ static int expand_level(int lo, int hi) {
 
 /* The search expands a batch as the workers do while it waits for one. */
 static int steal_batch(int b) {   /* batch b, or the next if -1 */
+    if (die_claimed) return 0;
     int (*saved_emit)(void) = gen_emit;
     in_worker = 1;
     gen_emit = worker_emit;
@@ -32865,15 +33133,15 @@ static int steal_batch(int b) {   /* batch b, or the next if -1 */
     return took;
 }
 
-static int merge_level(int lo, int hi) {
+static int merge_level(StateId lo, StateId hi) {
     for (int b = 0; b < control->nbatches; b++) {
         while (!atomic_load(&batches[b].done))
             if (!steal_batch(-1)) sched_yield(), workers_alive();
         progress();
         /* A batch given back has no results: the search expands it. */
         const char *p = batches[b].worker < 0 ? NULL : results[batches[b].worker] + batches[b].off;
-        int end = lo + (b + 1) * BATCH < hi ? lo + (b + 1) * BATCH : hi;
-        for (int idx = lo + b * BATCH; idx < end; idx++) {
+        StateId end = lo + (StateId)(b + 1) * BATCH < hi ? lo + (StateId)(b + 1) * BATCH : hi;
+        for (StateId idx = lo + (StateId)b * BATCH; idx < end; idx++) {
             if (p) {
                 int header[3];
                 memcpy(header, p, sizeof header);
@@ -32900,12 +33168,12 @@ static int merge_level(int lo, int hi) {
 
 /* Merges Init's slices [lo, hi) in order: the first one the workers did
    not compute cleanly, or hi. */
-static int merge_init(int lo, int hi) {
+static int merge_init(StateId lo, StateId hi) {
     int per = control->per;
     for (int b = 0; b < control->nbatches; b++) {
         while (!atomic_load(&batches[b].done))
             if (!steal_batch(-1)) sched_yield(), workers_alive();
-        int first = lo + b * per, end = first + per < hi ? first + per : hi;
+        int first = (int)lo + b * per, end = first + per < hi ? first + per : (int)hi;
         if (batches[b].worker < 0) return first;
         const char *p = results[batches[b].worker] + batches[b].off;
         for (int s = first; s < end; s++) {
@@ -32917,7 +33185,7 @@ static int merge_init(int lo, int hi) {
             merge_found(-1, f, header[1]);
         }
     }
-    return hi;
+    return (int)hi;
 }
 
 /* Waits for the workers to fill the atoms, filling some itself. */
@@ -33334,13 +33602,13 @@ static int dist_merge(int first, int end, const Buf *r) {
     return 0;
 }
 
-static void let_go(int next), checkpoint_due(int next);
+static void let_go(StateId next), checkpoint_due(StateId next);
 
 /* The level [lo, hi): its batches sent to the workers as they have room,
    and merged in order, the search waiting for each: it expands one
    itself only with no worker, as its merge would keep them waiting. */
-static int dist_level(int lo, int hi) {
-    int nb = (hi - lo + DIST_BATCH_STATES - 1) / DIST_BATCH_STATES;
+static int dist_level(StateId lo, StateId hi) {
+    int nb = (int)((hi - lo + DIST_BATCH_STATES - 1) / DIST_BATCH_STATES);
     dist_serial++;
     if (nb > ndist_batches) {
         dist_batches = xrealloc(dist_batches, sizeof *dist_batches * (size_t)nb);
@@ -33352,7 +33620,7 @@ static int dist_level(int lo, int hi) {
     if (lo == level_at[state_depth(lo) - 1])   /* else it goes on from a checkpoint, with the counts it kept */
         for (int k = 1; k <= 4; k++) dist_counts[k] = search_counter(k == 1 ? "distinct" : k == 2 ? "queue" : k == 3 ? "diameter" : "generated");
     for (int b = 0; b < nb; b++) {
-        int first = lo + b * DIST_BATCH_STATES, end = first + DIST_BATCH_STATES < hi ? first + DIST_BATCH_STATES : hi;
+        int first = (int)lo + b * DIST_BATCH_STATES, end = first + DIST_BATCH_STATES < hi ? first + DIST_BATCH_STATES : (int)hi;
         for (;;) {
             int ready = 0;
             for (int i = 0, c = b; i < npeers; i++) {
@@ -33360,8 +33628,8 @@ static int dist_level(int lo, int hi) {
                 while (peers[i].ready && peers[i].held < DIST_HELD) {
                     while (c < nb && dist_batches[c].peer != -1) c++;
                     if (c == nb) break;
-                    int f = lo + c * DIST_BATCH_STATES;
-                    dist_send(i, c, f, f + DIST_BATCH_STATES < hi ? f + DIST_BATCH_STATES : hi);
+                    int f = (int)lo + c * DIST_BATCH_STATES;
+                    dist_send(i, c, f, f + DIST_BATCH_STATES < hi ? f + DIST_BATCH_STATES : (int)hi);
                 }
             }
             if (dist_batches[b].peer == -2) break;
@@ -34162,7 +34430,7 @@ static void part_route_new(int from) {
     for (int idx = from; idx < nstates; idx++) {
         const char *p = store.s + state_off(idx), *q = p;
         for (int v = 0; v < nvars; v++) q = plain_end(q);
-        int parent = states[idx].parent;
+        StateId parent = state_parent(idx);
         part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), p, (uint32_t)(q - p));
     }
 }
@@ -34197,14 +34465,14 @@ typedef struct { int n, fp_size, nlevels; size_t bytes; } PartMark;
 
 static void part_forget(const PartMark *m) {
     if (fp_size == m->fp_size)   /* the latest first, which leaves the table as it was */
-        for (int idx = nstates - 1; idx >= m->n; idx--) {
+        for (int idx = (int)nstates - 1; idx >= m->n; idx--) {
             int j = (int)(state_fp(idx) & (uint64_t)(fp_size - 1));
             while (FP_INDEX(fp_table[j].state) != idx) j = (j + 1) & (fp_size - 1);
             fp_table[j].state = 0;
         }
     else {   /* grown since */
         memset(fp_table, 0, sizeof *fp_table * (size_t)fp_size);
-        for (int idx = 0; idx < m->n; idx++) fp_put(fp_table, fp_size, state_fp(idx), idx);
+        for (int idx = 0; idx < m->n; idx++) fp_put(fp_table, fp_size, state_fp(idx), (int)idx);
     }
     nstates = m->n, nlevels = m->nlevels, depth_last = 0, store.n = m->bytes;
 }
@@ -34245,7 +34513,7 @@ static int part_behavior(uint64_t fp) {
             const char *p = kept[n].s;
             int action = (int)dist_get32(&p) - 2;
             uint32_t len = dist_get32(&p);
-            idx = add_record(store_put(p, len), next, was, action, state_depth(was) + 1);
+            idx = (int)add_record(store_put(p, len), next, was, action, state_depth(was) + 1);
             continue;
         }
         found.n = 0;
@@ -34264,7 +34532,7 @@ static int part_behavior(uint64_t fp) {
             uint64_t got = dist_get64(&p);
             uint32_t len = dist_get32(&p);
             if (got == next) {
-                idx = add_record(store_put(p, len), got, was, action, state_depth(was) + 1);
+                idx = (int)add_record(store_put(p, len), got, was, action, state_depth(was) + 1);
                 break;
             }
             p += len;
@@ -34303,7 +34571,7 @@ static int part_search(void) {
     part_started = 1;
     fprintf(stderr, "manyan: the %d partitions are set\n", partitions);
     part_link();
-    int initial = nstates;
+    int initial = (int)nstates;
     part_route_new(0);
     int64_t level_new = part_close(held), total = level_new;
     int64_t said = run_ms();
@@ -34356,8 +34624,8 @@ static int part_search(void) {
         if (npart_unclean) qsort(part_unclean, npart_unclean, sizeof *part_unclean, u64_order);
         part_states = total, part_left = level_new;
         for (size_t i = 0; i < npart_unclean && !status && !exit_requested; i++) {
-            PartMark mark = {nstates, fp_size, nlevels, store.n};
-            int idx = part_behavior(part_unclean[i]), had = nstates;
+            PartMark mark = {(int)nstates, fp_size, nlevels, store.n};
+            int idx = part_behavior(part_unclean[i]), had = (int)nstates;
             status = expand_state(idx);
             if (!status) {
                 part_route_new(had);
@@ -34380,7 +34648,7 @@ static int part_search(void) {
     part_states = total, part_left = exit_requested ? level_new : 0;
     for (int k = 0; k < partitions; k++)
         fprintf(stderr, "manyan: partition %d of %d held %" PRId64 " states\n", k + 1, partitions, held[k]);
-    fprintf(stderr, "manyan: the coordinator held %d states, %d of them initial\n", nstates, initial);
+    fprintf(stderr, "manyan: the coordinator held %" PRId64 " states, %d of them initial\n", nstates, initial);
     if (!exit_requested) report_success(generated, total);
     print_counts(0);
     return MANYAN_OK;
@@ -34443,15 +34711,55 @@ static int dist_serve(void) {
 
 /* manyan -join HOST:PORT [-workers N]: N workers for the coordinator
    there, which may not be up yet. */
-static int command_options(int argc, char **argv, ManyanOptions *o);
-static int run_program(char **argv, Buf *out, int errors);
 static char join_dir[4096];   /* the model the coordinator sent, here */
-static void join_clean(void) {
-    Buf out = {0};
-    run_program((char *[]){"rm", "-rf", "--", join_dir, NULL}, &out, -1);
+/* A socket to HOST:PORT, or -1. The static Linux release looks names up with
+   c-ares (MANYAN_CARES): a static glibc's getaddrinfo loads the host's NSS
+   modules, and crashes on some, Fedora's among them (#1576). */
+#ifdef MANYAN_CARES
+#include <ares.h>
+typedef struct ares_addrinfo_node JoinAddr;
+static void join_found(void *found, int status, int timeouts, struct ares_addrinfo *res) {
+    (void)timeouts;
+    if (status == ARES_SUCCESS) *(struct ares_addrinfo **)found = res;
+}
+#else
+typedef struct addrinfo JoinAddr;
+#endif
+static int join_first(const JoinAddr *a) {
+    for (; a; a = a->ai_next) {
+        int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        if (fd < 0) continue;
+        if (!connect(fd, a->ai_addr, a->ai_addrlen)) return fd;
+        close(fd);
+    }
+    return -1;
+}
+static int join_connect(const char *host, const char *port) {
+    int fd = -1;
+#ifdef MANYAN_CARES
+    struct ares_addrinfo *found = NULL;
+    struct ares_addrinfo_hints hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
+    struct ares_options options = {0};
+    ares_channel_t *channel;
+    if (ares_init_options(&channel, &options, ARES_OPT_EVENT_THREAD) != ARES_SUCCESS) return -1;
+    ares_getaddrinfo(channel, host, port, &hints, join_found, &found);
+    ares_queue_wait_empty(channel, -1);
+    ares_destroy(channel);
+    if (found) fd = join_first(found->nodes), ares_freeaddrinfo(found);
+#else
+    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *found = NULL;
+    if (!getaddrinfo(host, port, &hints, &found)) fd = join_first(found), freeaddrinfo(found);
+#endif
+    return fd;
 }
 
-static int dist_join(int argc, char **argv) {
+static void join_clean(void) {
+    pid_t child = fork();
+    if (child == 0) execlp("rm", "rm", "-rf", "--", join_dir, (char *)NULL), _exit(127);
+    if (child > 0) waitpid(child, NULL, 0);
+}
+
+static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *)) {
     const char *addr = NULL;
     long n = 1;
     int allow_io = 0;
@@ -34473,16 +34781,9 @@ static int dist_join(int argc, char **argv) {
     for (; k < n; k++) if ((kids[k] = fork()) == 0) break;
     int parent = k == n;
     signal(SIGPIPE, SIG_IGN);
-    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *ai = NULL;
     for (int tries = 0; dist_fd < 0 && tries < 600; tries++) {   /* a minute */
         if (tries) usleep(100000);
-        if (getaddrinfo(host, colon + 1, &hints, &ai)) continue;
-        for (struct addrinfo *a = ai; a && dist_fd < 0; a = a->ai_next) {
-            int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-            if (fd >= 0 && connect(fd, a->ai_addr, a->ai_addrlen)) close(fd), fd = -1;
-            dist_fd = fd;
-        }
-        freeaddrinfo(ai);
+        dist_fd = join_connect(host, colon + 1);
     }
     int status = MANYAN_ERROR;
     const char *tmpdir = getenv("TMPDIR");
@@ -34547,7 +34848,7 @@ static int dist_join(int argc, char **argv) {
         }
         if (!whole) fputs("manyan: the coordinator's model is cut short\n", stderr);
         ManyanOptions o;
-        int parsed = ok && command_options(m, args, &o) < 0;
+        int parsed = ok && options(m, args, &o) < 0;
         if (parsed && o.allow_io && !allow_io)
             fputs("manyan: the model is checked with -allow-io: join with -allow-io to let it run programs here\n", stderr);
         else if (parsed) {
@@ -34581,11 +34882,11 @@ static void dist_keep(const char *path, const char *text, size_t n) { (void)path
 static int dist_listen(void) { fputs("manyan: -coordinator needs a build that can fork\n", stderr); return 0; }
 static void dist_wait(void) {}
 static void dist_stop(void) {}
-static int dist_level(int lo, int hi) { (void)lo, (void)hi; return 0; }
+static int dist_level(StateId lo, StateId hi) { (void)lo, (void)hi; return 0; }
 static int dist_serve(void) { return MANYAN_ERROR; }
 static int part_search(void) { return MANYAN_ERROR; }
 static int dist_emit(void) { return 0; }
-static int dist_join(int argc, char **argv) { (void)argc, (void)argv; fputs("manyan: -join needs a build that can fork\n", stderr); return MANYAN_ERROR; }
+static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *)) { (void)argc, (void)argv, (void)options; fputs("manyan: -join needs a build that can fork\n", stderr); return MANYAN_ERROR; }
 static int dist_argc, dist_clash, dist_level_min;
 static char **dist_argv;
 static int64_t dist_counts[5];
@@ -34721,7 +35022,7 @@ static void compare_stack(Buf *b, Value *v) {
 
 /* With -continue TLC prints the behavior to the state again, and comparing
    fails: its FingerprintException, from the given lines of TLCTrace. */
-static void lost_again(int idx, Value *v, int line, int concurrent) {
+static void lost_again(StateId idx, Value *v, int line, int concurrent) {
     print_trace(idx, NULL, 0);
     Buf b = {0};
     buf_puts(&b, "tlc2.tool.FingerprintException\n"
@@ -34810,12 +35111,16 @@ static int checkpoint_gzip;
 static const char *recover_from;
 static struct timespec checkpoint_last;
 
+#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 3"   /* and the layout of its records */
+
 typedef struct {
     char version[32];
-    int nvars, nstates, expanded, nlevels, nstrs, max_depth, live_clean, live_watched;
+    int64_t nstates, expanded;
+    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched;
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
-    int gone_states, plain;   /* plain: its store as encode writes it, as with -coordinator */
+    int64_t gone_states;
+    int plain;   /* plain: its store as encode writes it, as with -coordinator */
     double growth;
     JRandom rng;
     int64_t dist_counts[5];   /* as its level began, which workers that joined read for the rest of it */
@@ -34859,14 +35164,14 @@ static size_t cp_fwrite(const void *p, size_t size, size_t n, FILE *f) {
     return n ? fwrite(p, size, n, f) : 0;   /* an empty array may be NULL, which fwrite may not take */
 }
 
-static void checkpoint_write(int next) {
+static void checkpoint_write(StateId next) {
     if (!checkpoint_path) checkpoint_path = run_file(checkpoint_gzip ? "checkpoint.gz" : "checkpoint"), checkpoint_tmp = run_file("checkpoint.tmp");
     char *path = checkpoint_path, *tmp = checkpoint_tmp;
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
-    Checkpoint h = {"manyan " MANYAN_VERSION, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
-                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states, dist_port != NULL, growth, rng};
+    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
+                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
     void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);   /* a gzip that stopped fails a write, as a full disk */
@@ -34877,17 +35182,20 @@ static void checkpoint_write(int next) {
     if (ok) {
         ok &= cp_fwrite(&h, sizeof h, 1, f) == 1;
         for (int i = 0; i < nstrs; i++) ok &= cp_fwrite(&strs[i].len, sizeof(int), 1, f) == 1 && cp_fwrite(strs[i].s, 1, (size_t)strs[i].len, f) == (size_t)strs[i].len;
-        for (int i = 0; i < nstates; i++) {
-            StateRec r = states[i];
+        for (StateId i = state_base; i < nstates; i++) {
+            StateRec r = *state_at(i);
             uint64_t off = checkpoint_off(&store, state_off(i));
-            r.off_lo = (uint32_t)off, r.off_hi_action = (r.off_hi_action & ~0xffu) | (uint32_t)(off >> 32 & 0xff);
+            r.off_lo = (uint32_t)off, r.high = (r.high & ~0xffu) | (uint32_t)(off >> 32 & 0xff);
             ok &= cp_fwrite(&r, sizeof r, 1, f) == 1;
         }
         size_t wgone = workers_gone();
         ok &= cp_fwrite(store.s + gone_low, 1, store.n - gone_low, f) == store.n - gone_low;
         ok &= cp_fwrite(store.s + store.cap + wgone, 1, high - wgone, f) == high - wgone;
         ok &= cp_fwrite(vals.s, 1, vals.n, f) == vals.n && cp_fwrite(vals.s + vals.cap, 1, vhigh, f) == vhigh;
-        ok &= cp_fwrite(level_at, sizeof(int), (size_t)nlevels, f) == (size_t)nlevels;
+        for (int i = 0; i < nlevels; i++) {
+            StateId at = level_at[i] - state_base;
+            ok &= cp_fwrite(&at, sizeof at, 1, f) == 1;
+        }
         for (uint64_t i = 0; i < h.interned; i++) {
             uint64_t off = checkpoint_off(&vals, ioff[i]);
             ok &= cp_fwrite(&off, sizeof off, 1, f) == 1;
@@ -34932,10 +35240,10 @@ static void checkpoint_write(int next) {
 
 /* The states before next, expanded, let go: the store below the first
    still to expand of its two halves, a megabyte or more at a time. */
-static void let_go(int next) {
+static void let_go(StateId next) {
     if (!queue_only || next <= gone_states) return;
     size_t low = nworkers > 1 || next >= nstates ? store.n : next < recovered_states ? gone_low : state_off(next), high = nworkers > 1 ? atomic_load(&control->encoded) : 0;
-    for (int s = next; nworkers > 1 && s < nstates; s++) {   /* the workers' are in no order */
+    for (StateId s = next; nworkers > 1 && s < nstates; s++) {   /* the workers' are in no order */
         size_t off = state_off(s);
         if (off < store.cap) low = off < low ? off : low;
         else high = off < high ? off : high;
@@ -34949,15 +35257,27 @@ static void let_go(int next) {
     gone_states = next;
 }
 
+static StateId fp_seen;       /* the states at the last place a checkpoint could be */
+
+/* -fpstop: whether the set may fill before the next place a checkpoint can
+   be: the room left is under twice the states found since the last. */
+static int fp_nearly_full(void) {
+    if (!fp_stop || keep_going || fp_more) return 0;   /* a checkpoint keeps no fp_wide */
+    StateId added = nstates - fp_seen;
+    fp_seen = nstates;
+    return added > 0 && fp_cap / 2 - (double)state_count() < 2.0 * added;
+}
+
 /* A checkpoint if one is due, next the first state still to expand; not
    while the search builds TLC's graphs to print as TLC does, which it does
    not keep. */
-static void checkpoint_due(int next) {
+static void checkpoint_due(StateId next) {
     if (coverage >= 0) cov_tick();
-    if (!checkpoint_minutes || (nprint_groups && !groups_for_coverage)) return;
+    int stopping = fp_nearly_full();
+    if ((nprint_groups && !groups_for_coverage) || (!checkpoint_minutes && !stopping)) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
-    if ((double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
+    if (!stopping && (double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
     checkpoint_write(next);
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
 }
@@ -34991,7 +35311,7 @@ static void checkpoint_read(FILE *f, void *p, size_t n, const char *path) {
 }
 
 /* The search as the checkpoint in recover_from has it; the state to expand next. */
-static int recover(void) {
+static StateId recover(void) {
     size_t n = strlen(recover_from);
     int slash = n && recover_from[n - 1] == '/', gzip = 0;
     char *path = xmalloc(n + 32);
@@ -35003,7 +35323,7 @@ static int recover(void) {
     if (!f) checkpoint_bad(recover_from, "it has no checkpoint");
     Checkpoint h;
     checkpoint_read(f, &h, sizeof h, path);
-    if (strcmp(h.version, "manyan " MANYAN_VERSION)) checkpoint_bad(path, "another version of manyan wrote it");
+    if (strcmp(h.version, CHECKPOINT_BY)) checkpoint_bad(path, "another version of manyan wrote it");
     checkpoint_verify(path, gzip);
     if (h.nvars != nvars || h.nstrs < nstrs) checkpoint_bad(path, "it is of another model");
     if (h.nstates < 0 || h.expanded < 0 || h.expanded > h.nstates || h.nlevels < 0 || h.gone_states < 0 || h.store_gone > h.store_n)
@@ -35034,9 +35354,10 @@ static int recover(void) {
     checkpoint_read(f, vals.s, h.vals_n, path);
     vals.n = h.vals_n;
     vals.s[vals.n] = 0;
-    for (nstates = 0; nstates < h.nstates; nstates++) fp_insert(nstates);
-    if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof(int) * (size_t)(caplevels = h.nlevels));
-    checkpoint_read(f, level_at, sizeof(int) * (size_t)h.nlevels, path);
+    for (nstates = state_base; state_count() < h.nstates; nstates++) fp_insert(nstates);
+    if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = h.nlevels));
+    checkpoint_read(f, level_at, sizeof *level_at * (size_t)h.nlevels, path);
+    for (int i = 0; i < h.nlevels; i++) level_at[i] += state_base;
     nlevels = h.nlevels;
     if (h.interned > capids) {
         if (nworkers > 1) checkpoint_bad(path, "its values do not fit");
@@ -35054,7 +35375,7 @@ static int recover(void) {
             checkpoint_read(f, &n, sizeof n, path);
             for (int k = 0; k < n; k++) checkpoint_read(f, step, sizeof step, path), add_edge(i, step[0], step[1]);
         }
-        gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)(ngen_after = h.expanded + 1));
+        gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)(ngen_after = (int)h.expanded + 1));
         if (dump_file) {   /* what was written before the checkpoint is not known */
             dumped_after = xrealloc(dumped_after, sizeof(long) * (size_t)ngen_after);
             dumped_from = xrealloc(dumped_from, sizeof(long) * (size_t)ngen_after);
@@ -35106,11 +35427,11 @@ static int recover(void) {
     xfree(path);
     live_clean = h.live_clean, live_watched = h.live_watched;
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
-    gone_states = h.gone_states, recovered_states = nstates, expanded = h.expanded;
+    gone_states = state_base + h.gone_states, recovered_states = nstates, expanded = state_base + h.expanded;
     memcpy(dist_counts, h.dist_counts, sizeof dist_counts);
-    printf("Recovery completed. %d states examined. %d states on queue.\n", nstates, nstates - h.expanded);
+    printf("Recovery completed. %" PRId64 " states examined. %" PRId64 " states on queue.\n", state_count(), nstates - expanded);
     fflush(stdout);
-    return h.expanded;
+    return expanded;
 }
 
 /* ---------------------------------------------------------------- iterative deepening */
@@ -35149,7 +35470,7 @@ static int dfid_leaf(int s) { return s == 0 || s >> 2 == dfid_level; }
 static int dfid_err(int status, int again) {
     if ((dfid_error && !keep_going) || dfid_again == -2) return 0;
     dfid_error = status;
-    dfid_again = again ? expanding : -1, dfid_again_pos = dfid_pos;
+    dfid_again = again ? (int)expanding : -1, dfid_again_pos = dfid_pos;
     dfid_stop = 1;
     return 1;
 }
@@ -35283,14 +35604,14 @@ static int dfid_expand(int s, int pos) {
                 if (dfid_err(MANYAN_FAILURE_EVAL, 0)) print_unspecified(t), dfid_trace(0, s, t);
                 return dfid_nonleaf;
             }
-            int status = 0, known = nstates;   /* TLC's NEW: one outside the model too */
+            int status = 0, known = (int)nstates;   /* TLC's NEW: one outside the model too */
             dfid_outside = check_list(constraints, nconstraints, t) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, t) >= 0;
             if (!dfid_outside) {
                 uint64_t fp = fingerprint(t, cur_level + 1);
                 int found = fp_find(fp, NULL, 0);
                 if (found >= 0) status = dfid_status[found];
                 else {
-                    found = add_state(t, fp, s, a, 1);
+                    found = (int)add_state(t, fp, s, a, 1);
                     if (found == dfid_capstatus) dfid_status = xrealloc(dfid_status, sizeof(int) * (size_t)(dfid_capstatus *= 2));
                     dfid_status[found] = dfid_level << 2 | dfid_leveled;
                 }
@@ -35375,14 +35696,14 @@ static int dfid_iteration(int n) {
 /* After the initial states: the iterations, to depth dfid_max. Returns
    the exit status. */
 static int dfid(void) {
-    int n = nstates, ran = 0, last = 0, done = 0;
+    int n = (int)nstates, ran = 0, last = 0, done = 0;
     dfid_status = xmalloc(sizeof(int) * (size_t)(dfid_capstatus = n > 1024 ? 2 * n : 1024));
     for (int i = 0; i < n; i++) dfid_status[i] = 1 << 2;   /* found at TLC's first */
     dfid_level = 1, dfid_leveled = 0;
     gen_emit = dfid_emit;
     for (int to = 2; to <= dfid_max; to++) {
         if (last) { done = 1; break; }
-        message(2205, M_INFO, "Starting level %d: %" PRId64 " states generated, %d distinct states found.\n", to, generated, nstates);
+        message(2205, M_INFO, "Starting level %d: %" PRId64 " states generated, %" PRId64 " distinct states found.\n", to, generated, nstates);
         dfid_level++, dfid_leveled = 2 - dfid_leveled;
         dfid_stack = xrealloc(dfid_stack, sizeof(int) * (size_t)to);
         dfid_from = xrealloc(dfid_from, sizeof(int) * (size_t)(to + 1));
@@ -35596,7 +35917,8 @@ static void miss_json(Value *trace, int *path, int n, int level, int valid) {
     }
     buf_puts(&b, "}\n");
     FILE *f = fopen(validate_report, "w");
-    if (!f || fputs(b.s, f) == EOF || fclose(f)) fprintf(stderr, "manyan: cannot write %s\n", validate_report);
+    if (f) fputs(b.s, f), close_written(f, validate_report);
+    else cannot_write(validate_report);
     xfree(b.s);
 }
 
@@ -35608,18 +35930,18 @@ static int trace_verdict(void) {
     int found = -1, level = nlevels < trace->n ? nlevels : trace->n;
     for (; level >= 1 && found < 0; level--) {
         Value *event = trace->u.fcn.vals[level - 1];
-        for (int s = level_at[level - 1]; s < (level < nlevels ? level_at[level] : nstates) && found < 0; s++) {
+        for (StateId s = level_at[level - 1]; s < (level < nlevels ? level_at[level] : nstates) && found < 0; s++) {
             cur_state = decode_state(s);
-            if (n_tracematch(NULL, &event, (Ctx){0}) == TRUEV) found = s;
+            if (n_tracematch(NULL, &event, (Ctx){0}) == TRUEV) found = (int)s;   /* -validateTrace keeps its states' indexes */
         }
     }
     cur_state = saved;
     level++;   /* the level of the state found */
     int valid = found >= 0 && level == trace->n, n = 0, *path = NULL;
     if (found >= 0) {
-        for (int s = found; s >= 0; s = states[s].parent) n++;
+        for (StateId s = found; s >= 0; s = state_parent(s)) n++;
         path = NEWN(int, n);
-        for (int s = found, k = n; s >= 0; s = states[s].parent) path[--k] = s;
+        for (StateId s = found, k = n; s >= 0; s = state_parent(s)) path[--k] = (int)s;
     }
     if (valid) printf("The trace's %d states are a behavior of the specification.\n", trace->n);
     else if (found < 0) printf("Error: No initial state of the specification is the trace's first state.\n");
@@ -35628,8 +35950,8 @@ static int trace_verdict(void) {
         print_trace(found, NULL, 0);
     }
     if (!valid && trace->n) {
-        int lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
-        miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], lo, hi);   /* the event after the last matched */
+        StateId lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
+        miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], (int)lo, (int)hi);   /* the event after the last matched */
         miss_text(trace, path, n, found < 0 ? 0 : level);
     }
     if (validate_report && (valid || trace->n)) miss_json(trace, path, n, found < 0 ? 0 : level, valid);
@@ -35637,7 +35959,18 @@ static int trace_verdict(void) {
 }
 
 /* Breadth-first search (§10.4). Returns the exit status. */
+/* Before the first state: in a test's build, -fpstop with the fingerprints
+   alone, and nothing that reads states from 0, numbers them from the base. */
+static void number_states(void) {
+#ifdef MANYAN_STATE_BASE
+    if (big_search()) state_base = MANYAN_STATE_BASE;
+    nstates = expanded = fp_seen = state_base;
+    if (state_base && getenv("MANYAN_SAY_STATE_BASE")) fprintf(stderr, "manyan: states number from %" PRId64 "\n", state_base);
+#endif
+}
+
 static int search(void) {
+    die_claimed = getenv("MANYAN_DIE_CLAIMED") != NULL;
     if (fp_more && (dfid_max >= 0 || checkpoint_minutes || recover_from)) {
         fputs("manyan: -fpwidth is not for -dfid, -checkpoint or -recover\n", stderr);
         return MANYAN_ERROR;
@@ -35664,8 +35997,8 @@ static int search(void) {
         else if (!dist_listen()) return MANYAN_ERROR;
     }
     if (nworkers > 1) share_search();
-    else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_STATES, 0))) {
-        capstates = MAX_STATES, states_mapped = 1;
+    else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_RECORDS, 0))) {
+        capstates = MAX_RECORDS, states_mapped = 1;
         char *s = region("store", STORE_BYTES, 0), *v = s ? region("values", VALS_BYTES, 0) : NULL;
         if (v) {
             if (store.s) memcpy(s, store.s, store.n + 1), xfree(store.s);
@@ -35673,6 +36006,7 @@ static int search(void) {
             store.s = s, vals.s = v, store.cap = STORE_BYTES, vals.cap = VALS_BYTES, store_mapped = 1;
         }
     }
+    number_states();
     succ = NEWN(Value *, nvars);
     sigjmp_buf here;
     handler = &here;
@@ -35694,7 +36028,7 @@ static int search(void) {
         if (expanding < 0 && dump_labeling) {   /* TLC: an error of the initial state it was adding */
             print_initial_error(dump_labeling);
             dump_labeling = NULL;
-            print_counts(nstates - 1);
+            print_counts(state_count() - 1);
             return MANYAN_ERROR;
         }
         if (expanding < 0 && error_state && error_module != 1 && !live_init_failed && !prints(error_state)) {
@@ -35721,7 +36055,7 @@ static int search(void) {
             else   /* and for it, or a Java StackOverflowError, that it has no call stack */
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
             if (nfp) { int64_t all = went_on ? initial_count : count_initial(); if (all > generated) generated = all; }
-            print_counts(nstates);
+            print_counts(state_count());
             return MANYAN_FAILURE_EVAL;   /* TLC: a failed Assert too */
         }
         /* TLC expands the state that failed again to report where: its
@@ -35765,7 +36099,7 @@ static int search(void) {
                 if (viewed && !(found && !nsymmetry) && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
                 else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
-            int lost = bad >= 0 && states[expanding].parent >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
+            int lost = bad >= 0 && state_parent(expanding) >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
             if (lost && state_prints(succ)) unrecovered(5, -1, succ);
             if (lost) {   /* printing it in that message fails, and TLC reports this as any error of the step */
                 message(2123, M_ERROR, "Failed to recover the initial state from its fingerprint.\n");
@@ -35947,7 +36281,7 @@ static int search(void) {
         ErrorState first = error_save();
         /* With -continue TLC reports an error of the properties on the state
            too, then replays the step and reports the first again. */
-        int replayed = keep_going ? live_fails_from(expanding, 1) : 0;
+        int replayed = keep_going ? live_fails_from((int)expanding, 1) : 0;
         if (replayed) {
             if (replayed == 1) {
                 Expr **f = frozen;   /* the step's, to report it again */
@@ -35974,7 +36308,7 @@ static int search(void) {
         print_counts(nstates - expanded);
         if (status == MANYAN_FAILURE_EVAL && error_module == 1 && !nfp) status = MANYAN_ERROR;
         if (status == MANYAN_FAILURE_EVAL && !keep_going && ntemporal_props && !property_fails && !nfp && dfid_max < 0 &&
-            states[expanding].parent == -1 && tlc_fails_twice(expanding))
+            state_parent(expanding) == -1 && tlc_fails_twice(expanding))
             return MANYAN_ERROR;
         return status;
     }
@@ -35990,7 +36324,7 @@ static int search(void) {
     draw_restart(NULL);
     if (dist_remote) return dist_serve();
     if (!recover_from) tool_message(2189, "Computing initial states...\n");
-    int start = recover_from ? recover() : 0;
+    StateId start = recover_from ? recover() : state_base;
     if (!recover_from && !init_parallel()) gen(init_expr, root_ctx, NULL);
     arena_reset(&scratch_arena);
     /* Stopped at a violation by an initial state, TLC leaves the file as
@@ -35998,26 +36332,26 @@ static int search(void) {
     if (dump_file && !live_init_failed && (violation == MANYAN_VIOLATION_SAFETY || violation == MANYAN_VIOLATION_LIVENESS)) dump_unflushed();
     if (live_init_failed) {   /* TLC stops */
         if (violation) print_evaluating();
-        print_counts(nstates);
+        print_counts(state_count());
         return live_init_failed;
     }
     if (violation) {   /* TLC reports a postcondition it fails to resolve with the initial state, then the violation again */
         if (dfid_max >= 0) return violation;
         post_initial = !keep_going && post_trace.n ? post_trace.st[0] : NULL;
         int failed = check_posts(1);
-        if (post_initial && failed) report_initial(post_initial), print_counts(nstates);
+        if (post_initial && failed) report_initial(post_initial), print_counts(state_count());
         post_initial = NULL;
         return failed ? failed : violation;
     }
     if (recover_from) ;
     else if (dfid_max >= 0)
-        message(2208, M_INFO, "Finished computing initial states: %" PRId64 " states generated, with %d of them distinct.\n", generated, nstates);
-    else if (generated == nstates)
-        message(2190, M_INFO, "Finished computing initial states: %d distinct state%s generated%s.\n", nstates, nstates == 1 ? "" : "s", tool_at());
+        message(2208, M_INFO, "Finished computing initial states: %" PRId64 " states generated, with %" PRId64 " of them distinct.\n", generated, state_count());
+    else if (generated == state_count())
+        message(2190, M_INFO, "Finished computing initial states: %" PRId64 " distinct state%s generated%s.\n", state_count(), state_count() == 1 ? "" : "s", tool_at());
     else
-        message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %d of them distinct%s.\n", generated, generated == 1 ? "" : "s", nstates, tool_at());
+        message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %" PRId64 " of them distinct%s.\n", generated, generated == 1 ? "" : "s", state_count(), tool_at());
     fflush(stdout);
-    if (!next_expr && nstates) {   /* as TLC, which asks for it only with a state to expand */
+    if (!next_expr && state_count()) {   /* as TLC, which asks for it only with a state to expand */
         message(2115, M_ERROR, "No next state actions defined to generate successor states from.\n");
         return MANYAN_FAILURE_EVAL;
     }
@@ -36031,13 +36365,14 @@ static int search(void) {
     if (dist_port) dist_wait();
     progress_from_now();
     int last = validating ? trace_lines()->n : INT_MAX;   /* the trace's last level: no step of it leaves there */
-    for (int lo = start; lo < nstates;) {
-        int depth = state_depth(lo), hi = depth < nlevels ? level_at[depth] : nstates, status = 0;   /* its level's end */
+    for (StateId lo = start; lo < nstates;) {
+        int depth = state_depth(lo), status = 0;
+        StateId hi = depth < nlevels ? level_at[depth] : nstates;   /* its level's end */
         int64_t generated_before = generated;
         if (depth >= last) break;
         if (dist_port && hi - level_at[depth - 1] >= dist_level_min && !exit_requested) status = dist_level(lo, hi);
         else if (nworkers > 1 && hi - lo >= PARALLEL_LEVEL && !exit_requested) status = expand_level(lo, hi);
-        else for (int idx = lo; idx < hi && !status && !exit_requested; idx++)
+        else for (StateId idx = lo; idx < hi && !status && !exit_requested; idx++)
             if (!(status = expand_state(idx)) && idx % 256 == 255) {
                 if (nworkers <= 1) let_go(idx + 1);
                 checkpoint_due(idx + 1);
@@ -36047,7 +36382,7 @@ static int search(void) {
         if (exit_requested) break;
         growth = (double)(generated - generated_before) / (hi - lo);
         lo = hi;
-        live_watch(lo);
+        live_watch((int)lo);   /* liveness's states number from 0, under 2^31 */
         let_go(lo);
         checkpoint_due(lo);
     }
@@ -36109,7 +36444,7 @@ static int search(void) {
         return post;
     }
     if (vacuity && !exit_requested) vac_report();
-    report_success(generated, nstates + npicked_explored);
+    report_success(generated, state_count() + npicked_explored);
     print_counts(exit_requested ? nstates - expanded : 0);
     return MANYAN_OK;
 }
@@ -36510,7 +36845,7 @@ static int sim_violates(States *trace) {
         uint64_t fp = fingerprint(st, i + 1);
         int s = fp_find(fp, st, i + 1);
         if (s >= 0 && s == prev) { sim_pos[i] = s; continue; }
-        if (s < 0) s = add_state(st, fp, prev, -1, sim_n + 1), sim_made[s] = st;
+        if (s < 0) s = (int)add_state(st, fp, prev, -1, sim_n + 1), sim_made[s] = st;
         sim_acts[sim_n] = prev < 0 ? STUTTER : trace->act[i];
         if (prev >= 0) add_edge(prev, s, sim_acts[sim_n]);
         sim_order[sim_n++] = s;
@@ -36522,14 +36857,14 @@ static int sim_violates(States *trace) {
     if (sigsetjmp(here, 0)) {   /* the error TLC meets first */
         handler = outer;
         ErrorState first = error_save();
-        live_eval(0, nstates, 0);
+        live_eval(0, (int)nstates, 0);
         error_restore(&first);
         view_expr = view, unmerged_view = NULL, nsymmetry = symmetries, sim_tlc = 0;
         raise_error();
     }
     decoded_reset();
     if (!sim_tlc) sim_live_eval(sim_pos, trace->n);   /* under a VIEW or SYMMETRY, TLC's check is of each position's state */
-    live_eval(0, nstates, 0);   /* the tableaux' literals, and what is left */
+    live_eval(0, (int)nstates, 0);   /* the tableaux' literals, and what is left */
     int violated = live_violated();
     handler = outer;
     sim_n = 0;
@@ -36590,7 +36925,7 @@ static void sim_write(const char *file, long worker, long t, States *trace) {
         fprintf(f, "\n\n");
     }
     fprintf(f, "=================================================\n");
-    fclose(f);
+    if (!close_written(f, name.s)) fail("Cannot write the behavior to %s.", name.s);
     xfree(name.s);
 }
 
@@ -36623,7 +36958,7 @@ static void write_action_graph(void) {
     Buf file = {0};
     buf_printf(&file, "%s_actions.dot", S(root->name));
     FILE *f = fopen(file.s, "w");
-    if (!f) { fprintf(stderr, "manyan: cannot write %s\n", file.s); return; }
+    if (!f) { cannot_write(file.s); return; }
     fputs("digraph ActionGraph {\nnodesep=0.35;\nsubgraph cluster_legend {\nlabel = \"Coverage\";\nnode [shape=point] {\n"
           "d0 [style = invis];\nd1 [style = invis];\np0 [style = invis];\np0 [style = invis];\n}\n"
           "d0 -> d1 [label=unseen, color=\"green\", style=dotted]\np0 -> p1 [label=seen]\n}\n", f);
@@ -36647,7 +36982,7 @@ static void write_action_graph(void) {
             else fprintf(f, "[penwidth=%d.%d];\n", w / 100, w % 100 / 10);
         }
     fputs("}", f);
-    fclose(f);
+    close_written(f, file.s);
 }
 
 static int sim_run(const ManyanOptions *o) {
@@ -38697,6 +39032,8 @@ static int level_bound(Expr *e) {
 }
 
 static Value *constant_value(Expr *e) {
+    if (e->kind == K_DECL && e->def->kind == D_CONST && !e->def->nparams && e->def->value && e->def->value->kind == V_OPER)
+        return e->def->value;   /* a declared constant of no arguments given rows: to TLC their table is its value */
     if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)   /* D <- C, C a constant, whatever D's body; rows are applied */
         return e->def->replacement->value->kind == V_OPER ? NULL : e->def->replacement->value;
     if (e->kind == K_CALL && !e->n && e->def->kind == D_OP && !e->def->nparams && e->def->value)
@@ -39406,7 +39743,9 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
     }
     if (e->kind == K_ALWAYS) {   /* as TLC, []N with N a name is named N */
         Expr *b = e->args[0];
+        Def *in;
         if ((b->kind == K_CALL || b->kind == K_DECL || b->kind == K_BOUND) && b->n == 0) name = b->def->name;
+        else if (b->kind == K_INSTCALL && b->n == 0) name = instance_name(b, &in);
         else if (b->kind == X_BOOL) name = intern(b->num ? "TRUE" : "FALSE");
     }
     *out = xrealloc(*out, sizeof(Part) * (size_t)(*n + 1));
@@ -39431,6 +39770,12 @@ static void action_property(Expr *e, int name) {
 }
 
 static int to_simulate;   /* -simulate, known before the configuration is read, as simulating is not */
+
+/* Whether something asks fp_find which state has a fingerprint: liveness, of
+   each step, hidden variables' \EE, -fpwidth, -dump, a trace to validate, -dfid and a
+   simulation. */
+static int fp_index_asked(void) { return ntemporal_props || nhidden_props || fp_more || dump_file || validating || to_simulate || dfid_max >= 0; }
+
 
 /* Whether the configuration has a constraint: its properties are read first. */
 static int constrained(void) {
@@ -42188,7 +42533,7 @@ static int ee_search(void) {
         } } while (0)
     int failed = 0;
     for (int s = 0; s < nstates && !failed; s++) {
-        if (states[s].parent != -1) continue;
+        if (state_parent(s) != -1) continue;
         ee.nfound = 0;
         Value **st = state_values(s);
         arena = &scratch_arena;
@@ -42472,7 +42817,7 @@ static void vac_report(void) {
                     vacuums[j].e != v->e && vac_within(v->e, vacuums[j].e, 0);
         if (inner) continue;
         Buf b = {0};
-        buf_printf(&b, "Vacuity: %s in any of the %d states checked%s:\n%s", what[(int)v->kind], nstates,
+        buf_printf(&b, "Vacuity: %s in any of the %" PRId64 " states checked%s:\n%s", what[(int)v->kind], nstates,
                    nsymmetry || view_expr ? ", which SYMMETRY or a VIEW reduces" : "", loc_str(v->loc));
         warning(1000, b.s);
         xfree(b.s);
@@ -42748,13 +43093,13 @@ static void tlc_fps_fill(void) {
         tlc_fps = fps;
     }
     else tlc_fps = xrealloc(tlc_fps, sizeof(uint64_t) * (size_t)nstates);
-    ntlc_fps = nstates;
+    ntlc_fps = (int)nstates;
     if (nworkers > 1 && !in_worker && !intern_frozen && !nsymmetry && !view_expr && nstates - from >= 1 << 16) {
         stop_workers();
         run_level(from, nstates, 1024, 0, FPS);
         orders_fill();
     }
-    else worker_fps(from, nstates);
+    else worker_fps(from, (int)nstates);
 }
 
 static int *order_slot, order_cap, *order_used, *order_pend, order_ncap;   /* slot: all -1 between calls; used: the slots taken */
@@ -42847,10 +43192,10 @@ static void orders_fill(void) {
         live_order_at[s + 1] = live_order_at[s] + (size_t)(state_edges[s].nedges + !self);
     }
     live_orders = shared(sizeof(int) * (live_order_at[expanded] + 1));
-    if (expanded) succ_table_size(expanded - 1);   /* in the search's order */
+    if (expanded) succ_table_size((int)expanded - 1);   /* in the search's order */
     stop_workers();
     run_level(0, expanded, 1024, 0, ORDERS);
-    nlive_orders = expanded;
+    nlive_orders = (int)expanded;
 }
 
 static int *steps_found, steps_cap, *steps_order, steps_ncap;   /* (successor, action, step) triples */
@@ -43808,7 +44153,7 @@ static int live_roots(TF *negated, int **roots) {
     int n = 0;
     *roots = NULL;
     for (int s = 0; s < nstates; s++) {
-        if (states[s].parent != -1) continue;
+        if (state_parent(s) != -1) continue;
         for (int i = 0; i < ninit; i++) {
             int t = init[i];
             if (tnode_admits(t, s)) PUSH(*roots, n, pnode_find(s, t, 1));
@@ -44146,7 +44491,7 @@ static int group_has(LiveGroup *x, int s) {
     memset(seen, 0, n);
     Ints todo = {0};
     for (int i = 0; i < nstates && i <= s; i++)
-        if (states[i].parent < 0)
+        if (state_parent(i) < 0)
             for (int k = 0; k < x->ninit; k++) {
                 int u = x->init[k], ok = 1;
                 for (int l = 0; l < x->nodes[u].n && ok; l++) ok = !lit_fails(x->nodes[u].v[l], state_values(i));
@@ -44191,7 +44536,7 @@ static int live_graph_has(int g, int s) {
 /* The evaluation that met the error, again with TLC's call stack kept,
    as TLC meets it: the nested expressions it prints. */
 static void live_replay(void) {
-    int was = tracking, saved = expanding;
+    int was = tracking, saved = (int)expanding;
     const EvalFn *fns = eval_fns;
     tracking = 1;
     for (int i = 0; i <= K_WHILE; i++) eval_tracking[i] = eval_tracked;
@@ -44207,12 +44552,12 @@ static void live_replay(void) {
 /* TLC adds a state whose step failed to its temporal checks before it
    replays the step, and an error there, as of a fairness action enabled,
    leaves its call stack in place of the step's (#852). */
-static int live_stack(int idx) {
-    int saved = expanding;
+static int live_stack(StateId idx) {
+    StateId saved = expanding;
     ErrorState step = error_save();
     const char *java = error_java;
     expanding = idx + 1;
-    int failed = ntemporal_props && live_fails_from(idx, 0) == 1 && stackless != 2;   /* a stack overflow there TLC drops */
+    int failed = ntemporal_props && live_fails_from((int)idx, 0) == 1 && stackless != 2;   /* a stack overflow there TLC drops */
     if (failed) xfree(step.msg.s), live_replay(), print_evaluating();
     else error_restore(&step), error_java = java;
     expanding = saved;
@@ -44264,7 +44609,7 @@ static int live_report(int fp) {
    the first state not yet evaluated. */
 static int live_fails_from(int lo, int own) {
     if (!ntemporal_props || simulating || expanding < 0) return 0;
-    live_lo = lo, live_hi = expanding, live_own = own;
+    live_lo = lo, live_hi = (int)expanding, live_own = own;
     EvalState es = eval_save();
     ErrorState first = error_save();
     const char *java = error_java;
@@ -44281,7 +44626,7 @@ static int live_fails_from(int lo, int own) {
     handler = &here;
     volatile int failed = sigsetjmp(here, 0) != 0;
     if (failed) failed += live_unfingerprinted();
-    else live_eval(lo, expanding, own);
+    else live_eval(lo, (int)expanding, own);
     handler = outer;
     xfree(tnodes);
     xfree(tnode_ht);
@@ -44301,7 +44646,7 @@ static int live_fails_from(int lo, int own) {
 static int live_clean;   /* the states before it evaluated without an error */
 static int live_fails(int own) {
     int failed = live_fails_from(live_clean, own);
-    if (!failed) live_clean = expanding;
+    if (!failed) live_clean = (int)expanding;
     return live_at < expanding || failed == 1 ? failed : 0;
 }
 static void live_first(void) {
@@ -44329,7 +44674,7 @@ static int live_error(void), open_prefix(void);
 static void collect_fairnesses(void);
 static int live_violated(void), cut_reported(int violated);
 static void live_prefix(int n) {
-    int saved_expanded = expanded;
+    StateId saved_expanded = expanded;
     sigjmp_buf *outer = handler, live;
     EvalState es = eval_save();
     Arena step = scratch_arena;
@@ -44414,8 +44759,8 @@ static int live_error(void) {
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) return live_report(live_unfingerprinted());
-    live_lo = 0, live_hi = nstates, live_own = 0;
-    live_eval(0, nstates, 0);
+    live_lo = 0, live_hi = (int)nstates, live_own = 0;
+    live_eval(0, (int)nstates, 0);
     /* Not found so: as it came. */
     handler = NULL;
     print_error();
@@ -44435,7 +44780,7 @@ static void atoms_keep(void) {
     if (nstates != known_states || steps != known_steps) {
         for (int i = 0; i < nknown; i++) unmap(known[i].v);
         nknown = 0;
-        known_states = nstates, known_steps = steps;
+        known_states = (int)nstates, known_steps = steps;
         if (!step_atoms_backed || in_worker) {   /* a worker's own */
             if (!step_atoms_backed) xfree(step_atoms);
             step_atoms_backed = (step_atoms = states_backed("step_atoms", sizeof(size_t))) != NULL;
@@ -44469,7 +44814,7 @@ static void atoms_keep(void) {
 static void atom_cache_reset(void) {
     for (int s = 0; s < nreal_succ; s++) xfree(real_succ[s].fp), xfree(real_succ[s].holds), xfree(real_succ[s].fair);
     xfree(real_succ);
-    nreal_succ = nsymmetry || view_expr ? nstates : 0;   /* only they generate the successors again */
+    nreal_succ = nsymmetry || view_expr ? (int)nstates : 0;   /* only they generate the successors again */
     real_succ = nreal_succ ? xcalloc((size_t)nstates + 1, sizeof(Successors)) : NULL;
     atoms_keep();
 }
@@ -44899,7 +45244,7 @@ static int tlc_takes_next(LiveGroup *x, Value **v, int t, char *met, int *list, 
    fails only where the first left one unmet; then TLC keeps the first
    error's status, 255, and replays nothing. A node it added whole the
    first time it cannot add again: that error, its own, it drops. */
-static int tlc_fails_twice(int s) {
+static int tlc_fails_twice(StateId s) {
     LiveGroup *groups;
     int n = live_groups(&groups), threw = 0, quiet = reprinting;
     if (!n) return 0;
@@ -45120,7 +45465,7 @@ static int tlc_real_succ(int s) {
     return m;
 }
 
-static __attribute__((noinline)) void live_print_state(int s) {
+static __attribute__((noinline)) void live_print_state(StateId s) {
     if (tlc_cut) return;
     EvalState saved = eval_save();
     sigjmp_buf here;
@@ -45131,14 +45476,14 @@ static __attribute__((noinline)) void live_print_state(int s) {
             tlc_met = xcalloc((size_t)nprint_groups, sizeof(Ints *));
             for (int g = 0; g < nprint_groups; g++)
                 for (int i = 0; i < nstates; i++)
-                    for (int u = 0; u < print_groups[g].ninit && states[i].parent == -1; u++)
+                    for (int u = 0; u < print_groups[g].ninit && state_parent(i) == -1; u++)
                         if (lits_hold(print_groups[g].tab[print_groups[g].init[u]], state_values(i))) tlc_meets(g, i, print_groups[g].init[u]);
         }
         atoms_quiet = 0;
         if (ntlc_fps < nstates) tlc_fps_fill();
         Region *region = region_open();
         int m;
-        if (nsymmetry || view_expr) m = tlc_real_succ(s);
+        if (nsymmetry || view_expr) m = tlc_real_succ((int)s);
         else {
             Edges *r = &state_edges[s];
             int self = 0;
@@ -45146,11 +45491,11 @@ static __attribute__((noinline)) void live_print_state(int s) {
             if (m > tlc_succ_cap) tlc_succ = xrealloc(tlc_succ, sizeof(int) * (size_t)(tlc_succ_cap = m));
             tlc_vals = xrealloc(tlc_vals, sizeof(Value **) * (size_t)tlc_succ_cap);
             for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == s;
-            tlc_order(s, r->edges, r->nedges, !self, tlc_succ);
+            tlc_order((int)s, r->edges, r->nedges, !self, tlc_succ);
             m -= self;
-            for (int k = 0; k < m; k++) tlc_succ[k] = tlc_succ[k] < r->nedges ? r->edges[2 * tlc_succ[k]] : s, tlc_vals[k] = state_values(tlc_succ[k]);
+            for (int k = 0; k < m; k++) tlc_succ[k] = tlc_succ[k] < r->nedges ? r->edges[2 * tlc_succ[k]] : (int)s, tlc_vals[k] = state_values(tlc_succ[k]);
         }
-        for (int g = 0; g < nprint_groups && !tlc_cut; g++) tlc_add(g, s, tlc_succ, tlc_vals, m);
+        for (int g = 0; g < nprint_groups && !tlc_cut; g++) tlc_add(g, (int)s, tlc_succ, tlc_vals, m);
         region_close(region);
         if (tlc_cut) exit_requested = 1;
     }
@@ -46559,7 +46904,7 @@ static int open_prefix(void) {
     for (int w = 0; w < nwhiles; w++) {
         int fails = 0, witness = 0;
         for (int s = 0; s < nstates && !fails; s++)
-            fails = states[s].parent == -1 && !eval_live(while_g0[w], state_values(s), NULL);
+            fails = state_parent(s) == -1 && !eval_live(while_g0[w], state_values(s), NULL);
         for (int s = 0; s < nstates && fails && !witness; s++) witness = eval_live(while_f0[w], state_values(s), NULL);
         if (fails && !witness) return 1;
     }
@@ -46660,7 +47005,7 @@ static int min_product(Min *g, TF *negated) {
     long long steps = 0;
     for (int s = 0; s < nstates; s++) steps += state_edges[s].nedges + 1;
     if (steps * g->m > MIN_EDGES || (long long)nstates * g->m > MIN_EDGES) return 0;
-    g->n = nstates * g->m;
+    g->n = (int)nstates * g->m;
     int total = (int)steps * g->m, ne = 0;
     int *from = xmalloc(sizeof(int) * (size_t)total), *to = xmalloc(sizeof(int) * (size_t)total);
     int *cond = xmalloc(sizeof(int) * (size_t)total), *act = xmalloc(sizeof(int) * (size_t)total);
@@ -46680,7 +47025,7 @@ static int min_product(Min *g, TF *negated) {
                 for (int i = 0; i < g->nt; i++) v |= min_holds(g, g->t[i], s, e, t, w) << i;
                 from[ne] = s * g->m + v, to[ne] = t * g->m + w;
                 cond[ne] = fair | min_conds(g, v, s, e, t, w);
-                root[ne] = (char)(states[s].parent == -1 && min_holds(g, negated, s, e, t, w));
+                root[ne] = (char)(state_parent(s) == -1 && min_holds(g, negated, s, e, t, w));
                 act[ne] = e < r->nedges ? r->edges[2 * e + 1] : STUTTER;
                 g->first[from[ne] + 1]++;
             }
@@ -51875,6 +52220,7 @@ static char *tp_memoized;
 
 static PR tp_type(int i) {
     if (i <= tp_n && tp_memoized[i]) return tp_memo[i];
+    too_deep_if_low();
     Type **args;
     int n;
     PR r = tp_args(i, &args, &n);   /* operator */
@@ -54033,7 +54379,7 @@ static void itf_write(Value ***s, int n, int loop, int index) {
         FILE *f = fopen(path, "wb");
         if (!f) fail("Cannot write the counterexample to %s: %s.", path, strerror(errno));
         fwrite(b.s, 1, b.n, f);
-        fclose(f);
+        close_written(f, path);
         xfree(path);
     }
     xfree(b.s);
@@ -55225,7 +55571,7 @@ static size_t memory_used(void) {
         int workers = nforked;
         used = memory_of(getpid(), exact);
         used -= used < memory_before ? used : memory_before;
-        for (int i = 0; i < workers; i++) used += memory_of(worker_pids[i], exact);
+        for (int i = 0; i < workers; i++) if (worker_pids[i] > 0) used += memory_of(worker_pids[i], exact);
 #ifdef __linux__
         struct stat file;
         if (counted_fd >= 0 && !fstat(counted_fd, &file)) used += (size_t)file.st_blocks * 512;
@@ -55343,7 +55689,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
+    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
@@ -55353,14 +55699,18 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(cov_comparing); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates);
+#ifdef MANYAN_STATE_BASE
+    Z(state_base);
+#endif
+    Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_budget); Z(fp_compact); Z(fp_slots); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
-    Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
+    Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
@@ -55413,9 +55763,9 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(level_open); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
-    Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
+    Z(printing_kept); Z(printing_held); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
     scan_cut = INT_MAX;
     frame_floor = -1;
@@ -55660,13 +56010,20 @@ static int check_model(const ManyanOptions *o) {
     metadir = o->metadir;
 #if WIDE && !defined(__CYGWIN__) && !defined(_WIN32)
     if (metadir) {
-        double bytes = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
-        /* a slot, and a fingerprint for every other */
-        for (fp_cap = 1 << 16; fp_cap < 1 << 30 && 2.0 * fp_cap * (sizeof(FpSlot) + sizeof(uint64_t) / 2) <= bytes; fp_cap *= 2) {}
+        double bytes = fp_budget = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
+        /* a slot, and a fingerprint for every other; with -fpstop, which
+           keeps -fpwidth's further bits in memory too, those of every other */
+        size_t each = sizeof(FpSlot) + sizeof(uint64_t) / 2 + (size_t)(fp_stop && fp_width > 64 ? (fp_width - 64) / 16 : 0);
+        for (fp_cap = 1 << 16; fp_cap < 1 << 30 && 2.0 * fp_cap * (double)each <= bytes; fp_cap *= 2) {}
     }
 #endif
     checkpoint_minutes = o->checkpoint, checkpoint_gzip = o->gzip, recover_from = o->recover;
     fp_more = fp_width > 64 ? (fp_width - 64) / 32 : 0;
+
+    if (fp_stop && !o->metadir) {
+        fputs("manyan: -fpstop takes -metadir, where the states go\n", stderr);
+        return MANYAN_ERROR;
+    }
     for (const char *const *p = o->properties; p && *p; p++) {
         const char *eq = strchr(*p, '=');
         if (!eq) { fprintf(stderr, "manyan: property %s needs =\n", *p); return MANYAN_ERROR; }
@@ -55746,6 +56103,7 @@ static int check_model(const ManyanOptions *o) {
     }
     sany_finished();
     if (o->lint) return MANYAN_OK;
+    if (!cur_ir) check_overrides(root);
     if (o->typecheck) return typecheck(root);
     int ninvs = 0, *invs = NULL;
     for (const char *const *p = o->invariants; p && *p; p++) {
@@ -55850,7 +56208,7 @@ static int check_model(const ManyanOptions *o) {
         report_success(0, 0);
         print_counts(0);
         FILE *dump = o->dump && !o->dump_text ? fopen(o->dump, "ab") : NULL;   /* the graph begun, empty */
-        if (dump) fputs("}\n}", dump), fclose(dump);
+        if (dump) fputs("}\n}", dump), close_written(dump, o->dump);
         return MANYAN_OK;
     }
     arena = &perm_arena;
@@ -56321,8 +56679,8 @@ static void te_generate(void) {
         if (*p == '/') *p = 0, mkdir(path.s, 0777), *p = '/';
     FILE *f = fopen(path.s, "wb");
     if (f) {
-        fwrite(t.s, 1, t.n, f), fclose(f);
-        if (!tool) printf("Trace exploration spec path: %s\n", path.s);
+        fwrite(t.s, 1, t.n, f);
+        if (close_written(f, path.s) && !tool) printf("Trace exploration spec path: %s\n", path.s);
     }
     else printf("Failed to generate trace exploration spec; error message: %s (%s)\n", path.s, strerror(errno));
     xfree(t.s), xfree(c.s), xfree(stub.s), xfree(w.s), xfree(path.s), xfree(models.s), xfree(declared.s);
@@ -56339,11 +56697,11 @@ int manyan_check(const ManyanOptions *o) {
     clock_gettime(CLOCK_MONOTONIC, &run_begun);
     FILE *dump = o->dump ? fopen(o->dump, "wb") : NULL;   /* as TLC makes it as it starts: a run failing before its states, or simulating, leaves it so */
     if (dump && !o->dump_text) fputs(DUMP_HEAD, dump);
-    if (dump) fclose(dump);
+    if (dump) close_written(dump, o->dump);
     sigjmp_buf here;
     int status = sigsetjmp(here, 0);
     if (status) {   /* stopped by an error: the workers may be anywhere */
-        for (int i = 0; workers_running && i < nforked; i++) kill(worker_pids[i], SIGKILL);
+        for (int i = 0; workers_running && i < nforked; i++) if (worker_pids[i] > 0) kill(worker_pids[i], SIGKILL);
         stop_workers();
         if (dump_file) dump_close();
     } else {
@@ -56352,10 +56710,14 @@ int manyan_check(const ManyanOptions *o) {
     }
     quit = NULL;
     atomic_store(&cancel_state, 0);   /* a late limit_hit, limit_reached finds gone */
+    if (fp_stop && state_count() && status != MANYAN_FPSET_FULL)   /* on stderr, apart from TLC's lines */
+        fprintf(stderr, "manyan: the fingerprint set held %" PRId64 " states, at %.1f bytes a state\n", state_count(), fp_bytes_each());
     vacuity = 0;   /* asked of this check only */
     limits_stop();
     if (te_write) te_generate();
-    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED);
+    leave_run(status == MANYAN_ERROR || status == MANYAN_TIMEOUT || status == MANYAN_MEMORY || status == MANYAN_CANCELLED || status == MANYAN_FPSET_FULL);
+    if (user_file) close_written(user_file, o->user_file), user_file = NULL;
+    if (unwritten && status == MANYAN_OK) status = MANYAN_ERROR_SYSTEM;
     tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
     return status;
@@ -56403,2621 +56765,41 @@ ManyanLocation manyan_error_at(void) {
     return (ManyanLocation){module, e->l1, e->c1, e->l2, e->c2};
 }
 
-#ifndef MANYAN_NO_MAIN
-#include "manyan-std.h"
-#ifdef MANYAN_LEAK_CHECK
-#include <sanitizer/lsan_interface.h>
+/* -------------------------------------------- the command line's (manyan.h) */
+
+void manyan_set_vacuity(int on) { vacuity = on; }
+void manyan_set_fp_width(int bits) { fp_width = bits; }
+void manyan_set_fp_stop(int on) { fp_stop = on; }
+void manyan_set_partitions(int n) { partitions = n; }
+void manyan_set_memory_default(int on) { memory_default = on; }
+void manyan_set_validate_report(const char *path) { validate_report = path; }
+void manyan_set_ir_roundtrip(void) { ir_roundtrip = 1; }
+void manyan_set_jit(long after) {
+    jit_on = 1;
+    if (after >= 0) jit_after = after;
+}
+void manyan_set_coordinator(const char *port, int argc, char **argv) { dist_port = port, dist_argc = argc, dist_argv = argv; }
+int manyan_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *)) { return dist_join(argc, argv, options); }
+
+void manyan_scratch_on_signal(void (*clean)(void)) { scratch_on_signal(clean); }
+void manyan_child_on_signal(long pid) {
+#if FORKS
+    bk_child = (pid_t)pid;
+#else
+    (void)pid;
 #endif
+}
 
-static ManyanResult main_result;   /* what the executable found, for a program wrapping it: tests/result.c */
-static FILE *result_file;          /* -result FILE */
+char *manyan_tlasm_root(const char *dir) {
+    char *root = tlasm_root(dir), *copy = root ? strdup(root) : NULL;
+    xfree(root);
+    return copy;
+}
 
-/* The result in JSON, as the executable ends: as the npm package's result is. */
-static void write_result(void) {
-    const ManyanResult *r = &main_result;
+char *manyan_value_json(ManyanValue *v) {
     Buf b = {0};
-    buf_puts(&b, "{\"states\":[");
-    for (size_t i = 0; i < r->length; i++) buf_puts(&b, i ? "," : ""), value_json(&b, r->states[i]);
-    buf_puts(&b, "],\"actions\":[");
-    for (size_t i = 0; i < r->length + (r->loop > 0); i++) buf_puts(&b, i ? "," : ""), value_json(&b, r->actions[i]);
-    buf_printf(&b, "],\"loop\":%zu,\"violated\":[", r->loop);
-    for (size_t i = 0; r->violated[i]; i++) buf_puts(&b, i ? "," : ""), itf_string(&b, r->violated[i]);
-    buf_puts(&b, "]");
-    const char *names[] = {"generated", "distinct", "left", "depth"};
-    int64_t counts[] = {r->generated, r->distinct, r->left, r->depth};
-    for (int i = 0; i < 4; i++)
-        if (counts[i] < 0) buf_printf(&b, ",\"%s\":null", names[i]);
-        else buf_printf(&b, ",\"%s\":%" PRId64, names[i], counts[i]);
-    buf_puts(&b, "}\n");
-    fwrite(b.s, 1, b.n, result_file);
-    fclose(result_file);
-    result_file = NULL;   /* a check after this one in the process has none */
+    value_json(&b, v);
+    char *json = b.s ? strdup(b.s) : NULL;
     xfree(b.s);
+    return json;
 }
-
-/* The integer that follows option argv[*i], past which *i moves; as TLC,
-   one that is not an integer is refused. */
-static long long integer_arg(char **argv, int *i) {
-    const char *option = argv[*i], *n = argv[++*i];
-    char *end;
-    errno = 0;
-    long long v = strtoll(n, &end, 10);
-    if (!*n || *end || errno) {
-        fprintf(stderr, "manyan: %s takes an integer, not %s\n", option, n);
-        exit(MANYAN_ERROR);
-    }
-    return v;
-}
-
-/* ---------------------------------------------------------------- -mcp */
-
-/* A Model Context Protocol server over standard input and output: JSON-RPC
-   2.0, a message a line. Its tools check, simulate and validate a trace
-   as the executable does, each run as a process of its own, and step a
-   model loaded in the server's (manyan_explore). */
-
-/* The JSON of j, as it was read. */
-static void json_write(Buf *b, Json *j) {
-    if (!j || !j->kind) { buf_puts(b, "null"); return; }
-    if (j->kind == 't' || j->kind == 'f') { buf_puts(b, j->kind == 't' ? "true" : "false"); return; }
-    if (j->kind == 'n') { j->s ? buf_puts(b, j->s) : buf_printf(b, "%.17g", j->num); return; }
-    if (j->kind == 's') { itf_string_n(b, j->s, (size_t)j->n); return; }
-    buf_puts(b, j->kind == 'o' ? "{" : "[");
-    for (int i = 0; i < j->n; i++) {
-        if (i) buf_puts(b, ",");
-        if (j->kind == 'o') itf_string(b, j->keys[i]), buf_puts(b, ":");
-        json_write(b, j->v[i]);
-    }
-    buf_puts(b, j->kind == 'o' ? "}" : "]");
-}
-
-static int command_options(int argc, char **argv, ManyanOptions *o);
-
-static const char *mcp_self;   /* the executable, which each check runs */
-static FILE *mcp_out;          /* the responses: standard output, which manyan's own printing leaves */
-
-static const char MCP_TOOLS[] =
-    "{\"tools\":["
-    "{\"name\":\"check\",\"description\":\"Model check a TLA+ spec as TLC does: its exit status and TLC's report. "
-    "args are more options of manyan's command line, as -workers 4, -inv EXPR, -deadlock, -symbolic or -lint.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\",\"description\":\"the root module's path, with or without .tla\"},"
-    "\"config\":{\"type\":\"string\",\"description\":\"the model configuration's path; SPEC.cfg if none\"},"
-    "\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\"]}},"
-    "{\"name\":\"simulate\",\"description\":\"Check random behaviors of a TLA+ spec instead of all its states, as TLC's -simulate.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"config\":{\"type\":\"string\"},"
-    "\"traces\":{\"type\":\"integer\",\"description\":\"behaviors to check\"},\"depth\":{\"type\":\"integer\",\"description\":\"states in each\"},"
-    "\"seed\":{\"type\":\"integer\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\"]}},"
-    "{\"name\":\"validate_trace\",\"description\":\"Check that a TLA+ spec has a behavior whose states are a trace's, as logged by the system it models: "
-    "ndJSON, a state a line, or ITF (.itf.json), each state naming some of the variables. Gives the longest prefix of the trace a behavior has where none has it all.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"trace\":{\"type\":\"string\",\"description\":\"the trace's path\"},"
-    "\"config\":{\"type\":\"string\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\",\"trace\"]}},"
-    "{\"name\":\"generate_test\",\"description\":\"A shortest behavior of a TLA+ spec to a state where the test, a state predicate, holds, "
-    "for a test of the system the spec models (model-based testing): its states and the action into each, in JSON.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"test\":{\"type\":\"string\",\"description\":\"a TLA+ expression of a state\"},"
-    "\"config\":{\"type\":\"string\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\",\"test\"]}},"
-    "{\"name\":\"explore\",\"description\":\"Load a TLA+ spec to step through it with next_states and evaluate: its initial states, each with an id.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"config\":{\"type\":\"string\"},"
-    "\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\"]}},"
-    "{\"name\":\"next_states\",\"description\":\"The successors of a state of the spec explore loaded, each with an id, the action into it and its parameters.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}},\"required\":[\"id\"]}},"
-    "{\"name\":\"evaluate\",\"description\":\"The value of a TLA+ expression of the root module in a state of the spec explore loaded.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"},\"expression\":{\"type\":\"string\"}},\"required\":[\"id\",\"expression\"]}}"
-    "]}";
-
-/* The command line of a tool's arguments: manyan, then before, then
-   "args", -config, then the spec. */
-static char **mcp_argv(Json *a, const char *const *before) {
-    int n = 0;
-    char **argv = xcalloc(64 + (size_t)(json_get(a, "args") ? json_get(a, "args")->n : 0), sizeof *argv);
-    argv[n++] = (char *)mcp_self;
-    for (; before && *before; before++) argv[n++] = (char *)*before;
-    Json *args = json_get(a, "args");
-    for (int i = 0; args && args->kind == 'a' && i < args->n; i++) if (args->v[i]->kind == 's') argv[n++] = args->v[i]->s;
-    if (json_str(a, "config")) argv[n++] = "-config", argv[n++] = (char *)json_str(a, "config");
-    argv[n++] = (char *)json_str(a, "spec");
-    return argv;
-}
-
-#if FORKS
-/* argv run as a process of its own, no shell: its standard output in out,
-   and its errors there too (errors 1), where this one's go (-1) or nowhere
-   (0); its exit status. */
-static int run_program(char **argv, Buf *out, int errors) {
-    int fd[2];
-    if (pipe(fd)) return MANYAN_ERROR;
-    fflush(NULL);
-    pid_t pid = fork();
-    if (!pid) {
-        dup2(fd[1], 1), close(fd[0]), close(fd[1]);
-        if (errors >= 0) dup2(errors ? 1 : open("/dev/null", O_WRONLY), 2);
-        execvp(argv[0], argv);
-        fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
-        _exit(MANYAN_ERROR);
-    }
-    close(fd[1]);
-    char chunk[4096];
-    for (ssize_t n; (n = read(fd[0], chunk, sizeof chunk)) > 0;) buf_add(out, chunk, (size_t)n);
-    close(fd[0]);
-    int status = 0;
-    if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
-}
-#endif
-
-/* What the command line printed, its standard output and error, in out:
-   its exit status. */
-static int mcp_run(char **argv, Buf *out) {
-#if FORKS
-    return run_program(argv, out, 1);
-#else
-    (void)argv;
-    buf_puts(out, "manyan: -mcp runs a check as a process of its own, which this build cannot\n");
-    return MANYAN_ERROR;
-#endif
-}
-
-/* f's text, removed. */
-static void mcp_slurp(const char *path, Buf *out) {
-    FILE *f = fopen(path, "rb");
-    char chunk[4096];
-    for (size_t n; f && (n = fread(chunk, 1, sizeof chunk, f)) > 0;) buf_add(out, chunk, n);
-    if (f) fclose(f);
-    remove(path);
-}
-
-/* The answer of tool name to its arguments a, in text: 1 if it is an
-   error of the tool, as arguments it cannot take, not a check's verdict. */
-static int mcp_tool(const char *name, Json *a, Buf *text) {
-    static char result[4096], tmp[4096];
-    const char *dir = getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp";
-    snprintf(result, sizeof result, "%s/manyan-mcp-%ld.json", dir, (long)getpid());
-    snprintf(tmp, sizeof tmp, "%s/manyan-mcp-%ld.out", dir, (long)getpid());
-    if (!strcmp(name, "next_states") || !strcmp(name, "evaluate")) {
-        Json *id = json_get(a, "id");
-        const char *expr = json_str(a, "expression");
-        if (!id || id->kind != 'n' || (*name == 'e' && !expr)) return buf_puts(text, "next_states takes an id, and evaluate an expression too"), 1;
-        const char *answer = *name == 'n' ? manyan_next((long)id->num) : manyan_eval((long)id->num, expr);
-        if (!answer) return buf_puts(text, "No spec is loaded: explore loads one."), 1;
-        buf_puts(text, answer);
-        return !strncmp(answer, "{\"error\"", 8);
-    }
-    if (!json_str(a, "spec")) return buf_puts(text, "The spec's path is missing."), 1;
-    if (!strcmp(name, "explore")) {   /* in this process: what loading printed, then the initial states */
-        const char *before[] = {NULL};
-        char **argv = mcp_argv(a, before);
-        int argc = 0;
-        while (argv[argc]) argc++;
-        ManyanOptions o;
-        fflush(stdout);
-        int saved = dup(1), f = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-        if (f >= 0) dup2(f, 1), close(f);
-        int status = command_options(argc, argv, &o);
-        status = status < 0 ? manyan_explore(&o) : MANYAN_ERROR;   /* as -version: no model */
-        fflush(stdout);
-        dup2(saved, 1), close(saved);
-        mcp_slurp(tmp, text);
-        if (status) return buf_printf(text, "exit %d\n", status), 1;
-        buf_puts(text, manyan_initial());
-        return 0;
-    }
-    char depth[32], traces[48], seed[32];
-    const char *check[] = {"-result", result, NULL}, *sim[] = {"-result", result, "-simulate", traces, "-depth", depth, "-seed", seed, NULL},
-               *validate[] = {"-validateTrace", json_str(a, "trace"), NULL}, *test[] = {"-result", result, "-inv", NULL, NULL};
-    const char *const *before = check;
-    if (!strcmp(name, "simulate")) {
-        Json *t = json_get(a, "traces"), *d = json_get(a, "depth"), *s = json_get(a, "seed");
-        snprintf(traces, sizeof traces, "num=%ld", t && t->kind == 'n' ? (long)t->num : 1L);
-        snprintf(depth, sizeof depth, "%ld", d && d->kind == 'n' ? (long)d->num : 100L);
-        snprintf(seed, sizeof seed, "%lld", s && s->kind == 'n' ? (long long)s->num : (long long)time(NULL));
-        before = sim;
-    } else if (!strcmp(name, "validate_trace")) {
-        if (!validate[1]) return buf_puts(text, "The trace's path is missing."), 1;
-        before = validate;
-    } else if (!strcmp(name, "generate_test")) {
-        if (!json_str(a, "test")) return buf_puts(text, "The test is missing."), 1;
-        Buf inv = {0};
-        buf_printf(&inv, "~(%s)", json_str(a, "test"));
-        test[3] = inv.s;
-        before = test;
-    } else if (strcmp(name, "check")) return buf_printf(text, "There is no tool %s.", name), 1;
-    remove(result);
-    Buf out = {0};
-    int status = mcp_run(mcp_argv(a, before), &out);
-    if (before == test) {   /* the behavior the check found, which violates the test's negation */
-        Buf found = {0};
-        mcp_slurp(result, &found);
-        if (status == MANYAN_VIOLATION_SAFETY && found.n) { buf_puts(text, found.s); return 0; }
-        buf_puts(text, status ? "" : "No reachable state satisfies the test.\n");
-    } else remove(result);
-    buf_printf(text, "exit %d\n", status);
-    if (out.n) buf_add(text, out.s, out.n);
-    return 0;
-}
-
-static void mcp_reply(Json *id, const char *result, const char *error) {
-    Buf b = {0};
-    buf_puts(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
-    json_write(&b, id);
-    if (error) buf_printf(&b, ",\"error\":{\"code\":%d,\"message\":\"%s\"}}\n", *error == 'M' ? -32601 : -32600, error);
-    else buf_printf(&b, ",\"result\":%s}\n", result);
-    fwrite(b.s, 1, b.n, mcp_out);
-    fflush(mcp_out);
-    xfree(b.s);
-}
-
-static int mcp_serve(const char *self) {
-    mcp_self = self;
-    int fd = dup(1);
-    if (fd < 0 || !(mcp_out = fdopen(fd, "w")) || dup2(2, 1) < 0) return MANYAN_ERROR;   /* what manyan prints is the log's */
-    Buf line = {0};
-    for (int c;;) {
-        line.n = 0;
-        while ((c = getchar()) != EOF && c != '\n') { char ch = (char)c; buf_add(&line, &ch, 1); }
-        if (c == EOF && !line.n) return MANYAN_OK;
-        buf_add(&line, "", 1);
-        const char *p = line.s;
-        Json *m = json_parse(&p, 0), *id = json_get(m, "id");
-        const char *method = json_str(m, "method");
-        if (!m || !method) {
-            if (m && id) mcp_reply(id, NULL, "Invalid Request");
-            continue;
-        }
-        if (!id) continue;   /* a notification, as notifications/initialized */
-        if (!strcmp(method, "initialize")) {
-            const char *version = json_str(json_get(m, "params"), "protocolVersion");
-            Buf r = {0};
-            buf_puts(&r, "{\"protocolVersion\":");
-            itf_string(&r, version ? version : "2025-06-18");
-            buf_puts(&r, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"manyan\",\"version\":\"" MANYAN_VERSION "\"},"
-                         "\"instructions\":\"Manyan checks TLA+ specs as TLC does. Paths are the server's, relative to its directory.\"}");
-            mcp_reply(id, r.s, NULL);
-            xfree(r.s);
-        } else if (!strcmp(method, "ping")) mcp_reply(id, "{}", NULL);
-        else if (!strcmp(method, "tools/list")) mcp_reply(id, MCP_TOOLS, NULL);
-        else if (!strcmp(method, "tools/call")) {
-            Json *params = json_get(m, "params");
-            Buf text = {0}, r = {0};
-            buf_puts(&text, "");
-            int error = mcp_tool(json_str(params, "name") ? json_str(params, "name") : "", json_get(params, "arguments"), &text);
-            buf_puts(&r, "{\"content\":[{\"type\":\"text\",\"text\":");
-            itf_string(&r, text.s);
-            buf_printf(&r, "}],\"isError\":%s}", error ? "true" : "false");
-            mcp_reply(id, r.s, NULL);
-            xfree(text.s), xfree(r.s);
-        } else mcp_reply(id, NULL, "Method not found");
-    }
-}
-
-/* The options of the command line argv into o: -1, or the exit status of
-   one that checks nothing, as a usage error. */
-static int command_options(int argc, char **argv, ManyanOptions *o) {
-    vacuity = fp_width = 0, validate_report = NULL;
-    *o = (ManyanOptions){.result = &main_result};
-    o->check_deadlock = 1;
-    const char **properties = xcalloc((size_t)argc, sizeof(char *));
-    const char **invariants = xcalloc((size_t)argc, sizeof(char *));
-    const char **postconditions = xcalloc((size_t)argc, sizeof(char *));
-    const char **dump_traces = xcalloc((size_t)argc, sizeof(char *));
-    int nproperties = 0, ninvariants = 0, npostconditions = 0, ndump_traces = 0;
-    o->dump_traces = dump_traces;
-    o->properties = properties;
-    o->invariants = invariants;
-    o->postconditions = postconditions;
-    const char *usage = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
-                        "       manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n"
-                        "       manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install | -backend-remove | -backend-pin NAME[@VERSION]\n";
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-config") == 0 && i + 1 < argc) o->config = argv[++i];
-        else if (strcmp(argv[i], "-deadlock") == 0) o->check_deadlock = 0;
-        else if (strcmp(argv[i], "-simulate") == 0 || strcmp(argv[i], "-generate") == 0) {
-            o->simulate = 1;
-            o->generate = argv[i][1] == 'g';
-            if (i + 1 < argc && (strstr(argv[i + 1], "num=") || strstr(argv[i + 1], "file=") || strstr(argv[i + 1], "stats="))) {
-                for (char *arg = strtok(argv[++i], ","); arg; arg = strtok(NULL, ","))
-                    if (strncmp(arg, "num=", 4) == 0) {   /* TLC's Long.parseLong; it makes at least one */
-                        char *end;
-                        errno = 0;
-                        long long n = strtoll(arg + 4, &end, 10);
-                        if (!arg[4] || *end || errno) { fprintf(stderr, "manyan: num= takes an integer, not %s\n", arg + 4); return MANYAN_ERROR; }
-                        o->traces = n > 0 ? (long)n : 1;
-                    }
-                    else if (strncmp(arg, "file=", 5) == 0) o->trace_file = arg + 5;
-                    else if (strcmp(arg, "stats=basic") == 0) o->action_stats = 1;
-                    else { fprintf(stderr, "manyan: %s %s is not supported\n", o->generate ? "-generate" : "-simulate", arg); return MANYAN_ERROR; }
-            }
-        }
-        else if (strcmp(argv[i], "-depth") == 0 && i + 1 < argc) o->depth = (long)integer_arg(argv, &i), o->depth_given = 1;
-        else if (strcmp(argv[i], "-dfid") == 0 && i + 1 < argc) {
-            if ((o->dfid = (long)integer_arg(argv, &i)) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
-            o->dfid_given = 1;
-        }
-        else if (strcmp(argv[i], "-terse") == 0) o->terse = 1;
-        else if (strcmp(argv[i], "-integers") == 0 && i + 1 < argc) {
-            long long bits = integer_arg(argv, &i);
-            o->integers = bits == 32 || bits == 64 ? (int)bits : -1;
-        }
-        else if (strcmp(argv[i], "-symbolic") == 0) o->symbolic = 1;
-        else if (strcmp(argv[i], "-typecheck") == 0) o->typecheck = 1;
-        else if (strcmp(argv[i], "-lint") == 0) o->lint = 1;
-        else if (strcmp(argv[i], "-fmt") == 0) o->fmt = 1;
-        else if (strcmp(argv[i], "-length") == 0 && i + 1 < argc) { o->length = (long)integer_arg(argv, &i); o->length_given = 1; }
-        else if (strcmp(argv[i], "-cinit") == 0 && i + 1 < argc) o->cinit = argv[++i];
-        else if (strcmp(argv[i], "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-run-dir") == 0 && i + 1 < argc) o->run_dir = argv[++i];
-        else if (strcmp(argv[i], "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(argv, &i); o->seed_given = 1; }
-        else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-workers") == 0 && i + 1 < argc) {
-            if (strcasecmp(argv[i + 1], "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if ((o->workers = (int)integer_arg(argv, &i)) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
-        }
-        else if (strcmp(argv[i], "-dump") == 0 && i + 1 < argc) {
-            /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
-            const char *format = argv[++i];
-            int dot = !strncmp(format, "dot", 3) && (!format[3] || format[3] == ',') && i + 1 < argc;
-            const char *file = dot ? argv[++i] : format, *ext = dot ? ".dot" : ".dump";
-            o->dump_actions = !dot ? 0 : (strstr(format, "actionlabels") ? MANYAN_DUMP_ACTIONLABELS : 0) | (strstr(format, "colorize") ? MANYAN_DUMP_COLORIZE : 0)
-                              | (strstr(format, "constrained") ? MANYAN_DUMP_CONSTRAINED : 0) | (strstr(format, "snapshot") ? MANYAN_DUMP_SNAPSHOT : 0);
-            o->dump_text = !dot;
-            size_t n = strlen(file), k = strlen(ext);
-            char *path = xmalloc(n + k + 1);
-            sprintf(path, "%s%s", file, n >= k && strcmp(file + n - k, ext) == 0 ? "" : ext);
-            o->dump = path;
-        } else if ((strcmp(argv[i], "-version") == 0 || strcmp(argv[i], "--version") == 0)) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
-        else if (strcmp(argv[i], "-nowarning") == 0) o->nowarning = 1;
-        else if (strcmp(argv[i], "-strict") == 0) o->strict = 1;
-        else if (strcmp(argv[i], "-minimize") == 0) o->minimize = 1;
-        else if (strcmp(argv[i], "-vacuity") == 0) vacuity = 1;
-        else if (strcmp(argv[i], "-ir-roundtrip") == 0) ir_roundtrip = 1;   /* a test: tests/spec_runner.py --ir */
-        else if (strcmp(argv[i], "-tool") == 0) o->tool = 1;
-        else if (strcmp(argv[i], "-difftrace") == 0) o->difftrace = 1;
-        else if (strcmp(argv[i], "-continue") == 0) o->keep_going = 1;
-        else if (strcmp(argv[i], "-view") == 0) o->view = 1;
-        else if (strcmp(argv[i], "-userFile") == 0 && i + 1 < argc) o->user_file = argv[++i];
-        else if (strcmp(argv[i], "-result") == 0 && i + 1 < argc) {
-            /* what the check found, in JSON, written as it ends however it ends */
-            if (result_file) fclose(result_file);
-            if (!(result_file = fopen(argv[++i], "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", argv[i]); return MANYAN_ERROR; }
-        }
-        else if (!strncmp(argv[i], "-D", 2) && strchr(argv[i], '=')) properties[nproperties++] = argv[i] + 2;
-        else if (strcmp(argv[i], "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = argv[++i];
-        else if (strcmp(argv[i], "-invlevel") == 0 && i + 1 < argc) {
-            /* as TLC: the invariant that the level is below N */
-            const char *n = argv[i + 1];
-            integer_arg(argv, &i);
-            char *e = xmalloc(strlen(n) + 80);
-            sprintf(e, "LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n);
-            invariants[ninvariants++] = e;
-        }
-        else if (strcmp(argv[i], "-postCondition") == 0 && i + 1 < argc) {
-            const char *pc = argv[++i], *bang = strchr(pc, '!');
-            if (!bang || bang == pc || !bang[1] || strchr(bang + 1, '!') || strchr(pc, '.')) {
-                fprintf(stderr, "manyan: -postCondition takes Module!Operator, not %s\n", pc);
-                return MANYAN_ERROR;
-            }
-            postconditions[npostconditions++] = pc;
-        }
-        else if (!strcasecmp(argv[i], "-dumpTrace") && i + 2 < argc) {   /* as TLC, any case */
-            dump_traces[ndump_traces++] = argv[++i];
-            dump_traces[ndump_traces++] = argv[++i];
-        }
-        else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "-help") == 0) { printf("%s", usage); return 0; }
-        else if (strcmp(argv[i], "-fp") == 0 && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            long k = strtol(n, &end, 10);
-            o->fp = *n && !*end && k == (int)k ? (int)k : -1;
-        }
-        else if (!strcmp(argv[i], "-metadir") && i + 1 < argc) o->metadir = argv[++i];
-        else if (!strcmp(argv[i], "-coordinator") && i + 1 < argc) dist_port = argv[++i], dist_argc = argc, dist_argv = argv;
-        else if (!strcmp(argv[i], "-partitions") && i + 1 < argc) {
-            long long n = integer_arg(argv, &i);
-            if (n < 1 || n > 1024) { fprintf(stderr, "manyan: -partitions takes a number of workers from 1 to 1024\n"); return MANYAN_ERROR; }
-            partitions = (int)n;
-        }
-        else if (!strcmp(argv[i], "-maxSetSize") && i + 1 < argc) {
-            o->max_set_size = integer_arg(argv, &i), o->max_set_size_given = 1;
-            if (o->max_set_size < 0 || o->max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
-        }
-        else if (!strcmp(argv[i], "-coverage") && i + 1 < argc) {
-            long long minutes = integer_arg(argv, &i);
-            if (minutes < 0 || minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
-            o->coverage = (int)minutes, o->coverage_given = 1;
-        }
-        else if (!strcmp(argv[i], "-fpwidth") && i + 1 < argc) {
-            const char *n = argv[++i];
-            if (strcmp(n, "64") && strcmp(n, "96") && strcmp(n, "128")) { fprintf(stderr, "manyan: -fpwidth takes 64, 96 or 128, not %s\n", n); return MANYAN_ERROR; }
-            fp_width = atoi(n);
-        }
-        else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            o->fpmem = strtod(n, &end);
-            if (!*n || *end || !(o->fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
-        }
-        else if (!strcmp(argv[i], "-timeout") && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            o->timeout = strtod(n, &end);
-            if (!*n || *end || !(o->timeout > 0) || isinf(o->timeout)) { fprintf(stderr, "manyan: -timeout takes a positive number of seconds, not %s\n", n); return MANYAN_ERROR; }
-        }
-        else if (!strcmp(argv[i], "-memory") && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            errno = 0;
-            long long size = strtoll(n, &end, 10);
-            const char *unit = *end ? strchr("KMG", *end) : NULL;
-            int shift = unit ? 10 * (int)(unit - "KMG" + 1) : 0;
-            if (*end && (!unit || end[1])) size = 0;
-            if (size <= 0 || errno || size > LLONG_MAX >> shift) { fprintf(stderr, "manyan: -memory takes a positive number of bytes, or of K, M or G, not %s\n", n); return MANYAN_ERROR; }
-            o->memory = size << shift;
-        }
-        /* TLC's, for its fingerprint set's files */
-        else if (!strcmp(argv[i], "-fpbits") && i + 1 < argc) {
-            long long bits = integer_arg(argv, &i);
-            if (bits < 0 || bits > 30) { fprintf(stderr, "manyan: -fpbits takes an integer from 0 to 30\n"); return MANYAN_ERROR; }
-        }
-        /* TLC's: with these it does not check liveness during the search, but
-           for finite counterexamples */
-        else if (!strcmp(argv[i], "-lncheck") && i + 1 < argc) {
-            const char *when = argv[++i];
-            o->lncheck_end = !strcasecmp(when, "final") || !strcasecmp(when, "seqfinal") || !strcasecmp(when, "off");
-        }
-        /* the trace spec, its behavior's JSON, and reading one back */
-        else if (!strcmp(argv[i], "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = argv[++i];
-        else if (!strcmp(argv[i], "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(argv[i + 1], "nomonolith");
-        else if (!strcmp(argv[i], "-noGenerateSpecTE") || !strcasecmp(argv[i], "-noTE")) o->no_te_spec = 1;
-        else if (!strcmp(argv[i], "-jit")) {
-            jit_on = 1;
-            if (getenv("MANYAN_JIT_AFTER")) jit_after = atol(getenv("MANYAN_JIT_AFTER"));
-        }
-        else if (!strcmp(argv[i], "-noGenerateSpecTEBin") || !strcasecmp(argv[i], "-noTEBin")) o->no_te_json = 1;
-        else if (!strcasecmp(argv[i], "-loadTrace") && i + 2 < argc) {
-            if (strcasecmp(argv[i + 1], "json")) {
-                fprintf(stderr, "manyan: -loadTrace reads json, not %s\n", argv[i + 1]);
-                return MANYAN_ERROR;
-            }
-            o->load_trace = argv[i += 2];
-        }
-        else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o->validate_trace = argv[++i];
-        else if (!strcmp(argv[i], "-validateReport") && i + 1 < argc) validate_report = argv[++i];
-        else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            o->checkpoint = strtod(n, &end);
-            if (!*n || *end || !(o->checkpoint >= 0)) { fprintf(stderr, "manyan: -checkpoint takes minutes, not %s\n", n); return MANYAN_ERROR; }
-        }
-        else if (!strcmp(argv[i], "-recover") && i + 1 < argc) o->recover = argv[++i];
-        else if (!strcmp(argv[i], "-gzip")) o->gzip = 1;
-        else if (!strcmp(argv[i], "-messagesAsErrors") && i + 1 < argc) o->messages_as_errors = argv[++i];
-        else if (!strcmp(argv[i], "-suppressMessages") && i + 1 < argc) o->suppress_messages = argv[++i];
-        else if (!strcmp(argv[i], "-allow-io")) o->allow_io = 1;
-        else if (!strcmp(argv[i], "-cleanup")) {}
-        else if (argv[i][0] == '-') { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
-        else o->spec = argv[i];
-    }
-    if (!o->spec) {
-        fprintf(stderr, "%s", usage);
-        return MANYAN_ERROR;
-    }
-    return -1;
-}
-
-/* ------------------------------------------------------------------- tlasm */
-/* manyan -add, -remove, -lock and -sync: the TLA+ spec manager of docs/tlasm.md.
-   git does the fetching, into bare repositories in a temporary directory.
-   Every command resolves, fetches and checks before it writes; an error
-   exits there, the project unchanged. */
-
-#if FORKS
-#include <dirent.h>
-
-static char *tl_tmp;   /* the fetched repositories' */
-
-static void tl_die(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    fputs("tlasm: ", stderr);
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
-    va_end(ap);
-    exit(MANYAN_ERROR);
-}
-
-/* The text of the manifest or lock at path, or NULL if there is none: one
-   that cannot be read is an error, never taken for none. */
-static char *tl_read_manifest(const char *path) {
-    char *text = read_file(path);
-    if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
-    return text;
-}
-
-static char *tl_cat(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(NULL, 0, fmt, ap);
-    va_end(ap);
-    char *s = xmalloc((size_t)n + 1);
-    va_start(ap, fmt);
-    vsnprintf(s, (size_t)n + 1, fmt, ap);
-    va_end(ap);
-    return s;
-}
-
-/* SHA-256 (FIPS 180-4) of n bytes, in hexadecimal. */
-static void tl_sha256(const char *data, size_t n, char hex[65]) {
-    static const uint32_t K[64] = {
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
-    uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    size_t total = (n + 9 + 63) / 64 * 64;   /* the data, a 1 bit and its length */
-    for (size_t at = 0; at < total; at += 64) {
-        unsigned char block[64] = {0};
-        if (at < n) memcpy(block, data + at, n - at < 64 ? n - at : 64);
-        if (n >= at && n < at + 64) block[n - at] = 0x80;
-        if (at + 64 == total) for (int i = 0; i < 8; i++) block[63 - i] = (unsigned char)((uint64_t)n * 8 >> 8 * i);
-        uint32_t w[64], s[8];
-        for (int i = 0; i < 64; i++) {
-            if (i < 16) w[i] = (uint32_t)block[4 * i] << 24 | (uint32_t)block[4 * i + 1] << 16 | (uint32_t)block[4 * i + 2] << 8 | block[4 * i + 3];
-            else {
-                uint32_t a = w[i - 15], b = w[i - 2];
-                w[i] = w[i - 16] + w[i - 7] + ((a >> 7 | a << 25) ^ (a >> 18 | a << 14) ^ a >> 3) + ((b >> 17 | b << 15) ^ (b >> 19 | b << 13) ^ b >> 10);
-            }
-        }
-        memcpy(s, h, sizeof s);
-        for (int i = 0; i < 64; i++) {
-            uint32_t a = s[0], e = s[4];
-            uint32_t t1 = s[7] + ((e >> 6 | e << 26) ^ (e >> 11 | e << 21) ^ (e >> 25 | e << 7)) + ((e & s[5]) ^ (~e & s[6])) + K[i] + w[i];
-            uint32_t t2 = ((a >> 2 | a << 30) ^ (a >> 13 | a << 19) ^ (a >> 22 | a << 10)) + ((a & s[1]) ^ (a & s[2]) ^ (s[1] & s[2]));
-            memmove(s + 1, s, 7 * sizeof *s);
-            s[4] += t1, s[0] = t1 + t2;
-        }
-        for (int i = 0; i < 8; i++) h[i] += s[i];
-    }
-    for (int i = 0; i < 8; i++) sprintf(hex + 8 * i, "%08x", h[i]);
-}
-
-/* git with argv, its standard output in out, if given; its errors dropped if
-   quiet. */
-static int tl_git(Buf *out, int quiet, const char *const *argv) {
-    Buf none = {0};
-    if (!out) out = &none;
-    int status = run_program((char **)argv, out, quiet ? 0 : -1);
-    buf_add(out, "", 0);
-    return status;
-}
-
-#define TL_GIT(out, quiet, ...) tl_git(out, quiet, (const char *const[]){"git", __VA_ARGS__, NULL})
-
-static void tl_clean(void) {
-    Buf out = {0};
-    if (tl_tmp) run_program((char *[]){"rm", "-rf", "--", tl_tmp, NULL}, &out, -1);
-}
-
-typedef struct TlRepo { const char *url; char *dir, *tags; struct TlRepo *next; } TlRepo;
-
-static TlRepo *tl_repo(const char *url) {
-    static TlRepo *repos;
-    static int n;
-    for (TlRepo *r = repos; r; r = r->next) if (!strcmp(r->url, url)) return r;
-    if (!tl_tmp) {
-        const char *t = getenv("TMPDIR");
-        tl_tmp = tl_cat("%s/tlasm-XXXXXX", t && *t ? t : "/tmp");
-        if (!mkdtemp(tl_tmp)) tl_die("cannot make a temporary directory %s", tl_tmp);
-        atexit(tl_clean);
-        scratch_on_signal(tl_clean);
-    }
-    TlRepo *r = xcalloc(1, sizeof *r);
-    r->url = url, r->dir = tl_cat("%s/%d", tl_tmp, n++);
-    if (TL_GIT(NULL, 0, "init", "-q", "--bare", "--", r->dir)) tl_die("git init failed");
-    r->next = repos;
-    return repos = r;
-}
-
-/* The repository's tags, a line "object\trefs/tags/name" each; an annotated
-   tag has a second, "name^{}", with its commit. */
-static const char *tl_tags(TlRepo *r) {
-    if (!r->tags) {
-        Buf b = {0};
-        if (TL_GIT(&b, 0, "ls-remote", "--tags", "--", r->url)) tl_die("cannot read %s", r->url);
-        r->tags = b.s;
-    }
-    return r->tags;
-}
-
-/* The next tag of at's lines: its name and commit; 0 past the last. */
-static int tl_next_tag(const char **at, char **name, char **commit) {
-    while (**at) {
-        const char *line = *at, *end = line + strcspn(line, "\n"), *tab = memchr(line, '\t', (size_t)(end - line));
-        *at = *end ? end + 1 : end;
-        if (!tab || strncmp(tab + 1, "refs/tags/", 10)) continue;
-        const char *tag = tab + 11;
-        if (end - tag > 3 && !strncmp(end - 3, "^{}", 3)) continue;
-        *name = xstrndup(tag, (size_t)(end - tag)), *commit = xstrndup(line, (size_t)(tab - line));
-        if (!strncmp(*at + strcspn(*at, "\t\n"), tl_cat("\trefs/tags/%s^{}", *name), 11 + strlen(*name) + 3)) {
-            *commit = xstrndup(*at, strcspn(*at, "\t"));
-            *at += strcspn(*at, "\n"), *at += **at == '\n';
-        }
-        return 1;
-    }
-    return 0;
-}
-
-static char *tl_tag_commit(TlRepo *r, const char *tag) {
-    char *name, *commit;
-    for (const char *at = tl_tags(r); tl_next_tag(&at, &name, &commit);) if (!strcmp(name, tag)) return commit;
-    return NULL;
-}
-
-/* commit's objects in r, fetched once. */
-static void tl_fetch(TlRepo *r, const char *commit) {
-    char *git = tl_cat("--git-dir=%s", r->dir), *object = tl_cat("%s^{commit}", commit);
-    if (!TL_GIT(NULL, 1, git, "cat-file", "-e", object)) return;
-    if (TL_GIT(NULL, 1, git, "fetch", "-q", "--no-tags", "--depth=1", "--", r->url, commit) || TL_GIT(NULL, 1, git, "cat-file", "-e", object))
-        /* a server that gives no commit by name: all its branches and tags */
-        TL_GIT(NULL, 0, git, "fetch", "-q", "--tags", "--", r->url, "+refs/heads/*:refs/heads/*");
-    if (TL_GIT(NULL, 1, git, "cat-file", "-e", object)) tl_die("%s has no commit %s", r->url, commit);
-}
-
-/* The regular file at path of commit, or NULL if there is none. */
-static int tl_blob(TlRepo *r, const char *commit, const char *path, Buf *out) {
-    char *git = tl_cat("--git-dir=%s", r->dir);
-    Buf entry = {0};
-    tl_fetch(r, commit);
-    if (TL_GIT(&entry, 0, git, "--literal-pathspecs", "ls-tree", commit, "--", path)) tl_die("cannot read %s of %s", path, r->url);
-    if (!entry.n) return 0;
-    if (strncmp(entry.s, "100644 blob ", 12) && strncmp(entry.s, "100755 blob ", 12)) tl_die("%s of %s is not a regular file", path, r->url);
-    if (TL_GIT(out, 0, git, "cat-file", "blob", tl_cat("%s:%s", commit, path))) tl_die("cannot read %s of %s", path, r->url);
-    return 1;
-}
-
-static Json *tl_json(char kind) {
-    Json *j = xcalloc(1, sizeof *j);
-    j->kind = kind;
-    return j;
-}
-
-static Json *tl_string(const char *s) {
-    Json *j = tl_json('s');
-    j->s = xstrdup(s), j->n = (int)strlen(s);
-    return j;
-}
-
-/* Object or array j with v at key (NULL in an array), in place of key's. */
-static void tl_set(Json *j, const char *key, Json *v) {
-    for (int i = 0; key && i < j->n; i++) if (!strcmp(j->keys[i], key)) { j->v[i] = v; return; }
-    j->v = xrealloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
-    j->keys = xrealloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-    j->keys[j->n] = key ? xstrdup(key) : NULL;
-    j->v[j->n++] = v;
-}
-
-/* Whether a and b are the same JSON, in any order of keys. */
-static int tl_same(Json *a, Json *b) {
-    if (!a || !b || a->kind != b->kind || a->n != b->n) return 0;
-    if (a->kind == 's') return !memcmp(a->s, b->s, (size_t)a->n);
-    if (a->kind == 'n') return a->num == b->num;
-    for (int i = 0; i < a->n; i++) if (!tl_same(a->v[i], a->kind == 'o' ? json_get(b, a->keys[i]) : b->v[i])) return 0;
-    return 1;
-}
-
-/* j on lines of their own, but an array of strings on one. */
-static void tl_write(Buf *b, Json *j, int depth) {
-    int flat = 1;
-    for (int i = 0; j && j->kind == 'a' && i < j->n; i++) flat &= j->v[i]->kind != 'a' && j->v[i]->kind != 'o';
-    if (!j || (j->kind != 'o' && j->kind != 'a') || !j->n || (j->kind == 'a' && flat)) { json_write(b, j); return; }
-    buf_puts(b, j->kind == 'o' ? "{" : "[");
-    for (int i = 0; i < j->n; i++) {
-        buf_printf(b, "%s\n%*s", i ? "," : "", 2 * depth + 2, "");
-        if (j->kind == 'o') itf_string(b, j->keys[i]), buf_puts(b, ": ");
-        tl_write(b, j->v[i], depth + 1);
-    }
-    buf_printf(b, "\n%*s%s", 2 * depth, "", j->kind == 'o' ? "}" : "]");
-}
-
-/* A manifest or lock from text, checked for the standard's version. */
-/* The end of the JSON value at p, after its blanks, as RFC 8259 has it, or
-   NULL: json_parse reads more, which a file rewritten would not keep. */
-static const char *json_valid(const char *p, int depth) {
-    p += strspn(p, " \t\r\n");
-    char c = *p;
-    if (depth > 64) return NULL;
-    if (c == '{' || c == '[') {
-        char close = c == '{' ? '}' : ']';
-        p++, p += strspn(p, " \t\r\n");
-        if (*p == close) return p + 1;
-        for (;;) {
-            if (c == '{') {
-                p += strspn(p, " \t\r\n");
-                if (*p != '"' || !(p = json_valid(p, depth + 1))) return NULL;
-                p += strspn(p, " \t\r\n");
-                if (*p++ != ':') return NULL;
-            }
-            if (!(p = json_valid(p, depth + 1))) return NULL;
-            p += strspn(p, " \t\r\n");
-            if (*p == close) return p + 1;
-            if (*p++ != ',') return NULL;
-        }
-    }
-    if (c == '"') {
-        for (p++; *p != '"'; p++) {
-            if ((unsigned char)*p < 0x20) return NULL;
-            if (*p != '\\') continue;
-            if (*++p == 'u') {
-                if (json_hex4(p + 1) < 0) return NULL;
-                p += 4;
-            } else if (!*p || !strchr("\"\\/bfnrt", *p)) return NULL;
-        }
-        return p + 1;
-    }
-    if (!strncmp(p, "true", 4) || !strncmp(p, "null", 4)) return p + 4;
-    if (!strncmp(p, "false", 5)) return p + 5;
-    p += c == '-';
-    size_t n = strspn(p, "0123456789");
-    if (!n || (n > 1 && *p == '0')) return NULL;
-    p += n;
-    if (*p == '.') {
-        if (!(n = strspn(++p, "0123456789"))) return NULL;
-        p += n;
-    }
-    if (*p == 'e' || *p == 'E') {
-        p++, p += *p == '+' || *p == '-';
-        if (!(n = strspn(p, "0123456789"))) return NULL;
-        p += n;
-    }
-    return p;
-}
-
-static Json *tl_parse(const char *text, const char *what) {
-    if (!strncmp(text, "\xef\xbb\xbf", 3)) tl_die("%s starts with a byte order mark", what);
-    const char *end = json_valid(text, 0);
-    if (!end || end[strspn(end, " \t\r\n")]) tl_die("%s is not valid JSON", what);
-    const char *p = text;
-    Json *j = json_parse(&p, 0);
-    if (j) p += strspn(p, " \t\r\n");
-    if (!j || *p || j->kind != 'o') tl_die("%s is not a JSON object", what);
-    Json *v = json_get(j, "tlasm");
-    if (!v || v->kind != 'n' || v->num < 1) tl_die("%s has no \"tlasm\": 1", what);
-    if (v->num != 1 && v->num != 2) tl_die("%s is of tlasm %g, newer than this manyan's 2", what, v->num);
-    return j;
-}
-
-/* Where path is written before it is renamed to it: this process's own, as
-   another may write path meanwhile. */
-static char *tl_staged(const char *path) { return tl_cat("%s.tmp%ld", path, (long)getpid()); }
-
-/* Writes tl_staged(path), of path's mode, which a failure removes. */
-static int tl_stage(const char *path, const char *text, size_t n) {
-    char *tmp = tl_staged(path);
-    FILE *f = fopen(tmp, "wb");
-    struct stat st;
-    int ok = f && (stat(path, &st) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
-    if (f && fclose(f)) ok = 0;
-    if (!ok) remove(tmp);
-    return ok;
-}
-
-/* A symlinked path (a manifest shared by projects) is written through. */
-static void tl_save(const char *path, const char *text, size_t n) {
-    struct stat st;
-    char real[PATH_MAX];
-    if (!lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real)) path = real;
-    if (!tl_stage(path, text, n) || rename(tl_staged(path), path)) tl_die("cannot write %s", path);
-}
-
-static void tl_save_json(const char *path, Json *j) {
-    Buf b = {0};
-    tl_write(&b, j, 0);
-    buf_puts(&b, "\n");
-    tl_save(path, b.s, b.n);
-}
-
-/* A module path's file name, or NULL if the path is not one. */
-/* The last component of path, relative to a package's root with no empty,
-   "." or ".." component, nor one a command would take for an option; else NULL. */
-static const char *tl_file(const char *path) {
-    const char *name = path;
-    for (const char *p = path;; p++) {
-        if (*p && *p != '/') continue;
-        size_t n = (size_t)(p - name);
-        if (!n || *name == '-' || (name[0] == '.' && (n == 1 || (n == 2 && name[1] == '.'))) || memchr(name, '\\', n)) return NULL;
-        if (!*p) return name;
-        name = p + 1;
-    }
-}
-
-static const char *tl_module_file(const char *path) {
-    const char *name = tl_file(path);
-    if (!name) return NULL;
-    size_t n = strlen(name);
-    if (n < 5 || strcmp(name + n - 4, ".tla")) return NULL;
-    int letter = 0;
-    for (size_t i = 0; i < n - 4; i++) {
-        if (!isalnum((unsigned char)name[i]) && name[i] != '_') return NULL;
-        letter |= isalpha((unsigned char)name[i]);
-    }
-    return letter ? name : NULL;
-}
-
-/* A version tag: v?N(.N(.N)?)? */
-static int tl_version(const char *s, long long v[3]) {
-    v[0] = v[1] = v[2] = 0;
-    s += *s == 'v';
-    for (int i = 0; i < 3; i++) {
-        size_t n = strspn(s, "0123456789");
-        if (!n || n > 18) return 0;
-        v[i] = strtoll(s, NULL, 10);
-        s += n;
-        if (!*s) return 1;
-        if (*s++ != '.') return 0;
-    }
-    return 0;
-}
-
-static int tl_compare(const long long a[3], const long long b[3]) {
-    for (int i = 0; i < 3; i++) if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
-    return 0;
-}
-
-/* Whether v satisfies every comparator of range. */
-static int tl_in_range(const char *range, const long long v[3]) {
-    int in = 1, lower = 0;
-    for (const char *p = range + strspn(range, " "); *p; p += strspn(p, " ")) {
-        char *word = xstrndup(p, strcspn(p, " "));
-        p += strlen(word);
-        size_t nop = strspn(word, "^<>=");
-        char *op = xstrndup(word, nop);
-        long long x[3];
-        if (!tl_version(word + nop, x)) tl_die("not a version range: \"%s\"", range);
-        int c = tl_compare(v, x);
-        if (!strcmp(op, "^")) {
-            long long up[3] = {x[0] ? x[0] + 1 : 0, x[0] ? 0 : x[1] + 1, 0};
-            in &= c >= 0 && tl_compare(v, up) < 0, lower = 1;
-        } else if (!*op) in &= !c, lower = 1;
-        else if (!strcmp(op, ">=")) in &= c >= 0, lower = 1;
-        else if (!strcmp(op, "<")) in &= c < 0;
-        else tl_die("not a version range: \"%s\"", range);
-    }
-    if (!lower) tl_die("a version range needs a lower bound, ^, >= or a version: \"%s\"", range);
-    return in;
-}
-
-/* The source a URL names, the same for its https, ssh and user@host: forms. */
-static char *tl_source(const char *url) {
-    const char *scheme = strstr(url, "://"), *p = scheme ? scheme + 3 : url;
-    if (!strncmp(url, "file:", 5)) p = url;
-    else if (strcspn(p, "@") < strcspn(p, "/:")) p = strchr(p, '@') + 1;
-    char *s = xstrdup(p), *colon = scheme ? NULL : strchr(s, ':');
-    if (colon) *colon = '/';
-    size_t n = strlen(s);
-    while (n && s[n - 1] == '/') s[--n] = 0;
-    if (n > 4 && !strcmp(s + n - 4, ".git")) s[n - 4] = 0;
-    return s;
-}
-
-/* Whether a part of s, split at /, : and @, starts with -, which git or ssh
-   would take as an option. */
-static int tl_dashed(const char *s) {
-    for (const char *p = s;; p++) {
-        if (*p == '-' && (p == s || strchr("/:@", p[-1]))) return 1;
-        if (!*p) return 0;
-    }
-}
-
-/* An https://, ssh:// or user@host:path URL, or a file:// one from a file. */
-static int tl_url(const char *url, int local) {
-    if (tl_dashed(url) || strchr(url, ' ') || strstr(url, "::")) return 0;
-    if (!strncmp(url, "https://", 8) || !strncmp(url, "ssh://", 6)) return 1;
-    if (!strncmp(url, "file://", 7)) return local;
-    const char *colon = strchr(url, ':'), *at = strchr(url, '@');
-    return colon && at && at < colon && !strstr(url, "://") && !memchr(url, '/', (size_t)(colon - url));
-}
-
-/* A project's manifest and, of a workspace, its members' (rel: the directory
-   from the root, "" the root's own, which is v[0]). */
-typedef struct { const char *rel; Json *manifest; } TlMember;
-
-typedef struct { const char *root; int workspace; TlMember *v; int n; } TlWorkspace;
-
-/* The manifest of the directory dir, or NULL. */
-static Json *tl_peek(const char *dir) {
-    char *path = tl_cat("%stlasm.json", dir), *text = tl_read_manifest(path);
-    return text ? tl_parse(text, path) : NULL;
-}
-
-/* The directory of member rel, as a prefix of a path. */
-static const char *tl_dir(const TlWorkspace *w, const char *rel) { return *rel ? tl_cat("%s%s/", w->root, rel) : w->root; }
-
-/* Adds to out the directories under the root that pattern names from rel. */
-static void tl_expand(const char *root, const char *rel, const char *pattern, char ***out, int *n) {
-    size_t len = strcspn(pattern, "/");
-    const char *rest = pattern[len] ? pattern + len + 1 : NULL;
-    char *part = xstrndup(pattern, len);
-    if (!strchr(part, '*')) {
-        char *next = *rel ? tl_cat("%s/%s", rel, part) : part;
-        if (rest) tl_expand(root, next, rest, out, n);
-        else *out = xrealloc(*out, sizeof **out * (size_t)(*n + 1)), (*out)[(*n)++] = next;
-        return;
-    }
-    char *at = tl_cat("%s%s", root, rel);
-    DIR *d = opendir(*at ? at : ".");
-    for (struct dirent *e; d && (e = readdir(d));) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !tl_glob(part, e->d_name)) continue;
-        char *next = *rel ? tl_cat("%s/%s", rel, e->d_name) : xstrdup(e->d_name);
-        struct stat st;
-        if (stat(tl_cat("%s%s", root, next), &st) || !S_ISDIR(st.st_mode)) continue;
-        if (rest) tl_expand(root, next, rest, out, n);
-        else *out = xrealloc(*out, sizeof **out * (size_t)(*n + 1)), (*out)[(*n)++] = next;
-    }
-    if (d) closedir(d);
-}
-
-static int tl_by_rel(const void *a, const void *b) { return strcmp(((const TlMember *)a)->rel, ((const TlMember *)b)->rel); }
-
-/* A manifest with a path dependency says "tlasm": 2, checked as it is read:
-   a lock that is current resolves nothing. */
-static void tl_path_version(Json *manifest, const char *rel) {
-    for (int dev = 0; dev < 2; dev++) {
-        Json *t = json_get(manifest, dev ? "devDependencies" : "dependencies");
-        for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
-            if (json_get(t->v[i], "path") && json_get(manifest, "tlasm")->num != 2)
-                tl_die("%s%stlasm.json: a path dependency needs \"tlasm\": 2", rel, *rel ? "/" : "");
-    }
-}
-
-/* The project at root, its manifest given, and its workspace's members. */
-static TlWorkspace tl_workspace(const char *root, Json *manifest) {
-    TlWorkspace w = {.root = root, .v = xmalloc(sizeof *w.v), .n = 1};
-    w.v[0] = (TlMember){"", manifest};
-    tl_path_version(manifest, "");
-    Json *ws = json_get(manifest, "workspace");
-    if (!ws) return w;
-    w.workspace = 1;
-    if (json_get(manifest, "tlasm")->num != 2) tl_die("tlasm.json: a \"workspace\" needs \"tlasm\": 2");
-    Json *members = json_get(ws, "members"), *exclude = json_get(ws, "exclude");
-    if (!members || members->kind != 'a' || (exclude && exclude->kind != 'a')) tl_die("tlasm.json: \"workspace\" takes a \"members\" array, and an \"exclude\" one if wanted");
-    for (Json *list = members; list; list = list == members ? exclude : NULL)
-        for (int i = 0; i < list->n; i++)
-            if (list->v[i]->kind != 's' || !tl_file(list->v[i]->s)) tl_die("tlasm.json: \"workspace\" lists what is not a path under the root");
-    for (int i = 0; i < members->n; i++) {
-        const char *pattern = members->v[i]->s;
-        char **dirs = NULL;
-        int ndirs = 0;
-        tl_expand(root, "", pattern, &dirs, &ndirs);
-        for (int k = 0; k < ndirs; k++) {
-            int seen = tl_matches(exclude, dirs[k]);
-            for (int j = 0; j < w.n; j++) seen |= !strcmp(w.v[j].rel, dirs[k]);
-            if (seen) continue;
-            const char *dir = tl_dir(&w, dirs[k]);
-            Json *m = tl_peek(dir);
-            if (!m && strchr(pattern, '*')) continue;
-            if (!m) tl_die("workspace member %s has no tlasm.json", dirs[k]);
-            if (json_get(m, "workspace")) tl_die("%s/tlasm.json: a workspace member cannot have a \"workspace\"", dirs[k]);
-            struct stat st;
-            if (!lstat(tl_cat("%stlasm.lock", dir), &st)) tl_die("%s/tlasm.lock: a workspace has one lock, at its root; delete this one", dirs[k]);
-            tl_path_version(m, dirs[k]);
-            w.v = xrealloc(w.v, sizeof *w.v * (size_t)(w.n + 1));
-            w.v[w.n++] = (TlMember){dirs[k], m};
-        }
-    }
-    qsort(w.v + 1, (size_t)(w.n - 1), sizeof *w.v, tl_by_rel);
-    for (int i = 0; i < w.n; i++)
-        for (int k = 0; k < i; k++) {
-            const char *a = json_str(w.v[k].manifest, "name"), *b = json_str(w.v[i].manifest, "name");
-            if (a && b && !strcmp(a, b)) tl_die("%s and %s are both named %s", *w.v[k].rel ? w.v[k].rel : "the root", w.v[i].rel, a);
-        }
-    return w;
-}
-
-/* The member at the directory path, or -1. */
-static int tl_member_at(const TlWorkspace *w, const char *path) {
-    char real[PATH_MAX], other[PATH_MAX];
-    if (!realpath(*path ? path : ".", real)) return -1;
-    for (int i = 0; i < w->n; i++) {
-        const char *dir = tl_dir(w, w->v[i].rel);
-        if (realpath(*dir ? dir : ".", other) && !strcmp(real, other)) return i;
-    }
-    return -1;
-}
-
-typedef struct {
-    int member;                                   /* 1 + the member a "path" names, or 0 */
-    const char *name, *git, *how, *spec, *by;   /* how: version, tag or commit */
-    Json *files;                                  /* the dependency's "modules" */
-    char *commit, *tag;
-    long long version[3];
-} TlReq;
-
-typedef struct { TlReq *v; int n; } TlReqs;
-
-static void tl_check_name(const char *name, const char *by) {
-    if (!isalnum((unsigned char)*name) || name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")])
-        tl_die("%s requires a package of a bad name: %s", by, name);
-}
-
-/* The requirement of {"path": ...}, of the member from (-1: a package's). */
-static TlReq tl_path_dependency(const TlWorkspace *w, int from, const char *name, Json *d, const char *by) {
-    tl_check_name(name, by);
-    const char *path = json_str(d, "path");
-    if (from < 0) tl_die("%s: %s: a package from git cannot take one by path", by, name);
-    if (!path || json_get(d, "git") || json_get(d, "tag") || json_get(d, "commit")) tl_die("%s: %s takes \"path\", with \"version\" if wanted", by, name);
-    if (!w->workspace) tl_die("%s: %s: a path dependency needs a workspace that lists both", by, name);
-    int i = tl_member_at(w, tl_cat("%s%s", tl_dir(w, w->v[from].rel), path));
-    if (i < 0) tl_die("%s: %s: %s is not a member of the workspace", by, name, path);
-    if (i == from) tl_die("%s: %s is the package itself", by, name);
-    const char *rel = *w->v[i].rel ? w->v[i].rel : ".", *is = json_str(w->v[i].manifest, "name");
-    if (is && strcmp(is, name)) tl_die("%s requires %s of %s, whose tlasm.json names it %s", by, name, rel, is);
-    if (!i && !is) tl_die("%s: %s: the workspace's root needs a \"name\" to be a dependency", by, name);
-    Json *range = json_get(d, "version");
-    if (range) {
-        const char *v = json_str(w->v[i].manifest, "version");
-        long long x[3];
-        if (range->kind != 's') tl_die("%s: %s: \"version\" is not a string", by, name);
-        if (!v || !tl_version(v, x) || !tl_in_range(range->s, x)) tl_die("%s requires version %s of %s, which is %s", by, range->s, name, v ? v : "not given");
-    }
-    char *source = tl_cat("path:%s", rel);
-    return (TlReq){.member = i + 1, .name = name, .by = by, .git = source, .how = "path", .spec = rel, .files = json_get(d, "modules"), .commit = source};
-}
-
-/* The requirement of dependency name, checked. */
-static TlReq tl_dependency(const char *name, Json *d, const char *by, int local) {
-    TlReq r = {.name = name, .by = by, .git = json_str(d, "git"), .files = json_get(d, "modules")};
-    tl_check_name(name, by);
-    const char *how[] = {"version", "tag", "commit"};
-    int n = 0;
-    for (int i = 0; i < 3; i++) if (json_get(d, how[i])) r.how = how[i], r.spec = json_str(d, how[i]), n++;
-    if (!r.git || n != 1 || !r.spec) tl_die("%s: %s takes \"git\" and one of \"version\", \"tag\" and \"commit\"", by, name);
-    if (!tl_url(r.git, local)) tl_die("%s: %s: not an https://, ssh:// or user@host:path URL: %s", by, name, r.git);
-    size_t len = strlen(r.spec);
-    if (!strcmp(r.how, "tag") && (!len || tl_dashed(r.spec) || strpbrk(r.spec, " \t\n:"))) tl_die("%s: %s: not a tag: %s", by, name, r.spec);
-    if (!strcmp(r.how, "commit") && ((len != 40 && len != 64) || strspn(r.spec, "0123456789abcdef") != len))
-        tl_die("%s: %s: not a commit's full name: %s", by, name, r.spec);
-    return r;
-}
-
-/* The requirements of manifest's table of this key. */
-static void tl_require(TlReqs *q, Json *manifest, const char *key, const char *by, int local, const TlWorkspace *w, int from) {
-    Json *deps = json_get(manifest, key);
-    if (deps && deps->kind != 'o') tl_die("%s: \"%s\" is not an object", by, key);
-    for (int i = 0; deps && i < deps->n; i++) {
-        q->v = xrealloc(q->v, sizeof *q->v * (size_t)(q->n + 1));
-        q->v[q->n++] = json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i], deps->v[i], by)
-                                                    : tl_dependency(deps->keys[i], deps->v[i], by, local);
-    }
-}
-
-/* The manifest at commit, or NULL. */
-static Json *tl_manifest(TlRepo *r, const char *commit) {
-    Buf b = {0};
-    return tl_blob(r, commit, "tlasm.json", &b) ? tl_parse(b.s, tl_cat("tlasm.json of %s", r->url)) : NULL;
-}
-
-/* q's commit: a range's lowest version tag, a tag's or itself. */
-static void tl_take(TlReq *q) {
-    if (q->member) return;   /* the working tree's */
-    TlRepo *r = tl_repo(q->git);
-    if (!strcmp(q->how, "commit")) q->commit = xstrdup(q->spec);
-    else if (!strcmp(q->how, "tag")) {
-        if (!(q->commit = tl_tag_commit(r, q->spec))) tl_die("%s: no tag %s in %s", q->name, q->spec, q->git);
-        q->tag = xstrdup(q->spec);
-        tl_version(q->tag, q->version);
-    } else {
-        char *tag, *commit;
-        long long v[3];
-        for (const char *at = tl_tags(r); tl_next_tag(&at, &tag, &commit);) {
-            if (!tl_version(tag, v) || !tl_in_range(q->spec, v)) continue;
-            int c = q->tag ? tl_compare(v, q->version) : -1;
-            /* of two tags of a version, the one with a v, then the first in byte order */
-            if (!c && !(c = (*q->tag == 'v') - (*tag == 'v'))) c = strcmp(tag, q->tag);
-            if (c < 0) q->tag = tag, q->commit = commit, memcpy(q->version, v, sizeof v);
-        }
-        if (!q->tag) tl_die("%s: no version tag of %s satisfies %s", q->name, q->git, q->spec);
-    }
-}
-
-/* path, dir and version: a member's, taken by path: from the root ("." the
-   root), as a prefix, and as its manifest says. */
-typedef struct { const char *name, *git; char *commit, *tag; char **files; int nfiles; char hash[72]; Buf *text;
-                 const char *path, *dir, *version; } TlPackage;
-
-typedef struct { TlPackage *v; int n; } TlPackages;
-
-static void tl_conflict(const TlReqs *q, const char *name) {
-    fprintf(stderr, "tlasm: conflicting requirements for %s:\n", name);
-    for (int i = 0; i < q->n; i++) {
-        if (strcmp(q->v[i].name, name)) continue;
-        if (q->v[i].member) fprintf(stderr, "  %s requires the member %s\n", q->v[i].by, q->v[i].spec);
-        else fprintf(stderr, "  %s requires %s %s of %s\n", q->v[i].by, q->v[i].how, q->v[i].spec, q->v[i].git);
-    }
-    exit(MANYAN_ERROR);
-}
-
-/* The name tlasm_modules holds a package's file under, the path checked. */
-static const char *tl_name(const char *path) {
-    const char *slash = strrchr(path, '/');
-    return slash ? slash + 1 : path;
-}
-
-static int tl_ends(const char *s, const char *end) {
-    size_t n = strlen(s), k = strlen(end);
-    return n > k && !strcmp(s + n - k, end);
-}
-
-static int tl_by_name(const void *a, const void *b) {
-    return strcmp(tl_name(*(char *const *)a), tl_name(*(char *const *)b));
-}
-
-/* A module of p's, or another file of its "files". */
-static void tl_add_file(TlPackage *p, const char *path) {
-    if (!tl_file(path) || (tl_ends(path, ".tla") && !tl_module_file(path))) tl_die("%s: not a file's path: %s", p->name, path);
-    p->files = xrealloc(p->files, sizeof *p->files * (size_t)(p->nfiles + 1));
-    p->files[p->nfiles++] = xstrdup(path);
-}
-
-/* The files p gives: the dependency's "modules", its manifest's, or those
-   of its modules/ directory or else its root. */
-static void tl_files(TlPackage *p, Json *given) {
-    TlRepo *r = p->path ? NULL : tl_repo(p->git);
-    Json *m = p->path ? tl_peek(p->dir) : tl_manifest(r, p->commit), *files = json_get(m, "files");
-    if (!given) given = json_get(m, "modules");
-    if (given) {
-        for (int i = 0; given->kind == 'a' && i < given->n; i++) {
-            const char *path = given->v[i]->kind == 's' ? given->v[i]->s : "";
-            if (!tl_module_file(path)) tl_die("%s: not a module's path: %s", p->name, path);
-            tl_add_file(p, path);
-        }
-    } else if (p->path) {
-        const char *sub = "modules/";
-        DIR *d = opendir(tl_cat("%smodules", p->dir));
-        if (!d) sub = "", d = opendir(*p->dir ? p->dir : ".");
-        for (struct dirent *e; d && (e = readdir(d));) {
-            struct stat st;
-            if (tl_ends(e->d_name, ".tla") && tl_module_file(e->d_name) && !lstat(tl_cat("%s%s%s", p->dir, sub, e->d_name), &st) && S_ISREG(st.st_mode))
-                tl_add_file(p, tl_cat("%s%s", sub, e->d_name));
-        }
-        if (d) closedir(d);
-    } else {
-        char *git = tl_cat("--git-dir=%s", r->dir);
-        Buf b = {0};
-        const char *dir = "modules/";
-        if (TL_GIT(&b, 1, git, "ls-tree", "-z", tl_cat("%s:modules", p->commit))) {
-            dir = "", b.n = 0;
-            if (TL_GIT(&b, 0, git, "ls-tree", "-z", p->commit)) tl_die("cannot list %s", p->git);
-        }
-        for (const char *e = b.s; e < b.s + b.n; e += strlen(e) + 1) {
-            const char *tab = strchr(e, '\t');
-            size_t n = tab ? strlen(tab + 1) : 0;
-            if (n > 4 && !strcmp(tab + n - 3, ".tla") && !strncmp(e, "100", 3) && tl_module_file(tab + 1)) tl_add_file(p, tl_cat("%s%s", dir, tab + 1));
-        }
-    }
-    if (!p->nfiles) tl_die("%s: %s gives no module: no \"modules\", and no .tla file in modules/ or its root", p->name, p->git);
-    /* a package's other files come with it, whatever modules are taken */
-    for (int i = 0; files && i < files->n; i++) {
-        const char *path = files->kind == 'a' && files->v[i]->kind == 's' ? files->v[i]->s : "";
-        if (!tl_file(path) || tl_ends(path, ".tla")) tl_die("%s: \"files\" lists what is not a module's: %s", p->name, path);
-        tl_add_file(p, path);
-    }
-    qsort(p->files, (size_t)p->nfiles, sizeof *p->files, tl_by_name);
-}
-
-/* The standard's hash of p's files' text. */
-static void tl_hash(TlPackage *p, char hash[72]) {
-    Buf lines = {0};
-    buf_puts(&lines, "");
-    for (int i = 0; i < p->nfiles; i++) {
-        char hex[65];
-        tl_sha256(p->text[i].s, p->text[i].n, hex);
-        buf_printf(&lines, "%s  %s\n", hex, tl_name(p->files[i]));
-    }
-    strcpy(hash, "sha256:");
-    tl_sha256(lines.s, lines.n, hash + 7);
-}
-
-static void tl_read_blobs(TlPackage *p) {
-    p->text = xcalloc((size_t)p->nfiles, sizeof *p->text);
-    if (p->path) {
-        for (int i = 0; i < p->nfiles; i++) {
-            char *path = tl_cat("%s%s", p->dir, p->files[i]);
-            struct stat st;
-            if (lstat(path, &st) || !S_ISREG(st.st_mode) || !(p->text[i].s = read_file(path))) tl_die("%s: %s is not a file of %s", p->name, p->files[i], p->path);
-            p->text[i].n = read_size;
-        }
-        return;
-    }
-    TlRepo *r = tl_repo(p->git);
-    for (int i = 0; i < p->nfiles; i++)
-        if (!tl_blob(r, p->commit, p->files[i], &p->text[i])) tl_die("%s: %s is not in %s at %s", p->name, p->files[i], p->git, p->commit);
-}
-
-/* The packages the manifest's dependencies take (docs/tlasm.md, Resolution). */
-static TlPackages tl_resolve(const TlWorkspace *w) {
-    TlReqs q = {0};
-    int nroot = 0;
-    /* the root's and its members', dev ones too: no package's dev ones */
-    for (int i = 0; i < w->n; i++) {
-        const char *by = i ? tl_cat("member %s", w->v[i].rel) : "the project";
-        tl_require(&q, w->v[i].manifest, "dependencies", by, 1, w, i);
-        tl_require(&q, w->v[i].manifest, "devDependencies", by, 1, w, i);
-        if (!i) nroot = q.n;
-    }
-    for (int i = 0; i < q.n; i++) {
-        TlReq *a = &q.v[i];
-        for (int k = 0; k < i; k++)
-            if (!strcmp(q.v[k].name, a->name) && strcmp(tl_source(q.v[k].git), tl_source(a->git))) tl_conflict(&q, a->name);
-        tl_take(a);
-        int seen = 0;
-        for (int k = 0; k < i; k++) seen |= !strcmp(q.v[k].name, a->name) && !strcmp(q.v[k].commit, a->commit);
-        if (seen || a->member) continue;   /* a member's are already in */
-        Json *m = tl_manifest(tl_repo(a->git), a->commit);
-        const char *name = json_str(m, "name");
-        if (name && strcmp(name, a->name)) tl_die("%s requires %s of %s, whose tlasm.json names it %s", a->by, a->name, a->git, name);
-        if (m) tl_require(&q, m, "dependencies", tl_cat("%s %.*s", a->name, a->tag ? 64 : 12, a->tag ? a->tag : a->commit), !strncmp(a->git, "file://", 7), w, -1);
-    }
-    TlPackages ps = {0};
-    for (int i = 0; i < q.n; i++) {
-        const char *name = q.v[i].name;
-        int first = 1;
-        for (int k = 0; k < i; k++) first &= !!strcmp(q.v[k].name, name);
-        if (!first) continue;
-        TlReq *pin = NULL, *top = NULL;
-        Json *files = NULL;
-        for (int k = i; k < q.n; k++) {
-            TlReq *a = &q.v[k];
-            if (strcmp(a->name, name)) continue;
-            if (strcmp(a->how, "version")) {
-                if (pin && strcmp(pin->commit, a->commit)) tl_conflict(&q, name);
-                if (!pin) pin = a;
-            } else if (!top || tl_compare(a->version, top->version) > 0) top = a;
-            if (a->files && !files) files = a->files;
-            else if (a->files && k >= nroot && !tl_same(a->files, files) && !(i < nroot && q.v[i].files)) tl_conflict(&q, name);
-        }
-        TlReq *s = pin ? pin : top;
-        char *tag = s->tag;
-        for (int k = i; pin && k < q.n; k++)   /* of the tags that pin the commit, one whatever the order */
-            if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "tag") && (!tag || strcmp(q.v[k].tag, tag) < 0)) tag = q.v[k].tag;
-        if (pin && top) {   /* a version tag of the pinned commit that satisfies every range */
-            char *t, *commit;
-            const char *at = tl_tags(tl_repo(pin->git)), *named = tag;
-            tag = NULL;
-            while (!tag && tl_next_tag(&at, &t, &commit)) {
-                long long v[3];
-                if (strcmp(commit, pin->commit) || !tl_version(t, v) || (named && strcmp(named, t))) continue;
-                int in = 1;
-                for (int k = i; k < q.n; k++) if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "version")) in &= tl_in_range(q.v[k].spec, v);
-                if (in) tag = t;
-            }
-            if (!tag) tl_conflict(&q, name);
-        } else
-            for (int k = i; top && k < q.n; k++)
-                if (!strcmp(q.v[k].name, name) && !tl_in_range(q.v[k].spec, top->version)) tl_conflict(&q, name);
-        ps.v = xrealloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
-        TlPackage *p = &ps.v[ps.n++];
-        *p = (TlPackage){.name = name, .git = s->git, .commit = s->commit, .tag = tag};
-        if (s->member) p->path = s->spec, p->dir = tl_dir(w, w->v[s->member - 1].rel), p->version = json_str(w->v[s->member - 1].manifest, "version");
-        tl_files(p, files);
-    }
-    return ps;
-}
-
-static TlPackages tl_locked(Json *lock, const char *root) {
-    TlPackages ps = {0};
-    Json *all = json_get(lock, "packages");
-    /* one badly merged or edited by hand may have no package for what it
-       requires: installed as it is, it would remove modules (#1508) */
-    static const char *const tables[] = {"requires", "devRequires"};
-    Json *members = json_get(lock, "members");   /* a workspace's require theirs there */
-    int nmembers = members && members->kind == 'o' ? members->n : 0;
-    for (int m = -1; m < nmembers; m++)
-        for (int k = 0; k < 2; k++) {
-            Json *t = json_get(m < 0 ? lock : members->v[m], tables[k]);
-            for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
-                if (!json_get(all, t->keys[i])) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]);
-        }
-    for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
-        Json *j = all->v[i], *files = json_get(j, "files");
-        const char *git = json_str(j, "git"), *commit = json_str(j, "commit"), *hash = json_str(j, "hash"), *path = json_str(j, "path");
-        int bad = !hash || !files || files->kind != 'a' || strlen(hash) != 71;
-        if (path) bad |= strcmp(path, ".") && !tl_file(path);
-        else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || commit[strspn(commit, "0123456789abcdef")];
-        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]);
-        ps.v = xrealloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
-        TlPackage *p = &ps.v[ps.n++];
-        if (path) git = commit = tl_cat("path:%s", path);
-        *p = (TlPackage){.name = all->keys[i], .git = git, .commit = xstrdup(commit), .tag = json_str(j, "tag") ? xstrdup(json_str(j, "tag")) : NULL};
-        if (path) p->path = path, p->dir = strcmp(path, ".") ? tl_cat("%s%s/", root, path) : root, p->version = json_str(j, "version");
-        for (int k = 0; k < files->n; k++) tl_add_file(p, files->v[k]->kind == 's' ? files->v[k]->s : "");
-        strcpy(p->hash, hash);
-    }
-    return ps;
-}
-
-static int tl_listed(TlPackages ps, const char *file) {
-    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcmp(tl_name(ps.v[i].files[k]), file)) return 1;
-    return 0;
-}
-
-/* The next .tla file of d. */
-static const char *tl_next_module(DIR *d) {
-    for (struct dirent *e; d && (e = readdir(d));) {
-        size_t n = strlen(e->d_name);
-        if (n > 4 && !strcmp(e->d_name + n - 4, ".tla")) return e->d_name;
-    }
-    return NULL;
-}
-
-/* What the link tlasm_modules/NAME of a member's file is to be. */
-static char *tl_link_to(const TlPackage *p, const char *file) {
-    return strcmp(p->path, ".") ? tl_cat("../%s/%s", p->path, file) : tl_cat("../%s", file);
-}
-
-/* Whether dir takes no symlink, so a member's file there is a copy. On
-   Cygwin, too: it makes links that Windows' own programs cannot open. */
-static int tl_no_links(const char *dir) {
-#ifdef __CYGWIN__
-    return (void)dir, 1;
-#endif
-    char *probe = tl_cat("%s/.tlasm-link%ld", dir, (long)getpid());
-    if (symlink("x", probe)) return 1;
-    remove(probe);
-    return 0;
-}
-
-/* Whether path is the link to target. */
-static int tl_is_link(const char *path, const char *target) {
-    char got[PATH_MAX];
-    ssize_t n = readlink(path, got, sizeof got - 1);
-    return n >= 0 && (got[n] = 0, !strcmp(got, target));
-}
-
-static int tl_symlinked(const char *path) {
-    struct stat st;
-    return !lstat(path, &st) && S_ISLNK(st.st_mode);
-}
-
-/* Whether tlasm_modules holds ps's files, each package's of its hash, and
-   no other .tla file: a member's as links, a git package's as files. */
-static int tl_installed(const char *dir, TlPackages ps) {
-    DIR *d = opendir(dir);
-    int same = 1;
-    for (const char *file; same && (file = tl_next_module(d));) same = tl_listed(ps, file);
-    if (d) closedir(d);
-    for (int i = 0; same && i < ps.n; i++) {
-        TlPackage p = ps.v[i];
-        p.text = xcalloc((size_t)p.nfiles, sizeof *p.text);
-        for (int k = 0; same && k < p.nfiles; k++) {
-            char *path = tl_cat("%s/%s", dir, tl_name(p.files[k]));
-            if (p.path) same = tl_is_link(path, tl_link_to(&p, p.files[k])) || (!tl_symlinked(path) && tl_no_links(dir));
-            else same = !tl_symlinked(path);
-            if (same && (p.text[k].s = read_file(path))) p.text[k].n = read_size;
-            else same = 0;
-        }
-        char hash[72];
-        if (same) tl_hash(&p, hash), same = !strcmp(hash, p.hash);
-    }
-    return same;
-}
-
-/* Makes dir's .tla files those of ps. A file the lock already pinned that
-   had other contents, or one of no package, is told. All the new files are
-   written before one replaces an old: a failed write changes none; nor does
-   a directory named as a module that could not give way to the change. */
-static void tl_install(const char *dir, TlPackages ps, TlPackages old, int current) {
-    if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
-    DIR *had_dirs = opendir(dir);
-    for (const char *file; (file = tl_next_module(had_dirs));) {
-        char *path = tl_cat("%s/%s", dir, file);
-        struct stat st;
-        if (lstat(path, &st) || !S_ISDIR(st.st_mode)) continue;
-        if (tl_listed(ps, file)) tl_die("cannot write %s: it is a directory", path);
-        if (rmdir(path)) tl_die("cannot remove %s: %s", path, strerror(errno));   /* an empty one goes */
-        if (!tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
-    }
-    if (had_dirs) closedir(had_dirs);
-    char **staged = NULL;
-    int nstaged = 0;
-    for (int i = 0; i < ps.n; i++)
-        for (int k = 0; k < ps.v[i].nfiles; k++) {
-            char *path = tl_cat("%s/%s", dir, tl_name(ps.v[i].files[k]));
-            Buf *text = &ps.v[i].text[k];
-            const char *target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
-            if (target && tl_is_link(path, target)) continue;
-            int linked = tl_symlinked(path);
-            char *had = read_file(path);
-            int same = had && read_size == text->n && !memcmp(had, text->s, text->n);
-            int copy = target && tl_no_links(dir);
-            if (same && !linked && (!target || copy)) continue;
-            if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
-            if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", tl_name(ps.v[i].files[k]), ps.v[i].path);
-            if (target && !copy) remove(tl_staged(path));
-            if (target && !copy ? symlink(target, tl_staged(path)) != 0 : !tl_stage(path, text->s, text->n)) {
-                while (nstaged) remove(tl_staged(staged[--nstaged]));
-                tl_die("cannot write %s", path);
-            }
-            staged = xrealloc(staged, sizeof *staged * (size_t)(nstaged + 1));
-            staged[nstaged++] = path;
-        }
-    for (int i = 0; i < nstaged; i++)
-        if (rename(tl_staged(staged[i]), staged[i])) tl_die("cannot write %s", staged[i]);
-    /* other files are removed only as the old lock listed them */
-    for (int i = 0; i < old.n; i++)
-        for (int k = 0; k < old.v[i].nfiles; k++) {
-            const char *file = tl_name(old.v[i].files[k]);
-            char *path = tl_cat("%s/%s", dir, file);
-            if (!tl_ends(file, ".tla") && !tl_listed(ps, file) && remove(path) && errno != ENOENT) tl_die("cannot remove %s: %s", path, strerror(errno));
-        }
-    DIR *d = opendir(dir);
-    for (const char *file; (file = tl_next_module(d));) {
-        if (tl_listed(ps, file)) continue;
-        char *path = tl_cat("%s/%s", dir, file);
-        if (remove(path)) tl_die("cannot remove %s: %s", path, strerror(errno));
-        if (current || !tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
-    }
-    if (d) closedir(d);
-}
-
-/* A line of what a new lock adds or drops. */
-static void tl_change(char sign, const TlPackage *p, TlPackages other) {
-    for (int i = 0; i < other.n; i++) if (!strcmp(other.v[i].name, p->name) && !strcmp(other.v[i].commit, p->commit)) return;
-    if (p->path) printf(" %c %s %s\n", sign, p->name, p->path);
-    else printf(" %c %s %.*s\n", sign, p->name, p->tag ? 64 : 12, p->tag ? p->tag : p->commit);
-}
-
-/* The manifest's table of this key, empty if it has none. */
-static Json *tl_table(Json *manifest, const char *key) {
-    Json *t = json_get(manifest, key);
-    return t ? t : tl_json('o');
-}
-
-/* A lock's "members": what each member requires, of those that require. */
-static Json *tl_member_requires(const TlWorkspace *w) {
-    Json *all = tl_json('o');
-    for (int i = 1; i < w->n; i++) {
-        Json *deps = json_get(w->v[i].manifest, "dependencies"), *dev = json_get(w->v[i].manifest, "devDependencies");
-        if (!(deps && deps->n) && !(dev && dev->n)) continue;
-        Json *e = tl_json('o');
-        if (deps && deps->n) tl_set(e, "requires", deps);
-        if (dev && dev->n) tl_set(e, "devRequires", dev);
-        tl_set(all, w->v[i].rel, e);
-    }
-    return all;
-}
-
-/* Whether lock is of the manifests' dependencies and devDependencies. */
-static int tl_current(Json *lock, const TlWorkspace *w) {
-    Json *version = json_get(lock, "tlasm");
-    return version && version->num == (w->workspace ? 2 : 1) &&
-           tl_same(json_get(lock, "requires"), tl_table(w->v[0].manifest, "dependencies")) &&
-           tl_same(tl_table(lock, "devRequires"), tl_table(w->v[0].manifest, "devDependencies")) &&
-           tl_same(tl_table(lock, "members"), tl_member_requires(w));
-}
-
-/* The "modules" the first requirement of name that has one gives. */
-static Json *tl_given(const TlWorkspace *w, const char *name) {
-    for (int i = 0; i < w->n; i++)
-        for (int dev = 0; dev < 2; dev++) {
-            Json *files = json_get(json_get(json_get(w->v[i].manifest, dev ? "devDependencies" : "dependencies"), name), "modules");
-            if (files) return files;
-        }
-    return NULL;
-}
-
-/* Whether the lock's members are as their directories now are. */
-static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
-    for (int i = 0; i < ps.n; i++) {
-        TlPackage *p = &ps.v[i];
-        if (!p->path) continue;
-        int m = 0;
-        while (m < w->n && strcmp(*w->v[m].rel ? w->v[m].rel : ".", p->path)) m++;
-        if (m == w->n) return 0;
-        const char *v = json_str(w->v[m].manifest, "version"), *name = json_str(w->v[m].manifest, "name");
-        if ((name && strcmp(name, p->name)) || !v != !p->version || (v && strcmp(v, p->version))) return 0;
-        TlPackage q = {.name = p->name, .git = p->git, .commit = p->commit, .path = p->path, .dir = p->dir};
-        tl_files(&q, tl_given(w, p->name));
-        if (q.nfiles != p->nfiles) return 0;
-        for (int k = 0; k < q.nfiles; k++) if (strcmp(q.files[k], p->files[k])) return 0;
-        tl_read_blobs(&q);
-        char hash[72];
-        tl_hash(&q, hash);
-        if (strcmp(hash, p->hash)) return 0;
-    }
-    return 1;
-}
-
-/* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
-   dependencies (never if frozen, an error if locked), then, to install,
-   makes tlasm_modules match it; and the manifest, if edited. */
-static void tl_sync(const TlWorkspace *w, const char *edited, Json *manifest, int install, int locked, int frozen) {
-    const char *root = w->root;
-    char *lock_path = tl_cat("%stlasm.lock", root), *dir = tl_cat("%stlasm_modules", root);
-    char *text = tl_read_manifest(lock_path);
-    Json *lock = text ? tl_parse(text, lock_path) : NULL;
-    Json *deps = tl_table(w->v[0].manifest, "dependencies"), *dev = tl_table(w->v[0].manifest, "devDependencies");
-    TlPackages old = tl_locked(lock, root);
-    int current = lock && (frozen || (tl_current(lock, w) && tl_paths_current(w, old)));
-    if (frozen && !lock) tl_die("there is no tlasm.lock; run manyan -lock");
-    /* a lock is committed as a manifest is: one it is installed from names a
-       file:// package only where the manifest has a file:// dependency, the
-       one way to reach one */
-    int local = 0;
-    for (int m = 0; m < 2 * w->n; m++) {
-        Json *t = json_get(w->v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies");
-        for (int i = 0; t && t->kind == 'o' && i < t->n; i++) local |= json_str(t->v[i], "git") && !strncmp(json_str(t->v[i], "git"), "file://", 7);
-    }
-    for (int i = 0; current && !local && i < old.n; i++)
-        if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
-    if (locked && !current) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
-    /* -frozen is of the members as they are: a copy of one may be behind */
-    if (current && (!install || (tl_installed(dir, old) && (!frozen || tl_paths_current(w, old))))) {
-        if (edited) tl_save_json(edited, manifest);
-        if (install) printf("tlasm: %d package%s up to date\n", old.n, old.n == 1 ? "" : "s");
-        else printf("tlasm: tlasm.lock is up to date\n");
-        return;
-    }
-    TlPackages ps = current ? old : tl_resolve(w);
-    for (int i = 0; i < ps.n; i++) {
-        TlPackage *p = &ps.v[i];
-        for (int k = 0; !current && k < old.n; k++)
-            if (p->tag && old.v[k].tag && !strcmp(p->tag, old.v[k].tag) && !strcmp(tl_source(p->git), tl_source(old.v[k].git)) && strcmp(p->commit, old.v[k].commit))
-                tl_die("%s: tag %s of %s moved from %s to %s; to take it, delete tlasm.lock and run manyan -sync", p->name, p->tag, p->git, old.v[k].commit, p->commit);
-        tl_read_blobs(p);
-        char hash[72];
-        tl_hash(p, hash);
-        if (current && p->path && strcmp(hash, p->hash)) tl_die("%s: the files of %s do not have tlasm.lock's hash %s, but %s", p->name, p->path, p->hash, hash);
-        if (current && strcmp(hash, p->hash)) tl_die("%s: the files of %s at %s do not have tlasm.lock's hash %s, but %s", p->name, p->git, p->commit, p->hash, hash);
-        strcpy(p->hash, hash);
-        /* one file name each, on a file system that ignores case too */
-        for (int k = 0; k <= i; k++)
-            for (int a = 0; a < p->nfiles; a++)
-                for (int b = 0; b < (k < i ? ps.v[k].nfiles : a); b++) {
-                    const char *file = tl_name(p->files[a]);
-                    if (strcasecmp(file, tl_name(ps.v[k].files[b]))) continue;
-                    if (k == i) tl_die("%s gives %s twice", p->name, file);
-                    tl_die("%s and %s both give module file %s", ps.v[k].name, p->name, file);
-                }
-    }
-    if (install) tl_install(dir, ps, old, current);
-    if (!current) {
-        Json *out = tl_json('o'), *packages = tl_json('o'), *one = tl_json('n');
-        one->num = w->workspace ? 2 : 1;
-        tl_set(out, "tlasm", one);
-        tl_set(out, "requires", deps);
-        if (dev->n) tl_set(out, "devRequires", dev);
-        Json *members = tl_member_requires(w);
-        if (members->n) tl_set(out, "members", members);
-        tl_set(out, "packages", packages);
-        for (int i = 0; i < ps.n; i++) {
-            TlPackage *p = &ps.v[i];
-            Json *j = tl_json('o'), *files = tl_json('a');
-            for (int k = 0; k < p->nfiles; k++) tl_set(files, NULL, tl_string(p->files[k]));
-            if (p->path) {
-                tl_set(j, "path", tl_string(p->path));
-                if (p->version) tl_set(j, "version", tl_string(p->version));
-            } else {
-                tl_set(j, "git", tl_string(p->git));
-                tl_set(j, "commit", tl_string(p->commit));
-                if (p->tag) tl_set(j, "tag", tl_string(p->tag));
-            }
-            tl_set(j, "files", files);
-            tl_set(j, "hash", tl_string(p->hash));
-            tl_set(packages, p->name, j);
-        }
-        tl_save_json(lock_path, out);
-    }
-    if (edited) tl_save_json(edited, manifest);
-    printf("tlasm: %s %d package%s\n", install ? "installed" : "locked", ps.n, ps.n == 1 ? "" : "s");
-    for (int i = 0; !current && i < old.n; i++) tl_change('-', &old.v[i], ps);
-    /* what the lock gains, or all of a current one's, as it is installed */
-    for (int i = 0; i < ps.n; i++) tl_change('+', &ps.v[i], current ? (TlPackages){0} : old);
-}
-/* The dependency -add writes for url, at tag if given: a version tag's
-   range, another tag, or a commit; and its name, the package's own or the
-   URL's last part. */
-static Json *tl_new_dependency(const char *url, const char *tag, const char **name) {
-    if (!tl_url(url, 1)) tl_die("not an https://, ssh://, file:// or user@host:path URL: %s", url);
-    TlRepo *r = tl_repo(url);
-    Json *d = tl_json('o');
-    tl_set(d, "git", tl_string(url));
-    char *commit = NULL, *found = NULL, *t, *c;
-    long long v[3], best[3];
-    size_t len = tag ? strlen(tag) : 0;
-    if (tag && (len == 40 || len == 64) && strspn(tag, "0123456789abcdef") == len) commit = xstrdup(tag), tag = NULL;
-    else if (tag) {
-        if (!(commit = tl_tag_commit(r, tag))) tl_die("no tag %s in %s", tag, url);
-        found = xstrdup(tag);
-    } else
-        for (const char *at = tl_tags(r); tl_next_tag(&at, &t, &c);)
-            if (tl_version(t, v) && (!found || tl_compare(v, best) > 0)) found = t, commit = c, memcpy(best, v, sizeof v);
-    if (!commit) {
-        Buf head = {0};
-        if (TL_GIT(&head, 0, "ls-remote", "--", url, "HEAD") || head.n < 40) tl_die("cannot read %s", url);
-        commit = xstrndup(head.s, strcspn(head.s, "\t"));
-    }
-    if (found && tl_version(found, v)) {
-        const char *digits = found + (*found == 'v');
-        tl_set(d, "version", tl_string(tl_cat("%s%s", strchr(digits, '.') && strchr(strchr(digits, '.') + 1, '.') ? "^" : ">=", digits)));
-    } else if (found) tl_set(d, "tag", tl_string(found));
-    else tl_set(d, "commit", tl_string(commit));
-    *name = json_str(tl_manifest(r, commit), "name");
-    if (!*name) {
-        char *u = xstrdup(url);
-        size_t n = strlen(u);
-        while (n && u[n - 1] == '/') u[--n] = 0;
-        if (n > 4 && !strcmp(u + n - 4, ".git")) u[n - 4] = 0;
-        char *p = u + strlen(u);
-        while (p > u && p[-1] != '/' && p[-1] != ':') p--;
-        *name = p;
-    }
-    return d;
-}
-/* The path from the directory from to to, both from the workspace's root. */
-static char *tl_relative(const char *from, const char *to) {
-    size_t common = 0;
-    for (size_t i = 0;; i++) {
-        if ((!from[i] || from[i] == '/') && (!to[i] || to[i] == '/')) common = i;
-        if (!from[i] || from[i] != to[i]) break;
-    }
-    Buf b = {0};
-    buf_puts(&b, "");
-    for (const char *p = from + common; *p;) {
-        if (*p == '/') { p++; continue; }
-        buf_puts(&b, "../");
-        p += strcspn(p, "/");
-    }
-    const char *rest = to + common;
-    buf_puts(&b, rest + (*rest == '/'));
-    if (b.n && b.s[b.n - 1] == '/') b.s[--b.n] = 0;
-    return b.n ? b.s : ".";
-}
-
-/* The dependency -add writes, from the member cur, for the member at the
-   directory dir; and its name. */
-static Json *tl_new_path_dependency(const TlWorkspace *w, int cur, const char *dir, const char **name) {
-    if (!w->workspace) tl_die("%s: a path dependency needs a workspace that lists both", dir);
-    int i = tl_member_at(w, dir);
-    if (i < 0) tl_die("%s is not a member of the workspace", dir);
-    *name = json_str(w->v[i].manifest, "name");
-    if (!*name && *w->v[i].rel) *name = tl_name(w->v[i].rel);
-    if (!*name) tl_die("%s: the workspace's root needs a \"name\" to be a dependency", dir);
-    Json *d = tl_json('o');
-    tl_set(d, "path", tl_string(tl_relative(w->v[cur].rel, w->v[i].rel)));
-    const char *v = json_str(w->v[i].manifest, "version");
-    long long x[3];
-    if (v && tl_version(v, x)) {
-        const char *digits = v + (*v == 'v');
-        tl_set(d, "version", tl_string(tl_cat("%s%s", strchr(digits, '.') && strchr(strchr(digits, '.') + 1, '.') ? "^" : ">=", digits)));
-    }
-    return d;
-}
-
-/* A model of the manifest's "models", checked: its files, the status its
-   result is, and its options. */
-typedef struct { const char *spec; char *config; int status; Json *options; } TlModel;
-
-static const struct { const char *result; int status; } TL_RESULTS[] = {
-    {"success", MANYAN_OK}, {"assumption failure", MANYAN_VIOLATION_ASSUMPTION}, {"deadlock failure", MANYAN_VIOLATION_DEADLOCK},
-    {"safety failure", MANYAN_VIOLATION_SAFETY}, {"liveness failure", MANYAN_VIOLATION_LIVENESS}};
-
-/* A decimal number, at least 1. */
-static int tl_count(const char *s) { return *s >= '1' && *s <= '9' && !s[strspn(s, "0123456789")]; }
-
-/* Entry i of "models", or an error that names it. Its options are only those
-   that write no file and give the spec no access to the machine. */
-static TlModel tl_model(const char *root, const char *in, Json *m, int i) {
-    const char *spec = m->kind == 'o' ? json_str(m, "spec") : NULL;
-    struct stat st;
-    if (!spec || !tl_module_file(spec)) tl_die("%stlasm.json: models[%d]: \"spec\" is not the path of a module", in, i);
-    TlModel t = {.spec = spec, .options = json_get(m, "options")};
-    Json *config = json_get(m, "config");
-    if (config && (config->kind != 's' || !tl_file(config->s))) tl_die("%stlasm.json: models[%d]: \"config\" is not a path in the package", in, i);
-    t.config = config ? config->s : tl_cat("%.*s.cfg", (int)strlen(spec) - 4, spec);
-    const char *files[] = {spec, t.config};
-    for (int k = 0; k < 2; k++)
-        if (lstat(tl_cat("%s%s", root, files[k]), &st) || !S_ISREG(st.st_mode)) tl_die("%stlasm.json: models[%d]: there is no file %s", in, i, files[k]);
-    Json *result = json_get(m, "result");
-    const char *is = !result ? "success" : result->kind == 's' ? result->s : "";
-    t.status = -1;
-    for (size_t k = 0; k < sizeof TL_RESULTS / sizeof *TL_RESULTS; k++)
-        if (!strcmp(is, TL_RESULTS[k].result)) t.status = TL_RESULTS[k].status;
-    if (t.status < 0) tl_die("%stlasm.json: models[%d]: \"result\" is not one of success, assumption failure, deadlock failure, safety failure or liveness failure", in, i);
-    Json *o = t.options;
-    if (o && o->kind != 'a') tl_die("%stlasm.json: models[%d]: \"options\" is not an array", in, i);
-    for (int k = 0; o && k < o->n; k++) {
-        const char *a = o->v[k]->kind == 's' ? o->v[k]->s : "", *next = k + 1 < o->n && o->v[k + 1]->kind == 's' ? o->v[k + 1]->s : "";
-        if (!strcmp(a, "-deadlock")) continue;
-        if ((!strcmp(a, "-workers") || !strcmp(a, "-depth")) && tl_count(next)) k++;
-        else if (!strcmp(a, "-simulate") && !strncmp(next, "num=", 4) && tl_count(next + 4)) k++;
-        else tl_die("%stlasm.json: models[%d]: the options are -deadlock, -workers N, -simulate num=N and -depth N, not %s", in, i, a);
-    }
-    return t;
-}
-
-/* manyan -test: checks each of the root package's models with this program,
-   writing nothing, and compares what it gives with its "result". */
-static int tl_test(const TlWorkspace *w, int cur) {
-    /* the models of the project it is run in; from a workspace's root, each
-       member's too */
-    int first = cur, last = cur ? cur : w->n - 1, total = 0;
-    for (int i = first; i <= last; i++) {
-        Json *models = json_get(w->v[i].manifest, "models");
-        if (models && models->kind == 'a') total += models->n;
-        else if (models) total = -1;
-        if (total < 0) break;
-    }
-    if (total <= 0) tl_die("tlasm.json: no \"models\" to test");
-    char *text = tl_read_manifest(tl_cat("%stlasm.lock", w->root));
-    int needs = 0;
-    for (int m = 0; m < 2 * w->n; m++) needs |= tl_table(w->v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies")->n;
-    if (text || needs) {
-        if (!text) tl_die("there is no tlasm.lock; run manyan -sync");
-        Json *lock = tl_parse(text, "tlasm.lock");
-        TlPackages ps = tl_locked(lock, w->root);
-        if (!tl_current(lock, w) || !tl_paths_current(w, ps)) tl_die("tlasm.lock is out of date with tlasm.json; run manyan -sync");
-        if (!tl_installed(tl_cat("%stlasm_modules", w->root), ps)) tl_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
-    }
-    TlModel *t = xcalloc((size_t)total, sizeof *t);
-    const char **dirs = xcalloc((size_t)total, sizeof *dirs), **in = xcalloc((size_t)total, sizeof *in);
-    int n = 0;
-    for (int i = first; i <= last; i++) {
-        Json *models = json_get(w->v[i].manifest, "models");
-        for (int k = 0; models && k < models->n; k++, n++) {
-            dirs[n] = tl_dir(w, w->v[i].rel), in[n] = i == cur ? "" : tl_cat("%s/", w->v[i].rel);
-            t[n] = tl_model(dirs[n], in[n], models->v[k], k);
-        }
-    }
-    char self[4096];
-    own_path(self, sizeof self);
-    int failed = 0;
-    for (int i = 0; i < total; i++) {
-        int nopts = t[i].options ? t[i].options->n : 0, k = 0;
-        char **argv = xcalloc((size_t)nopts + 6, sizeof *argv);
-        argv[k++] = self, argv[k++] = tl_cat("%s%s", dirs[i], t[i].spec), argv[k++] = "-noTE";
-        argv[k++] = "-config", argv[k++] = tl_cat("%s%s", dirs[i], t[i].config);
-        for (int a = 0; a < nopts; a++) argv[k++] = t[i].options->v[a]->s;
-        Buf out = {0};
-        int status = run_program(argv, &out, 1);
-        failed += status != t[i].status;
-        const char *want = "", *got = NULL;
-        for (size_t r = 0; r < sizeof TL_RESULTS / sizeof *TL_RESULTS; r++) {
-            if (t[i].status == TL_RESULTS[r].status) want = TL_RESULTS[r].result;
-            if (status == TL_RESULTS[r].status) got = TL_RESULTS[r].result;
-        }
-        if (status == t[i].status) printf("ok    %s%s %s%s: %s\n", in[i], t[i].spec, in[i], t[i].config, want);
-        else printf("FAIL  %s%s %s%s: expected %s, got %s (exit %d)\n%.*s", in[i], t[i].spec, in[i], t[i].config, want, got ? got : "an error", status, (int)out.n, out.s ? out.s : "");
-    }
-    printf("tlasm: %d model%s, %d failed\n", total, total == 1 ? "" : "s", failed);
-    return failed ? MANYAN_ERROR : 0;
-}
-#endif
-
-/* manyan -add URL[@TAG] or a member's DIR, -remove NAME, -lock [-locked] and -sync
-   [-locked | -frozen], in the current directory's project. */
-
-static int tlasm_command(int argc, char **argv) {
-#if FORKS
-    int add = !strcmp(argv[1], "-add"), removing = !strcmp(argv[1], "-remove"), sync = !strcmp(argv[1], "-sync");
-    int test = !strcmp(argv[1], "-test"), to_dev = add && argc == 4 && !strcmp(argv[2], "-dev");
-    int flag = !add && !removing && !test && argc == 3;
-    int locked = flag && !strcmp(argv[2], "-locked"), frozen = flag && sync && !strcmp(argv[2], "-frozen");
-    if (argc != 2 + (add || removing) + (locked || frozen) + to_dev) {
-        fprintf(stderr, "usage: manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n");
-        return MANYAN_ERROR;
-    }
-    /* for git: no transport that runs a command, and no repository of the
-       caller's, as in a git hook */
-    setenv("GIT_ALLOW_PROTOCOL", "file:https:ssh", 1);
-    unsetenv("GIT_DIR"), unsetenv("GIT_WORK_TREE"), unsetenv("GIT_INDEX_FILE"), unsetenv("GIT_OBJECT_DIRECTORY");
-    char *here = tlasm_nearest("");
-    if (!here && !add) tl_die("no tlasm.json here or above");
-    if (!here) here = "";
-    char *root = tlasm_workspace(here, tl_peek), *path = tl_cat("%stlasm.json", here);
-    Json *top = tl_peek(root);
-    TlWorkspace w = tl_workspace(root, top ? top : tl_parse("{\"tlasm\": 1}", path));
-    int cur = tl_member_at(&w, here);
-    if (cur < 0) tl_die("%s: not a member of the workspace above it", path);
-    Json *manifest = w.v[cur].manifest;
-    Json *deps = json_get(manifest, "dependencies");
-    if (!deps) deps = tl_json('o'), tl_set(manifest, "dependencies", deps);
-    if (deps->kind != 'o') tl_die("%s: \"dependencies\" is not an object", path);
-    Json *dev = json_get(manifest, "devDependencies");
-    if (to_dev && !dev) dev = tl_json('o'), tl_set(manifest, "devDependencies", dev);
-    if (dev && dev->kind != 'o') tl_die("%s: \"devDependencies\" is not an object", path);
-    if (add) {
-        Json *table = to_dev ? dev : deps;
-        /* an @ past the URL's host starts the tag */
-        char *url = xstrdup(argv[2 + to_dev]), *colon = strstr(url, "://");
-        colon = colon ? strchr(colon + 3, '/') : strchr(url, ':');
-        char *at = colon ? strchr(colon, '@') : NULL;
-        const char *name, *given = argv[2 + to_dev];
-        /* a directory, written as one, is a member to take by path */
-        int dir = *given == '/' || !strcmp(given, ".") || !strcmp(given, "..") || !strncmp(given, "./", 2) || !strncmp(given, "../", 3);
-        if (at && !dir) *at++ = 0;
-        Json *d = dir ? tl_new_path_dependency(&w, cur, given, &name) : tl_new_dependency(url, at, &name), *files = json_get(json_get(table, name), "modules");
-        if (dir && json_get(manifest, "tlasm")->num != 2) {
-            Json *two = tl_json('n');
-            two->num = 2;
-            tl_set(manifest, "tlasm", two);
-        }
-        if (files) tl_set(d, "modules", files);
-        tl_set(table, name, d);
-    } else if (removing) {
-        Json *table = deps;
-        int k = 0;
-        while (k < table->n && strcmp(table->keys[k], argv[2])) k++;
-        if (k == table->n && dev)
-            for (table = dev, k = 0; k < table->n && strcmp(table->keys[k], argv[2]); k++) {}
-        if (k == table->n) tl_die("%s: no dependency %s", path, argv[2]);
-        table->n--;
-        memmove(table->v + k, table->v + k + 1, sizeof *table->v * (size_t)(table->n - k));
-        memmove(table->keys + k, table->keys + k + 1, sizeof *table->keys * (size_t)(table->n - k));
-    }
-    for (int i = 0; dev && i < dev->n; i++)
-        if (json_get(deps, dev->keys[i])) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]);
-    if (test) return tl_test(&w, cur);
-    tl_sync(&w, add || removing ? path : NULL, manifest, strcmp(argv[1], "-lock") != 0, locked, frozen);
-    return 0;
-#else
-    (void)argc;
-    fprintf(stderr, "manyan: %s needs a system with fork, which this build's has not\n", argv[1]);
-    return MANYAN_ERROR;
-#endif
-}
-
-/* ---------------------------------------------------------------- backends */
-/* manyan -backend NAME[@VERSION] ... runs another model checker from
-   soasme/tlaplus-mc-standalone (docs/backends.md); -backend-list,
-   -backend-install, -backend-remove and -backend-pin manage the ones kept in
-   the user's data directory. A download is kept only after its SHA-256 matched
-   the index's, and an install is a directory renamed into place whole: one
-   without its installed.json is never run. */
-
-#if FORKS
-#define BK_RELEASES "https://github.com/soasme/tlaplus-mc-standalone/releases/download"
-#define BK_INDEX "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json"
-
-/* A checker of the index (where: its URL) or an installed one (its directory). */
-typedef struct { char *name, *version, *release, *sha, *where; } BkChecker;
-typedef struct { BkChecker *v; int n; char *release; int local; Json *all; } BkList;   /* all: an index's artifacts, every system's */
-
-static void bk_die(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    fputs("manyan: ", stderr);
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
-    va_end(ap);
-    exit(MANYAN_ERROR);
-}
-
-static const char *bk_target(void) {
-#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
-    return "macos-arm64";
-#elif defined(__APPLE__) && defined(__x86_64__)
-    return "macos-x86_64";
-#elif defined(__linux__) && defined(__aarch64__)
-    return "linux-arm64";
-#elif defined(__linux__) && defined(__x86_64__)
-    return "linux-x86_64";
-#else
-    bk_die("there are no prebuilt checkers for this system");
-    return NULL;
-#endif
-}
-
-/* Whether s is safe as a path component: a checker's name or a version. */
-static int bk_word(const char *s) {
-    if (!*s || *s == '.' || *s == '-') return 0;
-    for (; *s; s++) if (!isalnum((unsigned char)*s) && !strchr("._+-", *s)) return 0;
-    return 1;
-}
-
-/* $MANYAN_HOME/backends, else under the user's data directory. */
-static const char *bk_dir(void) {
-    static char *dir;
-    if (dir) return dir;
-    const char *home = getenv("MANYAN_HOME"), *xdg = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
-    if (home && *home) dir = tl_cat("%s/backends", home);
-    else if (xdg && *xdg) dir = tl_cat("%s/manyan/backends", xdg);
-    else if (h && *h) dir = tl_cat(
-#ifdef __APPLE__
-        "%s/Library/Application Support/manyan/backends",
-#else
-        "%s/.local/share/manyan/backends",
-#endif
-        h);
-    else bk_die("set MANYAN_HOME: there is no home directory");
-    if (dir[0] != '/') dir = tl_cat("./%s", dir);   /* to tar, a name with a colon is on another host */
-    return dir;
-}
-
-/* argv run, its standard output dropped and its errors shown; its status. */
-static int bk_call(char **argv) {
-    Buf out = {0};
-    return run_program(argv, &out, -1);
-}
-
-/* path's tree removed, made writable first (a checker's may not be): rm's status (#321). */
-static int bk_rm(const char *path) {
-    bk_call((char *[]){"chmod", "-R", "u+rwX", "--", (char *)path, NULL});
-    return bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}) || !access(path, F_OK);
-}
-
-static void bk_mkdirs(const char *path) {
-    char *p = xstrdup(path);
-    for (char *s = p + 1; *s; s++)
-        if (*s == '/') *s = 0, mkdir(p, 0777), *s = '/';
-    if (mkdir(p, 0777) && errno != EEXIST) bk_die("cannot make %s", path);
-}
-
-static char *bk_made[4];
-static int bk_nmade;
-static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) bk_rm(bk_made[i]); }
-
-/* A new directory in where, removed as this process exits. */
-static char *bk_scratch(const char *where) {
-    if (!bk_nmade) atexit(bk_sweep), scratch_on_signal(bk_sweep);
-    if (bk_nmade == 4) bk_die("too many scratch directories");
-    char *d = tl_cat("%s/.tmp-XXXXXX", where);
-    if (!mkdtemp(d)) bk_die("cannot make a directory in %s", where);
-    return bk_made[bk_nmade++] = d;
-}
-
-static char *bk_tmp(void) {
-    const char *t = getenv("TMPDIR");
-    return bk_scratch(t && *t ? t : "/tmp");
-}
-
-/* url's content in file; whether it was had. Only https; file:// too where the index came from one. */
-static int bk_try_fetch(const char *url, const char *file, int local) {
-    if (strncmp(url, "https://", 8) && !(local && !strncmp(url, "file://", 7))) bk_die("%s is not an https:// URL", url);
-    return !bk_call((char *[]){"curl", "-gfsSL", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, (char *)url, NULL});
-}
-
-static void bk_fetch(const char *url, const char *file, int local) {
-    if (!bk_try_fetch(url, file, local)) bk_die("cannot download %s", url);
-}
-
-/* SHA-256 of the file. */
-static void bk_sha_file(const char *path, char hex[65]) {
-    int fd = open(path, O_RDONLY);
-    struct stat st;
-    if (fd < 0 || fstat(fd, &st)) bk_die("cannot read %s", path);
-    void *data = st.st_size ? mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0) : (void *)"";
-    if (data == MAP_FAILED) bk_die("cannot read %s", path);
-    tl_sha256(data, (size_t)st.st_size, hex);
-    if (st.st_size) munmap(data, (size_t)st.st_size);
-    close(fd);
-}
-
-static const char *bk_index_url(const char *release) {
-    const char *url = getenv("MANYAN_BACKENDS_INDEX"), *releases = getenv("MANYAN_BACKENDS_RELEASES");
-    if (release) return tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
-    return url && *url ? url : BK_INDEX;
-}
-
-/* The scratch directory of what is read of the releases, one of the few a run has. */
-static char *bk_read_scratch;
-static const char *bk_read_dir(void) {
-    if (!bk_read_scratch) bk_read_scratch = bk_tmp();
-    return bk_read_scratch;
-}
-
-/* The index of the target's checkers: the latest release's, or release's, which
-   a pin names for a version later releases no longer have. With no release in
-   the list where need is 0 and it cannot be had. */
-static BkList bk_index_if(const char *release, int need) {
-    const char *url = bk_index_url(release);
-    char *file = tl_cat("%s/index.json", bk_read_dir());
-    BkList l = {0};
-    l.local = !strncmp(url, "file://", 7);
-    if (need) bk_fetch(url, file, l.local);
-    else if (!bk_try_fetch(url, file, l.local)) return l;
-    const char *p = read_file(file);
-    Json *j = p ? json_parse(&p, 0) : NULL, *a = json_get(j, "artifacts");
-    if (!j || !a || a->kind != 'a' || !json_str(j, "release")) bk_die("%s is not a release index", url);
-    l.release = xstrdup(json_str(j, "release"));
-    if (!bk_word(l.release)) bk_die("%s has a bad release", url);   /* written into installed.json and a pin */
-    l.all = a;
-    for (int i = 0; i < a->n; i++) {
-        Json *e = a->v[i];
-        const char *c = json_str(e, "checker"), *v = json_str(e, "version"), *t = json_str(e, "target"), *u = json_str(e, "url"), *s = json_str(e, "sha256");
-        if (!c || !v || !t || !u || !s) bk_die("%s has an entry with no checker, version, target, url or sha256", url);
-        if (strcmp(t, bk_target())) continue;
-        if (!bk_word(c) || !bk_word(v) || strlen(s) != 64 || strspn(s, "0123456789abcdef") != 64) bk_die("%s has a bad entry for %s", url, c);
-        l.v = xrealloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-        l.v[l.n++] = (BkChecker){xstrdup(c), xstrdup(v), l.release, xstrdup(s), xstrdup(u)};
-    }
-    return l;
-}
-
-static BkList bk_index(const char *release) { return bk_index_if(release, 1); }
-
-static BkChecker *bk_find(BkList *l, const char *name, const char *version) {
-    for (int i = 0; i < l->n; i++) if (!strcmp(l->v[i].name, name) && (!version || !strcmp(l->v[i].version, version))) return &l->v[i];
-    return NULL;
-}
-
-static char *bk_where(const char *name, const char *version) { return tl_cat("%s/%s/%s-%s", bk_dir(), name, version, bk_target()); }
-
-/* The installed checkers, the one released last first; name, if given, only. */
-static BkList bk_installed(const char *name) {
-    BkList l = {0};
-    DIR *top = opendir(bk_dir());
-    char target[64];
-    snprintf(target, sizeof target, "-%s", bk_target());
-    for (struct dirent *t; top && (t = readdir(top));) {
-        if (t->d_name[0] == '.' || (name && strcmp(name, t->d_name))) continue;
-        DIR *d = opendir(tl_cat("%s/%s", bk_dir(), t->d_name));
-        for (struct dirent *e; d && (e = readdir(d));) {
-            size_t n = strlen(e->d_name), m = strlen(target);
-            if (n <= m || strcmp(e->d_name + n - m, target)) continue;
-            char *dir = tl_cat("%s/%s/%s", bk_dir(), t->d_name, e->d_name), *text = read_file(tl_cat("%s/installed.json", dir));
-            const char *p = text;
-            Json *j = text ? json_parse(&p, 0) : NULL;
-            if (!j || !json_str(j, "checker") || !json_str(j, "version") || !json_str(j, "release") || !json_str(j, "sha256") || strcmp(json_str(j, "checker"), t->d_name)) continue;
-            l.v = xrealloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-            l.v[l.n++] = (BkChecker){xstrdup(json_str(j, "checker")), xstrdup(json_str(j, "version")), xstrdup(json_str(j, "release")), xstrdup(json_str(j, "sha256")), dir};
-        }
-        if (d) closedir(d);
-    }
-    if (top) closedir(top);
-    for (int i = 1; i < l.n; i++)   /* by release, newest first */
-        for (int k = i; k > 0; k--) {
-            long long a[3], b[3];
-            tl_version(l.v[k - 1].release, a), tl_version(l.v[k].release, b);
-            if (tl_compare(a, b) >= 0) break;
-            BkChecker x = l.v[k];
-            l.v[k] = l.v[k - 1], l.v[k - 1] = x;
-        }
-    return l;
-}
-
-/* Whether the archive's entries are all inside its one directory, name/. */
-static void bk_check_entries(const char *archive, const char *name) {
-    Buf b = {0};
-    if (run_program((char *[]){"tar", "-tzf", (char *)archive, NULL}, &b, -1)) bk_die("cannot read the archive of %s", name);
-    buf_add(&b, "", 1);
-    size_t len = strlen(name);
-    for (char *line = b.s, *next; *line; line = next) {
-        next = line + strcspn(line, "\n");
-        if (*next) *next++ = 0;
-        int ok = !strncmp(line, name, len) && (!line[len] || line[len] == '/');
-        for (char *c = line; ok && *c; c = strchr(c, '/') ? strchr(c, '/') + 1 : c + strlen(c)) ok = strncmp(c, "../", 3) && strcmp(c, "..");
-        if (!ok) bk_die("the archive of %s has %s outside of %s/; nothing installed", name, line, name);
-    }
-}
-
-/* Moves at, a path under root ("" is root itself), along target, following
-   the links on the way, *left of them at most; whether it stays under root.
-   What does not exist is followed by name. */
-static int bk_follow(const char *root, char at[PATH_MAX], const char *target, int *left) {
-    if (*target == '/') return 0;
-    for (const char *c = target, *next; *c; c = next) {
-        size_t n = strcspn(c, "/"), was = strlen(at);
-        next = c + n + (c[n] == '/');
-        if (!n || (n == 1 && *c == '.')) continue;
-        if (n == 2 && c[0] == '.' && c[1] == '.') {
-            if (!was) return 0;
-            char *up = strrchr(at, '/');
-            *(up ? up : at) = 0;
-            continue;
-        }
-        if (snprintf(at + was, PATH_MAX - was, "%s%.*s", was ? "/" : "", (int)n, c) >= (int)(PATH_MAX - was)) return 0;
-        char to[PATH_MAX];
-        ssize_t got = readlink(tl_cat("%s/%s", root, at), to, sizeof to - 1);
-        if (got < 0) continue;   /* no link */
-        to[got] = 0;
-        at[was] = 0;   /* a link leads from its own directory */
-        if (!--*left || !bk_follow(root, at, to, left)) return 0;
-    }
-    return 1;
-}
-
-/* Whether what was unpacked at dir, under root, is directories, files and
-   links that lead to somewhere under root (#1037). */
-static int bk_safe(const char *root, const char *dir) {
-    DIR *d = opendir(*dir ? tl_cat("%s/%s", root, dir) : root);
-    int ok = d != NULL;
-    for (struct dirent *e; ok && (e = readdir(d));) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        char *name = *dir ? tl_cat("%s/%s", dir, e->d_name) : xstrdup(e->d_name), *path = tl_cat("%s/%s", root, name);
-        struct stat st;
-        if (lstat(path, &st)) ok = 0;
-        else if (S_ISDIR(st.st_mode)) ok = bk_safe(root, name);
-        else if (S_ISLNK(st.st_mode)) {
-            char at[PATH_MAX];
-            int left = 40;
-            snprintf(at, sizeof at, "%s", dir);
-            char to[PATH_MAX];
-            ssize_t got = readlink(path, to, sizeof to - 1);
-            ok = got >= 0 && (to[got] = 0, bk_follow(root, at, to, &left));
-        } else ok = S_ISREG(st.st_mode);
-    }
-    if (d) closedir(d);
-    return ok;
-}
-
-/* The installed copy of c, if there is one. */
-static BkChecker *bk_have(BkChecker *c) {
-    BkList have = bk_installed(c->name);
-    for (int i = 0; i < have.n; i++) if (!strcmp(have.v[i].version, c->version) && !strcmp(have.v[i].sha, c->sha)) return &have.v[i];
-    return NULL;
-}
-
-/* c of the index, downloaded, checked and installed (or already there). */
-static BkChecker bk_install(BkList *index, BkChecker *c) {
-    char *where = bk_where(c->name, c->version);
-    BkChecker *have = bk_have(c);   /* once: another process may remove it before a second look (#667) */
-    if (have) return *have;
-    fprintf(stderr, "manyan: installing %s %s for %s\n", c->name, c->version, bk_target());
-    bk_mkdirs(bk_dir());
-    char *tmp = bk_scratch(bk_dir()), *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
-    bk_fetch(c->where, archive, index->local);
-    bk_sha_file(archive, hex);
-    if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
-    bk_check_entries(archive, c->name);
-    char *x = tl_cat("%s/x", tmp);
-    bk_mkdirs(x);
-    if (bk_call((char *[]){"tar", "-xzf", archive, "-C", x, NULL}) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
-    char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
-    if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
-    char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
-    tl_save(tl_cat("%s/installed.json", x), marker, strlen(marker));
-    bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
-    for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
-        int e = errno;
-        if ((have = bk_have(c))) return *have;   /* an install of the same made meanwhile (#320) */
-        if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
-        if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
-    }
-    return (BkChecker){c->name, c->version, index->release, c->sha, where};
-}
-
-/* The version the project pins for name, and the release that has it, if it
-   names one, and its archive's SHA-256 for this system, or NULL: "backends" of the tlasm.json at or above dir (none if dir
-   is NULL) maps a checker to a version, or to {"version": V, "release": R, "sha256": {TARGET: HASH}}. */
-static const char *bk_pin(const char *dir, const char *name, const char **release, const char **sha) {
-    char *root = dir ? tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
-    if (!text) return NULL;
-    Json *m = tl_parse(text, path), *b = json_get(m, "backends"), *p = b && b->kind == 'o' ? json_get(b, name) : NULL;
-    if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
-    if (p && p->kind == 's') return p->s;
-    if (p && p->kind == 'o') {
-        *release = json_str(p, "release");
-        Json *h = json_get(p, "sha256");
-        *sha = h && h->kind == 'o' ? json_str(h, bk_target()) : NULL;
-        return json_str(p, "version");
-    }
-    if (p) tl_die("%s: backends.%s is neither a version nor an object", path, name);
-    return NULL;
-}
-
-/* The release that had name's version, by the latest release's versions.json,
-   which lists every one ever released, beside its index; the one whose archive
-   for this system has sha, if given. NULL, *unread its URL, where the file
-   cannot be had. */
-static const char *bk_release_of(const char *name, const char *version, const char *sha, const char **unread) {
-    const char *index = bk_index_url(NULL), *slash = strrchr(index, '/');
-    if (!slash) return NULL;
-    char *url = tl_cat("%.*sversions.json", (int)(slash + 1 - index), index), *file = tl_cat("%s/versions.json", bk_read_dir());
-    const char *p = bk_try_fetch(url, file, !strncmp(url, "file://", 7)) ? read_file(file) : NULL;
-    Json *j = p ? json_parse(&p, 0) : NULL, *c = json_get(j, "checkers");
-    if (!c || c->kind != 'o') { *unread = url; return NULL; }
-    Json *v = json_get(json_get(c, name), version);
-    for (int i = 0; v && v->kind == 'a' && i < v->n; i++) {   /* newest first */
-        const char *r = json_str(v->v[i], "release"), *h = json_str(json_get(v->v[i], "sha256"), bk_target());
-        if (r && bk_word(r) && h && (!sha || !strcmp(h, sha))) return xstrdup(r);
-    }
-    return NULL;
-}
-
-/* name's version (NULL: the latest) in release's index, or with no release in
-   the latest, else in the one versions.json names; index, the one it is of. */
-static BkChecker *bk_locate(BkList *index, const char *name, const char *version, const char *release, const char *sha) {
-    *index = bk_index(release);
-    BkChecker *c = bk_find(index, name, version);
-    const char *unread = NULL, *had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
-    if (had) {
-        BkList old = bk_index(had);
-        if ((c = bk_find(&old, name, version))) *index = old;
-    }
-    if (c) return c;
-    Buf has = {0};
-    for (int i = 0; i < index->n; i++) buf_printf(&has, " %s@%s", index->v[i].name, index->v[i].version);
-    BkChecker *other = bk_find(index, name, NULL);
-    bk_die("no %s%s%s for %s in release %s; it has:%s%s%s%s%s%s", name, version ? " " : "", version ? version : "", bk_target(), index->release, has.s ? has.s : "",
-           other ? "\nmanyan: to pin one: manyan -backend-pin " : "", other ? tl_cat("%s@%s", name, other->version) : "",
-           unread ? "\nmanyan: an older release may have it, but cannot read " : "", unread ? unread : "", "");
-    return NULL;
-}
-
-/* The checker NAME[@VERSION] names: the version given, else the project's pin,
-   else the newest installed, else the index's; installed first if need be.
-   With warn, what the pin of that version leaves unchecked is said. */
-static BkChecker bk_resolve(const char *dir, const char *name, const char *version, int warn) {
-    const char *release = NULL, *sha = NULL, *pinned = bk_pin(dir, name, &release, &sha);
-    if (!version) version = pinned;
-    if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
-    if (release && !bk_word(release)) bk_die("not a release: %s", release);
-    if (warn && pinned && version && !strcmp(pinned, version) && (!release || !sha))
-        fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version,
-                release ? "hash for " : "release", release ? bk_target() : "", name, version);
-    BkList have = bk_installed(name);
-    for (int i = 0; i < have.n; i++) if (!version || !strcmp(have.v[i].version, version)) {
-        if (sha && strcmp(have.v[i].sha, sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; run -backend-remove %s@%s", name, version, have.v[i].sha, sha, name, version);
-        return have.v[i];
-    }
-    BkList index;
-    BkChecker *c = bk_locate(&index, name, version, release, sha);
-    if (sha && strcmp(c->sha, sha)) bk_die("%s %s has SHA-256 %s in release %s, not the pin's %s; nothing installed", name, version, c->sha, index.release, sha);
-    return bk_install(&index, c);
-}
-
-/* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
-    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", NULL};
-
-/* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
-   passes nothing, as -symbolic, which Apalache always is. */
-static const struct { const char *flag; int arity; const char *to; } bk_apalache[] = {
-    {"-config", 1, "--config=%s"}, {"-deadlock", 0, "--no-deadlock"}, {"-length", 1, "--length=%s"}, {"-inv", 1, "--inv=%s"},
-    {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
-
-typedef struct { char **v; int n; } BkArgs;
-static void bk_push(BkArgs *a, const char *s) {
-    a->v = xrealloc(a->v, sizeof *a->v * (size_t)(a->n + 2));
-    a->v[a->n++] = xstrdup(s), a->v[a->n] = NULL;
-}
-
-/* The checker's arguments for Manyan's: what -config, -workers and the like
-   mean to it, and what follows a -- as written. A flag it has no counterpart for ends the run here, exit 255.
-   family: 1 takes TLC's command line, 2 is Apalache's, 0 has only what its
-   checker.json says, and -config. The last argument is the module. */
-static BkArgs bk_translate(const char *name, int family, Json *run, int argc, char **argv, const char *tmp, int *scan) {
-    BkArgs a = {0};
-    const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
-    if (!spec || *spec == '-') bk_die("%s: no module to check", name);
-    int module = family, takes = family;   /* checker.json's run takes the module, and a config (#323) */
-    for (int i = 0; !family && run && i < run->n; i++)
-        if (run->v[i]->kind == 's') module |= !!strstr(run->v[i]->s, "{module}"), takes |= !!strstr(run->v[i]->s, "{config}");
-    if (!module) bk_die("%s: its checker.json has no \"run\" that takes {module}; nothing was run", name);
-    for (int i = 0; run && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) bk_push(&a, run->v[i]->s);
-    int prefix = a.n;
-    for (int i = 0; i < argc - 1; i++) {
-        const char *f = argv[i];
-        if (!strcmp(f, "--")) {   /* the rest is the checker's, as written */
-            for (; ++i < argc - 1; bk_push(&a, argv[i])) if (!strcmp(argv[i], "-metadir") && i + 1 < argc - 1) metadir = argv[i + 1];
-            break;
-        }
-        if (family == 1) {
-            if (*f != '-') {   /* an option's value, as -config MDP.cfg's (#324) */
-                bk_push(&a, f);
-                continue;
-            }
-            for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
-            if (f[1] == 'D') bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
-            if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = argv[i + 1];
-            bk_push(&a, !strcmp(f, "-noTE") ? "-noGenerateSpecTE" : !strcmp(f, "-noTEBin") ? "-noGenerateSpecTEBin" : f);
-            continue;
-        }
-        int k = 0, arity = 1;
-        if (family == 2) {
-            while (k < 8 && strcmp(bk_apalache[k].flag, f)) k++;
-            if (k < 8) arity = bk_apalache[k].arity;
-        } else k = strcmp(f, "-config") || !takes ? 8 : 0;
-        if (k == 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
-        if (i + arity > argc - 2) bk_die("%s takes an argument", f);
-        if (!strcmp(f, "-inv") && family == 2 && strspn(argv[i + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,") != strlen(argv[i + 1]))
-            bk_die("%s: Apalache's --inv takes operator names, as Inv or InvA,InvB, not %s; nothing was run", name, argv[i + 1]);
-        if (!strcmp(f, "-config")) config = argv[i + 1];
-        else if (family == 2 && *bk_apalache[k].to) bk_push(&a, arity ? tl_cat(bk_apalache[k].to, argv[i + 1]) : bk_apalache[k].to);
-        i += arity;
-    }
-    char *cfg = NULL;
-    if (!config && family != 1) {   /* as Manyan's, the module's .cfg */
-        size_t n = strlen(spec);
-        cfg = tl_cat("%.*s.cfg", (int)(n > 4 && !strcmp(spec + n - 4, ".tla") ? n - 4 : n), spec);
-        if (!access(cfg, R_OK)) config = cfg;
-    }
-    if (family == 2) {
-        size_t n = strlen(spec);
-        if (config) bk_push(&a, tl_cat("--config=%s", config));
-        bk_push(&a, n > 4 && !strcmp(spec + n - 4, ".tla") ? spec : tl_cat("%s.tla", spec));
-        *scan = 1;
-    } else if (family == 1) {
-        if (!metadir) bk_push(&a, "-metadir"), bk_push(&a, tmp);   /* or the states are kept in ./states */
-        bk_push(&a, spec);
-    } else {   /* checker.json's arguments, the config's left out where there is none */
-        for (int i = prefix; run && i < run->n; i++) {
-            const char *s = run->v[i]->kind == 's' ? run->v[i]->s : "";
-            if (strstr(s, "{config}") && !config) {
-                if (strstr(s, "{module}")) bk_die("%s: its checker.json takes the module and the config in one argument; nothing was run", name);
-                const char *before = i > prefix && run->v[i - 1]->kind == 's' ? run->v[i - 1]->s : "";
-                if (!strcmp(s, "{config}") && a.n > prefix && *before == '-' && !strchr(before, '=') && !strstr(before, "{module}")) a.v[--a.n] = NULL;   /* its flag */
-                continue;
-            }
-            char *t = xstrdup(s);
-            const char *rep[3][2] = {{"{config}", config}, {"{module}", spec}, {"{tmp}", tmp}};
-            for (int r = 0; r < 3; r++) {
-                char *at = strstr(t, rep[r][0]);
-                if (at) *at = 0, t = tl_cat("%s%s%s", t, rep[r][1], at + strlen(rep[r][0]));
-            }
-            bk_push(&a, t);
-        }
-    }
-    return a;
-}
-
-/* The status Manyan reports for the checker's: those it has, and as TLC's
-   where the checker is TLC's; any other is 255. */
-static int bk_status(const char *name, int family, int status, int deadlock) {
-    static const int known[] = {0, 1, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 255};
-    if (status < 0) {   /* bk_exec's: minus the signal */
-        fprintf(stderr, "manyan: %s killed by signal %d; reporting %d\n", name, -status, MANYAN_ERROR);
-        return MANYAN_ERROR;
-    }
-    if (family == 2 && status == 12 && deadlock) return MANYAN_VIOLATION_DEADLOCK;
-    for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (known[i] == status) return status;
-    fprintf(stderr, "manyan: %s exited %d, which has no Manyan status; reporting %d\n", name, status, MANYAN_ERROR);
-    return MANYAN_ERROR;
-}
-
-/* argv run, its output going on as it comes; with scan, its last lines are
-   kept for the caller, in tail. The exit status, minus the signal for a signal. */
-static int bk_exec(char **argv, int scan, char tail[8192]) {
-    int fd[2] = {-1, -1};
-    if (scan && pipe(fd)) bk_die("cannot make a pipe");
-    fflush(NULL);
-    sigset_t ends, was;   /* none of them between the fork and bk_child */
-    sigemptyset(&ends), sigaddset(&ends, SIGTERM), sigaddset(&ends, SIGHUP);
-    sigprocmask(SIG_BLOCK, &ends, &was);
-    pid_t pid = fork();
-    if (!pid) {
-        signal(SIGINT, SIG_DFL);
-        struct sigaction act;   /* ended_by is Manyan's: the child takes a signal by default */
-        if (!sigaction(SIGTERM, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGTERM, SIG_DFL);
-        if (!sigaction(SIGHUP, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGHUP, SIG_DFL);
-        sigprocmask(SIG_SETMASK, &was, NULL);
-        if (scan) dup2(fd[1], 1), close(fd[0]), close(fd[1]);
-        execv(argv[0], argv);
-        fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
-        _exit(MANYAN_ERROR);
-    }
-    signal(SIGINT, SIG_IGN);   /* the checker is interrupted; this goes on to clean up */
-    bk_child = pid;
-    sigprocmask(SIG_SETMASK, &was, NULL);
-    size_t n = 0;
-    if (scan) {
-        close(fd[1]);
-        char chunk[4096];
-        for (ssize_t got; (got = read(fd[0], chunk, sizeof chunk)) > 0;) {
-            fwrite(chunk, 1, (size_t)got, stdout), fflush(stdout);
-            if (n + (size_t)got > 8191) {
-                size_t drop = n + (size_t)got - 8191;
-                memmove(tail, tail + drop, n - drop), n -= drop;
-            }
-            memcpy(tail + n, chunk, (size_t)got), n += (size_t)got;
-        }
-        close(fd[0]);
-        tail[n] = 0;
-    }
-    int status = 0;
-    int waited = pid < 0 || waitpid(pid, &status, 0) < 0;
-    bk_child = 0;
-    if (waited) return MANYAN_ERROR;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
-}
-
-/* manyan -backend NAME[@VERSION] ARGS: ARGS as Manyan's, the checker run. */
-/* The jars tlasm_modules holds of the packages the project of the spec in
-   dir names itself, as tlasm.lock lists them, in name order, each after a
-   ':'. A package those depend on adds none: a project sees what Java it
-   runs. */
-static char *bk_jars(const char *dir) {
-    char *root = tlasm_root(dir);
-    if (!root) return "";
-    char *text = tl_read_manifest(tl_cat("%stlasm.lock", root)), *manifest_text = tl_read_manifest(tl_cat("%stlasm.json", root));
-    if (!text || !manifest_text) return "";
-    TlPackages ps = tl_locked(tl_parse(text, "tlasm.lock"), root);
-    TlWorkspace w = tl_workspace(root, tl_parse(manifest_text, "tlasm.json"));
-    char **jars = NULL;
-    int n = 0;
-    for (int i = 0; i < ps.n; i++) {
-        int named = 0;
-        for (int m = 0; m < 2 * w.n; m++) named |= !!json_get(json_get(w.v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies"), ps.v[i].name);
-        if (!named) continue;
-        for (int k = 0; k < ps.v[i].nfiles; k++)
-            if (tl_ends(ps.v[i].files[k], ".jar")) jars = xrealloc(jars, sizeof *jars * (size_t)(n + 1)), jars[n++] = ps.v[i].files[k];
-    }
-    if (!n) return "";
-    char *modules = tl_cat("%stlasm_modules", root);
-    if (!tl_installed(modules, ps)) bk_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
-    qsort(jars, (size_t)n, sizeof *jars, tl_by_name);
-    Buf path = {0};
-    for (int i = 0; i < n; i++) {
-        if (strchr(modules, ':') || strchr(tl_name(jars[i]), ':')) bk_die("a class path cannot hold %s/%s", modules, tl_name(jars[i]));
-        buf_printf(&path, ":%s/%s", modules, tl_name(jars[i]));
-    }
-    return path.s;
-}
-
-/* The project's tlasm_modules, which TLC is to search as Manyan does, or
-   NULL: none, or the user gives TLC a TLA-Library. */
-static char *bk_library(const char *dir) {
-    char *root = tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
-    const char *given = getenv("JAVA_TOOL_OPTIONS");
-    struct stat st;
-    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
-}
-
-static int bk_run(int argc, char **argv) {
-    if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
-    char *name = xstrdup(argv[2]), *version = strchr(name, '@');
-    if (version) *version++ = 0;
-    if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", argv[2]);
-    char *spec = argv[argc - 1], *slash = strrchr(spec, '/'), *dir = slash ? xstrndup(spec, (size_t)(slash - spec) + 1) : xstrdup("");
-    BkChecker c = bk_resolve(dir, name, version, 1);
-    char *json = tl_cat("%s/%s/checker.json", c.where, name), *text = read_file(json);
-    const char *p = text;
-    Json *meta = text ? json_parse(&p, 0) : NULL, *run = json_get(meta, "run");
-    int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
-    char *tmp = bk_tmp();
-    int scan = 0;
-    BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
-    char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
-    /* TLC's own script gives it its jar alone and no property: with a
-       project's jars or tlasm_modules, run its Java as the script does */
-    int tlc = !strcmp(name, "tlc");
-    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir) : NULL;
-    char *args[a.n + 7];
-    int n = 0;
-    if (*jars || library) {
-        if (library && strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
-        args[n++] = tl_cat("%s/%s/jre/bin/java", c.where, name);
-        args[n++] = "-XX:+UseParallelGC";
-        if (library) args[n++] = tl_cat("-DTLA-Library=%s", library);
-        args[n++] = "-cp";
-        args[n++] = tl_cat("%s/%s/lib/tla2tools.jar%s", c.where, name, jars);
-        args[n++] = "tlc2.TLC";
-    } else args[n++] = exe;
-    for (int i = 0; i < a.n; i++) args[n++] = a.v[i];
-    args[n] = NULL;
-    fprintf(stderr, "manyan: running %s %s\n", name, c.version);
-    char tail[8192] = "";
-    int status = bk_exec(args, scan, tail);
-    return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
-}
-
-/* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
-static void bk_pin_write(const char *name, const char *version) {
-    char *root = tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
-    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version, 0);   /* @VERSION, from the pin's release if it is the pin's (#318) */
-    Json *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = json_get(m, "backends");
-    if (!b) b = tl_json('o'), tl_set(m, "backends", b);
-    if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
-    Json *old = json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
-    const char *ov = old && old->kind == 'o' ? json_str(old, "version") : NULL, *orel = ov ? json_str(old, "release") : NULL;
-    Json *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
-    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
-    /* every system's hash in the release's index, so a pin made here protects
-       the others; none it has is changed */
-    BkList index = bk_index_if(NULL, 0);
-    if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
-    if (!index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
-    for (int i = 0; index.release && i < index.all->n; i++) {
-        Json *e = index.all->v[i];
-        const char *n = json_str(e, "checker"), *v = json_str(e, "version"), *t = json_str(e, "target"), *sum = json_str(e, "sha256"), *was;
-        if (strcmp(n, name) || strcmp(v, c.version) || !bk_word(t) || strlen(sum) != 64 || strspn(sum, "0123456789abcdef") != 64) continue;
-        was = strcmp(t, bk_target()) ? json_str(h, t) : c.sha;
-        if (was && strcmp(was, sum)) bk_die("%s %s for %s has SHA-256 %s in release %s, not %s; %s is left as it was", name, c.version, t, sum, c.release, was, path);
-        tl_set(h, t, tl_string(sum));
-    }
-    tl_set(h, bk_target(), tl_string(c.sha));
-    tl_set(p, "version", tl_string(c.version)), tl_set(p, "release", tl_string(c.release)), tl_set(p, "sha256", h);
-    tl_set(b, name, p);
-    tl_save_json(path, m);
-    printf("%s: %s %s\n", path, name, c.version);
-}
-
-static int bk_command(int argc, char **argv) {
-    const char *verb = argv[1] + strlen("-backend");
-    if (!*verb) return bk_run(argc, argv);
-    char *name = argc > 2 ? xstrdup(argv[2]) : NULL, *version = name ? strchr(name, '@') : NULL;
-    if (version) *version++ = 0;
-    if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "-all")))) {
-        BkList l = argc == 3 ? bk_index(NULL) : bk_installed(NULL);
-        for (int i = 0; i < l.n; i++) {
-            BkList have = argc == 3 ? bk_installed(l.v[i].name) : (BkList){0};
-            int installed = 0;
-            for (int j = 0; j < have.n; j++) installed |= !strcmp(have.v[j].version, l.v[i].version);
-            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, installed ? " (installed)" : "");
-            else printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
-        }
-        return 0;
-    }
-    if (argc == 3 && name && bk_word(name) && (!version || bk_word(version))) {
-        if (!strcmp(verb, "-install")) {
-            BkList index;
-            BkChecker *c = bk_locate(&index, name, version, NULL, NULL);
-            BkChecker i = bk_install(&index, c);
-            printf("%s %s: %s\n", i.name, i.version, i.where);
-            return 0;
-        }
-        if (!strcmp(verb, "-remove")) {
-            char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
-            if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
-            /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
-            char *gone = bk_scratch(bk_dir());
-            bk_call((char *[]){"chmod", "u+rwx", where, NULL});   /* a directory moves only if writable */
-            if (rename(where, tl_cat("%s/old", gone)) || bk_rm(gone)) bk_die("cannot remove %s", where);
-            bk_nmade--;
-            return 0;
-        }
-        if (!strcmp(verb, "-pin")) return bk_pin_write(name, version), 0;
-    }
-    fprintf(stderr, "usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install NAME[@VERSION] | -backend-remove NAME[@VERSION] | -backend-pin NAME[@VERSION]\n");
-    return MANYAN_ERROR;
-}
-#else
-static int bk_command(int argc, char **argv) {
-    (void)argc, (void)argv;
-    fprintf(stderr, "manyan: -backend needs a system with fork, which this build's has not\n");
-    return MANYAN_ERROR;
-}
-#endif
-
-#ifdef __GLIBC__
-#include <malloc.h>
-#endif
-
-int main(int argc, char **argv) {
-#ifdef __GLIBC__
-    /* A state's evaluation frees its chunks as the next one asks for them
-       again, hundreds of MB late in a long trace: kept, or each state faults
-       its pages in anew (#169). The peak has been paid for by then. */
-    mallopt(M_TRIM_THRESHOLD, 1 << 30), mallopt(M_MMAP_THRESHOLD, 32 << 20);
-#endif
-#ifdef _WIN32
-    _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
-#endif
-    if (manyan_std_init()) { fprintf(stderr, "manyan: out of memory\n"); return MANYAN_ERROR; }
-    if (argc == 2 && !strcmp(argv[1], "-mcp")) return mcp_serve(argv[0]);
-    if (argc >= 2 && !strcmp(argv[1], "-join")) return dist_join(argc, argv);
-    if (argc >= 2 && !strncmp(argv[1], "-backend", 8)) return bk_command(argc, argv);
-    if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) return tlasm_command(argc, argv);
-    ManyanOptions o;
-    int status = command_options(argc, argv, &o);
-    if (status >= 0) return status;
-#ifdef __linux__
-    /* The kernel kills what does not fit, with no counts. Not under `ulimit
-       -f`: a budget counts shared memory in a file (map_counted), which that
-       caps. */
-    struct rlimit files;
-    memory_default = !getrlimit(RLIMIT_FSIZE, &files) && files.rlim_cur == RLIM_INFINITY;
-#endif
-    status = manyan_check(&o);
-    memory_default = 0;   /* a process may check again (tests/again.c) */
-    if (result_file) write_result();
-#ifdef MANYAN_LEAK_CHECK
-    __lsan_do_leak_check();   /* what manyan_check made and returned without is lost */
-#endif
-    return status;
-}
-
-/* manyan_explore with the options of a command line, for a caller with no
-   ManyanOptions to fill, as JavaScript's of WebAssembly. */
-int manyan_explore_args(int argc, char **argv) {
-    if (manyan_std_init()) return MANYAN_ERROR;
-    ManyanOptions o;
-    int status = command_options(argc, argv, &o);
-    return status < 0 ? manyan_explore(&o) : MANYAN_ERROR;   /* as -version: no model */
-}
-
-/* manyan_check_ir with the options of a command line, its SPEC any name,
-   and -result written as the executable writes it: JavaScript's IR. */
-int manyan_check_ir_args(const ManyanIR *ir, int argc, char **argv) {
-    if (manyan_std_init()) return MANYAN_ERROR;
-    ManyanOptions o;
-    int status = command_options(argc, argv, &o);
-    if (status >= 0) return status;
-    status = manyan_check_ir(ir, &o);
-    if (result_file) write_result();
-    return status;
-}
-#endif
