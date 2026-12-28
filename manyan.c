@@ -55996,6 +55996,17 @@ static TlPackages tl_resolve(Json *manifest) {
 static TlPackages tl_locked(Json *lock) {
     TlPackages ps = {0};
     Json *all = json_get(lock, "packages");
+    /* one badly merged or edited by hand may have no package for what it
+       requires: installed as it is, it would remove modules (#1508) */
+    static const char *const tables[] = {"requires", "devRequires"};
+    Json *members = json_get(lock, "members");   /* a workspace's require theirs there */
+    int nmembers = members && members->kind == 'o' ? members->n : 0;
+    for (int m = -1; m < nmembers; m++)
+        for (int k = 0; k < 2; k++) {
+            Json *t = json_get(m < 0 ? lock : members->v[m], tables[k]);
+            for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
+                if (!json_get(all, t->keys[i])) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]);
+        }
     for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
         Json *j = all->v[i], *files = json_get(j, "files");
         const char *git = json_str(j, "git"), *commit = json_str(j, "commit"), *hash = json_str(j, "hash");
