@@ -1,5 +1,18 @@
 Unreleased:
 
+2026-12-28 0.37.2:
+
+Soundness fixes: each could give a wrong verdict, so upgrade.
+
+- With -workers above 1, a TLCSet register set by an initial-state
+  invariant was not seen by the workers, so Next read the old value and
+  states were lost, yet the check said "No error has been found".
+  Wrong since 0.24.0 (#1466).
+- With -workers above 1, an action's register writes (and _POSSIBLE
+  witnesses) could count twice when a successor's invariant set a
+  register, so a POSTCONDITION over the registers could fail where TLC
+  passes. Wrong since 0.30.0 (#1467).
+
 2026-12-28 0.37.1:
 
 - A set of model values of two types is held unsorted, as TLC (#1415).
