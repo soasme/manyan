@@ -3805,6 +3805,8 @@ struct Def {
     int kind;
     int name;
     char selected;        /* a subexpression, made by a selector */
+    char ncov_args;       /* -coverage, a parameter's: the nodes its first read counts */
+    struct { struct Cov *node; Def *of; } cov_args[4];   /* its argument's, and those of the parameters passed on to it */
     int arity;            /* of an operator parameter or declared constant: F(_, _) */
     int nparams;
     Def **params;
@@ -30321,15 +30323,32 @@ static Cov *cov_find(Cov *n, Expr *e) {
     return NULL;
 }
 
-/* An operator's argument TLC evaluates once called, where Manyan binds its
-   value at once. */
+/* An operator's argument that is a bound name, which TLC evaluates when the
+   operator first uses it and Manyan bound at once: kept at the parameter for
+   cov_arg_used to count. One passed on counts its caller's too. */
 static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     Def *d = e->def->replacement ? e->def->replacement : e->def;
     if (d->kind != D_OP || d->native) return;
-    for (int i = 0; i < e->n; i++) {
+    for (int i = 0; i < e->n && i < d->nparams; i++) {
         Env *b = e->args[i]->kind == K_BOUND ? env_find(c.env, e->args[i]->def) : NULL;
         Cov *a = b && b->v && !b->stateful ? cov_find(n, e->args[i]) : NULL;
-        if (a && a != n) cov_inc(&a->count, 1);
+        Def *param = d->params[i], *from = b ? e->args[i]->def : NULL;
+        int held = 0;
+        if (a && a != n) {
+            struct Cov *node[4];
+            Def *of[4];
+            node[held] = a, of[held++] = param;
+            for (int k = 0; k < from->ncov_args && held < 4; k++) node[held] = from->cov_args[k].node, of[held++] = from->cov_args[k].of;
+            for (int k = 0; k < held; k++) param->cov_args[k].node = node[k], param->cov_args[k].of = of[k];
+        }
+        param->ncov_args = (char)held;
+    }
+}
+
+static void cov_arg_used(Def *param) {
+    for (int k = 0, n = param->ncov_args; k < n; k++) {
+        cov_inc(&param->cov_args[k].node->count, 1);
+        param->cov_args[k].of->ncov_args = 0;
     }
 }
 
@@ -30397,6 +30416,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
         if (r->rel == 'C' && v->kind == V_BOOL) cov_inc(v->u.i ? &r->cost : &r->count, 1);
         return v;
     }
+    if (e->kind == K_BOUND && e->def->ncov_args) cov_arg_used(e->def);
     if (e == cov_looked_up) return eval_kind[e->kind](e, c);
     Cov *n = cov_find(at, e);
     /* As TLC, an operator's application stepped through is not evaluated,
