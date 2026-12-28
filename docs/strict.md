@@ -221,6 +221,22 @@ A specification of no variables with `Init == TRUE` and
 `Spec == Init /\ [][Next]_<<>>` has 0 initial states by default and 1 under
 `-strict`; both report no error.
 
+### A refinement that fails (#155)
+
+When a property that is an `INSTANCE`'s specification, as `Refines == A!Spec`,
+is violated by an initial state or by a step, `-strict` adds under the behavior
+what the instance's mapping gives each variable of the instantiated module
+there:
+
+```
+Manyan: the variables of module Abs, as the INSTANCE's mapping gives them before and after the step that fails:
+  x = 0, then 2
+  q = <<>>, then <<0, 1>>
+```
+
+The verdict and the rest of the output are TLC's. A liveness violation and a
+run with `-continue` have no such note.
+
 ## Every difference
 
 The columns are the construct, what TLC does, what Manyan does by default,
@@ -263,7 +279,6 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 28 | No variables, `Init == TRUE`, or a constant `INIT` or `NEXT` † | no initial state; refuses a constant `INIT` or `NEXT` | as TLC | the one state of no variables; a constant is a predicate | `TRUE` holds of that state |
 | 29 | An instance's constant as a conjunct of `SPECIFICATION` or `PROPERTY` | stops, "cannot be used as a spec" | as TLC | the conjunct is the substitute | substitution replaces the constant |
 | 30 | `DOMAIN "ab"`, `Seq({})` | fails | as TLC | `1..2`, `{<<>>}` | §16.1.10 |
-| 31 | `a \div b`, `b <= 0` | floors | as TLC | stops, as at `b = 0` | Integers defines it by `CHOOSE`; the value is unknown |
 | 33 | A string compared with a function or record † | fails | as TLC | `FALSE` | a string is a sequence, §16.1.10 |
 | 34 | A non-Boolean operand of `/\`, `\/`, `=>` | fails | as TLC | a later `FALSE` or `TRUE` decides | TLAPS defines `A /\ B` by `IF` |
 | 35 | A finite set compared with an infinite one | fails | as TLC | unequal | they have different members |
@@ -281,16 +296,25 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 47 | An invariant or property that reads a variable only through an operator argument, as `Once(LAMBDA h : h \/ x = 0, TRUE)` † | as a constant: warns, or reports it `FALSE` | as TLC | state-level, as it reads | it names a variable; #216 |
 | 48 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
 | 49 | `Cardinality` of a record set or product with a field TLC cannot enumerate, before an empty one | refuses: `Attempted to enumerate S \ T` | as TLC | `0` | a set with an empty factor is empty; #556 |
+| 53 | Equality of an interval of 2^31 or more elements † | `Size of interval value exceeds...` where it is on the left, as in `H = H` | as TLC | compares the bounds | intervals are equal where their elements are; #854 |
 | 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}` | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
 | 51 | An operator whose body is a numeral or a string, given to a CommunityModules override such as `FoldLeft` † | `Cannot cast ... to tlc2.value.impl.OpValue` | as TLC | applied | it is an operator; #824 |
 | 52 | `TLCGet("level")` in a `VIEW` under `SYMMETRY` † | 1 for a state a permutation changes | as TLC | the state's level | it is the state's level, whichever state stands for its orbit; #840 |
+| 54 | A variable an `INSTANCE` keeps, under the instance's `ENABLED`, primed by an argument † | the module's own `v'` | as TLC | a variable of its own: renamed as with `v <- v` | §17.8; #899 |
+| 55 | A definition reading `TLCGet("level")` through an operator argument, as `Ap(TLCGet)` or a `LAMBDA` † | a constant, computed once at level 1: a violated invariant passes | as TLC | evaluated in each state | the level is the state's, however it is read; #1086 |
+| 56 | A temporal property in a simulation, under a `VIEW` or `SYMMETRY` † | merges the behavior's states that either makes one: a behavior that satisfies it may be reported | as TLC | checks every state, neither merging any | a counterexample is a behavior; #1207 |
+| 57 | A refusal of TLA+: an unbounded quantifier or `CHOOSE`, one over `Nat`, a real, `\EE`, `\AA`, `-+->` † | its error | as TLC | TLC's error and a line saying what the construct is and what to do | the construct is TLA⁺; #165 |
+| 58 | A violation whose next states, past `-maxSetSize`, are too many to rebuild the trace among † | the trace without its last state, then `Too many possible next states` | as TLC | the whole trace | the behavior has that state; #962 |
+| 59 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
+| 60 | `\A` as a condition of an action, a later member raising an error † | reports the error: it takes the first member, then the others from the last | as TLC | no step, where a member it takes first is `FALSE` | a conjunction with a `FALSE` conjunct is `FALSE`; #1126 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 [Machine closure](manual.md#machine-closure--strict--lint). The rule is that
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
-Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840. Row 10, a cycle back into its first state, went
+Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840, row 54 with #962. Row 10, a cycle back into its first state, went
+Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557, row 51 with #824, row 52 with #840, row 55 with #827. Row 10, a cycle back into its first state, went
 with TLC 8650790 (tlaplus#1559), which prints it as `-strict` did.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.
@@ -314,6 +338,10 @@ table's order. Where it says "Manyan" alone, it means the default.
   is `TRUE`, `\E` `FALSE` and `{e : a \in {}, b \in S}` empty whatever `S`
   is, as their definitions say. TLC evaluates `S` first and reports its
   error, and so does Manyan; with `-strict` it stops at the empty set.
+- `\A` as a condition of an action: TLC takes it as the conjunction of its
+  members, the first, then the others from the last, and so does Manyan.
+  With `-strict` the condition is a formula: where a member before the
+  failing one is `FALSE`, there is no step and no error.
 - `@'` in `[f EXCEPT ![d] = e]`: `@` is `f[d]`, so `@'` is `(f[d])'`. TLC
   takes it as `@`, `f[d]` in the current state
   ([tlaplus#1521](https://github.com/tlaplus/tlaplus/issues/1521)), and
@@ -326,6 +354,8 @@ table's order. Where it says "Manyan" alone, it means the default.
   `Try(A(_)) == ENABLED A(v)` and `F(y) == x' = 0 /\ y' = 1`, `I!Try(F)`
   is `ENABLED (x' = 0 /\ x' = 1)`, FALSE (TLC: TRUE), and the book's own
   `I!C`, `C == B(A)` with `B(d) == ENABLED d`, is TRUE (TLC: FALSE).
+  A variable the instance keeps is `v <- v`, renamed the same way, of an
+  instance with or without a name (#899).
 - `ENABLED <<A>>_<<x, y>>` where `A` leaves `y'` unassigned, as a
   fairness condition makes it: `y'` is free, so with `A` changing `x` the
   step changes the subscript. TLC makes the tuple `<<x, y>>'` whole and
@@ -341,6 +371,15 @@ table's order. Where it says "Manyan" alone, it means the default.
   own `FiniteSets.tla`: TLC loads its Java operators by the name, so
   `Cardinality` is TLC's whatever the module defines, and so it is in
   Manyan. With `-strict` the module's own definitions are its meaning.
+  A module of CommunityModules is not one of these names (but `Json`,
+  which is built in), and its Java
+  operators stand under `-strict`, as ways to evaluate what its
+  definitions say, except where one gives another value than its
+  definition, which `-strict` then takes: `BagsExt!FoldBag` (the
+  definition applies `op` to `base` once more), `Bitwise!shiftR` (TLC
+  shifts Java's 32-bit ints), `CSV!CSVRead` and `Statistics!ChiSquare`
+  (`TRUE`), `SVG!SVGElemToString`, `SVG!NodeOfRingNetwork` and
+  `SVG!PointOnLine` (Java's quotient rounds toward zero).
 - a `[][Next]_v` whose `v` leaves out a variable: with `-strict` Manyan
   stops (exit 151), as exploring `Next` alone may miss a violation
   ([What is checked](manual.md#what-is-checked)).
@@ -349,7 +388,9 @@ table's order. Where it says "Manyan" alone, it means the default.
   stuttering at the last if the lasso's cycle starts in its state, else
   back to the cycle's position by the behavior's next step; it names the
   properties those states violate, or none ("Temporal properties were
-  violated."). So does Manyan; with `-strict` it prints the lasso.
+  violated."). So does Manyan; with `-strict` it prints the lasso. Where
+  that lasso is longer than the behavior TLC crashes, and Manyan prints it,
+  naming each step past the behavior's end by an action that takes it.
 - constant parts of a temporal formula: TLC evaluates each, under `/\`,
   `\/`, `~`, `=>`, `<=>` and an `IF` whose guard needs a state, as it
   builds its tableau, and fails if one does, as Manyan does: `<>(FALSE /\
@@ -362,7 +403,7 @@ table's order. Where it says "Manyan" alone, it means the default.
   in the formula, under `/\`, `\/`, `~`, `=>`, `[]`, `<>` and `~>`, as
   `P => [][x' > x]_x` or `[](x = 0 => <><<x' = 2>>_x)`. A counterexample is
   a lasso as any other's. Under a `VIEW`, and where the
-  formula's disjunctive normal form, with the fairness, has more than 4096
+  formula's disjunctive normal form, with the fairness, has more than 2^20
   disjuncts, the check keeps TLC's error.
 - `F -+-> G`, the assumption/guarantee formula: TLC cannot handle it, as
   Manyan; with `-strict` a property checks it where `F` and `G` are safety
@@ -471,10 +512,7 @@ table's order. Where it says "Manyan" alone, it means the default.
 - values *Specifying Systems* defines and TLC does not: a string is a
   sequence of characters (§16.1.10), so `DOMAIN "ab"` is `1..2`, and
   `Seq({})` is `{<<>>}`, so `Seq({}) = {<<>>}`; TLC fails on both, as
-  Manyan does but with `-strict`. Integers defines `a \div b` by a
-  `CHOOSE` with no value for `b <= 0`, so every such quotient is one
-  value no one knows; TLC floors it, `7 \div (-2) = -4`, and so does
-  Manyan, but with `-strict` it stops there, as it does at `b = 0`.
+  Manyan does but with `-strict`.
 - a string and a function: TLC fails on any comparison of the two, as
   Manyan does. A string is a sequence (§16.1.10), so with `-strict` it
   differs from a function whose domain is not `1..Len`, a record too:
@@ -523,7 +561,9 @@ table's order. Where it says "Manyan" alone, it means the default.
   a model is checked without the symmetry, on every state, which takes as
   much more time and memory as the orbits are large. A warning says so, in
   place of TLC's.
-  Invariants and action properties alone keep the symmetry.
+  Invariants and action properties alone keep the symmetry, unless the
+  specification has fairness: its safety properties are then checked as
+  liveness properties are (row 37).
 - under a `VIEW`, several steps lead from a state back to itself: the
   stuttering one and those that change only what the view hides. Where the
   property has a temporal formula to track, TLC keeps one edge for them,
@@ -554,6 +594,32 @@ table's order. Where it says "Manyan" alone, it means the default.
   as Manyan does. `TLC.tla` defines `TLCEval(v) == v`, so with `-strict`
   `1 \in TLCEval({1, "a"})` is `TRUE`. In an operator's parameter, a `LET`
   definition or a bound name TLC does not normalize, and neither does Manyan.
+- a refusal of TLA⁺: TLC names what it cannot do, not what the user can.
+  With `-strict` the error has a second line, `Manyan: this is ...`, under
+  an unbounded quantifier or `CHOOSE`, one over a set that cannot be
+  enumerated, a real number, and an `\EE`, `\AA` or `-+->` that is not
+  checked. The exit status is TLC's.
+
+### A simulated behavior under `VIEW` or `SYMMETRY` (#1207)
+
+`-simulate` and `-generate` check temporal properties on each behavior. TLC
+builds a graph of the behavior by fingerprint, so states that a `VIEW` or
+`SYMMETRY` makes one are one node, with the values of the first of them, and
+one step between two nodes, the first taken. The graph can then lack a step
+the behavior took, or keep a node's state for a later one.
+
+```tla
+VARIABLE x
+Start == x = 0
+Step == x' = x + 1 \/ x' = x + 10
+Hide == 0
+Later == (x = 1) ~> (x = 1000)
+```
+
+With `VIEW Hide` and `PROPERTY Later`, `-simulate num=3 -seed 5 -depth 6`,
+TLC's counterexample is `x = 0` and then stuttering, where `x = 1` never
+holds. Manyan reports the same by default. With `-strict` it checks the
+behavior's own states, and its counterexample reaches 1 and never 1000.
 
 ### An open difference that is not in `-strict`
 

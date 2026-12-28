@@ -1,0 +1,2 @@
+Error: The configuration file did not specify the next state predicate.
+exit 151

@@ -1,0 +1,3 @@
+---- MODULE F ----
+ASSUME FALSE
+====

@@ -1,0 +1,27 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 9 to line 7, col 27 of module coverage_deadlock_trace>
+x = 1
+
+State 3: <Next line 7, col 9 to line 7, col 27 of module coverage_deadlock_trace>
+x = 2
+
+State 4: <Next line 7, col 9 to line 7, col 27 of module coverage_deadlock_trace>
+x = 3
+
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 5, col 10 to line 5, col 10 of module coverage_deadlock_trace>: 3
+<Init line 6, col 1 to line 6, col 4 of module coverage_deadlock_trace>: 3:3
+  line 6, col 9 to line 6, col 13 of module coverage_deadlock_trace: 3
+<Next line 7, col 1 to line 7, col 4 of module coverage_deadlock_trace>: 3:9
+  line 7, col 9 to line 7, col 13 of module coverage_deadlock_trace: 9
+  |line 7, col 9 to line 7, col 9 of module coverage_deadlock_trace: 10
+  line 7, col 18 to line 7, col 27 of module coverage_deadlock_trace: 9
+End of statistics.
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 11

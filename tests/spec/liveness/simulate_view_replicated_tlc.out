@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property InSync was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Init line 9, col 9 to line 9, col 35 of module simulate_view_replicated_tlc>
+log = (n1 :> 0 @@ n2 :> 0 @@ n3 :> 0)
+
+State 2: <Extend(n3) line 12, col 14 to line 14, col 52 of module simulate_view_replicated_tlc>
+log = (n1 :> 0 @@ n2 :> 0 @@ n3 :> 2)
+
+State 3: <Copy(n1) line 10, col 31 to line 11, col 115 of module simulate_view_replicated_tlc>
+log = (n1 :> 2 @@ n2 :> 0 @@ n3 :> 2)
+
+State 4: <Extend(n1) line 12, col 14 to line 14, col 52 of module simulate_view_replicated_tlc>
+log = (n1 :> 3 @@ n2 :> 0 @@ n3 :> 2)
+
+Back to state 2: <Copy(n2) line 10, col 31 to line 11, col 115 of module simulate_view_replicated_tlc>
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+exit 13

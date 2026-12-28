@@ -39,7 +39,7 @@ static int globals(Range *r) {
 static int registered(const uint8_t *p) {
     const struct { const void *p; size_t n; } k[] = {
         {&library, sizeof library}, {&nlibrary, sizeof nlibrary}, {&defined, sizeof defined}, {&ndefined, sizeof ndefined},
-        {&main_result, sizeof main_result},
+        {&main_result, sizeof main_result}, {&validate_report, sizeof validate_report},
         {&stdout, sizeof stdout}, {&stderr, sizeof stderr}, {&stdin, sizeof stdin}};
     for (size_t i = 0; i < sizeof k / sizeof *k; i++)
         if (p >= (const uint8_t *)k[i].p && p < (const uint8_t *)k[i].p + k[i].n) return 1;

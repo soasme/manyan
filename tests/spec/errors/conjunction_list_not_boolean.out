@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 9, col 8 to line 9, col 19 of module conjunction_list_not_boolean failed.
+A non-boolean expression (an integer) was used as a formula in a conjunction.
+line 8, col 12 to line 8, col 12 of module conjunction_list_not_boolean
+exit 10

@@ -88,6 +88,30 @@ impl Value {
     }
 }
 
+/// Whether TLC prints a function with this key as a record's field.
+fn field_name(s: &str) -> bool {
+    s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        && s.bytes().any(|c| c.is_ascii_alphabetic())
+        && !(s.len() >= 4 && (s.starts_with("WF_") || s.starts_with("SF_")))
+}
+
+/// A string as TLC writes it, with TLA⁺'s escapes.
+fn string(f: &mut fmt::Formatter<'_>, s: &str) -> fmt::Result {
+    f.write_str("\"")?;
+    for c in s.chars() {
+        match c {
+            '"' => f.write_str("\\\"")?,
+            '\\' => f.write_str("\\\\")?,
+            '\n' => f.write_str("\\n")?,
+            '\t' => f.write_str("\\t")?,
+            '\r' => f.write_str("\\r")?,
+            '\x0c' => f.write_str("\\f")?,
+            c => write!(f, "{c}")?,
+        }
+    }
+    f.write_str("\"")
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fn list(f: &mut fmt::Formatter<'_>, open: &str, items: &[Value], close: &str) -> fmt::Result {
@@ -103,10 +127,30 @@ impl fmt::Display for Value {
         match self {
             Value::Bool(b) => f.write_str(if *b { "TRUE" } else { "FALSE" }),
             Value::Int(i) => write!(f, "{i}"),
-            Value::Str(s) => write!(f, "{s:?}"),
+            Value::Str(s) => string(f, s),
             Value::Model(s) | Value::Other(s) => f.write_str(s),
             Value::Tuple(items) => list(f, "<<", items, ">>"),
             Value::Set(items) => list(f, "{", items, "}"),
+            // as TLC: a function on 1..n is a tuple, one on names a record
+            Value::Function(pairs) if pairs.iter().enumerate().all(|(i, (k, _))| *k == Value::Int(i as i64 + 1)) => {
+                f.write_str("<<")?;
+                for (i, (_, v)) in pairs.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{v}")?;
+                }
+                f.write_str(">>")
+            }
+            Value::Function(pairs) if pairs.iter().all(|(k, _)| matches!(k, Value::Str(s) if field_name(s))) => {
+                f.write_str("[")?;
+                for (i, (k, v)) in pairs.iter().enumerate() {
+                    if let Value::Str(k) = k {
+                        write!(f, "{}{k} |-> {v}", if i > 0 { ", " } else { "" })?;
+                    }
+                }
+                f.write_str("]")
+            }
             Value::Function(pairs) => {
                 f.write_str("(")?;
                 for (i, (k, v)) in pairs.iter().enumerate() {
@@ -152,6 +196,10 @@ pub struct Options {
     /// Stop the check once it and its workers hold this many bytes, as
     /// `-memory`, with `Status::Memory`; `None` for no limit.
     pub memory: Option<u64>,
+    /// Java system properties, `k=v` each, as `-Dk=v`: `TLA-Library=dir`
+    /// is where a module not beside the spec is looked for (directories and
+    /// jars, separated by `:`, `;` on Windows).
+    pub properties: Vec<String>,
 }
 
 impl Default for Options {
@@ -168,6 +216,7 @@ impl Default for Options {
             minimize: false,
             timeout: None,
             memory: None,
+            properties: Vec::new(),
         }
     }
 }
@@ -272,6 +321,9 @@ fn run(options: &Options, call: impl FnOnce(&mut sys::ManyanOptions) -> c_int) -
     let invariants_c: Vec<CString> = options.invariants.iter().map(|s| c(s)).collect::<Result<_, _>>()?;
     let mut invariants: Vec<*const c_char> = invariants_c.iter().map(|s| s.as_ptr()).collect();
     invariants.push(ptr::null());
+    let properties_c: Vec<CString> = options.properties.iter().map(|s| c(s)).collect::<Result<_, _>>()?;
+    let mut properties: Vec<*const c_char> = properties_c.iter().map(|s| s.as_ptr()).collect();
+    properties.push(ptr::null());
 
     if unsafe { sys::manyan_std_init() } != 0 {
         return Err(Error::Init);
@@ -282,6 +334,7 @@ fn run(options: &Options, call: impl FnOnce(&mut sys::ManyanOptions) -> c_int) -
     opts.check_deadlock = options.check_deadlock as c_int;
     opts.workers = options.workers as c_int;
     opts.invariants = invariants.as_ptr();
+    opts.properties = properties.as_ptr();
     if let Some(sim) = &options.simulate {
         opts.simulate = 1;
         opts.traces = sim.behaviors.map_or(0, |n| n.max(1).try_into().unwrap_or(c_long::MAX));

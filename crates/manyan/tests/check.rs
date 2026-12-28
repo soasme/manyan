@@ -123,6 +123,16 @@ Inv == m # M"##,
         Value::Function(vec![(Value::Int(0), Value::Bool(true)), (Value::Int(1), Value::Bool(false))]).to_string(),
         "(0 :> TRUE @@ 1 :> FALSE)"
     );
+    // as TLC prints them (the strings here are what `manyan` prints for the same values)
+    let s = |x: &str| Value::Str(x.into());
+    let f = |pairs: &[(Value, i64)]| Value::Function(pairs.iter().map(|(k, v)| (k.clone(), Value::Int(*v))).collect()).to_string();
+    assert_eq!(f(&[(s("small"), 0), (s("big"), 5)]), "[small |-> 0, big |-> 5]");
+    assert_eq!(f(&[(s("a b"), 1)]), "(\"a b\" :> 1)");
+    assert_eq!(f(&[(s("1"), 1)]), "(\"1\" :> 1)");
+    assert_eq!(f(&[(s("WF_x"), 1)]), "(\"WF_x\" :> 1)");
+    assert_eq!(f(&[(Value::Int(1), 7), (Value::Int(2), 8)]), "<<7, 8>>");
+    assert_eq!(f(&[]), "<<>>");
+    assert_eq!(Value::Str("é\"\\\n\u{1}".into()).to_string(), "\"é\\\"\\\\\\n\u{1}\"");
 }
 
 #[test]
@@ -503,4 +513,19 @@ fn a_limit_ends_the_check_without_a_verdict() {
         let next = check(&spec, &Options { config: Some(small.clone()), ..Options::default() }).unwrap();
         assert_eq!((next.status, next.distinct), (Status::Ok, Some(16)), "{}", next.output);
     }
+}
+
+#[test]
+fn a_module_in_the_library_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir(&lib).unwrap();
+    std::fs::write(lib.join("Lib.tla"), "---- MODULE Lib ----\nStart == 7\n====\n").unwrap();
+    std::fs::write(dir.path().join("M.tla"), "---- MODULE M ----\nEXTENDS Lib\nVARIABLE x\nInit == x = Start\nNext == UNCHANGED x\n====\n")
+        .unwrap();
+    std::fs::write(dir.path().join("M.cfg"), "INIT Init\nNEXT Next\n").unwrap();
+    let spec = dir.path().join("M.tla");
+    assert_eq!(manyan::check(&spec, &Options::default()).unwrap().status, Status::Parse);
+    let options = Options { properties: vec![format!("TLA-Library={}", lib.display())], ..Options::default() };
+    assert_eq!(manyan::check(&spec, &options).unwrap().status, Status::Ok);
 }

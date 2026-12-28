@@ -110,7 +110,9 @@ The index lists the SHA-256 of every archive. An install:
 2. compares its SHA-256 with the index's, and stops on a difference;
 3. lists the archive, and stops if any entry is outside the checker's own
    directory, or has a `..` component;
-4. unpacks it, and checks that `NAME/bin/NAME` exists and can run;
+4. unpacks it, and stops if it holds anything but directories, files and
+   links that lead to somewhere inside; checks that `NAME/bin/NAME` exists
+   and can run;
 5. writes `installed.json` (checker, version, target, release, sha256), and
    only then renames the directory into place.
 
@@ -171,6 +173,17 @@ option goes through as written, except:
   `-stack`, `-integers`, `-validateTrace`, `-mcp`, `-result`, `-timeout`,
   `-memory`.
 
+`-backend tlc` also puts on TLC's class path, in name order, the `.jar`
+files of the project's `tlasm_modules/` ([tlasm.md](tlasm.md)) that come
+from packages its `dependencies` or `devDependencies` name, so a package
+two steps away adds no Java code unseen. The jars must be as `tlasm.lock`
+pins them. They run with your privileges. With jars to add, Manyan starts
+the archive's Java itself, with the flags its `tlc` script gives.
+
+`-backend tlc` also has TLC search the project's `tlasm_modules/`, unless
+`JAVA_TOOL_OPTIONS` gives a `TLA-Library`. tlc-rs and bbcvc-tla-rs get
+neither.
+
 An option TLC has that Manyan does not is passed on, and the checker answers
 for it. A checker may refuse an option that TLC takes: tlc-rs
 and bbcvc-tla-rs run a part of TLC's, and say so.
@@ -204,6 +217,11 @@ A `run` with no `{module}` is refused, as is `-config` when it has no
 `{config}`: nothing is run, so nothing passes unchecked.
 This is untested for most of the index: whether it runs depends on the
 checker, and its statuses may not mean what Manyan's do.
+
+`stla` is one that was tried: sTLA+ 1.0.0, a port of TLC to Blood, with a
+`linux-x86_64` archive only. `manyan -backend stla -config Spec.cfg Spec`
+exits 0 on a passing spec and 12 on an invariant violation, as TLC, and
+`-workers` is refused.
 
 ## Signals
 

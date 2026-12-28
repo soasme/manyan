@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 33 of module bags_set_to_bag_non_set failed.
+Applying BagToSet to the following value,
+which is not a function with a finite domain:
+"pebble"
+exit 10

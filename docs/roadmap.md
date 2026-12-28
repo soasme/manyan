@@ -273,7 +273,7 @@ TLA⁺ that TLC does not check:
 - **Reals.** The prover gives `Reals` and `RealTime` their meaning, with proof rules where a
   lower and an upper bound on a step turn a liveness claim into a safety one;
   the checker keeps TLC's error and points to it ([#159](https://github.com/soasme/manyan/issues/159)).
-- **`\EE` and `\AA`.** Temporal quantification hides a variable. On a
+- **`\EE`.** Temporal quantification hides a variable. On a
   finite model `\EE x : F` is the projection of F's automaton, so a
   property with a hidden variable is checked without a refinement mapping
   to write. `-strict` does it for a safety `F` over a small finite domain
@@ -304,7 +304,7 @@ TLA⁺ that TLC does not check:
   exit status ([#165](https://github.com/soasme/manyan/issues/165)).
 - Done for 0.35.0, with `-strict`: temporal formulas past TLC's fragment,
   `<><<A>>_v` and `[][A]_v` nested anywhere ([#151](https://github.com/soasme/manyan/issues/151)), `F -+-> G` of safety
-  formulas ([#152](https://github.com/soasme/manyan/issues/152)), and `\EE` and `\AA` of a safety formula over a small
+  formulas ([#152](https://github.com/soasme/manyan/issues/152)), and `\EE` of a safety formula over a small
   finite hidden domain ([#154](https://github.com/soasme/manyan/issues/154)). Their oracle, `manyan-sem`,
   does not decide `\EE` yet ([#150](https://github.com/soasme/manyan/issues/150)).
 - Done for 0.35.0: `-strict -lint` warns where a specification may not be machine closed
@@ -809,6 +809,36 @@ workers (`tests/distributed.py`). Left, in order:
 Pulling an RPC or cluster framework into the core breaks the one C file,
 no dependencies rule: the workers use plain POSIX sockets, behind
 opt-in options, never changing what a check without them prints.
+
+### A new implementation for the CLI and tlasm
+
+Direction from the owner ([#1435](https://github.com/soasme/manyan/issues/1435),
+December 2026): `manyan.c` stays the model checker, and what a user touches
+beyond checking a spec moves to a new implementation in another language.
+
+- `make install` installs only the C library (`libmanyan`, `manyan.h`): no
+  package manager, network code, `curl`, `tar` or `git`.
+- tlasm (`-add`, `-remove`, `-lock`, `-sync`, workspaces),
+  `-backend-install` and the command line move to the new implementation,
+  which calls the checker through its API. It is written in Rust.
+- Its seed is the Rust tlasm of #1432 (`crates/manyan`). The Python and
+  npm packages and the CLI later become layers over it, in place of the
+  copies of tlasm each has today.
+
+The open questions are in #1435. This is not the next release: 0.37.0 and
+0.38.0 ship as planned.
+
+### `-compile`
+
+A new engine ([#1455](https://github.com/soasme/manyan/issues/1455), Later):
+`manyan -compile` translates a spec's `Init`, `Next`, invariants and
+properties into instructions once, then runs those to explore states. The
+aim is the fastest TLA⁺ checker. It is opt-in: without it Manyan behaves as
+it does now, and `-jit` stays, the two sharing code where they can. With
+`-compile` the verdicts, state counts and traces must be the same as
+without, checked by the spec tests and the differential sweeps on both
+engines. What the instructions are is open, and so is which constructs
+compile.
 
 ## Not planned
 

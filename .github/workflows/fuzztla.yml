@@ -84,6 +84,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
+      - uses: ./.github/actions/tla-tools
       - run: make manyan .obj/tla/tla2tools.jar
       - name: Build FuzzTLA, with this Manyan as its checker
         run: |
@@ -136,6 +137,7 @@ jobs:
         with: { distribution: temurin, java-version: "25" }
       - uses: actions/download-artifact@v4
         with: { pattern: fuzztla-*, path: found, merge-multiple: true }
+      - uses: ./.github/actions/tla-tools
       - run: make manyan .obj/tla/tla2tools.jar
       - name: Open issues for what is new
         env:
@@ -149,5 +151,5 @@ jobs:
             [ -f found/found-$name.json ] || { echo "::error::no report of $name"; missing=1; }
           done
           python3 tests/fuzztla.py file found/found-*.json $CREATE --run "$RUN" --versions \
-            "Manyan $(git rev-parse --short=12 HEAD), TLC a121004, FuzzTLA ${FUZZTLA_REV:0:12}"
+            "Manyan $(git rev-parse --short=12 HEAD), TLC 52a6ba2, FuzzTLA ${FUZZTLA_REV:0:12}"
           exit $missing

@@ -1,0 +1,30 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 9 to line 7, col 18 of module coverage_violation_trace>
+x = 1
+
+State 3: <Next line 7, col 23 to line 7, col 32 of module coverage_violation_trace>
+x = 3
+
+State 4: <Next line 7, col 23 to line 7, col 32 of module coverage_violation_trace>
+x = 5
+
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 5, col 10 to line 5, col 10 of module coverage_violation_trace>: 4
+<Init line 6, col 1 to line 6, col 4 of module coverage_violation_trace>: 3:3
+  line 6, col 9 to line 6, col 13 of module coverage_violation_trace: 3
+<Next line 7, col 1 to line 7, col 4 of module coverage_violation_trace (7 9 7 18)>: 1:10
+  line 7, col 9 to line 7, col 18 of module coverage_violation_trace: 10
+<Next line 7, col 1 to line 7, col 4 of module coverage_violation_trace (7 23 7 32)>: 4:8
+  line 7, col 23 to line 7, col 32 of module coverage_violation_trace: 7
+  |line 7, col 28 to line 7, col 32 of module coverage_violation_trace: 8
+<Inv line 8, col 1 to line 8, col 3 of module coverage_violation_trace>
+  line 8, col 8 to line 8, col 12 of module coverage_violation_trace: 6
+End of statistics.
+9 states generated, 6 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 4.
+exit 12

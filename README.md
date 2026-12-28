@@ -20,6 +20,7 @@ The website is [manyan.julin.ai](https://manyan.julin.ai). Manyan is before
 ## Install
 
 ```sh
+curl -fsSL https://manyan.julin.ai/install.sh | sh   # the binary, to ~/.local/bin
 pip install manyan            # or: uv tool install manyan
 npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
 cargo add manyan              # Rust, in process
@@ -44,7 +45,7 @@ repository, or with that file and
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.36.4
+manyan version 0.37.2
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:
@@ -149,7 +150,8 @@ browser. Nothing to install.
 ## How it is tested
 
 TLC 1.8.0 and Apalache 0.63.0 are the oracles: the tests' expected outputs
-come from them, or say why they differ. See
+come from them, or say why they differ. `make test` needs Python 3.12 or later.
+See
 [testing](docs/manual.md#testing), [the standard](docs/standards/tla2.md) that
 `manyan` follows, and [the benchmark](docs/benchmark.md) against TLC.
 
@@ -168,7 +170,7 @@ manyan.c, manyan.h          the checker and its C API
 manyan-std.c, manyan-std.h  the operators TLC computes in Java, on that API
 crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs
-docs/standards/             the standards Manyan conforms to: the language, its output, type annotations
+docs/standards/             the standards Manyan conforms to: the language, its output, type annotations, and the trace event schema
 docs/manual.md              how to use Manyan
 docs/lint-fmt.md            -lint and -fmt
 docs/prove.md               manyan-sem prove: a module's theorems in Lean
@@ -181,6 +183,7 @@ docs/fullbench.md           tlaplus/Examples, Manyan against TLC
 docs/symbolic-bench.md      tlaplus/Examples, -symbolic against Apalache
 docs/apalache-gaps.md       what -symbolic does not do yet that Apalache does
 docs/etcd.md                etcd's trace validation, Manyan against TLC
+docs/traces.md              checking a running system's traces: emit, validate, run in CI
 docs/optimizations.md       what made Manyan fast, and what did not
 docs/roadmap.md             where Manyan is going
 tests/spec/                 conformance tests, by chapter of the standard
