@@ -1283,6 +1283,12 @@ or set ref keeps unevaluated (`tests/ref`):
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
+- One guess of kinds `θ` for the module (`kindsAt`): `kindsOf` of the definitions its claims (assumptions,
+  `INIT`, `NEXT`, `SPECIFICATION`, `INVARIANT`, `PROPERTY`, constraints) reach, through definitions, `LET`
+  operators and parameters, and the mangled names of `LOCAL`, `INSTANCE` and recursive operators. A `LET`
+  of an unreached definition no longer decides the kinds of a reached one (`KindsScopeOrder`). Two claims
+  that reach `LET`s of one name needing different kinds still share one guess, the first's: `KindsScopeClaims`
+  proves `A` and not `B`, and `KindsScopeReach` (one claim reaching both) is `not proved`.
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it

@@ -168,7 +168,7 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok⟩ := moduleOf?_sound hm
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let val := worldVal? θ O' Rs w fuel
@@ -228,7 +228,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let ⟨hinvs, hprops⟩ := mkModel_names hmd
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ
@@ -463,7 +463,7 @@ def traceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.S
     let htr : ∀ s ∈ trace, (s.plain m.vars && s.canonical && s.apart) = true := List.all_eq_true.1 htr'
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ
@@ -559,7 +559,7 @@ def onTraceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ
