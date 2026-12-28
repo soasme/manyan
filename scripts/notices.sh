@@ -17,6 +17,15 @@ cat "$2" >"$all"
 linked=$(grep -o '[^ ()]*\.a[([]' "$map" | sed 's|.$||' | sort -u)
 [ -n "$linked" ] || { echo "$map: no archive member; not a link map?" >&2; exit 1; }
 
+# the command calls these (CLI_DEPS): without them it fell back to running
+# curl and tar
+for lib in libcurl.a libarchive.a; do
+  case $linked in
+    */$lib*) ;;
+    *) echo "$map: $lib is not linked in" >&2; exit 1 ;;
+  esac
+done
+
 case $linked in
   */libc.a*)
     {
