@@ -1,0 +1,20 @@
+# Releasing
+
+A tag `vX.Y.Z` runs `.github/workflows/release.yml`, which builds, tests and
+publishes. AGENTS.md says what comes before the tag.
+
+## Names not yet published
+
+The `npm-cli` job publishes `@soasme/manyan-cli` by trusted publishing, which
+works only for a package that exists. So the job fails at 0.38.0, the first
+release with it. Then, from a clean worktree of the tag:
+
+```sh
+gh release download v0.38.0 --dir /tmp/manyan-dist
+python3 npm/stage.py /tmp/manyan-dist /tmp/manyan-cli
+(cd /tmp/manyan-cli && npm publish --access public)
+```
+
+and rerun the failed jobs (`gh run rerun RUN --failed`), which find the version
+there. The owner then adds the workflow as the package's trusted publisher
+(environment `npm`), and no later release needs a hand.
