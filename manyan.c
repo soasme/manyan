@@ -33234,6 +33234,8 @@ static void checkpoint_write(int next) {
             for (int64_t i = 0; i < ncov; i++)
                 ok &= cp_fwrite(&cov_all[i]->count, sizeof(int64_t), 1, f) == 1 && cp_fwrite(&cov_all[i]->cost, sizeof(int64_t), 1, f) == 1;
         }
+        ok &= cp_fwrite(&npicked_explored, sizeof npicked_explored, 1, f) == 1;   /* PickSuccessor's states marked explored */
+        ok &= cp_fwrite(picked_explored, sizeof *picked_explored, (size_t)npicked_explored, f) == (size_t)npicked_explored;
         uint64_t sums[2] = {cp_s1, cp_s2};
         ok &= fwrite(sums, sizeof sums, 1, f) == 1;   /* the sums of all before it */
         ok &= (checkpoint_gzip ? pclose(f) : fclose(f)) == 0;
@@ -33416,6 +33418,10 @@ static int recover(void) {
         }
         xfree(hll);
     }
+    checkpoint_read(f, &npicked_explored, sizeof npicked_explored, path);
+    if (npicked_explored < 0) checkpoint_bad(path, "it is damaged");
+    picked_explored = xrealloc(picked_explored, sizeof *picked_explored * (size_t)npicked_explored);
+    checkpoint_read(f, picked_explored, sizeof *picked_explored * (size_t)npicked_explored, path);
     if (gzip ? pclose(f) : fclose(f)) checkpoint_bad(path, "it is damaged");
     xfree(path);
     live_clean = h.live_clean, live_watched = h.live_watched;
