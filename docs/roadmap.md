@@ -810,6 +810,36 @@ Pulling an RPC or cluster framework into the core breaks the one C file,
 no dependencies rule: the workers use plain POSIX sockets, behind
 opt-in options, never changing what a check without them prints.
 
+### A new implementation for the CLI and tlasm
+
+Direction from the owner ([#1435](https://github.com/soasme/manyan/issues/1435),
+December 2026): `manyan.c` stays the model checker, and what a user touches
+beyond checking a spec moves to a new implementation in another language.
+
+- `make install` installs only the C library (`libmanyan`, `manyan.h`): no
+  package manager, network code, `curl`, `tar` or `git`.
+- tlasm (`-add`, `-remove`, `-lock`, `-sync`, workspaces),
+  `-backend-install` and the command line move to the new implementation,
+  which calls the checker through its API. It is written in Rust.
+- Its seed is the Rust tlasm of #1432 (`crates/manyan`). The Python and
+  npm packages and the CLI later become layers over it, in place of the
+  copies of tlasm each has today.
+
+The open questions are in #1435. This is not the next release: 0.37.0 and
+0.38.0 ship as planned.
+
+### `-compile`
+
+A new engine ([#1455](https://github.com/soasme/manyan/issues/1455), Later):
+`manyan -compile` translates a spec's `Init`, `Next`, invariants and
+properties into instructions once, then runs those to explore states. The
+aim is the fastest TLA⁺ checker. It is opt-in: without it Manyan behaves as
+it does now, and `-jit` stays, the two sharing code where they can. With
+`-compile` the verdicts, state counts and traces must be the same as
+without, checked by the spec tests and the differential sweeps on both
+engines. What the instructions are is open, and so is which constructs
+compile.
+
 ## Not planned
 
 - **Monotonic data types.** A speed and library idea, not a gap in TLA⁺'s
