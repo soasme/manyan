@@ -1,0 +1,5 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Postcondition Post at line 9, col 7 to line 9, col 11 of module postcondition_constant_replaced is false.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 10

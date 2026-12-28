@@ -11,6 +11,15 @@ State 2: <Send line 8, col 9 to line 8, col 83 of module validate_trace_unexplai
 /\ sent = 1
 /\ got = {}
 
+The trace's state 3 is {"got":[2]}.
+Steps matched, and what the spec chose:
+  1 Initial predicate: got = {}
+  2 Send: q = <<1>>, got = {}
+Send, 1 successor, the closest differing in got: the spec has {}, the trace {2}
+Recv, 1 successor, the closest differing in got: the spec has {1}, the trace {2}
+No successor has the trace's got.
 4 states generated, 2 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
 exit 12
+--- report.json
+{"valid":false,"trace_states":4,"matched_states":2,"steps":[{"state":1,"action":"Initial predicate","chosen":{"got":{"#set":[]}}},{"state":2,"action":"Send","chosen":{"q":[1],"got":{"#set":[]}}}],"stopped_at":3,"event":{"got":[2]},"successors":2,"repeats_state":false,"no_successor_has":["got"],"actions":[{"action":"Send","successors":1,"differs":[{"variable":"got","spec":{"#set":[]},"trace":{"#set":[2]}}]},{"action":"Recv","successors":1,"differs":[{"variable":"got","spec":{"#set":[1]},"trace":{"#set":[2]}}]}]}

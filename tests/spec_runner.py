@@ -13,7 +13,7 @@ NAME.in where a test has one).
 A state graph it dumps (`-dump dot FILE`) follows its output, its states
 numbered in order of appearance, as fingerprints differ; then the states
 it dumps (`-dump FILE`), the behaviors it writes (`-simulate file=FILE`)
-and the counterexample (`-dumpTrace json|tla FILE`); with `-generateSpecTE`, the
+the counterexample (`-dumpTrace json|tla FILE`) and the report of a trace (`-validateReport FILE`); with `-generateSpecTE`, the
 trace spec too, and the line naming it, its time N, but for the module that
 reads the behavior from TLC's own file. The time naming an `-inv` expression is N.
 
@@ -22,7 +22,7 @@ it is a change to the output specification. With --oracle, the oracle (a
 command running TLC) must produce NAME.out too, but for a test with a line
 `\\* semantics: WHY`, where TLC's verdict is wrong (docs/manual.md says
 where) and it must differ. The oracle does not run a test with an option
-in ORACLE_SKIPS.
+in ORACLE_SKIPS, nor a test in NO_ORACLE.
 With --strict the exit status is nonzero when the engine fails any test.
 A failing test is followed by how what it printed differs from NAME.out,
 or with --verbose by all it printed.
@@ -111,6 +111,11 @@ DIFF_LINES = 40        # of a failing test's difference, without --verbose
 # Options a test may give that the oracle cannot run: TLC reads a
 # configuration only from a file whose name ends in .cfg, and has no -stack.
 ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
+# Tests the oracle cannot run whatever their options, and why.
+NO_ORACLE = {
+    "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
+    "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
+}
 
 
 def guarded(command, directory, timeout, memory, input=None):
@@ -292,7 +297,7 @@ def dumped(directory, options):
         text += f"--- {dot.name}\n"
         for line in dot.read_text().splitlines():
             line, rank, ranks = line.partition("{rank = same; ")   # after a label cut short too
-            line = re.sub(r"(^|-> )(-?\d+)(?= )", number, line)
+            line = re.sub(r"(^|-> )(-?\d+)(?=[ ;])", number, line)
             if rank:   # TLC's in the order of a hash set of its fingerprints
                 ranked = [re.sub(r"^()(-?\d+)$", number, s) for s in ranks[:-2].split(";")]
                 line += rank + ";".join(sorted(ranked, key=lambda s: int(s[1:]))) + ";}"
@@ -302,6 +307,9 @@ def dumped(directory, options):
     for i, option in enumerate(options[:-2]):
         if option == "-dumpTrace" and (directory / options[i + 2]).exists():
             text += f"--- {options[i + 2]}\n" + (directory / options[i + 2]).read_text() + "\n"
+    for i, option in enumerate(options[:-1]):
+        if option == "-validateReport" and (directory / options[i + 1]).exists():
+            text += f"--- {options[i + 1]}\n" + (directory / options[i + 1]).read_text()
     for spec in sorted(directory.rglob("*_TTrace_*.tla")) if "-generateSpecTE" in options else []:
         written = re.sub(r"\nParsing and semantic processing .*?\n\n(?=---- MODULE)", "\n", spec.read_text(), flags=re.S)
         written = re.sub(r"Generated on .*", "Generated on D", f"--- {spec.relative_to(directory)}\n{written}\n")
@@ -346,16 +354,17 @@ def cross_check(reference, expected, path):
 
 
 def place(command, options):
-    """command with options: TLC takes Java's -Dk=v before its class, and
+    """command with options: TLC takes Java's -Dk=v and -X before its class, and
     with CommunityModules does what Manyan does with -allow-io. Its
-    fingerprint polynomial and seed are fixed where the test gives none, as
-    they pick a liveness counterexample: else it differs from run to run."""
+    fingerprint polynomial and seed are fixed where neither the test nor the
+    command gives one, as they pick a liveness counterexample: else it differs
+    from run to run."""
     if "tlc2.TLC" not in command:
         return command + options
     options = [o for o in options if o != "-allow-io"]
-    options += [o for k in ("-fp", "-seed") if k not in options for o in (k, "0")]
+    options += [o for k in ("-fp", "-seed") if k not in command + options for o in (k, "0")]
     at = command.index("tlc2.TLC")
-    java = [o for o in options if o.startswith("-D")]
+    java = [o for o in options if o.startswith(("-D", "-X"))]
     return command[:at] + java + command[at:] + [o for o in options if o not in java]
 
 
@@ -370,6 +379,19 @@ IR_KNOWN = {
 IR_OUTSIDE = re.compile(r"^Outside the IR: (.*)$", re.M)
 
 
+def one_worker(command, named):
+    """command without its -workers, for a test that simulates. The passes
+    with "-workers 4" hold model checking to printing what one worker prints.
+    Simulation is exempt, as TLC makes no such promise: each worker generates
+    num= behaviors from a seed of its own, so N workers make N times as many,
+    which what is printed, counted or dumped shows. A test that means several
+    workers names -workers in its own options."""
+    if "-workers" not in command or not {"-simulate", "-generate"} & set(named):
+        return command
+    at = command.index("-workers")
+    return command[:at] + command[at + 2:]
+
+
 def run(command, path, memory):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp).resolve()
@@ -379,7 +401,7 @@ def run(command, path, memory):
         # The configuration is also the engine's standard input, a pipe for
         # `-config /dev/stdin`, but for a test that gives its own.
         given = path.with_suffix(".in")
-        _, output, code, killed = guarded(place(command, named) + config + [path.stem], directory, 300, memory,
+        _, output, code, killed = guarded(place(one_worker(command, named), named) + config + [path.stem], directory, 300, memory,
                                           (given if given.exists() else directory / (path.stem + ".cfg")).read_bytes())
         if killed:
             output, code = f"{killed}\n", "killed"
@@ -435,7 +457,7 @@ def main():
             return path, True, [], ""
         if actual != expected and not (args.ir and path.relative_to(SPEC).as_posix() in IR_KNOWN):
             notes.append("output differs")
-        if args.oracle and not ORACLE_SKIPS & set(options(path)):
+        if args.oracle and not ORACLE_SKIPS & set(options(path)) and path.relative_to(SPEC).as_posix() not in NO_ORACLE:
             notes += cross_check(run(oracle_command(args.oracle), path, memory), expected, path)
         shown = actual if actual != expected else ""
         if shown and not args.verbose:   # kept where the run's log is all there is: a failure may not happen again

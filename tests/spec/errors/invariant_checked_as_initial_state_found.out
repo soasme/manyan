@@ -1,0 +1,3 @@
+Error: Invariant Allowed is violated by the initial state:
+dial = 20
+exit 12

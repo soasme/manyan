@@ -31,6 +31,7 @@ jobs:
         with:
           build-args: manyan-sem
           test: false
+      - uses: ./.github/actions/tla-tools
       - run: make manyan .obj/manyan-again .obj/manyan-parallel
       - run: mkdir bin && cp manyan .obj/manyan-again .obj/manyan-parallel .lake/build/bin/manyan-sem bin/
       - uses: actions/upload-artifact@v4

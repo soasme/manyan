@@ -1,5 +1,5 @@
 \* options: -strict
-\* F with fairness is not the safety form: TLC's error.
+\* semantics: F with fairness is not the safety form: TLC's error and a line on it.
 ---- MODULE while_unsafe_form ----
 EXTENDS Naturals
 VARIABLE x

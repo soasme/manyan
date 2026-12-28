@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 49 of module infinite_is_prefix failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.SequencesExt.isPrefix(tlc2.value.impl.Value,tlc2.value.impl.Value),
+but it produced the following error:
+To convert a function of form [x \in S |-> f(x)] to a tuple, the set S must be enumerable.
+exit 10

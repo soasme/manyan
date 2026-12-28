@@ -90,7 +90,8 @@ class Model:
         """Up to n behaviors, each a list of Steps, to n states where test
         holds, the nearest first: shortest, as a search finds them. test is
         an expression of the root module or a function of a Step. depth
-        bounds their states."""
+        bounds their states. The search goes no further than a state where
+        test holds, so one reached only through another is not found."""
         holds, found, seen = self._holds(test), [], set()
         queue = deque([s] for s in self.initial())
         while queue and len(found) < n:

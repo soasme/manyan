@@ -26,7 +26,7 @@ observable results. It follows *Specifying Systems* (Lamport, 2002) and the
 TLA⁺ Version 2 language changes. Where those leave a choice open (the order
 in which values print, which errors are reported, how many states are
 counted), this version follows TLC 1.8.0 (tla2tools v1.8.0, built from
-commit a121004).
+commit 52a6ba2).
 
 The proof language (§12) is parsed only as far as needed to skip it.
 
@@ -505,7 +505,7 @@ functions: `<<1, 2>> = [i \in 1..2 |-> i]` and
 
 Integers are the signed 32-bit range of TLC. A result outside it is an
 error (Output §5.2). `\div` and `%` are floor division and its non-negative
-remainder; a zero divisor is an error.
+remainder; a divisor that is not positive is an error.
 
 ### 7.3 Equality
 

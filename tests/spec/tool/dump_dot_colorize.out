@@ -1,0 +1,85 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Model checking completed. No error has been found.
+32 states generated, 9 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0
+--- g.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+edge [colorscheme="paired12"]
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
+s0 [label="/\\ x = 0\n/\\ y = <<>>",style = filled]
+s0 -> s1 [label="A",color="2",fontcolor="2"];
+s1 [label="/\\ x = 1\n/\\ y = <<>>",tooltip="/\\ x = 1\n/\\ y = <<>>"];
+s0 -> s2 [label="B(\"a\")",color="3",fontcolor="3"];
+s2 [label="/\\ x = 0\n/\\ y = <<\"a\">>",tooltip="/\\ x = 0\n/\\ y = <<\"a\">>"];
+s0 -> s3 [label="B(\"b\")",color="3",fontcolor="3"];
+s3 [label="/\\ x = 0\n/\\ y = <<\"b\">>",tooltip="/\\ x = 0\n/\\ y = <<\"b\">>"];
+s1 -> s4 [label="A",color="2",fontcolor="2"];
+s4 [label="/\\ x = 2\n/\\ y = <<>>",tooltip="/\\ x = 2\n/\\ y = <<>>"];
+s1 -> s5 [label="B(\"a\")",color="3",fontcolor="3"];
+s5 [label="/\\ x = 1\n/\\ y = <<\"a\">>",tooltip="/\\ x = 1\n/\\ y = <<\"a\">>"];
+s1 -> s6 [label="B(\"b\")",color="3",fontcolor="3"];
+s6 [label="/\\ x = 1\n/\\ y = <<\"b\">>",tooltip="/\\ x = 1\n/\\ y = <<\"b\">>"];
+s2 -> s5 [label="A",color="2",fontcolor="2"];
+s3 -> s6 [label="A",color="2",fontcolor="2"];
+s4 -> s7 [label="B(\"a\")",color="3",fontcolor="3"];
+s7 [label="/\\ x = 2\n/\\ y = <<\"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\">>"];
+s4 -> s8 [label="B(\"b\")",color="3",fontcolor="3"];
+s8 [label="/\\ x = 2\n/\\ y = <<\"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\">>"];
+s4 -> s0 [label="Zed",color="4",fontcolor="4"];
+s7 -> s2 [label="Zed",color="4",fontcolor="4"];
+s8 -> s3 [label="Zed",color="4",fontcolor="4"];
+{rank = same; s0;}
+{rank = same; s1;s2;s3;}
+{rank = same; s4;}
+{rank = same; s7;s8;}
+}
+subgraph cluster_legend {graph[style=bold];label = "Next State Actions" style="solid"
+node [ labeljust="l",colorscheme="paired12",style=filled,shape=record ]
+A [label="A",fillcolor=2]
+B [label="B",fillcolor=3]
+Zed [label="Zed",fillcolor=4]
+}}
+--- g_snapshot.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+edge [colorscheme="paired12"]
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
+s0 [label="/\\ x = 0\n/\\ y = <<>>",style = filled]
+s0 -> s1 [label="A",color="2",fontcolor="2"];
+s1 [label="/\\ x = 1\n/\\ y = <<>>",tooltip="/\\ x = 1\n/\\ y = <<>>"];
+s0 -> s2 [label="B(\"a\")",color="3",fontcolor="3"];
+s2 [label="/\\ x = 0\n/\\ y = <<\"a\">>",tooltip="/\\ x = 0\n/\\ y = <<\"a\">>"];
+s0 -> s3 [label="B(\"b\")",color="3",fontcolor="3"];
+s3 [label="/\\ x = 0\n/\\ y = <<\"b\">>",tooltip="/\\ x = 0\n/\\ y = <<\"b\">>"];
+s1 -> s4 [label="A",color="2",fontcolor="2"];
+s4 [label="/\\ x = 2\n/\\ y = <<>>",tooltip="/\\ x = 2\n/\\ y = <<>>"];
+s1 -> s5 [label="B(\"a\")",color="3",fontcolor="3"];
+s5 [label="/\\ x = 1\n/\\ y = <<\"a\">>",tooltip="/\\ x = 1\n/\\ y = <<\"a\">>"];
+s1 -> s6 [label="B(\"b\")",color="3",fontcolor="3"];
+s6 [label="/\\ x = 1\n/\\ y = <<\"b\">>",tooltip="/\\ x = 1\n/\\ y = <<\"b\">>"];
+s2 -> s5 [label="A",color="2",fontcolor="2"];
+s3 -> s6 [label="A",color="2",fontcolor="2"];
+s4 -> s7 [label="B(\"a\")",color="3",fontcolor="3"];
+s7 [label="/\\ x = 2\n/\\ y = <<\"a\">>",tooltip="/\\ x = 2\n/\\ y = <<\"a\">>"];
+s4 -> s8 [label="B(\"b\")",color="3",fontcolor="3"];
+s8 [label="/\\ x = 2\n/\\ y = <<\"b\">>",tooltip="/\\ x = 2\n/\\ y = <<\"b\">>"];
+s4 -> s0 [label="Zed",color="4",fontcolor="4"];
+s7 -> s2 [label="Zed",color="4",fontcolor="4"];
+s8 -> s3 [label="Zed",color="4",fontcolor="4"];
+{rank = same; s0;}
+{rank = same; s1;s2;s3;}
+{rank = same; s4;}
+{rank = same; s7;s8;}
+}
+subgraph cluster_legend {graph[style=bold];label = "Next State Actions" style="solid"
+node [ labeljust="l",colorscheme="paired12",style=filled,shape=record ]
+A [label="A",fillcolor=2]
+B [label="B",fillcolor=3]
+Zed [label="Zed",fillcolor=4]
+}}

@@ -54,6 +54,8 @@ def archive(base, name, version, evil=False):
             info.size, info.mode = len(data), mode
             t.addfile(info, io.BytesIO(data))
         add(f"{name}/bin/{name}", FAKE.encode(), 0o755)
+        if name == "tlc":
+            add("tlc/jre/bin/java", FAKE.encode(), 0o755)
         run = RUNS.get(name, ["{module}"])
         add(f"{name}/checker.json", json.dumps({"checker": name, "version": version, **({"run": run} if run else {})}).encode())
         if evil:
@@ -127,7 +129,8 @@ def install(m):
     check(marker["release"] == "20261223" and marker["version"] == "1.0.0" and len(marker["sha256"]) == 64, marker)
     check("installing" not in m.run("-backend-install", "tlc@1.0.0"), "installed twice")
     check(m.run("-backend-list") == f"tlc 1.0.0 {TARGET} release 20261223\n", "-backend-list")
-    check("tlc 1.0.0 (installed)" in m.run("-backend-list", "-all"), "-backend-list -all")
+    out = m.run("-backend-list", "-all")
+    check("tlc 1.0.0 (installed)" in out and "tlc 2.0.0\n" in out, "-backend-list -all marks the installed version only:\n" + out)
     m.run("-backend-install", "nope", status=255, says=["no nope"])
     m.run("-backend-install", "tlc@9", status=255, says=["no tlc 9"])
     m.run("-backend-install", "../x", status=255, says=["usage"])
@@ -167,6 +170,55 @@ def tlc_family(m):
     # a checker killed by a signal, as by the kernel when it runs out of memory, is 255 and says so (#327)
     for sig, number in [("KILL", 9), ("SEGV", 11)]:
         m.run("-backend", "tlc-rs", "Spec", status=255, says=[f"tlc-rs killed by signal {number}; reporting 255"], FAKE_SIGNAL=sig)
+
+
+def jars(m):
+    """A project's jars are on TLC's class path: those of the packages it
+    names itself (#559)."""
+    standard(m)
+    m.run("-backend-install", "tlc@1.0.0")
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t",
+               GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+    def repo(name, jar, **manifest):
+        d = m.base / name
+        d.mkdir()
+        (d / f"{name}.tla").write_text(f"---- MODULE {name} ----\n====\n")
+        (d / jar).write_bytes(b"PK\0" + jar.encode())
+        (d / "tlasm.json").write_text(json.dumps({"tlasm": 1, "files": [jar], **manifest}))
+        for args in [["init", "-q"], ["add", "-A"], ["commit", "-qm", "c"]]:
+            subprocess.run(["git", *args], cwd=d, env=env, check=True, capture_output=True)
+        return {"git": f"file://{d}", "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=d, env=env, check=True,
+                                                              capture_output=True, text=True).stdout.strip()}
+
+    inner = repo("Inner", "inner.jar")
+    outer = repo("Outer", "z.jar", dependencies={"Inner": inner})
+    own = repo("Own", "a.jar")
+    p = m.base / "project"
+    p.mkdir()
+    (p / "Spec.tla").write_text("")
+    (p / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"Outer": outer}, "devDependencies": {"Own": own}}))
+    check(m.ran("-backend", "tlc", "Spec", cwd=p)[0].endswith("tlc/bin/tlc"), "no lock, no jars")
+    m.run("-sync", cwd=p)
+    check(sorted(f.name for f in (p / "tlasm_modules").iterdir()) == ["Inner.tla", "Outer.tla", "Own.tla", "a.jar", "inner.jar", "z.jar"], "-sync")
+    m.run("-backend", "tlc", "-deadlock", "Spec", cwd=p)
+    java, got = m.argv()
+    root = java[:-len("/jre/bin/java")]
+    check(java.endswith("tlc/jre/bin/java"), java)
+    library = "-DTLA-Library=tlasm_modules"
+    check(got[:5] == ["-XX:+UseParallelGC", library, "-cp", f"{root}/lib/tla2tools.jar:tlasm_modules/a.jar:tlasm_modules/z.jar", "tlc2.TLC"], got)
+    check(got[5] == "-deadlock" and got[-1] == "Spec", got)
+    (p / "tlasm_modules" / "a.jar").write_bytes(b"other")
+    m.run("-backend", "tlc", "Spec", cwd=p, status=255, says=["does not match tlasm.lock"])
+    check(not m.log.exists(), "TLC ran with a jar the lock does not pin")
+    m.run("-sync", cwd=p)
+    m.run("-remove", "Own", cwd=p)
+    check(not (p / "tlasm_modules" / "a.jar").exists(), "-remove left its jar")
+    # no jar: TLC still searches tlasm_modules (#1014), unless the user gives it a library
+    m.run("-remove", "Outer", cwd=p)
+    m.run("-backend", "tlc", "Spec", cwd=p)
+    check(m.argv()[1][1:4] == [library, "-cp", f"{root}/lib/tla2tools.jar"], m.argv())
+    check(m.ran("-backend", "tlc", "Spec", cwd=p, JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0].endswith("tlc/bin/tlc"), "the user's TLA-Library was replaced")
 
 
 def apalache(m):
@@ -263,6 +315,8 @@ def refused_downloads(m):
     m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
     m.index(dict(good, sha256="abc"))
     m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
+    m.index(good, release='2026"x')   # would leave installed.json no JSON (#638)
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=["has a bad release"])
     check(not (m.home / "backends/tlc").exists() and m.leftovers() == [], f"left behind: {list(m.home.rglob('*'))}")
     # a directory with no installed.json is no install, odd_names, as one a crash leaves
     half = m.home / f"backends/tlc/5.0.0-{TARGET}/tlc/bin"
@@ -404,6 +458,13 @@ def old_release(m):
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "0.9.0", "release": "../x"}}}))
     m.run("-backend-remove", "tlc")
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not a release"])
+    # a bare name pins the newest version of the latest release, whatever the pin is (#977)
+    m.index(archive(m.base, "tlc", "2.0.0"))
+    m.index(archive(m.base, "tlc", "1.0.0"), release="20261201", path="releases/20261201/index.json")
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "1.0.0", "release": "20261201"}}}))
+    m.run("-backend-pin", "tlc", cwd=proj, says=["tlc 2.0.0"])
+    pinned = json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
+    check((pinned["version"], pinned["release"]) == ("2.0.0", "20261223"), pinned)
 
 
 def net(manyan, base):
@@ -489,6 +550,35 @@ def removed_between_checks(m):
     check(p.returncode == 0 and "tlc 1.0.0" in out, f"an install removed between two looks: exit {p.returncode}:\n{out}")
 
 
+def unsafe_entries(m):
+    """A link that leads outside the install, by whatever way, or a FIFO is
+    refused; one that stays inside is not (#1037)."""
+    def built(name, *extra):
+        entry = archive(m.base, name, "1.0.0")
+        path = Path(entry["url"][len("file://"):])
+        with tarfile.open(path, "w:gz") as t:
+            exe = tarfile.TarInfo(f"{name}/bin/{name}")
+            exe.mode, exe.size = 0o755, len(FAKE.encode())
+            t.addfile(exe, io.BytesIO(FAKE.encode()))
+            for member, kind, to in extra:
+                info = tarfile.TarInfo(f"{name}/{member}")
+                info.type, info.linkname = kind, to
+                t.addfile(info)
+        return dict(entry, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+    link = tarfile.SYMTYPE
+    bad = [built("absolute", ("l", link, "/etc")), built("up", ("l", link, "../../..")),
+           built("chain", ("a", link, "c/../.."), ("c", link, ".")), built("dangling", ("l", link, "../../nothing")),
+           built("loop", ("l", link, "l")), built("fifo", ("p", tarfile.FIFOTYPE, ""))]
+    good = built("good", ("lib", link, "bin"), ("top", link, ".."), ("l", link, "lib/../bin/good"), ("none", link, "bin/none"))
+    m.index(*bad, good)
+    for e in bad:
+        m.run("-backend-install", e["checker"], status=255, says=["cannot unpack"])
+        check(not (m.home / "backends" / e["checker"]).exists(), f"{e['checker']} was installed")
+    m.run("-backend-install", "good")
+    check(m.leftovers() == [], m.leftovers())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
@@ -497,7 +587,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks, unsafe_entries]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

@@ -1,0 +1,31 @@
+Finished computing initial states: 2 distinct state generated.
+Error: Temporal property FairLt was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Init line 10, col 9 to line 10, col 27 of module simulate_view_tlc_crash>
+/\ x = 1
+/\ y = 0
+
+State 2: <B line 12, col 6 to line 12, col 21 of module simulate_view_tlc_crash>
+/\ x = 0
+/\ y = 0
+
+State 3: <C line 13, col 6 to line 13, col 26 of module simulate_view_tlc_crash>
+/\ x = 1
+/\ y = 0
+
+State 4: <B line 12, col 6 to line 12, col 21 of module simulate_view_tlc_crash>
+/\ x = 0
+/\ y = 0
+
+State 5: <A line 11, col 6 to line 11, col 31 of module simulate_view_tlc_crash>
+/\ x = 1
+/\ y = 0
+
+Back to state 2: <B line 12, col 6 to line 12, col 21 of module simulate_view_tlc_crash>
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+exit 13

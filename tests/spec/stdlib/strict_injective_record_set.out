@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 46 of module strict_injective_record_set failed.
+The argument of IsInjective should be a function, but instead it is:
+{[p |-> 1, q |-> 2]}
+exit 10
