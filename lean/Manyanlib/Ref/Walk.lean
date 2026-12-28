@@ -224,10 +224,31 @@ theorem Ctx.constLevel_w {c1 c2 : Ctx} (hw : c1.w = c2.w) : c1.constLevel = c2.c
   | zero => funext ρ e; cases e <;> rfl
   | succ n ih => funext ρ e; cases e <;> simp only [Ctx.constLevel, l, a, hw, ih]
 
-/-- Two contexts: the same world, related oracles, and related answers
+/-- Whether an expression is of constant level depends on the definitions and variables alone. -/
+theorem Ctx.constLevel_defs {c1 c2 : Ctx} (hd : c1.w.defs = c2.w.defs) (hv : c1.w.vars = c2.w.vars) : c1.constLevel = c2.constLevel := by
+  have l : c1.lookup = c2.lookup := by funext ρ x; unfold Ctx.lookup; rw [hd]
+  have a : c1.arg = c2.arg := by funext ρ e; unfold Ctx.arg; rw [hd]
+  funext n
+  induction n with
+  | zero => funext ρ e; cases e <;> rfl
+  | succ n ih => funext ρ e; cases e <;> simp only [Ctx.constLevel, l, a, hd, hv, ih]
+
+/-- Two worlds the evaluator reads alike: the same definitions and
+variables, and for `ENABLED` the same universe and answer, or the first
+has neither and `r` takes its `unknown` for any answer (so the first
+evaluates only where the second does). -/
+structure WRel (r : Rel) (w1 w2 : World) : Prop where
+  defs : w1.defs = w2.defs
+  vars : w1.vars = w2.vars
+  enabled : (w1.states = w2.states ∧ w1.enabled = w2.enabled) ∨
+    (w1.states = none ∧ w1.enabled = none ∧ ∀ {α : Type} (why : String) (b : M α), r.R (.error (.unknown why)) b)
+
+theorem WRel.refl (r : Rel) (w : World) : WRel r w w := ⟨rfl, rfl, .inl ⟨rfl, rfl⟩⟩
+
+/-- Two contexts: worlds read alike, related oracles, and related answers
 at related states. -/
 structure CRel (r : Rel) (E : St → St → Prop) (c1 c2 : Ctx) : Prop where
-  w : c1.w = c2.w
+  w : WRel r c1.w c2.w
   S : SRel r c1.w.vars E
   O : ORel r c1.O c2.O
   ev : ∀ σ1 σ2, E σ1 σ2 → ∀ ρ e, r.R (c1.ev σ1 ρ e) (c2.ev σ2 ρ e)
@@ -284,15 +305,15 @@ variable {r : Rel} {E : St → St → Prop} {c1 c2 : Ctx} (h : CRel r E c1 c2)
 include h
 
 theorem lookup_eq : c1.lookup = c2.lookup := by
-  funext ρ x; unfold Ctx.lookup; rw [h.w]
+  funext ρ x; unfold Ctx.lookup; rw [h.w.defs]
 
 theorem arg_eq : c1.arg = c2.arg := by
-  funext ρ e; unfold Ctx.arg; rw [h.w]
+  funext ρ e; unfold Ctx.arg; rw [h.w.defs]
 
 theorem whole_rel {α} {σ1 σ2} (hσ : E σ1 σ2) (why) {k1 k2 : St → M α} (hk : ∀ σ, r.R (k1 σ) (k2 σ)) :
     r.R (c1.whole σ1 why k1) (c2.whole σ2 why k2) := by
   rcases h.S.whole hσ with rfl | ⟨hu, hr⟩
-  · unfold Ctx.whole Ctx.unfinished; rw [h.w]; exact r.ite r.refl (hk _)
+  · unfold Ctx.whole Ctx.unfinished; rw [h.w.vars]; exact r.ite r.refl (hk _)
   · unfold Ctx.whole; rw [ite_eq_left (show c1.unfinished σ1 = true from hu)]; exact hr _ _
 
 theorem distinct_rel (vs) : r.R (c1.distinct vs) (c2.distinct vs) := by
@@ -418,7 +439,7 @@ theorem strict_rel (o vs) : r.R (c1.strict o vs) (c2.strict o vs) := by
     | walk
 
 theorem unchanged_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ e) : r.R (c1.unchanged σ1 ρ e) (c2.unchanged σ2 ρ e) := by
-  unfold Ctx.unchanged; rw [← h.S.primed hσ, Ctx.constLevel_w h.w]; walk
+  unfold Ctx.unchanged; rw [← h.S.primed hσ, Ctx.constLevel_defs h.w.defs h.w.vars]; walk
 
 theorem lookupIn_rel (a) : ∀ g, r.R (c1.lookupIn a g) (c2.lookupIn a g)
   | [] => r.refl
@@ -439,12 +460,23 @@ include h
 
 theorem op_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ o args) : r.R (c1.op σ1 ρ o args) (c2.op σ2 ρ o args) := by
   unfold Ctx.op Ctx.op.strictOp
-  rw [lookup_eq h, arg_eq h, h.w, ← h.S.primed hσ]
-  walk
+  rw [lookup_eq h, arg_eq h, ← h.S.primed hσ]
+  try rw [h.w.defs]
+  try rw [h.w.vars]
+  rcases h.w.enabled with ⟨hs, he⟩ | ⟨hs, he, hu⟩
+  · try rw [hs]
+    try rw [he]
+    walk
+  · rw [hs, he]
+    dsimp only
+    walk
+    all_goals exact hu _ _
 
 theorem eval_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ e) : r.R (c1.eval σ1 ρ e) (c2.eval σ2 ρ e) := by
   unfold Ctx.eval
-  rw [lookup_eq h, h.w]
+  rw [lookup_eq h]
+  try rw [h.w.defs]
+  try rw [h.w.vars]
   cases e <;> dsimp only
   all_goals first
     | exact op_rel h hσ _ _ _
@@ -466,7 +498,15 @@ theorem tie_w {O w n} : (tie O w n).w = w := by cases n <;> rfl
 /-- Depths whose answers are related give related answers one level deeper. -/
 theorem CRel.succ {r : Rel} {E} {O1 O2 w n1 n2} (h : CRel r E (tie O1 w n1) (tie O2 w n2))
     (hO : ORel r O1 O2) : CRel r E (tie O1 w (n1 + 1)) (tie O2 w (n2 + 1)) :=
-  ⟨rfl, (tie_w (O := O1) (w := w) (n := n1)) ▸ h.S, hO, fun _ _ hσ ρ e => r.map _ (Ctx.eval_rel h hσ ρ e), Ctx.member_rel h,
+  ⟨WRel.refl r w, (tie_w (O := O1) (w := w) (n := n1)) ▸ h.S, hO, fun _ _ hσ ρ e => r.map _ (Ctx.eval_rel h hσ ρ e), Ctx.member_rel h,
+   Ctx.equal_rel h, Ctx.apply_rel h⟩
+
+/-- Depths whose answers are related, in worlds read alike, give related
+answers one level deeper. -/
+theorem CRel.succ_world {r : Rel} {E} {O1 O2 w1 w2 n1 n2} (h : CRel r E (tie O1 w1 n1) (tie O2 w2 n2))
+    (hO : ORel r O1 O2) : CRel r E (tie O1 w1 (n1 + 1)) (tie O2 w2 (n2 + 1)) :=
+  ⟨(tie_w (O := O1) (w := w1) (n := n1)) ▸ (tie_w (O := O2) (w := w2) (n := n2)) ▸ h.w,
+   (tie_w (O := O1) (w := w1) (n := n1)) ▸ h.S, hO, fun _ _ hσ ρ e => r.map _ (Ctx.eval_rel h hσ ρ e), Ctx.member_rel h,
    Ctx.equal_rel h, Ctx.apply_rel h⟩
 
 end Manyanlib.Ref
