@@ -12,6 +12,8 @@ Passed(j) == m = 0 /\ m' = j
 Passes(i) == Passed(i)
 Early(i) == i > 0 /\ Passed(i)
 Unused(i) == m = 0 /\ m' = 1
+RECURSIVE Sum(_, _)
+Sum(i, n) == IF n = 0 THEN i ELSE Sum(n, n - 1) + i
 Next == \E i \in 1..2 :
            /\ s < 2
            /\ s' = s + 1
@@ -19,6 +21,7 @@ Next == \E i \in 1..2 :
               \/ Passes(i)
               \/ Early(i)
               \/ Unused(i)
+              \/ m' = Sum(i, 2)
 ====
 INIT Init
 NEXT Next
