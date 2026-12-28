@@ -1227,6 +1227,11 @@ Not proved there yet:
   `ENABLED` would have to join `Core`, read at the primed state, with `Gen`'s enumeration
   and the correspondence with `den` proved for it: a change to the fragment, not a case of
   `BoxOk.atoms`.
+  `ENABLED` in the next-state action stays open (row 33b parked): `ENABLED`'s oracle unfolds a
+  recursive operator past the stage a recursive body is proved at, and `Core` cannot see whether
+  `ENABLED`'s argument reaches a recursive operator. A checked reach flag would need a soundness
+  theorem, an R-weakening lemma across `Core`, `SetE`, `FcnE` and `PartE`. The lemmas of 33a
+  (`enabled_oracle_rep`, `Spec/EnabledRep.lean`) are in place for whoever picks it up.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
