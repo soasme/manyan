@@ -31645,6 +31645,7 @@ static int worker_emit(void) {
     return 0;
 }
 
+static int mergeable(const Found *f, int nfound);
 static void worker_expand(int idx) {
     as_worker = 1, cov_noting = coverage >= 0;
     w_unit = idx;
@@ -31681,6 +31682,9 @@ static void worker_expand(int idx) {
     eval_restore(saved);
     as_worker = cov_noting = 0;
     if (w_n + printed_room(w_printed.n) > results_room()) w_clean = 0;
+    /* The search expands again a state with a successor whose invariant was
+       not checked: what this worker then keeps would count twice. */
+    if (w_clean && (nundos || npossibles) && !mergeable((const Found *)(results[w_id] + head + 3 * sizeof(int)), w_found)) w_clean = 0;
     registers_kept(w_clean);
     for (int i = 0; i < npossibles && !w_clean; i++) possible_counts[i] = possibles_before[i];   /* the search counts them */
     while (!w_clean && ncov_undos) ncov_undos--, *cov_undos[ncov_undos].at -= cov_undos[ncov_undos].by;
