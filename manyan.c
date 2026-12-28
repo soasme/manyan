@@ -1165,8 +1165,9 @@ struct ManyanValue {
     union {
         int64_t i;           /* V_BOOL, V_INT, V_STR, V_MODEL (string id) */
         struct { int neg; uint32_t w[15]; } big;   /* V_BIG: its magnitude in n limbs, least first, the last not 0 */
-        struct { Value **elems; uint64_t hash; Expr *source; Value *product; } set;   /* V_SET, sorted, distinct */
-        /* product: the s1 \X ... \X sn TLC keeps, held enumerated */
+        struct { Value **elems; uint64_t hash; Expr *source; Value *product; int64_t *cost; } set;   /* V_SET, sorted, distinct */
+        /* product: the s1 \X ... \X sn TLC keeps, held enumerated; cost: with
+           -coverage, that of the {...} that made it (cov_enumerate) */
         struct { Value **keys, **vals; uint64_t hash; Expr *source; int *kept; } fcn;
         /* kept: for a function @@ made, the place in keys of each pair as written, the order TLC
            keeps until it normalizes the function; else NULL */
@@ -2475,6 +2476,14 @@ static int veq(Value *a, Value *b) {
 }
 
 /* ---------------------------------------------------------------- sets */
+
+static inline void cov_inc(int64_t *at, int64_t by);
+
+/* TLC's cost of a set written out, {...}: one for each element an
+   enumeration takes, and one for coming to its end. */
+static inline void cov_enumerate(Value *s, int64_t taken) {
+    if (s->kind == V_SET && s->u.set.cost) cov_inc(s->u.set.cost, taken);
+}
 
 static Value *mk_set(int n) {
     Value *v = NEW(Value);
@@ -13153,6 +13162,7 @@ static Value *bounds_domain(Bound *bs, int nb, Ctx c) {
     dom->u.l.names = NEWN(Value *, 2 * total);
     for (int i = 0; i < nb; i++) {
         Value *set = eval(bs[i].set, c);
+        cov_enumerate(set, set->n + 1);
         for (int j = 0; j < (bs[i].tuple ? 1 : bs[i].n); j++) dom->u.l.names[total + k++] = set;
     }
     return total == 1 ? dom->u.l.names[1] : dom;
@@ -14066,11 +14076,14 @@ static int for_bindings(Bound *bs, int nb, Ctx c, Expr *map, BindFn fn, void *da
             return each_subset(base, subset_bind_fn, &b);
         }
         s = enumerate(s);
-        for (int i = 0; i < s->n; i++) {
+        int i = 0, stop = 0;
+        for (; i < s->n && !stop; i++) {
             limit_poll();
-            if (fn((Ctx){mk_binding(bs[0].defs[0], s->u.set.elems[i], c.env), c.inst}, data)) return 1;
+            stop = fn((Ctx){mk_binding(bs[0].defs[0], s->u.set.elems[i], c.env), c.inst}, data);
         }
-        return 0;
+        /* As TLC's: a quantifier's enumeration is one element ahead of it. */
+        cov_enumerate(s, (fn == exists_fn || fn == forall_fn) && i < s->n ? i + 1 : s->n + 1);
+        return stop;
     }
     int total = bounds_total(bs, nb);
     if (total == 0) return fn(c, data);
@@ -14087,6 +14100,13 @@ static int for_bindings(Bound *bs, int nb, Ctx c, Expr *map, BindFn fn, void *da
         }
     }
     if (empty) return 0;
+    /* As TLC's, each name's set is enumerated once for every binding of the
+       names after it: the cost of coming to it, then of each pass. */
+    int64_t passes = 1;
+    for (k = total - 1; coverage >= 0 && k >= 0; k--) {
+        cov_enumerate(sets[k], passes * (sets[k]->n + 1) + (k < total - 1));
+        passes = passes * sets[k]->n > INT32_MAX ? INT32_MAX : passes * sets[k]->n;
+    }
     for (;;) {
         limit_poll();
         Env *env = c.env;
@@ -14889,8 +14909,16 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
         for (int i = 0; i < a->u.l.a->n; i++) member_as_held(a->u.l.a->u.set.elems[i], e->args[1], b, &c);
     if (e->kind == K_SUBSETEQ) {
         if (!is_set(a) || user_set(a)) fail_at(e, "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.");
-        return BOOLV(subseteq(a, b));
+        int in = subseteq(a, b);
+        if (a->kind == V_SET && a->u.set.cost) {   /* as TLC, up to the first not in T */
+            int i = 0;
+            while (i < a->n && (in || set_member(a->u.set.elems[i], b))) i++;
+            cov_enumerate(a, i + 1);
+        }
+        return BOOLV(in);
     }
+    /* As TLC, a union of two sets held takes T's elements one by one. */
+    if (e->kind == K_CUP && reducible(a) && a->n && reducible(b)) cov_enumerate(b, b->n + 1);
     int ka = e->kind == K_CUP && s ? held_kind(a) : -1;
     Value *r = ka == V_FCN || ka == V_SET || ka == V_TUPLE ? cup_written(e, a, b, c)
              : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(a, b) : set_minus(a, b);
@@ -15312,6 +15340,7 @@ static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     l->u.l.env = c.env;
     l->u.l.inst = c.inst;
     l->u.l.made_in = reducible(s) ? NULL : made_in();
+    cov_enumerate(s, s->n + 1);
     /* As in TLC, a filter of a set of its elements or an interval is
        computed at once; another is lazy, membership evaluating the
        predicate on that element only. */
@@ -15447,8 +15476,12 @@ static __attribute__((noinline)) Value *ev_choose(Expr *e, Ctx c) {
             if (!fit) continue;
             for (int j = 0; j < b->n; j++) env = mk_binding(b->defs[j], x->u.fcn.vals[j], env);
         }
-        if (expected_bool(eval(e->args[0], (Ctx){env, c.inst}), e)) return x;
+        if (expected_bool(eval(e->args[0], (Ctx){env, c.inst}), e)) {
+            cov_enumerate(s, i + 1);
+            return x;
+        }
     }
+    cov_enumerate(s, s->n + 1);
     GenValue *any = NULL;   /* Apalache's: some element, the one symbolic checking chose, in this step if it chose one */
     for (int i = 0; i < ngen_values; i++)
         if (gen_values[i].e == e && (!any || gen_values[i].step == gen_step)) any = &gen_values[i];
@@ -19034,11 +19067,6 @@ static int gen_member_large(int var, Value *s, Cont *k) {
     return each_product(s, product_sets(s, NULL), gen_member_reused, &g);
 }
 
-/* With coverage, the cost of the set gen_member enumerates, one written as
-   its elements: each counted, and its end. */
-static int64_t *cov_taken;
-static inline void cov_inc(int64_t *at, int64_t by);
-
 static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     /* TLC enumerates any set it can, failing there for an infinite one. */
     if (!is_set(s) || user_set(s))
@@ -19046,6 +19074,7 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     if (choosing()) {
         Order o;
         order_begin(&o, s);
+        cov_enumerate(s, s->n + 1);
         for (Big i = 0; i < o.size; i++) {
             int r = gen_assign(var, order_next(&o), k);
             if (r || sim_kept()) return r;
@@ -19053,8 +19082,6 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
         return 0;
     }
     int r = 0;
-    int64_t *taken = cov_taken;
-    cov_taken = NULL;
     /* Sliced among workers, each would walk all of a large set before its
        first state is checked: left to one process. */
     if (slice_counting && too_large(s)) fail("A set this large is taken by one process.");
@@ -19071,7 +19098,7 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
         s = elements(s);
         int i = 0;
         for (; i < s->n && !r; i++) if (!slicing || choice_take()) r = gen_assign(var, s->u.set.elems[i], k);
-        if (r && taken) cov_inc(taken, i - s->n - 1);   /* as TLC's, stopped there */
+        cov_enumerate(s, r ? i : s->n + 1);
     }
     if (slicing) choice_depth--;
     return r;
@@ -30511,24 +30538,18 @@ static void cov_arg_used(CovArg *a) {
 
 static int cov_rest(Cov *leaf, Cont *k);
 
-/* Whether s is the set of one of e's bounds. */
-static int cov_bound_set(Expr *e, Expr *s) {
-    for (int i = 0; e && i < e->nb; i++) if (e->bounds[i].set == s) return 1;
-    return 0;
-}
-
 /* As TLC's enumeration of [S -> T], v, at n: each function it makes costs
    one for each of S, and T's enumerations, one for each of S, as written
    an odometer, cost T's set one for each step of each. */
-static void cov_fcnset(Cov *n, Expr *e, Value *v) {
+static void cov_fcnset(Cov *n, Value *v) {
     if (!enumerable(v->u.l.a) || !enumerable(v->u.l.b)) return;   /* TLC fails enumerating it */
     int64_t d = set_size(v->u.l.a), r = set_size(v->u.l.b), p = 1;
     if (d < 0 || r < 0) return;
     if (!d) { cov_inc(&n->cost, 1); return; }
     if (!r) return;
-    Cov *t = e->args[1]->kind == X_SETENUM ? cov_find(n, e->args[1]) : NULL;
+    int64_t *t = v->u.l.b->kind == V_SET ? v->u.l.b->u.set.cost : NULL;
     for (int64_t i = 0; i < d; i++) {
-        if (t) cov_inc(&t->cost, 1 + p * r + (i ? p : 0));   /* the first, the steps, the steps after a reset */
+        if (t) cov_inc(t, 1 + p * r + (i ? p : 0));   /* the first, the steps, the steps after a reset */
         p = p * r > INT32_MAX ? INT32_MAX : p * r;
     }
     cov_inc(&n->cost, d * p);
@@ -30617,10 +30638,8 @@ static Value *eval_cov(Expr *e, Ctx c) {
     if (tested) cov_looked_up = NULL;
     if (error_check && e == error_check->tracked) possible_held = 1;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
-    if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
-        cov_inc(&n->cost, elements(v)->n + 1),   /* as TLC's, enumerated to its end */
-        cov_taken = e == cov_enumerated ? &n->cost : NULL;
-    if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, e, v);
+    if (n && n != at && e->kind == X_SETENUM && v->kind == V_SET) v->u.set.cost = &n->cost;
+    if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, v);
     cov_at = at;
     return v;
 }
@@ -53868,7 +53887,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(cov_taken); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
