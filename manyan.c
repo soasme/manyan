@@ -32404,15 +32404,37 @@ static void dist_drop(int i, const char *why) {
     for (int b = 0; b < ndist_batches; b++) if (dist_batches[b].peer == i) dist_batches[b].peer = -1;   /* sent again */
 }
 
-/* Lets the workers go, told the check has ended: one whose connection
-   closes untold says its coordinator is gone. */
-static void dist_stop(void) {
+/* Tells the workers the check has ended and waits, ten seconds at most,
+   for each to close: one closed here with its results still coming would be
+   reset, its DIST_END lost, and it would say its coordinator is gone. */
+static void dist_let_go(void) {
     for (int i = 0; i < npeers; i++)
-        if (peers[i].fd >= 0) {
-            dist_end(&peers[i].out, dist_begin(&peers[i].out, DIST_END));
-            dist_flush(&peers[i]);
-            dist_drop(i, NULL);
+        if (peers[i].fd >= 0) dist_end(&peers[i].out, dist_begin(&peers[i].out, DIST_END));
+    struct pollfd *fds = xmalloc(sizeof *fds * (size_t)(npeers ? npeers : 1));
+    for (time_t until = time(NULL) + 10; time(NULL) <= until;) {
+        int open = 0;
+        for (int i = 0; i < npeers; i++) {
+            Peer *w = &peers[i];
+            if (w->fd >= 0) dist_flush(w), open++;
+            if (w->fd >= 0 && !w->out.n) shutdown(w->fd, SHUT_WR);
+            fds[i] = (struct pollfd){.fd = w->fd, .events = (short)(POLLIN | (w->out.n ? POLLOUT : 0))};
         }
+        if (!open) break;
+        if (poll(fds, (nfds_t)npeers, 100) <= 0) continue;
+        for (int i = 0; i < npeers; i++) {
+            char unread[4096];
+            if (peers[i].fd < 0 || !(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+            ssize_t k = read(peers[i].fd, unread, sizeof unread);
+            if (!k || (k < 0 && errno != EAGAIN && errno != EINTR)) dist_drop(i, NULL);
+        }
+    }
+    xfree(fds);
+    for (int i = 0; i < npeers; i++)
+        if (peers[i].fd >= 0) dist_drop(i, NULL);
+}
+
+static void dist_stop(void) {
+    dist_let_go();
     if (dist_listener >= 0) close(dist_listener);
     dist_listener = -1;
     npeers = ndist_batches = dist_serial = dist_clash = 0;
