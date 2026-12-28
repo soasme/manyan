@@ -19,6 +19,8 @@ mkdir -p "$prefix/src" "$prefix/include" "$prefix/lib"
 prefix=$(cd "$prefix" && pwd)
 src=$prefix/src
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+# each library's build is quiet unless it fails
+trap '[ $? = 0 ] || tail -n 60 "$(ls -t "$src"/*.log | head -n 1)" >&2' EXIT
 
 fetch() { # name url sha256
   curl -fsSL --retry 5 --retry-all-errors -o "$src/$1.tar.gz" "$2"
