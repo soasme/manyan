@@ -669,12 +669,17 @@ expanding a state, a worker sets and reads its own; Init, `ASSUME` and the
 postconditions set all of them and read worker 0's, which is Manyan's; and
 `TLCGet("all")` and `"all:named"` give each register's value in each of
 the N workers. What a worker set expanding a state that Manyan expands
-again is undone first, so each expansion counts once; an invariant that
-sets a register Manyan checks itself, as each state's is checked once. For a
-register only such an invariant sets, `TLCGet("all")` gives each worker the
-value Manyan set if it set it more than once, always to the same, as TLC's
-workers would each hold it, and otherwise, as for a count, Manyan's value
-alone. In a worker,
+again is undone first, so each expansion counts once. An invariant that
+sets a register is checked, once for each new state, by the worker that
+claims it, as TLC's: which workers have the register, and a count's split
+between them, are the scheduling's, and a postcondition reads worker 0's
+alone, as TLC does. Under `-strict`, `SYMMETRY`, a view, `-coverage` or `-coordinator`, and
+where the action set that register for the same state, Manyan checks the
+invariant itself, so worker 0 has what it set; for a stable answer, that a
+flag set on any state reads `TRUE` or a count is whole, use `-strict` (or
+`-workers 1`). Where the search alone set a register, `TLCGet("all")` gives
+each worker that value if it was set more than once, always to the same, as
+TLC's workers would each hold it, and otherwise worker 0's alone. In a worker,
 `TLCGet("distinct")`, `"queue"`, `"diameter"`, `"generated"` and
 `"stats"` give the counts as its level began, as TLC's workers read counts
 the others change, and `TLCGet("stats").worker` is the worker's number.
