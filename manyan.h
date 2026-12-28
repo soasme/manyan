@@ -263,7 +263,8 @@ ManyanNode manyan_ir_replace_in(ManyanIR *, const char *module, const char *cons
    with its root module and model for options' spec and config. */
 int manyan_check_ir(const ManyanIR *, const ManyanOptions *);
 int manyan_explore_ir(const ManyanIR *, const ManyanOptions *);
-/* manyan_check_ir with a command line's arguments, SPEC any name; not where manyan.c has -DMANYAN_NO_MAIN. */
+/* manyan_check_ir with a command line's arguments, SPEC any name; manyan-cli.c's,
+   not the library's. */
 int manyan_check_ir_args(const ManyanIR *, int argc, char **argv);
 /* The last check's error: its message as printed, and where it is (the
    first location the message names, else the innermost expression TLC
@@ -356,5 +357,30 @@ void manyan_fail(ManyanCall *, const char *fmt, ...);
 __attribute__((noreturn, format(printf, 2, 3)))
 #endif
 void manyan_throw(ManyanCall *, const char *fmt, ...);
+
+/* == The command line's ==
+   What manyan-cli.c, the manyan command, reaches beyond the above. */
+void manyan_set_vacuity(int on);                     /* -vacuity, until set again */
+void manyan_set_fp_width(int bits);                  /* -fpwidth: 96 or 128, or 0 for 64 */
+void manyan_set_fp_stop(int on);                      /* -fpstop: 1 until set again */
+void manyan_set_partitions(int n);                    /* -partitions, until set again */
+void manyan_set_memory_default(int on);              /* on Linux, a check without -memory takes one (#1518) */
+void manyan_set_validate_report(const char *path);   /* -validateReport's file, or NULL; not copied */
+void manyan_set_ir_roundtrip(void);                  /* -ir-roundtrip, a test */
+void manyan_set_jit(long after);                     /* -jit; after >= 0 builds after that many expansions */
+/* -coordinator PORT with its command line, which workers of other machines
+   are sent; not copied. manyan_join runs one of those, as -join, options
+   reading that command line into ManyanOptions, -1 when it has. */
+void manyan_set_coordinator(const char *port, int argc, char **argv);
+int manyan_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *));
+/* On SIGINT, SIGTERM, SIGHUP or SIGPIPE: clean is called, and the process pid
+   is ended first, 0 for none. */
+void manyan_scratch_on_signal(void (*clean)(void));
+void manyan_child_on_signal(long pid);
+/* The tlasm project dir is in: the directory, ending in /, with a tlasm.json,
+   or NULL. The caller frees it. */
+char *manyan_tlasm_root(const char *dir);
+/* v in JSON, as -result writes it. The caller frees it. */
+char *manyan_value_json(ManyanValue *v);
 
 #endif

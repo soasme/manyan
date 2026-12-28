@@ -31,8 +31,8 @@ built for macOS, Linux and Windows. To build from source:
 
 ```sh
 make                          # builds ./manyan; needs a C11 compiler
-make install                  # installs to /usr/local/bin
-make install PREFIX=~/.local  # or to ~/.local/bin
+cp manyan ~/.local/bin/       # the command, anywhere on your PATH
+make install                  # the C library and its headers, under /usr/local
 ```
 
 ## A first check
@@ -166,7 +166,8 @@ transformation, as of the states of a system.
 ## Layout
 
 ```
-manyan.c, manyan.h          the checker and its C API
+manyan.c, manyan.h          the checker library and its C API
+manyan-cli.c                the manyan command
 manyan-std.c, manyan-std.h  the operators TLC computes in Java, on that API
 crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs

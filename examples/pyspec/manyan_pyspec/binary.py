@@ -14,7 +14,7 @@ import manyan
 from manyan_pyspec import build, read
 
 FLAGS = ["-O2", "-std=c11", "-pthread"]
-SOURCES = ("manyan.c", "manyan-std.c")
+SOURCES = ("manyan-cli.c", "manyan.c", "manyan-std.c")
 HEADERS = ("manyan.h", "manyan-std.h")
 NOT_BUILDING = {"manyan_ir_new", "manyan_ir_free", "manyan_ir_error"}
 
@@ -114,7 +114,8 @@ def executable(c: str, out: Path) -> None:
     if wheel:
         include, library = shipped, [shipped / "libmanyan.a"]
     else:   # main renamed, not MANYAN_NO_MAIN: the command line's options go with it
-        include, library = sources, [compiled(sources / "manyan.c", compiler, [*FLAGS, "-Dmain=manyan_main"]),
+        include, library = sources, [compiled(sources / "manyan-cli.c", compiler, [*FLAGS, "-Dmain=manyan_main"]),
+                                     compiled(sources / "manyan.c", compiler, FLAGS),
                                      compiled(sources / "manyan-std.c", compiler, FLAGS)]
     with tempfile.TemporaryDirectory() as scratch:
         main = Path(scratch) / "spec.c"

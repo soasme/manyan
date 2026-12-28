@@ -22,7 +22,7 @@ jobs:
           for side in new old; do
             ref=${{ inputs.new }}; [ $side = old ] && ref=${{ inputs.old }}
             git worktree add -q ../$side "origin/$ref" 2>/dev/null || git worktree add -q ../$side "$ref"
-            (cd ../$side && cc -O2 -w manyan.c manyan-std.c -lm -lpthread -o manyan)
+            (cd ../$side && cc -O2 -w manyan*.c -lm -lpthread -o manyan)
           done
           make .obj/Examples-$(sed -n 's/^EXAMPLES_REV = //p' Makefile)
       - run: python3 tests/sweep.py ../new/manyan ../old/manyan .obj/Examples-* --seconds ${{ inputs.seconds }} | tee sweep.txt
