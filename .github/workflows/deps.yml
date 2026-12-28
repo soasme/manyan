@@ -29,6 +29,7 @@ jobs:
       - name: Static, and trusting what the system trusts
         run: |
           d=$(dirname .obj/deps/*/link_test)
+          ls -l $d/link_test
           if ldd $d/link_test; then echo "::error::link_test is not static"; exit 1; fi
           sudo cp $d/certs/ca.pem /usr/local/share/ca-certificates/manyan-test.crt
           sudo update-ca-certificates
