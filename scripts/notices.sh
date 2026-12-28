@@ -26,8 +26,12 @@ for lib in libcurl.a libarchive.a; do
   esac
 done
 
-case $linked in
-  */libc.a*)
+# Cygwin's libm.a and the like are names of its own library, not glibc's
+system=$(uname)
+case $system in CYGWIN*) glibc= ;; *) glibc=glibc ;; esac
+
+case $glibc:$linked in
+  glibc:*/libc.a*)
     {
       printf '\n== glibc %s\nhttps://sourceware.org/git/glibc.git\n\n' "$(dpkg-query -W -f='${Version}' libc6-dev)"
       echo "Linked statically. This program's own source, to link it with another glibc,"
@@ -43,7 +47,9 @@ for path in $linked; do
   case $path in */w32api/*) continue ;; esac
   archive=${path##*/}
   case $archive in
-    libc.a | libm.a | libm-[0-9]*.a | libmvec.a | libpthread.a | libdl.a | librt.a) name=glibc ;;
+    libc.a | libm.a | libm-[0-9]*.a | libmvec.a | libpthread.a | libdl.a | librt.a)
+      [ -n "$glibc" ] || continue # cygwin1.dll's
+      name=glibc ;;
     # GPL with the runtime library exception: no notice owed
     libgcc.a | libgcc_eh.a) continue ;;
     # cygwin1.dll's, noticed with it (notices_dll.sh)
