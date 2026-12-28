@@ -30,6 +30,8 @@ Cygwin; and `CSVRead`'s delimiter is a regular expression of characters,
 `.`, `[...]` and escapes, each perhaps followed by `*`, `+` or `?`, with no
 groups, alternatives or counts.
 
+The one-line install is `curl -fsSL https://manyan.julin.ai/install.sh | sh`,
+which puts the release binary in `~/.local/bin` on macOS and Linux.
 `pip install manyan` installs the executable a release ships, onto the
 PATH; `python/wheel.py` packs it. `npm install @soasme/manyan` is Manyan compiled
 to WebAssembly with Emscripten (`make wasm`), which runs in a browser or
