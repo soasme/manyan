@@ -24,6 +24,7 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16692,7 +16693,9 @@ static int starting;   /* the model is being read: TLC's checker, which TLCGet a
    its workers has its own: a worker expanding a state sets and reads its
    own, the checker otherwise (Init, ASSUME, postconditions) sets all and
    reads worker 0's. A simulation is TLC's with one worker. */
-typedef struct { int64_t key; Buf val; } Register;
+/* repeated: the search alone set it to its value again; varied: worker 0 set
+   it to more than one value, or expanding a batch as a worker does */
+typedef struct { int64_t key; Buf val; int repeated, varied; } Register;
 typedef struct { Register *r; int n; } Registers;
 static Registers *registers;   /* each TLC worker's */
 static int nregisters;
@@ -16756,6 +16759,9 @@ static void register_set(Value *k, Value *v) {
     encoding_register = 0;
     if (as_worker) {
         Buf *b = register_in(rs, key, 1);
+        Register *r = (Register *)((char *)b - offsetof(Register, val));
+        if (in_worker || (b->n && (b->n != val.n || memcmp(b->s, val.s, val.n)))) r->varied = 1;
+        else if (b->n) r->repeated = 1;
         xfree(b->s);
         *b = val;
         return;
@@ -16782,19 +16788,26 @@ static void registers_kept(int keep) {
     nundos = 0;
 }
 /* TLCGet("all") or "all:named": the numbered or named registers, each to
-   the tuple of its value in each worker; as TLC, those worker 0 has. */
+   the tuple of its value in each worker; as TLC, those worker 0 has. A
+   successor's invariant sets one in the search alone, worker 0, where TLC's
+   sets it in each of its workers that checks one: a worker without it has
+   worker 0's if the search alone set it, more than once and always to the
+   one value, and is left out if not, as a count's is, so what a
+   postcondition sums over the tuple is what was set. */
 static Value *registers_all(int named) {
     if (in_worker) worker_cannot();
     Registers *first = registers_of(0);
     List keys = {0}, vals = {0};
     for (int i = 0; i < first->n; i++)
         if ((first->r[i].key < 0) == named) {
-            Value *t = mk_tuple(nregisters);
-            for (int w = 0; w < nregisters; w++) {
+            int n = 0, fill = first->r[i].repeated && !first->r[i].varied;
+            for (int w = 0; w < nregisters; w++) n += fill || register_in(&registers[w], first->r[i].key, 0) != NULL;
+            Value *t = mk_tuple(n);
+            for (int w = 0, k = 0; w < nregisters; w++) {
                 Buf *b = register_in(&registers[w], first->r[i].key, 0);
-                if (!b) fail("TLCGet(%s) was undefined.", pretty(register_key(first->r[i].key)));
-                const char *p = b->s;
-                t->u.fcn.vals[w] = decode(&p);
+                if (!b && !fill) continue;
+                const char *p = b ? b->s : first->r[i].val.s;
+                t->u.fcn.vals[k++] = decode(&p);
             }
             list_add(&keys, register_key(first->r[i].key)), list_add(&vals, t);
         }
@@ -33221,6 +33234,8 @@ static void checkpoint_write(int next) {
             for (int64_t i = 0; i < ncov; i++)
                 ok &= cp_fwrite(&cov_all[i]->count, sizeof(int64_t), 1, f) == 1 && cp_fwrite(&cov_all[i]->cost, sizeof(int64_t), 1, f) == 1;
         }
+        ok &= cp_fwrite(&npicked_explored, sizeof npicked_explored, 1, f) == 1;   /* PickSuccessor's states marked explored */
+        ok &= cp_fwrite(picked_explored, sizeof *picked_explored, (size_t)npicked_explored, f) == (size_t)npicked_explored;
         uint64_t sums[2] = {cp_s1, cp_s2};
         ok &= fwrite(sums, sizeof sums, 1, f) == 1;   /* the sums of all before it */
         ok &= (checkpoint_gzip ? pclose(f) : fclose(f)) == 0;
@@ -33403,6 +33418,10 @@ static int recover(void) {
         }
         xfree(hll);
     }
+    checkpoint_read(f, &npicked_explored, sizeof npicked_explored, path);
+    if (npicked_explored < 0) checkpoint_bad(path, "it is damaged");
+    picked_explored = xrealloc(picked_explored, sizeof *picked_explored * (size_t)npicked_explored);
+    checkpoint_read(f, picked_explored, sizeof *picked_explored * (size_t)npicked_explored, path);
     if (gzip ? pclose(f) : fclose(f)) checkpoint_bad(path, "it is damaged");
     xfree(path);
     live_clean = h.live_clean, live_watched = h.live_watched;
@@ -42566,6 +42585,31 @@ static void live_prefix(int n) {
     expanded = saved_expanded;
 }
 
+/* Whether a partial graph tells what the whole one will: every property and
+   fairness condition is a function of the states it is evaluated in. TLCGet's
+   "queue" is not (a state not yet expanded has none, and reads 0), nor what
+   TLCSet changes, draws or prints: then the checks wait for the search to
+   end. Sound, not sharp: any TLCGet counts. */
+static int live_by_states(void) {
+    int f = 0;
+    for (int p = 0; p < ntemporal_props; p++) {
+        const Check *k = &temporal_props[p];
+        if (k->def) f |= def_scan(k->def);   /* what its parts' parameters are given too */
+        f |= expr_scan(k->expr);
+        for (Inst *i = k->ctx.inst; i; i = i->parent)
+            for (int j = 0; j < i->def->nsubst; j++) f |= expr_scan(i->def->subst_expr[j]);
+    }
+    for (int i = 0; i < nfairness; i++) f |= expr_scan(fairness[i]);
+    return !(f & (SCAN_IMPURE | SCAN_PRINTS));
+}
+
+/* The states expanded from which the violations are looked for during the
+   search; MANYAN_LIVE_LEVEL lowers it for the tests. */
+static int64_t live_level(void) {
+    const char *level = getenv("MANYAN_LIVE_LEVEL");
+    return level && atoll(level) > 0 ? atoll(level) : 1 << 20;
+}
+
 static void live_watch(int n) {
     if (n >= 65536 && n >= 2 * live_watched) {
         live_watched = expanding = n;
@@ -42578,7 +42622,7 @@ static void live_watch(int n) {
        as TLC ends it, before its first check, then at each four times as
        many, the checks costing together a third of the last; not with -minimize, whose
        shortest counterexample is the whole graph's. */
-    if (ntemporal_props && !minimize && n >= 1 << 20 && n >= 4 * live_checked) {
+    if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }

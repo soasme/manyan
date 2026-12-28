@@ -668,7 +668,11 @@ postconditions set all of them and read worker 0's, which is Manyan's; and
 `TLCGet("all")` and `"all:named"` give each register's value in each of
 the N workers. What a worker set expanding a state that Manyan expands
 again is undone first, so each expansion counts once; an invariant that
-sets a register Manyan checks itself, as each state's is checked once. In a worker,
+sets a register Manyan checks itself, as each state's is checked once. For a
+register only such an invariant sets, `TLCGet("all")` gives each worker the
+value Manyan set if it set it more than once, always to the same, as TLC's
+workers would each hold it, and otherwise, as for a count, Manyan's value
+alone. In a worker,
 `TLCGet("distinct")`, `"queue"`, `"diameter"`, `"generated"` and
 `"stats"` give the counts as its level began, as TLC's workers read counts
 the others change, and `TLCGet("stats").worker` is the worker's number.
@@ -1062,10 +1066,14 @@ Not supported, by decision, each for the reason given:
   without end: TLC makes them at its progress reports, by the clock, the
   first a few seconds in; Manyan by the states, once 2^20 are expanded and
   at each four times as many (an evaluation error in a property from 2^16,
-  each time they double; a property's `PrintT` prints at each check), so
-  the two stop at other states, with other counts and traces (with
+  each time they double; a property's `PrintT` prints at each of those),
+  so the two stop at other states, with other counts and traces (with
   `-minimize`, Manyan checks only once the search ends; with `-lncheck
-  final` only a finite counterexample stops it). A check that
+  final` only a finite counterexample stops it). A violation is looked for
+  during the search only where every property and fairness condition
+  depends on the states alone: with one that reads `TLCGet` or `TLCSet`,
+  draws a random value or prints, Manyan checks them once the search ends,
+  as a state not yet expanded has no `TLCGet("queue")` to give. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:
