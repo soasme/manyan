@@ -7,7 +7,8 @@ so `pip install manyan` gives the same program as a release, workers and all.
 FILE is the executable and anything it needs beside it (cygwin1.dll on
 Windows), or the library manyan.check loads (libmanyan.so or .dylib),
 the static one a pyspec build links (libmanyan.a) and its headers, which
-go in the package. The version is manyan.h's.
+go in the package, or a LICENSE.* of code linked into them, which goes with
+the wheel's licences. The version is manyan.h's.
 """
 import base64
 import hashlib
@@ -23,6 +24,8 @@ ROOT = HERE.parent
 def main(tag, out, *files):
     version = re.search(r'#define MANYAN_VERSION "(.*)"', (ROOT / "manyan.h").read_text()).group(1)
     dist = f"manyan-{version}"
+    licenses = [f for f in files if Path(f).name.startswith("LICENSE.")]
+    files = [f for f in files if f not in licenses]
     metadata = f"""Metadata-Version: 2.4
 Name: manyan
 Version: {version}
@@ -30,7 +33,7 @@ Summary: A fast model checker for TLA+, compatible with TLC and Apalache.
 Author: Ju Lin
 License-Expression: MIT
 License-File: LICENSE
-Project-URL: Repository, https://github.com/soasme/manyan
+{"".join(f"License-File: {Path(f).name}{chr(10)}" for f in licenses)}Project-URL: Repository, https://github.com/soasme/manyan
 Requires-Python: >=3.8
 Description-Content-Type: text/markdown
 
@@ -43,6 +46,7 @@ Description-Content-Type: text/markdown
     entries += [(f"{dist}.dist-info/METADATA", metadata.encode(), 0o644),
                 (f"{dist}.dist-info/WHEEL", wheel.encode(), 0o644),
                 (f"{dist}.dist-info/licenses/LICENSE", (ROOT / "LICENSE").read_bytes(), 0o644)]
+    entries += [(f"{dist}.dist-info/licenses/{Path(f).name}", Path(f).read_bytes(), 0o644) for f in licenses]
 
     record = f"{dist}.dist-info/RECORD"
     lines = []

@@ -136,6 +136,8 @@ jobs:
         run: |
           make cares
           make LDFLAGS=-static CARES=.obj/cares
+          # MIT: the notice goes with every binary of it
+          cp .obj/cares/c-ares-license LICENSE.c-ares
       - if: needs.changes.outputs.code == 'true'
         run: |
           python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -170,7 +172,7 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: |
           dir=manyan-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}
-          mkdir $dir && cp manyan README.md CHANGELOG.md LICENSE $dir
+          mkdir $dir && cp manyan README.md CHANGELOG.md LICENSE LICENSE.c-ares $dir
           tar -czf $dir.tar.gz $dir
       # The executable, linked statically, runs on any Linux libc; the
       # library is built for each, in PyPA's image of it, a wheel each:
@@ -185,7 +187,7 @@ jobs:
               gcc -O2 -std=gnu11 -pthread -c manyan.c -o manyan.o
               gcc -O2 -std=gnu11 -pthread -c manyan-std.c -o manyan-std.o
               rm -f libmanyan.a && ar rcs libmanyan.a manyan-cli.o manyan.o manyan-std.o && rm manyan-cli.o manyan.o manyan-std.o
-              python3.12 python/wheel.py $TAG wheels manyan libmanyan.so libmanyan.a manyan.h manyan-std.h
+              python3.12 python/wheel.py $TAG wheels manyan libmanyan.so libmanyan.a manyan.h manyan-std.h LICENSE.c-ares
               python3.12 -m venv /tmp/venv && /tmp/venv/bin/pip install -q wheels/*-$TAG.whl && /tmp/venv/bin/manyan -version
               cd examples && /tmp/venv/bin/python -c "import manyan, re; r = manyan.run([\"DieHard\"]); assert r.status == 12 and len(r.result.states) == 7, r.output; t = lambda x: (x.status, x.result, re.sub(\"_TTrace_[0-9]+\", \"\", x.output)); assert t(manyan.check(\"DieHard\")) == t(r)"'
           done
