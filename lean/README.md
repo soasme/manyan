@@ -363,7 +363,14 @@ arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
 bind one (`foldDef`); a `CASE` of constant guards that leave its value open (several TRUE
 with arms that differ, or none TRUE and no `OTHER`) is unknown. A `CASE` whose guards change
 is read only where at every step the search reaches they leave it no value open
-(`Graph.settledAt`; `CalmIn` in the theorems), and is unknown otherwise. So where `manyan-sem model` says a property holds, it
+(`Graph.settledAt`; `CalmIn` in the theorems), and is unknown otherwise. An operator the module defines applied to arguments that are not
+constants (`Lt(F, G) == F ~> G`, `Wf(a) == WF_v(a)`, `Sf(a) == SF_v(a)`: `Lt(x = 0, <>(x = 1))`,
+`Wf(Next)`) and a `LET` of an operator of a quiet expression (`LET F(a) == a = 1 IN []<>F(x)`) are read
+as well, where the arguments are expressions each in the scope it was written in (`ClEnv`, `toLtl_tden_cl`,
+`Spec/TemporalRun.lean`): `toLtl` writes an atom with the closures it names wrapped around it as `LET`s
+(`wrapEnv`, `leafAtom`), which mean what the environment binds (`wrapEnv_den`); an argument that is itself
+a name bound to a temporal argument (`Lt(F, G) == F ~> G` applied to `Lt2(A, B) == Lt(A, B)`), a `LAMBDA`,
+or a value a call folds is left to what the theorems said before (`tests/ref/LiveOps`). An operator applied to an argument that calls an operator on it (`N(a) == M(a)`, `N(Y)`), and a `CASE` in either whose guards include a constant or an `ENABLED`, are read the same way (`tests/ref/OpNestCl`, `OpGuard`, `OpGuard2`); an operator applied to a bare variable rather than a definition of it is proved as written, not against `tsem`. So where `manyan-sem model` says a property holds, it
 holds, so defined, of every fair behavior of the specification in every
 model (`model_property_holds_tsem`): it evaluates each atom on each step
 of the graph, and where one has no value, neither has the property
@@ -1213,6 +1220,13 @@ Not proved there yet:
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` in an invariant (`atomIn` reads
   only a property's atoms).
+- `(ENABLED A)'` as a conjunct of the next-state action (`PrimedEnabled`, deadlock
+  2): `manyan-sem proof` says "ENABLED A in the next-state action is not of the fragment".
+  `specOk?` requires the box's head (the action `Gen` enumerates next states from) and
+  `md.next` to be `Core`, which has no `ENABLED` (it is an `AtomE` constructor only), so
+  `ENABLED` would have to join `Core`, read at the primed state, with `Gen`'s enumeration
+  and the correspondence with `den` proved for it: a change to the fragment, not a case of
+  `BoxOk.atoms`.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,

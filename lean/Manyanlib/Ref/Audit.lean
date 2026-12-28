@@ -530,4 +530,15 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.argsKind?_get Spec.Model.OpBody.mk Spec.Model.EnvRep.callBound Spec.Model.EnvRep.zipCall
 
 
+-- A temporal operator reached through an operator the module defines (its arguments expressions that stay so) or a `LET`
+-- operator (`Manyanlib/Ref/Spec/TemporalRun.lean`): `toLtl` wraps the closures an atom names around it as `LET`s (`wrapEnv`,
+-- `Check.lean`), which mean what the environment binds (`wrapEnv_den`); the formula it writes holds where `tden` says the
+-- formula does (`toLtl_tden_cl`), so `toLtl_tsem` covers it.
+#assert_axioms Spec.Model.wrapEnv_den Spec.Model.leafAtom_cl Spec.Model.toLtl_tden_cl Spec.Model.den_wraps
+#assert_axioms Spec.Model.ClEnv.params Spec.Model.mentions_namesIn Spec.Model.stay_args_plain
+#assert_axioms leafAtom_vals leafAtom_nil
+-- A closure may name its own name where `wrapEnv` wraps it (`safeOrder`: no `LET` captures a name of an earlier one), so an
+-- operator applied to an argument that calls an operator on it is read through nested closures.
+#assert_axioms Spec.Model.safeOrder_pairwise
+
 end Manyanlib.Ref
