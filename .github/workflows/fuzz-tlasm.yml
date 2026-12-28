@@ -1,0 +1,33 @@
+# tlasm's manifest and lockfile parsers under libFuzzer with ASan and UBSan,
+# for a short time on a pull request that may change them (#1544); gates runs
+# them longer.
+name: fuzz-tlasm
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [manyan.c, manyan-cli.c, Makefile, tests/fuzz_tlasm.c, "tests/fuzz_tlasm/**", .github/workflows/fuzz-tlasm.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-tlasm-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: make fuzz-tlasm-libfuzzer FUZZ_TIME=60
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-tlasm-crash
+          path: |
+            .obj/*-crash-*
+            .obj/*-timeout-*
+            .obj/*-oom-*
+            .obj/*-leak-*

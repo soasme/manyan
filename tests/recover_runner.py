@@ -40,6 +40,8 @@ vars == <<x, y, w, z>>
 Spec == Init /\\ [][Next]_vars
 Holds == <>[](x + y + w >= 0)
 Fails == <>(x + y + w = 1000)
+\\* a property with a tableau, whose graph -coverage counts by (#1476)
+Leads == (x = 3) ~> (y = 7)
 \\* a level of 3000 states whose growth leaps from 1 to 100: workers give
 \\* states back, and the search's new ones are among the workers' by index
 GInit == x \\in 1..3000 /\\ y = 0 /\\ w = 0 /\\ z = {}
@@ -64,7 +66,7 @@ DNext == w < 40 /\\ w' = w + 1 /\\ x' = x % 1000 /\\ y' = TLCGet("distinct") /\\
 """
 CONFIGS = {"invariant": "INIT Init\nNEXT Next\nINVARIANT Inv\n", "deadlock": "INIT Init\nNEXT Next\n",
            "holds": "SPECIFICATION Spec\nPROPERTY Holds\n", "fails": "SPECIFICATION Spec\nPROPERTY Fails\n",
-           "given": "INIT GInit\nNEXT GNext\n", "big": "INIT BInit\nNEXT BNext\n", "distinct": "INIT GInit\nNEXT DNext\n",
+           "leads": "SPECIFICATION Spec\nPROPERTY Leads\n", "given": "INIT GInit\nNEXT GNext\n", "big": "INIT BInit\nNEXT BNext\n", "distinct": "INIT GInit\nNEXT DNext\n",
            "counted": "INIT CInit\nNEXT CNext\n_POSSIBLE Early\nPOSTCONDITION Post\n"}
 EVERY = ["-checkpoint", "0.000001"]   # each 256 states and level
 COORD = ["-coordinator", "PORT"]
@@ -82,6 +84,7 @@ CASES = [  # the config, the options checkpointing, the checkpoint killed after,
     ("counted", EVERY, 40, []),
     ("big", EVERY + ["-strict", "-metadir", "meta", "-workers", "2"], 10, ["-strict", "-metadir", "meta"]),
     ("deadlock", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),   # no report before the end, however slow
+    ("leads", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),
     ("holds", ["-checkpoint", "0.002"], 3, []),   # past the checks of liveness at 2^16 states and 2^17
     ("fails", ["-checkpoint", "0.002", "-workers", "4"], 1, []),   # liveness checked during the search (#554) fails it before a second
     ("invariant", EVERY + COORD, 40, COORD),

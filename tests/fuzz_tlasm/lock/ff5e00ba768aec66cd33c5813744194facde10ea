@@ -1,0 +1,31 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "lib": {
+      "git": "file:///tmp/x/dev_dependencies/lib.git",
+      "version": "^1.0.0"
+    }
+  },
+  "devRequires": {
+    "inner": {
+      "git": "file:///tmp/x/dev_dependencies/inner.git",
+      "version": "^1.0.0"
+    }
+  },
+  "packages": {
+    "lib": {
+      "git": "file:///tmp/x/dev_dependencies/lib.git",
+      "commit": "9f0b2bae53e94d9c14fdffc2bfcba0b917bee17a",
+      "tag": "v1.0.0",
+      "files": ["Lib.tla"],
+      "hash": "sha256:b521f4fd2ab9f7f1040442c35c49c51e690865e8fa0cca23eca13fc35ac7c709"
+    },
+    "inner": {
+      "git": "file:///tmp/x/dev_dependencies/inner.git",
+      "commit": "92766f07cb35d5353ee4afdcfd0aaca56306290e",
+      "tag": "v1.0.0",
+      "files": ["Inner.tla"],
+      "hash": "sha256:dcdd71b0618ec8be907dc90f924af51fa548c26b341a2e5a9082c1d9e7cff667"
+    }
+  }
+}

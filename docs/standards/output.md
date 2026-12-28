@@ -70,10 +70,26 @@ TLC's banner and its lines of the run's stages, times and progress
 (`Running ...`, `Parsing file`, `Semantic processing`, `Starting...`,
 `Computing initial states...`, `Progress(...)`, `Checking temporal
 properties for ...`, `Finished checking temporal properties`, the average
-outdegree, the fingerprint-collision estimate, `Finished in`) are not
+outdegree, `Finished in`) are not
 printed, but with `-tool` (§11), and for `Progress(...)`, which a search
 prints each minute after its first. Nor are SANY's (`Parsing file`,
 `Semantic processing of module`, `Linting of module`).
+
+A search that finds no error ends, as TLC's, with its estimates that two
+distinct states had one fingerprint:
+
+```
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.1E-10
+  based on the actual fingerprints:  val = 1.2E-10
+```
+
+The first is n × (g − n) / 2⁶⁴, of n distinct states and g generated, and
+is TLC's to its digits where the counts are. The second is 1 over the
+least distance between two of the fingerprints found: the line is TLC's,
+but the value is of Manyan's fingerprints. As TLC, it is left out where
+the first is below 1E-10, except with `-dfid`.
 
 ### 3.2 Normalized output
 
@@ -84,7 +100,8 @@ states...`, `Progress(...)`, `Checking temporal properties for`,
 `Finished checking temporal properties`, `Implied-temporal checking`,
 `Finished in`, a simulation's `Progress: N states checked.`, `The number
 of states generated:` and `Simulation using seed`, the average
-outdegree and the fingerprint-collision report. The block that begins
+outdegree and the fingerprint-collision report. (A test of `tests/spec`
+with a line `\* estimates` keeps the report, without the second value.) The block that begins
 `Error: The error occurred when TLC was evaluating the nested
 expressions` is kept, but for the tests `tests/spec_runner.py` lists in
 `NESTED_KNOWN`, whose positions Manyan does not yet print as TLC, and a

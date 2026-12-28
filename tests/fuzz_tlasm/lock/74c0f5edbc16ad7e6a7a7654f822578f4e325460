@@ -1,0 +1,18 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "lib": {
+      "git": "file:///tmp/x/undeletable/lib.git",
+      "version": "^1.0.0"
+    }
+  },
+  "packages": {
+    "lib": {
+      "git": "file:///tmp/x/undeletable/lib.git",
+      "commit": "c97bfd07d4beaca5a66fb1bc60a0226fe71d24de",
+      "tag": "v1.0.0",
+      "files": ["Lib.tla"],
+      "hash": "sha256:b521f4fd2ab9f7f1040442c35c49c51e690865e8fa0cca23eca13fc35ac7c709"
+    }
+  }
+}

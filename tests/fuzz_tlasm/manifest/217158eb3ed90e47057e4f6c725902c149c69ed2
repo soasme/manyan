@@ -1,0 +1,1 @@
+{"tlasm": 1, "dependencies": {"graphs": {"git": "file:///tmp/x/packages/graphs.git", "version": "^0.1.0"}}, "name": "p", "x-note": ["kept", {"a": 1}]}

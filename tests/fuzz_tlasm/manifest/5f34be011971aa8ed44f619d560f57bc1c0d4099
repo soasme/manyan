@@ -1,0 +1,1 @@
+{"tlasm": 1, "name": "lib", "devDependencies": {"tool": {"git": "file:///tmp/x/dev_dependencies/tool.git", "version": "1"}}}

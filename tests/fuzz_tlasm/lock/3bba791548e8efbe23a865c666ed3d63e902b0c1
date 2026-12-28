@@ -1,0 +1,1 @@
+{"tlasm": 1, "requires": {"lib": {"git": "file:///tmp/x/sync/lib.git", "version": "^1.0.0"}}, "packages": {"lib": {"git": "file:///tmp/x/sync/lib.git", "commit": "e2b471c8df63e6105d3a95faff08d1dc750ce5d6", "tag": "v1.0.0", "files": ["Lib.tla", "More.tla"], "hash": "sha256:aa9546803b436429bb373bf75129abcc53d139d8d0f7e23da4eb825f4219eb14"}}}

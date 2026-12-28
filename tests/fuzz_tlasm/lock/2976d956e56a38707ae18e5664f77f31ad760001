@@ -1,0 +1,41 @@
+{
+  "tlasm": 2,
+  "requires": {},
+  "members": {
+    "specs/paxos": {
+      "requires": {
+        "common": {
+          "path": "../common",
+          "version": "^1.0.0"
+        },
+        "util": {
+          "git": "file:///tmp/x/workspaces/util.git",
+          "version": "^1.0.0"
+        }
+      }
+    },
+    "specs/raft": {
+      "requires": {
+        "util": {
+          "git": "file:///tmp/x/workspaces/util.git",
+          "version": ">=1.2.0"
+        }
+      }
+    }
+  },
+  "packages": {
+    "common": {
+      "path": "specs/common",
+      "version": "1.2.0",
+      "files": ["Common.tla"],
+      "hash": "sha256:72cc4a23d6416b77968927ac4ee6220d401eb025cc15a02efd8b43ceed8b750a"
+    },
+    "util": {
+      "git": "file:///tmp/x/workspaces/util.git",
+      "commit": "315206260df09db48da4d31a0a31d02bd602ef42",
+      "tag": "v1.2.0",
+      "files": ["Util.tla"],
+      "hash": "sha256:8f923e51ab0074f2fdd8db170b50fe4ebb82bded7e6461a09acc43af192df99a"
+    }
+  }
+}
