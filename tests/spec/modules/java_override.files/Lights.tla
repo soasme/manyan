@@ -1,0 +1,3 @@
+---- MODULE Lights ----
+Switched == FALSE
+====

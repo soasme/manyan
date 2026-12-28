@@ -7485,6 +7485,11 @@ static char *tlasm_root(const char *dir) {
     char *root = tlasm_nearest(dir);
     return root ? tlasm_workspace(root, tlasm_manifest) : NULL;
 }
+#if defined(__CYGWIN__) || defined(_WIN32)
+#define PATH_SEPARATOR ";"   /* as Java's File.pathSeparator */
+#else
+#define PATH_SEPARATOR ":"
+#endif
 static char *tlasm_project;   /* the spec's, found once a check (tlasm_looked) */
 static int tlasm_looked;
 
@@ -7507,11 +7512,7 @@ static Module *read_module(int name, Module *from) {
        before the standard modules; separated as Java's File.pathSeparator */
     int *dirs = prop("-DTLA-Library");
     for (const char *d = *dirs == intern("-DTLA-Library") ? "" : S(*dirs); !file && *d; ) {
-#if defined(__CYGWIN__) || defined(_WIN32)
-        size_t n = strcspn(d, ";");
-#else
-        size_t n = strcspn(d, ":");
-#endif
+        size_t n = strcspn(d, PATH_SEPARATOR);
         path = xrealloc(path, n + strlen(S(name)) + 8);
         sprintf(path, "%.*s/%s.tla", n ? (int)n : 1, n ? d : ".", S(name));
         file = n > 4 && (!strncmp(d + n - 4, ".jar", 4) || !strncmp(d + n - 4, ".zip", 4)) ? read_jar(path, n) : read_file(path);
@@ -7580,6 +7581,39 @@ static Module *module_seen(int name, Module *from, int at) {
         for (int i = 0; i < o->nnested; i++) if (o->nested[i]->name == name && o->nested[i]->end < at) return o->nested[i];
     Module *path[64], *n = extended_nested(name, from, path, 0);
     return n ? n : read_as_file(name);
+}
+
+/* Whether NAME.class is where TLC looks for a module's Java override: the
+   spec's directory, then each directory or jar of -DTLA-Library. */
+static int override_beside(const char *name) {
+    char *path = xmalloc(strlen(spec_dir) + strlen(name) + 8), *found;
+    sprintf(path, "%s%s.class", spec_dir, name);
+    found = read_file(path);
+    int *dirs = prop("-DTLA-Library");
+    for (const char *d = *dirs == intern("-DTLA-Library") ? "" : S(*dirs); !found && *d; ) {
+        size_t n = strcspn(d, PATH_SEPARATOR);
+        path = xrealloc(path, n + strlen(name) + 8);
+        sprintf(path, "%.*s/%s.class", n ? (int)n : 1, n ? d : ".", name);
+        found = n > 4 && (!strncmp(d + n - 4, ".jar", 4) || !strncmp(d + n - 4, ".zip", 4)) ? read_jar(path, n) : read_file(path);
+        d += n + !!d[n];
+    }
+    int beside = found != NULL;
+    xfree(found);
+    xfree(path);
+    return beside;
+}
+
+/* TLC loads a module's Java override in place of its definitions, which may
+   give another verdict: said of each. The definitions are the module's TLA+
+   meaning, so -strict checks them too. */
+static void check_overrides(Module *root) {
+    for (int i = -1; i < nmodules; i++) {
+        Module *m = i < 0 ? root : modules[i];
+        if (m->standard || m->outer || (i >= 0 && m == root) || !override_beside(S(m->name))) continue;
+        fprintf(stderr, "manyan: warning: %s.class is a Java override of module %s, which TLC loads in place of its definitions; "
+                "manyan cannot run it and uses the TLA+ definitions%s\n", S(m->name), S(m->name),
+                strict ? "" : ", so its verdict may differ from TLC's");
+    }
 }
 
 static Module *load_module(int name, Module *from, int at) {
@@ -55994,6 +56028,7 @@ static int check_model(const ManyanOptions *o) {
     }
     sany_finished();
     if (o->lint) return MANYAN_OK;
+    if (!cur_ir) check_overrides(root);
     if (o->typecheck) return typecheck(root);
     int ninvs = 0, *invs = NULL;
     for (const char *const *p = o->invariants; p && *p; p++) {
