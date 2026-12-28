@@ -195,6 +195,12 @@ JavaScript, whose files are a directory in memory) finds modules so, and
 so does `lean/`'s `manyan-sem` (`tests/ref/scope`), but for
 `tlasm_modules/`, which it takes as `-DTLA-Library=tlasm_modules`.
 
+TLC also loads a Java override, `Counter.class` beside the spec or in a
+directory or jar of `-DTLA-Library`, in place of module `Counter`'s
+definitions. Manyan cannot run Java: it warns of one on standard error and
+checks the TLA+ definitions, so its verdict may differ from TLC's. With
+`-strict` too: the definitions are what the module means in TLA+.
+
 ## Packages: tlasm
 
 tlasm takes TLA+ modules from git repositories, at their tags, into a
