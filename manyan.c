@@ -3620,8 +3620,12 @@ static Value *fcn_apply(Value *f, Value *a, Expr *where) {
     interval_arg(f, a);
     if (f->made >= MADE_LAMBDA)
         fail("In applying the function\n%s,\nthe first argument is:\n%s\nwhich is not in its domain.\n", pretty(f), pretty(a));
+    int kept = f->kind == V_FCN && f->u.fcn.kept;   /* printed as written, where TLC has not sorted it */
+    printing_kept += kept;
+    const char *text = pretty(f);
+    printing_kept -= kept;
     fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
-         pretty(f), pretty(a));
+         text, pretty(a));
 }
 
 static Value *fcn_domain(Value *f) {
@@ -15246,8 +15250,12 @@ static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     if (r->kind == V_TUPLE || r->range) fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(field));
     /* TLC compares each element of the domain with the field, in order. */
     for (int i = 0; i < r->n; i++) if (veq(r->u.fcn.keys[i], field)) return r->u.fcn.vals[i];
+    int kept = r->kind == V_FCN && r->u.fcn.kept;
+    printing_kept += kept;
+    const char *text = pretty(r);
+    printing_kept -= kept;
     fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
-         pretty(r), pretty(field));
+         text, pretty(field));
 }
 
 static __attribute__((noinline)) Value *ev_except(Expr *e, Ctx c) {

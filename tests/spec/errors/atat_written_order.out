@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 39 of module atat_written_order failed.
+Attempted to apply function:
+[z |-> 2, a |-> 3]
+to argument "b", which is not in the domain of the function.
+exit 10
