@@ -355,8 +355,9 @@ A sync leaves `tlasm_modules/` holding exactly the lock's files.
    every other `.tla` file. The client names each file it restores that the
    lock already pinned, and each file it deletes that no lock had.
 
-A `tlasm_modules/` that is not a directory, such as a link to one, is refused:
-nothing is written or removed through it.
+A `tlasm_modules/` that is not a directory, such as a link to one, or that
+holds a link leading out of the project, is refused: nothing is written or
+removed through a link.
 
 A failed command changes nothing. `tlasm_modules/` is generated: an edit in
 it is lost at the next sync. To change a dependency, change its repository
@@ -494,7 +495,10 @@ is read by running `git`, with its configuration: credential helpers,
 archive will not do: the request fails, a file is not in it, or a
 `.gitattributes` of the commit would change what an archive holds
 (`export-subst`, `export-ignore`, `eol`, `ident`,
-`working-tree-encoding`). Where `git` is not on `PATH`, that is an error
+`working-tree-encoding`). A `.gitattributes` may leave itself out of the
+archive, so for each directory read that the archive gives none for, the host
+is asked whether the commit has one; where it does, or cannot be asked, `git`
+is run. Where `git` is not on `PATH`, that is an error
 naming the source.
 
 git's own configuration does not reach the archive requests: `insteadOf`

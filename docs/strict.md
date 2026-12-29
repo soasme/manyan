@@ -308,6 +308,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 59 | `IsInjective` of a set of records with set fields † | refuses: not a function | as TLC | whether its fields' sets differ | it is a set, not a function; #827 |
 | 60 | `\A` as a condition of an action, a later member raising an error † | reports the error: it takes the first member, then the others from the last | as TLC | no step, where a member it takes first is `FALSE` | a conjunction with a `FALSE` conjunct is `FALSE`; #1126 |
 | 61 | A register only a successor's invariant sets, with `-workers` 2 or more † | set in the worker that checks the state; a postcondition reads worker 0's | as TLC | all set in worker 0: the same every run | a flag or a count then does not depend on the scheduling; #1488 |
+| 62 | Strings alike in the low byte of each UTF-16 unit, as `"é"` and `"ǩ"`, in a state † | not equal, but one fingerprint: states that differ only by them are one, so an invariant false in one of them can pass | as TLC | two states | they are two strings; #1416 |
 | 63 | `TLCEval` of a constant where TLC's context binds no parameter, bound name or `LET` definition, as `C == TLCEval(TLCGet("level")) < 3` † | computed once and kept: `C` passes in the state of level 3 | as TLC | evaluated each time | `TLC.tla` defines `TLCEval(v) == v`; #1293 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
@@ -646,7 +647,7 @@ A specification that TLC accepts and means the same by is unaffected. Most
 of the rows are cases where TLC fails or refuses, so a specification that
 runs on TLC mostly gives the same result under `-strict`. The exceptions
 are the rows where TLC answers and TLA⁺ answers otherwise, such as rows
-4, 5, 10, 15, 28, 31, 32 and 37, and `-strict -lint` adds warnings.
+4, 5, 10, 15, 28, 31, 32, 37 and 62, and `-strict -lint` adds warnings.
 
 ## What it costs
 

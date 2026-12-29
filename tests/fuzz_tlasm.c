@@ -20,40 +20,7 @@ static _Noreturn void fuzz_exit(int status);
 #define main manyan_main
 #include "../manyan.c"
 
-/* The command keeps what it allocates until it ends, and an input is not its
-   end: what manyan-cli.c allocates for one is noted, and freed after it. */
-static void **fz_held;
-static size_t fz_n, fz_cap;
-
-static void *fz_note(void *p) {
-    if (!p) return p;
-    if (fz_n == fz_cap) {
-        fz_held = realloc(fz_held, sizeof *fz_held * (fz_cap = fz_cap ? 2 * fz_cap : 1024));
-        if (!fz_held) abort();
-    }
-    return fz_held[fz_n++] = p;
-}
-/* p is no longer to be freed, if it was noted: not all that is freed was. */
-static void fz_forget(const void *p) {
-    for (size_t i = fz_n; p && i--;)
-        if (fz_held[i] == p) { fz_held[i] = fz_held[--fz_n]; return; }
-}
-static void *fz_malloc(size_t n) { return fz_note(malloc(n)); }
-static void *fz_calloc(size_t n, size_t size) { return fz_note(calloc(n, size)); }
-static void fz_free(void *p) { fz_forget(p); free(p); }
-static void *fz_realloc(void *p, size_t n) {
-    fz_forget(p);
-    return fz_note(realloc(p, n));
-}
-#define malloc(n) fz_malloc(n)
-#define calloc(n, size) fz_calloc(n, size)
-#define realloc(p, n) fz_realloc(p, n)
-#define free(p) fz_free(p)
 #include "../manyan-cli.c"
-#undef malloc
-#undef calloc
-#undef realloc
-#undef free
 #undef main
 #undef exit
 
@@ -178,7 +145,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 #endif
     free(text);
     while (blocks.link.next != &blocks) xfree(blocks.link.next + 1);
-    while (fz_n) free(fz_held[--fz_n]);
+    cli_release();   /* an input is not the command's end, which frees what it holds */
     return 0;
 }
 
@@ -192,6 +159,11 @@ int main(int argc, char **argv) {
         fclose(f);
         LLVMFuzzerTestOneInput(buf, n);
     }
+#ifdef MANYAN_LEAK_CHECK
+    /* what the inputs made with malloc and dropped: not cli_alloc's, whose
+       blocks are all freed after each */
+    __lsan_do_leak_check();
+#endif
     fprintf(stderr, "fuzz_tlasm: %d inputs, %ld accepted whole\n", argc - 1, whole);
     return 0;
 }
