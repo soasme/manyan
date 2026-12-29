@@ -1535,8 +1535,8 @@ static void tl_write(CliBuf *b, CliJson *j, int depth) {
 static const char *json_valid(const char *p, int depth) {
     p += strspn(p, " \t\r\n");
     char c = *p;
-    if (depth > 64) return NULL;
     if (c == '{' || c == '[') {
+        if (depth >= 64) return NULL;
         char close = c == '{' ? '}' : ']';
         p++, p += strspn(p, " \t\r\n");
         if (*p == close) return p + 1;
@@ -1582,6 +1582,20 @@ static const char *json_valid(const char *p, int depth) {
     return p;
 }
 
+static int tl_by_key(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/* Readers differ in which of two members of a name they take: refused. */
+static void tl_no_duplicates(const CliJson *j, const char *what) {
+    if (j->kind == 'o' && j->n > 1) {
+        char **keys = cli_alloc(sizeof *keys * (size_t)j->n);
+        memcpy(keys, j->keys, sizeof *keys * (size_t)j->n);
+        qsort(keys, (size_t)j->n, sizeof *keys, tl_by_key);
+        for (int i = 1; i < j->n; i++) if (!strcmp(keys[i - 1], keys[i])) tl_die("%s has \"%s\" twice", what, keys[i]);
+        cli_free(keys);
+    }
+    for (int i = 0; (j->kind == 'o' || j->kind == 'a') && i < j->n; i++) tl_no_duplicates(j->v[i], what);
+}
+
 static CliJson *tl_parse(const char *text, const char *what) {
     if (!strncmp(text, "\xef\xbb\xbf", 3)) tl_die("%s starts with a byte order mark", what);
     const char *end = json_valid(text, 0);
@@ -1590,8 +1604,9 @@ static CliJson *tl_parse(const char *text, const char *what) {
     CliJson *j = cli_json_parse(&p, 0);
     if (j) p += strspn(p, " \t\r\n");
     if (!j || *p || j->kind != 'o') tl_die("%s is not a JSON object", what);
+    tl_no_duplicates(j, what);
     CliJson *v = cli_json_get(j, "tlasm");
-    if (!v || v->kind != 'n' || v->num < 1) tl_die("%s has no \"tlasm\": 1", what);
+    if (!v || v->kind != 'n' || v->s[strspn(v->s, "0123456789")] || v->num < 1) tl_die("%s has no \"tlasm\": 1", what);
     if (v->num != 1 && v->num != 2) tl_die("%s is of tlasm %g, newer than this manyan's 2", what, v->num);
     return j;
 }
@@ -1782,11 +1797,14 @@ static void tl_path_version(CliJson *manifest, const char *rel) {
     }
 }
 
+static void tl_check_lists(const char *who, CliJson *m);
+
 /* The project at root, its manifest given, and its workspace's members. */
 static TlWorkspace tl_workspace(const char *root, CliJson *manifest) {
     TlWorkspace w = {.root = root, .v = cli_alloc(sizeof *w.v), .n = 1};
     w.v[0] = (TlMember){"", manifest};
     tl_path_version(manifest, "");
+    tl_check_lists("tlasm.json", manifest);
     CliJson *ws = cli_json_get(manifest, "workspace");
     if (!ws) return w;
     w.workspace = 1;
@@ -1813,6 +1831,7 @@ static TlWorkspace tl_workspace(const char *root, CliJson *manifest) {
             struct stat st;
             if (!lstat(tl_cat("%stlasm.lock", dir), &st)) tl_die("%s/tlasm.lock: a workspace has one lock, at its root; delete this one", dirs[k]);
             tl_path_version(m, dirs[k]);
+            tl_check_lists(tl_cat("%s/tlasm.json", dirs[k]), m);
             w.v = cli_realloc(w.v, sizeof *w.v * (size_t)(w.n + 1));
             w.v[w.n++] = (TlMember){dirs[k], m};
         }
@@ -1971,11 +1990,28 @@ static void tl_add_file(TlPackage *p, const char *path) {
     p->files[p->nfiles++] = cli_strdup(path);
 }
 
+/* m's "modules" and "files", which are paths where it has them (F4), even
+   where a dependency's "modules" stand in their place. */
+static void tl_check_lists(const char *who, CliJson *m) {
+    CliJson *modules = cli_json_get(m, "modules"), *files = cli_json_get(m, "files");
+    if (modules && modules->kind != 'a') tl_die("%s: \"modules\" is not an array of paths", who);
+    if (files && files->kind != 'a') tl_die("%s: \"files\" is not an array of paths", who);
+    for (int i = 0; modules && i < modules->n; i++) {
+        const char *path = modules->v[i]->kind == 's' ? modules->v[i]->s : "";
+        if (!tl_module_file(path)) tl_die("%s: not a module's path: %s", who, path);
+    }
+    for (int i = 0; files && i < files->n; i++) {
+        const char *path = files->v[i]->kind == 's' ? files->v[i]->s : "";
+        if (!tl_file(path) || tl_ends(path, ".tla")) tl_die("%s: \"files\" lists what is not a module's: %s", who, path);
+    }
+}
+
 /* The files p gives: the dependency's "modules", its manifest's, or those
    of its modules/ directory or else its root. */
 static void tl_files(TlPackage *p, CliJson *given) {
     TlRepo *r = p->path ? NULL : tl_repo(p->git);
     CliJson *m = p->path ? tl_peek(p->dir) : tl_manifest(r, p->commit), *files = cli_json_get(m, "files");
+    tl_check_lists(p->name, m);
     if (!given) given = cli_json_get(m, "modules");
     if (given) {
         for (int i = 0; given->kind == 'a' && i < given->n; i++) {
@@ -2018,11 +2054,7 @@ static void tl_files(TlPackage *p, CliJson *given) {
     }
     if (!p->nfiles) tl_die("%s: %s gives no module: no \"modules\", and no .tla file in modules/ or its root", p->name, p->git);
     /* a package's other files come with it, whatever modules are taken */
-    for (int i = 0; files && i < files->n; i++) {
-        const char *path = files->kind == 'a' && files->v[i]->kind == 's' ? files->v[i]->s : "";
-        if (!tl_file(path) || tl_ends(path, ".tla")) tl_die("%s: \"files\" lists what is not a module's: %s", p->name, path);
-        tl_add_file(p, path);
-    }
+    for (int i = 0; files && i < files->n; i++) tl_add_file(p, files->v[i]->s);
     qsort(p->files, (size_t)p->nfiles, sizeof *p->files, tl_by_name);
 }
 
@@ -2142,9 +2174,11 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
     for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
         CliJson *j = all->v[i], *files = cli_json_get(j, "files");
         const char *git = cli_json_str(j, "git"), *commit = cli_json_str(j, "commit"), *hash = cli_json_str(j, "hash"), *path = cli_json_str(j, "path");
-        int bad = !hash || !files || files->kind != 'a' || strlen(hash) != 71;
-        if (path) bad |= strcmp(path, ".") && !tl_file(path);
-        else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || commit[strspn(commit, "0123456789abcdef")];
+        CliJson *tag = cli_json_get(j, "tag"), *version = cli_json_get(j, "version");
+        int bad = !hash || strlen(hash) != 71 || strncmp(hash, "sha256:", 7) || hash[7 + strspn(hash + 7, "0123456789abcdef")] ||
+                  !files || files->kind != 'a' || !files->n || (tag && tag->kind != 's');
+        if (path) bad |= (strcmp(path, ".") && !tl_file(path)) || (version && version->kind != 's');
+        else bad |= !git || !commit || !tl_url(git, 1) || (strlen(commit) != 40 && strlen(commit) != 64) || commit[strspn(commit, "0123456789abcdef")];
         if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]);
         ps.v = cli_realloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
         TlPackage *p = &ps.v[ps.n++];

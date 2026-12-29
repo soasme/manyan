@@ -387,6 +387,43 @@ def unreadable(manyan, base):
     p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
+def malformed(manyan, base):
+    """What the format refuses (docs/tlasm-format.md F1, F2, F4, F12)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"L.tla": module("L")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+    p.run("-lock")
+    lock = p.dir / "tlasm.lock"
+    good = lock.read_text()
+    entry = json.loads(good)["packages"]["lib"]
+    for field, bad in (("hash", "x" * 71), ("hash", "sha256:" + "g" * 64), ("commit", entry["commit"] + "0"),
+                       ("tag", 1), ("files", [])):
+        d = json.loads(good)
+        d["packages"]["lib"][field] = bad
+        lock.write_text(json.dumps(d))
+        p.fails("-lock", says=["tlasm.lock: a bad entry for lib"])
+    lock.write_text(good)
+
+    manifest = p.dir / "tlasm.json"
+    for text, says in (('{"tlasm": 1.0}', 'has no "tlasm": 1'),
+                       ('{"tlasm": 1, "dependencies": {}, "dependencies": {}}', 'has "dependencies" twice'),
+                       ('{"tlasm": 1, "x": ' + "[" * 64 + "]" * 64 + "}", "is not valid JSON"),
+                       ('{"tlasm": 1, "modules": ["../x.tla"]}', "not a module's path: ../x.tla"),
+                       ('{"tlasm": 1, "files": true}', '"files" is not an array of paths'),
+                       ('{"tlasm": 1, "files": ["A.tla"]}', "lists what is not a module's")):
+        manifest.write_text(text)
+        p.fails("-lock", says=[says])
+    manifest.write_text('{"tlasm": 1, "x": ' + "[" * 63 + "]" * 63 + "}")
+    p.run("-lock")
+
+    # a package's own list, though the dependency's stands in its place
+    odd = Repo(base, "odd")
+    odd.commit({"M.tla": module("M")}, "v1.0.0", modules=["../x.tla"])
+    q = Project(manyan, base, "q", {"odd": {"git": odd.url, "version": "^1.0.0", "modules": ["M.tla"]}})
+    q.fails("-lock", says=["not a module's path: ../x.tla"])
+
+
 def undeletable(manyan, base):
     """A module file that cannot be removed fails the command, which changes nothing."""
     base.mkdir()
@@ -1396,7 +1433,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, malformed, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
