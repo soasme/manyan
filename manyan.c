@@ -15557,8 +15557,18 @@ static __attribute__((noinline)) Value *ev_apply(Expr *e, Ctx c) {
     return f ? fcn_apply(f, key, e) : fcndef_apply(e->args[0]->def, dom, key, c);
 }
 
+static _Noreturn void count_infinite(Value *s);
+
+/* TLC's error where it needs every element of the infinite set s: counting
+   it, or for a filter or a union enumerating it. */
+static _Noreturn void uncountable(Value *s) {
+    if (s->kind == V_LAZY && (s->lazy == L_FILTER || s->lazy == L_CUP)) enumerate(s);
+    count_infinite(s);
+}
+
 static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     Value *r = eval(e->args[0], c);
+    if (r->kind == V_LAMBDA && set_is_infinite(r->u.l.a)) uncountable(r->u.l.a);   /* TLC makes a record of it */
     if (!is_fcn(r)) fail_at(e, "Attempted to select field \"%s\" from a non-record value %s", S(e->op), pretty(r));
     Value *field = mk_str(e->op);
     if (r->made == MADE_RECORD) {
@@ -17815,8 +17825,12 @@ NATIVE(n_tostring) {
    becomes a function of its pairs. */
 static Value *tlceval_convert(Value *v) {
     if (ill_formed(v)) tlc_empty(v);   /* TLC makes it a set of its elements */
+    if (v->kind == V_LAZY && (v->lazy == L_CUP || v->lazy == L_FILTER) && set_is_infinite(v)) enumerate(v);   /* which fails */
     if (v->kind == V_INTERVAL) return enumerate(v);
-    if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
+    if (v->kind == V_LAMBDA) {   /* TLC makes it a table of its values */
+        if (set_is_infinite(v->u.l.a)) uncountable(v->u.l.a);
+        v = realize(v);
+    }
     if (v->kind != V_TUPLE && (v->kind != V_FCN || v->made == MADE_PLAIN)) return v;
     Value *f = mk_fcn(v->n);
     for (int i = 0; i < v->n; i++) {
