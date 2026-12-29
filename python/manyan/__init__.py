@@ -265,7 +265,10 @@ def _interruptible(lib, call):
     finally:
         threading.stack_size(was)
     try:
-        ended.wait()
+        # a signal the kernel gives another thread does not wake this one, so
+        # it wakes itself to run the handler (#1695)
+        while not ended.wait(0.1):
+            pass
     except BaseException:
         while not ended.is_set():   # the check prints and holds memory until it ends
             try:
