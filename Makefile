@@ -139,6 +139,7 @@ test-spec: manyan
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
 	python3 tests/distributed_port.py ./manyan
 	python3 tests/partitions.py ./manyan
+	python3 tests/join_address.py ./manyan
 
 # tests/corpus: an expression a case over the standard and CommunityModules'
 # operators, with TLC's exit status and output. No Java.
