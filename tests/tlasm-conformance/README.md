@@ -32,7 +32,7 @@ or its own reader of one.
 
 | path | |
 |---|---|
-| `repos/R/N-TAG/` | the files of the next commit of repository `R`, tagged `TAG` (`HEAD`: no tag; `a+b`: two tags; `a!`: an annotated tag); `N` orders the commits. `N-TAG.links` lists `PATH TARGET` symbolic links to add |
+| `repos/R/N-TAG/` | the files of the next commit of repository `R`, tagged `TAG` (`HEAD`: no tag; `a+b`: two tags; `a!`: an annotated tag); `N` orders the commits. `N-TAG.links` lists `PATH TARGET` symbolic links to add, `N-TAG.submodules` the `PATH`s of submodules |
 | `project/` | the project's files at the start |
 | `cmds` | what to run, a line each: `run ARGS` (the client must succeed), `fail ARGS` (it must fail, and change nothing), `sh COMMAND` (in the project, with `$CASE` and `$REPOS`), `par A -- B` (two commands at once, their statuses in `$par1` and `$par2`), `locked ARGS` (the command, with another process holding the project's lock: it must wait, then succeed; needs `python3`) |
 | `expect/` | files the project must hold, byte for byte; if it has `tlasm_modules/`, the project's holds those files and no other that is not a dot file |

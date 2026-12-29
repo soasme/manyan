@@ -45,7 +45,11 @@ build_repos() {
       if [ -f "$r$base.links" ]; then
         while read -r path target; do mkdir -p "$repo/$(dirname "$path")"; ln -s "$target" "$repo/$path"; done < "$r$base.links"
       fi
-      git -C "$repo" add -A -f && git -C "$repo" commit -q --allow-empty -m "$base"
+      git -C "$repo" add -A -f
+      if [ -f "$r$base.submodules" ]; then   # a path that is a submodule: a link to a commit this repository lacks
+        while read -r path; do git -C "$repo" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,$path"; done < "$r$base.submodules"
+      fi
+      git -C "$repo" commit -q --allow-empty -m "$base"
       local t
       for t in ${tag//+/ }; do   # a+b: two tags; a!: an annotated one; HEAD: none
         local name_only=${t%!}
@@ -86,7 +90,8 @@ run_cmds() {
         if ! kill -0 $cp 2>/dev/null || [ "$before" != "$(snap "$proj")" ]; then echo "'$rest' did not wait for the lock on the project"; exec 7>&-; wait $holder; return 1; fi
         exec 7>&-; wait $holder
         wait $cp || { echo "'$rest' failed after the lock was released: $(tail -n 3 "$work/out" | tr '\n' ' ')"; return 1; } ;;
-      sh) (cd "$proj" && eval "$rest") || { echo "setup '$rest' failed"; return 1; } ;;
+      sh) (cd "$proj" && eval "$rest") || { echo "setup '$rest' failed"; return 1; }
+        fill "$proj" ;;   # a file the line copied in has its placeholders filled
       *) echo "bad line in cmds: $line"; return 1 ;;
     esac
   done < "$case/cmds"
