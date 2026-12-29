@@ -112,7 +112,7 @@ elab "tla_wit" : tactic => withMainContext do
   let s ← saveState
   for c in cs do
     try
-      evalTactic (← `(tactic| (refine ⟨$(← Term.exprToSyntax c), ?_⟩; tla_bounded 500 grind (instances := 500))))
+      evalTactic (← `(tactic| (refine ⟨$(← Term.exprToSyntax c), ?_⟩; tla_bounded 500 grind (instances := 2000))))
       return
     catch _ => s.restore
   throwError "tla_wit: no witness among the integers"
@@ -149,6 +149,6 @@ macro_rules
       | tla_wit
       -- `(∃ ..) ∧ (∃ ..) ↔ (∃ ..) ∧ (∃ ..)`: each way, witnesses made of the hypotheses'
       | (refine Iff.intro ?_ ?_ <;> intro <;> tla_cases <;> and_intros <;> first | omega | tla_wit)
-      | grind (instances := 500))))
+      | grind (instances := 2000))))
 
 end Manyanlib.Ref.Spec
