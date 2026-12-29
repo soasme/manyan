@@ -4,6 +4,7 @@
 #define _DARWIN_C_SOURCE
 #include "manyan-comp.h"
 
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -202,13 +203,17 @@ static int tnum(ManyanCompUnit *u, const void *_Unchecked _Nullable p) {
     uintptr_t v = (uintptr_t)p;
     for (size_t i = u->nln; t->t && i-- > 0;) if (i < t->n && t->t[i] == v) return (int)i;   /* the recent first: most are */
     if (!t->t || u->nln >= t->n) {
-        size_t cap = t->n ? 2 * t->n : 256;
-        uintptr_t *_Owned _Nullable ln = calloc(cap, sizeof *ln);
+        if (t->n > INT_MAX / 2) { u->code.oom = 1; return 0; }
+        int cap = t->n ? 2 * (int)t->n : 256;   /* an int, which calloc's size cannot overflow: safecc's */
+        uintptr_t *_Owned _Nullable ln = calloc((size_t)cap, sizeof *ln);
         if (!ln) { u->code.oom = 1; return 0; }
-        if (t->t) for (size_t i = 0; i < u->nln && i < t->n && i < cap; i++) ln[i] = t->t[i];
+        for (int i = 0; i < cap; i++) {
+            if (!t->t || (size_t)i >= t->n || (size_t)i >= u->nln) break;
+            ln[i] = t->t[i];
+        }
         free(_Take(t->t));
+        t->n = (size_t)cap;
         t->t = ln;
-        t->n = cap;
     }
     if (!t->t || u->nln >= t->n) abort();
     t->t[u->nln] = v;
@@ -236,13 +241,17 @@ static int made(ManyanCompUnit *u, size_t at, int *fn) {
     }
     *fn = u->nfn++;
     if (!u->made || u->nmade >= u->capmade) {
-        size_t cap = u->capmade ? 2 * u->capmade : 64;
-        Made *_Owned _Nullable m = calloc(cap, sizeof *m);
+        if (u->capmade > INT_MAX / 2) { u->code.oom = 1; return -1; }
+        int cap = u->capmade ? 2 * (int)u->capmade : 64;
+        Made *_Owned _Nullable m = calloc((size_t)cap, sizeof *m);
         if (!m) { u->code.oom = 1; return -1; }
-        if (u->made) for (size_t i = 0; i < u->nmade && i < u->capmade && i < cap; i++) m[i] = u->made[i];
+        for (int i = 0; i < cap; i++) {
+            if (!u->made || (size_t)i >= u->capmade || (size_t)i >= u->nmade) break;
+            m[i] = u->made[i];
+        }
         free(_Take(u->made));
+        u->capmade = (size_t)cap;
         u->made = m;
-        u->capmade = cap;
     }
     if (!u->made || u->nmade >= u->capmade) abort();
     u->made[u->nmade++] = (Made){at, n, *fn};
@@ -762,13 +771,17 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned 
     add_text(&c, &u->protos);
     add_text(&c, &u->code);
     c.oom |= u->code.oom || u->protos.oom;
-    size_t n = u->nln + 1;   /* not 0, which calloc may not give */
-    uintptr_t *_Owned _Nullable table = calloc(n, sizeof *table);
-    if (!table) c.oom = 1;
-    else for (size_t i = 0; u->ln.t && i < n && i < u->ln.n; i++) table[i] = u->ln.t[i];
+    int n = u->nln < INT_MAX ? (int)u->nln + 1 : 1;   /* not 0, which calloc may not give; an int, as tnum's */
+    if (u->nln >= INT_MAX) c.oom = 1;
+    uintptr_t *_Owned _Nullable table = calloc((size_t)n, sizeof *table);
+    if (!table) c.oom = 1, n = 0;
+    else for (int i = 0; i < n; i++) {
+        if (!u->ln.t || (size_t)i >= u->ln.n) break;
+        table[i] = u->ln.t[i];
+    }
     free(_Take(t->t));
+    t->n = (size_t)n;
     t->t = table;
-    t->n = n;
     free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
     free(u);
     ManyanCompBuild *_Owned _Nullable b = build(&c);
