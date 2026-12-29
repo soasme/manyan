@@ -22708,7 +22708,7 @@ static int fingerprints(Value **st, int level) {
 
 /* Whether TLC, printing the behavior from state s to its successor next
    that it cannot fingerprint, finds next again and prints it: as observed,
-   with an ALIAS that gives a record, unless that keeps a variable of an
+   with an ALIAS that gives a record, unless that keeps every variable of an
    initial s as it is. */
 static int alias_finds(StateId s, Value **next) {
     if (!alias_name) return 0;
@@ -22717,9 +22717,11 @@ static int alias_finds(StateId s, Value **next) {
     Value *v = alias_value(st, next, state_depth(s) + 1, &why, NULL);
     xfree(why.s);
     if (!v || !fcn_is_record(v)) return 0;
+    int kept = 0;
     for (int i = 0; i < v->n && state_parent(s) < 0; i++)
         for (int j = 0; j < nvars; j++)
-            if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) return 0;
+            if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) kept++;
+    if (kept == nvars) return 0;
     /* TLC prints next by its own record; where that names every variable,
        it fingerprints the state of those. */
     Buf none = {0};
