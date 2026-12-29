@@ -1,0 +1,6 @@
+run sync
+sh echo mine > Some.tla
+sh ln -s ../Some.tla tlasm_modules/Old.tla
+sh echo '{"tlasm":1,"files":{"Old.tla":["link:../Some.tla"]}}' > tlasm_modules/.tlasm-installed
+run sync
+sh test -f Some.tla
