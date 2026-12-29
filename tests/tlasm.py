@@ -29,6 +29,10 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "specs/tlasm"))
+import tlasm_trace   # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 NET_TAG = "202611060952"
@@ -123,9 +127,11 @@ class Project:
         command, env = shim or ([self.manyan], ENV)
         lock = self.dir / "tlasm.lock"
         had = contents(lock)
+        record = tlasm_trace.recorder(self.dir, args, cwd)
         p = subprocess.run([*command, *args], cwd=cwd or self.dir, env=env, capture_output=True, text=True,
                            preexec_fn=cap if limit else None, timeout=600)
         out = p.stdout + p.stderr
+        record(p.returncode)
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
             check(s in out, f"{args}: no {s!r} in:\n{out}")
@@ -1400,6 +1406,7 @@ def main():
             real_sshd(manyan, tmp / "sshd")
         if args.net:
             community_net(manyan, tmp / "net")
+    check(tlasm_trace.check(manyan), "a command breaks the design, specs/tlasm")
     print("tlasm.py: passed")
 
 

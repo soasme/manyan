@@ -16,6 +16,7 @@ A run stopped early has printed what it found. With --tlc, a difference counts o
 the rewritten model, as TLC itself may treat a rewriting differently.
 """
 import argparse, concurrent.futures, os, random, re, shlex, subprocess, sys, tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 INNER = """---- MODULE Inner ----
 EXTENDS Naturals

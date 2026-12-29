@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 MODEL = """---- MODULE R ----
 EXTENDS Naturals, Sequences, TLC
