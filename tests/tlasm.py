@@ -1228,7 +1228,9 @@ def forge(manyan, base):
     tools.mkdir()
     for tool in ("curl", "tar", "gzip", "rm"):   # all a Manyan built without the libraries runs
         os.symlink(shutil.which(tool), tools / tool)
-    lib, mods, crlf = Repo(base, "lib"), Repo(base, "mods"), Repo(base, "crlf")
+    lib, mods, crlf, link = Repo(base, "lib"), Repo(base, "mods"), Repo(base, "crlf"), Repo(base, "link")
+    os.symlink("/dev/zero", link.work / ".gitattributes")   # read, it would never end (#1658)
+    outward = link.commit({"Link.tla": module("Link")}, "v1.0.0")
     old = lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
     new = lib.commit({"Lib.tla": module("Lib", "New == 1")}, "v1.1.0", annotated=True)
     head = mods.commit({"modules/Mod.tla": module("Mod"), "Root.tla": module("Root")})
@@ -1271,6 +1273,7 @@ def forge(manyan, base):
     publish("github.com", "o/linked", linked, [pointed])
     for path, repo, commit in hidden:
         publish("github.com", path, repo, [commit])
+    publish("github.com", "o/link", link, [outward])
     env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
 
     def run(p, *args, status=0, says=()):
@@ -1330,9 +1333,9 @@ def forge(manyan, base):
         hashes = [p.read("tlasm.lock")["packages"][name]["hash"] for p in (over, direct)]
         check(hashes[0] == hashes[1], f"{name}: the two hashes: {hashes}")
 
-    # what only git can read needs it: another host, ssh, and attributes that
-    # change what an archive holds
-    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none"]):
+    # what only git can read needs it: another host, ssh, attributes that
+    # change what an archive holds, and a link out of one
+    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none", "https://github.com/o/link"]):
         q = Project(manyan, base, f"q{i}", {"lib" if "crlf" not in url else "crlf": {"git": url, "version": "^1.0.0"}})
         run(q, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
 
