@@ -246,6 +246,15 @@ def early_check(engine, tmp):
     return None
 
 
+def file_limit_counted(engine, tmp):
+    """Under `ulimit -f`, -memory with workers, which counts shared memory in
+    a file, goes on without counting it; SIGXFSZ had ended the check (#1681)."""
+    write(tmp, {}, 100, "CHECK_DEADLOCK FALSE\n")
+    p, out = run(["sh", "-c", 'ulimit -f 1000; exec "$@"', "sh", *engine], tmp, ["-memory", "1000M", *WORKERS])
+    if p.returncode != 0 or "No error has been found" not in out:
+        return f"exit {p.returncode}:\n{out[-800:]}"
+
+
 def gzip_stopped(engine, tmp):
     """A gzip that stops before the value is written fails IOSerialize, which
     the check reports; SIGPIPE had ended it with no report (#1665)."""
@@ -259,7 +268,7 @@ def gzip_stopped(engine, tmp):
     (t / "G.cfg").write_text("")
     env = dict(os.environ, PATH=f"{t}:{os.environ['PATH']}")
     p = subprocess.run(engine + ["-allow-io", "G"], cwd=tmp, env=env, capture_output=True, text=True, timeout=60)
-    if p.returncode <= 0 or "FileNotFoundException: o.gz" not in p.stdout:
+    if p.returncode <= 0 or "\no.gz (" not in p.stdout:
         return f"exit {p.returncode}: {p.stdout[-300:]!r}"
     return None
 
@@ -294,7 +303,7 @@ def main():
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit, gzip_stopped)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit, file_limit_counted, gzip_stopped)]
     if cgroups():
         cases += [(f"capped {name} {' '.join(options)}", lambda e, t, a=(parts, options): capped(e, t, *a)) for name, parts, options in CAPPED]
     else:

@@ -540,7 +540,7 @@ static ManyanValue *io_serialize(ManyanCall *call, ManyanValue **a) {
 #ifdef SIGPIPE
     signal(SIGPIPE, pipe_was);
 #endif
-    if (!ok) manyan_throw(call, "java.io.FileNotFoundException: %s (%s)", path, strerror(err));
+    if (!ok) manyan_throw(call, "%s (%s)", path, strerror(err));
     return manyan_bool(1);
 }
 
@@ -658,7 +658,7 @@ static ManyanValue *io_deserialize(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path);
     int zip = manyan_is_true(a[1]);
     FILE *f = zip ? popen(gzip_command(path, 0), "r") : fopen(path, "rb");
-    if (!f) manyan_throw(call, "java.io.FileNotFoundException: %s (%s)", path, strerror(errno));
+    if (!f) manyan_throw(call, "%s (%s)", path, strerror(errno));
     Bytes b = {0};
     for (int c; (c = getc(f)) != EOF;) put_u8(&b, (unsigned)c);
     if (zip ? pclose(f) != 0 : fclose(f) != 0) manyan_throw(call, "java.io.IOException: %s cannot be read", path);
