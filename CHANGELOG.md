@@ -1,5 +1,105 @@
 Unreleased:
 
+2026-12-29 0.38.0:
+
+Manyan 0.38.0: the checker is now a library and a separate command. New: -fpstop runs as far as RAM holds and resumes later, -partitions spreads states over -join workers, -fpwidth widens fingerprints; tlasm fetches GitHub and GitLab without git. Install: https://manyan.julin.ai/install.sh
+
+The library and the command:
+
+- manyan.c is the library and manyan-cli.c the command: the options,
+  tlasm and -backend live in the command, and libmanyan never links
+  what only the command needs (#1540, #1435).
+- The command links libcurl and libarchive on every platform, so tlasm
+  and -backend download and unpack in process; only git, for hosts
+  other than github.com and gitlab.com, is still run (#1541). libssh2
+  is left out: an ssh source uses the system's ssh.
+- tlasm is written in C in the command. It reads packages from
+  github.com and gitlab.com over https, refs and archives, with no git
+  (#1542), and keeps a model apart from its package's modules (#1590).
+- tlasm workspaces: one lock for several packages; a broken lock
+  removes nothing in a workspace either (#251, #1508).
+- On Linux the release looks up -join's host with c-ares, where the
+  static glibc's NSS crashed it on some distributions (#1576).
+
+New:
+
+- -fpstop keeps the fingerprints alone in memory, 10 bytes a state,
+  and stops where the set would go to file, instead of slowing down.
+  It projects the final state count from the levels, writes a
+  checkpoint before the set fills so a run resumes with a larger one,
+  keeps to the budget with workers, and on Linux numbers states past
+  2^31 (#943, #1149).
+- -partitions keeps the states and their fingerprints on the workers of
+  -coordinator and -join, links the partitions to each other, and
+  checks SYMMETRY; the manual says where a liveness model should go
+  (#946).
+- -fpwidth 96 or 128: wider fingerprints (#944). At the end of a run
+  Manyan reports the fingerprint collision estimates, as TLC does
+  (#945).
+- -backend-pin hashes every system, finds a version by versions.json,
+  and warns of an incomplete pin (#951).
+- On Linux, a check without -memory stops at the machine's or the
+  cgroup's memory, with exit 125, instead of being killed.
+
+Fixes:
+
+- With -workers, a worker that dies holding a claim others wait on ends
+  the check, instead of a hang (#1474). -coordinator drops a peer that
+  answers a batch it was not given (#1475). Waits for what a dead
+  process left half made end.
+- An output that cannot be written, as on a full disk, is reported, and
+  a check that passed then exits 1; before, 13 of 15 outputs were lost
+  silently (#1592).
+- Nested modules, a deep state value and a deep type annotation end
+  with StackOverflowError, as in TLC, not with a segmentation fault
+  (#1595).
+- A declared constant of no arguments given rows in the configuration
+  is its table, not a crash (#1581).
+- A property [](I!N) is reported by the name I!N, as TLC does, and a
+  property through an instance that takes parameters keeps its own
+  name (#1561).
+- Under a VIEW, a trace step takes its action from the rebuilt state,
+  as TLC does (#1563).
+- A function @@ made is printed as written until it is compared, as TLC
+  sorts it then (#1516). Three membership and EXCEPT errors, and
+  replaying Init past a value that cannot be fingerprinted, are worded
+  and handled as TLC does.
+- A Java override (.class) beside a module is not run: Manyan says so,
+  and checks the module's TLA+ definitions (#1550).
+- -coverage splits a list or IF never evaluated, as TLC does (#1577);
+  -coverage -simulate does not count the step a check stopped (#1077).
+  -recover keeps the tableau graphs coverage and Print count by
+  (#1476). An error in a level counts the workers' part of it (#1469).
+- The library's manyan_cancel acts only on the check running: nothing
+  with none, and not lost as one starts (#1479, #1480). Decoded states
+  hash their slots, so ranges of states do not run together.
+- macOS: chmod gets its -- before the mode, as BSD chmod needs (#592).
+
+Packaging:
+
+- New: the npm package @soasme/manyan-cli carries every platform's
+  release binary behind a manyan command, and the crate manyan-cli
+  installs the release binary with cargo install. The Python, npm
+  (@soasme/manyan) and Rust (manyan) packages are as before (#1545).
+- Every release archive carries THIRD-PARTY-NOTICES for what is linked
+  in, and the Windows zip and wheels cygwin1.dll's licence and source.
+
+Not yet:
+
+- manyan-cli.c does not pass the safe-C check: the gate still runs on a
+  stand-in file (#1603, 0.38.1).
+- No -fpstop run past 2^31 states has been made, and the projection's
+  accuracy is not yet tested (#943, 0.38.1).
+- The bindings still need curl and tar to install -backend checkers
+  (#1013), and the pinned library versions are not yet watched (#1572).
+
+Known issues:
+
+- With -coverage, on a run that ends in an evaluation error, a
+  comparison TLC counts twice is counted once (#1609).
+- zlib 1.3.2 (CVE-2026-85091, gzwrite): the affected code isn't in
+  Manyan's binaries; 0.38.1 moves to 1.4 (#1607).
+
 2026-12-29 0.37.7:
 
 Manyan 0.37.7: the Windows zip and wheels start again on a machine without Cygwin. Since 0.36.0 they needed Cygwin's libgcc DLL on PATH and failed to start without it; that runtime is now built into manyan.exe. Install: https://manyan.julin.ai/install.sh
