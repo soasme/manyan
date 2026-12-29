@@ -80,16 +80,57 @@ elab "tla_cases" : tactic => do
     return (← gs.toList.mapM fun s => go s.mvarId fuel n).flatten
   liftMetaTactic fun g => go g 64 5
 
+open Lean in
+/-- A step's wall-clock cap, in seconds; 0, the default, is none. Heartbeats do not count a
+loop that allocates little (a `grind` that loops in `Grind.registerParent`), so a step can run
+away. A step the cap stops is a failed alternative like any other: it can lose a proof, never
+gain one. With the cap on, which steps close depends on the machine's speed. -/
+register_option tla.wallSecs : Nat := {
+  defValue := 0
+  descr := "seconds a `tla_bounded` or `tla_capped` step may run before it fails (0: no cap)" }
+
 open Lean Elab Tactic in
-/-- `tla_bounded n t`: `t` within `n` thousand heartbeats. Running out, of
-those or of depth, is a failure `first` goes on from, not an error of the
-file: `withoutRecover`, or `all_goals` would log it and admit the goal. -/
+/-- `withWallCap x`: `x` within `tla.wallSecs` seconds; `x` itself if that is 0, or if an
+enclosing step has the cap already. A thread sets a token of the step's own, which only `x`
+sees, once the time is up or the caller's token is set (an editor's cancel still reaches
+`x`). The interrupt the time makes is turned into an ordinary error at the edge of `x`:
+Lean's `tryCatchRuntimeEx` does not catch an interrupt, so left alone it goes past `first`
+and drops the theorem. -/
+def withWallCap {α : Type} (x : TacticM α) : TacticM α := do
+  let ctx ← readThe Core.Context
+  let wall := tla.wallSecs.get ctx.options
+  if wall == 0 || ctx.options.getBool `tla.walled false then x else do
+    let tk ← IO.CancelToken.new
+    let done ← IO.mkRef false
+    let fired ← IO.mkRef false
+    let outerSet : BaseIO Bool := match ctx.cancelTk? with | some o => o.isSet | none => pure false
+    let _ ← IO.asTask (prio := .dedicated) do
+      let mut ms := 0
+      while ms < wall * 1000 && !(← done.get) && !(← outerSet) do
+        IO.sleep 200; ms := ms + 200
+      unless (← done.get) do
+        if ms ≥ wall * 1000 && !(← outerSet) then fired.set true
+        tk.set
+    try
+      withTheReader Core.Context
+        (fun c => { c with cancelTk? := some tk, options := c.options.setBool `tla.walled true }) <|
+        mapCoreM (fun {β} (y : CoreM β) c st => EIO.tryCatch (y c st) fun ex => do
+          throw (if ex.isInterrupt && (← fired.get) then .error c.ref "out of time" else ex)) x
+    finally done.set true
+
+open Lean Elab Tactic in
+/-- `tla_bounded n t`: `t` within `n` thousand heartbeats, and within `tla.wallSecs` seconds
+if that is set. Running out, of those or of depth, is a failure `first` goes on from, not an
+error of the file: `withoutRecover`, or `all_goals` would log it and admit the goal.
+
+A `tla_bounded` inside another keeps its own `n`, not what is left of the outer's. -/
 elab "tla_bounded " n:num t:tacticSeq : tactic => do
   let s ← saveState
   tryCatchRuntimeEx
     (withoutRecover <| withCurrHeartbeats <|
-      withTheReader Core.Context (fun c => { c with maxHeartbeats := n.getNat * 1000 }) <| evalTactic t)
-    fun _ => do s.restore; throwError "tla_bounded: out of heartbeats or depth"
+      withTheReader Core.Context (fun c => { c with maxHeartbeats := n.getNat * 1000 }) <|
+        withWallCap (evalTactic t))
+    fun _ => do s.restore; throwError "tla_bounded: out of heartbeats, depth or time"
 
 open Lean Meta Elab Tactic in
 /-- `tla_wit`: of a goal `∃ z : Int, P z`, a witness found among `1`, `0`, the integers

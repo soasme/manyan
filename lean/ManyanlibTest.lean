@@ -1,4 +1,5 @@
 import Manyanlib
+import Manyanlib.Ref.Spec.TlaArith
 
 /-! Manyanlib used as a library is, through its API only: built by `make proofs-sem`. -/
 
@@ -62,3 +63,37 @@ example (hP : ∀ v, P v) (_h : (P (s "x") ∧ Q (s "y")) ∧ (t "x" = s "y" ∨
   exact hP _
 
 end Frame
+
+/-! A step's wall-clock cap (`tla.wallSecs`) fails like any tactic: the next alternative runs,
+and the theorem is kept. Synchronous, as the generated steps are: there an interrupt that
+`tla_bounded` left alone went past `first` and dropped the theorem. -/
+
+section Wall
+open Lean Elab Tactic
+set_option Elab.async false
+
+/-- An endless loop that looks at the cancel token, as `grind` does; it gives up on its own
+after 20 s, so that a cap that does not fire cannot hang the run. -/
+elab "spin" : tactic => do
+  let t0 ← IO.monoMsNow
+  repeat
+    Core.checkInterrupted
+    if (← IO.monoMsNow) - t0 > 20000 then throwError "spin: gave up"
+
+/-- `first | tla_bounded 2000000 spin | trivial`: fails the file unless the cap, not `spin`'s
+own give-up, ended the spin, and nothing after the step sees the cap's token set. -/
+elab "wall_case" : tactic => do
+  let t0 ← IO.monoMsNow
+  evalTactic (← `(tactic| first | tla_bounded 2000000 spin | trivial))
+  let secs := ((← IO.monoMsNow) - t0) / 1000
+  unless 2 ≤ secs && secs < 10 do throwError "the cap did not end the spin: {secs} s"
+  Core.checkInterrupted
+
+set_option tla.wallSecs 2 in
+theorem wall_case : True := by wall_case
+
+/-- info: 'wall_case' does not depend on any axioms -/
+#guard_msgs in
+#print axioms wall_case
+
+end Wall
