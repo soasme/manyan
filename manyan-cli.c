@@ -2430,6 +2430,13 @@ static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
     return 1;
 }
 
+/* Gives to what from holds that is none of the members a client knows, named
+   in known, between spaces (F2). */
+static void tl_keep_unknown(CliJson *to, CliJson *from, const char *known) {
+    for (int i = 0; from && from->kind == 'o' && i < from->n; i++)
+        if (!strstr(known, tl_cat(" %s ", from->keys[i])) || strchr(from->keys[i], ' ')) tl_set(to, from->keys[i], from->v[i]);
+}
+
 /* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
    dependencies (never if frozen, an error if locked), then, to install,
    makes tlasm_modules match it; and the manifest, if edited. */
@@ -2506,8 +2513,10 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
             }
             tl_set(j, "files", files);
             tl_set(j, "hash", tl_string(p->hash));
+            tl_keep_unknown(j, cli_json_get(cli_json_get(lock, "packages"), p->name), " git commit tag files hash path version ");
             tl_set(packages, p->name, j);
         }
+        tl_keep_unknown(out, lock, " tlasm requires devRequires members packages ");
         tl_save_json(lock_path, out);
     }
     if (edited) tl_save_json(edited, manifest);
@@ -2779,6 +2788,7 @@ static int tlasm_command(int argc, char **argv) {
             tl_set(manifest, "tlasm", two);
         }
         if (files) tl_set(d, "modules", files);
+        tl_keep_unknown(d, cli_json_get(table, name), " git path version tag commit modules ");
         tl_set(table, name, d);
     } else if (removing) {
         CliJson *table = deps;

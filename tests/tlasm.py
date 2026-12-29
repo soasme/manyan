@@ -387,6 +387,25 @@ def unreadable(manyan, base):
     p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
+def unknown_fields(manyan, base):
+    """A rewrite keeps the members it does not know (F2)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"L.tla": module("L")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0", "note": 1}})
+    p.run("-lock")
+    lock = p.read("tlasm.lock")
+    lock["note"], lock["packages"]["lib"]["note"] = 2, [3]
+    (p.dir / "tlasm.lock").write_text(json.dumps(lock))
+    p.run("-add", lib.url)
+    check(p.read("tlasm.json")["dependencies"]["lib"]["note"] == 1, p.read("tlasm.json"))
+    lib.commit({"L.tla": module("L", "X == 1")}, "v1.1.0")
+    p.manifest({"lib": {"git": lib.url, "version": "1.1.0"}})
+    p.run("-lock")
+    lock = p.read("tlasm.lock")
+    check(lock["note"] == 2 and lock["packages"]["lib"]["note"] == [3] and lock["packages"]["lib"]["tag"] == "v1.1.0", lock)
+
+
 def undeletable(manyan, base):
     """A module file that cannot be removed fails the command, which changes nothing."""
     base.mkdir()
@@ -1396,7 +1415,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, unknown_fields, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
