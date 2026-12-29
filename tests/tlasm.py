@@ -309,11 +309,14 @@ def sync(manyan, base):
 
     # an edited, a stray and a missing file: a sync restores the lock's, and says so
     for path, text, says in [("Lib.tla", module("Lib", "One == 3"), "restored tlasm_modules/Lib.tla"),
-                             ("Stray.tla", module("Stray"), "removed tlasm_modules/Stray.tla"),
+                             ("Stray.tla", module("Stray"), "kept tlasm_modules/Stray.tla"),
                              ("Lib.tla", None, "1 package")]:
         f = p.dir / "tlasm_modules" / path
         f.unlink() if text is None else f.write_text(text)
         p.run("-sync", says=[says])
+        if path == "Stray.tla":   # the user's: it stays
+            check(f.read_text() == text, "a sync removed a file of the user's")
+            f.unlink()
         check(p.files() == installed, f"a sync over {path}")
 
     # -locked fails on a stale lock, -frozen installs it; -lock installs nothing
@@ -396,25 +399,28 @@ def undeletable(manyan, base):
     p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
     p.run("-sync")
     modules = p.dir / "tlasm_modules"
-    (modules / "Stray.tla").write_text(module("Stray"))
     modules.chmod(0o555)
     if os.access(modules, os.W_OK):   # root removes it
         modules.chmod(0o755)
         return
-    p.fails("-sync", says=["cannot remove tlasm_modules/Stray.tla"])
-    p.fails("-remove", "lib", says=["cannot remove tlasm_modules/"])
+    p.fails("-remove", "lib", says=["cannot remove tlasm_modules/Lib.tla"])
     modules.chmod(0o755)
-
 
     # a directory named as a module, which cannot be removed or replaced: nothing is installed (#636)
     lib.commit({"Lib.tla": module("Lib"), "More.tla": module("More")}, "v1.1.0")
-    for name, says in ("Old.tla", "cannot remove tlasm_modules/Old.tla"), ("More.tla", "cannot write tlasm_modules/More.tla"):
+    for name, says in [("More.tla", "cannot write tlasm_modules/More.tla")]:
         (modules / name).mkdir()
         (modules / name / "f").write_text("")
         p.fails("-add", lib.url + "@v1.1.0", says=[says])
         check(not (modules / "More.tla").is_file(), "More.tla installed by a failed -add")
         (modules / name / "f").unlink()
         (modules / name).rmdir()
+
+    # a directory no lock lists is the user's, whatever its name: kept, and named
+    (modules / "Old.tla").mkdir()
+    (modules / "Old.tla" / "f").write_text("")
+    p.run("-add", lib.url + "@v1.1.0", says=["kept tlasm_modules/Old.tla"])
+    check((modules / "Old.tla" / "f").is_file() and (modules / "More.tla").is_file(), "Old.tla")
 
 
 def linked_modules(manyan, base):
@@ -643,7 +649,7 @@ def package_files(manyan, base):
                 **manifest(["data/table.csv"], name="lib")}, "v1.0.0")
     p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "1", "modules": ["Lib.tla"]}})
     p.run("-sync")
-    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir())
+    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir() if f.name != ".tlasm-installed")
     check(got == ["Lib.tla", "table.csv"], f"installed {got}")
     entry = p.read("tlasm.lock")["packages"]["lib"]
     check(entry["files"] == ["Lib.tla", "data/table.csv"] and entry["hash"] == sha(p.dir / "tlasm_modules", got), entry)
@@ -651,13 +657,161 @@ def package_files(manyan, base):
     p.run("-sync", says=["restored", "table.csv"])
     (p.dir / "tlasm_modules" / "mine.txt").write_text("kept")
     p.run("-remove", "lib")
-    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir())
+    got = sorted(f.name for f in (p.dir / "tlasm_modules").iterdir() if f.name != ".tlasm-installed")
     check(got == ["mine.txt"], f"after -remove: {got}")
     for i, files in enumerate([["Other.tla"], ["../x"], ["nothing.csv"], "data/table.csv"]):
         bad = Repo(base, f"bad{i}")
         bad.commit({"Lib.tla": module("Lib"), "Other.tla": module("Other"), **manifest(files)}, "v1.0.0")
         q = Project(manyan, base, f"q{i}", {"bad": {"git": bad.url, "version": "1"}})
         q.fails("-sync", says=["bad"])
+
+
+def installed_record(manyan, base):
+    """A sync removes only what it can show it installed, by the record or the old lock (#1651)."""
+    base.mkdir()
+    jar = Repo(base, "jar")
+    jar.commit({"J.tla": module("J"), "over.jar": "jar\n",
+                "tlasm.json": json.dumps({"tlasm": 1, "files": ["over.jar"]})}, "v1.0.0")
+    p = Project(manyan, base, "p", {})
+    modules = p.dir / "tlasm_modules"
+    p.run("-lock")
+    empty = (p.dir / "tlasm.json").read_text(), (p.dir / "tlasm.lock").read_text()
+
+    def checkout():   # as git does: an older manifest and lock, tlasm_modules/ left
+        (p.dir / "tlasm.json").write_text(empty[0])
+        (p.dir / "tlasm.lock").write_text(empty[1])
+
+    def has():
+        return sorted(f.name for f in modules.iterdir() if f.name != ".tlasm-installed")
+
+    # the lock that comes back never listed the files: the record shows they are tlasm's
+    p.run("-add", jar.url)
+    checkout()
+    p.run("-sync", says=["removed tlasm_modules/J.tla", "removed tlasm_modules/over.jar"])
+    check(has() == [], f"left: {has()}")
+
+    # the user's own files, and one of the user's edits, stay, each named
+    p.run("-add", jar.url)
+    (modules / "Mine.tla").write_text(module("Mine"))
+    (modules / "mine.jar").write_text("mine\n")
+    (modules / "over.jar").write_text("edited\n")
+    p.run("-remove", "jar", says=["kept tlasm_modules/Mine.tla", "kept tlasm_modules/mine.jar", "kept tlasm_modules/over.jar"])
+    check(has() == ["Mine.tla", "mine.jar", "over.jar"], f"kept: {has()}")
+    p.run("-sync", says=["kept tlasm_modules/over.jar", "0 packages up to date"])
+    (modules / "over.jar").write_text("jar\n")   # put back: tlasm's again
+    p.run("-sync", says=["removed tlasm_modules/over.jar"])
+    check(has() == ["Mine.tla", "mine.jar"], f"kept: {has()}")
+
+    # no record, as an older manyan leaves: what no lock lists stays
+    p.run("-add", jar.url)
+    (modules / ".tlasm-installed").unlink()
+    checkout()
+    p.run("-sync", says=["kept tlasm_modules/J.tla", "kept tlasm_modules/over.jar"])
+    check(has() == ["J.tla", "Mine.tla", "mine.jar", "over.jar"], f"kept: {has()}")
+
+
+    # a record that is a link out of the project is refused; one that stays in it proves nothing
+    # and is replaced, not written through
+    outside = base / "outside.json"
+    text = '{"tlasm": 1, "mine": true}'
+    outside.write_text(text)
+    q = Project(manyan, base, "q", {})
+    (q.dir / "tlasm_modules").mkdir()
+    record = q.dir / "tlasm_modules/.tlasm-installed"
+    record.symlink_to(outside)
+    q.fails("-sync", says=[".tlasm-installed is a link out of the project"])
+    check(outside.read_text() == text, "wrote through the record's link")
+    record.unlink()
+    inside = q.dir / "inside.json"
+    inside.write_text(text)
+    record.symlink_to("../inside.json")
+    q.run("-sync")
+    check(inside.read_text() == text and not record.is_symlink(), "wrote through the record's link")
+
+    # a listed dotfile is taken out as any other file; a package cannot give the record
+    dot = Repo(base, "dot")
+    dot.commit({"D.tla": module("D"), ".d.cfg": "1\n", "tlasm.json": json.dumps({"tlasm": 1, "files": [".d.cfg"]})}, "v1.0.0")
+    q.run("-add", dot.url)
+    q.run("-remove", "dot")
+    check([f.name for f in record.parent.iterdir()] == [".tlasm-installed"], "a dotfile left")
+    bad = Repo(base, "bad")
+    bad.commit({"B.tla": module("B"), ".Tlasm-Installed": "{}\n",
+                "tlasm.json": json.dumps({"tlasm": 1, "files": [".Tlasm-Installed"]})}, "v1.0.0")
+    q.fails("-add", bad.url, says=["not a file's path"])
+
+
+    # an older manyan's install, with no record: an up to date sync makes it, and a later drop takes all
+    r = Project(manyan, base, "r", {})
+    r.run("-lock")
+    older = (r.dir / "tlasm.json").read_text(), (r.dir / "tlasm.lock").read_text()
+    r.run("-add", jar.url)
+    record = r.dir / "tlasm_modules/.tlasm-installed"
+    record.unlink()
+    r.run("-sync", says=["1 package up to date"])
+    check(sorted(json.loads(record.read_text())["files"]) == ["J.tla", "over.jar"], "no record made")
+    # an up to date sync writes through no link either
+    record.unlink()
+    record.symlink_to(outside)
+    r.fails("-sync", says=[".tlasm-installed is a link out of the project"])
+    check(outside.read_text() == text, "an up to date sync wrote through the link")
+    record.unlink()
+    inside = r.dir / "inside.json"
+    inside.write_text(text)
+    record.symlink_to("../inside.json")
+    r.run("-sync", says=["1 package up to date"])
+    check(inside.read_text() == text and not record.is_symlink(), "an up to date sync wrote through the link")
+    (r.dir / "tlasm.json").write_text(older[0])
+    (r.dir / "tlasm.lock").write_text(older[1])
+    r.run("-sync", says=["removed tlasm_modules/J.tla", "removed tlasm_modules/over.jar"])
+
+    # a record that cannot be written: the sync warns, and records and removes nothing
+    r.run("-add", jar.url)
+    record.unlink()
+    record.parent.chmod(0o555)
+    if not os.access(record.parent, os.W_OK):   # root writes it
+        before = r.files()
+        r.run("-sync", says=["tlasm: could not write tlasm_modules/.tlasm-installed (Permission denied)",
+                             "may keep files that the lock drops", "1 package up to date"])
+        check(r.files() == before and not record.exists(), "a read-only tlasm_modules changed")
+    record.parent.chmod(0o755)
+
+
+    # the record is written last: when that write fails, the command is done, and says so.
+    # Members taken by path: no git, whose own writes the limit would fail
+    f = Project(manyan, base, "f")
+    (f.dir / "tlasm.json").write_text(json.dumps({"tlasm": 2, "workspace": {"members": ["many", "one", "app"]}}))
+    app = f.dir / "app"
+    for name, files in ("many", [f"M{i}" for i in range(200)]), ("one", ["One"]), ("app", []):
+        (f.dir / name).mkdir()
+        deps = {n: {"path": f"../{n}"} for n in ("many", "one")} if name == "app" else {}
+        (f.dir / name / "tlasm.json").write_text(json.dumps({"tlasm": 2, "name": name, "version": "1.0.0", "dependencies": deps}))
+        for m in files:
+            (f.dir / name / f"{m}.tla").write_text(module(m))
+    f.run("-sync")
+    record = f.dir / "tlasm_modules/.tlasm-installed"
+    limit = 3 * (f.dir / "tlasm.lock").stat().st_size // 2
+    if sys.platform not in ("cygwin", "win32"):   # there the files are copies
+        check(limit < record.stat().st_size, f"the record is not over {limit}")
+        f.run("-remove", "one", cwd=app, limit=limit,
+              says=["tlasm: could not write ../tlasm_modules/.tlasm-installed (File too large)", "may keep files that the lock drops"])
+        check(not (record.parent / "One.tla").is_symlink() and "one" not in f.read("tlasm.lock")["packages"], "-remove not done")
+
+
+    # a record that cannot be read is none: told once, nothing removed on its word, and rewritten
+    for i, bad in enumerate([b'{"tlasm": 1, "files": {"J.tla": [', b'{"tlasm": 1, "files": {"J.tla": ["\xff"]}}', b'[]']):
+        g = Project(manyan, base, f"g{i}", {})
+        g.run("-lock")
+        older = (g.dir / "tlasm.json").read_text(), (g.dir / "tlasm.lock").read_text()
+        g.run("-add", jar.url)
+        record = g.dir / "tlasm_modules/.tlasm-installed"
+        record.write_bytes(bad)
+        out = g.run("-sync", says=["tlasm_modules/.tlasm-installed is not a record that tlasm can read", "1 package up to date"])
+        check(out.count("is not a record") == 1 and sorted(json.loads(record.read_text())["files"]) == ["J.tla", "over.jar"], f"not rewritten: {out}")
+        record.write_bytes(bad)
+        (g.dir / "tlasm.json").write_text(older[0])
+        (g.dir / "tlasm.lock").write_text(older[1])
+        g.run("-sync", says=["is not a record", "kept tlasm_modules/J.tla", "kept tlasm_modules/over.jar"])
+        check((record.parent / "J.tla").is_file() and json.loads(record.read_text())["files"] == {}, "removed on a bad record's word")
 
 
 def kept_link_and_mode(manyan, base):
@@ -1417,7 +1571,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:

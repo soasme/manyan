@@ -203,7 +203,7 @@ def jars(m):
     (p / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"Outer": outer}, "devDependencies": {"Own": own}}))
     check(m.ran("-backend", "tlc", "Spec", cwd=p)[0].endswith("tlc/bin/tlc"), "no lock, no jars")
     m.run("-sync", cwd=p)
-    check(sorted(f.name for f in (p / "tlasm_modules").iterdir()) == ["Inner.tla", "Outer.tla", "Own.tla", "a.jar", "inner.jar", "z.jar"], "-sync")
+    check(sorted(f.name for f in (p / "tlasm_modules").iterdir() if f.name != ".tlasm-installed") == ["Inner.tla", "Outer.tla", "Own.tla", "a.jar", "inner.jar", "z.jar"], "-sync")
     m.run("-backend", "tlc", "-deadlock", "Spec", cwd=p)
     java, got = m.argv()
     root = java[:-len("/jre/bin/java")]
