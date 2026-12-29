@@ -8,9 +8,230 @@ lists its definitions once for each, so that they name some twice.
 every entry a module makes of a name means what `D` makes that name mean,
 so a second copy changes nothing. -/
 
+namespace Manyanlib.Ref
+mutual
+/-- Whether `e` mentions the name `x`, other than where it binds it: `mentions?`
+by structural recursion, so that the kernel reduces it without unfolding a
+well-founded fix (`has_complete`: whatever `Mentions` says, it finds). -/
+def Expr.has? (x : _root_.String) : Expr → Bool
+  | .bool _ | .int _ | .str _ => false
+  | .lambda ps e => decide (x ∈ ps) || e.has? x
+  | .name y => y == x
+  | .op o args => o == x || Expr.hasList x args
+  | .bind b y s body => s.has? x || (x != y && body.has? x) || (b == .select && x == "SelectSeq")
+  | .letIn y ps d body => decide (x ∈ ps) || d.has? x || (x != y && body.has? x)
+  | .record fs => Expr.hasFields x fs
+  | .recordSet fs => Expr.hasFields x fs
+  | .except f us => f.has? x || Expr.hasUpdates x us
+  | .case arms (some o) => Expr.hasArms x arms || o.has? x
+  | .case arms none => Expr.hasArms x arms
+  termination_by structural e => e
+def Expr.hasList (x : _root_.String) : List Expr → Bool
+  | [] => false
+  | a :: as => a.has? x || Expr.hasList x as
+  termination_by structural l => l
+def Expr.hasFields (x : _root_.String) : List (_root_.String × Expr) → Bool
+  | [] => false
+  | (_, a) :: as => a.has? x || Expr.hasFields x as
+  termination_by structural l => l
+def Expr.hasUpdates (x : _root_.String) : List (List Expr × Expr) → Bool
+  | [] => false
+  | (ks, a) :: as => Expr.hasList x ks || a.has? x || Expr.hasUpdates x as
+  termination_by structural l => l
+def Expr.hasArms (x : _root_.String) : List (Expr × Expr) → Bool
+  | [] => false
+  | (p, a) :: as => p.has? x || a.has? x || Expr.hasArms x as
+  termination_by structural l => l
+end
+end Manyanlib.Ref
+
 namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
 variable {U : Type _} {M : Model U}
+
+omit M in
+theorem hasList_of_mem {x : _root_.String} {l : List Expr} {a : Expr} (h : a ∈ l) (ha : a.has? x = true) :
+    Expr.hasList x l = true := by
+  induction l with
+  | nil => cases h
+  | cons b bs ih =>
+    simp only [Expr.hasList, Bool.or_eq_true]
+    rcases List.mem_cons.1 h with rfl | h
+    · exact .inl ha
+    · exact .inr (ih h)
+
+theorem hasFields_of_mem {x : _root_.String} {l : List (_root_.String × Expr)} {fe : _root_.String × Expr}
+    (h : fe ∈ l) (ha : fe.2.has? x = true) : Expr.hasFields x l = true := by
+  induction l with
+  | nil => cases h
+  | cons b bs ih =>
+    obtain ⟨k, c⟩ := b
+    simp only [Expr.hasFields, Bool.or_eq_true]
+    rcases List.mem_cons.1 h with rfl | h
+    · exact .inl ha
+    · exact .inr (ih h)
+
+theorem hasUpdates_of_mem {x : _root_.String} {l : List (List Expr × Expr)} {q : List Expr × Expr}
+    (h : q ∈ l) (ha : Expr.hasList x q.1 = true ∨ q.2.has? x = true) : Expr.hasUpdates x l = true := by
+  induction l with
+  | nil => cases h
+  | cons b bs ih =>
+    obtain ⟨ks, c⟩ := b
+    simp only [Expr.hasUpdates, Bool.or_eq_true]
+    rcases List.mem_cons.1 h with rfl | h
+    · rcases ha with ha | ha
+      · exact .inl (.inl ha)
+      · exact .inl (.inr ha)
+    · exact .inr (ih h)
+
+theorem hasArms_of_mem {x : _root_.String} {l : List (Expr × Expr)} {a : Expr × Expr}
+    (h : a ∈ l) (ha : a.1.has? x = true ∨ a.2.has? x = true) : Expr.hasArms x l = true := by
+  induction l with
+  | nil => cases h
+  | cons b bs ih =>
+    obtain ⟨p, c⟩ := b
+    simp only [Expr.hasArms, Bool.or_eq_true]
+    rcases List.mem_cons.1 h with rfl | h
+    · rcases ha with ha | ha
+      · exact .inl (.inl ha)
+      · exact .inl (.inr ha)
+    · exact .inr (ih h)
+
+theorem has_complete {x : _root_.String} {e : Expr} (h : Mentions x e) : e.has? x = true := by
+  induction h with
+  | name => simp [Expr.has?]
+  | op => simp [Expr.has?]
+  | arg ha _ ih => simp only [Expr.has?, Bool.or_eq_true]; exact .inr (hasList_of_mem ha ih)
+  | bindSet _ ih => simp [Expr.has?, ih]
+  | bindBody hne _ ih => simp [Expr.has?, ih, hne]
+  | select hx => subst hx; simp only [Expr.has?, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]; exact .inr ⟨by decide, trivial⟩
+  | param hx => simp [Expr.has?, hx]
+  | letDef _ ih => simp [Expr.has?, ih]
+  | letBody hne _ ih => simp [Expr.has?, ih, hne]
+  | field hm _ ih => simp only [Expr.has?]; exact hasFields_of_mem hm ih
+  | fieldSet hm _ ih => simp only [Expr.has?]; exact hasFields_of_mem hm ih
+  | exceptFcn _ ih => simp [Expr.has?, ih]
+  | exceptKey hq hk _ ih =>
+    simp only [Expr.has?, Bool.or_eq_true]
+    exact .inr (hasUpdates_of_mem hq (.inl (hasList_of_mem hk ih)))
+  | exceptVal hq _ ih =>
+    simp only [Expr.has?, Bool.or_eq_true]; exact .inr (hasUpdates_of_mem hq (.inr ih))
+  | @guard arms other a ha _ ih =>
+    have hA := hasArms_of_mem ha (.inl ih)
+    cases other <;> simp [Expr.has?, hA]
+  | @arm arms other a ha _ ih =>
+    have hA := hasArms_of_mem ha (.inr ih)
+    cases other <;> simp [Expr.has?, hA]
+  | other _ ih => simp [Expr.has?, ih]
+  | lamParam hx => simp [Expr.has?, hx]
+  | lamBody _ ih => simp [Expr.has?, ih]
+
+theorem hasList_iff {x : _root_.String} {l : List Expr} : Expr.hasList x l = true ↔ ∃ a ∈ l, a.has? x = true := by
+  induction l with
+  | nil => simp [Expr.hasList]
+  | cons b bs ih => simp [Expr.hasList, ih]
+
+theorem hasFields_iff {x : _root_.String} {l : List (_root_.String × Expr)} :
+    Expr.hasFields x l = true ↔ ∃ fe ∈ l, fe.2.has? x = true := by
+  induction l with
+  | nil => simp [Expr.hasFields]
+  | cons b bs ih => obtain ⟨k, c⟩ := b; simp [Expr.hasFields, ih]
+
+theorem hasUpdates_iff {x : _root_.String} {l : List (List Expr × Expr)} :
+    Expr.hasUpdates x l = true ↔ ∃ q ∈ l, Expr.hasList x q.1 = true ∨ q.2.has? x = true := by
+  induction l with
+  | nil => simp [Expr.hasUpdates]
+  | cons b bs ih => obtain ⟨ks, c⟩ := b; simp [Expr.hasUpdates, ih, or_assoc]
+
+theorem hasArms_iff {x : _root_.String} {l : List (Expr × Expr)} :
+    Expr.hasArms x l = true ↔ ∃ a ∈ l, a.1.has? x = true ∨ a.2.has? x = true := by
+  induction l with
+  | nil => simp [Expr.hasArms]
+  | cons b bs ih => obtain ⟨p, c⟩ := b; simp [Expr.hasArms, ih, or_assoc]
+
+theorem mentions?_eq_has_aux (x : _root_.String) : ∀ (n : Nat) (e : Expr), sizeOf e ≤ n → mentions? x e = e.has? x := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro e hn
+    have hr : ∀ a : Expr, sizeOf a < sizeOf e → mentions? x a = a.has? x := fun a ha => ih (sizeOf a) (by omega) a (Nat.le_refl _)
+    cases e with
+    | bool _ => simp [mentions?, Expr.has?]
+    | int _ => simp [mentions?, Expr.has?]
+    | str _ => simp [mentions?, Expr.has?]
+    | name y => simp [mentions?, Expr.has?]
+    | lambda ps b =>
+      have := hr b (by simp; omega)
+      simp [mentions?, Expr.has?, this]
+    | op o args =>
+      have h : (args.attach.any fun ⟨a, _⟩ => mentions? x a) = Expr.hasList x args := by
+        rw [Bool.eq_iff_iff, hasList_iff]
+        simp only [List.any_eq_true, List.mem_attach, true_and, Subtype.exists]
+        constructor
+        · rintro ⟨a, ha, h⟩; exact ⟨a, ha, by rwa [← hr a (by have := List.sizeOf_lt_of_mem ha; simp; omega)]⟩
+        · rintro ⟨a, ha, h⟩; exact ⟨a, ha, by rwa [hr a (by have := List.sizeOf_lt_of_mem ha; simp; omega)]⟩
+      simp [mentions?, Expr.has?, h]
+    | bind b y s body =>
+      have h1 := hr s (by simp; omega)
+      have h2 := hr body (by simp; omega)
+      simp [mentions?, Expr.has?, h1, h2]
+    | letIn y ps d body =>
+      have h1 := hr d (by simp; omega)
+      have h2 := hr body (by simp; omega)
+      simp [mentions?, Expr.has?, h1, h2]
+    | record fs =>
+      have h : (fs.attach.any fun ⟨fe, _⟩ => mentions? x fe.2) = Expr.hasFields x fs := by
+        rw [Bool.eq_iff_iff, hasFields_iff]
+        simp only [List.any_eq_true, List.mem_attach, true_and, Subtype.exists]
+        constructor
+        · rintro ⟨a, ha, h⟩; exact ⟨a, ha, by rwa [← hr a.2 (by have := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)]⟩
+        · rintro ⟨a, ha, h⟩; exact ⟨a, ha, by rwa [hr a.2 (by have := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)]⟩
+      simp [mentions?, Expr.has?, h]
+    | recordSet fs =>
+      have h : (fs.attach.any fun ⟨fe, _⟩ => mentions? x fe.2) = Expr.hasFields x fs := by
+        rw [Bool.eq_iff_iff, hasFields_iff]
+        simp only [List.any_eq_true, List.mem_attach, true_and, Subtype.exists]
+        constructor
+        · rintro ⟨a, ha, h⟩; exact ⟨a, ha, by rwa [← hr a.2 (by have := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)]⟩
+        · rintro ⟨a, ha, h⟩; exact ⟨a, ha, by rwa [hr a.2 (by have := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)]⟩
+      simp [mentions?, Expr.has?, h]
+    | except f us =>
+      have h0 := hr f (by simp; omega)
+      have h : (us.attach.any fun ⟨q, _⟩ => (q.1.attach.any fun ⟨k, _⟩ => mentions? x k) || mentions? x q.2)
+          = Expr.hasUpdates x us := by
+        rw [Bool.eq_iff_iff, hasUpdates_iff]
+        simp only [List.any_eq_true, List.mem_attach, true_and, Subtype.exists, Bool.or_eq_true]
+        constructor
+        · rintro ⟨q, hq, h | h⟩
+          · obtain ⟨k, hk, h⟩ := h
+            refine ⟨q, hq, .inl (hasList_iff.2 ⟨k, hk, ?_⟩)⟩
+            rwa [← hr k (by have h1 := List.sizeOf_lt_of_mem hq; have h2 := List.sizeOf_lt_of_mem hk; cases q; simp at *; omega)]
+          · exact ⟨q, hq, .inr (by rwa [← hr q.2 (by have h1 := List.sizeOf_lt_of_mem hq; cases q; simp at *; omega)])⟩
+        · rintro ⟨q, hq, h | h⟩
+          · obtain ⟨k, hk, h⟩ := hasList_iff.1 h
+            exact ⟨q, hq, .inl ⟨k, hk, by rwa [hr k (by have h1 := List.sizeOf_lt_of_mem hq; have h2 := List.sizeOf_lt_of_mem hk; cases q; simp at *; omega)]⟩⟩
+          · exact ⟨q, hq, .inr (by rwa [hr q.2 (by have h1 := List.sizeOf_lt_of_mem hq; cases q; simp at *; omega)])⟩
+      rw [mentions?, Expr.has?, h0, h]
+    | case arms other =>
+      have h : (arms.attach.any fun ⟨a, _⟩ => mentions? x a.1 || mentions? x a.2) = Expr.hasArms x arms := by
+        rw [Bool.eq_iff_iff, hasArms_iff]
+        simp only [List.any_eq_true, List.mem_attach, true_and, Subtype.exists, Bool.or_eq_true]
+        constructor
+        · rintro ⟨a, ha, h | h⟩
+          · exact ⟨a, ha, .inl (by rwa [← hr a.1 (by have h1 := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)])⟩
+          · exact ⟨a, ha, .inr (by rwa [← hr a.2 (by have h1 := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)])⟩
+        · rintro ⟨a, ha, h | h⟩
+          · exact ⟨a, ha, .inl (by rwa [hr a.1 (by have h1 := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)])⟩
+          · exact ⟨a, ha, .inr (by rwa [hr a.2 (by have h1 := List.sizeOf_lt_of_mem ha; cases a; simp at *; omega)])⟩
+      cases other with
+      | none => simp [mentions?, Expr.has?, h]
+      | some o =>
+        have h0 := hr o (by simp; omega)
+        simp [mentions?, Expr.has?, h, h0]
+
+/-- The two agree: `has?` is `mentions?`, so what the kernel decides is what `mentions?` says. -/
+theorem mentions?_eq_has (x : _root_.String) (e : Expr) : mentions? x e = e.has? x :=
+  mentions?_eq_has_aux x (sizeOf e) e (Nat.le_refl _)
 
 /-- Whether module `m` and each it extends have their definitions in `D`,
 none using one after it, and none naming (apart from its parameters) a
@@ -21,7 +242,7 @@ def once? (mods : List Module) (D : List (_root_.String × List _root_.String ×
       let own := (flatPlain mods (n + 1) m).map (·.1)
       laterUses? m.defs &&
       m.defs.all (hasDef? D) &&
-      ((D.map (·.1)).filter (!own.contains ·)).all (fun y => m.defs.all fun q => q.2.1.contains y || !mentions? y q.2.2) &&
+      ((D.map (·.1)).filter (!own.contains ·)).all (fun y => m.defs.all fun q => q.2.1.contains y || !q.2.2.has? y) &&
       m.extends_.all fun x => match mods.find? (·.name == x) with
         | some e => once? mods D n e
         | none => true
@@ -113,7 +334,7 @@ theorem entries_once {mods : List Module} {D : List (_root_.String × List _root
                   apply Classical.byContradiction
                   intro hno
                   have := hout y (List.mem_filter.2 ⟨hyD, by simpa using hno⟩) _ hqm
-                  simp [List.contains_eq_mem, hyps, mentions?_complete hy] at this
+                  simp [List.contains_eq_mem, hyps, has_complete hy] at this
                 rw [flatPlain, List.map_append, List.mem_append] at hown
                 refine hn y ?_
                 rcases hown with h | h
