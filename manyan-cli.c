@@ -3549,6 +3549,9 @@ static int run(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     atexit(cli_release);   /* first, so last: after what reads the command's memory */
+#ifdef SIGXFSZ
+    signal(SIGXFSZ, SIG_IGN);   /* a write past `ulimit -f` fails, and is told, as a full disk's (#1681) */
+#endif
     int status = run(argc, argv);
     /* What was printed is output too: a full disk loses it as it does a file's. */
     int e = fflush(stdout) ? errno : 0;
