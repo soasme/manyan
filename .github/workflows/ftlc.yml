@@ -1,6 +1,6 @@
 # Manyan built with FTLC (https://ftlc.sh), its spec suite, and the report of
 # the analysis plugins (make test-ftlc): an artifact, summed up in the job's
-# summary. The report alone fails nothing.
+# summary. A warning that tests/ftlc_baseline.txt does not accept fails.
 name: ftlc
 
 on:
@@ -25,6 +25,7 @@ jobs:
       - name: make CC=ftlc
         run: make CC="$(ls -d "$PWD"/.obj/ftlc-*/ftlc)"
       - name: Sum up the report
+        if: always()
         run: |
           r=.obj/ftlc-report.txt
           {
@@ -35,6 +36,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ftlc-report
           path: .obj/ftlc-report.txt

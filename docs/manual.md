@@ -985,9 +985,13 @@ which warns of memory trouble in the C source: unbounded copies, `alloca`,
 recursion, large structs passed by value and results nobody looks at, such as
 `fclose`'s. It does not see a call inside a macro, and its SMT proofs cover
 assembly files only, which Manyan has none of. The warnings go to
-`.obj/ftlc-report.txt` and fail nothing. To add a plugin, add it to
-`FTLC_PLUGINS` and the file that turns it on to `FTLC_SWITCHES`, with a rule
-that fetches it under FTLC's `plugins/`.
+`.obj/ftlc-report.txt`. To add a plugin, add it to `FTLC_PLUGINS` and the
+file that turns it on to `FTLC_SWITCHES`, with a rule that fetches it under
+FTLC's `plugins/`.
+
+A warning that `tests/ftlc_baseline.txt` does not accept fails `make
+test-ftlc`. Fix it, or accept it: `make bless-ftlc` adds it under `# REASON?`,
+for you to give the reason.
 
 `tests/lint/sany` is ported from SANY's own tests in tlaplus/tlaplus by
 `tests/sany_port.py`: its syntax corpus, its semantic corpora, the
