@@ -22,6 +22,7 @@ CONSTANTS
     Proof,      \* a sync removes only a file it can show it put there, by the record or the old lock; without, as 0.38.0, every unlisted module
     Record,     \* tlasm_modules/.tlasm-installed lists each path a sync installed, and counts as proof (#1651)
     Adopt,      \* an up-to-date sync writes the record, listing the files it just verified against the lock's hashes
+    Garbles,    \* the record may be found malformed, which reads as none: a sync warns, deletes nothing, and writes a new one
     Legacy,     \* a project may begin as an older manyan left it: installed, with no record
     Hashes,     \* the proof is the file's hash too, not its name only: an edited file stays
     StageAll,   \* every file, the lock and manifest too, is written before any is renamed (#1654)
@@ -161,6 +162,8 @@ LooksInstalled(l) == l.files \subseteq dir /\ Goes([old |-> lock, to |-> l]) = {
 Start(p, op, m, d) ==
     /\ cmd[p] = <<>> /\ runs < MaxRuns
     /\ Mutex => Running = {}
+    \* -lock rewrites the lock and leaves the files, as a checkout does: the same limit (see Checkout).
+    /\ Adopt /\ op \in {"lock", "lock -locked"} => (made \ rec) \cap dir = {}
     /\ op = "add" => d \notin asks[m]
     /\ op = "remove" => d \in asks[m]
     /\ op \notin {"add", "remove"} => d = CHOOSE x \in Direct : TRUE
@@ -290,7 +293,18 @@ Edit(f) ==
     /\ last' = <<>>
     /\ UNCHANGED <<stale, made, rec, asks, lock, linked, cmd, runs, checkouts, wanted>>
 
+\* The record is found malformed (a bad merge, a hand edit, a full disk): it reads as none.
+Garble ==
+    /\ Garbles /\ Running = {} /\ rec # {}
+    \* As with no record, a file the lock no longer lists and the record alone showed to be tlasm's stays once the
+    \* record is lost; the run is of a record lost while the lock lists every file it had.
+    /\ lock # <<>> /\ rec \cap dir \subseteq lock[1].files
+    /\ rec' = {}
+    /\ last' = <<>>
+    /\ UNCHANGED <<stale, made, theirs, asks, lock, dir, linked, cmd, runs, checkouts, wanted>>
+
 Next ==
+    \/ Garble
     \/ \E f \in dir : Edit(f)
     \/ \E p \in Procs :
          \/ \E op \in Op, m \in Members, d \in Direct : Start(p, op, m, d)
