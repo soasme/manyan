@@ -233,19 +233,100 @@ theorem mentions?_eq_has_aux (x : _root_.String) : ∀ (n : _root_.Nat) (e : Exp
 theorem mentions?_eq_has (x : _root_.String) (e : Expr) : mentions? x e = e.has? x :=
   mentions?_eq_has_aux x (sizeOf e) e (_root_.Nat.le_refl _)
 
+/-- What `once?` asks of one module `m`, reached at fuel `n`: its definitions are in `D`, none uses one
+after it, and none names (apart from its parameters) a definition of `D` from a module `m` does not
+extend. -/
+def onceLevel? (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Module → Bool
+  | 0, _ => false
+  | n + 1, m =>
+      let own := (flatPlain mods (n + 1) m).map (·.1)
+      laterUses? m.defs &&
+      m.defs.all (hasDef? D) &&
+      ((D.map (·.1)).filter (!own.contains ·)).all (fun y => m.defs.all fun q => q.2.1.contains y || !q.2.2.has? y)
+
 /-- Whether module `m` and each it extends have their definitions in `D`,
 none using one after it, and none naming (apart from its parameters) a
 definition of `D` from a module it does not extend. -/
 def once? (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Module → Bool
   | 0, _ => false
   | n + 1, m =>
-      let own := (flatPlain mods (n + 1) m).map (·.1)
-      laterUses? m.defs &&
-      m.defs.all (hasDef? D) &&
-      ((D.map (·.1)).filter (!own.contains ·)).all (fun y => m.defs.all fun q => q.2.1.contains y || !q.2.2.has? y) &&
+      onceLevel? mods D (n + 1) m &&
       m.extends_.all fun x => match mods.find? (·.name == x) with
         | some e => once? mods D n e
         | none => true
+
+/-- The modules `once?` visits, each with the fuel it is visited at, `m` first. -/
+def onceTree (mods : List Module) : _root_.Nat → Module → List (_root_.Nat × Module)
+  | 0, m => [(0, m)]
+  | n + 1, m => (n + 1, m) :: m.extends_.flatMap fun x => match mods.find? (·.name == x) with
+      | some e => onceTree mods n e
+      | none => []
+
+/-- `once?` is what `onceLevel?` says at each module `onceTree` lists, so a check can be made one
+module at a time. -/
+theorem once?_of_tree {mods : List Module} {D : List (_root_.String × List _root_.String × Expr)} :
+    ∀ (n : _root_.Nat) (m : Module), (∀ p ∈ onceTree mods n m, onceLevel? mods D p.1 p.2 = true) →
+      once? mods D n m = true
+  | 0, m, h => absurd (h (0, m) (by simp [onceTree])) (by simp [onceLevel?])
+  | n + 1, m, h => by
+    simp only [onceTree, List.mem_cons, forall_eq_or_imp, List.forall_mem_flatMap] at h
+    simp only [once?, Bool.and_eq_true, List.all_eq_true]
+    refine ⟨h.1, fun x hx => ?_⟩
+    have hx := h.2 x hx
+    cases hf : mods.find? (·.name == x) with
+    | none => rfl
+    | some e => simp only [hf] at hx ⊢; exact once?_of_tree n e hx
+
+theorem forall_mem_of_getD {α} (l : List α) (P : α → Prop) (d : α) (h : ∀ i, i < l.length → P (l.getD i d)) :
+    ∀ p ∈ l, P p := by
+  intro p hp
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
+  simpa [List.getD_eq_getElem?_getD, hi] using h i hi
+
+theorem all_chunks {α} (f : α → Bool) (K : _root_.Nat) : ∀ (c : _root_.Nat) (l : List α), l.length ≤ c * K →
+    (∀ j, j < c → ((l.drop (j * K)).take K).all f = true) → l.all f = true
+  | 0, l, hl, _ => by
+    have : l = [] := List.eq_nil_of_length_eq_zero (by rw [_root_.Nat.zero_mul] at hl; omega)
+    simp [this]
+  | c + 1, l, hl, h => by
+    have h0 := h 0 (by omega)
+    have h1 := all_chunks f K c (l.drop K) (by simp; rw [_root_.Nat.add_mul, _root_.Nat.one_mul] at hl; omega) fun j hj => by
+      have := h (j + 1) (by omega)
+      rwa [List.drop_drop, show K + j * K = (j + 1) * K by rw [_root_.Nat.add_mul, _root_.Nat.one_mul]; omega]
+    rw [← List.take_append_drop K l, List.all_append]
+    simp only [List.drop_zero, _root_.Nat.zero_mul] at h0
+    simp [h0, h1]
+
+/-- What `once?` asks of one module's definitions, `o` the names the module makes. -/
+def onceDef? (D : List (_root_.String × List _root_.String × Expr)) (own : List _root_.String)
+    (q : _root_.String × List _root_.String × Expr) : Bool :=
+  ((D.map (·.1)).filter (!own.contains ·)).all fun y => q.2.1.contains y || !q.2.2.has? y
+
+/-- The `j`th run of `K` of `m`'s definitions, checked by `onceDef?`. -/
+def onceChunk? (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) (k : _root_.Nat)
+    (m : Module) (j K : _root_.Nat) : Bool :=
+  ((m.defs.drop (j * K)).take K).all (onceDef? D ((flatPlain mods k m).map (·.1)))
+
+/-- The first two things `onceLevel?` asks. -/
+def onceHead? (D : List (_root_.String × List _root_.String × Expr)) (m : Module) : Bool :=
+  laterUses? m.defs && m.defs.all (hasDef? D)
+
+/-- `onceLevel?` from its head and the definitions, `K` at a time: each run is one `decide`. -/
+theorem onceLevel?_of_chunks {mods : List Module} {D : List (_root_.String × List _root_.String × Expr)}
+    {k : _root_.Nat} {m : Module} (hk : k ≠ 0) (hh : onceHead? D m = true) (K c : _root_.Nat)
+    (hc : m.defs.length ≤ c * K) (h : ∀ j, j < c → onceChunk? mods D k m j K = true) :
+    onceLevel? mods D k m = true := by
+  cases k with
+  | zero => exact absurd rfl hk
+  | succ n =>
+    have hd := all_chunks (onceDef? D ((flatPlain mods (n + 1) m).map (fun p => p.1))) K c m.defs hc
+      fun j hj => by simpa only [onceChunk?] using h j hj
+    simp only [onceHead?, Bool.and_eq_true] at hh
+    simp only [onceLevel?, Bool.and_eq_true, List.all_eq_true] at hd ⊢
+    refine ⟨⟨hh.1, List.all_eq_true.1 hh.2⟩, fun y hy q hq => ?_⟩
+    have := hd q hq
+    simp only [onceDef?, List.all_eq_true] at this
+    exact this y hy
 
 omit M in
 theorem lookup_of_mem_names {α} {y : _root_.String} :
@@ -280,7 +361,7 @@ theorem entries_once {mods : List Module} {D : List (_root_.String × List _root
   | 0, _, h, _ => h.elim
   | n + 1, m, hp, h => by
     have ⟨hi, _, _, he⟩ := hp
-    simp only [once?, Bool.and_eq_true, List.all_eq_true] at h
+    simp only [once?, onceLevel?, Bool.and_eq_true, List.all_eq_true] at h
     obtain ⟨⟨⟨hm, hq⟩, hout⟩, hx⟩ := h
     have hm : Later m.defs := laterUses?_sound hm
     have sub : ∀ x ∈ m.extends_, ∀ e, mods.find? (·.name == x) = some e →
@@ -395,7 +476,7 @@ theorem unitsFlat_once {mods : List Module} {D : List (_root_.String × List _ro
     ∀ {n : _root_.Nat} {m : Module}, Plain mods n m → once? mods D n m = true → UnitsFlat mods n m
   | 0, _, h, _ => h.elim
   | n + 1, m, ⟨hi, _, _, he⟩, h => by
-    simp only [once?, Bool.and_eq_true, List.all_eq_true] at h
+    simp only [once?, onceLevel?, Bool.and_eq_true, List.all_eq_true] at h
     obtain ⟨⟨⟨hm, _⟩, _⟩, hx⟩ := h
     have hd : Later m.defs := laterUses?_sound hm
     refine ⟨fun pre u post e => ?_, fun q hq => ?_, fun x hxm e' hf => ?_, fun i hi' => ?_⟩

@@ -1383,6 +1383,30 @@ theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by decide +kernel) units_ok D_nodup D_later_0 (by decide +kernel) (by decide +kernel)
 "
 
+/-- `once_ok`, one `decide` for each module `once?` visits and each fourth of its definitions
+(`onceLevel?_of_chunks`): the kernel's memory grows with the largest, not the sum. -/
+def onceOkLean (mods : List Module) (m : Module) : String :=
+  let T := Spec.Model.onceTree mods (mods.length + 1) m
+  let node := fun (i : Nat) => s!"(onceT.getD {i} (0, m))"
+  let nodes := (List.range T.length).zip T
+  let each := nodes.map fun (i, _, e) =>
+    let K := max 1 ((e.defs.length + 3) / 4)
+    let n := node i
+    s!"theorem oh_{i} : onceHead? D {n}.2 = true := by decide +kernel\n" ++
+    "".intercalate ((List.range 4).map fun j =>
+      s!"theorem oc_{i}_{j} : onceChunk? mods D {n}.1 {n}.2 {j} {K} = true := by decide +kernel\n") ++
+    s!"theorem ol_{i} : onceLevel? mods D {n}.1 {n}.2 = true :=\n" ++
+    s!"  onceLevel?_of_chunks (by decide +kernel) oh_{i} {K} 4 (by decide +kernel) fun j hj => match j, hj with\n" ++
+    s!"    | 0, _ => oc_{i}_0 | 1, _ => oc_{i}_1 | 2, _ => oc_{i}_2 | 3, _ => oc_{i}_3\n" ++
+    "    | _ + 4, h => absurd h (by omega)\n"
+  "def onceT : List (_root_.Nat × Module) := onceTree mods (mods.length + 1) m\n" ++ "".intercalate each ++
+  s!"theorem once_len : (onceTree mods (mods.length + 1) m).length = {T.length} := by decide +kernel\n" ++
+  "theorem once_ok : once? mods D (mods.length + 1) m = true :=\n" ++
+  "  once?_of_tree _ _ (forall_mem_of_getD (onceTree mods (mods.length + 1) m) (fun p => onceLevel? mods D p.1 p.2 = true) (0, m)\n" ++
+  "    fun i hi => match i, hi with\n" ++
+  "".intercalate ((List.range T.length).map fun i => s!"    | {i}, _ => ol_{i}\n") ++
+  s!"    | _ + {T.length}, h => by have := once_len; omega)\n"
+
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
 def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
@@ -1549,7 +1573,7 @@ theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide 
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-{if once then "theorem once_ok : once? mods D (mods.length + 1) m = true := of_decide_eq_true (by decide +kernel)\ntheorem once_D : D.all (fun q => ((flatPlain mods (mods.length + 1) m).map (·.1)).contains q.1) = true :=\n  of_decide_eq_true (by decide +kernel)\n" else ""}{if split then flatOkLean m else ""}
+{if once then onceOkLean mods m ++ "theorem once_D : D.all (fun q => ((flatPlain mods (mods.length + 1) m).map (·.1)).contains q.1) = true :=\n  of_decide_eq_true (by decide +kernel)\n" else ""}{if split then flatOkLean m else ""}
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
