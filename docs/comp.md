@@ -18,7 +18,8 @@ compiles, and how, changes from release to release.
   the code does not write itself is the tree's, by a call back.
 - What does not lower is the JIT's ([manual.md](manual.md), `-jit`).
 - One worker only for the packed search; with `-workers`, `-simulate`,
-  `-coordinator` or `-partitions` the check runs as without `-comp`.
+  `-coordinator`, `-partitions` or a temporal property (whose check would
+  unpack each state again) the check runs as without `-comp`.
 
 manyan-comp.c builds the generated C with the system's C compiler (`cc`, or
 `MANYAN_JIT_CC`) and loads it; manyan-comp.h is its interface. Without a

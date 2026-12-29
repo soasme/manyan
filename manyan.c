@@ -56397,7 +56397,7 @@ static int check_model(const ManyanOptions *o) {
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
     if (o->workers > 1 && o->simulate) one_process("-simulate");
     const char *ly = getenv("MANYAN_LAYOUT");
-    if (!ly && comp_on && !dist_port && !partitions) ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be */
+    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props) ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, whose check unpacks each state again */
     const char *cw = getenv("MANYAN_COMP_WAIT");
     ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
