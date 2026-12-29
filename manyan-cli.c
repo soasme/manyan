@@ -1837,7 +1837,7 @@ static TlReq tl_dependency(const char *name, CliJson *d, const char *by, int loc
     if (!r.git || n != 1 || !r.spec) tl_die("%s: %s takes \"git\" and one of \"version\", \"tag\" and \"commit\"", by, name);
     if (!tl_url(r.git, local)) tl_die("%s: %s: not an https://, ssh:// or user@host:path URL: %s", by, name, r.git);
     size_t len = strlen(r.spec);
-    if (!strcmp(r.how, "tag") && (!len || tl_dashed(r.spec) || strpbrk(r.spec, " \t\n:"))) tl_die("%s: %s: not a tag: %s", by, name, r.spec);
+    if (!strcmp(r.how, "tag") && (!len || tl_dashed(r.spec) || strpbrk(r.spec, " \t\n\r\v\f:"))) tl_die("%s: %s: not a tag: %s", by, name, r.spec);
     if (!strcmp(r.how, "commit") && ((len != 40 && len != 64) || strspn(r.spec, "0123456789abcdef") != len))
         tl_die("%s: %s: not a commit's full name: %s", by, name, r.spec);
     return r;
