@@ -719,6 +719,53 @@ static int mcp_serve(const char *self) {
     }
 }
 
+/* A command line TLC refuses, refused as it does: on stdout, with exit 1. */
+static int refuse(const char *__null_terminated fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    printf("Error: ");
+    vprintf(fmt, ap);
+    va_end(ap);
+    printf("\nUsage: java tlc2.TLC [-help] [-option] inputfile\n");
+    return 1;
+}
+
+/* n as Java's Long.parseLong takes it */
+static int java_long(const char *__null_terminated n, long long *v) {
+    errno = 0;
+    const char *__null_terminated end = cli_integer(n, v);
+    return *n && !isspace((unsigned char)*n) && !*end && !errno;
+}
+
+/* TLC's words for an option that lacks its value. */
+static const char *__null_terminated _Nullable lacks(const char *__null_terminated option) {
+    static const char *__null_terminated const words[][2] = {
+        {"-aril", "aril required."}, {"-checkpoint", "checkpoint interval required."},
+        {"-config", "expect a file name for -config option."}, {"-coverage", "coverage report interval required."},
+        {"-depth", "trace length required."}, {"-dfid", "expect a nonnegative integer for -dfid option."},
+        {"-dump", "A file name for dumping states required."}, {"-dumpTrace", "A format and a file name for dumping traces required."},
+        {"-fp", "expect an integer for -fp option."}, {"-fpbits", "fpbits required."}, {"-fpmem", "fpset memory size required."},
+        {"-loadTrace", "A format and a file name for loading traces required."}, {"-lncheck", "expect a strategy such as final for -lncheck option."},
+        {"-maxSetSize", "maxSetSize required."}, {"-messagesAsErrors", "-messagesAsErrors requires a comma-separated list of message codes."},
+        {"-metadir", "need to specify the metadata directory."}, {"-postCondition", "Module!Operator for postCondition required."},
+        {"-recover", "need to specify the metadata directory for recovery."}, {"-seed", "seed required."},
+        {"-suppressMessages", "-suppressMessages requires a comma-separated list of message codes."},
+        {"-teSpecOutDir", "expected a path for -teSpecOutDir option."}, {"-userFile", "need to specify the full qualified file."},
+        {"-workers", "expect an integer or 'auto' for -workers option."},
+    };
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++)
+        if (!strcmp(option, words[i][0])) return words[i][1];
+    return NULL;
+}
+
+/* The length of the input file's name, less its .tla. */
+static int input_stem(const char *__null_terminated file) {
+    int n = (int)strlen(file);
+    const char *__null_terminated end = file;
+    for (int i = 0; i < n - 4; i++) end++;
+    return n >= 4 && !strcmp(end, ".tla") ? n - 4 : n;
+}
+
 /* Put in *out the integer n that follows option, if an int has it; as TLC,
    another is refused, not cut short. Returns 0 then, the refusal printed: an
    exit here would lose it under test-again. */
@@ -774,10 +821,18 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
                 }
             }
         }
-        else if (strcmp(option, "-depth") == 0 && i + 1 < argc) o->depth = (long)integer_arg(option, cli_arg(argc, argv, ++i)), o->depth_given = 1;
+        else if (strcmp(option, "-depth") == 0 && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v)) return refuse("Error: An integer for trace length required. But encountered %s", n);
+            o->depth = (long)v, o->depth_given = 1;
+        }
         else if (strcmp(option, "-dfid") == 0 && i + 1 < argc) {
-            if ((o->dfid = (long)integer_arg(option, cli_arg(argc, argv, ++i))) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
-            o->dfid_given = 1;
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v) || v > INT32_MAX) return refuse("Error: expect a nonnegative integer for -dfid option. But encountered %s", n);
+            if (v < 0) return refuse("Error: expect a nonnegative integer for -dfid option.");
+            o->dfid = (long)v, o->dfid_given = 1;
         }
         else if (strcmp(option, "-terse") == 0) o->terse = 1;
         else if (strcmp(option, "-integers") == 0 && i + 1 < argc) {
@@ -792,15 +847,28 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-cinit") == 0 && i + 1 < argc) o->cinit = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-run-dir") == 0 && i + 1 < argc) o->run_dir = cli_arg(argc, argv, ++i);
-        else if (strcmp(option, "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(option, cli_arg(argc, argv, ++i)); o->seed_given = 1; }
+        else if (strcmp(option, "-seed") == 0 && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v)) return refuse("Error: An integer for seed required. But encountered %s", n);
+            o->seed = v, o->seed_given = 1;
+        }
         else if (strcmp(option, "-stack") == 0 && i + 1 < argc) {
             if (!int_option(option, cli_arg(argc, argv, ++i), &o->stack)) return MANYAN_ERROR;
         }
-        else if (strcmp(option, "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-aril") == 0 && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v)) return refuse("Error: An integer for aril required. But encountered %s", n);
+            o->aril = v;
+        }
         else if (strcmp(option, "-workers") == 0 && i + 1 < argc) {
-            if (cli_casecmp(cli_arg(argc, argv, i + 1), "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if (!int_option(option, cli_arg(argc, argv, ++i), &o->workers)) return MANYAN_ERROR;
-            else if (o->workers < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (cli_casecmp(n, "auto") == 0) v = sysconf(_SC_NPROCESSORS_ONLN);
+            else if (!java_long(n, &v) || v > INT32_MAX) return refuse("Error: worker number or 'auto' required. But encountered %s", n);
+            if (v < 1) return refuse("Error: at least one worker required.");
+            o->workers = (int)v;
         }
         else if (strcmp(option, "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
@@ -837,8 +905,9 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-invlevel") == 0 && i + 1 < argc) {
             /* as TLC: the invariant that the level is below N */
-            const char *__null_terminated n = cli_arg(argc, argv, i + 1);
-            integer_arg(option, cli_arg(argc, argv, ++i));
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v) || v < INT32_MIN || v > INT32_MAX) return refuse("Error: An integer for -invlevel required. But encountered %s", n);
             char *e = cli_alloc(strlen(n) + 80);
             sprintf(e, "LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n);
             invariants[ninvariants++] = e;
@@ -846,28 +915,34 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-postCondition") == 0 && i + 1 < argc) {
             const char *__null_terminated pc = cli_arg(argc, argv, ++i), *__null_terminated bang = pc;
             while (*bang && *bang != '!') bang++;
-            int ok = *bang && bang != pc && !strchr(pc, '.');
-            if (ok) {
-                const char *__null_terminated name = bang;
-                if (*name) name++;
-                ok = *name && !strchr(name, '!');
-            }
-            if (!ok) {
-                fprintf(stderr, "manyan: -postCondition takes Module!Operator, not %s\n", pc);
-                return MANYAN_ERROR;
-            }
+            if (!*bang) return refuse("Module!Operator for postCondition required. Encountered: %s", pc);
+            const char *__null_terminated name = bang;
+            name++;
+            if (strchr(name, '!')) return refuse("Module!Operator for postCondition must be of the form module!operator. Encountered: %s", pc);
+            if (bang == pc) return refuse("Module name for postCondition required. Encountered: %s", pc);
+            int module = 0, dotted = 0;
+            for (const char *__null_terminated p = pc; p != bang; p++) module++, dotted |= *p == '.';
+            if (dotted) return refuse("Module name for postCondition must not contain a dot. Encountered: %.*s", module, pc);
+            if (!*name) return refuse("Operator name for postCondition required. Encountered: %s", pc);
+            if (strchr(name, '.')) return refuse("Operator name for postCondition must not contain a dot. Encountered: %s", name);
             postconditions[npostconditions++] = pc;
         }
         else if (!cli_casecmp(option, "-dumpTrace") && i + 2 < argc) {   /* as TLC, any case */
+            static const char *__null_terminated const formats[] = {"json", "tlc", "tla", "tlcplain", "tlcTESpec", "tlcaction", "dot", "cbor"};
+            const char *__null_terminated format = cli_arg(argc, argv, i + 1);
+            size_t k = 0;
+            while (k < sizeof formats / sizeof *formats && cli_casecmp(format, formats[k])) k++;
+            if (k == sizeof formats / sizeof *formats) return refuse("Error: Unknown format %s given to -dumpTrace.", format);
             dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
             dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
         }
         else if (strcmp(option, "-h") == 0 || strcmp(option, "-help") == 0) { printf("%s", usage); return 0; }
         else if (strcmp(option, "-fp") == 0 && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
-            long long k;
-            const char *__null_terminated end = cli_integer(n, &k);
-            o->fp = *n && !*end && k == (int)k ? (int)k : -1;
+            long long v;
+            if (!java_long(n, &v) || v < INT32_MIN || v > INT32_MAX) return refuse("Error: A number for -fp is required. But encountered %s", n);
+            if (v < 0 || v > 130) return refuse("Error: The number for -fp must be between 0 and 130 (inclusive).");
+            o->fp = (int)v;
         }
         else if (!strcmp(option, "-metadir") && i + 1 < argc) o->metadir = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-coordinator") && i + 1 < argc) manyan_set_coordinator(cli_arg(argc, argv, ++i), argc, argv);
@@ -877,12 +952,18 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
             manyan_set_partitions((int)n);
         }
         else if (!strcmp(option, "-maxSetSize") && i + 1 < argc) {
-            o->max_set_size = integer_arg(option, cli_arg(argc, argv, ++i)), o->max_set_size_given = 1;
-            if (o->max_set_size < 0 || o->max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v) || v < INT32_MIN || v > INT32_MAX) return refuse("Error: An integer for maxSetSize required. But encountered %s", n);
+            if (v < 1) return refuse("Error: Value in interval [0, %d] for maxSetSize required. But encountered %s", INT32_MAX, n);
+            o->max_set_size = v, o->max_set_size_given = 1;
         }
         else if (!strcmp(option, "-coverage") && i + 1 < argc) {
-            long long minutes = integer_arg(option, cli_arg(argc, argv, ++i));
-            if (minutes < 0 || minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long minutes;
+            if (!java_long(n, &minutes) || minutes < INT32_MIN || minutes > INT32_MAX) return refuse("Error: An integer for coverage report interval required. But encountered %s", n);
+            if (minutes < 0) return refuse("Error: expect a nonnegative integer for -coverage option.");
+            if (minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
             o->coverage = (int)minutes, o->coverage_given = 1;
         }
         else if (!strcmp(option, "-fpwidth") && i + 1 < argc) {
@@ -895,7 +976,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-fpmem") && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
             const char *__null_terminated end = cli_fraction(n, &o->fpmem);
-            if (!*n || *end || !(o->fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
+            if (!*n || *end || !(o->fpmem >= 0)) return refuse("Error: An positive integer or a fraction for fpset memory size/percentage required. But encountered %s", n);
         }
         else if (!strcmp(option, "-timeout") && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
@@ -918,8 +999,10 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         }
         /* TLC's, for its fingerprint set's files */
         else if (!strcmp(option, "-fpbits") && i + 1 < argc) {
-            long long bits = integer_arg(option, cli_arg(argc, argv, ++i));
-            if (bits < 0 || bits > 30) { fprintf(stderr, "manyan: -fpbits takes an integer from 0 to 30\n"); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long bits;
+            if (!java_long(n, &bits) || bits < INT32_MIN || bits > INT32_MAX) return refuse("Error: An integer for fpbits required. But encountered %s", n);
+            if (bits < 0 || bits > 30) return refuse("Error: Value in interval [0, 30] for fpbits required. But encountered %s", n);
         }
         /* TLC's: with these it does not check liveness during the search, but
            for finite counterexamples */
@@ -938,6 +1021,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-noGenerateSpecTEBin") || !cli_casecmp(option, "-noTEBin")) o->no_te_json = 1;
         else if (!cli_casecmp(option, "-loadTrace") && i + 2 < argc) {
             const char *__null_terminated format = cli_arg(argc, argv, i + 1);
+            if (cli_casecmp(format, "json") && cli_casecmp(format, "tlc")) return refuse("Error: Unknown format %s given to -loadTrace.", format);
             if (cli_casecmp(format, "json")) {
                 fprintf(stderr, "manyan: -loadTrace reads json, not %s\n", format);
                 return MANYAN_ERROR;
@@ -949,7 +1033,9 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-checkpoint") && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
             const char *__null_terminated end = cli_fraction(n, &o->checkpoint);
-            if (!*n || *end || !(o->checkpoint >= 0)) { fprintf(stderr, "manyan: -checkpoint takes minutes, not %s\n", n); return MANYAN_ERROR; }
+            /* a fraction of a minute too, which TLC refuses */
+            if (!*n || *end || isnan(o->checkpoint)) return refuse("Error: An integer for checkpoint interval is required. But encountered %s", n);
+            if (o->checkpoint < 0) return refuse("Error: expect a nonnegative integer for -checkpoint option.");
         }
         else if (!strcmp(option, "-recover") && i + 1 < argc) o->recover = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-gzip")) o->gzip = 1;
@@ -957,13 +1043,14 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-suppressMessages") && i + 1 < argc) o->suppress_messages = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-allow-io")) o->allow_io = 1;
         else if (!strcmp(option, "-cleanup")) {}
-        else if (*option == '-') { fprintf(stderr, "manyan: unknown option %s\n", option); return MANYAN_ERROR; }
+        else if (*option == '-') {
+            const char *__null_terminated _Nullable words = lacks(option);
+            return words ? refuse("Error: %s", words) : refuse("Error: unrecognized option: %s", option);
+        }
+        else if (o->spec) return refuse("Error: more than one input files: %.*s and %.*s", input_stem(o->spec), o->spec, input_stem(option), option);
         else o->spec = option;
     }
-    if (!o->spec) {
-        fprintf(stderr, "%s", usage);
-        return MANYAN_ERROR;
-    }
+    if (!o->spec) return refuse("Error: Missing input TLA+ module.");
     return -1;
 }
 
