@@ -1070,6 +1070,8 @@ expected output is Manyan's, and the oracle does not run it.
 
 Specular, an AI agent that models the code in TLA⁺, found more bugs than the suites above; [Specular findings](specular.md) lists each with its issue, fix and release.
 
+Each feature's design is a TLA⁺ spec in [`specs/`](../specs/README.md), checked in CI by Manyan and by TLC, before the feature is built.
+
 ## Hidden variables: \EE
 
 TLC cannot check a property `\EE h : F`, and neither does Manyan without
