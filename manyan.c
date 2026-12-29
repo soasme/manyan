@@ -44186,9 +44186,10 @@ static void warn_stuttering(void) {
     }
     if (nfairness) return;
     Buf at = {0}, b = {0};
-    Expr whole = *spec_def->where;   /* the definition, from its name to its body's end */
-    whole.l2 = spec_def->body->l2;
-    whole.c2 = spec_def->body->c2;
+    Def *in = NULL;
+    if (spec_call->kind == K_INSTCALL) instance_name(spec_call, &in);
+    Expr whole = *(in ? in : spec_def)->where;   /* the definition, from its name to its body's end */
+    if (!in) whole.l2 = spec_def->body->l2, whole.c2 = spec_def->body->c2;   /* else the INSTANCE, as TLC */
     loc_text(&at, &whole);
     const char *name = S(spec_def->name);
     buf_printf(&b, "The stuttering counterexample above may be caused by the absence of a fairness constraint "
