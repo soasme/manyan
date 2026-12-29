@@ -33206,6 +33206,7 @@ enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DI
           whether to use the links; a link's greeting; a level's end on a link */
        DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
 #define DIST_BATCH_STATES 512   /* states a worker is sent at once */
+#define GAP_CHUNK 4096   /* a partition's fingerprints sent at once, for the estimate */
 #define DIST_HELD 2             /* batches a worker holds at once, the next sent as it works */
 #define DIST_SILENCE 60         /* seconds a worker holding batches may say nothing: then it is taken for gone */
 
@@ -34218,6 +34219,7 @@ static int part_serve(Buf *msg, Buf *out) {
     dist_end(&port, pat);
     if (!dist_write(port.s, port.n)) return MANYAN_ERROR;
     xfree(port.s);
+    size_t sorted = 0;   /* DIST_GAP's fingerprints */
     for (;;) {
         while (part_direct && !link_poll(1, 1000)) {}
         if (!dist_recv(&type, msg) || type == DIST_END) break;
@@ -34254,21 +34256,21 @@ static int part_serve(Buf *msg, Buf *out) {
             dist_u64(out, part_n);
             dist_u32(out, (uint32_t)part_full);
         } else if (type == DIST_GAP) {
-            /* the search is over: the set becomes its fingerprints in order */
-            uint64_t *fps = (uint64_t *)part_set, least = UINT64_MAX;
-            size_t n = 0;
-            for (size_t j = 0; j < part_cap; j++) {
-                if (j % 4096 == 0) part_alive();
-                if (part_set[j].fp) fps[n++] = part_set[j].fp;
+            /* the search is over: the set becomes its fingerprints in order,
+               sent from the one asked for */
+            uint64_t from = dist_get64(&p), *fps = (uint64_t *)part_set;
+            if (part_cap) {
+                size_t n = 0;
+                for (size_t j = 0; j < part_cap; j++) {
+                    if (j % 4096 == 0) part_alive();
+                    if (part_set[j].fp) fps[n++] = part_set[j].fp;
+                }
+                part_cap = 0, sorted = n;
+                if (n) sort_fps(fps, n, 56);
             }
-            part_cap = 0;
-            if (n) sort_fps(fps, n, 56);
-            for (size_t i = 1; i < n; i++) if (fps[i] - fps[i - 1] < least) least = fps[i] - fps[i - 1];
+            size_t m = from < sorted ? sorted - (size_t)from : 0;
             at = dist_begin(out, DIST_GAP);
-            dist_u64(out, n);
-            dist_u64(out, n ? fps[0] : 0);
-            dist_u64(out, n ? fps[n - 1] : 0);
-            dist_u64(out, least);
+            if (m) buf_add(out, (const char *)(fps + from), (m < GAP_CHUNK ? m : GAP_CHUNK) * sizeof *fps);
         } else if (type == DIST_ASK) {
             uint64_t fp = dist_get64(&p);
             at = dist_begin(out, DIST_PARENT);
@@ -34450,21 +34452,49 @@ static int64_t part_close(int64_t *held) {
     return added;
 }
 
-/* least_fp_distance, over the partitions' sets: their ranges are in order, so
-   the closest two are in one, or the last of one and the first of the next. */
+/* Asks partition k for its fingerprints from the from-th, and takes them. */
+static void gap_ask(int k, uint64_t from) {
+    size_t at = part_begin(k, DIST_GAP);
+    dist_u64(&peers[part_peer[k]].out, from);
+    part_ask(k, at);
+}
+
+static size_t gap_take(int k, uint64_t *fps) {
+    part_await(k);
+    Buf *reply = &peers[part_peer[k]].reply;
+    if (reply->n) memcpy(fps, reply->s, reply->n);
+    return reply->n / sizeof *fps;
+}
+
+/* least_fp_distance, over the partitions' sets, which are not ranges of the
+   fingerprints (part_of): each sends its own in order, GAP_CHUNK at a time,
+   and they are merged here. */
 static uint64_t part_least_distance(void) {
     uint64_t least = INT64_MAX, last = 0;
     int any = 0;
-    for (int k = 0; k < partitions; k++) part_ask(k, part_begin(k, DIST_GAP));
-    for (int k = 0; k < partitions; k++) {
-        part_await(k);
-        const char *p = peers[part_peer[k]].reply.s;
-        uint64_t n = dist_get64(&p), first = dist_get64(&p), end = dist_get64(&p), within = dist_get64(&p);
-        if (!n) continue;
-        if (within < least) least = within;
-        if (any && first - last < least) least = first - last;
-        last = end, any = 1;
+    uint64_t *fps = xmalloc(sizeof *fps * GAP_CHUNK * (size_t)partitions);
+    size_t *n = xmalloc(sizeof *n * (size_t)partitions), *at = xcalloc((size_t)partitions, sizeof *at);
+    uint64_t *taken = xcalloc((size_t)partitions, sizeof *taken);
+    for (int k = 0; k < partitions; k++) gap_ask(k, 0);
+    for (int k = 0; k < partitions; k++) n[k] = gap_take(k, fps + (size_t)k * GAP_CHUNK);
+    for (;;) {
+        int from = -1;
+        uint64_t next = 0;
+        for (int k = 0; k < partitions; k++) {
+            if (at[k] == n[k]) continue;
+            uint64_t fp = fps[(size_t)k * GAP_CHUNK + at[k]];
+            if (from < 0 || fp < next) from = k, next = fp;
+        }
+        if (from < 0) break;
+        if (any && next - last < least) least = next - last;
+        last = next, any = 1;
+        if (++at[from] == GAP_CHUNK) {
+            gap_ask(from, taken[from] += GAP_CHUNK);
+            n[from] = gap_take(from, fps + (size_t)from * GAP_CHUNK);
+            at[from] = 0;
+        }
     }
+    xfree(fps), xfree(n), xfree(at), xfree(taken);
     return least;
 }
 

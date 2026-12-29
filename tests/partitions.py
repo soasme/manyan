@@ -108,6 +108,7 @@ with tempfile.TemporaryDirectory() as d:
     for n in (1, 2, 3, 4):
         s, o, e = partitioned(d, "Full", n)
         check(s == 0 and counts(o) == counts(out), f"{n} partitions: {s}\n{o}{e}")
+        # the closest two are in different partitions for some n, which are no ranges of fp
         check(estimates(o) == estimates(out), f"{n} partitions: {estimates(o)}, not {estimates(out)}")
         check(sum(held(e)) == 32768 and len(held(e)) == n and "coordinator held 1 states" in e, e)
         check(n == 1 or max(held(e)) < 32768 // n * 2, f"uneven: {held(e)}")
