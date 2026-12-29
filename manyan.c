@@ -34828,6 +34828,7 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
             dist_workers = o.workers, o.workers = 1;
             o.dump = o.user_file = o.metadir = o.run_dir = o.recover = NULL;
             o.checkpoint = 0;
+            fp_stop = 0;   /* the search's set: a worker keeps none, and has no -metadir for it */
             o.coverage_given = 0;
             o.timeout = 0, o.memory = 0;
             dist_remote = 1;
