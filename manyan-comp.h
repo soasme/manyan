@@ -71,16 +71,18 @@ struct ManyanCompNode {
     char intop, next;          /* LN_INT: the operator; LN_VAR: of the successor */
     char atom, plain, nfilt;   /* an atom layout's (LN_READ: of the value read); SN_FORALL: its body only tests; a filter */
     int n;
-    ManyanCompNode **a;
+    int *_Owned _Nullable __counted_by(n) a;   /* its operands, by index in the action's nodes; -1, none */
     int64_t k;                 /* LN_CONST: the value; LN_SLOT: its slot; LN_VAR: the variable; LN_FIELD: its offset */
     int slot;                  /* LN_EXISTS, LN_FORALL, SN_EXISTS, SN_FORALL: the bound slot */
     int64_t bits;              /* a place's layout's width; LN_READ: the value's; LN_APPLY: a slot's */
     int nelems;                /* a subset place's universe */
-    int *dom, ndom;            /* SN_UNCHANGED: its variables */
-    int **tab; int *ntab;      /* LN_DOT, LN_TOINT, LN_RANK: the checker's table of what it found, and its length */
-    int64_t **ival;            /* LN_TOINT: each rank's integer */
-    void *ln;                  /* the checker's node */
-    void *layout, *sub;        /* the checker's: a place's layout, LN_READ's; a subset's elements' */
+    int ndom;
+    int *_Owned _Nullable __counted_by(ndom) dom;   /* SN_UNCHANGED: its variables */
+    /* The checker's, for the code: LN_DOT, LN_TOINT, LN_RANK: where it keeps
+       its int * table of what it found, and the table's int length; LN_TOINT:
+       its int64_t * of each rank's integer. Its node; a place's layout,
+       LN_READ's; a subset's elements'. */
+    void *_Unchecked tab, *_Unchecked ntab, *_Unchecked ival, *_Unchecked ln, *_Unchecked _Nullable layout, *_Unchecked _Nullable sub;
 };
 
 /* What the code reads and calls in the checker. One list, for the checker
@@ -96,18 +98,21 @@ struct ManyanCompNode {
     int (*rank_id)(void *layout, int id); int (*rank_put)(void *layout, int id); \
     void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
     void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is);
-typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
 
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
 
-ManyanCompUnit *manyan_comp_unit(int nvars, const int64_t *var_bits);   /* each variable's packed bits */
-/* Writes action root's code as the function name(void), returning 1; 0,
-   writing nothing, out of memory. A statement it does not write is the
-   checker's, through the api's gen. */
-int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *root, const char *name);
-/* The unit's C, with comp_init(const ManyanCompApi *, void *const *t),
-   t the checker's nodes it names (*ln, *nln of them), freeing it; NULL if
-   out of memory. */
-char *manyan_comp_source(ManyanCompUnit *u, size_t *n, void ***ln, int *nln);
+ManyanCompUnit *_Owned _Nullable manyan_comp_unit(int nvars, const int64_t *__counted_by(nvars) var_bits);   /* each variable's packed bits */
+/* Writes the code of the action of the n nodes, the root first, as the
+   function name(void), returning 1; 0, writing nothing, out of memory. A
+   statement it does not write is the checker's, through the api's gen. */
+int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
+/* T, the checker's nodes the code names, as integers (uintptr_t): at least n. */
+typedef struct { size_t n; uintptr_t *_Owned _Nullable __counted_by(n) t; } ManyanCompTable;
+
+/* Starts cc on the unit's C, as manyan_comp_build does, freeing the unit;
+   NULL if out of memory or not started. The C has comp_init(const
+   ManyanCompApi *, void *const *t), t the table this gives *t (freeing the
+   one there), as pointers. */
+ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned u, ManyanCompTable *t);
 
 #endif

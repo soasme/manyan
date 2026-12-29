@@ -29834,30 +29834,31 @@ static void cr_gen(void *s, int nk, void *const *ks, const int *is) {   /* k: ks
     for (int i = nk - 1; i >= 0; i--) c[i] = (LyK){ks[i], is[i], k, 0}, k = &c[i];
     ly_gen(s, k);
 }
+typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
 static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
                                cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
                                cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen};
 
-/* x as the compiler takes it. */
-static ManyanCompNode *ly_comp_node(Ln *x) {
-    ManyanCompNode *c = xcalloc(1, sizeof *c);
+/* x as the compiler takes it, at the end of the *n nodes of *all (of room *cap): its index. */
+static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
+    if (*n == *cap) *cap = *cap ? 2 * *cap : 64, *all = xrealloc(*all, sizeof **all * (size_t)*cap);
+    int at = (*n)++;
+    ManyanCompNode *c = &(*all)[at];
+    memset(c, 0, sizeof *c);
     c->op = x->op, c->t = x->t, c->intop = x->intop, c->next = x->next, c->n = x->n, c->k = x->k, c->slot = x->slot, c->ln = x;
-    c->nfilt = x->nfilt > 0, c->dom = x->dom, c->ndom = x->ndom, c->tab = &x->tab, c->ntab = &x->ntab, c->ival = &x->ival;
+    c->nfilt = x->nfilt > 0, c->ndom = x->ndom, c->tab = &x->tab, c->ntab = &x->ntab, c->ival = &x->ival;
+    if (x->ndom) c->dom = xcalloc((size_t)x->ndom, sizeof *c->dom), memcpy(c->dom, x->dom, sizeof *c->dom * (size_t)x->ndom);
     Layout *l = x->op == SN_ASSIGN ? layouts[x->k] : x->l;
     if (l) {
         c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM;
         if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
     }
     if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]);
-    if (x->n) c->a = xcalloc((size_t)x->n, sizeof *c->a);
-    for (int i = 0; i < x->n; i++) c->a[i] = x->a[i] ? ly_comp_node(x->a[i]) : NULL;
-    return c;
-}
-
-static void ly_comp_free(ManyanCompNode *c) {
-    for (int i = 0; i < c->n; i++) if (c->a[i]) ly_comp_free(c->a[i]);
-    xfree(c->a), xfree(c);
+    int *a = x->n ? xcalloc((size_t)x->n, sizeof *a) : NULL;
+    for (int i = 0; i < x->n; i++) a[i] = x->a[i] ? ly_comp_node(all, n, cap, x->a[i]) : -1;   /* *all may move */
+    (*all)[at].a = a;
+    return at;
 }
 
 /* The build -comp started, and what it is to load. */
@@ -29865,7 +29866,7 @@ static void **ly_build_t;
 static char *ly_build_made;
 
 static void ly_comp_abandon(void) {
-    if (ly_build) manyan_comp_abandon(ly_build), ly_build = NULL, free(ly_build_t), xfree(ly_build_made);
+    if (ly_build) manyan_comp_abandon(ly_build), ly_build = NULL, xfree(ly_build_t), xfree(ly_build_made);
 }
 
 /* The lowered actions as C, given to cc in the background. */
@@ -29879,20 +29880,22 @@ static void ly_compile(void) {
     char *made = xcalloc((size_t)nactions + 1, 1), name[32];
     for (int a = 0; a < nactions; a++) {
         if (!ly_acts[a]) continue;
-        ManyanCompNode *c = ly_comp_node(ly_acts[a]->root);
+        ManyanCompNode *c = NULL;
+        int n = 0, cap = 0;
+        ly_comp_node(&c, &n, &cap, ly_acts[a]->root);
         snprintf(name, sizeof name, "act%d", a);
-        made[a] = (char)manyan_comp_action(u, c, name);
-        ly_comp_free(c);
+        made[a] = (char)manyan_comp_action(u, c, n, name);
+        for (int i = 0; i < n; i++) xfree(c[i].a), xfree(c[i].dom);
+        xfree(c);
     }
-    size_t n;
-    void **t;
-    int nt;
-    char *src = manyan_comp_source(u, &n, &t, &nt);
-    ly_build = src ? manyan_comp_build(src, n) : NULL;
-    free(src);
+    ManyanCompTable nodes = {0};
+    ly_build = manyan_comp_build_unit(u, &nodes);
+    void **t = xcalloc(nodes.n + 1, sizeof *t);
+    for (size_t i = 0; i < nodes.n; i++) t[i] = (void *)nodes.t[i];
+    free(nodes.t);
     if (!ly_build) {
         fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
-        free(t), xfree(made);
+        xfree(t), xfree(made);
         return;
     }
     ly_build_t = t, ly_build_made = made;
@@ -29912,7 +29915,7 @@ static void ly_comp_load(int wait) {
     void (*init)(const ManyanCompApi *, void *const *) = h ? (void (*)(const ManyanCompApi *, void *const *))manyan_comp_symbol(h, "comp_init") : NULL;
     if (!init) {
         fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
-        free(ly_build_t), xfree(ly_build_made);
+        xfree(ly_build_t), xfree(ly_build_made);
         return;
     }
     init(&ly_api, ly_build_t);   /* t is the code's for good */

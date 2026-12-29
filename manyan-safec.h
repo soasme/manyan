@@ -18,6 +18,15 @@
 #ifndef __bounds_proven   /* every index of this function is proven in bounds */
 #define __bounds_proven
 #endif
+#ifndef _Unchecked        /* kept for its value: stored, copied, compared, never followed */
+#define _Unchecked
+#endif
+#ifndef _Take             /* an owner moved out of a field, which is then NULL */
+#define _Take(lv) (lv)
+#endif
+#ifndef _Empties          /* a parameter whose owners the function frees */
+#define _Empties
+#endif
 #ifndef __single          /* points to one */
 #define __single
 #endif

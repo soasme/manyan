@@ -108,99 +108,162 @@ void *_Nullable manyan_comp_symbol(void *lib, const char *__null_terminated name
 
 #include <stdarg.h>
 
-typedef struct { char *s; size_t n, cap; int oom; } Text;
+typedef struct { size_t cap; char *_Owned _Nullable __counted_by(cap) s; size_t n; int oom; } Text;
 
-static void put(Text *t, const char *fmt, ...) {
-    va_list ap;
-    for (;;) {
-        size_t room = t->cap - t->n;
-        va_start(ap, fmt);
-        int k = vsnprintf(t->s ? t->s + t->n : NULL, room, fmt, ap);
-        va_end(ap);
-        if (k < 0) { t->oom = 1; return; }
-        if ((size_t)k < room) { t->n += (size_t)k; return; }
+/* n bytes more of t. */
+static void add(Text *t, const char *__counted_by(n) s, size_t n) {
+    if (t->n > t->cap || n > SIZE_MAX / 4 - t->n) { t->oom = 1; return; }
+    if (!t->s || n > t->cap - t->n) {
         size_t cap = t->cap ? 2 * t->cap : 4096;
-        while (cap - t->n <= (size_t)k) cap *= 2;
-        char *s = realloc(t->s, cap);
-        if (!s) { t->oom = 1; return; }
-        t->s = s, t->cap = cap;
+        while (cap - t->n < n) cap *= 2;
+        char *_Owned _Nullable more = malloc(cap);
+        if (!more) { t->oom = 1; return; }
+        if (t->s && t->n <= cap) memcpy(more, t->s, t->n);
+        free(_Take(t->s));
+        t->s = more;
+        t->cap = cap;
     }
+    if (t->s && t->n <= t->cap && n <= t->cap - t->n) memcpy(&t->s[t->n], s, n), t->n += n;
+    else t->oom = 1;
 }
 
-/* What is left of a statement's generation: conjuncts s->a[i..] of each,
-   innermost first. */
-typedef struct { const ManyanCompNode *s; int i; } Kont;
+static void add_text(Text *t, const Text *from) {
+    if (from->s && from->n <= from->cap) add(t, from->s, from->n);
+}
 
-typedef struct { char *key; size_t n; int fn; } Made;
+/* What safecc takes on trust of libc: a format, checked by the compiler, and its arguments. */
+#if defined(__GNUC__)
+__attribute__((format(printf, 2, 3)))
+#endif
+__unsafe static void put(Text *t, const char *fmt, ...) {
+    char b[4096];   /* more than any one put writes: the long texts are add's */
+    va_list ap;
+    va_start(ap, fmt);
+    int k = vsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    if (k < 0 || (size_t)k >= sizeof b) t->oom = 1;
+    else add(t, b, (size_t)k);
+}
+
+/* An action's nodes, the root first (manyan_comp_action). */
+typedef struct _View { const ManyanCompNode *__counted_by(n) node; int n; } Tree;
+
+static const ManyanCompNode *node(const Tree *tr, int k) {
+    if (k < 0 || k >= tr->n) abort();
+    return &tr->node[k];
+}
+
+/* x's operand i, which the op it is has: its index. */
+static int operand(const ManyanCompNode *x, int i) {
+    if (!x->a || i < 0 || i >= x->n) abort();
+    return x->a[i];
+}
+
+static const ManyanCompNode *arg(const Tree *tr, const ManyanCompNode *x, int i) { return node(tr, operand(x, i)); }
+
+/* What is left of a statement's generation: node s's conjuncts from i, of
+   each, innermost first. */
+typedef struct { int s, i; } Kont;
+
+typedef struct { size_t at, n; int fn; } Made;   /* a function written, by its key in keys */
+typedef struct { int64_t bits; char assigned; } Var;   /* assigned where the code being written is */
 
 struct ManyanCompUnit {
     int nvars;
-    int64_t *var_bits;
-    Text code, protos;
-    void **ln;          /* T */
-    int nln, capln;
-    Made *made;         /* each function written, by what it runs */
-    int nmade, capmade;
+    Var *_Owned _Nullable __counted_by(nvars) vars;
+    Text code, protos, keys;
+    ManyanCompTable ln;   /* T */
+    size_t nln;
+    size_t capmade, nmade;
+    Made *_Owned _Nullable __counted_by(capmade) made;
     int nfn;
 };
 
-ManyanCompUnit *manyan_comp_unit(int nvars, const int64_t *var_bits) {
-    ManyanCompUnit *u = calloc(1, sizeof *u);
-    if (!u) return NULL;
+ManyanCompUnit *_Owned _Nullable manyan_comp_unit(int nvars, const int64_t *__counted_by(nvars) var_bits) {
+    if (nvars < 0) return NULL;
+    Var *_Owned _Nullable vars = calloc((size_t)nvars + 1, sizeof *vars);
+    if (!vars) return NULL;
+    ManyanCompUnit *_Owned _Nullable u = calloc(1, sizeof *u);
+    if (!u) { free(vars); return NULL; }
+    for (int i = 0; i < nvars; i++) vars[i].bits = var_bits[i];
+    u->vars = vars;
     u->nvars = nvars;
-    u->var_bits = malloc(sizeof(int64_t) * (size_t)(nvars ? nvars : 1));
-    if (!u->var_bits) { free(u); return NULL; }
-    memcpy(u->var_bits, var_bits, sizeof(int64_t) * (size_t)nvars);
     return u;
 }
 
-/* p's index in T. */
-static int tnum(ManyanCompUnit *u, void *p) {
-    for (int i = u->nln - 1; i >= 0 && i >= u->nln - 64; i--) if (u->ln[i] == p) return i;   /* the recent: most are */
-    for (int i = 0; i < u->nln; i++) if (u->ln[i] == p) return i;
-    if (u->nln == u->capln) {
-        int cap = u->capln ? 2 * u->capln : 256;
-        void **ln = realloc(u->ln, sizeof *ln * (size_t)cap);
-        if (!ln) { u->code.oom = 1; return 0; }
-        u->ln = ln, u->capln = cap;
-    }
-    u->ln[u->nln] = p;
-    return u->nln++;
+static Var *var(ManyanCompUnit *u, int64_t v) {
+    if (!u->vars || v < 0 || v >= u->nvars) abort();
+    return &u->vars[v];
 }
 
-static int nassigned(ManyanCompUnit *u, const char *as) {
+/* p's index in T. */
+static int tnum(ManyanCompUnit *u, const void *_Unchecked _Nullable p) {
+    ManyanCompTable *t = &u->ln;
+    uintptr_t v = (uintptr_t)p;
+    for (size_t i = u->nln; t->t && i-- > 0;) if (i < t->n && t->t[i] == v) return (int)i;   /* the recent first: most are */
+    if (!t->t || u->nln >= t->n) {
+        size_t cap = t->n ? 2 * t->n : 256;
+        uintptr_t *_Owned _Nullable ln = calloc(cap, sizeof *ln);
+        if (!ln) { u->code.oom = 1; return 0; }
+        if (t->t) for (size_t i = 0; i < u->nln && i < t->n && i < cap; i++) ln[i] = t->t[i];
+        free(_Take(t->t));
+        t->t = ln;
+        t->n = cap;
+    }
+    if (!t->t || u->nln >= t->n) abort();
+    t->t[u->nln] = v;
+    return (int)u->nln++;
+}
+
+static int nassigned(ManyanCompUnit *u) {
     int n = 0;
-    for (int i = 0; i < u->nvars; i++) n += as[i];
+    for (int i = 0; u->vars && i < u->nvars; i++) n += u->vars[i].assigned;
     return n;
 }
 
-/* The function made for key, or -1, a new one numbered in *fn. */
-static int made(ManyanCompUnit *u, Text *key, int *fn) {
-    for (int i = 0; i < u->nmade; i++)
-        if (u->made[i].n == key->n && !memcmp(u->made[i].key, key->s, key->n)) { free(key->s); return u->made[i].fn; }
-    if (u->nmade == u->capmade) {
-        int cap = u->capmade ? 2 * u->capmade : 64;
-        Made *m = realloc(u->made, sizeof *m * (size_t)cap);
-        if (!m) { u->code.oom = 1; free(key->s); *fn = u->nfn++; return -1; }
-        u->made = m, u->capmade = cap;
+/* Whether the n bytes of keys from a are those from b. */
+static int same(const Text *keys, size_t a, size_t b, size_t n) {
+    if (!keys->s || keys->n > keys->cap || a > keys->n || n > keys->n - a || b > keys->n || n > keys->n - b) return 0;
+    return !memcmp(&keys->s[a], &keys->s[b], n);
+}
+
+/* The function made for the key put in keys from at, or -1, a new one numbered in *fn. */
+static int made(ManyanCompUnit *u, size_t at, int *fn) {
+    size_t n = u->keys.n - at;
+    for (size_t i = 0; u->made && i < u->nmade && i < u->capmade; i++) {
+        Made m = u->made[i];
+        if (m.n == n && same(&u->keys, m.at, at, n)) { u->keys.n = at; return m.fn; }
     }
     *fn = u->nfn++;
-    u->made[u->nmade++] = (Made){key->s, key->n, *fn};
+    if (!u->made || u->nmade >= u->capmade) {
+        size_t cap = u->capmade ? 2 * u->capmade : 64;
+        Made *_Owned _Nullable m = calloc(cap, sizeof *m);
+        if (!m) { u->code.oom = 1; return -1; }
+        if (u->made) for (size_t i = 0; i < u->nmade && i < u->capmade && i < cap; i++) m[i] = u->made[i];
+        free(_Take(u->made));
+        u->made = m;
+        u->capmade = cap;
+    }
+    if (!u->made || u->nmade >= u->capmade) abort();
+    u->made[u->nmade++] = (Made){at, n, *fn};
     return -1;
 }
 
-static void key_of(Text *key, char kind, const ManyanCompNode *s, int by_gen, const Kont *k, int nk, const char *as, int nvars) {
-    put(key, "%c%p.%d|", kind, s ? s->ln : NULL, by_gen);   /* the checker's nodes, which last */
-    for (int i = 0; i < nk; i++) put(key, "%p.%d,", k[i].s->ln, k[i].i);
-    for (int i = 0; i < nvars; i++) put(key, "%c", as[i] ? '1' : '0');
+/* The key of what a function runs, put at the end of keys: where it starts. */
+static size_t key_of(ManyanCompUnit *u, const Tree *tr, char kind, const ManyanCompNode *_Nullable s, int by_gen, const Kont *__counted_by(nk) k, int nk) {
+    size_t at = u->keys.n;
+    put(&u->keys, "%c%jx.%d|", kind, s ? (uintmax_t)(uintptr_t)s->ln : 0, by_gen);   /* the checker's nodes, which last */
+    for (int i = 0; i < nk; i++) put(&u->keys, "%jx.%d,", (uintmax_t)(uintptr_t)node(tr, k[i].s)->ln, k[i].i);
+    for (int i = 0; u->vars && i < u->nvars; i++) put(&u->keys, "%c", u->vars[i].assigned ? '1' : '0');
+    return at;
 }
 
-static void expr_b(ManyanCompUnit *u, Text *t, const ManyanCompNode *x);
-static void expr_id(ManyanCompUnit *u, Text *t, const ManyanCompNode *x);
-static void value_id(ManyanCompUnit *u, Text *t, const ManyanCompNode *x);
-static int gen_fn(ManyanCompUnit *u, const ManyanCompNode *s, const Kont *k, int nk, const char *as);
-static int cont_fn(ManyanCompUnit *u, const Kont *k, int nk, const char *as);
-static int formula_fn(ManyanCompUnit *u, const ManyanCompNode *s, int by_gen, const char *as);
+static void expr_b(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x);
+static void expr_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x);
+static void value_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x);
+static int gen_fn(ManyanCompUnit *u, const Tree *tr, int s, const Kont *__counted_by(nk) k, int nk);
+static int cont_fn(ManyanCompUnit *u, const Tree *tr, const Kont *__counted_by(nk) k, int nk);
+static int formula_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s, int by_gen);
 
 /* A function of its own: its prototype, and its body in body, put once whole. */
 static void fn_start(ManyanCompUnit *u, Text *body, const char *type, char kind, int fn) {
@@ -208,40 +271,29 @@ static void fn_start(ManyanCompUnit *u, Text *body, const char *type, char kind,
     put(body, "static %s %c%d(void) {\n", type, kind, fn);
 }
 
-static void fn_end(ManyanCompUnit *u, Text *body) {
+static void fn_end(ManyanCompUnit *u, Text *_Empties body) {
     put(body, "}\n");
-    put(&u->code, "%.*s", (int)body->n, body->s ? body->s : "");
+    add_text(&u->code, body);
     u->code.oom |= body->oom;
-    free(body->s);
-}
-
-/* An expression, as a function of its own: for an order the C does not
-   fix, or a loop. */
-static void helper(ManyanCompUnit *u, Text *t, const char *type, void (*write)(ManyanCompUnit *, Text *, const ManyanCompNode *), const ManyanCompNode *x) {
-    int fn = u->nfn++;
-    Text body = {0};
-    fn_start(u, &body, type, 'e', fn);
-    write(u, &body, x);
-    fn_end(u, &body);
-    put(t, "e%d()", fn);
+    free(_Take(body->s));
 }
 
 /* x's place, in w and at. */
-static void place(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     switch (x->op) {
     case LN_VAR:
         if (x->next) put(t, "if (!ASG[%lld]) A->fail();\nw = NXT(%lld), at = 0;\n", (long long)x->k, (long long)x->k);
         else put(t, "w = CUR(%lld), at = 0;\n", (long long)x->k);
         return;
     case LN_FIELD:
-        place(u, t, x->a[0]);
+        place(u, tr, t, arg(tr, x, 0));
         put(t, "at += %lld;\n", (long long)x->k);
         return;
     case LN_APPLY:
-        place(u, t, x->a[0]);
+        place(u, tr, t, arg(tr, x, 0));
         put(t, "{ int key = ");
-        value_id(u, t, x->a[1]);
-        put(t, ";\nat += 2 + (int64_t)A->slot_of(T[%d], key) * %lld; }\n", tnum(u, x->a[0]->layout), (long long)x->bits);
+        value_id(u, tr, t, arg(tr, x, 1));
+        put(t, ";\nat += 2 + (int64_t)A->slot_of(T[%d], key) * %lld; }\n", tnum(u, arg(tr, x, 0)->layout), (long long)x->bits);
         return;
     case LN_TARGET:
         put(t, "w = NXT(%lld), at = 0;\n", (long long)x->k);
@@ -250,17 +302,17 @@ static void place(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
     put(t, "A->place(T[%d], &w, &at);\n", tnum(u, x->ln));
 }
 
-static void w_read(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_read(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "uint64_t *w; int64_t at;\n");
-    place(u, t, x->a[0]);
+    place(u, tr, t, arg(tr, x, 0));
     put(t, "return A->rid(T[%d], (int)GET(w, at, %lld));\n", tnum(u, x->layout), (long long)x->bits);
 }
 
-static void w_int(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_int(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "int64_t a = ");
-    expr_id(u, t, x->a[0]);
+    expr_id(u, tr, t, arg(tr, x, 0));
     put(t, ";\nint64_t b = ");
-    expr_id(u, t, x->a[1]);
+    expr_id(u, tr, t, arg(tr, x, 1));
     put(t, ";\nint64_t v = 0;\n(void)v;\n");
     switch (x->intop) {
     case '<': put(t, "return a < b;\n"); return;
@@ -276,31 +328,32 @@ static void w_int(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
     put(t, "A->fail();\nreturn 0;\n");
 }
 
-static void w_eq(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_eq(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "int64_t a = ");
-    expr_id(u, t, x->a[0]);
+    expr_id(u, tr, t, arg(tr, x, 0));
     put(t, ";\nint64_t b = ");
-    expr_id(u, t, x->a[1]);
-    if (x->a[0]->t == LT_ID) put(t, ";\nint eq = CLS[a] == CLS[b] || A->ids_equal((int)a, (int)b);\n");
+    expr_id(u, tr, t, arg(tr, x, 1));
+    if (arg(tr, x, 0)->t == LT_ID) put(t, ";\nint eq = CLS[a] == CLS[b] || A->ids_equal((int)a, (int)b);\n");
     else put(t, ";\nint eq = a == b;\n");
-    put(t, "return %seq;\n", x->op == LN_EQ ? "" : "!");
+    if (x->op == LN_EQ) put(t, "return eq;\n");
+    else put(t, "return !eq;\n");
 }
 
-static void w_equiv(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_equiv(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "int a = ");
-    expr_b(u, t, x->a[0]);
+    expr_b(u, tr, t, arg(tr, x, 0));
     put(t, ";\nreturn a == ");
-    expr_b(u, t, x->a[1]);
+    expr_b(u, tr, t, arg(tr, x, 1));
     put(t, ";\n");
 }
 
 /* \E, \A over a subset's bits or a domain's ids: as ly_b. */
-static void w_quant(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_quant(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     int any = x->op == LN_EXISTS;
-    const ManyanCompNode *d = x->a[0];
+    const ManyanCompNode *d = arg(tr, x, 0);
     if (d->t == LT_P) {
         put(t, "uint64_t *w; int64_t at;\n");
-        place(u, t, d);
+        place(u, tr, t, d);
         put(t, "if (w[at >> 6] >> (at & 63) & 1) A->fail();\n");
         if (x->nfilt) put(t, "for (int r = A->next_passing(T[%d], w, at, -1); r >= 0; r = A->next_passing(T[%d], w, at, r)) {\n", tnum(u, x->ln), tnum(u, x->ln));
         else put(t, "for (int r = NEXTR(w, at, %d, -1); r >= 0; r = NEXTR(w, at, %d, r)) {\n", d->nelems, d->nelems);
@@ -309,109 +362,133 @@ static void w_quant(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
         put(t, "int *ids, n = A->dom_list(T[%d], &ids);\nfor (int i = 0; i < n; i++) {\nF[%d] = ids[i];\n", tnum(u, d->ln), x->slot);
     }
     put(t, "if (");
-    expr_b(u, t, x->a[1]);
+    expr_b(u, tr, t, arg(tr, x, 1));
     put(t, " == %d) return %d;\n}\nreturn %d;\n", any, any, !any);
 }
 
 /* x's value's id, whatever its type (ly_value_id). */
-static void value_id(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
-    if (x->t == LT_ID) expr_id(u, t, x);
-    else if (x->t == LT_B) { put(t, "A->bool_id("); expr_b(u, t, x); put(t, ")"); }
-    else { put(t, "A->int_id("); expr_id(u, t, x); put(t, ")"); }
+static void value_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
+    if (x->t == LT_ID) expr_id(u, tr, t, x);
+    else if (x->t == LT_B) { put(t, "A->bool_id("); expr_b(u, tr, t, x); put(t, ")"); }
+    else { put(t, "A->int_id("); expr_id(u, tr, t, x); put(t, ")"); }
 }
 
-static void w_dot(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_dot(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "int id = (int)");
-    expr_id(u, t, x->a[0]);
+    expr_id(u, tr, t, arg(tr, x, 0));
     put(t, ";\nint *tb = *(int **)T[%d];\nreturn id < *(int *)T[%d] && tb[id] ? tb[id] - 1 : A->dot(T[%d], id);\n", tnum(u, x->tab), tnum(u, x->ntab), tnum(u, x->ln));
 }
 
 /* LN_TOINT of an atom read: each rank's integer, kept by the checker */
-static void w_toint(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
-    const ManyanCompNode *r = x->a[0];
+static void w_toint(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
+    const ManyanCompNode *r = arg(tr, x, 0);
     put(t, "uint64_t *w; int64_t at;\n");
-    place(u, t, r->a[0]);
+    place(u, tr, t, arg(tr, r, 0));
     put(t, "int k = (int)GET(w, at, %lld);\nint64_t *iv = *(int64_t **)T[%d];\n"
            "return iv && k < *(int *)T[%d] && (*(int **)T[%d])[k] ? iv[k] : A->toint_rank(T[%d], k);\n",
         (long long)r->bits, tnum(u, x->ival), tnum(u, x->ntab), tnum(u, x->tab), tnum(u, x->ln));
 }
 
-static void w_in(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_in(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "int id = ");
-    value_id(u, t, x->a[0]);
-    put(t, ";\nint r = A->rank_id(T[%d], id);\nif (r < 0) A->fail();\nuint64_t *w; int64_t at;\n", tnum(u, x->a[1]->sub));
-    place(u, t, x->a[1]);
+    value_id(u, tr, t, arg(tr, x, 0));
+    put(t, ";\nint r = A->rank_id(T[%d], id);\nif (r < 0) A->fail();\nuint64_t *w; int64_t at;\n", tnum(u, arg(tr, x, 1)->sub));
+    place(u, tr, t, arg(tr, x, 1));
     put(t, "at += 1 + r;\nreturn (int)(w[at >> 6] >> (at & 63) & 1);\n");
 }
 
 /* LN_RANK: by an atom read's rank, each answer kept once found */
-static void w_rank(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void w_rank(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "uint64_t *w; int64_t at;\n");
-    place(u, t, x->a[0]->a[0]);   /* a[0] is the atom read */
+    place(u, tr, t, arg(tr, arg(tr, x, 0), 0));   /* a[0] is the atom read */
     put(t, "int r = (int)GET(w, at, %lld);\nif (r >= *(int *)T[%d]) A->fail();\n"
            "if (!(*(int **)T[%d])[r]) { int v = 1 + ", (long long)x->bits, tnum(u, x->ntab), tnum(u, x->tab));
-    expr_b(u, t, x->a[1]);
+    expr_b(u, tr, t, arg(tr, x, 1));
     put(t, "; (*(int **)T[%d])[r] = v; }\nreturn (*(int **)T[%d])[r] - 1;\n", tnum(u, x->tab), tnum(u, x->tab));
 }
 
-static void expr_b(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+/* An expression, as a function of its own: for an order the C does not
+   fix, or a loop. */
+static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
+    int fn = u->nfn++;
+    Text body = {0};
+    if (x->op == LN_INT || x->op == LN_DOT || x->op == LN_TOINT) fn_start(u, &body, "int64_t", 'e', fn);
+    else fn_start(u, &body, "int", 'e', fn);
     switch (x->op) {
-    case LN_IN: helper(u, t, "int", w_in, x); return;
-    case LN_RANK: helper(u, t, "int", w_rank, x); return;
+    case LN_READ: w_read(u, tr, &body, x); break;
+    case LN_INT: w_int(u, tr, &body, x); break;
+    case LN_EQ: case LN_NEQ: w_eq(u, tr, &body, x); break;
+    case LN_EQUIV: w_equiv(u, tr, &body, x); break;
+    case LN_EXISTS: case LN_FORALL: w_quant(u, tr, &body, x); break;
+    case LN_DOT: w_dot(u, tr, &body, x); break;
+    case LN_TOINT: w_toint(u, tr, &body, x); break;
+    case LN_IN: w_in(u, tr, &body, x); break;
+    case LN_RANK: w_rank(u, tr, &body, x); break;
+    }
+    fn_end(u, &body);
+    put(t, "e%d()", fn);
+}
+
+static void expr_b(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
+    switch (x->op) {
+    case LN_IN: helper(u, tr, t, x); return;
+    case LN_RANK: helper(u, tr, t, x); return;
     case LN_CONST: put(t, "%d", (int)x->k); return;
-    case LN_NOT: put(t, "!"); expr_b(u, t, x->a[0]); return;
+    case LN_NOT: put(t, "!"); expr_b(u, tr, t, arg(tr, x, 0)); return;
     case LN_AND: case LN_OR:
         put(t, "(");
         for (int i = 0; i < x->n; i++) {
-            if (i) put(t, x->op == LN_AND ? " && " : " || ");
-            expr_b(u, t, x->a[i]);
+            if (i && x->op == LN_AND) put(t, " && ");
+            else if (i) put(t, " || ");
+            expr_b(u, tr, t, arg(tr, x, i));
         }
-        put(t, x->n ? ")" : "%d)", x->op == LN_AND);
+        if (x->n) put(t, ")");
+        else put(t, "%d)", x->op == LN_AND);
         return;
-    case LN_IMPLIES: put(t, "(!"); expr_b(u, t, x->a[0]); put(t, " || "); expr_b(u, t, x->a[1]); put(t, ")"); return;
-    case LN_EQUIV: helper(u, t, "int", w_equiv, x); return;
-    case LN_EQ: case LN_NEQ: helper(u, t, "int", w_eq, x); return;
-    case LN_EXISTS: case LN_FORALL: helper(u, t, "int", w_quant, x); return;
-    case LN_IF: put(t, "("); expr_b(u, t, x->a[0]); put(t, " ? "); expr_b(u, t, x->a[1]); put(t, " : "); expr_b(u, t, x->a[2]); put(t, ")"); return;
-    case LN_INT: put(t, "(int)"); expr_id(u, t, x); return;
+    case LN_IMPLIES: put(t, "(!"); expr_b(u, tr, t, arg(tr, x, 0)); put(t, " || "); expr_b(u, tr, t, arg(tr, x, 1)); put(t, ")"); return;
+    case LN_EQUIV: helper(u, tr, t, x); return;
+    case LN_EQ: case LN_NEQ: helper(u, tr, t, x); return;
+    case LN_EXISTS: case LN_FORALL: helper(u, tr, t, x); return;
+    case LN_IF: put(t, "("); expr_b(u, tr, t, arg(tr, x, 0)); put(t, " ? "); expr_b(u, tr, t, arg(tr, x, 1)); put(t, " : "); expr_b(u, tr, t, arg(tr, x, 2)); put(t, ")"); return;
+    case LN_INT: put(t, "(int)"); expr_id(u, tr, t, x); return;
     }
     put(t, "A->b(T[%d] /* %d */)", tnum(u, x->ln), x->op);
 }
 
-static void expr_id(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
+static void expr_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     switch (x->op) {
     case LN_CONST: put(t, "(int64_t)%lldLL", (long long)x->k); return;
     case LN_SLOT: put(t, "F[%lld]", (long long)x->k); return;
     case LN_READ:
-        if (x->atom) { put(t, "(int64_t)"); helper(u, t, "int", w_read, x); return; }
+        if (x->atom) { put(t, "(int64_t)"); helper(u, tr, t, x); return; }
         break;
-    case LN_INT: helper(u, t, "int64_t", w_int, x); return;
-    case LN_IF: put(t, "("); expr_b(u, t, x->a[0]); put(t, " ? "); expr_id(u, t, x->a[1]); put(t, " : "); expr_id(u, t, x->a[2]); put(t, ")"); return;
-    case LN_DOT: helper(u, t, "int64_t", w_dot, x); return;
+    case LN_INT: helper(u, tr, t, x); return;
+    case LN_IF: put(t, "("); expr_b(u, tr, t, arg(tr, x, 0)); put(t, " ? "); expr_id(u, tr, t, arg(tr, x, 1)); put(t, " : "); expr_id(u, tr, t, arg(tr, x, 2)); put(t, ")"); return;
+    case LN_DOT: helper(u, tr, t, x); return;
     case LN_TOINT:
-        if (x->a[0]->op == LN_READ && x->a[0]->atom) { helper(u, t, "int64_t", w_toint, x); return; }
+        if (arg(tr, x, 0)->op == LN_READ && arg(tr, x, 0)->atom) { helper(u, tr, t, x); return; }
         break;
     case LN_EVAL: break;
-    default: put(t, "(int64_t)"); expr_b(u, t, x); return;
+    default: put(t, "(int64_t)"); expr_b(u, tr, t, x); return;
     }
     put(t, "A->id(T[%d] /* %d */)", tnum(u, x->ln), x->op);
 }
 
 /* x written at w + at, of layout l (ly_write_value). */
-static void write_value(ManyanCompUnit *u, Text *t, const ManyanCompNode *l, const char *w, const char *at, const ManyanCompNode *x) {
+static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *l, const char *w, const char *at, const ManyanCompNode *x) {
     if (x->t == LT_I && l->atom) {
         put(t, "A->write_int(T[%d], %s, %s, ", tnum(u, l->layout), w, at);
-        expr_id(u, t, x);
+        expr_id(u, tr, t, x);
     } else {
         put(t, "A->write(T[%d], %s, %s, ", tnum(u, l->layout), w, at);
-        value_id(u, t, x);
+        value_id(u, tr, t, x);
     }
     put(t, ");\n");
 }
 
 /* s's x' = e written at d (ly_assign_to), as a function of its own. */
-static int assign_fn(ManyanCompUnit *u, const ManyanCompNode *s) {
-    const ManyanCompNode *r = s->a[0];
+static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s) {
+    const ManyanCompNode *r = arg(tr, s, 0);
     long long nw = (s->bits + 63) / 64;
     int fn = u->nfn++;
     Text b = {0};
@@ -419,108 +496,113 @@ static int assign_fn(ManyanCompUnit *u, const ManyanCompNode *s) {
     put(&b, "static void a%d(uint64_t *d) {\n", fn);
     if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
         put(&b, "uint64_t *w; int64_t at;\n");
-        place(u, &b, r->op == LN_EXCEPT || r->op == LN_WITH ? r->a[0] : r);
+        if (r->op == LN_EXCEPT || r->op == LN_WITH) place(u, tr, &b, arg(tr, r, 0));
+        else place(u, tr, &b, r);
         put(&b, "if (at) { for (int j = 0; j < %lld; j++) d[j] = 0; COPY(d, 0, w, at, %lld); }\nelse for (int j = 0; j < %lld; j++) d[j] = w[j];\n",
             nw, (long long)s->bits, nw);
         if (r->op == LN_EXCEPT)
             for (int i = 1; i < r->n; i += 2) {
-                const ManyanCompNode *v = r->a[i + 1];
+                const ManyanCompNode *v = arg(tr, r, i + 1);
                 put(&b, "{\n");
-                place(u, &b, r->a[i]);
+                place(u, tr, &b, arg(tr, r, i));
                 if (v->op == LN_WITH) {   /* @ \cup {...} */
                     put(&b, "if (w[at >> 6] >> (at & 63) & 1) A->fail();\n");
                     for (int k = 1; k < v->n; k++) {
                         put(&b, "{ int rk = A->rank_put(T[%d], ", tnum(u, v->sub));
-                        value_id(u, &b, v->a[k]);
+                        value_id(u, tr, &b, arg(tr, v, k));
                         put(&b, ");\nif (rk < 0) A->fail();\nint64_t q = at + 1 + rk;\nw[q >> 6] |= (uint64_t)1 << (q & 63); }\n");
                     }
-                } else write_value(u, &b, r->a[i], "w", "at", v);
+                } else write_value(u, tr, &b, arg(tr, r, i), "w", "at", v);
                 put(&b, "}\n");
             }
         else if (r->op == LN_WITH) {
             put(&b, "if (d[0] & 1) A->fail();\n");
             for (int i = 1; i < r->n; i++) {
                 put(&b, "{ int rk = A->rank_put(T[%d], ", tnum(u, s->sub));
-                value_id(u, &b, r->a[i]);
+                value_id(u, tr, &b, arg(tr, r, i));
                 put(&b, ");\nif (rk < 0) A->fail();\nd[(1 + rk) >> 6] |= (uint64_t)1 << ((1 + rk) & 63); }\n");
             }
         }
     } else {
         put(&b, "for (int j = 0; j < %lld; j++) d[j] = 0;\n", nw);
-        write_value(u, &b, s, "d", "0", r);
+        write_value(u, tr, &b, s, "d", "0", r);
     }
     fn_end(u, &b);
     return fn;
 }
 
 /* ly_cont: k's rest, every variable being assigned or not. */
-static void cont_body(ManyanCompUnit *u, Text *t, const Kont *k, int nk, const char *as);
+static void cont_body(ManyanCompUnit *u, const Tree *tr, Text *t, const Kont *__counted_by(nk) k, int nk);
 
-/* ly_and: s's conjuncts from i, then k. */
-static void and_body(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, int i, const Kont *k, int nk, const char *as) {
+/* ly_and: node s's conjuncts from i, then k. */
+static void and_body(ManyanCompUnit *u, const Tree *tr, Text *t, int s, int i, const Kont *__counted_by(nk) k, int nk) {
+    const ManyanCompNode *x = node(tr, s);
     int from = i;
-    for (; i < s->n && s->a[i]->op == SN_GUARD; i++) {
+    for (; i < x->n && arg(tr, x, i)->op == SN_GUARD; i++) {
         put(t, "if (!");
-        expr_b(u, t, s->a[i]->a[0]);
+        expr_b(u, tr, t, arg(tr, arg(tr, x, i), 0));
         put(t, ") return;\n");
     }
-    if (i > from && nassigned(u, as) == u->nvars) {
-        for (; i < s->n; i++) put(t, "if (!f%d()) return;\n", formula_fn(u, s->a[i], 0, as));
-        cont_body(u, t, k, nk, as);
+    if (i > from && nassigned(u) == u->nvars) {
+        for (; i < x->n; i++) put(t, "if (!f%d()) return;\n", formula_fn(u, tr, arg(tr, x, i), 0));
+        cont_body(u, tr, t, k, nk);
         return;
     }
-    if (i == s->n) { cont_body(u, t, k, nk, as); return; }
-    if (i + 1 == s->n) { put(t, "g%d();\n", gen_fn(u, s->a[i], k, nk, as)); return; }
-    Kont *rest = malloc(sizeof *rest * (size_t)(nk + 1));
+    if (i == x->n) { cont_body(u, tr, t, k, nk); return; }
+    if (i + 1 == x->n) { put(t, "g%d();\n", gen_fn(u, tr, operand(x, i), k, nk)); return; }
+    int n = nk + 1;
+    if (n < 1) abort();
+    Kont *_Owned _Nullable rest = calloc((size_t)n, sizeof *rest);
     if (!rest) { u->code.oom = 1; return; }
     rest[0] = (Kont){s, i + 1};
-    memcpy(rest + 1, k, sizeof *k * (size_t)nk);
-    put(t, "g%d();\n", gen_fn(u, s->a[i], rest, nk + 1, as));
+    for (int j = 1; j < n && j - 1 < nk; j++) rest[j] = k[j - 1];
+    put(t, "g%d();\n", gen_fn(u, tr, operand(x, i), rest, n));
     free(rest);
 }
 
-static void cont_body(ManyanCompUnit *u, Text *t, const Kont *k, int nk, const char *as) {
-    if (!nk) {
-        put(t, nassigned(u, as) == u->nvars ? "A->found();\n" : "A->fail();\n");
+static void cont_body(ManyanCompUnit *u, const Tree *tr, Text *t, const Kont *__counted_by(nk) k, int nk) {
+    if (nk <= 0) {
+        if (nassigned(u) == u->nvars) put(t, "A->found();\n");
+        else put(t, "A->fail();\n");
         return;
     }
-    if (nassigned(u, as) < u->nvars) { and_body(u, t, k[0].s, k[0].i, k + 1, nk - 1, as); return; }
-    for (int i = k[0].i; i < k[0].s->n; i++) put(t, "if (!f%d()) return;\n", formula_fn(u, k[0].s->a[i], 0, as));
-    cont_body(u, t, k + 1, nk - 1, as);
+    if (nassigned(u) < u->nvars) { and_body(u, tr, t, k[0].s, k[0].i, k + 1, nk - 1); return; }
+    const ManyanCompNode *x = node(tr, k[0].s);
+    for (int i = k[0].i; i < x->n; i++) put(t, "if (!f%d()) return;\n", formula_fn(u, tr, arg(tr, x, i), 0));
+    cont_body(u, tr, t, k + 1, nk - 1);
 }
 
-static int cont_fn(ManyanCompUnit *u, const Kont *k, int nk, const char *as) {
-    Text key = {0};
-    int fn, was;
-    key_of(&key, 'k', NULL, 0, k, nk, as, u->nvars);
-    if ((was = made(u, &key, &fn)) >= 0) return was;
+static int cont_fn(ManyanCompUnit *u, const Tree *tr, const Kont *__counted_by(nk) k, int nk) {
+    int fn, was = made(u, key_of(u, tr, 'k', NULL, 0, k, nk), &fn);
+    if (was >= 0) return was;
     Text body = {0};
     fn_start(u, &body, "void", 'g', fn);
-    cont_body(u, &body, k, nk, as);
+    cont_body(u, tr, &body, k, nk);
     fn_end(u, &body);
     return fn;
 }
 
 /* s, then k, by the interpreter (ly_gen), k its chain of LyK. */
-static void interpreted(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, const Kont *k, int nk) {
+static void interpreted(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *s, const Kont *__counted_by(nk) k, int nk) {
     put(t, "void *ks[%d]; int is[%d];\n", nk + 1, nk + 1);
-    for (int i = 0; i < nk; i++) put(t, "ks[%d] = T[%d], is[%d] = %d;\n", i, tnum(u, k[i].s->ln), i, k[i].i);
+    for (int i = 0; i < nk; i++) put(t, "ks[%d] = T[%d], is[%d] = %d;\n", i, tnum(u, node(tr, k[i].s)->ln), i, k[i].i);
     put(t, "A->gen(T[%d], %d, ks, is);\n", tnum(u, s->ln), nk);
 }
 
-/* ly_gen: s, then k. */
-static void gen_body(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, const Kont *k, int nk, const char *as) {
+/* ly_gen: node s, then k. */
+static void gen_body(ManyanCompUnit *u, const Tree *tr, Text *t, int si, const Kont *__counted_by(nk) k, int nk) {
+    const ManyanCompNode *s = node(tr, si);
     switch (s->op) {
-    case SN_AND: and_body(u, t, s, 0, k, nk, as); return;
+    case SN_AND: and_body(u, tr, t, si, 0, k, nk); return;
     case SN_OR:
-        for (int i = 0; i < s->n; i++) put(t, "g%d();\n", gen_fn(u, s->a[i], k, nk, as));
+        for (int i = 0; i < s->n; i++) put(t, "g%d();\n", gen_fn(u, tr, operand(s, i), k, nk));
         return;
     case SN_EXISTS: {
-        const ManyanCompNode *d = s->a[0];
-        int body = gen_fn(u, s->a[1], k, nk, as);
+        const ManyanCompNode *d = arg(tr, s, 0);
+        int body = gen_fn(u, tr, operand(s, 1), k, nk);
         if (d->t == LT_P) {
             put(t, "uint64_t *w; int64_t at;\n");
-            place(u, t, d);
+            place(u, tr, t, d);
             put(t, "if (w[at >> 6] >> (at & 63) & 1) A->fail();\n");
             if (s->nfilt) put(t, "for (int r = A->next_passing(T[%d], w, at, -1); r >= 0; r = A->next_passing(T[%d], w, at, r)) {\n", tnum(u, s->ln), tnum(u, s->ln));
             else put(t, "for (int r = NEXTR(w, at, %d, -1); r >= 0; r = NEXTR(w, at, %d, r)) {\n", d->nelems, d->nelems);
@@ -530,144 +612,137 @@ static void gen_body(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, const 
         return;
     }
     case SN_FORALL:
-        if (!s->plain) { interpreted(u, t, s, k, nk); return; }   /* a body that generates */
-        put(t, "if (!f%d()) return;\n", formula_fn(u, s, 1, as));
-        cont_body(u, t, k, nk, as);
+        if (!s->plain) { interpreted(u, tr, t, s, k, nk); return; }   /* a body that generates */
+        put(t, "if (!f%d()) return;\n", formula_fn(u, tr, s, 1));
+        cont_body(u, tr, t, k, nk);
         return;
     case SN_IF:
         put(t, "if (");
-        expr_b(u, t, s->a[0]);
-        put(t, ") g%d();\nelse g%d();\n", gen_fn(u, s->a[1], k, nk, as), gen_fn(u, s->a[2], k, nk, as));
+        expr_b(u, tr, t, arg(tr, s, 0));
+        put(t, ") g%d();\nelse g%d();\n", gen_fn(u, tr, operand(s, 1), k, nk), gen_fn(u, tr, operand(s, 2), k, nk));
         return;
     case SN_IMPLIES:
         put(t, "if (");
-        expr_b(u, t, s->a[0]);
-        put(t, ") g%d();\nelse g%d();\n", gen_fn(u, s->a[1], k, nk, as), cont_fn(u, k, nk, as));
+        expr_b(u, tr, t, arg(tr, s, 0));
+        put(t, ") g%d();\nelse g%d();\n", gen_fn(u, tr, operand(s, 1), k, nk), cont_fn(u, tr, k, nk));
         return;
     case SN_GUARD:
         put(t, "if (!");
-        expr_b(u, t, s->a[0]);
+        expr_b(u, tr, t, arg(tr, s, 0));
         put(t, ") return;\n");
-        cont_body(u, t, k, nk, as);
+        cont_body(u, tr, t, k, nk);
         return;
     case SN_ASSIGN: {
         int v = (int)s->k;
-        if (as[v]) {   /* a formula, x' = e */
+        if (var(u, s->k)->assigned) {   /* a formula, x' = e */
             put(t, "if (!A->assign_holds(T[%d])) return;\n", tnum(u, s->ln));
-            cont_body(u, t, k, nk, as);
+            cont_body(u, tr, t, k, nk);
             return;
         }
-        char *now = malloc((size_t)u->nvars);
-        if (!now) { u->code.oom = 1; return; }
-        memcpy(now, as, (size_t)u->nvars);
-        now[v] = 1;
-        put(t, "a%d(NXT(%d));\nASG[%d] = 1, (*A->nassigned)++;\ng%d();\nASG[%d] = 0, (*A->nassigned)--;\n",
-            assign_fn(u, s), v, v, cont_fn(u, k, nk, now), v);
-        free(now);
+        int a = assign_fn(u, tr, s);
+        var(u, v)->assigned = 1;
+        int g = cont_fn(u, tr, k, nk);
+        var(u, v)->assigned = 0;
+        put(t, "a%d(NXT(%d));\nASG[%d] = 1, (*A->nassigned)++;\ng%d();\nASG[%d] = 0, (*A->nassigned)--;\n", a, v, v, g, v);
         return;
     }
     case SN_UNCHANGED: {
-        for (int i = 0; i < s->ndom; i++)
-            if (as[s->dom[i]]) { put(t, "A->fail();\n"); return; }   /* x' = x of an x assigned: the engine's */
-        char *now = malloc((size_t)u->nvars);
-        if (!now) { u->code.oom = 1; return; }
-        memcpy(now, as, (size_t)u->nvars);
-        for (int i = 0; i < s->ndom; i++) {
+        for (int i = 0; s->dom && i < s->ndom; i++)
+            if (var(u, s->dom[i])->assigned) { put(t, "A->fail();\n"); return; }   /* x' = x of an x assigned: the engine's */
+        for (int i = 0; s->dom && i < s->ndom; i++) {
             int v = s->dom[i];
-            now[v] = 1;
-            put(t, "for (int j = 0; j < %lld; j++) NXT(%d)[j] = CUR(%d)[j];\nASG[%d] = 1;\n", (long long)((u->var_bits[v] + 63) / 64), v, v, v);
+            var(u, v)->assigned = 1;
+            put(t, "for (int j = 0; j < %lld; j++) NXT(%d)[j] = CUR(%d)[j];\nASG[%d] = 1;\n", (long long)((var(u, v)->bits + 63) / 64), v, v, v);
         }
-        put(t, "*A->nassigned += %d;\ng%d();\n*A->nassigned -= %d;\n", s->ndom, cont_fn(u, k, nk, now), s->ndom);
-        for (int i = 0; i < s->ndom; i++) put(t, "ASG[%d] = 0;\n", s->dom[i]);
-        free(now);
+        int g = cont_fn(u, tr, k, nk);
+        for (int i = 0; s->dom && i < s->ndom; i++) var(u, s->dom[i])->assigned = 0;
+        put(t, "*A->nassigned += %d;\ng%d();\n*A->nassigned -= %d;\n", s->ndom, g, s->ndom);
+        for (int i = 0; s->dom && i < s->ndom; i++) put(t, "ASG[%d] = 0;\n", s->dom[i]);
         return;
     }
     }
-    interpreted(u, t, s, k, nk);
+    interpreted(u, tr, t, s, k, nk);
 }
 
-static int gen_fn(ManyanCompUnit *u, const ManyanCompNode *s, const Kont *k, int nk, const char *as) {
-    Text key = {0};
-    int fn, was;
-    key_of(&key, 'g', s, 0, k, nk, as, u->nvars);
-    if ((was = made(u, &key, &fn)) >= 0) return was;
+static int gen_fn(ManyanCompUnit *u, const Tree *tr, int s, const Kont *__counted_by(nk) k, int nk) {
+    int fn, was = made(u, key_of(u, tr, 'g', node(tr, s), 0, k, nk), &fn);
+    if (was >= 0) return was;
     Text body = {0};
     fn_start(u, &body, "void", 'g', fn);
-    gen_body(u, &body, s, k, nk, as);
+    gen_body(u, tr, &body, s, k, nk);
     fn_end(u, &body);
     return fn;
 }
 
-/* ly_formula_by: s as a formula, every variable assigned or not as as says. */
-static void formula_body(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, int by_gen, const char *as) {
+/* ly_formula_by: s as a formula, every variable assigned or not as vars say. */
+static void formula_body(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *s, int by_gen) {
     switch (s->op) {
-    case SN_GUARD: put(t, "return "); expr_b(u, t, s->a[0]); put(t, ";\n"); return;
+    case SN_GUARD: put(t, "return "); expr_b(u, tr, t, arg(tr, s, 0)); put(t, ";\n"); return;
     case SN_AND: case SN_OR:
-        for (int i = 0; i < s->n; i++) put(t, s->op == SN_AND ? "if (!f%d()) return 0;\n" : "if (f%d()) return 1;\n", formula_fn(u, s->a[i], by_gen, as));
+        for (int i = 0; i < s->n; i++)
+            if (s->op == SN_AND) put(t, "if (!f%d()) return 0;\n", formula_fn(u, tr, arg(tr, s, i), by_gen));
+            else put(t, "if (f%d()) return 1;\n", formula_fn(u, tr, arg(tr, s, i), by_gen));
         put(t, "return %d;\n", s->op == SN_AND);
         return;
     case SN_IF:
         put(t, "return ");
-        expr_b(u, t, s->a[0]);
-        put(t, " ? f%d() : f%d();\n", formula_fn(u, s->a[1], by_gen, as), formula_fn(u, s->a[2], by_gen, as));
+        expr_b(u, tr, t, arg(tr, s, 0));
+        put(t, " ? f%d() : f%d();\n", formula_fn(u, tr, arg(tr, s, 1), by_gen), formula_fn(u, tr, arg(tr, s, 2), by_gen));
         return;
     case SN_IMPLIES:
         put(t, "return !");
-        expr_b(u, t, s->a[0]);
-        put(t, " || f%d();\n", formula_fn(u, s->a[1], by_gen, as));
+        expr_b(u, tr, t, arg(tr, s, 0));
+        put(t, " || f%d();\n", formula_fn(u, tr, arg(tr, s, 1), by_gen));
         return;
-    case SN_FORALL:
-        put(t, "int64_t ids[4096];\nint n = A->elements(T[%d], ids);\nfor (int t = 0; t < n; t++) {\nF[%d] = ids[%s];\nif (!f%d()) return 0;\n}\nreturn 1;\n",
-            tnum(u, s->a[0]->ln), s->slot, by_gen ? "!t ? 0 : n - t" : "t", formula_fn(u, s->a[1], by_gen, as));
+    case SN_FORALL: {
+        int d = tnum(u, arg(tr, s, 0)->ln), f = formula_fn(u, tr, arg(tr, s, 1), by_gen);
+        if (by_gen) put(t, "int64_t ids[4096];\nint n = A->elements(T[%d], ids);\nfor (int t = 0; t < n; t++) {\nF[%d] = ids[!t ? 0 : n - t];\nif (!f%d()) return 0;\n}\nreturn 1;\n", d, s->slot, f);
+        else put(t, "int64_t ids[4096];\nint n = A->elements(T[%d], ids);\nfor (int t = 0; t < n; t++) {\nF[%d] = ids[t];\nif (!f%d()) return 0;\n}\nreturn 1;\n", d, s->slot, f);
         return;
+    }
     case SN_ASSIGN:
-        if (!as[s->k]) { put(t, "A->fail();\nreturn 0;\n"); return; }
+        if (!var(u, s->k)->assigned) { put(t, "A->fail();\nreturn 0;\n"); return; }
         put(t, "return A->assign_holds(T[%d]);\n", tnum(u, s->ln));
         return;
     }
     put(t, "A->fail();\nreturn 0;\n");   /* \E as a formula: the engine's */
 }
 
-static int formula_fn(ManyanCompUnit *u, const ManyanCompNode *s, int by_gen, const char *as) {
-    Text key = {0};
-    int fn, was;
-    key_of(&key, 'f', s, by_gen, NULL, 0, as, u->nvars);
-    if ((was = made(u, &key, &fn)) >= 0) return was;
+static int formula_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s, int by_gen) {
+    int fn, was = made(u, key_of(u, tr, 'f', s, by_gen, &(Kont){0, 0}, 0), &fn);
+    if (was >= 0) return was;
     Text body = {0};
     fn_start(u, &body, "int", 'f', fn);
-    formula_body(u, &body, s, by_gen, as);
+    formula_body(u, tr, &body, s, by_gen);
     fn_end(u, &body);
     return fn;
 }
 
-int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *root, const char *name) {
-    Text code = u->code, protos = u->protos;
-    int nfn = u->nfn, nmade = u->nmade, nln = u->nln;
-    u->code = (Text){0}, u->protos = (Text){0};
-    char *none = calloc(1, (size_t)u->nvars + 1);
-    if (!none) return 0;
-    int fn = gen_fn(u, root, NULL, 0, none);
-    free(none);
-    if (u->code.oom || u->protos.oom) {   /* as before it */
-        free(u->code.s), free(u->protos.s);
-        for (int i = nmade; i < u->nmade; i++) free(u->made[i].key);
-        u->code = code, u->protos = protos, u->nfn = nfn, u->nmade = nmade, u->nln = nln;
-        return 0;
-    }
-    put(&protos, "%.*s", (int)u->protos.n, u->protos.s ? u->protos.s : "");
-    put(&code, "%.*svoid %s(void) { g%d(); }\n", (int)u->code.n, u->code.s ? u->code.s : "", name, fn);
-    free(u->code.s), free(u->protos.s);
-    u->code = code, u->protos = protos;
-    return 1;
+int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name) {
+    Tree tr = {node, n};
+    int nfn = u->nfn;
+    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nln = u->nln;
+    int fn = gen_fn(u, &tr, 0, &(Kont){0, 0}, 0);
+    put(&u->code, "void %s(void) { g%d(); }\n", name, fn);
+    if (!u->code.oom && !u->protos.oom && !u->keys.oom) return 1;
+    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nln = nln;   /* as before it */
+    u->code.oom = u->protos.oom = u->keys.oom = 0;
+    return 0;
 }
 
 #define STR_(...) #__VA_ARGS__
 #define STR(...) STR_(__VA_ARGS__)
+#define ADD(t, s) add(t, s, sizeof s - 1)
 
-char *manyan_comp_source(ManyanCompUnit *u, size_t *n, void ***ln, int *nln) {
-    Text t = {0};
-    put(&t, "#include <stdint.h>\ntypedef struct { %s } Api;\n", STR(MANYAN_COMP_API_FIELDS));
-    put(&t, "static const Api *A;\nstatic void *const *T;\nvoid comp_init(const Api *a, void *const *t) { A = a, T = t; }\n"
+static ManyanCompBuild *_Owned _Nullable build(const Text *c) {
+    if (c->oom || !c->s || c->n > c->cap) return NULL;
+    return manyan_comp_build(c->s, c->n);
+}
+
+ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned u, ManyanCompTable *t) {
+    Text c = {0};
+    ADD(&c, "#include <stdint.h>\ntypedef struct { " STR(MANYAN_COMP_API_FIELDS) " } Api;\n"
+            "static const Api *A;\nstatic void *const *T;\nvoid comp_init(const Api *a, void *const *t) { A = a, T = t; }\n"
             "#define CUR(v) ((*A->cur)[v])\n#define NXT(v) ((*A->next)[v])\n#define F (*A->frame)\n#define ASG (*A->assigned)\n#define CLS (*A->cls)\n"
             "#define FITS(v) (*A->wide || (v) == (int32_t)(v))\n"
             "static inline uint64_t GET(const uint64_t *w, int64_t at, int64_t width) {\n"
@@ -684,12 +759,19 @@ char *manyan_comp_source(ManyanCompUnit *u, size_t *n, void ***ln, int *nln) {
             "static inline int NEXTR(const uint64_t *w, int64_t at, int n, int r) {\n"
             "for (int64_t q = at + 1 + r + 1, end = at + 1 + n; q < end;) {\nint64_t s = q & 63;\nuint64_t word = w[q >> 6] >> s;\n"
             "if (word) { int64_t b = q + __builtin_ctzll(word); return b < end ? (int)(b - at - 1) : -1; }\nq += 64 - s;\n}\nreturn -1;\n}\n");
-    put(&t, "%.*s%.*s", (int)u->protos.n, u->protos.s ? u->protos.s : "", (int)u->code.n, u->code.s ? u->code.s : "");
-    int oom = t.oom || u->code.oom || u->protos.oom;
-    *ln = u->ln, *nln = u->nln;
-    for (int i = 0; i < u->nmade; i++) free(u->made[i].key);
-    free(u->made), free(u->code.s), free(u->protos.s), free(u->var_bits), free(u);
-    if (oom) { free(t.s), free(*ln); *ln = NULL, *nln = 0; return NULL; }
-    *n = t.n;
-    return t.s;
+    add_text(&c, &u->protos);
+    add_text(&c, &u->code);
+    c.oom |= u->code.oom || u->protos.oom;
+    size_t n = u->nln + 1;   /* not 0, which calloc may not give */
+    uintptr_t *_Owned _Nullable table = calloc(n, sizeof *table);
+    if (!table) c.oom = 1;
+    else for (size_t i = 0; u->ln.t && i < n && i < u->ln.n; i++) table[i] = u->ln.t[i];
+    free(_Take(t->t));
+    t->t = table;
+    t->n = n;
+    free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
+    free(u);
+    ManyanCompBuild *_Owned _Nullable b = build(&c);
+    free(_Take(c.s));
+    return b;
 }
