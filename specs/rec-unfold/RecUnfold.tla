@@ -13,6 +13,12 @@
 (* Guarantees: the unrolled code gives the engine's value, or the engine's *)
 (* error at the same element; a set that is not constant, or too large,    *)
 (* is the engine's.                                                         *)
+(*                                                                          *)
+(* Not modelled, and pinned by tests/spec: with -coverage no lowered code  *)
+(* runs, so the engine counts every call; an error in unrolled code is not *)
+(* reported by it: the state goes to the engine, which reports it, with    *)
+(* its location and trace. The element the error is at is the engine's     *)
+(* only if the unrolled terms fail in its order, which is what Same says.  *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
