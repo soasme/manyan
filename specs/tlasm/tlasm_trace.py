@@ -98,9 +98,9 @@ def project(root, contents=False):
 
 def own(before, after):
     """before and after with the files of tlasm_modules/ that are tlasm's:
-    modules, and what either lock lists; a jar that no lock lists is the user's.  Another file is the user's."""
+    what either lock lists; another file is the user's.  Another file is the user's."""
     listed = {n for p in (before, after) for _, files in p[1] for n, _ in files}
-    return [(asks, locks, {f for f in there if f[0].endswith(".tla") or f[0] in listed})
+    return [(asks, locks, {f for f in there if f[0] in listed})
             for asks, locks, there in (before, after)]
 
 
