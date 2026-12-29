@@ -91,8 +91,11 @@ PGO_USE = -fprofile-instr-use=$(PGO)/manyan.profdata
 PGO_MERGE = $(PROFDATA) merge -o $(PGO)/manyan.profdata $(PGO)/*.profraw && rm -f $(PGO)/*.profraw
 else
 PGO_TOOLS = $(PYTHON)
-PGO_GEN = -fprofile-generate=$(PGO)
-PGO_USE = -fprofile-use=$(PGO) -fprofile-partial-training
+# gcc names a profile's file after the output, which the two builds differ in:
+# -dumpdir gives both the same names, and a file not found stops the build,
+# where it used to leave ./manyan without its profile.
+PGO_GEN = -fprofile-generate -dumpdir $(PGO)/
+PGO_USE = -fprofile-use -dumpdir $(PGO)/ -fprofile-partial-training -Werror=missing-profile
 PGO_MERGE = true
 endif
 
