@@ -715,6 +715,19 @@ static int mcp_serve(const char *self) {
     }
 }
 
+/* Put in *out the integer n that follows option, if an int has it; as TLC,
+   another is refused, not cut short. Returns 0 then, the refusal printed: an
+   exit here would lose it under test-again. */
+static int int_option(const char *__null_terminated option, const char *__null_terminated n, int *out) {
+    long long v = integer_arg(option, n);
+    if (v < INT_MIN || v > INT_MAX) {
+        fprintf(stderr, "manyan: %s takes an integer from %d to %d, not %s\n", option, INT_MIN, INT_MAX, n);
+        return 0;
+    }
+    *out = (int)v;
+    return 1;
+}
+
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
 static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
@@ -776,11 +789,14 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-run-dir") == 0 && i + 1 < argc) o->run_dir = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(option, cli_arg(argc, argv, ++i)); o->seed_given = 1; }
-        else if (strcmp(option, "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-stack") == 0 && i + 1 < argc) {
+            if (!int_option(option, cli_arg(argc, argv, ++i), &o->stack)) return MANYAN_ERROR;
+        }
         else if (strcmp(option, "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-workers") == 0 && i + 1 < argc) {
             if (cli_casecmp(cli_arg(argc, argv, i + 1), "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if ((o->workers = (int)integer_arg(option, cli_arg(argc, argv, ++i))) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
+            else if (!int_option(option, cli_arg(argc, argv, ++i), &o->workers)) return MANYAN_ERROR;
+            else if (o->workers < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
         else if (strcmp(option, "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
