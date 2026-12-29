@@ -29,18 +29,40 @@ def hardlink(name, target):
     return (name, tarfile.LNKTYPE, target, b"")
 
 
+def closed(name):
+    """A directory entry that leaves nothing in it to be searched."""
+    return (name, "closed", "", b"")
+
+
 GOOD = [
     file("./M.tla", b"hello"),
     file("a/b/N.tla"),
     symlink("a/b/up", "../../M.tla"),
     symlink("a/via", "b/../b/N.tla"),
     hardlink("a/H.tla", "M.tla"),
+    directory("."),
+    directory("./"),
+    directory("a/."),
 ]
 # what each would reach is beside the directory unpacked into: "out"
 BAD = {
     "dot dot": [file("../out")],
     "dot dot inside": [file("a/../../out")],
     "absolute": [file("{outside}")],
+    "the directory, a file": [file(".")],
+    "the directory, a symlink": [symlink(".", "beside")],
+    "the directory, a symlink with a slash": [symlink("./", "beside")],
+    "the directory, spelled longer": [symlink("././/.", "beside")],
+    "the directory, a file spelled longer": [file("./.")],
+    "the directory, through a directory and back": [symlink("foo/..", "beside")],
+    "the directory, a hard link": [file("a"), hardlink(".", "a")],
+    "a refused entry, a link in a closed directory": [closed("d"), directory("d/e"),
+                                                      symlink("d/e/s", "../.."), file("../out")],
+    "a symlink named as a directory": [symlink("s/", "../..")],
+    "a symlink named as a directory, below": [directory("d"), symlink("d/e/", "../../out")],
+    "a symlink named as a directory, then a refused entry": [symlink("s/", "../.."), file("../out")],
+    "a directory inside, a file": [directory("foo"), file("foo/.")],
+    "a directory inside, a symlink": [directory("foo"), symlink("foo/./", "beside")],
     "backslash": [file("..\\out")],
     "drive letter": [file("c:out")],
     "symlink up": [symlink("s", "../out")],
@@ -61,11 +83,26 @@ BAD = {
 }
 
 
+def left_links(top):
+    """The symlinks under top, opening the directories on the way."""
+    links = []
+    for name in os.listdir(top):
+        path = os.path.join(top, name)
+        if os.path.islink(path):
+            links.append(name)
+        elif os.path.isdir(path):
+            os.chmod(path, 0o700)
+            links += left_links(path)
+    return links
+
+
 def write_tar(path, entries, outside):
     with tarfile.open(path, "w:gz", format=tarfile.PAX_FORMAT) as tar:
         for name, kind, target, data in entries:
             info = tarfile.TarInfo(name.format(outside=outside))
             info.type, info.linkname = kind, target.format(outside=outside)
+            if kind == "closed":
+                info.type, info.mode = tarfile.DIRTYPE, 0
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
 
@@ -92,7 +129,8 @@ def main(command):
                                   capture_output=True, text=True, timeout=60)
             want = 0 if name.startswith("good") else 1
             beside = sorted(set(os.listdir(top)) - {"archive", "into"})
-            ok = done.returncode == want and not beside
+            left = left_links(into) if want else []
+            ok = done.returncode == want and not beside and not left
             if ok and name == "good":
                 with open(os.path.join(into, "a/b/up"), "rb") as f:
                     ok = f.read() == b"hello"
