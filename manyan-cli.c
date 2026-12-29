@@ -998,6 +998,7 @@ static int cli_on_path(const char *program) {
    or, with no colon, a bearer token, which no redirect takes to another
    host. */
 static int cli_quiet_fetch;   /* a failure is another way's to report */
+static int cli_missing;       /* the last one failed as there is no such file */
 #ifdef MANYAN_DEPS
 static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
     static int ready;
@@ -1024,6 +1025,9 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     }
     CURLcode code = curl_easy_perform(curl);
+    long answer = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &answer);
+    cli_missing = code == CURLE_FILE_COULDNT_READ_FILE || (code == CURLE_HTTP_RETURNED_ERROR && answer == 404);
     if (code != CURLE_OK && !cli_quiet_fetch) fprintf(stderr, "manyan: %s: %s\n", url, curl_easy_strerror(code));
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
@@ -1031,8 +1035,8 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
 }
 #else
 static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
-    char *argv[16] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file};
-    int n = 11;
+    char *argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, "-w", "%{http_code}"};
+    int n = 13;
     char *config = NULL;
     if (auth) {   /* in a file of the scratch directory's: an argument is for all to read */
         config = tl_cat("%s.auth", file);
@@ -1045,6 +1049,8 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
     CliBuf none = {0};
     int status = run_program(argv, &none, cli_quiet_fetch ? 0 : -1);
     if (config) remove(config);
+    put(&none, "", 0);
+    cli_missing = status == 37 || (status == 22 && !strcmp(none.s, "404"));   /* curl's: no file, an HTTP error */
     return !status;
 }
 #endif
@@ -1119,7 +1125,7 @@ static void tl_clean(void) {
    its tags from its ref advertisement and a commit's files from the archive
    the host gives of it; any other, or one that fails that way, through git,
    as git is configured (credential helpers, url.insteadOf, proxies). */
-typedef struct TlRepo { const char *url; char *dir, *tags, *head, *path, *tree, *had; int forge, git; struct TlRepo *next; } TlRepo;
+typedef struct TlRepo { const char *url; char *dir, *tags, *head, *path, *tree, *had, *asked; int forge, git; struct TlRepo *next; } TlRepo;
 
 /* Whether url is https://github.com/OWNER/NAME or https://gitlab.com/PATH,
    and its path, without ".git". */
@@ -1246,6 +1252,46 @@ static int tl_rewrites(const char *dir) {
     return rewrites;
 }
 
+/* GitLab's name for r, its path as one word of a URL. */
+static char *tl_project(const char *path) {
+    CliBuf id = {0};
+    for (const char *c = path; *c; c++) *c == '/' ? put_string(&id, "%2F") : put(&id, c, 1);
+    put(&id, "", 0);
+    return id.s;
+}
+
+/* Whether the archive of commit unpacked at top, which holds no file that
+   rewrites it, is known to leave none out for the files of dir ("" the root,
+   else ending in "/"). A .gitattributes may export-ignore itself, so where the
+   archive has none the host is asked whether the commit does. */
+static int tl_no_hidden(TlRepo *r, const char *commit, const char *top, const char *dir) {
+    char *name = tl_cat("%s.gitattributes", dir);
+    struct stat st;
+    if (!lstat(tl_cat("%s/%s", top, name), &st)) return 1;
+    char *key = tl_cat("\n%s %s\n", commit, name);
+    if (r->asked && strstr(r->asked, key)) return 1;
+    int local;
+    const char *token = tl_token(r);
+    char *base = tl_forge_url(r, &local), *url, *file = tl_cat("%s.attributes", r->dir);
+    if (!token) url = tl_cat(r->forge == 1 ? "%s/%s/raw/%s/%s" : "%s/%s/-/raw/%s/%s", base, r->path, commit, name);
+    else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/contents/%s?ref=%s", r->path, name, commit);
+    else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/files/%s?ref=%s", tl_project(r->path), tl_project(name), commit);
+    cli_quiet_fetch = 1;
+    int had = cli_fetch(url, file, local, token);
+    cli_quiet_fetch = 0;
+    if (had || !cli_missing) return 0;
+    r->asked = tl_cat("%s%s", r->asked ? r->asked : "", key);
+    return 1;
+}
+
+/* tl_no_hidden for each directory from the root to path's. */
+static int tl_no_hidden_above(TlRepo *r, const char *commit, const char *top, const char *path) {
+    if (!tl_no_hidden(r, commit, top, "")) return 0;
+    for (const char *c = strchr(path, '/'); c; c = strchr(c + 1, '/'))
+        if (!tl_no_hidden(r, commit, top, tl_cat("%.*s", (int)(c + 1 - path), path))) return 0;
+    return 1;
+}
+
 /* commit's files in r->tree, from the host's archive of it; whether they were
    had as the commit has them. */
 static int tl_archive(TlRepo *r, const char *commit) {
@@ -1260,11 +1306,7 @@ static int tl_archive(TlRepo *r, const char *commit) {
         if (!token) url = r->forge == 1 ? tl_cat("%s/%s/archive/%s.tar.gz", base, r->path, commit)
                                         : tl_cat("%s/%s/-/archive/%s/%s-%s.tar.gz", base, r->path, commit, name, commit);
         else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/tarball/%s", r->path, commit);
-        else {
-            CliBuf id = {0};
-            for (const char *c = r->path; *c; c++) *c == '/' ? put_string(&id, "%2F") : put(&id, c, 1);
-            url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", id.s, commit);
-        }
+        else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", tl_project(r->path), commit);
         if (!tl_fetch_url(url, file, local, token) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
     }
     /* the archive's one directory is the commit's root */
@@ -1275,7 +1317,8 @@ static int tl_archive(TlRepo *r, const char *commit) {
         if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "pax_global_header")) top = tl_cat("%s/%s", dir, e->d_name), entries++;
     if (d) closedir(d);
     if (entries != 1 || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
-    if (tl_rewrites(top)) return 0;
+    /* a package's modules are listed from modules/ or the root */
+    if (tl_rewrites(top) || !tl_no_hidden_above(r, commit, top, "modules/")) return 0;
     r->tree = top, r->had = cli_strdup(commit);
     return 1;
 }
@@ -1355,6 +1398,10 @@ static int tl_tree_file(const char *dir, const char *path, CliBuf *out) {
 static int tl_blob(TlRepo *r, const char *commit, const char *path, CliBuf *out) {
     CliBuf entry = {0};
     tl_fetch(r, commit);
+    if (r->forge && !tl_no_hidden_above(r, commit, r->tree, path)) {
+        tl_use_git(r);
+        tl_fetch(r, commit);
+    }
     if (r->forge) {
         int had = tl_tree_file(r->tree, path, out);
         if (had < 0) tl_die("%s of %s is not a regular file", path, r->url);
