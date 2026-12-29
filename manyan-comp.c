@@ -11,11 +11,12 @@
 
 #if defined(_WIN32) || SIZE_MAX <= UINT32_MAX   /* no fork: as manyan.c's FORKS */
 
-ManyanCompBuild *manyan_comp_build(const char *src, size_t n) { (void)src, (void)n; return NULL; }
-int manyan_comp_load(ManyanCompBuild *b, int wait, void **lib) { (void)b, (void)wait; *lib = NULL; return 1; }
-void manyan_comp_abandon(ManyanCompBuild *b) { (void)b; }
-void manyan_comp_stop(ManyanCompBuild *b) { (void)b; }
-void *manyan_comp_symbol(void *lib, const char *name) { (void)lib, (void)name; return NULL; }
+ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n) { (void)src, (void)n; return NULL; }
+int manyan_comp_done(ManyanCompBuild *b, int wait) { (void)b, (void)wait; return 1; }
+void *_Owned _Nullable manyan_comp_load(ManyanCompBuild *_Owned b) { free(b); return NULL; }
+void manyan_comp_abandon(ManyanCompBuild *_Owned b) { free(b); }
+void manyan_comp_stop(ManyanCompBuild *_Nullable b) { (void)b; }
+void *_Nullable manyan_comp_symbol(void *lib, const char *__null_terminated name) { (void)lib, (void)name; return NULL; }
 
 #else
 #include <dlfcn.h>
@@ -25,34 +26,47 @@ void *manyan_comp_symbol(void *lib, const char *name) { (void)lib, (void)name; r
 
 struct ManyanCompBuild {
     pid_t pid, owner;
+    int status, done;
     char dir[4096], src[4200], lib[4200];
 };
 
+/* What safecc takes on trust of libc: a path snprintf or mkdtemp wrote in
+   a buffer of n bytes; cc's command line; a library or symbol looked up. */
+__unsafe static const char *__null_terminated path(const char *__counted_by(n) p, size_t n) { (void)n; return __unsafe_forge_null_terminated(const char *, p); }
+#define PATH(b) path(b, sizeof b)
+__unsafe static int made_dir(char *__counted_by(n) dir, size_t n) { (void)n; return mkdtemp(dir) != NULL; }
+__unsafe static void run_cc(const char *__null_terminated cc, const char *__null_terminated lib, const char *__null_terminated src) {
+#ifdef __linux__   /* no libc of its own, nor its headers: a static Manyan's glibc loads no other (#146) */
+    execlp(cc, cc, "-O1", "-fPIC", "-shared", "-nostdlib", "-ffreestanding", "-w", "-o", lib, src, (char *)NULL);
+#else
+    execlp(cc, cc, "-O1", "-fPIC", "-shared", "-w", "-o", lib, src, (char *)NULL);
+#endif
+}
+__unsafe static void *__single _Owned _Nullable library(const char *__null_terminated lib) { return dlopen(lib, RTLD_NOW | RTLD_LOCAL); }
+__unsafe static void *_Nullable symbol(void *lib, const char *__null_terminated name) { return dlsym(lib, name); }
+
 static void files_gone(ManyanCompBuild *b) {
-    if (!getenv("MANYAN_JIT_KEEP")) unlink(b->src), unlink(b->lib), rmdir(b->dir);
+    if (!getenv("MANYAN_JIT_KEEP")) unlink(PATH(b->src)), unlink(PATH(b->lib)), rmdir(PATH(b->dir));
 }
 
-ManyanCompBuild *manyan_comp_build(const char *src, size_t n) {
-    ManyanCompBuild *b = calloc(1, sizeof *b);
+ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n) {
+    ManyanCompBuild *_Owned _Nullable b = calloc(1, sizeof *b);
     if (!b) return NULL;
-    const char *tmp = getenv("TMPDIR");
+    const char *_Nullable tmp = getenv("TMPDIR");
     snprintf(b->dir, sizeof b->dir, "%s/manyan-jit-XXXXXX", tmp && *tmp ? tmp : "/tmp");
-    if (!mkdtemp(b->dir)) { free(b); return NULL; }
-    snprintf(b->src, sizeof b->src, "%s/jit.c", b->dir);
-    snprintf(b->lib, sizeof b->lib, "%s/jit.so", b->dir);
-    FILE *fp = fopen(b->src, "w");
-    int written = fp && fwrite(src, 1, n, fp) == n;
-    if (fp && fclose(fp)) written = 0;   /* closed even when its flush fails, as on a full disk */
-    pid_t pid = written ? fork() : -1;
+    if (!made_dir(b->dir, sizeof b->dir)) { free(b); return NULL; }
+    const char *__null_terminated dir = PATH(b->dir);
+    snprintf(b->src, sizeof b->src, "%s/jit.c", dir);
+    snprintf(b->lib, sizeof b->lib, "%s/jit.so", dir);
+    FILE *_Nullable fp = fopen(PATH(b->src), "w");
+    int ok = fp && fwrite(src, 1, n, fp) == n;
+    if (fp && fclose(fp)) ok = 0;   /* closed even when its flush fails, as on a full disk */
+    pid_t pid = ok ? fork() : -1;
     if (pid == 0) {
         setpgid(0, 0);
-        const char *cc = getenv("MANYAN_JIT_CC");
-        if (!cc || !*cc) cc = "cc";
-#ifdef __linux__   /* no libc of its own, nor its headers: a static Manyan's glibc loads no other (#146) */
-        execlp(cc, cc, "-O1", "-fPIC", "-shared", "-nostdlib", "-ffreestanding", "-w", "-o", b->lib, b->src, (char *)NULL);
-#else
-        execlp(cc, cc, "-O1", "-fPIC", "-shared", "-w", "-o", b->lib, b->src, (char *)NULL);
-#endif
+        const char *__null_terminated lib = PATH(b->lib), *__null_terminated c = PATH(b->src);
+        const char *_Nullable cc = getenv("MANYAN_JIT_CC");
+        run_cc(cc && *cc ? cc : "cc", lib, c);
         _exit(127);
     }
     if (pid < 0) { files_gone(b); free(b); return NULL; }
@@ -61,29 +75,31 @@ ManyanCompBuild *manyan_comp_build(const char *src, size_t n) {
     return b;
 }
 
-int manyan_comp_load(ManyanCompBuild *b, int wait, void **lib) {
-    int status;
-    *lib = NULL;
-    if (waitpid(b->pid, &status, wait ? 0 : WNOHANG) != b->pid) return 0;
-    if (WIFEXITED(status) && !WEXITSTATUS(status)) *lib = dlopen(b->lib, RTLD_NOW | RTLD_LOCAL);
-    files_gone(b);
-    free(b);
-    return 1;
+int manyan_comp_done(ManyanCompBuild *b, int wait) {
+    if (!b->done) b->done = waitpid(b->pid, &b->status, wait ? 0 : WNOHANG) == b->pid;
+    return b->done;
 }
 
-void manyan_comp_stop(ManyanCompBuild *b) {
-    if (!b || b->owner != getpid()) return;   /* a worker's copy */
+void *_Owned _Nullable manyan_comp_load(ManyanCompBuild *_Owned b) {
+    void *__single _Owned _Nullable lib = NULL;
+    if (manyan_comp_done(b, 1) && WIFEXITED(b->status) && !WEXITSTATUS(b->status)) lib = library(PATH(b->lib));
+    files_gone(b);
+    free(b);
+    return lib;
+}
+
+void manyan_comp_stop(ManyanCompBuild *_Nullable b) {
+    if (!b || b->owner != getpid() || b->done) return;   /* a worker's copy, or one cc is done with */
     if (kill(-b->pid, SIGTERM)) kill(b->pid, SIGTERM);   /* cc's own, which remove their files */
     waitpid(b->pid, NULL, 0);
+    b->done = 1;
     files_gone(b);
 }
 
-void manyan_comp_abandon(ManyanCompBuild *b) {
-    if (!b || b->owner != getpid()) return;
-    manyan_comp_stop(b);
+void manyan_comp_abandon(ManyanCompBuild *_Owned b) {
+    if (b->owner == getpid()) manyan_comp_stop(b);   /* else a worker's copy */
     free(b);
 }
 
-void *manyan_comp_symbol(void *lib, const char *name) { return dlsym(lib, name); }
+void *_Nullable manyan_comp_symbol(void *lib, const char *__null_terminated name) { return symbol(lib, name); }
 #endif
-

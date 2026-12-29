@@ -26876,8 +26876,8 @@ static void jit_abandon(void) {
    place of the nodes'. Whether one was loaded. */
 static int jit_load(int wait) {
     JitBuild *p = jit_pending;
-    void *h;
-    if (!p || !manyan_comp_load(p->b, wait, &h)) return 0;
+    if (!p || !manyan_comp_done(p->b, wait)) return 0;
+    void *h = manyan_comp_load(p->b);
     jit_pending = NULL;
     JitUnit *u = p->units;
     int n = p->nunits;
