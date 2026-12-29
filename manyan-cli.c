@@ -805,6 +805,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             const char *after = getenv("MANYAN_JIT_AFTER");
             manyan_set_jit(after ? atol(after) : -1);
         }
+        else if (!strcmp(argv[i], "-comp")) manyan_set_comp();
         else if (!strcmp(argv[i], "-noGenerateSpecTEBin") || !strcasecmp(argv[i], "-noTEBin")) o->no_te_json = 1;
         else if (!strcasecmp(argv[i], "-loadTrace") && i + 2 < argc) {
             if (strcasecmp(argv[i + 1], "json")) {
@@ -2900,7 +2901,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 }
 
 /* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-comp", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and

@@ -368,6 +368,7 @@ void manyan_set_memory_default(int on);              /* on Linux, a check withou
 void manyan_set_validate_report(const char *path);   /* -validateReport's file, or NULL; not copied */
 void manyan_set_ir_roundtrip(void);                  /* -ir-roundtrip, a test */
 void manyan_set_jit(long after);                     /* -jit; after >= 0 builds after that many expansions */
+void manyan_set_comp(void);                          /* -comp: compiled before it runs (docs/comp.md) */
 /* -coordinator PORT with its command line, which workers of other machines
    are sent; not copied. manyan_join runs one of those, as -join, options
    reading that command line into ManyanOptions, -1 when it has. */

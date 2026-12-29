@@ -26101,6 +26101,7 @@ static int fast_emit(int a) {
    Part of manyan.c, which includes it after the generator. */
 
 static int jit_on;            /* -jit */
+static int comp_on;           /* -comp: the lowered actions and the JIT's code built before they run */
 static long jit_after = -1;   /* MANYAN_JIT_AFTER, 0 in the tests: the expansions before the first build, which is then made whatever it costs */
 static int jit_builds;        /* of this check */
 static clock_t jit_last;      /* the CPU time at the last build */
@@ -27638,28 +27639,11 @@ static int lid_guarded(Value *v) {
 typedef struct LyIds { int *rid, *rank, *ok; int n; } LyIds;
 static LyIds *ly_ids_of(Layout *l);
 
-/* The lowered tree. A node is of a type: a Boolean, an integer, an id, or
+/* The lowered tree (its node types, LT_*, and kinds, LN_* and SN_*, are
+   manyan-comp.h's). A node is of a type: a Boolean, an integer, an id, or
    a place, a part of a state's packed words (a layout and where it
-   starts), of the state or of its successor. */
-enum { LT_B, LT_I, LT_ID, LT_P };
-enum {
-    LN_CONST, LN_SLOT, LN_VAR, LN_APPLY, LN_FIELD, LN_READ, LN_DOT, LN_TOINT,
-    LN_NOT, LN_AND, LN_OR, LN_IMPLIES, LN_EQ, LN_NEQ, LN_INT, LN_IN, LN_INSET,
-    LN_EXISTS, LN_FORALL, LN_IF, LN_EVAL,
-    /* what SN_ASSIGN gives its variable, other than a place of its layout
-       or an id: an EXCEPT of a place (the place, then each clause's path in
-       the successor, from LN_TARGET, and its value), a subset with ids added */
-    LN_EXCEPT, LN_WITH, LN_TARGET,
-    LN_TOBOOL,   /* an id's Boolean */
-    LN_KEPT,     /* a[0], a definition without parameters that checks share: its value for the state, kept */
-    LN_RANK,     /* a[1], an LN_EQ or LN_INSET of a[0], an atom read, and a constant: by a[0]'s rank, kept in tab */
-    LN_ELEMS,    /* the elements of the set a[0], an id, as a domain */
-    LN_SAME,     /* variables dom[0..ndom) have equal values in the state and the successor */
-    LN_EQUIV
-};
-/* An action lowered: the generator's ways (gen_untracked) over statements,
-   in its order. A statement is an Ln of these. */
-enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };
+   starts), of the state or of its successor. An action lowered is the
+   generator's ways (gen_untracked) over statements, in its order. */
 
 typedef struct Ln Ln;
 struct Ln {
@@ -28656,6 +28640,38 @@ static int64_t ly_read(Ln *x, LyPlace p) {
     return lid_encoded(ly_read_buf.s, ly_read_buf.n);
 }
 
+/* x.f of the record id, kept in x's table by id. */
+static int64_t ly_dot(Ln *x, int id) {
+    if (x->ntab <= id) {
+        int n = lid_n * 2;
+        x->tab = xrealloc(x->tab, sizeof(int) * (size_t)n);
+        memset(x->tab + x->ntab, 0, sizeof(int) * (size_t)(n - x->ntab));
+        x->ntab = n;
+    }
+    if (!x->tab[id]) {
+        Value *r = lid_v[id];
+        int found = -1;
+        if (r->kind == V_FCN && r->made == MADE_RECORD)
+            for (int i = 0; i < r->n; i++) if (r->u.fcn.keys[i]->kind == V_STR && r->u.fcn.keys[i]->u.i == x->k) found = lid(r->u.fcn.vals[i]);
+        if (found < 0) ly_fail();
+        if (x->ntab <= id) ly_fail();
+        x->tab[id] = found + 1;
+    }
+    return x->tab[id] - 1;
+}
+
+/* x, LN_TOINT of an atom read, at rank k: its integer, kept in x's tables. */
+static int64_t ly_toint_rank(Ln *x, int k) {
+    Ln *r = x->a[0];
+    if (!x->ival) x->ival = xcalloc((size_t)r->l->n + 1, sizeof *x->ival), x->tab = xcalloc((size_t)r->l->n + 1, sizeof(int)), x->ntab = r->l->n;
+    if (k < x->ntab && x->tab[k]) return x->ival[k];
+    int id = ly_rid(r->l, k);   /* first: it may intern, moving lid_v */
+    Value *v = lid_v[id];
+    if (v->kind != V_INT || k >= x->ntab) ly_fail();
+    x->tab[k] = 1, x->ival[k] = v->u.i;
+    return v->u.i;
+}
+
 static int64_t ly_id(Ln *x) {
     switch (x->op) {
     case LN_CONST: return x->k;
@@ -28668,37 +28684,14 @@ static int64_t ly_id(Ln *x) {
         if (ly_cidgen[v->k] != ly_cgen) ly_cid[v->k] = ly_read(x, p), ly_cidgen[v->k] = ly_cgen;
         return ly_cid[v->k];
     }
-    case LN_DOT: {
-        int id = (int)ly_id(x->a[0]);
-        if (x->ntab <= id) {
-            int n = lid_n * 2;
-            x->tab = xrealloc(x->tab, sizeof(int) * (size_t)n);
-            memset(x->tab + x->ntab, 0, sizeof(int) * (size_t)(n - x->ntab));
-            x->ntab = n;
-        }
-        if (!x->tab[id]) {
-            Value *r = lid_v[id];
-            int found = -1;
-            if (r->kind == V_FCN && r->made == MADE_RECORD)
-                for (int i = 0; i < r->n; i++) if (r->u.fcn.keys[i]->kind == V_STR && r->u.fcn.keys[i]->u.i == x->k) found = lid(r->u.fcn.vals[i]);
-            if (found < 0) ly_fail();
-            if (x->ntab <= id) ly_fail();
-            x->tab[id] = found + 1;
-        }
-        return x->tab[id] - 1;
-    }
+    case LN_DOT: return ly_dot(x, (int)ly_id(x->a[0]));
     case LN_TOINT: {
         Ln *r = x->a[0];
         if (r->op == LN_READ && r->l->kind == LY_ATOM) {   /* each rank's integer, kept once found */
             LyPlace p = ly_spot(r->a[0]);
             int k = (int)ly_get(p.w, &p.at, r->l->bits);
-            if (!x->ival) x->ival = xcalloc((size_t)r->l->n + 1, sizeof *x->ival), x->tab = xcalloc((size_t)r->l->n + 1, sizeof(int)), x->ntab = r->l->n;
-            if (k < x->ntab && x->tab[k]) return x->ival[k];
-            int id = ly_rid(r->l, k);   /* first: it may intern, moving lid_v */
-            Value *v = lid_v[id];
-            if (v->kind != V_INT || k >= x->ntab) ly_fail();
-            x->tab[k] = 1, x->ival[k] = v->u.i;
-            return v->u.i;
+            if (x->ival && k < x->ntab && x->tab[k]) return x->ival[k];
+            return ly_toint_rank(x, k);
         }
         int64_t id = ly_id(x->a[0]);   /* first: it may intern, moving lid_v */
         Value *v = lid_v[id];
@@ -29035,6 +29028,7 @@ guard:
 
 typedef struct LyAct {
     Ln *root;
+    void (*code)(void);   /* -comp: root compiled */
     Ln *first;   /* its first conjunct, a test of a slot of the state at a fixed place by its rank, if it is */
     int nslots;
     long ran, gave_up;
@@ -29156,23 +29150,23 @@ static void ly_write(Layout *l, uint64_t *w, int64_t at, int id) {
 
 /* x's value written at w + at, of layout l: an integer of a universe of
    consecutive integers by its rank, once the rank is packed; else by id. */
-static void ly_write_value(Layout *l, uint64_t *w, int64_t at, Ln *x) {
-    if (x->t == LT_I && l->kind == LY_ATOM) {
-        if (!l->irange) {
-            Value **u = l->univ->u.set.elems;
-            l->irange = l->n > 0 && u[0]->kind == V_INT ? 1 : 2;
-            for (int r = 1; r < l->n && l->irange == 1; r++) if (u[r]->kind != V_INT || u[r]->u.i != u[0]->u.i + r) l->irange = 2;
-            if (l->irange == 1) l->ilo = u[0]->u.i;
-        }
-        int64_t v = ly_id(x);
-        if (l->irange == 1 && v >= l->ilo && v - l->ilo < l->n && l->canon && l->canon[v - l->ilo].s) {
-            ly_clear(w, at, l->bits);
-            ly_put(w, &at, l->bits, (uint64_t)(v - l->ilo));
-            return;
-        }
-        ly_write(l, w, at, ly_int_id(v));
+static void ly_write_int(Layout *l, uint64_t *w, int64_t at, int64_t v) {
+    if (!l->irange) {
+        Value **u = l->univ->u.set.elems;
+        l->irange = l->n > 0 && u[0]->kind == V_INT ? 1 : 2;
+        for (int r = 1; r < l->n && l->irange == 1; r++) if (u[r]->kind != V_INT || u[r]->u.i != u[0]->u.i + r) l->irange = 2;
+        if (l->irange == 1) l->ilo = u[0]->u.i;
+    }
+    if (l->irange == 1 && v >= l->ilo && v - l->ilo < l->n && l->canon && l->canon[v - l->ilo].s) {
+        ly_clear(w, at, l->bits);
+        ly_put(w, &at, l->bits, (uint64_t)(v - l->ilo));
         return;
     }
+    ly_write(l, w, at, ly_int_id(v));
+}
+
+static void ly_write_value(Layout *l, uint64_t *w, int64_t at, Ln *x) {
+    if (x->t == LT_I && l->kind == LY_ATOM) { ly_write_int(l, w, at, ly_id(x)); return; }
     ly_write(l, w, at, ly_value_id(x));
 }
 
@@ -29621,6 +29615,9 @@ static int ly_compare_emit(void) {
 
 /* Action a from state idx, lowered: its successors emitted, 1; 0 if the
    engine is to generate it. */
+static int ly_compiled;
+static void ly_compile(void);
+
 static int ly_expand(StateId idx, int a) {
     if (!ly_acts) {
         ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
@@ -29628,6 +29625,7 @@ static int ly_expand(StateId idx, int a) {
     }
     LyAct *la = ly_acts[a];
     if (!la || !ly_load(idx)) return 0;
+    if (comp_on && !ly_compiled) ly_compile();
     if (la->first && !layout_comparing) {   /* false as its rank was found before: no successor, as gen finds */
         Ln *f = la->first, *at = f->a[0]->a[0];
         int64_t off = at->k;
@@ -29647,7 +29645,8 @@ static int ly_expand(StateId idx, int a) {
         la->gave_up++, la->why = ly_fail_line;
         return 0;
     }
-    ly_gen(la->root, NULL);
+    if (la->code) la->code();
+    else ly_gen(la->root, NULL);
     ly_fail_to = was;
     if (layout_comparing) {
         ly_real_emit = gen_emit, gen_emit = ly_compare_emit;
@@ -29706,10 +29705,94 @@ static int ly_expand(StateId idx, int a) {
     return 1;
 }
 
+/* -comp: the lowered actions as C (manyan-comp.c), built and loaded. The
+   code calls back here for what it does not do itself. */
+static void cr_fail(void) { ly_fail(); }
+static int64_t cr_id(void *x) { return ly_id(x); }
+static int cr_b(void *x) { return ly_b(x); }
+static int cr_rid(void *l, int r) { return ly_rid(l, r); }
+static int cr_value_id(void *x) { return ly_value_id(x); }
+static int cr_slot_of(void *l, int id) { return ly_slot_of(l, id); }
+static int cr_dom_list(void *x, int **ids) { return ly_dom_list(x, ids); }
+static int cr_elements(void *x, int64_t *ids) { return ly_elements(x, ids, LY_SLOTS_MAX); }
+static int cr_next_passing(void *q, uint64_t *w, int64_t at, int r) { return ly_next_passing(q, (LyPlace){w, at}, r); }
+static void cr_assign_to(void *s, uint64_t *w) { ly_assign_to(s, w); }
+static int cr_assign_holds(void *s) { return ly_assign_holds(s); }
+static int cr_formula(void *s, int by_gen) { return ly_formula_by(s, by_gen); }
+static int64_t cr_dot(void *x, int id) { return ly_dot(x, id); }
+static int64_t cr_toint_rank(void *x, int k) { return ly_toint_rank(x, k); }
+static int cr_rank_id(void *l, int id) { return ly_rank_id(l, id); }
+static int cr_rank_put(void *l, int id) { return ly_rank_put(l, id); }
+static void cr_write(void *l, uint64_t *w, int64_t at, int id) { ly_write(l, w, at, id); }
+static void cr_write_int(void *l, uint64_t *w, int64_t at, int64_t v) { ly_write_int(l, w, at, v); }
+static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
+                               cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
+                               cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
+                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int};
+
+/* x as the compiler takes it. */
+static ManyanCompNode *ly_comp_node(Ln *x) {
+    ManyanCompNode *c = xcalloc(1, sizeof *c);
+    c->op = x->op, c->t = x->t, c->intop = x->intop, c->next = x->next, c->n = x->n, c->k = x->k, c->slot = x->slot, c->ln = x;
+    c->nfilt = x->nfilt > 0, c->dom = x->dom, c->ndom = x->ndom, c->tab = &x->tab, c->ntab = &x->ntab, c->ival = &x->ival;
+    Layout *l = x->op == SN_ASSIGN ? layouts[x->k] : x->l;
+    if (l) {
+        c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM;
+        if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
+    }
+    if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]);
+    if (x->n) c->a = xcalloc((size_t)x->n, sizeof *c->a);
+    for (int i = 0; i < x->n; i++) c->a[i] = x->a[i] ? ly_comp_node(x->a[i]) : NULL;
+    return c;
+}
+
+static void ly_comp_free(ManyanCompNode *c) {
+    for (int i = 0; i < c->n; i++) if (c->a[i]) ly_comp_free(c->a[i]);
+    xfree(c->a), xfree(c);
+}
+
+static void ly_compile(void) {
+    ly_compiled = 1;
+    int64_t *bits = xcalloc((size_t)nvars + 1, sizeof *bits);
+    for (int i = 0; i < nvars; i++) bits[i] = layouts[i]->bits;
+    ManyanCompUnit *u = manyan_comp_unit(nvars, bits);
+    xfree(bits);
+    if (!u) return;
+    char *made = xcalloc((size_t)nactions + 1, 1), name[32];
+    for (int a = 0; a < nactions; a++) {
+        if (!ly_acts[a]) continue;
+        ManyanCompNode *c = ly_comp_node(ly_acts[a]->root);
+        snprintf(name, sizeof name, "act%d", a);
+        made[a] = (char)manyan_comp_action(u, c, name);
+        ly_comp_free(c);
+    }
+    size_t n;
+    void **t;
+    int nt;
+    char *src = manyan_comp_source(u, &n, &t, &nt);
+    ManyanCompBuild *b = src ? manyan_comp_build(src, n) : NULL;
+    free(src);
+    void *h = NULL;
+    if (b) manyan_comp_load(b, 1, &h);
+    void (*init)(const ManyanCompApi *, void *const *) = h ? (void (*)(const ManyanCompApi *, void *const *))manyan_comp_symbol(h, "comp_init") : NULL;
+    if (!init) {
+        fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
+        free(t), xfree(made);
+        return;
+    }
+    init(&ly_api, t);   /* t is the code's for good */
+    for (int a = 0; a < nactions; a++)
+        if (made[a]) {
+            snprintf(name, sizeof name, "act%d", a);
+            ly_acts[a]->code = (void (*)(void))manyan_comp_symbol(h, name);
+        }
+    xfree(made);
+}
+
 static void layout_lower_report(void) {
     if (!ly_acts) return;
     for (int a = 0; a < nactions; a++)
-        if (ly_acts[a]) fprintf(stderr, "layout action %d: lowered, %ld ran, %ld given up (last at %d)\n", a, ly_acts[a]->ran, ly_acts[a]->gave_up, ly_acts[a]->why);
+        if (ly_acts[a]) fprintf(stderr, "layout action %d: lowered%s, %ld ran, %ld given up (last at %d)\n", a, ly_acts[a]->code ? " and compiled" : "", ly_acts[a]->ran, ly_acts[a]->gave_up, ly_acts[a]->why);
         else fprintf(stderr, "layout action %d: not lowered (at %d, kind %d)\n", a, ly_why[a], ly_why[nactions + a]);
     fprintf(stderr, "layout successors: %ld found before, %ld added, %ld outside, %ld to the engine\n", ly_nknown, ly_nadded, ly_noutside_found, ly_nengine);
     if (ly_invs_known == 1) fprintf(stderr, "layout invariants and constraints: lowered\n");
@@ -29729,7 +29812,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_compiled); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);
@@ -56166,6 +56249,7 @@ static int check_model(const ManyanOptions *o) {
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
     if (o->workers > 1 && o->simulate) one_process("-simulate");
     const char *ly = getenv("MANYAN_LAYOUT");
+    if (!ly && comp_on && !dist_port && !partitions) ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be */
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
     if (ly && !strcmp(ly, "check")) layout_infer(), layout_checking = 1;
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
@@ -56711,6 +56795,10 @@ void manyan_set_ir_roundtrip(void) { ir_roundtrip = 1; }
 void manyan_set_jit(long after) {
     jit_on = 1;
     if (after >= 0) jit_after = after;
+}
+void manyan_set_comp(void) {
+    comp_on = 1;
+    manyan_set_jit(0);
 }
 void manyan_set_coordinator(const char *port, int argc, char **argv) { dist_port = port, dist_argc = argc, dist_argv = argv; }
 int manyan_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *)) { return dist_join(argc, argv, options); }

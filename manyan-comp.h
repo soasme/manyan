@@ -1,6 +1,6 @@
 /* manyan-comp: Manyan's compiler. The checker gives it C it generated for
-   a spec (-jit); it builds the C with the system's C compiler into a
-   library, in the background, and loads it. */
+   a spec (-comp, -jit); it builds the C with the system's C compiler into
+   a library, in the background, and loads it. See docs/comp.md. */
 #ifndef MANYAN_COMP_H
 #define MANYAN_COMP_H
 
@@ -27,5 +27,80 @@ void manyan_comp_stop(ManyanCompBuild *b);
 
 /* The symbol name of a library loaded. */
 void *manyan_comp_symbol(void *lib, const char *name);
+
+/* ---- lowered actions as C
+
+   The checker lowers an action to a tree on packed states (docs/layout.md),
+   and gives it here as ManyanCompNodes; this writes the C that runs it, as
+   the checker's interpreter of the tree (ly_gen) does, in its order. What
+   it does not write itself, the code asks of the checker through
+   ManyanCompApi, by the node: so any node can stay the interpreter's. */
+
+#include <stdint.h>
+
+/* A node's type: a Boolean, an integer, an id (an interned value), a place
+   (a part of a state's packed words). */
+enum { LT_B, LT_I, LT_ID, LT_P };
+/* Expressions, and places. */
+enum {
+    LN_CONST, LN_SLOT, LN_VAR, LN_APPLY, LN_FIELD, LN_READ, LN_DOT, LN_TOINT,
+    LN_NOT, LN_AND, LN_OR, LN_IMPLIES, LN_EQ, LN_NEQ, LN_INT, LN_IN, LN_INSET,
+    LN_EXISTS, LN_FORALL, LN_IF, LN_EVAL,
+    /* what SN_ASSIGN gives its variable, other than a place of its layout
+       or an id: an EXCEPT of a place (the place, then each clause's path in
+       the successor, from LN_TARGET, and its value), a subset with ids added */
+    LN_EXCEPT, LN_WITH, LN_TARGET,
+    LN_TOBOOL,   /* an id's Boolean */
+    LN_KEPT,     /* a[0], a definition without parameters that checks share: its value for the state, kept */
+    LN_RANK,     /* a[1], an LN_EQ or LN_INSET of a[0], an atom read, and a constant: by a[0]'s rank, kept in tab */
+    LN_ELEMS,    /* the elements of the set a[0], an id, as a domain */
+    LN_SAME,     /* variables dom[0..ndom) have equal values in the state and the successor */
+    LN_EQUIV
+};
+/* Statements: the generator's ways (gen_untracked), in its order. */
+enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };
+
+typedef struct ManyanCompNode ManyanCompNode;
+struct ManyanCompNode {
+    short op, t;
+    char intop, next;          /* LN_INT: the operator; LN_VAR: of the successor */
+    char atom, plain, nfilt;   /* an atom layout's (LN_READ: of the value read); SN_FORALL: its body only tests; a filter */
+    int n;
+    ManyanCompNode **a;
+    int64_t k;                 /* LN_CONST: the value; LN_SLOT: its slot; LN_VAR: the variable; LN_FIELD: its offset */
+    int slot;                  /* LN_EXISTS, LN_FORALL, SN_EXISTS, SN_FORALL: the bound slot */
+    int64_t bits;              /* a place's layout's width; LN_READ: the value's; LN_APPLY: a slot's */
+    int nelems;                /* a subset place's universe */
+    int *dom, ndom;            /* SN_UNCHANGED: its variables */
+    int **tab; int *ntab;      /* LN_DOT, LN_TOINT, LN_RANK: the checker's table of what it found, and its length */
+    int64_t **ival;            /* LN_TOINT: each rank's integer */
+    void *ln;                  /* the checker's node */
+    void *layout, *sub;        /* the checker's: a place's layout, LN_READ's; a subset's elements' */
+};
+
+/* What the code reads and calls in the checker. One list, for the checker
+   and, as text, for the code. */
+#define MANYAN_COMP_API_FIELDS \
+    uint64_t ***cur, ***next; int64_t **frame; char **assigned; int *nassigned; int **cls; int *wide; \
+    void (*fail)(void); int64_t (*id)(void *ln); int (*b)(void *ln); int (*ids_equal)(int a, int b); \
+    int (*rid)(void *layout, int r); int (*value_id)(void *ln); int (*slot_of)(void *layout, int id); \
+    int (*dom_list)(void *ln, int **ids); int (*elements)(void *ln, int64_t *ids); \
+    int (*next_passing)(void *ln, uint64_t *w, int64_t at, int r); void (*found)(void); \
+    void (*assign_to)(void *ln, uint64_t *w); int (*assign_holds)(void *ln); int (*formula)(void *ln, int by_gen); \
+    int (*bool_id)(int b); int (*int_id)(int64_t v); int64_t (*dot)(void *ln, int id); int64_t (*toint_rank)(void *ln, int k); \
+    int (*rank_id)(void *layout, int id); int (*rank_put)(void *layout, int id); \
+    void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v);
+typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
+
+typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
+
+ManyanCompUnit *manyan_comp_unit(int nvars, const int64_t *var_bits);   /* each variable's packed bits */
+/* Writes action root's code as the function name(void), returning 1; 0
+   if it has a statement the code cannot run, writing nothing. */
+int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *root, const char *name);
+/* The unit's C, with comp_init(const ManyanCompApi *, void *const *t),
+   t the checker's nodes it names (*ln, *nln of them), freeing it; NULL if
+   out of memory. */
+char *manyan_comp_source(ManyanCompUnit *u, size_t *n, void ***ln, int *nln);
 
 #endif
