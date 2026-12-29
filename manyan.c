@@ -23018,7 +23018,9 @@ static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     if (print) print_numbered(n, acts[n - 1], st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
     alias_name = saved_alias;
     if (s2) {
-        if (!next_as_made) {
+        /* A successor the VIEW fails on, as one an invariant is broken by
+           outside the model may be: TLC finds it again by its ALIAS record. */
+        if (!next_as_made && !(view_expr && !fingerprints(s2, state_depth(s1) + 1) && alias_finds(s1, s2))) {
             replay(st[n - 1], s2, n);
             if (!replay_found && replay_target && print == 1) unrecovered(5, -1, s2);   /* a whole state, not found */
         }
