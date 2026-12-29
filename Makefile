@@ -95,9 +95,18 @@ PGO_USE = -fprofile-instr-use=$(PGO)/manyan.profdata
 PGO_MERGE = $(PROFDATA) merge -o $(PGO)/manyan.profdata $(PGO)/*.profraw && rm -f $(PGO)/*.profraw
 else
 PGO_TOOLS = $(PYTHON)
-PGO_GEN = -fprofile-generate=$(PGO)
-PGO_USE = -fprofile-use=$(PGO) -fprofile-partial-training
+# gcc names a profile's file after the output, which the two builds differ in:
+# -dumpdir gives both the same names, and a file not found stops the build,
+# where it used to leave ./manyan without its profile.
+PGO_GEN = -fprofile-generate -dumpdir $(PGO)/
+PGO_USE = -fprofile-use -dumpdir $(PGO)/ -fprofile-partial-training -Werror=missing-profile
 PGO_MERGE = true
+endif
+# Windows builds plainly, as it always has in effect: Cygwin's forked workers
+# leave counts gcc refuses, and a profiled MinGW build's stack holds another
+# depth of recursion than its tests expect.
+ifneq ($(filter CYGWIN% MINGW%,$(shell uname)),)
+PGO_TOOLS =
 endif
 
 # The library, libmanyan, and the manyan command over it.
@@ -122,6 +131,7 @@ test: test-spec test-verdicts test-corpus test-result test-again test-claims tes
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
 test-spec: manyan
+	python3 tests/prefetch.py ./manyan
 	python3 tests/spec_runner.py ./manyan --strict --verbose
 	python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
 	rm -f $(OBJDIR)/served && mkdir -p $(OBJDIR)

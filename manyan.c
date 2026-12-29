@@ -21007,8 +21007,9 @@ static int fp_find(uint64_t fp, Value **st, int64_t level) {
 }
 
 /* Asks for what fp_find(fp) reads first: its slot; with record, the slot
-   at hand, the fingerprint of the state there. */
-static inline void fp_prefetch(uint64_t fp, int record) {
+   at hand, the fingerprint of the state there. Always inlined: gcc drops the
+   calls of one it leaves out of line, which only reads and prefetches. */
+static inline __attribute__((always_inline)) void fp_prefetch(uint64_t fp, int record) {
     if (fp_compact) __builtin_prefetch(&fp_compact[(fp ? fp : ~fp) % fp_slots]);
     if (!fp_size) return;
     FpSlot *slot = &fp_table[fp & (uint64_t)(fp_size - 1)];
