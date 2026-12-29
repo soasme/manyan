@@ -15,6 +15,7 @@ test that needs the network, so not part of `make test`.
 With --sshd, also an sshd started on 127.0.0.1, skipped where there is none.
 """
 import argparse
+import fcntl
 import getpass
 import hashlib
 import json
@@ -407,6 +408,37 @@ def unreadable(manyan, base):
     # a string that a backslash ends: refused without reading past it (make sanitize sees that)
     (p.dir / "tlasm.json").write_text('{"tlasm":1,"x":"abc\\')
     p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
+
+
+def at_once(manyan, base):
+    """Two commands on one project: the second waits, and neither loses the other's change (#1650)."""
+    if SHIM:
+        return
+    base.mkdir()
+    repos = {}
+    for name in ("a", "b"):
+        repos[name] = Repo(base, name)
+        repos[name].commit({f"{name}.tla": module(name)}, "v1.0.0")
+
+    def start(p, *args):
+        return subprocess.Popen([manyan, *args], cwd=p.dir, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    for round in range(4):
+        p = Project(manyan, base, f"p{round}", {})
+        for command in [start(p, "-add", r.url) for r in repos.values()]:
+            out, err = command.communicate(timeout=60)
+            check(command.returncode == 0, f"-add beside another: exit {command.returncode}:\n{out}{err}")
+        check(sorted(p.read("tlasm.json")["dependencies"]) == ["a", "b"], p.read("tlasm.json"))
+        check(p.installed() == ["a.tla", "b.tla"], p.installed())
+
+    fd = os.open(p.dir, os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    command = start(p, "-sync")
+    said = command.stderr.readline()
+    check("waiting for another command" in said and command.poll() is None, f"-sync of a locked project: {said}")
+    os.close(fd)
+    out, err = command.communicate(timeout=60)
+    check(command.returncode == 0, f"-sync once unlocked: {out}{err}")
 
 
 def undeletable(manyan, base):
@@ -1589,7 +1621,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, recased, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, recased, at_once, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:

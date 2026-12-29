@@ -371,6 +371,16 @@ def pin(m):
     m.run("-backend-pin", "tlc@2.0.0", cwd=proj)
     pinned = {"tlc": {"version": "2.0.0", "release": "20261223", "sha256": {TARGET: installed_sha(m, "tlc", "2.0.0")}}, "other": "9"}
     check(json.loads((proj / "tlasm.json").read_text()) == {"tlasm": 1, "name": "p", "backends": pinned}, "pin edits")
+    # it takes the project's lock, as -add does, so neither loses the other's edit (#1650)
+    import fcntl
+    fd = os.open(proj, os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    pin = subprocess.Popen([m.manyan, "-backend-pin", "tlc@2.0.0"], cwd=proj, env=m.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    said = pin.stderr.readline()
+    check("waiting for another command" in said and pin.poll() is None, f"-backend-pin of a locked project: {said}")
+    os.close(fd)
+    out, err = pin.communicate(timeout=120)
+    check(pin.returncode == 0, f"-backend-pin once unlocked: {out}{err}")
     git = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
     repo = m.base / "util"

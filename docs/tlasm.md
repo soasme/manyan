@@ -10,7 +10,6 @@ its tags.
 The intended design of manyan's commands, through crashes, failures and
 commands run at once, is in [specs/tlasm](../specs/tlasm/Tlasm.tla). manyan
 does not keep all of it yet: see
-[#1650](https://github.com/soasme/manyan/issues/1650),
 [#1653](https://github.com/soasme/manyan/issues/1653),
 [#1654](https://github.com/soasme/manyan/issues/1654),
 [#1664](https://github.com/soasme/manyan/issues/1664),
@@ -325,6 +324,10 @@ A client has four commands, and manyan has `-test` besides. Their names and mean
 | remove | `manyan -remove NAME` | delete the dependency from `tlasm.json`, lock, sync |
 | lock | `manyan -lock` | write `tlasm.lock` from `tlasm.json`, install nothing |
 | sync | `manyan -sync` | lock, then make `tlasm_modules/` match the lock |
+
+manyan's four commands, and its `-backend-pin`, hold a lock of the project's
+directory (`flock`, which adds no file) while they run. Other clients may not. A second one on the same project
+prints `tlasm: waiting for another command on this project` and waits.
 
 `--locked` and `--frozen` are uv's, written `-locked` and `-frozen`:
 
