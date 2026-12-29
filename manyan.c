@@ -29951,7 +29951,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_compiled); LZ(ly_build_tick); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_compiled); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);
@@ -55834,7 +55834,7 @@ static void limit_reached(void) {
    manyan_module registered: each check is the first. */
 static void reset_check(void) {
     init_goes_on = 0, initial_count = 0;
-    jit_abandon();   /* a build of the check before */
+    jit_abandon(), ly_comp_abandon();   /* a build of the check before */
     dist_stop();
     free_check();
     layout_reset();
