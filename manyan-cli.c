@@ -440,9 +440,9 @@ static CliJson *cli_json_get(CliJson *j, const char *key) {
     return i < j->n ? j->v[i] : NULL;
 }
 
-static const char *cli_json_str(CliJson *j, const char *key) {
+static const char *__null_terminated _Nullable cli_json_str(CliJson *j, const char *key) {
     CliJson *v = cli_json_get(j, key);
-    return v && v->kind == 's' ? v->s : NULL;
+    return v && v->kind == 's' ? cli_string(v->s) : NULL;
 }
 
 /* The directory at or above dir ("" the current one, else ending in /) that
@@ -1024,7 +1024,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
 #endif
 
 static int run_program(char **argv, CliBuf *out, int errors);
-static char *tl_cat(const char *fmt, ...);
+static char *__null_terminated tl_cat(const char *fmt, ...);
 static char *tl_tmp;   /* the fetched repositories' */
 
 static _Noreturn void tl_die(const char *fmt, ...) {
@@ -1046,7 +1046,7 @@ static char *tl_read_manifest(const char *path) {
     return text;
 }
 
-static char *tl_cat(const char *fmt, ...) {
+static char *__null_terminated tl_cat(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(NULL, 0, fmt, ap);
@@ -1055,7 +1055,7 @@ static char *tl_cat(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(s, (size_t)n + 1, fmt, ap);
     va_end(ap);
-    return s;
+    return __unsafe_forge_null_terminated(char *, s);   /* vsnprintf ends it */
 }
 
 /* The first of the lines of curl's config that hand a server a token. */
