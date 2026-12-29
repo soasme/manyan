@@ -44648,6 +44648,9 @@ static int variant_failing;
 static int live_error(void), open_prefix(void);
 static void collect_fairnesses(void);
 static int live_violated(void), cut_reported(int violated);
+#if FORKS
+static void stop_workers(void);
+#endif
 static void live_prefix(int n) {
     StateId saved_expanded = expanded;
     sigjmp_buf *outer = handler, live;
@@ -44677,6 +44680,11 @@ static void live_prefix(int n) {
     scratch_arena = step;
     eval_restore(es);
     expanded = saved_expanded;
+#if FORKS
+    /* Those the check forked have its permanent arena to allocate in, and its
+       handler: the search forks its own again. */
+    stop_workers();
+#endif
 }
 
 /* Whether a partial graph tells what the whole one will: every property and
