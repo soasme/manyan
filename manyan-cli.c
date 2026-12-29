@@ -192,7 +192,9 @@ static char *cli_read_stream(FILE *f) {
     CliBuf b = {0};
     char chunk[1 << 16];   /* not the file's size: a pipe has none */
     for (size_t got; (got = fread(chunk, 1, sizeof chunk, f)) > 0;) put(&b, chunk, got);
+    int failed = ferror(f);
     fclose(f);
+    if (failed) return cli_free(b.s), NULL;   /* not what was read before it (#1674) */
     if (!b.s) put(&b, "", 0);
     cli_read_size = b.n;
     return b.s;
@@ -563,10 +565,12 @@ static int run_program(char **argv, CliBuf *out, int errors) {
     }
     close(fd[1]);
     char chunk[4096];
-    for (ssize_t n; (n = read(fd[0], chunk, sizeof chunk)) > 0;) put(out, chunk, (size_t)n);
+    ssize_t n;
+    while ((n = read(fd[0], chunk, sizeof chunk)) > 0 || (n < 0 && errno == EINTR))
+        if (n > 0) put(out, chunk, (size_t)n);
     close(fd[0]);
     int status = 0;
-    if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
+    if (pid < 0 || waitpid(pid, &status, 0) < 0 || n < 0) return MANYAN_ERROR;   /* not part of the output (#1674) */
     return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
 }
 #endif
