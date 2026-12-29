@@ -387,7 +387,7 @@ def unreadable(manyan, base):
     p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
-def unknown_fields(manyan, base):
+def rewrite_keeps(manyan, base):
     """A rewrite keeps the members it does not know (F2)."""
     base.mkdir()
     lib = Repo(base, "lib")
@@ -1415,7 +1415,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, unknown_fields, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, rewrite_keeps, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
