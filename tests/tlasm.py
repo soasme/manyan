@@ -454,17 +454,19 @@ def tag_and_range(manyan, base):
     p = Project(manyan, base, "p", {"lib": {"git": lib.url, "tag": "rc1"}, "user": {"git": user.url, "version": "^1.0.0"}})
     p.run("-lock")
     check(p.read("tlasm.lock")["packages"]["lib"]["tag"] == "rc1", p.read("tlasm.lock"))
-    old = Repo(base, "old")
-    old.commit({"O.tla": module("O")}, "v1.0.0", deps={"lib": {"git": lib.url, "version": "^2.0.0"}})
-    p.manifest({"lib": {"git": lib.url, "tag": "rc1"}, "old": {"git": old.url, "version": "^1.0.0"}})
-    p.fails("-lock", says=["conflicting requirements for lib"])
-
     # of two tags of the version, the v one, though the other lists first (#1812)
     lib.git("tag", "1.0.0")
     lib.git("push", "-q", str(lib.bare), "1.0.0")
     p.manifest({"lib": {"git": lib.url, "commit": lib.git("rev-parse", "HEAD")}, "user": {"git": user.url, "version": "^1.0.0"}})
     p.run("-lock")
     check(p.read("tlasm.lock")["packages"]["lib"]["tag"] == "v1.0.0", p.read("tlasm.lock"))
+
+    # the commit of the tag required carries no version the range takes
+    lib.commit({"L.tla": module("L", "X == 1")}, "v2.0.0")
+    old = Repo(base, "old")
+    old.commit({"O.tla": module("O")}, "v1.0.0", deps={"lib": {"git": lib.url, "version": "^2.0.0"}})
+    p.manifest({"lib": {"git": lib.url, "tag": "rc1"}, "old": {"git": old.url, "version": "^1.0.0"}})
+    p.fails("-lock", says=["conflicting requirements for lib"])
 
 
 def undeletable(manyan, base):
