@@ -27,8 +27,6 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
-/* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
-extern int renameat(int, const char *, int, const char *);
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -46,6 +44,17 @@ static long processors(void) {
 }
 #define _SC_NPROCESSORS_ONLN 0
 #define sysconf(name) processors()
+#endif
+#ifdef __FTLC__
+/* FTLC's own library has no renameat: the system call. */
+static int renameat(int from, const char *a, int to, const char *b) {
+    long r = __builtin_syscall(__FTL_NR_renameat2, from, a, to, b, 0);
+    if (r < 0) errno = (int)-r;
+    return r < 0 ? -1 : 0;
+}
+#elif !defined(_WIN32)
+/* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
+extern int renameat(int, const char *, int, const char *);
 #endif
 #ifdef MANYAN_LEAK_CHECK
 #include <sanitizer/lsan_interface.h>
