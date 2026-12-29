@@ -1,7 +1,8 @@
 """Time manyan against TLC on the specs in bench/ and write docs/benchmark.md.
 
 usage: compare.py ENGINE --tlc "TLC CMD" [--runs N] [--only SUBSTRING]
-                  [--base ENGINE [--base-name NAME]]
+                  [--base ENGINE [--base-name NAME] [--allow-slower NAMES]]
+                  [--report FILE]
 
 Each bench/NAME.tla holds a module and, after it, its configuration, as in
 tests/spec. Each engine runs with one worker and with one per core; each
@@ -12,6 +13,9 @@ the best wall-clock time of N runs.
 With --base, an earlier release's binary, it and ENGINE run in turn, so both
 meet the same machine at the same time, and a second table gives the change
 in ENGINE's time. Two reports' times differ by the machines they ran on too.
+A spec that takes SLOWER longer than the base's, and SLOWER_SECONDS more,
+fails the run, unless --allow-slower, a comma-separated list, names it: a
+cost meant.
 """
 import argparse
 import os
@@ -26,6 +30,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import spec_runner  # noqa: E402
+
+# Unchanged specs moved by at most 4% between releases on the hosted runner;
+# the shortest ones, by a millisecond or two.
+SLOWER, SLOWER_SECONDS = 0.08, 0.005
 
 COUNTS = re.compile(r"^(\d+) states generated, (\d+) distinct states found", re.M)
 
@@ -68,6 +76,10 @@ def change(base, ours, output, reference):
     return f"{base:.2f} | {ours:.2f} | {(ours / base - 1) * 100:+.0f}%"
 
 
+def slower(base, ours):
+    return ours > base * (1 + SLOWER) and ours - base > SLOWER_SECONDS
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("engine")
@@ -76,11 +88,14 @@ def main():
     parser.add_argument("--only", default="")
     parser.add_argument("--base")
     parser.add_argument("--base-name", default="base")
+    parser.add_argument("--allow-slower", default="")
+    parser.add_argument("--report", type=Path, default=ROOT / "docs/benchmark.md")
     args = parser.parse_args()
     engine = str(Path(args.engine).resolve())
     base = str(Path(args.base).resolve()) if args.base else None
     cores = os.cpu_count()
     rows, changes, failed = [], [], False
+    slowed, allowed = [], set(filter(None, args.allow_slower.split(",")))
     for path in sorted((ROOT / "bench").glob("*.tla")):
         if args.only not in path.stem:
             continue
@@ -102,7 +117,10 @@ def main():
             changes.append(f"| {path.stem} | {change(was1, ours1, was1_out, reference)} "
                            f"| {change(wasn, oursn, wasn_out, reference)} |")
             print(changes[-1], flush=True)
-    report = ROOT / "docs/benchmark.md"
+            for workers, was, now, output in ((1, was1, ours1, was1_out), (cores, wasn, oursn, wasn_out)):
+                if output == reference and slower(was, now):
+                    slowed.append((path.stem, workers, (now / was - 1) * 100))
+    report = args.report
     head = report.read_text().split("<!-- results -->")[0] if report.exists() else "# Benchmark\n\n"
     against = ""
     if base:
@@ -116,6 +134,11 @@ def main():
                       f"| spec | distinct states | TLC | Manyan | speedup | TLC ({cores}) | Manyan ({cores}) | speedup |\n"
                       "|---|---:|---:|---:|---:|---:|---:|---:|\n"
                       + "\n".join(rows) + "\n" + against)
+    for name, workers, percent in slowed:
+        meant = name in allowed
+        failed |= not meant
+        print(f"{name} with {workers} worker(s) is {percent:.0f}% slower than {args.base_name}"
+              + (", allowed" if meant else ""))
     return 1 if failed else 0
 
 
