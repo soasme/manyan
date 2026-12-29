@@ -428,9 +428,12 @@ exist to recheck its proofs. To be trusted:
 Oracle: `tlapm`, on the proofs of tlaplus/Examples and TLAPS's library,
 measured as TLAPS-Bench: the goal is that every module `manyan-sem prove`
 generates builds, each step it cannot prove left open
-([#269](https://github.com/soasme/manyan/issues/269)). The work is planned
-in the [0.36.0](https://github.com/soasme/manyan/milestone/2) and
-[0.37.0](https://github.com/soasme/manyan/milestone/4) milestones. A
+([#269](https://github.com/soasme/manyan/issues/269)). The current work is
+§17.8's `WF_` and `SF_` under `INSTANCE` in the trusted specification
+([#1008](https://github.com/soasme/manyan/pull/1008)) and the TLAPS-Bench
+modules that time out on one slow step
+([#1168](https://github.com/soasme/manyan/issues/1168)); the rest is in the
+[open `manyan-sem` issues](https://github.com/soasme/manyan/issues?q=is%3Aissue+is%3Aopen+manyan-sem). A
 proof accepted here and rejected by `tlapm`, or the reverse, is settled
 against the logic, as a difference with TLC is. What a proof rests on is
 Lean's kernel, its three axioms and the trusted spec; nothing else.
@@ -651,9 +654,10 @@ simplifies model-checker onboarding for tools such as Specular.
    of `manyan-sem` (`manyan-sem model`, `manyan-sem trace`, `manyan-sem validate`, a value) proved
    TLA⁺'s meaning in every model of TLAPS's axioms, or saying it is not.
    What is left is listed in [lean/README.md](../lean/README.md)
-   ("Checked, not proved"), each gap an issue in the
-   [0.36.0](https://github.com/soasme/manyan/milestone/2) and
-   [0.37.0](https://github.com/soasme/manyan/milestone/4) milestones.
+   ("Checked, not proved"). The current tracks are
+   [#1008](https://github.com/soasme/manyan/pull/1008) and
+   [#1168](https://github.com/soasme/manyan/issues/1168), with the other
+   [open `manyan-sem` issues](https://github.com/soasme/manyan/issues?q=is%3Aissue+is%3Aopen+manyan-sem).
    In order of risk to a verdict:
    1. Flattening `EXTENDS`, `INSTANCE` and `LOCAL` proved, against
       `INSTANCE`'s meaning (Specifying Systems §17.8) added to the
