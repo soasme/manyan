@@ -30355,6 +30355,9 @@ static void print_unfingerprinted(Expr **fps, int n);
 static const char OUT_OF_MEMORY[] = "Java ran out of memory.  Running Java with a larger memory allocation\n"
     "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
     "number of successor states, or if TLC must compute the value of a huge set.\n";
+static int report_replay_bad(int stops);
+static int reporting_again;   /* report_replay_bad's: TLC's replay is under way */
+
 static int continued_trace(const char *check, int name, Value **st) {
     int failed = trace_states(expanding, st, cur_action, 2);
     if (!failed) return 0;
@@ -30375,33 +30378,51 @@ static int continued_trace(const char *check, int name, Value **st) {
     violation = MANYAN_ERROR;
     /* TLC replays the step, which may now fail: an error of the step, or
        one it cannot fingerprint, with only the behavior before it. */
+    if (reporting_again) return failed;
+    /* and, Next not failing, checks its successors again: one outside the
+       model, or any step under an action property, violates again */
     fp_depth = 0;
-    if (replay_error(expanding_state, NULL)) {
+    nreplay_bad = 0;
+    replay_counting = 1;
+    replay_dumped = 0;   /* the replay writes each step it finds */
+    int threw = replay_error(expanding_state, NULL);
+    replay_counting = 0;
+    if (threw) {
         int nfp = fp_depth < 64 ? fp_depth : 64;
         Expr *fps[64];
         memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
         fp_depth = 0;
-        violation = nfp ? MANYAN_FAILURE_EVAL : eval_failure_status();
+        violation = nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
         if (nfp) print_trace(expanding, NULL, 0);
-        else print_next_failure(expanding, NULL, 0, violation);
+        else print_next_failure(expanding, NULL, 0, eval_failure_status());
         print_unfingerprinted(fps, nfp);
+    } else if (report_replay_bad(1)) {   /* thrown out of TLC's replay, with no call stack */
+        print_empty_stack();
+        /* TLC's status is that error's: a failing Assert's, an
+           evaluation's own exception's, or a Java method's */
+        violation = failed == MANYAN_VIOLATION_ASSERT ? failed : strcmp(java, "tlc2.tool.EvalException") ? MANYAN_FAILURE_EVAL : MANYAN_ERROR;
     }
     return failed;
 }
 
-/* The violations the replay found, reported in the order it found them. */
-static void report_replay_bad(void) {
-    int action = cur_action, n = nreplay_bad;
+/* The violations the replay found, reported in the order it found them;
+   if stops, only up to one whose behavior fails to print, returning
+   whether one did. */
+static int report_replay_bad(int stops) {
+    int action = cur_action, n = nreplay_bad, failed = 0;
     nreplay_bad = 0;
-    for (int i = 0; i < n; i++) {
+    reporting_again = stops;
+    for (int i = 0; i < n && !(stops && failed); i++) {
         Rebad b = replay_bad[i];
         int name = b.property ? action_props[b.check].name : invariants[b.check].name;
         message(b.property ? 2112 : 2110, M_ERROR, b.property ? "Action property %s is violated.\n" : "Invariant %s is violated.\n", S(name));
         found_violated(name);
         cur_action = b.action;
-        continued_trace(b.property ? "action property" : "invariant", name, b.st);
+        failed = continued_trace(b.property ? "action property" : "invariant", name, b.st);
     }
+    reporting_again = 0;
     cur_action = action;
+    return failed;
 }
 
 static int live_fails(int own);
@@ -30491,13 +30512,7 @@ static int action_violated(Value **st) {
     live_first();
     message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
     if (keep_going) {
-        if (!continued_trace("action property", action_props[bad].name, st)) return 0;
-        /* TLC checks the step again as it replays it, to the same error. */
-        message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
-        violation = continued_trace("action property", action_props[bad].name, st);
-        /* thrown out of TLC's replay, as by an ALIAS failing to format, with no call stack */
-        if (violation && trace_failure_java && !strcmp(trace_failure_java, "java.util.IllegalFormatConversionException")) print_empty_stack();
-        return 1;
+        return continued_trace("action property", action_props[bad].name, st) != 0;
     }
     reported_trace(expanding, st, cur_action);
     print_mapping(&action_props[bad], cur_state, st);
@@ -36194,7 +36209,7 @@ static int search(void) {
                     Check *check = error_check;
                     Value **state = error_state;
                     int status = violation;
-                    report_replay_bad();
+                    report_replay_bad(0);
                     error_restore(&first), error_check = check, error_state = state, violation = status;
                 }
                 if (again) cur_action = replay_action;   /* the successor it failed on is this action's */
@@ -55693,7 +55708,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(reporting_again); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
