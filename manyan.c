@@ -19267,8 +19267,11 @@ static int last_emit(void) {
     return r;
 }
 
+static Expr *cov_composed;   /* the last A \cdot B evaluated */
+
 static int gen_cdot(Expr *e, Ctx c, Cont *k) {
     cdot_enabled();
+    cov_composed = e;
     Value **s = cur_state, **t = NEWN(Value *, nvars);
     for (int i = 0; i < nvars; i++) t[i] = gen_target[i] ? s[i] : NULL;
     int enabling = gen_emit == enabled_emit;
@@ -31063,6 +31066,8 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
             break;
         }
         break;
+    case K_CDOT:   /* TLC counts A \cdot B as one, nothing in A or B */
+        return;
     case X_SQACT:
         cov_walk(e->args[0], n, 0);
         cov_walk(e->args[1], n, 2);
@@ -31486,15 +31491,19 @@ static int64_t cov_hll_count(const unsigned char *m) {
 
 /* A complete assignment, reached by a step through leaf: TLC's root counts
    it, and a new state of the model found by an action, and its values. */
+static int middle_emit(void);
+static int64_t cov_middles;   /* the states of A found in evaluating A \cdot B */
+
 static int cov_emit(Cov *leaf) {
     Cov *r = leaf->root, *at = cov_at;
     StateId was = nstates;
     cov_reached++;
+    if (gen_emit == middle_emit) cov_middles++;
     if (gen_init) cov_inc(&leaf->count, 1), cov_inc(&r->count, r->rel == 'I');
     cov_at = NULL;
     int stop = gen_emit();
     cov_at = at;
-    if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit) {
+    if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit && gen_emit != middle_emit) {   /* nor A's states in A \cdot B */
         cov_inc(&r->count, 1);
         if (simulating) r->cost += !stop;   /* as TLC, not one a check stopped at */
         else if (nstates > was) {   /* a worker's new states are counted as the search merges them */
@@ -31537,10 +31546,14 @@ static void cov_count_kept(Cov *n) {
 /* The rest after a step through leaf: in an action it counts the steps
    that reached a state. */
 static int cov_rest(Cov *leaf, Cont *k) {
-    int64_t was = cov_reached;
+    int64_t was = cov_reached, middles = cov_middles;
     Cov *at = cov_at;
+    int first = gen_emit == middle_emit;   /* in the A of A \cdot B, which the composition counts with its B */
     int stop = cov_cont(leaf, k);
     cov_at = at;
+    /* TLC counts no conjunct before an A \cdot B, only what is in it and after */
+    if (cov_middles != middles && leaf->e && leaf->e->mod == cov_composed->mod && leaf->e->pos < cov_composed->pos) return stop;
+    if (first && leaf->e && leaf->e->kind == K_CDOT) return stop;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
     if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
