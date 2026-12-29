@@ -10,6 +10,7 @@ import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Diamond
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
+import Manyanlib.Ref.Spec.DropLocal
 import Manyanlib.Ref.Sound
 import Manyanlib.Ref.Choice
 import Manyanlib.Ref.Canon
@@ -271,6 +272,7 @@ namespace Manyanlib.Ref
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_once
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_inline
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_splice
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_drop
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF
 #assert_axioms Spec.Model.worldVal?_sound Spec.Model.scopeOf_substConsts
 #assert_axioms Spec.Model.scopeOf_overConsts Spec.Model.scopeOf_writtenConsts

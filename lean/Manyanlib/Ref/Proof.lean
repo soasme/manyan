@@ -7,6 +7,7 @@ import Manyanlib.Ref.Spec.ToLtlSet
 import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
+import Manyanlib.Ref.Spec.DropLocal
 
 /-!
 # Theorems and their proofs, as goals for Lean
@@ -1387,6 +1388,12 @@ modules it uses, as `modSem` reads them. -/
 def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
   -- a module with instances that lists a definition twice: what it and each it
   -- instantiates extend is written in place of their `EXTENDS` (`modSem_inline`)
+  -- a module that only `LOCAL INSTANCE`s, as `SequenceTheorems` does, exports what
+  -- it extends: it is read without those instances (`modSem_drop`)
+  let modsL := mods
+  let dropped := mods.any Spec.Model.localInst? && !Spec.Model.localInst? m &&
+    Spec.Model.drops? mods (mods.length + 1) m
+  let mods := if dropped then mods.map Spec.Model.dropLocal else mods
   let (m0, mods0) := (m, mods)
   let twice := !Spec.Model.plain? mods (mods.length + 1) m &&
     (match flattenParts mods m [] (mods.length + 1) with
@@ -1403,6 +1410,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
     Spec.Model.splices? mods (mods.length - 1) m
   let m := if spliced then Spec.Model.splice mods m else m
   -- how `sem_eq` gets from the module as written to the one flattened
+  let dropPre := if dropped then "M.modSem_drop drop_ok drop_loc, mods_drop, " else ""
   let rewritten := if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
   -- as written: a module written in another's place leaves its assumptions
@@ -1433,7 +1441,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
-{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
+{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if dropped then "import Manyanlib.Ref.Spec.DropLocal\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
@@ -1449,7 +1457,18 @@ def m : Module :=
 
 def mods : List Module := [
   {",\n  ".intercalate (mods.map moduleLit)}]
-{if twice then s!"
+{if dropped then s!"
+/-- The modules as written: `mods` has none of the `LOCAL INSTANCE`s of those
+whose definitions mention none of what they instance, which they export as they do without. -/
+def modsL : List Module := [
+  {",\n  ".intercalate (modsL.map moduleLit)}]
+
+theorem mods_drop : modsL.map Spec.Model.dropLocal = {if twice then "mods0" else "mods"} := by rfl
+
+theorem drop_ok : Spec.Model.drops? modsL (mods.length + 1) {if twice || spliced then "m0" else "m"} = true := by decide +kernel
+
+theorem drop_loc : Spec.Model.localInst? {if twice || spliced then "m0" else "m"} = false := by decide +kernel
+" else ""}{if twice then s!"
 /-- The module as written, and the modules it uses: `m` and `mods` are these
 with what each extends written in place of its `EXTENDS`, as flattening them
 would list a definition twice. -/
@@ -1486,7 +1505,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if dropped then "modsL" else if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -1528,12 +1547,12 @@ theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide 
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-{if split then flatOkLean m else ""}
+{if once then "theorem once_ok : once? mods D (mods.length + 1) m = true := of_decide_eq_true (by decide +kernel)\ntheorem once_D : D.all (fun q => ((flatPlain mods (mods.length + 1) m).map (·.1)).contains q.1) = true :=\n  of_decide_eq_true (by decide +kernel)\n" else ""}{if split then flatOkLean m else ""}
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
-    D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
+  {if twice || spliced then "rw [sem, " ++ dropPre ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ dropPre ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok once_D" else if plain then "rw [sem, " ++ dropPre ++ "M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+    D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, " ++ dropPre ++ "M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)")}, Model.sem, scopeRec_flat D_later]
   rfl
