@@ -426,7 +426,11 @@ def run(command, path, memory):
         # The configuration is also the engine's standard input, a pipe for
         # `-config /dev/stdin`, but for a test that gives its own.
         given = path.with_suffix(".in")
-        _, output, code, killed = guarded(place(one_worker(command, named), named) + config + [path.stem], directory, 300, memory,
+        # A test that takes long even alone says how long a loaded machine may
+        # need, in place of 300 s.
+        limit = re.search(r"^\\\* seconds: (\d+)$", path.read_text(errors="replace"), re.M)
+        _, output, code, killed = guarded(place(one_worker(command, named), named) + config + [path.stem], directory,
+                                          int(limit[1]) if limit else 300, memory,
                                           (given if given.exists() else directory / (path.stem + ".cfg")).read_bytes())
         if killed:
             output, code = f"{killed}\n", "killed"
