@@ -5,9 +5,12 @@ usage: lower_diff.py ENGINE [--runs N] [--seed S] [--keep DIR]
 Each model has variables of small integer ranges, constants, operators
 called with constant arguments, IF and CASE whose guards are constant or
 not, CHOOSE over constant sets (some empty: an error), LET and RECURSIVE
-operators. ENGINE checks it twice: as it is, and with MANYAN_LAYOUT=compare,
-which expands each state both ways and counts the steps whose successors
-differ. Both reports must be the same, and none differ. Exit 1 if one does.
+operators, and checks (an invariant, a constraint, an action property)
+that may fail on a state, by Assert or an empty CHOOSE. ENGINE checks it
+three times: as it is; with MANYAN_LAYOUT=compare, which expands each state
+both ways and counts the steps whose successors differ; and with
+MANYAN_LAYOUT=lower, whose checks run as lowered. The reports must be the
+same, and no step differ. Exit 1 if one does.
 """
 import argparse
 import os
@@ -72,8 +75,18 @@ class Gen:
                 e = f"IF {v} < {r.randrange(2, M)} THEN {e} ELSE (CHOOSE m \\in {{}} : TRUE)"
             assigns.append(f"{v}' = ({e}) % {M}")
         nxt = " /\\ ".join(assigns)
-        return f"""---- MODULE {name} ----
-EXTENDS Integers, FiniteSets
+        cfg = "INIT Init\nNEXT Next\nINVARIANT TypeOK\n"
+        check = ""
+        if r.random() < 0.4:   # a check that may fail: the engine's report, lowered or not
+            v, c = r.choice(vars), r.randrange(M)
+            kind = r.choice(["INVARIANT", "CONSTRAINT", "PROPERTY"])
+            w = v + "'" if kind == "PROPERTY" else v
+            body = r.choice([f'Assert({w} # {c}, "boom")', f"({w} = {c} => (CHOOSE m \\in {{}} : TRUE) = 0)",
+                             f'{w} < {M} /\\ ({w} = {c} => Assert(FALSE, "boom"))'])
+            check = f"Check == [][{body}]_<<{', '.join(vars)}>>\n" if kind == "PROPERTY" else f"Check == {body}\n"
+            cfg += f"{kind} Check\n"
+        return cfg, f"""---- MODULE {name} ----
+EXTENDS Integers, FiniteSets, TLC
 VARIABLES {', '.join(vars)}
 N == {r.randrange(1, 5)}
 Small == {{{', '.join(str(i) for i in sorted(r.sample(range(6), r.randrange(0, 5))))}}}
@@ -83,12 +96,12 @@ Sum(S) == IF S = {{}} THEN 0 ELSE LET c == CHOOSE m \\in S : TRUE IN c + Sum(S \
 Init == {' /\\ '.join(f'{v} = {r.randrange(M)}' for v in vars)}
 Next == \\E k \\in 1 .. 2 : {nxt}
 TypeOK == {' /\\ '.join(f'{v} \\in 0 .. {M - 1}' for v in vars)}
-====
+{check}====
 """
 
 
-def report(out):
-    return "\n".join(l for l in out.splitlines()
+def report(out):   # the trace's file is named by the second it was written
+    return "\n".join(re.sub(r"_TTrace_\d+", "_TTrace", l) for l in out.splitlines()
                      if not re.search(r"seconds|^Starting|^Finished|^layout |^manyan version|^Running|fingerprint|^  ", l))
 
 
@@ -108,15 +121,18 @@ def main():
         d.mkdir(parents=True, exist_ok=True)
         for i in range(a.runs):
             name = f"L{i}"
-            (d / f"{name}.tla").write_text(Gen(rng).model(name))
-            (d / f"{name}.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT TypeOK\n")
+            cfg, tla = Gen(rng).model(name)
+            (d / f"{name}.tla").write_text(tla)
+            (d / f"{name}.cfg").write_text(cfg)
             cmd = engine + ["-workers", "1", f"{name}.tla"]
             plain = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=120)
             env = dict(os.environ, MANYAN_LAYOUT="compare", MANYAN_LAYOUT_STATS="1")
             low = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=120, env=env)
+            lowered = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=120, env=dict(os.environ, MANYAN_LAYOUT="lower"))
             both = low.stdout + low.stderr
             differ = re.search(r"layout compare: \d+ actions compared, (\d+) differ", both)
             why = ("reports differ" if report(plain.stdout) != report(low.stdout) or plain.returncode != low.returncode
+                   else "reports differ, lowered" if report(plain.stdout) != report(lowered.stdout) or plain.returncode != lowered.returncode
                    else "steps differ" if differ and differ.group(1) != "0" else
                    "a successor count differs" if "successors lowered" in both else None)
             if why:
