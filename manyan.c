@@ -35281,6 +35281,15 @@ static void checkpoint_read(FILE *f, void *p, size_t n, const char *path) {
     if (n && fread(p, 1, n, f) != n) checkpoint_bad(path, "it is cut short");
 }
 
+/* Whether s is the name b but for the time that track_possibles ends it
+   with, which each run takes anew. */
+static int possible_renamed(const char *s, int len, const char *b) {
+    int n = len;
+    while (n && s[n - 1] >= '0' && s[n - 1] <= '9') n--;
+    return n >= 9 && n < len && !strncmp(s, "_Possible", 9) && !strncmp(s, b, (size_t)n)
+        && b[n] && strspn(b + n, "0123456789") == strlen(b + n);
+}
+
 /* The search as the checkpoint in recover_from has it; the state to expand next. */
 static StateId recover(void) {
     size_t n = strlen(recover_from);
@@ -35306,7 +35315,8 @@ static StateId recover(void) {
         if (len < 0) checkpoint_bad(path, "it is damaged");
         char *s = xmalloc((size_t)len + 1);
         checkpoint_read(f, s, (size_t)len, path);
-        int same = i < nstrs ? strs[i].len == len && !memcmp(strs[i].s, s, (size_t)len) : intern_n(s, len) == i;
+        int same = i < nstrs ? (strs[i].len == len && !memcmp(strs[i].s, s, (size_t)len)) || possible_renamed(s, len, strs[i].s)
+                             : intern_n(s, len) == i;
         xfree(s);
         if (!same) checkpoint_bad(path, "it is of another model");
     }
