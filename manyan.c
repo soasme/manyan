@@ -41904,15 +41904,16 @@ static unsigned ndecodes;
 static Decoded *decoded_slot(Decoded *table, int cap, int s) {
     /* States decoded together are near, so sixteen keep their slots together.
        The sixteens are hashed: else ranges of states a capacity apart run into
-       one another, and every probe walks them all. */
-    unsigned j = ((unsigned)fmix((uint64_t)(unsigned)s >> 4) << 4 | ((unsigned)s & 15)) & (unsigned)(cap - 1);
-    while (table[j].values && table[j].state != s) j = (j + 1) & (unsigned)(cap - 1);
+       one another, and every probe walks them all. Two sixteens hashed to one
+       place would walk each other's too, so a probe steps to the next sixteen
+       (17 is odd: it comes to every slot). */
+    unsigned j = ((unsigned)((uint64_t)((unsigned)s >> 4) * 0x9e3779b97f4a7c15u >> 32) << 4 | ((unsigned)s & 15)) & (unsigned)(cap - 1);
+    while (table[j].values && table[j].state != s) j = (j + 17) & (unsigned)(cap - 1);
     return &table[j];
 }
 
-static Value **state_values(int s) {
-    Decoded *d = capdecoded ? decoded_slot(decoded, capdecoded, s) : NULL;
-    if (d && d->values) return d->values;
+/* State s decoded and kept: out of line, so that finding one costs little. */
+static __attribute__((noinline)) Value **state_decode(int s) {
     if (2 * (ndecoded + 1) > capdecoded) {
         int cap = capdecoded ? 2 * capdecoded : 1024;
         Decoded *table = xcalloc((size_t)cap, sizeof *table);
@@ -41930,6 +41931,14 @@ static Value **state_values(int s) {
     ndecoded++;
     if (!(++ndecodes & 1023)) decoded_full = arena_bytes(&decoded_arena) > decoded_budget();
     return values;
+}
+
+static inline Value **state_values(int s) {
+    if (capdecoded) {
+        Decoded *d = decoded_slot(decoded, capdecoded, s);
+        if (d->values) return d->values;
+    }
+    return state_decode(s);
 }
 
 /* None decoded: each check after the search decodes the states it needs again. */
