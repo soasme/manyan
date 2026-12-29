@@ -1,0 +1,4 @@
+run sync
+sh echo old > tlasm_modules/Old.tla
+sh echo '{"tlasm":1,"files":{"Old.tla":["7e4fa2eb8c7ac089739d5defc4489fad68a100d92082ca35c6b40a4524821f87"]}}' > tlasm_modules/.tlasm-installed
+run sync
