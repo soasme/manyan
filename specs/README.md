@@ -18,3 +18,4 @@ CI (`.github/workflows/specs.yml`) runs both on a change under `specs/`.
 
 | Spec | Guarantees | Configs | CI job |
 |---|---|---|---|
+| [`output/Output.tla`](output/Output.tla): an output that cannot be written, as on a full disk (#1592), and the exit status | No loss is silent: each output that failed is said on standard error, where that works, and the check does not exit 0; the status of an error found stays; a check that lost nothing exits as it did | `Output`, `Output_error`; hunts `Output_unchecked_close` and `Output_unchecked_write` (the code that does not look at a close or a write, as before #1592) | specs / manyan, tlc |
