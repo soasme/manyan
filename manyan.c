@@ -21293,6 +21293,7 @@ static int fp_full(void) { return fp_cap && (state_count() - fp_spilled + 1) * 2
 
 static void print_counts(StateId queued);
 static StateId expanded;
+static StateId recovering_to;   /* the states of the checkpoint recover() fills the set with */
 
 /* The bytes of fingerprint set a state found takes. */
 static int fp_sorted;   /* the table's size, once least_fp_distance has put its fingerprints in order */
@@ -21362,6 +21363,7 @@ static void fp_overflow(void) {
     if (!fp_stop) { fp_spill(); return; }
     message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %" PRId64 " states, at %.1f bytes a state.\n", state_count(), fp_bytes_each());
     fp_project();
+    if (recovering_to) nstates = recovering_to;   /* the counts are the checkpoint's, not how far the set got (#1677) */
     print_counts(nstates - expanded);
     stop(MANYAN_FPSET_FULL);
 }
@@ -21387,7 +21389,9 @@ static void fp_insert(StateId idx) {
        moves nothing, ends the check at the first state past its budget */
     if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
     if (!fp_compact && !fp_size && compact_set()) {
-        double states_held = fp_budget / 10;   /* the records end at MAX_RECORDS */
+        /* the records end at MAX_RECORDS; no fewer than 256 KB's, as without
+           -fpstop: of none, no set would ever be full (#1678) */
+        double states_held = (fp_budget > (256 << 10) ? fp_budget : 256 << 10) / 10;
         double most = big_search() ? (double)MAX_RECORDS : (double)(MAX_STATES / 2);
         fp_cap = 2 * (int64_t)(states_held < most ? states_held : most);
 #ifdef MANYAN_STATE_BASE
@@ -35325,7 +35329,10 @@ static StateId recover(void) {
     checkpoint_read(f, vals.s, h.vals_n, path);
     vals.n = h.vals_n;
     vals.s[vals.n] = 0;
+    /* what a set too small for them reports */
+    max_depth = h.max_depth, generated = h.generated, expanded = state_base + h.expanded, recovering_to = state_base + h.nstates;
     for (nstates = state_base; state_count() < h.nstates; nstates++) fp_insert(nstates);
+    recovering_to = 0;
     if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = h.nlevels));
     checkpoint_read(f, level_at, sizeof *level_at * (size_t)h.nlevels, path);
     for (int i = 0; i < h.nlevels; i++) level_at[i] += state_base;

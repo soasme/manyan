@@ -49,7 +49,7 @@ def main():
 
         def run(*args):
             model = [] if args and args[-1] == "Cube" else ["Grid"]
-            p = subprocess.run([manyan, *args, *model], cwd=d, capture_output=True, text=True)
+            p = subprocess.run([manyan, *args, *model], cwd=d, capture_output=True, text=True, timeout=600)
             return p.returncode, p.stdout + p.stderr
 
         for workers in "1", "4":
@@ -109,7 +109,19 @@ def main():
         check(len(left) == 1, f"no checkpoint: {left}")
         status, out = run("-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "-recover", str(left[0].parent))
         check(status == 123 and left[0].exists(), f"resumed too small: {status}, {left[0].exists()}:\n{out[-2000:]}")
+        # resumed with less room than the checkpoint's states take: its counts (#1677)
+        found = re.search(r"(\d+) states generated, (\d+) distinct states found", out)
+        status, out = run("-metadir", "m", "-fpmem", str(1 << 20), "-fpstop", "-recover", str(left[0].parent))
+        counts = re.search(r"(\d+) states generated, (\d+) distinct states found, (\d+) states left", out)
+        depth = re.search(r"The depth of the complete state graph search is (\d+)", out)
+        check(status == 123 and left[0].exists() and counts and int(counts[1]) > 0 and int(counts[2]) > (1 << 20) // 10
+              and int(counts[3]) < int(counts[2]) and depth and int(depth[1]) > 0, f"resumed far too small: {status}:\n{out[-2000:]}")
         shutil.rmtree(Path(d, "m"))
+        # -fpmem below the set's least still fills it, and stops (#1678)
+        status, out = run("-metadir", "m", "-fpmem", "5", "-fpstop")
+        said = re.search(FULL, out)
+        check(status == 123 and said and int(said[1]) == (256 << 10) // 10 - 1, f"-fpmem 5: exit {status}:\n{out[-2000:]}")
+        shutil.rmtree(Path(d, "m"), ignore_errors=True)
         if based and sys.platform == "linux":
             # a set of more states than an int counts, mapped and hardly touched; and no more than 2^30 with coverage, which counts them with one
             Path(d, "Tiny.tla").write_text("---- MODULE Tiny ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 100\n====\n")
