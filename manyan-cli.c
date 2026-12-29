@@ -1144,7 +1144,7 @@ static int tl_rewrites(const char *dir) {
         struct stat st;
         if (lstat(path, &st)) continue;
         if (S_ISDIR(st.st_mode)) rewrites = tl_rewrites(path);
-        else if (!strcmp(e->d_name, ".gitattributes") && (text = cli_read_file(path)))
+        else if (S_ISREG(st.st_mode) && !strcmp(e->d_name, ".gitattributes") && (text = cli_read_file(path)))   /* no link is read; git reads none either */
             rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident");
     }
     if (d) closedir(d);
