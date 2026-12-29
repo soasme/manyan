@@ -95,6 +95,10 @@ Not yet:
 
 Known issues:
 
+- The model checker is slower than 0.37.7: on bench/, the median model by
+  about 4% with 1 worker and 6% with 4, at worst 10%. It comes in small
+  steps with the fixes of this release, not with the split or -fpstop;
+  0.38.1 looks for it (#1621).
 - With -coverage, on a run that ends in an evaluation error, a
   comparison TLC counts twice is counted once (#1609).
 - zlib 1.3.2 (CVE-2026-85091, gzwrite): the affected code isn't in
