@@ -2465,6 +2465,9 @@ static int tl_test(const TlWorkspace *w, int cur) {
         }
         if (status == t[i].status) printf("ok    %s%s %s%s: %s\n", in[i], t[i].spec, in[i], t[i].config, want);
         else printf("FAIL  %s%s %s%s: expected %s, got %s (exit %d)\n%.*s", in[i], t[i].spec, in[i], t[i].config, want, got ? got : "an error", status, (int)out.n, out.s ? out.s : "");
+        /* a model's output may be a long trace: freed, for many models not to
+           add up */
+        cli_free(out.s), cli_free(argv);
     }
     printf("tlasm: %d model%s, %d failed\n", total, total == 1 ? "" : "s", failed);
     return failed ? MANYAN_ERROR : 0;
