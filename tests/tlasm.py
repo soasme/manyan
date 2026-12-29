@@ -411,6 +411,28 @@ def undeletable(manyan, base):
         (modules / name).rmdir()
 
 
+def linked_modules(manyan, base):
+    """A tlasm_modules that is a link is refused: nothing is written or removed where it points (#1653)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    dep = {"lib": {"git": lib.url, "version": "^1.0.0"}}
+    for installed in False, True:   # a first -sync into the link; a dependency dropped behind it
+        p = Project(manyan, base, f"p{installed:d}", dep)
+        victim = base / f"victim{installed:d}"
+        p.run("-sync" if installed else "-lock")
+        if installed:
+            (p.dir / "tlasm_modules").rename(victim)
+            p.manifest({})
+        else:
+            victim.mkdir()
+        (victim / "Precious.tla").write_text(module("Precious"))
+        (p.dir / "tlasm_modules").symlink_to(victim)
+        before = {f.name: f.read_bytes() for f in victim.iterdir()}
+        p.fails("-sync", says=["tlasm_modules is not a directory"])
+        check({f.name: f.read_bytes() for f in victim.iterdir()} == before, "-sync wrote or removed through a linked tlasm_modules")
+
+
 def shared_name(manyan, base):
     """A file is written under a name of the process's own: two -sync do not take each other's (#635)."""
     base.mkdir()
@@ -1300,7 +1322,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
