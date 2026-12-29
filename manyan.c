@@ -27684,6 +27684,12 @@ struct Ln {
     unsigned stamp;      /* LN_KEPT: the state its value k2 is of */
     int k2;
     int64_t *ival;       /* LN_TOINT of an atom read: each rank's integer, where tab is 1 */
+    /* LN_FILTER, LN_IMAGE: the bound slots it reads (ndeps -1: it reads the
+       successor, so nothing is kept; 0, not yet known, deps NULL), and
+       their ids when words were made, of the state ly_cgen named then */
+    int ndeps, *deps;
+    int64_t *depv;
+    unsigned made_gen;
 };
 
 /* A failure lowering, or running lowered code: the action is not
@@ -28616,6 +28622,53 @@ static inline LyPlace ly_spot(Ln *x) {
     return ly_slot_place(x, &p) ? p : ly_place(x);
 }
 
+static unsigned ly_cgen;
+
+/* The slots x reads and those bound within it, at most cap each; 0 if it
+   reads the successor, or more than cap. */
+static int ly_reads(Ln *x, int *r, int *nr, int *b, int *nb, int cap, int depth) {
+    if (!x || depth > 256) return !x;
+    if ((x->op == LN_VAR && x->next) || x->op == LN_TARGET) return 0;
+    if (x->op == LN_SLOT) {
+        for (int i = 0; i < *nr; i++) if (r[i] == x->k) return 1;
+        if (*nr == cap) return 0;
+        r[(*nr)++] = (int)x->k;
+        return 1;
+    }
+    if (x->op == LN_EXISTS || x->op == LN_FORALL || x->op == LN_FILTER || x->op == LN_CHOOSE) {
+        if (*nb == cap) return 0;
+        b[(*nb)++] = x->slot;
+    }
+    for (int i = 0; i < x->n; i++) if (!ly_reads(x->a[i], r, nr, b, nb, cap, depth + 1)) return 0;
+    return 1;
+}
+
+/* Whether x's words, made before, are of the state and the slots it reads
+   now; else noted as being made. */
+static int ly_made(Ln *x) {
+    if (!x->ndeps) {
+        int r[64], b[64], nr = 0, nb = 0;
+        x->ndeps = -1;
+        if (ly_reads(x, r, &nr, b, &nb, 64, 0)) {
+            x->deps = xmalloc(sizeof(int) * (size_t)(nr + 1)), x->depv = xmalloc(sizeof(int64_t) * (size_t)(nr + 1)), x->ndeps = 0;
+            for (int i = 0; i < nr; i++) {
+                int bound = 0;
+                for (int j = 0; j < nb; j++) bound |= b[j] == r[i];
+                if (!bound) x->deps[x->ndeps++] = r[i];
+            }
+            x->ndeps++;   /* + 1: known */
+        }
+        x->made_gen = ly_cgen - 1;
+    }
+    if (x->ndeps < 0 || !x->words) return 0;
+    int same = x->made_gen == ly_cgen;
+    for (int i = 0; same && i < x->ndeps - 1; i++) same = x->depv[i] == ly_frame[x->deps[i]];
+    if (same) return 1;
+    x->made_gen = ly_cgen;
+    for (int i = 0; i < x->ndeps - 1; i++) x->depv[i] = ly_frame[x->deps[i]];
+    return 0;
+}
+
 static LyPlace ly_place(Ln *x) {
     LyPlace p;
     switch (x->op) {
@@ -28638,6 +28691,7 @@ static LyPlace ly_place(Ln *x) {
     case LN_TARGET:
         return (LyPlace){ly_next[x->k], 0};
     case LN_FILTER: {   /* a[0]'s bits whose element passes a[1] */
+        if (ly_made(x)) return (LyPlace){x->words, 0};
         LyPlace s = ly_spot(x->a[0]);
         Layout *l = x->l;
         size_t words = (size_t)(l->bits + 63) / 64;
@@ -28650,6 +28704,7 @@ static LyPlace ly_place(Ln *x) {
         return (LyPlace){x->words, 0};
     }
     case LN_IMAGE: {   /* the bits, by tab, of a[0]'s */
+        if (ly_made(x)) return (LyPlace){x->words, 0};
         LyPlace s = ly_spot(x->a[0]);
         size_t words = (size_t)(x->l->bits + 63) / 64;
         if (s.w[s.at >> 6] >> (s.at & 63) & 1) ly_fail();   /* an interval: the engine's */
@@ -30070,6 +30125,10 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
         if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
     }
     if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]) ? 1 : ly_assign_free(x->a[1]) ? 2 : 0;
+    if (x->op == LN_FILTER) {   /* words kept while what it reads is the same: the checker's to make */
+        int r[64], b[64], nr = 0, nb = 0;
+        c->plain = !ly_reads(x, r, &nr, b, &nb, 64, 0);
+    }
     int *a = x->n ? xcalloc((size_t)x->n, sizeof *a) : NULL;
     for (int i = 0; i < x->n; i++) a[i] = x->a[i] ? ly_comp_node(all, n, cap, x->a[i]) : -1;   /* *all may move */
     (*all)[at].a = a;

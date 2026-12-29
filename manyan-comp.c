@@ -298,7 +298,8 @@ static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNo
     case LN_TARGET:
         put(t, "w = NXT(%lld), at = 0;\n", (long long)x->k);
         return;
-    case LN_FILTER: {   /* a[0]'s bits whose element passes a[1], in words of the node's own; its elements' ids kept by rank */
+    case LN_FILTER: {   /* of the successor: a[0]'s bits whose element passes a[1], in words of the node's own; its elements' ids kept by rank */
+        if (!x->plain) break;   /* else the checker's, which keeps them while the state and the slots it reads are the same */
         int k = tnum(u, x->ln), n = x->nelems;
         place(u, tr, t, arg(tr, x, 0));
         put(t, "{ static uint64_t fw%d[%lld]; static int fr%d[%d];\nconst uint64_t *sw = w; int64_t sat = at;\n", k, (long long)(x->bits + 63) / 64, k, n + 1);

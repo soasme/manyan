@@ -72,7 +72,7 @@ typedef struct ManyanCompNode ManyanCompNode;
 struct ManyanCompNode {
     short op, t;
     char intop, next;          /* LN_INT: the operator; LN_VAR: of the successor */
-    char atom, plain, nfilt;   /* an atom layout's (LN_READ: of the value read); SN_FORALL: its body only tests (1) or assigns nothing (2); a filter */
+    char atom, plain, nfilt;   /* an atom layout's (LN_READ: of the value read); SN_FORALL: its body only tests (1) or assigns nothing (2); LN_FILTER: of the successor; a filter */
     int n;
     int *_Owned _Nullable __counted_by(n) a;   /* its operands, by index in the action's nodes; -1, none */
     int64_t k;                 /* LN_CONST: the value; LN_SLOT: its slot; LN_VAR: the variable; LN_FIELD: its offset */
