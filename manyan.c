@@ -36577,7 +36577,7 @@ static int search(void) {
         if (exit_requested) break;
         growth = (double)(generated - generated_before) / (hi - lo);
         lo = hi;
-        live_watch((int)lo);   /* liveness's states number from 0, under 2^31 */
+        if (ntemporal_props) live_watch((int)lo);   /* its states number from 0, under 2^31; -fpstop's past that have none */
         let_go(lo);
         checkpoint_due(lo);
     }
