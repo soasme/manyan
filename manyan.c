@@ -34492,7 +34492,9 @@ static int part_behavior(uint64_t fp) {
         gen_emit = dist_emit;
         fpset_clear(&dist_sent);
         ndist_order = 0;
+        reprinting++;   /* the search has printed what these print (#1680) */
         dist_expand(expanded_state(was), state_depth(was), &found);
+        reprinting--;
         gen_emit = emit;
         const char *p = found.s;
         dist_get32(&p), dist_get32(&p);
