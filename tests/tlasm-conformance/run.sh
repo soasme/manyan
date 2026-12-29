@@ -58,6 +58,7 @@ run_cmds() {
   export CASE=$case REPOS=$work/repos
   while IFS= read -r line || [ -n "$line" ]; do
     case $line in ''|'#'*) continue ;; esac
+    line=$(printf '%s\n' "$line" | sed -f "$sedscript")
     local verb=${line%% *} rest=${line#* }
     [ "$verb" = "$line" ] && rest=
     case $verb in

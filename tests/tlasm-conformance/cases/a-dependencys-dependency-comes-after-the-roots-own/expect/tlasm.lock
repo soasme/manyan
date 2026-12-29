@@ -28,6 +28,7 @@
     "a": {
       "git": "@REPO:a@",
       "commit": "@COMMIT:a:v1.0.0@",
+      "tag": "v1.0.0",
       "files": ["modules/A.tla"],
       "hash": "sha256:7ad1e2c15be97edf1c6dc853d257b1a47df61c6bda7b1581e3f68aa6efd6b9b3"
     }

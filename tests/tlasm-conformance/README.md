@@ -1,7 +1,7 @@
 # tlasm conformance
 
 Cases that a `tlasm` client passes to read and write the same projects as
-Manyan's. Each [requirement](../../docs/tlasm-format.md) `[F1]`…`[F22]` of the
+Manyan's. Each [requirement](../../docs/tlasm-format.md) `[F1]`…`[F23]` of the
 format has cases here; a client that passes them all has the format.
 
 ```
