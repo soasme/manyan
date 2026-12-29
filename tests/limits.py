@@ -246,6 +246,24 @@ def early_check(engine, tmp):
     return None
 
 
+def gzip_stopped(engine, tmp):
+    """A gzip that stops before the value is written fails IOSerialize, which
+    the check reports; SIGPIPE had ended it with no report (#1665)."""
+    if os.name == "nt":
+        return None
+    t = Path(tmp)
+    (t / "gzip").write_text("#!/bin/sh\nexit 1\n")
+    (t / "gzip").chmod(0o755)
+    (t / "IOUtils.tla").write_text("---- MODULE IOUtils ----\nIOSerialize(val, absoluteFilename, compress) == TRUE\n====\n")
+    (t / "G.tla").write_text('---- MODULE G ----\nEXTENDS IOUtils, Integers\nASSUME IOSerialize([i \\in 1..100000 |-> i], "o.gz", TRUE)\n====\n')
+    (t / "G.cfg").write_text("")
+    env = dict(os.environ, PATH=f"{t}:{os.environ['PATH']}")
+    p = subprocess.run(engine + ["-allow-io", "G"], cwd=tmp, env=env, capture_output=True, text=True, timeout=60)
+    if p.returncode <= 0 or "FileNotFoundException: o.gz" not in p.stdout:
+        return f"exit {p.returncode}: {p.stdout[-300:]!r}"
+    return None
+
+
 def capped(engine, tmp, parts, options):
     write(tmp, parts, n=100000000)
     p, out = run(SCOPE + engine, tmp, options, timeout=600)   # fills 400 MB, on a busy runner slowly
@@ -276,7 +294,7 @@ def main():
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit, gzip_stopped)]
     if cgroups():
         cases += [(f"capped {name} {' '.join(options)}", lambda e, t, a=(parts, options): capped(e, t, *a)) for name, parts, options in CAPPED]
     else:

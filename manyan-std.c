@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -524,9 +525,21 @@ static ManyanValue *io_serialize(ManyanCall *call, ManyanValue **a) {
     Bytes b = {0};
     put_value(call, &b, a[0]);
     int zip = manyan_is_true(a[2]);
-    FILE *f = zip ? popen(gzip_command(path, 1), "w") : fopen(path, "wb");
+    /* Opened first also for gzip: what cannot be written is told as such, not
+       by the shell. */
+    FILE *f = fopen(path, "wb");
+    if (zip && f) fclose(f), f = popen(gzip_command(path, 1), "w");
+#ifdef SIGPIPE
+    void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);   /* a gzip that stopped fails a write, as a full disk */
+#endif
     int ok = f && fwrite(b.s, 1, b.n, f) == b.n, err = errno;
-    if (f && (zip ? pclose(f) != 0 : fclose(f) != 0) && ok) ok = 0, err = errno;
+    if (f) {
+        int status = zip ? pclose(f) : fclose(f);
+        if (status && ok) ok = 0, err = zip && status != -1 ? EIO : errno;   /* gzip's failure sets no errno */
+    }
+#ifdef SIGPIPE
+    signal(SIGPIPE, pipe_was);
+#endif
     if (!ok) manyan_throw(call, "java.io.FileNotFoundException: %s (%s)", path, strerror(err));
     return manyan_bool(1);
 }
