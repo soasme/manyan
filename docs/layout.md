@@ -70,9 +70,11 @@ else, in any action or invariant, and the check is not packed.
 - **Exact representation.** Packing is a bijection on a type's universe:
   each value of the universe has one rank, each rank unpacks to its value.
   A value that falls outside its type's universe (a state that breaks
-  TypeOK, an integer past its range) has no rank: the packed search stops,
-  and the check starts again on the engine, which reports it as TLC does.
-  Nothing is truncated or wrapped.
+  TypeOK, an integer past its range) has no rank: it is stored as the
+  engine encodes it, and a state holding one is expanded by the engine,
+  which reports what it reports as TLC does; a lowered action that would
+  write one gives that successor to the engine. Nothing is truncated or
+  wrapped, and the fingerprint is the values', packed or not.
 - **Same order.** Ranks follow value order, and the lowered code walks
   sets and domains as the engine does, so successors come in the same
   order.
@@ -93,10 +95,10 @@ without one mostly have no conjunct `x \in S` in an invariant the
 configuration names (160: no TypeOK, PlusCal's `pc`, TypeOK written with
 `\A`); then an infinite set (20) and a set that is not a constant (16).
 
-Since a value outside its layout already stops the packed search, a
-layout need not be proved: one read off the values of the first states
-the engine expands is as safe, a wrong guess costing a restart and never
-a wrong answer. That reaches the variables TypeOK leaves out, as long as
+Since a value outside its layout is the engine's, a layout need not be
+proved: one read off the values of the first states the engine expands
+is as safe, a wrong guess costing the states it sends to the engine and
+never a wrong answer. That reaches the variables TypeOK leaves out, as long as
 their values keep a fixed shape (not a sequence that grows).
 
 ## Representations
