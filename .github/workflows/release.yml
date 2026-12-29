@@ -99,6 +99,7 @@ jobs:
           python3 tests/worker_death.py arm64/manyan
           python3 tests/limits.py arm64/manyan
           python3 tests/tlasm.py arm64/manyan
+          python3 tests/backends.py arm64/manyan
           MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "$PWD/arm64/manyan -jit" --strict --verbose
       - run: |
           for arch in arm64 x86_64; do
@@ -157,6 +158,7 @@ jobs:
           python3 tests/worker_death.py ./manyan
           python3 tests/limits.py ./manyan
           python3 tests/tlasm.py ./manyan
+          python3 tests/backends.py ./manyan
           python3 tests/release_sweep.py --check ./manyan
       # A name looked up in the static executable, where the distribution's
       # NSS modules crashed it (#1576): it must say so, not die.

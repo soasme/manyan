@@ -6,6 +6,7 @@
 #define __USE_MINGW_ANSI_STDIO 1
 #include "manyan.h"
 #include "manyan-std.h"
+#include "manyan-safec.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -71,7 +72,11 @@ extern int renameat(int, const char *, int, const char *);
 #endif
 
 /* ----------------------------------------------------------------- helpers */
-/* Memory is the command's until it ends, but where it is freed. */
+/* The command owns what cli_alloc, cli_calloc and cli_realloc give: each
+   block is on its list until cli_free frees it, or cli_release, at the
+   command's end, frees what is left, however the command came to it. What a
+   static keeps (tl_repo's repositories, bk_dir) goes with it then. What grows
+   with the work done, as -test's models do, is freed as it goes. */
 
 static void *allocated(void *p) {
     if (p) return p;
@@ -79,9 +84,42 @@ static void *allocated(void *p) {
     exit(MANYAN_ERROR);
 }
 
-static void *cli_alloc(size_t n) { return allocated(malloc(n ? n : 1)); }
-static void *cli_calloc(size_t n, size_t size) { return allocated(calloc(n ? n : 1, size ? size : 1)); }
-static void *cli_realloc(void *p, size_t n) { return allocated(realloc(p, n ? n : 1)); }
+typedef union CliBlock {
+    struct { union CliBlock *prev, *next; } link;
+    long double align;   /* the block's memory follows, aligned for any type */
+} CliBlock;
+static CliBlock cli_blocks = {.link = {&cli_blocks, &cli_blocks}};
+
+static void *cli_link(CliBlock *b) {
+    b->link.prev = &cli_blocks, b->link.next = cli_blocks.link.next;
+    cli_blocks.link.next->link.prev = b, cli_blocks.link.next = b;
+    return b + 1;
+}
+
+/* Takes p's block off the list; NULL for NULL. */
+static CliBlock *cli_unlink(void *p) {
+    if (!p) return NULL;
+    CliBlock *b = (CliBlock *)p - 1;
+    b->link.prev->link.next = b->link.next, b->link.next->link.prev = b->link.prev;
+    return b;
+}
+
+static void *cli_alloc(size_t n) {
+    if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
+    return cli_link(allocated(malloc(sizeof(CliBlock) + n)));
+}
+static void *cli_calloc(size_t n, size_t size) {
+    if (size && n > SIZE_MAX / size) allocated(NULL);
+    return memset(cli_alloc(n * size), 0, n * size);
+}
+static void *cli_realloc(void *p, size_t n) {
+    if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
+    return cli_link(allocated(realloc(cli_unlink(p), sizeof(CliBlock) + n)));
+}
+static void cli_free(void *p) { free(cli_unlink(p)); }
+static void cli_release(void) {
+    while (cli_blocks.link.next != &cli_blocks) cli_free(cli_blocks.link.next + 1);
+}
 
 static char *cli_strndup(const char *s, size_t n) {
     size_t length = strnlen(s, n);
@@ -121,7 +159,7 @@ static void put_format(CliBuf *b, const char *fmt, ...) {
         char *text = cli_alloc((size_t)n + 1);
         vsnprintf(text, (size_t)n + 1, fmt, again);
         put(b, text, (size_t)n);
-        free(text);
+        cli_free(text);
     }
     va_end(again);
 }
@@ -180,8 +218,8 @@ static void cli_own_path(char *path, size_t cap) {
 
 
 static ManyanResult main_result;   /* what the executable found, for a program wrapping it: tests/result.c */
-static FILE *result_file;          /* -result FILE */
-static const char *result_path;
+static FILE *_Nullable result_file;   /* -result FILE */
+static const char *_Nullable result_path;
 
 /* The result in JSON, as the executable ends: as the npm package's result is.
    The exit status, after a check's of status. */
@@ -204,19 +242,55 @@ static int write_result(int status) {
     fwrite(b.s, 1, b.n, result_file);
     int lost = ferror(result_file);
     if (fclose(result_file)) lost = 1;
-    free(b.s);
+    cli_free(b.s);
     if (lost) fprintf(stderr, "manyan: cannot write %s\n", result_path);
     result_file = NULL, result_path = NULL;   /* a check after this one in the process has none */
     return lost && status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
 }
 
-/* The integer that follows option argv[*i], past which *i moves; as TLC,
-   one that is not an integer is refused. */
-static long long integer_arg(char **argv, int *i) {
-    const char *option = argv[*i], *n = argv[++*i];
-    char *end;
+/* What safecc takes on trust of the command line and of libc: each string is
+   terminated, and so is what strtok, strtoll and strtod give of one. */
+__unsafe static const char *__null_terminated cli_string(char *__single s) { return __unsafe_forge_null_terminated(const char *, s); }
+__unsafe static int cli_casecmp(const char *a, const char *b) { return strcasecmp(a, b); }
+__unsafe static const char *__null_terminated _Nullable cli_token(char *_Nullable list, const char *separators) {
+    return __unsafe_forge_null_terminated(const char *, strtok(list, separators));
+}
+/* The number s starts with into *v, and what follows it. */
+__unsafe static const char *__null_terminated cli_integer(const char *s, long long *v) {
+    char *__single end;
+    *v = strtoll(s, &end, 10);
+    return __unsafe_forge_null_terminated(const char *, end);
+}
+__unsafe static const char *__null_terminated cli_fraction(const char *s, double *v) {
+    char *__single end;
+    *v = strtod(s, &end);
+    return __unsafe_forge_null_terminated(const char *, end);
+}
+
+/* argv[i], or "" past its ends. */
+static const char *__null_terminated cli_arg(int argc, char **__counted_by(argc) argv, int i) {
+    return i >= 0 && i < argc ? cli_string(argv[i]) : "";
+}
+
+/* What follows prefix in s, or NULL where s does not start with it. */
+static const char *__null_terminated _Nullable cli_after(const char *__null_terminated s, const char *__null_terminated prefix) {
+    for (; *prefix; s++, prefix++)
+        if (!*s || *s != *prefix) return NULL;
+    return s;
+}
+
+static int cli_ends(const char *__null_terminated s, const char *__null_terminated suffix) {
+    for (; *s; s++)
+        if (!strcmp(s, suffix)) return 1;
+    return !*suffix;
+}
+
+/* The integer n that follows option; as TLC, one that is not an integer is
+   refused. */
+static long long integer_arg(const char *__null_terminated option, const char *__null_terminated n) {
+    long long v;
     errno = 0;
-    long long v = strtoll(n, &end, 10);
+    const char *__null_terminated end = cli_integer(n, &v);
     if (!*n || *end || errno) {
         fprintf(stderr, "manyan: %s takes an integer, not %s\n", option, n);
         exit(MANYAN_ERROR);
@@ -335,12 +409,12 @@ static char *cli_tlasm_nearest(const char *dir) {
         int found = !stat(file, &here);
         sprintf(file, "%s.", p);
         int top = stat(file, &here) || (sprintf(file, "%s..", p), stat(file, &up)) || (here.st_dev == up.st_dev && here.st_ino == up.st_ino);
-        free(file);
+        cli_free(file);
         if (found) return p;
-        if (top) return free(p), NULL;   /* the file system's root is its own parent */
+        if (top) return cli_free(p), NULL;   /* the file system's root is its own parent */
         char *parent = cli_alloc(strlen(p) + 4);
         sprintf(parent, "%s../", p);
-        free(p);
+        cli_free(p);
         p = parent;
     }
 }
@@ -424,7 +498,7 @@ static void cli_json_write(CliBuf *b, CliJson *j) {
     put_string(b, j->kind == 'o' ? "}" : "]");
 }
 
-static int command_options(int argc, char **argv, ManyanOptions *o);
+static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o);
 
 static const char *mcp_self;   /* the executable, which each check runs */
 static FILE *mcp_out;          /* the responses: standard output, which manyan's own printing leaves */
@@ -595,7 +669,7 @@ static void mcp_reply(CliJson *id, const char *result, const char *error) {
     else put_format(&b, ",\"result\":%s}\n", result);
     fwrite(b.s, 1, b.n, mcp_out);
     fflush(mcp_out);
-    free(b.s);
+    cli_free(b.s);
 }
 
 static int mcp_serve(const char *self) {
@@ -624,7 +698,7 @@ static int mcp_serve(const char *self) {
             put_string(&r, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"manyan\",\"version\":\"" MANYAN_VERSION "\"},"
                          "\"instructions\":\"Manyan checks TLA+ specs as TLC does. Paths are the server's, relative to its directory.\"}");
             mcp_reply(id, r.s, NULL);
-            free(r.s);
+            cli_free(r.s);
         } else if (!strcmp(method, "ping")) mcp_reply(id, "{}", NULL);
         else if (!strcmp(method, "tools/list")) mcp_reply(id, MCP_TOOLS, NULL);
         else if (!strcmp(method, "tools/call")) {
@@ -636,14 +710,14 @@ static int mcp_serve(const char *self) {
             put_json_string(&r, text.s);
             put_format(&r, "}],\"isError\":%s}", error ? "true" : "false");
             mcp_reply(id, r.s, NULL);
-            free(text.s), free(r.s);
+            cli_free(text.s), cli_free(r.s);
         } else mcp_reply(id, NULL, "Method not found");
     }
 }
 
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
-static int command_options(int argc, char **argv, ManyanOptions *o) {
+static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
     manyan_set_vacuity(0), manyan_set_fp_width(0), manyan_set_fp_stop(0), manyan_set_validate_report(NULL);
     *o = (ManyanOptions){.result = &main_result};
     o->check_deadlock = 1;
@@ -656,195 +730,216 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
     o->properties = properties;
     o->invariants = invariants;
     o->postconditions = postconditions;
-    const char *usage = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
+    static const char usage[] = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
                         "       manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n"
                         "       manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install | -backend-remove | -backend-pin NAME[@VERSION]\n";
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-config") == 0 && i + 1 < argc) o->config = argv[++i];
-        else if (strcmp(argv[i], "-deadlock") == 0) o->check_deadlock = 0;
-        else if (strcmp(argv[i], "-simulate") == 0 || strcmp(argv[i], "-generate") == 0) {
+        const char *__null_terminated option = cli_arg(argc, argv, i);
+        if (strcmp(option, "-config") == 0 && i + 1 < argc) o->config = cli_arg(argc, argv, ++i);
+        else if (strcmp(option, "-deadlock") == 0) o->check_deadlock = 0;
+        else if (strcmp(option, "-simulate") == 0 || strcmp(option, "-generate") == 0) {
             o->simulate = 1;
-            o->generate = argv[i][1] == 'g';
-            if (i + 1 < argc && (strstr(argv[i + 1], "num=") || strstr(argv[i + 1], "file=") || strstr(argv[i + 1], "stats="))) {
-                for (char *arg = strtok(argv[++i], ","); arg; arg = strtok(NULL, ","))
-                    if (strncmp(arg, "num=", 4) == 0) {   /* TLC's Long.parseLong; it makes at least one */
-                        char *end;
+            o->generate = !strcmp(option, "-generate");
+            if (i + 1 < argc && (strstr(cli_arg(argc, argv, i + 1), "num=") || strstr(cli_arg(argc, argv, i + 1), "file=") || strstr(cli_arg(argc, argv, i + 1), "stats="))) {
+                i++;
+                for (const char *__null_terminated _Nullable arg = cli_token(i > 0 && i < argc ? argv[i] : NULL, ","); arg; arg = cli_token(NULL, ",")) {
+                    const char *__null_terminated _Nullable num = cli_after(arg, "num="), *__null_terminated _Nullable file = cli_after(arg, "file=");
+                    if (num) {   /* TLC's Long.parseLong; it makes at least one */
+                        long long n;
                         errno = 0;
-                        long long n = strtoll(arg + 4, &end, 10);
-                        if (!arg[4] || *end || errno) { fprintf(stderr, "manyan: num= takes an integer, not %s\n", arg + 4); return MANYAN_ERROR; }
+                        const char *__null_terminated end = cli_integer(num, &n);
+                        if (!*num || *end || errno) { fprintf(stderr, "manyan: num= takes an integer, not %s\n", num); return MANYAN_ERROR; }
                         o->traces = n > 0 ? (long)n : 1;
                     }
-                    else if (strncmp(arg, "file=", 5) == 0) o->trace_file = arg + 5;
+                    else if (file) o->trace_file = file;
                     else if (strcmp(arg, "stats=basic") == 0) o->action_stats = 1;
-                    else { fprintf(stderr, "manyan: %s %s is not supported\n", o->generate ? "-generate" : "-simulate", arg); return MANYAN_ERROR; }
+                    else { fprintf(stderr, "manyan: %s %s is not supported\n", option, arg); return MANYAN_ERROR; }
+                }
             }
         }
-        else if (strcmp(argv[i], "-depth") == 0 && i + 1 < argc) o->depth = (long)integer_arg(argv, &i), o->depth_given = 1;
-        else if (strcmp(argv[i], "-dfid") == 0 && i + 1 < argc) {
-            if ((o->dfid = (long)integer_arg(argv, &i)) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
+        else if (strcmp(option, "-depth") == 0 && i + 1 < argc) o->depth = (long)integer_arg(option, cli_arg(argc, argv, ++i)), o->depth_given = 1;
+        else if (strcmp(option, "-dfid") == 0 && i + 1 < argc) {
+            if ((o->dfid = (long)integer_arg(option, cli_arg(argc, argv, ++i))) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
             o->dfid_given = 1;
         }
-        else if (strcmp(argv[i], "-terse") == 0) o->terse = 1;
-        else if (strcmp(argv[i], "-integers") == 0 && i + 1 < argc) {
-            long long bits = integer_arg(argv, &i);
+        else if (strcmp(option, "-terse") == 0) o->terse = 1;
+        else if (strcmp(option, "-integers") == 0 && i + 1 < argc) {
+            long long bits = integer_arg(option, cli_arg(argc, argv, ++i));
             o->integers = bits == 32 || bits == 64 ? (int)bits : -1;
         }
-        else if (strcmp(argv[i], "-symbolic") == 0) o->symbolic = 1;
-        else if (strcmp(argv[i], "-typecheck") == 0) o->typecheck = 1;
-        else if (strcmp(argv[i], "-lint") == 0) o->lint = 1;
-        else if (strcmp(argv[i], "-fmt") == 0) o->fmt = 1;
-        else if (strcmp(argv[i], "-length") == 0 && i + 1 < argc) { o->length = (long)integer_arg(argv, &i); o->length_given = 1; }
-        else if (strcmp(argv[i], "-cinit") == 0 && i + 1 < argc) o->cinit = argv[++i];
-        else if (strcmp(argv[i], "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-run-dir") == 0 && i + 1 < argc) o->run_dir = argv[++i];
-        else if (strcmp(argv[i], "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(argv, &i); o->seed_given = 1; }
-        else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-workers") == 0 && i + 1 < argc) {
-            if (strcasecmp(argv[i + 1], "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if ((o->workers = (int)integer_arg(argv, &i)) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
+        else if (strcmp(option, "-symbolic") == 0) o->symbolic = 1;
+        else if (strcmp(option, "-typecheck") == 0) o->typecheck = 1;
+        else if (strcmp(option, "-lint") == 0) o->lint = 1;
+        else if (strcmp(option, "-fmt") == 0) o->fmt = 1;
+        else if (strcmp(option, "-length") == 0 && i + 1 < argc) { o->length = (long)integer_arg(option, cli_arg(argc, argv, ++i)); o->length_given = 1; }
+        else if (strcmp(option, "-cinit") == 0 && i + 1 < argc) o->cinit = cli_arg(argc, argv, ++i);
+        else if (strcmp(option, "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-run-dir") == 0 && i + 1 < argc) o->run_dir = cli_arg(argc, argv, ++i);
+        else if (strcmp(option, "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(option, cli_arg(argc, argv, ++i)); o->seed_given = 1; }
+        else if (strcmp(option, "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-workers") == 0 && i + 1 < argc) {
+            if (cli_casecmp(cli_arg(argc, argv, i + 1), "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
+            else if ((o->workers = (int)integer_arg(option, cli_arg(argc, argv, ++i))) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
-        else if (strcmp(argv[i], "-dump") == 0 && i + 1 < argc) {
+        else if (strcmp(option, "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
-            const char *format = argv[++i];
-            int dot = !strncmp(format, "dot", 3) && (!format[3] || format[3] == ',') && i + 1 < argc;
-            const char *file = dot ? argv[++i] : format, *ext = dot ? ".dot" : ".dump";
+            const char *__null_terminated format = cli_arg(argc, argv, ++i);
+            const char *__null_terminated _Nullable after = cli_after(format, "dot");
+            int dot = after && (!*after || *after == ',') && i + 1 < argc;
+            const char *__null_terminated file = dot ? cli_arg(argc, argv, ++i) : format, *__null_terminated ext = dot ? ".dot" : ".dump";
             o->dump_actions = !dot ? 0 : (strstr(format, "actionlabels") ? MANYAN_DUMP_ACTIONLABELS : 0) | (strstr(format, "colorize") ? MANYAN_DUMP_COLORIZE : 0)
                               | (strstr(format, "constrained") ? MANYAN_DUMP_CONSTRAINED : 0) | (strstr(format, "snapshot") ? MANYAN_DUMP_SNAPSHOT : 0);
             o->dump_text = !dot;
             size_t n = strlen(file), k = strlen(ext);
             char *path = cli_alloc(n + k + 1);
-            sprintf(path, "%s%s", file, n >= k && strcmp(file + n - k, ext) == 0 ? "" : ext);
+            snprintf(path, n + k + 1, "%s%s", file, cli_ends(file, ext) ? "" : ext);
             o->dump = path;
-        } else if ((strcmp(argv[i], "-version") == 0 || strcmp(argv[i], "--version") == 0)) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
-        else if (strcmp(argv[i], "-nowarning") == 0) o->nowarning = 1;
-        else if (strcmp(argv[i], "-strict") == 0) o->strict = 1;
-        else if (strcmp(argv[i], "-minimize") == 0) o->minimize = 1;
-        else if (strcmp(argv[i], "-vacuity") == 0) manyan_set_vacuity(1);
-        else if (strcmp(argv[i], "-ir-roundtrip") == 0) manyan_set_ir_roundtrip();   /* a test: tests/spec_runner.py --ir */
-        else if (strcmp(argv[i], "-tool") == 0) o->tool = 1;
-        else if (strcmp(argv[i], "-difftrace") == 0) o->difftrace = 1;
-        else if (strcmp(argv[i], "-continue") == 0) o->keep_going = 1;
-        else if (strcmp(argv[i], "-view") == 0) o->view = 1;
-        else if (strcmp(argv[i], "-userFile") == 0 && i + 1 < argc) o->user_file = argv[++i];
-        else if (strcmp(argv[i], "-result") == 0 && i + 1 < argc) {
+        } else if ((strcmp(option, "-version") == 0 || strcmp(option, "--version") == 0)) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
+        else if (strcmp(option, "-nowarning") == 0) o->nowarning = 1;
+        else if (strcmp(option, "-strict") == 0) o->strict = 1;
+        else if (strcmp(option, "-minimize") == 0) o->minimize = 1;
+        else if (strcmp(option, "-vacuity") == 0) manyan_set_vacuity(1);
+        else if (strcmp(option, "-ir-roundtrip") == 0) manyan_set_ir_roundtrip();   /* a test: tests/spec_runner.py --ir */
+        else if (strcmp(option, "-tool") == 0) o->tool = 1;
+        else if (strcmp(option, "-difftrace") == 0) o->difftrace = 1;
+        else if (strcmp(option, "-continue") == 0) o->keep_going = 1;
+        else if (strcmp(option, "-view") == 0) o->view = 1;
+        else if (strcmp(option, "-userFile") == 0 && i + 1 < argc) o->user_file = cli_arg(argc, argv, ++i);
+        else if (strcmp(option, "-result") == 0 && i + 1 < argc) {
             /* what the check found, in JSON, written as it ends however it ends */
             if (result_file) fclose(result_file);
-            if (!(result_file = fopen(result_path = argv[++i], "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", argv[i]); return MANYAN_ERROR; }
+            const char *__null_terminated path = cli_arg(argc, argv, ++i);
+            result_path = path;
+            if (!(result_file = fopen(path, "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", path); return MANYAN_ERROR; }
         }
-        else if (!strncmp(argv[i], "-D", 2) && strchr(argv[i], '=')) properties[nproperties++] = argv[i] + 2;
-        else if (strcmp(argv[i], "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = argv[++i];
-        else if (strcmp(argv[i], "-invlevel") == 0 && i + 1 < argc) {
+        else if (cli_after(option, "-D") && strchr(option, '=')) properties[nproperties++] = cli_after(option, "-D");
+        else if (strcmp(option, "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = cli_arg(argc, argv, ++i);
+        else if (strcmp(option, "-invlevel") == 0 && i + 1 < argc) {
             /* as TLC: the invariant that the level is below N */
-            const char *n = argv[i + 1];
-            integer_arg(argv, &i);
+            const char *__null_terminated n = cli_arg(argc, argv, i + 1);
+            integer_arg(option, cli_arg(argc, argv, ++i));
             char *e = cli_alloc(strlen(n) + 80);
             sprintf(e, "LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n);
             invariants[ninvariants++] = e;
         }
-        else if (strcmp(argv[i], "-postCondition") == 0 && i + 1 < argc) {
-            const char *pc = argv[++i], *bang = strchr(pc, '!');
-            if (!bang || bang == pc || !bang[1] || strchr(bang + 1, '!') || strchr(pc, '.')) {
+        else if (strcmp(option, "-postCondition") == 0 && i + 1 < argc) {
+            const char *__null_terminated pc = cli_arg(argc, argv, ++i), *__null_terminated bang = pc;
+            while (*bang && *bang != '!') bang++;
+            int ok = *bang && bang != pc && !strchr(pc, '.');
+            if (ok) {
+                const char *__null_terminated name = bang;
+                if (*name) name++;
+                ok = *name && !strchr(name, '!');
+            }
+            if (!ok) {
                 fprintf(stderr, "manyan: -postCondition takes Module!Operator, not %s\n", pc);
                 return MANYAN_ERROR;
             }
             postconditions[npostconditions++] = pc;
         }
-        else if (!strcasecmp(argv[i], "-dumpTrace") && i + 2 < argc) {   /* as TLC, any case */
-            dump_traces[ndump_traces++] = argv[++i];
-            dump_traces[ndump_traces++] = argv[++i];
+        else if (!cli_casecmp(option, "-dumpTrace") && i + 2 < argc) {   /* as TLC, any case */
+            dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
+            dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
         }
-        else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "-help") == 0) { printf("%s", usage); return 0; }
-        else if (strcmp(argv[i], "-fp") == 0 && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            long k = strtol(n, &end, 10);
+        else if (strcmp(option, "-h") == 0 || strcmp(option, "-help") == 0) { printf("%s", usage); return 0; }
+        else if (strcmp(option, "-fp") == 0 && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long k;
+            const char *__null_terminated end = cli_integer(n, &k);
             o->fp = *n && !*end && k == (int)k ? (int)k : -1;
         }
-        else if (!strcmp(argv[i], "-metadir") && i + 1 < argc) o->metadir = argv[++i];
-        else if (!strcmp(argv[i], "-coordinator") && i + 1 < argc) manyan_set_coordinator(argv[++i], argc, argv);
-        else if (!strcmp(argv[i], "-partitions") && i + 1 < argc) {
-            long long n = integer_arg(argv, &i);
+        else if (!strcmp(option, "-metadir") && i + 1 < argc) o->metadir = cli_arg(argc, argv, ++i);
+        else if (!strcmp(option, "-coordinator") && i + 1 < argc) manyan_set_coordinator(cli_arg(argc, argv, ++i), argc, argv);
+        else if (!strcmp(option, "-partitions") && i + 1 < argc) {
+            long long n = integer_arg(option, cli_arg(argc, argv, ++i));
             if (n < 1 || n > 1024) { fprintf(stderr, "manyan: -partitions takes a number of workers from 1 to 1024\n"); return MANYAN_ERROR; }
             manyan_set_partitions((int)n);
         }
-        else if (!strcmp(argv[i], "-maxSetSize") && i + 1 < argc) {
-            o->max_set_size = integer_arg(argv, &i), o->max_set_size_given = 1;
+        else if (!strcmp(option, "-maxSetSize") && i + 1 < argc) {
+            o->max_set_size = integer_arg(option, cli_arg(argc, argv, ++i)), o->max_set_size_given = 1;
             if (o->max_set_size < 0 || o->max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
         }
-        else if (!strcmp(argv[i], "-coverage") && i + 1 < argc) {
-            long long minutes = integer_arg(argv, &i);
+        else if (!strcmp(option, "-coverage") && i + 1 < argc) {
+            long long minutes = integer_arg(option, cli_arg(argc, argv, ++i));
             if (minutes < 0 || minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
             o->coverage = (int)minutes, o->coverage_given = 1;
         }
-        else if (!strcmp(argv[i], "-fpwidth") && i + 1 < argc) {
-            const char *n = argv[++i];
-            if (strcmp(n, "64") && strcmp(n, "96") && strcmp(n, "128")) { fprintf(stderr, "manyan: -fpwidth takes 64, 96 or 128, not %s\n", n); return MANYAN_ERROR; }
-            manyan_set_fp_width(atoi(n));
+        else if (!strcmp(option, "-fpwidth") && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            int width = !strcmp(n, "64") ? 64 : !strcmp(n, "96") ? 96 : !strcmp(n, "128") ? 128 : 0;
+            if (!width) { fprintf(stderr, "manyan: -fpwidth takes 64, 96 or 128, not %s\n", n); return MANYAN_ERROR; }
+            manyan_set_fp_width(width);
         }
-        else if (!strcmp(argv[i], "-fpstop")) manyan_set_fp_stop(1);
-        else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            o->fpmem = strtod(n, &end);
+        else if (!strcmp(option, "-fpstop")) manyan_set_fp_stop(1);
+        else if (!strcmp(option, "-fpmem") && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            const char *__null_terminated end = cli_fraction(n, &o->fpmem);
             if (!*n || *end || !(o->fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
         }
-        else if (!strcmp(argv[i], "-timeout") && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            o->timeout = strtod(n, &end);
+        else if (!strcmp(option, "-timeout") && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            const char *__null_terminated end = cli_fraction(n, &o->timeout);
             if (!*n || *end || !(o->timeout > 0) || isinf(o->timeout)) { fprintf(stderr, "manyan: -timeout takes a positive number of seconds, not %s\n", n); return MANYAN_ERROR; }
         }
-        else if (!strcmp(argv[i], "-memory") && i + 1 < argc) {
-            char *end, *n = argv[++i];
+        else if (!strcmp(option, "-memory") && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long size;
             errno = 0;
-            long long size = strtoll(n, &end, 10);
-            const char *unit = *end ? strchr("KMG", *end) : NULL;
-            int shift = unit ? 10 * (int)(unit - "KMG" + 1) : 0;
-            if (*end && (!unit || end[1])) size = 0;
+            const char *__null_terminated end = cli_integer(n, &size);
+            int shift = *end == 'K' ? 10 : *end == 'M' ? 20 : *end == 'G' ? 30 : 0;
+            const char *__null_terminated more = end;
+            if (*more) {
+                more++;
+                if (!shift || *more) size = 0;
+            }
             if (size <= 0 || errno || size > LLONG_MAX >> shift) { fprintf(stderr, "manyan: -memory takes a positive number of bytes, or of K, M or G, not %s\n", n); return MANYAN_ERROR; }
             o->memory = size << shift;
         }
         /* TLC's, for its fingerprint set's files */
-        else if (!strcmp(argv[i], "-fpbits") && i + 1 < argc) {
-            long long bits = integer_arg(argv, &i);
+        else if (!strcmp(option, "-fpbits") && i + 1 < argc) {
+            long long bits = integer_arg(option, cli_arg(argc, argv, ++i));
             if (bits < 0 || bits > 30) { fprintf(stderr, "manyan: -fpbits takes an integer from 0 to 30\n"); return MANYAN_ERROR; }
         }
         /* TLC's: with these it does not check liveness during the search, but
            for finite counterexamples */
-        else if (!strcmp(argv[i], "-lncheck") && i + 1 < argc) {
-            const char *when = argv[++i];
-            o->lncheck_end = !strcasecmp(when, "final") || !strcasecmp(when, "seqfinal") || !strcasecmp(when, "off");
+        else if (!strcmp(option, "-lncheck") && i + 1 < argc) {
+            const char *__null_terminated when = cli_arg(argc, argv, ++i);
+            o->lncheck_end = !cli_casecmp(when, "final") || !cli_casecmp(when, "seqfinal") || !cli_casecmp(when, "off");
         }
         /* the trace spec, its behavior's JSON, and reading one back */
-        else if (!strcmp(argv[i], "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = argv[++i];
-        else if (!strcmp(argv[i], "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(argv[i + 1], "nomonolith");
-        else if (!strcmp(argv[i], "-noGenerateSpecTE") || !strcasecmp(argv[i], "-noTE")) o->no_te_spec = 1;
-        else if (!strcmp(argv[i], "-jit")) {
-            const char *after = getenv("MANYAN_JIT_AFTER");
-            manyan_set_jit(after ? atol(after) : -1);
+        else if (!strcmp(option, "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = cli_arg(argc, argv, ++i);
+        else if (!strcmp(option, "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(cli_arg(argc, argv, i + 1), "nomonolith");
+        else if (!strcmp(option, "-noGenerateSpecTE") || !cli_casecmp(option, "-noTE")) o->no_te_spec = 1;
+        else if (!strcmp(option, "-jit")) {
+            const char *_Nullable after = getenv("MANYAN_JIT_AFTER");
+            manyan_set_jit(after ? strtol(after, NULL, 10) : -1);
         }
-        else if (!strcmp(argv[i], "-comp")) manyan_set_comp();
-        else if (!strcmp(argv[i], "-noGenerateSpecTEBin") || !strcasecmp(argv[i], "-noTEBin")) o->no_te_json = 1;
-        else if (!strcasecmp(argv[i], "-loadTrace") && i + 2 < argc) {
-            if (strcasecmp(argv[i + 1], "json")) {
-                fprintf(stderr, "manyan: -loadTrace reads json, not %s\n", argv[i + 1]);
+        else if (!strcmp(option, "-comp")) manyan_set_comp();
+        else if (!strcmp(option, "-noGenerateSpecTEBin") || !cli_casecmp(option, "-noTEBin")) o->no_te_json = 1;
+        else if (!cli_casecmp(option, "-loadTrace") && i + 2 < argc) {
+            const char *__null_terminated format = cli_arg(argc, argv, i + 1);
+            if (cli_casecmp(format, "json")) {
+                fprintf(stderr, "manyan: -loadTrace reads json, not %s\n", format);
                 return MANYAN_ERROR;
             }
-            o->load_trace = argv[i += 2];
+            o->load_trace = cli_arg(argc, argv, i += 2);
         }
-        else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o->validate_trace = argv[++i];
-        else if (!strcmp(argv[i], "-validateReport") && i + 1 < argc) manyan_set_validate_report(argv[++i]);
-        else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
-            char *end, *n = argv[++i];
-            o->checkpoint = strtod(n, &end);
+        else if (!strcmp(option, "-validateTrace") && i + 1 < argc) o->validate_trace = cli_arg(argc, argv, ++i);
+        else if (!strcmp(option, "-validateReport") && i + 1 < argc) manyan_set_validate_report(cli_arg(argc, argv, ++i));
+        else if (!strcmp(option, "-checkpoint") && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            const char *__null_terminated end = cli_fraction(n, &o->checkpoint);
             if (!*n || *end || !(o->checkpoint >= 0)) { fprintf(stderr, "manyan: -checkpoint takes minutes, not %s\n", n); return MANYAN_ERROR; }
         }
-        else if (!strcmp(argv[i], "-recover") && i + 1 < argc) o->recover = argv[++i];
-        else if (!strcmp(argv[i], "-gzip")) o->gzip = 1;
-        else if (!strcmp(argv[i], "-messagesAsErrors") && i + 1 < argc) o->messages_as_errors = argv[++i];
-        else if (!strcmp(argv[i], "-suppressMessages") && i + 1 < argc) o->suppress_messages = argv[++i];
-        else if (!strcmp(argv[i], "-allow-io")) o->allow_io = 1;
-        else if (!strcmp(argv[i], "-cleanup")) {}
-        else if (argv[i][0] == '-') { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
-        else o->spec = argv[i];
+        else if (!strcmp(option, "-recover") && i + 1 < argc) o->recover = cli_arg(argc, argv, ++i);
+        else if (!strcmp(option, "-gzip")) o->gzip = 1;
+        else if (!strcmp(option, "-messagesAsErrors") && i + 1 < argc) o->messages_as_errors = cli_arg(argc, argv, ++i);
+        else if (!strcmp(option, "-suppressMessages") && i + 1 < argc) o->suppress_messages = cli_arg(argc, argv, ++i);
+        else if (!strcmp(option, "-allow-io")) o->allow_io = 1;
+        else if (!strcmp(option, "-cleanup")) {}
+        else if (*option == '-') { fprintf(stderr, "manyan: unknown option %s\n", option); return MANYAN_ERROR; }
+        else o->spec = option;
     }
     if (!o->spec) {
         fprintf(stderr, "%s", usage);
@@ -920,6 +1015,7 @@ static int cli_on_path(const char *program) {
    or, with no colon, a bearer token, which no redirect takes to another
    host. */
 static int cli_quiet_fetch;   /* a failure is another way's to report */
+static int cli_missing;       /* the last one failed as there is no such file */
 #ifdef MANYAN_DEPS
 static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
     static int ready;
@@ -946,6 +1042,9 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     }
     CURLcode code = curl_easy_perform(curl);
+    long answer = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &answer);
+    cli_missing = code == CURLE_FILE_COULDNT_READ_FILE || (code == CURLE_HTTP_RETURNED_ERROR && answer == 404);
     if (code != CURLE_OK && !cli_quiet_fetch) fprintf(stderr, "manyan: %s: %s\n", url, curl_easy_strerror(code));
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
@@ -953,8 +1052,8 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
 }
 #else
 static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
-    char *argv[16] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file};
-    int n = 11;
+    char *argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, "-w", "%{http_code}"};
+    int n = 13;
     char *config = NULL;
     if (auth) {   /* in a file of the scratch directory's: an argument is for all to read */
         config = tl_cat("%s.auth", file);
@@ -967,6 +1066,8 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
     CliBuf none = {0};
     int status = run_program(argv, &none, cli_quiet_fetch ? 0 : -1);
     if (config) remove(config);
+    put(&none, "", 0);
+    cli_missing = status == 37 || (status == 22 && !strcmp(none.s, "404"));   /* curl's: no file, an HTTP error */
     return !status;
 }
 #endif
@@ -1041,7 +1142,7 @@ static void tl_clean(void) {
    its tags from its ref advertisement and a commit's files from the archive
    the host gives of it; any other, or one that fails that way, through git,
    as git is configured (credential helpers, url.insteadOf, proxies). */
-typedef struct TlRepo { const char *url; char *dir, *tags, *head, *path, *tree, *had; int forge, git; struct TlRepo *next; } TlRepo;
+typedef struct TlRepo { const char *url; char *dir, *tags, *head, *path, *tree, *had, *asked; int forge, git; struct TlRepo *next; } TlRepo;
 
 /* Whether url is https://github.com/OWNER/NAME or https://gitlab.com/PATH,
    and its path, without ".git". */
@@ -1168,6 +1269,46 @@ static int tl_rewrites(const char *dir) {
     return rewrites;
 }
 
+/* GitLab's name for r, its path as one word of a URL. */
+static char *tl_project(const char *path) {
+    CliBuf id = {0};
+    for (const char *c = path; *c; c++) *c == '/' ? put_string(&id, "%2F") : put(&id, c, 1);
+    put(&id, "", 0);
+    return id.s;
+}
+
+/* Whether the archive of commit unpacked at top, which holds no file that
+   rewrites it, is known to leave none out for the files of dir ("" the root,
+   else ending in "/"). A .gitattributes may export-ignore itself, so where the
+   archive has none the host is asked whether the commit does. */
+static int tl_no_hidden(TlRepo *r, const char *commit, const char *top, const char *dir) {
+    char *name = tl_cat("%s.gitattributes", dir);
+    struct stat st;
+    if (!lstat(tl_cat("%s/%s", top, name), &st)) return 1;
+    char *key = tl_cat("\n%s %s\n", commit, name);
+    if (r->asked && strstr(r->asked, key)) return 1;
+    int local;
+    const char *token = tl_token(r);
+    char *base = tl_forge_url(r, &local), *url, *file = tl_cat("%s.attributes", r->dir);
+    if (!token) url = tl_cat(r->forge == 1 ? "%s/%s/raw/%s/%s" : "%s/%s/-/raw/%s/%s", base, r->path, commit, name);
+    else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/contents/%s?ref=%s", r->path, name, commit);
+    else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/files/%s?ref=%s", tl_project(r->path), tl_project(name), commit);
+    cli_quiet_fetch = 1;
+    int had = cli_fetch(url, file, local, token);
+    cli_quiet_fetch = 0;
+    if (had || !cli_missing) return 0;
+    r->asked = tl_cat("%s%s", r->asked ? r->asked : "", key);
+    return 1;
+}
+
+/* tl_no_hidden for each directory from the root to path's. */
+static int tl_no_hidden_above(TlRepo *r, const char *commit, const char *top, const char *path) {
+    if (!tl_no_hidden(r, commit, top, "")) return 0;
+    for (const char *c = strchr(path, '/'); c; c = strchr(c + 1, '/'))
+        if (!tl_no_hidden(r, commit, top, tl_cat("%.*s", (int)(c + 1 - path), path))) return 0;
+    return 1;
+}
+
 /* commit's files in r->tree, from the host's archive of it; whether they were
    had as the commit has them. */
 static int tl_archive(TlRepo *r, const char *commit) {
@@ -1182,11 +1323,7 @@ static int tl_archive(TlRepo *r, const char *commit) {
         if (!token) url = r->forge == 1 ? tl_cat("%s/%s/archive/%s.tar.gz", base, r->path, commit)
                                         : tl_cat("%s/%s/-/archive/%s/%s-%s.tar.gz", base, r->path, commit, name, commit);
         else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/tarball/%s", r->path, commit);
-        else {
-            CliBuf id = {0};
-            for (const char *c = r->path; *c; c++) *c == '/' ? put_string(&id, "%2F") : put(&id, c, 1);
-            url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", id.s, commit);
-        }
+        else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", tl_project(r->path), commit);
         if (!tl_fetch_url(url, file, local, token) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
     }
     /* the archive's one directory is the commit's root */
@@ -1197,7 +1334,8 @@ static int tl_archive(TlRepo *r, const char *commit) {
         if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "pax_global_header")) top = tl_cat("%s/%s", dir, e->d_name), entries++;
     if (d) closedir(d);
     if (entries != 1 || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
-    if (tl_rewrites(top)) return 0;
+    /* a package's modules are listed from modules/ or the root */
+    if (tl_rewrites(top) || !tl_no_hidden_above(r, commit, top, "modules/")) return 0;
     r->tree = top, r->had = cli_strdup(commit);
     return 1;
 }
@@ -1277,6 +1415,10 @@ static int tl_tree_file(const char *dir, const char *path, CliBuf *out) {
 static int tl_blob(TlRepo *r, const char *commit, const char *path, CliBuf *out) {
     CliBuf entry = {0};
     tl_fetch(r, commit);
+    if (r->forge && !tl_no_hidden_above(r, commit, r->tree, path)) {
+        tl_use_git(r);
+        tl_fetch(r, commit);
+    }
     if (r->forge) {
         int had = tl_tree_file(r->tree, path, out);
         if (had < 0) tl_die("%s of %s is not a regular file", path, r->url);
@@ -2531,6 +2673,9 @@ static int tl_test(const TlWorkspace *w, int cur) {
         }
         if (status == t[i].status) printf("ok    %s%s %s%s: %s\n", in[i], t[i].spec, in[i], t[i].config, want);
         else printf("FAIL  %s%s %s%s: expected %s, got %s (exit %d)\n%.*s", in[i], t[i].spec, in[i], t[i].config, want, got ? got : "an error", status, (int)out.n, out.s ? out.s : "");
+        /* a model's output may be a long trace: freed, for many models not to
+           add up */
+        cli_free(out.s), cli_free(argv);
     }
     printf("tlasm: %d model%s, %d failed\n", total, total == 1 ? "" : "s", failed);
     return failed ? MANYAN_ERROR : 0;
@@ -2819,6 +2964,18 @@ static BkList bk_installed(const char *name) {
     return l;
 }
 
+#ifdef MANYAN_DEPS
+/* Whether the archive unpacked at dir, which left nothing outside it, is its
+   one directory, name/. */
+static void bk_check_top(const char *dir, const char *name) {
+    DIR *d = opendir(dir);
+    if (!d) bk_die("cannot read %s", dir);
+    for (struct dirent *e; (e = readdir(d));)
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, name))
+            bk_die("the archive of %s has %s outside of %s/; nothing installed", name, e->d_name, name);
+    closedir(d);
+}
+#else
 /* Whether the archive's entries are all inside its one directory, name/. */
 static void bk_check_entries(const char *archive, const char *name) {
     CliBuf b = {0};
@@ -2833,6 +2990,7 @@ static void bk_check_entries(const char *archive, const char *name) {
         if (!ok) bk_die("the archive of %s has %s outside of %s/; nothing installed", name, line, name);
     }
 }
+#endif
 
 /* Moves at, a path under root ("" is root itself), along target, following
    the links on the way, *left of them at most; whether it stays under root.
@@ -2902,10 +3060,15 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_fetch(c->where, archive, index->local);
     bk_sha_file(archive, hex);
     if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
-    bk_check_entries(archive, c->name);
+#ifndef MANYAN_DEPS
+    bk_check_entries(archive, c->name);   /* tar is not asked to hold to the directory */
+#endif
     char *x = tl_cat("%s/x", tmp);
     bk_mkdirs(x);
     if (!cli_unpack(archive, x) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
+#ifdef MANYAN_DEPS
+    bk_check_top(x, c->name);
+#endif
     char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
     if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
     char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
@@ -3352,6 +3515,7 @@ static int run(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    atexit(cli_release);   /* first, so last: after what reads the command's memory */
     int status = run(argc, argv);
     /* What was printed is output too: a full disk loses it as it does a file's. */
     int e = fflush(stdout) ? errno : 0;
