@@ -28414,7 +28414,9 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         x->a[0] = ly_val(a), x->a[1] = ly_val(b);
         if (x->a[0]->t == LT_P || x->a[1]->t == LT_P) ly_fail();
         if ((x->a[0]->t == LT_I) != (x->a[1]->t == LT_I)) x->a[0] = ly_int(x->a[0]), x->a[1] = ly_int(x->a[1]);
-        if ((x->a[0]->t == LT_B) != (x->a[1]->t == LT_B)) ly_fail();
+        for (int i = 0; i < 2 && (x->a[0]->t == LT_B) != (x->a[1]->t == LT_B); i++)   /* a Boolean and an id: TRUE or FALSE as an id */
+            if (x->a[i]->op == LN_CONST && x->a[i]->t == LT_B) x->a[i] = ln_value(BOOLV(x->a[i]->k));
+        if ((x->a[0]->t == LT_B) != (x->a[1]->t == LT_B)) x->a[0] = ly_bool(x->a[0]), x->a[1] = ly_bool(x->a[1]);   /* else each as a Boolean: the engine's if not one */
         if (x->a[1]->op == LN_READ && x->a[0]->op == LN_CONST) a = x->a[0], x->a[0] = x->a[1], x->a[1] = a;
         if (e->kind == K_NEQ) {
             x->op = LN_EQ;
