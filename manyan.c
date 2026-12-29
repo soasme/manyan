@@ -836,7 +836,13 @@ static int intern_shared(const char *s, int len, uint64_t h) {
     }
 }
 
+static int strings_wide;   /* a string holds a character past ASCII */
+static void note_wide(const char *s, int len) {
+    for (int i = 0; i < len && !strings_wide; i++) strings_wide = (unsigned char)s[i] >= 0x80;
+}
+
 static int intern_n(const char *s, int len) {
+    note_wide(s, len);
     if (shared_nstrs) return intern_shared(s, len, hash_bytes(s, (size_t)len, 0xcbf29ce484222325ULL));
     if (nstrs * 2 >= str_table_size) {
         int size = str_table_size ? str_table_size * 2 : 1024;
@@ -21852,7 +21858,7 @@ static uint64_t cut_fp(uint64_t h) { return fmix(h >> (64 - MANYAN_FP_BITS)); }
 static inline uint64_t cut_fp(uint64_t h) { return h; }
 #endif
 
-static uint64_t fingerprint(Value **st, int64_t level) {
+static uint64_t own_fingerprint(Value **st, int64_t level) {
     if (view_expr) {
         Value **least = nsymmetry ? least_permutation(st) : st;
         return cut_fp(value_hash(view_of(least, view_level(least, st, level))));
@@ -21895,6 +21901,22 @@ static uint64_t fingerprint(Value **st, int64_t level) {
     for (int p = 1; p < nsymmetry; p++) if (fp_fps[p] < best) best = fp_fps[p];
     if (sym_compares) least_permutation(st);   /* for its error */
     return cut_fp(best);
+}
+
+/* What tells states apart. TLC's fingerprint takes only the low byte of each
+   UTF-16 unit of a string, so where one holds more, states TLC takes for one
+   are told apart by its fingerprint of them; -strict keeps them two. */
+static uint64_t fingerprint(Value **st, int64_t level) {
+    uint64_t h = own_fingerprint(st, level);   /* and its errors */
+    if (strict || !strings_wide) return h;
+    if (view_expr) {
+        Value **least = nsymmetry ? least_permutation(st) : st;
+        return cut_fp(tlc_fp(view_of(least, view_level(least, st, level))));
+    }
+    Value **least = nsymmetry ? least_permutation(st) : st;
+    h = fp_polys[fp_poly];
+    for (int i = 0; i < nvars; i++) h = fp_value(h, least[i]);
+    return cut_fp(h);
 }
 
 static int states_mapped;  /* the records are mapped once, as many as the search can hold */
@@ -32311,7 +32333,7 @@ static int expand_one(StateId idx) {
     succ_count = 0;
     dump_nredo = 0;
     if (dump_file) dump_from = ftell(dump_file);
-    int lowering = layout_lowering && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
+    int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
     for (int a = 0, ready = 0; a < nactions; a++) {
         cur_action = a;
         next_state = succ;
@@ -55930,7 +55952,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(unchanged_subst); Z(cov_middles); Z(cov_composed); Z(cov_kept); Z(ncov_kept); Z(capcov_kept); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(unchanged_subst); Z(cov_middles); Z(cov_composed); Z(cov_kept); Z(ncov_kept); Z(capcov_kept); Z(ncov); Z(strings_wide); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(printing_held); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
