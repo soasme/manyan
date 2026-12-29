@@ -1851,6 +1851,18 @@ static long position(ManyanValue *set, ManyanValue *v) {
     return -1;
 }
 
+/* Whether v is in set, by the comparisons TLC's search makes, which an error
+   names: v with the upper of two middle elements. */
+static int member_as_tlc(ManyanValue *set, ManyanValue *v) {
+    for (size_t lo = 0, hi = manyan_size(set); lo < hi;) {
+        size_t m = lo + (hi - lo) / 2;
+        int c = manyan_compare(v, manyan_element(set, m));
+        if (!c) return 1;
+        if (c > 0) lo = m + 1; else hi = m;
+    }
+    return 0;
+}
+
 static size_t root(size_t *parent, size_t i) {
     while (parent[i] != i) i = parent[i] = parent[parent[i]];
     return i;
@@ -1925,8 +1937,8 @@ static ManyanValue *connected(ManyanCall *call, ManyanValue **a, int undirected)
     ManyanValue *nodes, *edges;
     const char *kind = undirected ? "undirected graph" : "graph";
     to_nodes(call, "AreConnectedIn", "third", kind, a[2], &nodes, &edges);
+    if (!member_as_tlc(nodes, a[0]) || !member_as_tlc(nodes, a[1])) return manyan_bool(0);
     long m = position(nodes, a[0]), n = position(nodes, a[1]);
-    if (m < 0 || n < 0) return manyan_bool(0);
     if (m == n) return manyan_bool(1);
     edges = graph_edges(call, "AreConnectedIn", "third", kind, a[2]);
     Arcs arcs = arcs_of(nodes, edges, 0, undirected);
