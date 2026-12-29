@@ -13467,7 +13467,7 @@ static Value *bounds_domain(Bound *bs, int nb, Ctx c) {
     dom->u.l.names = NEWN(Value *, 2 * total);
     for (int i = 0; i < nb; i++) {
         Value *set = eval(bs[i].set, c);
-        cov_enumerate(set, set->n + 1);
+        if (!keep_lazy) cov_enumerate(set, set->n + 1);   /* a function TLC only applies lists no domain */
         for (int j = 0; j < (bs[i].tuple ? 1 : bs[i].n); j++) dom->u.l.names[total + k++] = set;
     }
     return total == 1 ? dom->u.l.names[1] : dom;
