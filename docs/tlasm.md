@@ -507,7 +507,10 @@ is read by running `git`, with its configuration: credential helpers,
 archive will not do: the request fails, a file is not in it, or a
 `.gitattributes` of the commit would change what an archive holds
 (`export-subst`, `export-ignore`, `eol`, `ident`,
-`working-tree-encoding`). Where `git` is not on `PATH`, that is an error
+`working-tree-encoding`). A `.gitattributes` may leave itself out of the
+archive, so for each directory read that the archive gives none for, the host
+is asked whether the commit has one; where it does, or cannot be asked, `git`
+is run. Where `git` is not on `PATH`, that is an error
 naming the source.
 
 git's own configuration does not reach the archive requests: `insteadOf`
