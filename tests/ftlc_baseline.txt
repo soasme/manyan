@@ -1,0 +1,156 @@
+# The FTLC plugins' warnings on Manyan that are accepted (tests/ftlc_report.py).
+
+# the parser and evaluator recurse by design; input too deep ends in TLC's StackOverflowError (tests/too_deep.py)
+*	 can reach itself
+
+# the target is sized from what is written into it, or holds the longest value there is
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	sprintf(file, "%stlasm.json", p);
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	sprintf(file, "%s.", p);
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	int top = stat(file, &here) || (sprintf(file, "%s..", p), stat(file, &up)) || (here.st_dev == up.st_dev && here.st_ino == up.st_ino);
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	sprintf(parent, "%s../", p);
+manyan-cli.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length (here 4096 bytes)	strcpy(below, top);
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	sprintf(up, "%s../", p);
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s%s", file, n >= k && strcmp(file + n - k, ext) == 0 ? "" : ext);
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	sprintf(e, "LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n);
+manyan-cli.c	`sprintf` does not know how large the target is: use snprintf	for (int i = 0; i < 8; i++) sprintf(hex + 8 * i, "%08x", h[i]);
+manyan-cli.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(hash, "sha256:");
+manyan-cli.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length (here 72 bytes)	strcpy(p->hash, hash);
+manyan-cli.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length (here 72 bytes)	strcpy(p->hash, hash);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s%s.tla", spec_dir, S(name));
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%.*s/%s.tla", n ? (int)n : 1, n ? d : ".", S(name));
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%stlasm_modules/%s.tla", project, S(name));
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s.tla", S(name));
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(file, "%stlasm.json", p);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(file, "%s.", p);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	int top = stat(file, &here) || (sprintf(file, "%s..", p), stat(file, &up)) || (here.st_dev == up.st_dev && here.st_ino == up.st_ino);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(parent, "%s../", p);
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length (here 4096 bytes)	strcpy(below, top);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(up, "%s../", p);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%stlasm.json", dir);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s%s.class", spec_dir, name);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%.*s/%s.class", n ? (int)n : 1, n ? d : ".", name);
+manyan.c	`strcat` does not know how large the target is: use snprintf	return strcat(strcpy(s, a), b);
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	return strcat(strcpy(s, a), b);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(l, "%s%d", pc_opt.label_root, pa.next_label++);
+manyan.c	`sprintf` does not know how large the target is: use snprintf (here 16 bytes)	if (k > (int)strlen(s->context) + 1) sprintf(tail, "%d", type);
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(path, base);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s/%s.%03ld", base, name, ms);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s/%s", dir, name);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s/%s.%ld", run_dir(), name, (long)getpid());
+manyan.c	`sprintf` does not know how large the target is: use snprintf (here 16 bytes)	sprintf(name, "fps.%d", f);
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	if (v == 0) { strcpy(out, "0.0"); return; }
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(out + len, c);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(copy, "%.*s_snapshot.dot", (int)n, dump_path);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(path, "%s%scheckpoint", recover_from, slash ? "" : "/");
+manyan.c	`strcat` does not know how large the target is: use snprintf	if (access(path, R_OK)) strcat(path, ".gz"), gzip = 1;
+manyan.c	`sprintf` does not know how large the target is: use snprintf (here 64 bytes)	sprintf(name, "_PossibleModule_%lld", ms);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	if (i) sprintf(path, "%s/violation.itf.json", sym_run_dir);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	else sprintf(path, "%s/violation%d.itf.json", sym_run_dir, index);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	if (t->kind == TT_IDENT) sprintf(s, "record field '%s'", S(t->id));
+manyan.c	`sprintf` does not know how large the target is: use snprintf	else if (t->kind == TT_STRLIT) sprintf(s, "\"%s\"", S(t->id));
+manyan.c	`sprintf` does not know how large the target is: use snprintf	else if (t->kind == TT_NUM) sprintf(s, "%d", t->num);
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	else strcpy(s, tt_text[t->kind]);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(msg, "'%s' expected but %s found", tt_text[kind], found);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(msg, "%s expected", expected);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(name, "$%s", s);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(msg, "Found a duplicate %s %s in a %s", what, S(items[i]->var), what[0] == 'k' ? "record" : "variant");
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(n, "$%s", s);
+manyan.c	`sprintf` does not know how large the target is: use snprintf (here 64 bytes)	do sprintf(name, "__DebuggerModule__%lld", n++); while (find_module(intern(name)));
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(text, "---- MODULE %s ----\nEXTENDS %s\n\n__DebuggerExpr__%lld == %s\n====\n", name, S(root->name), n - 1, expr);
+manyan.c	`sprintf` does not know how large the target is: use snprintf (here 32 bytes)	if (s->sel > 0) { char buf[32]; sprintf(buf, "%d", s->sel); fmt_puts(f, buf); }
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(path, spec);
+manyan.c	`strcat` does not know how large the target is: use snprintf	if (len < 4 || strcmp(path + len - 4, ".tla") != 0) strcat(path, ".tla");
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(path, o->spec);
+manyan.c	`strcat` does not know how large the target is: use snprintf	if (len < 4 || strcmp(path + len - 4, ".tla") != 0) strcat(path, ".tla");
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(config_path, path);
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(config_path + strlen(config_path) - 4, ".cfg");
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	memcpy(cfg, o->config, n), strcpy(cfg + n, ".cfg");
+manyan.c	`strcat` does not know how large the target is: use snprintf	strcat(strcpy(beside, spec_dir), cfg);
+manyan.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcat(strcpy(beside, spec_dir), cfg);
+manyan.c	`sprintf` does not know how large the target is: use snprintf	sprintf(key, "-D%.*s", n, *p);
+manyan-std.c	`sprintf` does not know how large the target is: use snprintf	char *q = c + sprintf(c, writing ? "gzip -c > '" : "gzip -dc < '");
+manyan-std.c	`sprintf` does not know how large the target is: use snprintf	for (const char *p = path; *p; p++) q += *p == '\'' ? sprintf(q, "'\\''") : sprintf(q, "%c", *p);
+manyan-std.c	`sprintf` does not know how large the target is: use snprintf	for (const char *p = path; *p; p++) q += *p == '\'' ? sprintf(q, "'\\''") : sprintf(q, "%c", *p);
+manyan-std.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(q, "'");
+manyan-std.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length (here 512 bytes)	if (!strcmp(digits, "-0")) strcpy(digits, "0");
+manyan-std.c	`strcpy` does not know how large the target is: use snprintf or memcpy with a length	strcpy(out + k, p);
+
+# stdout, -userFile and -dump keep their error, which is checked at the end (manyan-cli.c's main, close_written)
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan-cli.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(NULL);
+manyan-cli.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan-cli.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan-cli.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(NULL);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(out);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(DUMP_HEAD, 1, (size_t)(nodesep - DUMP_HEAD), f);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(dump_file);
+manyan.c	nobody looks at the result of `fseek`. Fix: check it, or write (void) before it if that is on purpose.	if (ftruncate(fileno(dump_file), at) == 0) fseek(dump_file, at, SEEK_SET);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(dump_file);
+manyan.c	nobody looks at the result of `fseek`. Fix: check it, or write (void) before it if that is on purpose.	fseek(dump_file, 0, SEEK_SET);   /* not rewind, which forgets a failed write */
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	while ((got = fread(block, 1, sizeof block, dump_file))) fwrite(block, 1, got, to);
+manyan.c	nobody looks at the result of `fseek`. Fix: check it, or write (void) before it if that is on purpose.	fseek(dump_file, dumped_from[s], SEEK_SET);
+manyan.c	nobody looks at the result of `fseek`. Fix: check it, or write (void) before it if that is on purpose.	fseek(dump_file, 0, SEEK_END);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(printed, 1, (size_t)header[2], out);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(out);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(p, 1, nprinted, out);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(out);
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	if (part_printed[k].n) fwrite(part_printed[k].s, 1, part_printed[k].n, user_file ? user_file : stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(f.out.s, 1, f.out.n, stdout);
+manyan.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);   /* what the step printed, as Print does */
+manyan-std.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(stdout);
+
+# the stream is checked by what follows: ferror and fclose, or close_written
+manyan-cli.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(b.s, 1, b.n, result_file);
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(b.s, 1, b.n, f);
+manyan.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(t.s, 1, t.n, f);
+
+# only read: nothing to lose
+manyan-cli.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	fclose(f);
+manyan-cli.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	if (f) fclose(f);
+manyan.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	fclose(f);
+manyan.c	nobody looks at the result of `fseek`. Fix: check it, or write (void) before it if that is on purpose.	fseek(f, 0, SEEK_END);
+manyan.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	fclose(f);
+manyan.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	if (f) fclose(f);
+manyan.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	fclose(f);
+manyan.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	fclose(f);
+manyan-std.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	if (f) fclose(f);
+manyan-std.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	fclose(f);
+manyan-std.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	fclose(f);
+
+# what a check that never ended left open: one that ends closes them with close_written
+manyan.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	if (user_file) fclose(user_file);
+manyan.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	if (dump_file) fclose(dump_file);
+
+# replaces an earlier -result's file, which nothing has been written to
+manyan-cli.c	nobody looks at the result of `fclose`. If the disk is full, the end of the file is missing and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	if (result_file) fclose(result_file);
+
+# the MCP client's pipe: a client that has gone reads nothing
+manyan-cli.c	nobody looks at the result of `fwrite`. A full disk goes unnoticed. Fix: check it, or write (void) before it if that is on purpose.	fwrite(b.s, 1, b.n, mcp_out);
+manyan-cli.c	nobody looks at the result of `fflush`. Fix: check it, or write (void) before it if that is on purpose.	fflush(mcp_out);
+
+# stderr's redirection: a failure leaves messages where they were
+manyan-cli.c	nobody looks at the result of `dup2`. Fix: check it, or write (void) before it if that is on purpose.	if (errors >= 0) dup2(errors ? 1 : open("/dev/null", O_WRONLY), 2);
+
+# the fopen after it reports a directory that was not made
+manyan.c	nobody looks at the result of `mkdir`. Fix: check it, or write (void) before it if that is on purpose.	mkdir(sym_run_dir, 0777);
+manyan-std.c	nobody looks at the result of `mkdir`. Fix: check it, or write (void) before it if that is on purpose.	mkdir(dir, 0777);
+
+# KRAMPUS false positive: the for loop's condition tests it (it takes a for header's ; for a statement's start)
+manyan-cli.c	nobody looks at the result of `rename`. If it fails, the old file is still there and nobody is told. Fix: check it, or write (void) before it if that is on purpose.	for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
