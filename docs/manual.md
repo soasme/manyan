@@ -1160,16 +1160,20 @@ Not supported, by decision, each for the reason given:
   `-join`](#workers-on-other-machines) replace with Manyan's own.
 - the checks of temporal properties during the search on a state space
   without end: TLC makes them at its progress reports, by the clock, the
-  first a few seconds in; Manyan by the states, once 2^20 are expanded and
-  at each four times as many (an evaluation error in a property from 2^16,
-  each time they double; a property's `PrintT` prints at each of those),
-  so the two stop at other states, with other counts and traces (with
-  `-minimize`, Manyan checks only once the search ends; with `-lncheck
-  final` only a finite counterexample stops it). A violation is looked for
-  during the search only where every property and fairness condition
-  depends on the states alone: with one that reads `TLCGet` or `TLCSet`,
-  draws a random value or prints, Manyan checks them once the search ends,
-  as a state not yet expanded has no `TLCGet("queue")` to give. A check that
+  first a few seconds in; Manyan by the states, at the first level of the
+  search by which 1024 are expanded and at each four times as many (an
+  evaluation error in a property from 2^16, each time they double; a
+  property's `PrintT` prints at each of those), so the
+  two stop at other states, with other counts and traces, but a model gives
+  Manyan the same ones each time (with `-minimize`, Manyan checks only once
+  the search ends; with `-lncheck final` only a finite counterexample stops
+  it). A violation is looked for during the search only where every
+  property and fairness condition depends on the states alone: with one that
+  reads `TLCGet` or `TLCSet`, draws a random value or prints, Manyan checks
+  them once the search ends, as a state not yet expanded has no
+  `TLCGet("queue")` to give. A model that violates a liveness property, and
+  an invariant in a state the search would expand later, is reported for the
+  property, as TLC does where a progress report comes first. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:
