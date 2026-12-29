@@ -297,7 +297,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 48 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
 | 49 | `Cardinality` of a record set or product with a field TLC cannot enumerate, before an empty one | refuses: `Attempted to enumerate S \ T` | as TLC | `0` | a set with an empty factor is empty; #556 |
 | 53 | Equality of an interval of 2^31 or more elements † | `Size of interval value exceeds...` where it is on the left, as in `H = H` | as TLC | compares the bounds | intervals are equal where their elements are; #854 |
-| 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}` | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
+| 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}`, or of an infinite function or set | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
 | 51 | An operator whose body is a numeral or a string, given to a CommunityModules override such as `FoldLeft` † | `Cannot cast ... to tlc2.value.impl.OpValue` | as TLC | applied | it is an operator; #824 |
 | 52 | `TLCGet("level")` in a `VIEW` under `SYMMETRY` † | 1 for a state a permutation changes | as TLC | the state's level | it is the state's level, whichever state stands for its orbit; #840 |
 | 54 | A variable an `INSTANCE` keeps, under the instance's `ENABLED`, primed by an argument † | the module's own `v'` | as TLC | a variable of its own: renamed as with `v <- v` | §17.8; #899 |

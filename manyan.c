@@ -17825,10 +17825,16 @@ NATIVE(n_tostring) {
    becomes a function of its pairs. */
 static Value *tlceval_convert(Value *v) {
     if (ill_formed(v)) tlc_empty(v);   /* TLC makes it a set of its elements */
-    if (v->kind == V_LAZY && (v->lazy == L_CUP || v->lazy == L_FILTER) && set_is_infinite(v)) enumerate(v);   /* which fails */
+    if (v->kind == V_LAZY && (v->lazy == L_CUP || v->lazy == L_FILTER) && set_is_infinite(v)) {
+        if (strict) return v;   /* TLCEval(v) == v */
+        enumerate(v);   /* which fails */
+    }
     if (v->kind == V_INTERVAL) return enumerate(v);
     if (v->kind == V_LAMBDA) {   /* TLC makes it a table of its values */
-        if (set_is_infinite(v->u.l.a)) uncountable(v->u.l.a);
+        if (set_is_infinite(v->u.l.a)) {
+            if (strict) return v;
+            uncountable(v->u.l.a);
+        }
         v = realize(v);
     }
     if (v->kind != V_TUPLE && (v->kind != V_FCN || v->made == MADE_PLAIN)) return v;
