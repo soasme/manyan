@@ -438,6 +438,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- An instance reads its module as written where the module's twin differs only in writing `WF_v(A)` as `[](...)`,
+-- which `den` reads as `default`, as `[]` and every temporal operator (`Manyanlib/Ref/Spec/TwinDen.lean`).
+#assert_axioms Spec.Model.den_tw Spec.Model.scopeOf_tw Spec.Model.definedSeq_tw Spec.Model.FlatAt.ofPlainK
+  Spec.Model.FlatOf.plainK Spec.Model.FlatOf.plainTw Spec.Model.twinReads?_flatOf
 -- An operator whose body does not prime (`Spec.pw?`), and applies only operators that do not, reads each argument only at
 -- the moment it is applied at: arguments that mean the same there give the same value, where the scope it is in does
 -- not change them (`Manyanlib/Ref/Spec/Pointwise.lean`). The checker's `kdecide` is `PwScope.op`, each such operator's

@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.Instances
 import Manyanlib.Ref.Spec.Free
 import Manyanlib.Ref.Spec.Decide
+import Manyanlib.Ref.Spec.TwinDen
 
 /-!
 # Flattening, checked
@@ -589,6 +590,15 @@ theorem untwinned?_sound {mods : List Module} {n : _root_.Nat} {N : Module} (h :
   rw [e, sameDefs?_sound h]
 
 omit M in
+/-- Whether the twin of `N` (§17.8) reads as `N` written (`FlatOf.plainTw`): `N` extends no module of
+`mods` and is plain, so is its twin, which runs as a sequence and defines each as `N` does but for
+`WF_v(A)` written `[](...)` (`twDefs?`), and none of them, nor what `N` declares, is `WF_` or `[]`. -/
+def twinReads? (mods : List Module) (n : _root_.Nat) (N : Module) : Bool :=
+  plain? mods n (twinMod mods n N) && laterUses? (flatPlain mods n (twinMod mods n N)) &&
+  N.extends_.all (fun x => (mods.find? (·.name == x)).isNone) &&
+  twDefs? N.defs (twinMod mods n N).defs && twApart? N.defs && (declared mods n N).all (!twNames.contains ·)
+
+omit M in
 /-- Whether instance `i` of `N` (`n'` flattened) is as `InstOk` takes it,
 where definitions `D` are in scope over constants `Γ` and operator constants `Θ`. -/
 def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N n' : Module)
@@ -597,7 +607,7 @@ def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N 
   let dn := n'.defs.map (·.1)
   let own := decl ++ dn
   let rest := decl.filter (!instKept i ·)
-  i.params.isEmpty && ((plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N || plainL? mods n N) && untwinned? mods n N || nt) &&
+  i.params.isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N && (untwinned? mods n N || twinReads? mods n N) || plainL? mods n N && untwinned? mods n N || nt) &&
   sameDefs? (instEnabledAll i.module (instXs i n') n'.defs n'.defs) n'.defs && decide decl.Nodup &&
   decide dn.Nodup &&
   decl.all (fun c => !dn.contains c) && decl.all (fun c => dn.all fun x => instInner i n' c != instPre i ++ x) &&
@@ -612,6 +622,14 @@ def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N 
   n'.defs.all fun q => untouched? i n' q.2.2.binders && untouched? i n' q.2.1 &&
     (allNames q.2.2).all fun z => !mentions? z q.2.2 || own.contains z || own.all fun y => instInner i n' y != z
 
+theorem twinReads?_flatOf {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module}
+    (hp : plain? mods n N = true) (hs : scoped? mods ((flatPlain mods n N).map (·.1)) n N = true)
+    (hnd : (n'.defs.map (·.1)).Nodup) (h : twinReads? mods n N = true) : M.FlatOf mods n i N n' := by
+  simp only [twinReads?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨⟨⟨hK, hl⟩, hx⟩, hd⟩, ha⟩, hc⟩ := h
+  exact FlatOf.plainTw (plain?_sound hp) (scoped?_sound hs) hnd (plain?_sound hK) (laterUses?_sound hl)
+    (fun x hx' => by simpa using hx x hx') hd ha fun c hc' => not_mem_iff_contains.1 (hc c hc')
+
 theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module}
     {D : List (_root_.String × List _root_.String × Expr)} {κ : Scope U} {Γ Θ : List _root_.String}
     {nt : Bool} (hnt : nt = true → M.FlatOf mods n i N n')
@@ -622,8 +640,9 @@ theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' :
   obtain ⟨hp, hsrc, hen, hdn, hdfn, hdis, hap, hkp, hka, hsub, hval, hlat, hfree, hspec, hbind⟩ := h
   have hflat : M.FlatOf mods n i N n' := by
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hsrc
-    rcases hsrc with ⟨h | h, htw⟩ | h
-    · exact FlatOf.plain (plain?_sound h.1) (scoped?_sound h.2) hdfn (laterUses?_sound hlat) (untwinned?_sound htw)
+    rcases hsrc with (⟨⟨hp', hs'⟩, htw | htw⟩ | ⟨h, htw⟩) | h
+    · exact FlatOf.plain (plain?_sound hp') (scoped?_sound hs') hdfn (laterUses?_sound hlat) (untwinned?_sound htw)
+    · exact twinReads?_flatOf hp' hs' hdfn htw
     · exact FlatOf.plainL (plainL?_sound h) hdfn (laterUses?_sound hlat) (untwinned?_sound htw)
     · exact hnt h
   refine ⟨hp, hflat,
