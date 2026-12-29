@@ -179,7 +179,9 @@ static char *cli_read_stream(FILE *f) {
     CliBuf b = {0};
     char chunk[1 << 16];   /* not the file's size: a pipe has none */
     for (size_t got; (got = fread(chunk, 1, sizeof chunk, f)) > 0;) put(&b, chunk, got);
+    int failed = ferror(f);
     fclose(f);
+    if (failed) return cli_free(b.s), NULL;   /* not what was read before it (#1674) */
     if (!b.s) put(&b, "", 0);
     cli_read_size = b.n;
     return b.s;
@@ -1449,17 +1451,26 @@ static int tl_stage(const char *path, const char *text, size_t n) {
 }
 
 /* A symlinked path (a manifest shared by projects) is written through. */
-static void tl_save(const char *path, const char *text, size_t n) {
+static const char *tl_through(const char *path) {
     struct stat st;
     char real[PATH_MAX];
-    if (!lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real)) path = real;
+    return !lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real) ? cli_strdup(real) : path;
+}
+
+static void tl_save(const char *path, const char *text, size_t n) {
+    path = tl_through(path);
     if (!tl_stage(path, text, n) || rename(tl_staged(path), path)) tl_die("cannot write %s", path);
 }
 
-static void tl_save_json(const char *path, CliJson *j) {
+static CliBuf tl_json_text(CliJson *j) {
     CliBuf b = {0};
     tl_write(&b, j, 0);
     put_string(&b, "\n");
+    return b;
+}
+
+static void tl_save_json(const char *path, CliJson *j) {
+    CliBuf b = tl_json_text(j);
     tl_save(path, b.s, b.n);
 }
 
@@ -2131,11 +2142,89 @@ static int tl_installed(const char *dir, const char *root, TlPackages ps) {
     return same;
 }
 
+/* What a change to tlasm_modules, held open at fd, has moved aside or put
+   in place, to undo if it fails. */
+typedef struct { const char *name; char *kept; } TlMove;   /* kept NULL: name was put in place */
+typedef struct { int fd, n, made; TlMove *v; const char *aside; } TlMoves;
+
+static void tl_moved(TlMoves *m, const char *name, char *kept) {
+    m->v = cli_realloc(m->v, sizeof *m->v * (size_t)(m->n + 1));
+    m->v[m->n++] = (TlMove){name, kept};
+}
+
+/* Moves what is at name, if anything, aside; 0 on an error. */
+static int tl_aside(TlMoves *m, const char *name) {
+    struct stat st;
+    if (fstatat(m->fd, name, &st, AT_SYMLINK_NOFOLLOW)) return errno == ENOENT;
+    if (!m->made && mkdirat(m->fd, m->aside, 0700)) return 0;
+    m->made = 1;
+    char *kept = tl_cat("%s/%d", m->aside, m->n);
+    if (renameat(m->fd, name, m->fd, kept)) return 0;
+    tl_moved(m, name, kept);
+    return 1;
+}
+
+/* Renames what was staged for name to it; 0 on an error. */
+static int tl_place(TlMoves *m, const char *name) {
+    if (renameat(m->fd, tl_staged(name), m->fd, name)) return 0;
+    tl_moved(m, name, NULL);
+    return 1;
+}
+
+/* Ends a change: drops what was moved aside, or, to undo it, moves back. */
+static void tl_end(TlMoves *m, int undo) {
+    for (int i = m->n; i--;)
+        if (!undo) { if (m->v[i].kept) tl_remove_at(m->fd, m->v[i].kept); }
+        else if (m->v[i].kept) renameat(m->fd, m->v[i].kept, m->fd, m->v[i].name);
+        else unlinkat(m->fd, m->v[i].name, 0);
+    if (m->made) unlinkat(m->fd, m->aside, AT_REMOVEDIR);
+}
+
+/* Whether name is what a sync writes: in the project's root, where ps and
+   old are NULL, its lock or manifest; in tlasm_modules, a module or a file
+   either lock lists. */
+static int tl_writes(const char *name, const TlPackages *ps, const TlPackages *old) {
+    if (!ps) return !strcmp(name, "tlasm.lock") || !strcmp(name, "tlasm.json");
+    return tl_ends(name, ".tla") || tl_listed(*ps, name) || tl_listed(*old, name);
+}
+
+/* Removes what a sync that was killed left in the directory held at fd
+   (#1664): the file it had staged for a name it writes, and what it had
+   moved aside, of a process no longer running. */
+static void tl_sweep(int fd, const TlPackages *ps, const TlPackages *old) {
+    DIR *d = tl_entries(fd);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        const char *name = e->d_name, *pid = NULL, *at = name;
+        int aside = ps && !strncmp(name, ".tlasm-old", 10);
+        if (aside) pid = name + 10;
+        else {
+            while ((at = strstr(at, ".tmp"))) pid = (at += 4);
+            if (!pid || !tl_writes(tl_cat("%.*s", (int)(pid - 4 - name), name), ps, old)) continue;
+        }
+        if (*pid < '1' || *pid > '9' || pid[strspn(pid, "0123456789")]) continue;
+        if (!kill((pid_t)strtol(pid, NULL, 10), 0) || errno != ESRCH) continue;
+        if (!aside) { unlinkat(fd, name, 0); continue; }
+        int in = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        DIR *kept = in < 0 ? NULL : tl_entries(in);
+        for (struct dirent *f; kept && (f = readdir(kept));)
+            if (strcmp(f->d_name, ".") && strcmp(f->d_name, "..")) unlinkat(in, f->d_name, 0);
+        if (kept) closedir(kept);
+        if (in >= 0) close(in);
+        tl_remove_at(fd, name);
+    }
+    if (d) closedir(d);
+}
+
+/* A file a sync writes besides tlasm_modules: its new text and, to undo the
+   write, its old; path NULL for none. */
+typedef struct { const char *path; CliBuf text; char *had; size_t nhad; } TlWritten;
+
 /* Makes dir's .tla files those of ps. A file the lock already pinned that
-   had other contents, or one of no package, is told. All the new files are
-   written before one replaces an old: a failed write changes none; nor does
-   a directory named as a module that could not give way to the change. */
-static void tl_install(const char *dir, const char *root, TlPackages ps, TlPackages old, int current) {
+   had other contents, or one of no package, is told. All the new files, and
+   the nfiles of files, are written before one replaces an old, and what is
+   replaced or removed is kept until every change is made: an error leaves
+   all as it was (#1654). */
+static void tl_install(const char *dir, const char *root, TlPackages ps, TlPackages old, int current, TlWritten *files, int nfiles) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
     /* what is written and removed is the project's: never another
        directory's, through a link a repository holds (#1653) */
@@ -2143,14 +2232,28 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
     if (fd < 0) tl_die("%s is not a directory that tlasm can use: remove it, then run manyan -sync", dir);
     const char *out = tl_link_out(fd, dir, root);
     if (out) tl_die("%s/%s is a link out of the project: remove it, then run manyan -sync", dir, out);
+    tl_sweep(fd, &ps, &old);
+    for (int i = 0; i < ps.n; i++)
+        for (int k = 0; k < ps.v[i].nfiles; k++) {
+            const char *name = tl_name(ps.v[i].files[k]);
+            struct stat st;
+            if (!fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode)) tl_die("cannot write %s/%s: it is a directory", dir, name);
+        }
+    /* a directory named as a module that is none goes, if empty */
+    const char **emptied = NULL;
+    int nemptied = 0;
     DIR *had_dirs = tl_entries(fd);
     for (const char *file; (file = tl_next_module(had_dirs));) {
-        char *path = tl_cat("%s/%s", dir, file);
         struct stat st;
         if (fstatat(fd, file, &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode)) continue;
-        if (tl_listed(ps, file)) tl_die("cannot write %s: it is a directory", path);
-        if (unlinkat(fd, file, AT_REMOVEDIR)) tl_die("cannot remove %s: %s", path, strerror(errno));   /* an empty one goes */
-        if (!tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
+        int in = openat(fd, file, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        DIR *d = in < 0 ? NULL : tl_entries(in);
+        for (struct dirent *e; d && (e = readdir(d));)
+            if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) tl_die("cannot remove %s/%s: %s", dir, file, strerror(ENOTEMPTY));
+        if (d) closedir(d);
+        if (in >= 0) close(in);
+        emptied = cli_realloc(emptied, sizeof *emptied * (size_t)(nemptied + 1));
+        emptied[nemptied++] = cli_strdup(file);
     }
     if (had_dirs) closedir(had_dirs);
     const char **staged = NULL;
@@ -2177,22 +2280,67 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             staged = cli_realloc(staged, sizeof *staged * (size_t)(nstaged + 1));
             staged[nstaged++] = name;
         }
-    for (int i = 0; i < nstaged; i++)
-        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) tl_die("cannot write %s/%s", dir, staged[i]);
+    for (int i = 0; i < nfiles; i++) {
+        TlWritten *f = &files[i];
+        if (!f->path) continue;
+        f->path = tl_through(f->path);
+        f->had = cli_read_file(f->path), f->nhad = f->had ? cli_read_size : 0;
+        if (tl_stage(f->path, f->text.s, f->text.n)) continue;
+        while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
+        while (i--) if (files[i].path) remove(tl_staged(files[i].path));
+        tl_die("cannot write %s", f->path);
+    }
+    TlMoves m = {.fd = fd, .aside = tl_cat(".tlasm-old%ld", (long)getpid())};
+    const char *failed = NULL, *what = "write";
+    char **removed = NULL;
+    int nremoved = 0;
+    /* names whose removal is told of once all is done */
+#define TOLD(name) (removed = cli_realloc(removed, sizeof *removed * (size_t)(nremoved + 1)), removed[nremoved++] = tl_cat("%s/%s", dir, name))
+    for (int i = 0; !failed && i < nemptied; i++)
+        if (!tl_aside(&m, emptied[i])) failed = emptied[i], what = "remove";
+        else if (!tl_listed(old, emptied[i])) TOLD(emptied[i]);
+    for (int i = 0; !failed && i < nstaged; i++)
+        if (!tl_aside(&m, staged[i]) || !tl_place(&m, staged[i])) failed = staged[i];
     /* other files are removed only as the old lock listed them */
-    for (int i = 0; i < old.n; i++)
-        for (int k = 0; k < old.v[i].nfiles; k++) {
+    for (int i = 0; !failed && i < old.n; i++)
+        for (int k = 0; !failed && k < old.v[i].nfiles; k++) {
             const char *file = tl_name(old.v[i].files[k]);
-            if (!tl_ends(file, ".tla") && !tl_listed(ps, file) && tl_remove_at(fd, file) && errno != ENOENT) tl_die("cannot remove %s/%s: %s", dir, file, strerror(errno));
+            if (!tl_ends(file, ".tla") && !tl_listed(ps, file) && !tl_aside(&m, file)) failed = file, what = "remove";
         }
+    /* listed before any is moved: a directory read while it changes may miss one */
+    char **stray = NULL;
+    int nstray = 0;
     DIR *d = tl_entries(fd);
     for (const char *file; (file = tl_next_module(d));) {
         if (tl_listed(ps, file)) continue;
-        char *path = tl_cat("%s/%s", dir, file);
-        if (tl_remove_at(fd, file)) tl_die("cannot remove %s: %s", path, strerror(errno));
-        if (current || !tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
+        stray = cli_realloc(stray, sizeof *stray * (size_t)(nstray + 1));
+        stray[nstray++] = cli_strdup(file);
     }
     if (d) closedir(d);
+    for (int i = 0; !failed && i < nstray; i++) {
+        struct stat st;
+        if (fstatat(fd, stray[i], &st, AT_SYMLINK_NOFOLLOW)) continue;   /* an emptied directory, gone */
+        if (!tl_aside(&m, stray[i])) failed = stray[i], what = "remove";
+        else if (current || !tl_listed(old, stray[i])) TOLD(stray[i]);
+    }
+#undef TOLD
+    if (failed) failed = tl_cat("%s/%s", dir, failed);
+    int written = 0;
+    for (; !failed && written < nfiles; written++)
+        if (files[written].path && rename(tl_staged(files[written].path), files[written].path)) failed = files[written].path;
+    if (failed) {
+        int error = errno;
+        /* the files written before the one that failed, as they were */
+        for (int i = 0; i < written - 1; i++)
+            if (files[i].path && files[i].had) tl_save(files[i].path, files[i].had, files[i].nhad);
+            else if (files[i].path) remove(files[i].path);
+        tl_end(&m, 1);
+        for (int i = 0; i < nstaged; i++) unlinkat(fd, tl_staged(staged[i]), 0);
+        for (int i = 0; i < nfiles; i++) if (files[i].path) remove(tl_staged(files[i].path));
+        tl_die("cannot %s %s: %s", what, failed, strerror(error));
+    }
+    tl_end(&m, 0);
+    for (int i = 0; i < nremoved; i++) printf("tlasm: removed %s, which is not in tlasm.lock\n", removed[i]);
     close(fd);
 }
 
@@ -2274,6 +2422,12 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     CliJson *lock = text ? tl_parse(text, lock_path) : NULL;
     CliJson *deps = tl_table(w->v[0].manifest, "dependencies"), *dev = tl_table(w->v[0].manifest, "devDependencies");
     TlPackages old = tl_locked(lock, root);
+    int at = open(*root ? root : ".", O_RDONLY | O_DIRECTORY);
+    if (at >= 0) tl_sweep(at, NULL, NULL), close(at);
+    /* one emptied would remove every module, and no requirement says which (#1675) */
+    for (int m = 0; frozen && lock && !old.n && m < 2 * w->n; m++)
+        if (tl_table(w->v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies")->n)
+            tl_die("tlasm.lock has no package, though tlasm.json requires some; run manyan -sync");
     int current = lock && (frozen || (tl_current(lock, w) && tl_paths_current(w, old)));
     if (frozen && !lock) tl_die("there is no tlasm.lock; run manyan -lock");
     /* a lock is committed as a manifest is: one it is installed from names a
@@ -2289,6 +2443,8 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     if (locked && !current) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
     /* -frozen is of the members as they are: a copy of one may be behind */
     if (current && (!install || (tl_installed(dir, root, old) && (!frozen || tl_paths_current(w, old))))) {
+        int modules = tl_open_modules(dir);
+        if (modules >= 0) tl_sweep(modules, &old, &old), close(modules);
         if (edited) tl_save_json(edited, manifest);
         if (install) printf("tlasm: %d package%s up to date\n", old.n, old.n == 1 ? "" : "s");
         else printf("tlasm: tlasm.lock is up to date\n");
@@ -2316,7 +2472,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
                     tl_die("%s and %s both give module file %s", ps.v[k].name, p->name, file);
                 }
     }
-    if (install) tl_install(dir, root, ps, old, current);
+    TlWritten files[2] = {{0}};   /* the lock and the manifest */
     if (!current) {
         CliJson *out = tl_json('o'), *packages = tl_json('o'), *one = tl_json('n');
         one->num = w->workspace ? 2 : 1;
@@ -2342,9 +2498,12 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
             tl_set(j, "hash", tl_string(p->hash));
             tl_set(packages, p->name, j);
         }
-        tl_save_json(lock_path, out);
+        files[0].path = lock_path, files[0].text = tl_json_text(out);
     }
-    if (edited) tl_save_json(edited, manifest);
+    if (edited) files[1].path = edited, files[1].text = tl_json_text(manifest);
+    if (install) tl_install(dir, root, ps, old, current, files, 2);
+    else
+        for (int i = 0; i < 2; i++) if (files[i].path) tl_save(files[i].path, files[i].text.s, files[i].text.n);
     printf("tlasm: %s %d package%s\n", install ? "installed" : "locked", ps.n, ps.n == 1 ? "" : "s");
     for (int i = 0; !current && i < old.n; i++) tl_change('-', &old.v[i], ps);
     /* what the lock gains, or all of a current one's, as it is installed */
