@@ -9,6 +9,7 @@ a trace, and what each side held.
 import difflib
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -51,7 +52,7 @@ def alone(d, name, *options):
     return r.returncode, r.stdout
 
 
-def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
+def partitioned(d, name, n, *options, joins=None, kill=False, env=None, stall=False):
     for tries in range(5):
         port = free_port()   # which another may take before the coordinator does
         c = subprocess.Popen([manyan, "-coordinator", str(port), "-partitions", str(n), *options, name], cwd=d,
@@ -59,6 +60,9 @@ def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
         join = [manyan, "-join", f"127.0.0.1:{port}"]
         ws = [subprocess.Popen(join + extra, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
               for extra in (joins or [[]] * n)]
+        if stall:   # one more, which stops itself before it ends its first level
+            ws.append(subprocess.Popen(join, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       env={**os.environ, "MANYAN_STALL_LINK": "1"}))
         try:
             said = ""
             if kill:   # once the partitions are set, and the check well under way
@@ -71,8 +75,14 @@ def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
             out, err = c.communicate(timeout=300)
             err = said + err
             if "cannot listen" not in err:
+                if stall:   # the others end with the coordinator; then it goes on, to find the same
+                    for w in ws[:-1]:
+                        w.wait(timeout=30)
+                    ws[-1].send_signal(signal.SIGCONT)
                 for w in ws:
                     w.wait(timeout=60)
+                if stall:
+                    check([w.returncode for w in ws] == [c.returncode] * len(ws), f"{name}: the workers' exits {[w.returncode for w in ws]}")
                 if c.returncode == 0:   # none takes another's leaving for a loss
                     check([w.returncode for w in ws] == [0] * len(ws), f"{name}: the workers' exits {[w.returncode for w in ws]}")
                 break
@@ -208,6 +218,10 @@ Inv == {inv}
     model(d, "Big", "a + b + c < 1000000", top=200)
     s, o, e = partitioned(d, "Big", 2, kill=True)
     check(s == 255 and "is lost" in e, f"lost partition: {s}\n{e}")
+    # a partition that hangs: the one waiting for it ends too (#1746)
+    if hasattr(signal, "SIGCONT"):
+        s, o, e = partitioned(d, "Full", 2, joins=[[]], stall=True)
+        check(s == 255 and "is lost" in e, f"hung partition: {s}\n{e}")
     r = subprocess.run([manyan, "-partitions", "2", "Full"], cwd=d, capture_output=True, text=True)
     check(r.returncode == 255 and "without -coordinator" in r.stderr, r.stderr)
 print("partitions.py: passed")
