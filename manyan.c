@@ -3901,6 +3901,7 @@ struct Def {
     int kind;
     int name;
     char selected;        /* a subexpression, made by a selector */
+    char assigns;         /* -coverage, of cov_assigns: an operator whose body it walked, or a parameter standing where an x' = e is an assignment */
     struct CovArg *cov_arg;   /* -coverage, a parameter's in the call under way: what its first read counts */
     int arity;            /* of an operator parameter or declared constant: F(_, _) */
     int nparams;
@@ -30972,48 +30973,42 @@ static int cov_lazy(Cov *n, Expr *e) {
     return of && of->kind == K_CALL && of->def->native && expr_level(e) < 2;
 }
 
-/* The arguments of the calls a walk of cov_assigns is in. */
-typedef struct CovArgs { Def *d; Expr **args; int n; const struct CovArgs *up; } CovArgs;
-
 /* Marks the x' = e and x' \in S of e that TLC takes for assignments, and so
    prints though never evaluated: those Spec.collectPrimedLocs walks to from
    the next-state action. An argument counts where its parameter stands in
-   such a place (#1300). */
-static void cov_assigns(Expr *e, const CovArgs *env, int depth) {
-    if (!e || depth > 100) return;
+   such a place (#1300). Each body is walked once, marking its parameters
+   that do, so that calls of calls take no longer than the text. */
+static void cov_assigns(Expr *e, int depth) {
+    if (!e || depth > 1000) return;
     switch (e->kind) {
     case K_EQ: case K_IN:
         if (e->args[0]->kind == K_PRIME && cov_var(e->args[0]->args[0])) e->assigns = 1;
         return;
     case K_AND: case K_OR: case K_IMPLIES: case X_FORALL: case X_EXISTS:
-        for (int i = 0; i < e->n; i++) cov_assigns(e->args[i], env, depth + 1);
+        for (int i = 0; i < e->n; i++) cov_assigns(e->args[i], depth + 1);
         return;
     case X_IF:
-        cov_assigns(e->args[1], env, depth + 1), cov_assigns(e->args[2], env, depth + 1);
+        cov_assigns(e->args[1], depth + 1), cov_assigns(e->args[2], depth + 1);
         return;
     case X_CASE:
-        for (int i = 1; i < e->n; i += 2) cov_assigns(e->args[i], env, depth + 1);
+        for (int i = 1; i < e->n; i += 2) cov_assigns(e->args[i], depth + 1);
         return;
     case X_APPLY: case X_LET: case X_SQACT: case X_ANGLEACT:
-        cov_assigns(e->args[0], env, depth + 1);
+        cov_assigns(e->args[0], depth + 1);
+        return;
+    case X_LAMBDA:
+        cov_assigns(e->def->body, depth + 1);
         return;
     case K_CALL: case K_INSTCALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || !d->body || d->recursive) return;
-        CovArgs in = {e->def, e->args, e->n, env};
-        cov_assigns(d->body, &in, depth + 1);
+        if (!d->assigns) d->assigns = 1, cov_assigns(d->body, depth + 1);
+        for (int i = 0; i < e->n && i < d->nparams; i++)
+            if (d->params[i]->assigns) cov_assigns(e->args[i], depth + 1);
         return;
     }
     case K_BOUND: case K_PARAMCALL:
-        if (e->def->kind != D_PARAM) return;
-        for (const CovArgs *a = env; a; a = a->up)
-            for (int i = 0; i < a->n && i < a->d->nparams; i++) {
-                if (a->d->params[i] != e->def) continue;
-                Expr *x = a->args[i];
-                if (e->kind == K_BOUND) cov_assigns(x, a->up, depth + 1);
-                else if ((x->kind == X_LAMBDA || x->kind == K_CALL) && x->def->body) cov_assigns(x->def->body, a->up, depth + 1);
-                return;
-            }
+        if (e->def->kind == D_PARAM) e->def->assigns = 1;
         return;
     }
 }
@@ -31179,7 +31174,7 @@ static void cov_build(void) {
     Arena *saved = arena;
     arena = &perm_arena;
     cov_inits = cov_add(NULL, NULL);
-    cov_assigns(next_expr, NULL, 0);
+    cov_assigns(next_expr, 0);
     Expr **inits = init_expr && init_expr->made && init_expr->kind == K_AND ? init_expr->args : &init_expr;
     int n = init_expr ? inits == &init_expr ? 1 : init_expr->n : 0;
     for (int i = 0; i < n; i++) {
