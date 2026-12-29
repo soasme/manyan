@@ -28524,7 +28524,13 @@ static int ly_rid(Layout *l, int r) {
 }
 
 /* The rank of the value of id in atom l, -1 if it has none. */
+static int ly_rank_find(Layout *l, int id);
 static int ly_rank_id(Layout *l, int id) {
+    LyIds *t = l->ids;
+    return t && id < t->n && t->rank[lid_cls[id]] != -2 ? t->rank[lid_cls[id]] : ly_rank_find(l, id);   /* lid_cls[id] <= id */
+}
+
+static __attribute__((noinline)) int ly_rank_find(Layout *l, int id) {
     LyIds *t = ly_ids_of(l);
     int cls = lid_cls[id];
     if (t->rank[cls] == -2) {
@@ -28548,7 +28554,14 @@ static int ly_rank_id(Layout *l, int id) {
 
 /* The rank of id in atom l to pack it at: -1 if it has none, or if it is
    written otherwise than the rank's value is packed. */
+static int ly_rank_check(Layout *l, int id);
 static int ly_rank_put(Layout *l, int id) {
+    LyIds *t = l->ids;
+    if (t && id < t->n && t->ok[id] != -2) return t->ok[id] ? t->rank[lid_cls[id]] : -1;   /* ok is set only once the rank is */
+    return ly_rank_check(l, id);
+}
+
+static __attribute__((noinline)) int ly_rank_check(Layout *l, int id) {
     int r = ly_rank_id(l, id);
     if (r < 0) return -1;
     LyIds *t = ly_ids_of(l);
@@ -29443,19 +29456,24 @@ static LyWords *ly_words_of(Layout *l, int id) {
     return &l->wc[k];
 }
 
+static void ly_write_new(Layout *l, uint64_t *w, int64_t at, int id, LyWords *c);
 static void ly_write(Layout *l, uint64_t *w, int64_t at, int id) {
     if (l->kind == LY_ATOM) {
         int r = ly_rank_put(l, id);
         if (r < 0) ly_fail();
-        ly_clear(w, at, l->bits);
-        ly_put(w, &at, l->bits, (uint64_t)r);
+        int64_t i = at >> 6, s = at & 63;   /* an atom's bits, fewer than 64, in one word or two */
+        uint64_t m = ((uint64_t)1 << l->bits) - 1;
+        w[i] = (w[i] & ~(m << s)) | (uint64_t)r << s;
+        if (s + l->bits > 64) w[i + 1] = (w[i + 1] & ~(m >> (64 - s))) | (uint64_t)r >> (64 - s);
         return;
     }
     LyWords *c = l->bits <= 64 ? ly_words_of(l, id) : NULL;   /* a value of a word or less: packed once */
-    if (c && c->id == id) {
-        ly_copy(w, at, &c->w, 0, l->bits);
-        return;
-    }
+    if (c && c->id == id) ly_copy(w, at, &c->w, 0, l->bits);
+    else ly_write_new(l, w, at, id, c);
+}
+
+/* ly_write's value not packed before: packed now, and kept in c if it fits. */
+static __attribute__((noinline)) void ly_write_new(Layout *l, uint64_t *w, int64_t at, int id, LyWords *c) {
     size_t n = (size_t)(l->bits + 64) / 64;
     uint64_t tmp[64], *t = n <= 64 ? tmp : xcalloc(n, sizeof *t);
     memset(t, 0, sizeof(uint64_t) * (n <= 64 ? n : 0));
@@ -29886,8 +29904,10 @@ static Buf ly_record;
 static long ly_nknown, ly_nadded, ly_noutside_found, ly_nengine;   /* successors of lowered actions: found before, added as words, the engine's */
 static int ly_inv_why[3];   /* the constraint or invariant that did not lower, the line, the kind */
 
-static int ly_invariants_lower(void) {
-    if (ly_invs_known) return ly_invs_known == 1;
+static int ly_invariants_lower_now(void);
+static int ly_invariants_lower(void) { return ly_invs_known ? ly_invs_known == 1 : ly_invariants_lower_now(); }
+
+static __attribute__((noinline)) int ly_invariants_lower_now(void) {
     ly_invs_known = 2;
     ly_invs = xcalloc((size_t)(nconstraints + ninvariants + naction_props) + 1, sizeof *ly_invs);   /* the constraints, the invariants, the action properties */
     sigjmp_buf here, *was = ly_fail_to;
