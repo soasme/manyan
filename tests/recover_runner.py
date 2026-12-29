@@ -62,11 +62,18 @@ BNext == /\\ y < 200 /\\ w < 200
 \\* workers that joined read the counts as the level began, also after a
 \\* checkpoint within it: else the next level has more states
 DNext == w < 40 /\\ w' = w + 1 /\\ x' = x % 1000 /\\ y' = TLCGet("distinct") /\\ UNCHANGED z
+\\* a violation the checks of liveness during the search, from 1024 states
+\\* (MANYAN_LIVE_LEVEL), find at the one made where one not stopped makes it (#1473)
+PInit == x \\in 0..999 /\\ y = 0 /\\ w = 0 /\\ z = {}
+PNext == y < 50 /\\ ~(x = 0 /\\ y = 26) /\\ y' = y + 1 /\\ UNCHANGED <<x, w, z>>
+PSpec == PInit /\\ [][PNext]_vars /\\ WF_vars(PNext)
+Reaches == <>(y = 50)
 ====
 """
 CONFIGS = {"invariant": "INIT Init\nNEXT Next\nINVARIANT Inv\n", "deadlock": "INIT Init\nNEXT Next\n",
            "holds": "SPECIFICATION Spec\nPROPERTY Holds\n", "fails": "SPECIFICATION Spec\nPROPERTY Fails\n",
            "leads": "SPECIFICATION Spec\nPROPERTY Leads\n", "given": "INIT GInit\nNEXT GNext\n", "big": "INIT BInit\nNEXT BNext\n", "distinct": "INIT GInit\nNEXT DNext\n",
+           "prefix": "SPECIFICATION PSpec\nPROPERTY Reaches\n",
            "counted": "INIT CInit\nNEXT CNext\n_POSSIBLE Early\nPOSTCONDITION Post\n"}
 EVERY = ["-checkpoint", "0.000001"]   # each 256 states and level
 COORD = ["-coordinator", "PORT"]
@@ -82,6 +89,7 @@ CASES = [  # the config, the options checkpointing, the checkpoint killed after,
     ("invariant", EVERY, None, []),   # not killed: a checkpoint it cannot write ends it
     ("invariant", EVERY + ["-gzip"], "gzip", []),   # or one gzip stops compressing
     ("counted", EVERY, 40, []),
+    ("prefix", EVERY, 60, []),   # past the checks of liveness at 2000 and 8000 states
     ("big", EVERY + ["-strict", "-metadir", "meta", "-workers", "2"], 10, ["-strict", "-metadir", "meta"]),
     ("deadlock", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),   # no report before the end, however slow
     ("leads", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),
@@ -315,8 +323,8 @@ def main():
     passed = 0
     for config, checkpointing, last, recovering in cases:
         # "fails" and "leads" checkpoint before a check of liveness fails them:
-        # not one from the first 1024 states (#1307).
-        os.environ["MANYAN_LIVE_LEVEL"] = "1048576" if config in ("fails", "leads") else ""
+        # not one from the first 1024 states (#1307), as "prefix" does.
+        os.environ["MANYAN_LIVE_LEVEL"] = "1048576" if config in ("fails", "leads") else "1024" if config == "prefix" else ""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS[config])
@@ -337,6 +345,7 @@ def main():
             passed += bool(same)
             if not same:
                 print(f"FAIL {config} {' '.join(checkpointing)} / {' '.join(recovering)}: " + (f"{got[:3]} {err}" if run else f"no checkpoint {last}"))
+    os.environ.pop("MANYAN_LIVE_LEVEL", None)
     total = len(cases)
     for name, test in (("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("picked", picked), ("simulated", simulated), ("disk full", disk_full)):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
