@@ -4,7 +4,9 @@
 (* by levels, each state kept by the worker that owns its fingerprint.     *)
 (*                                                                         *)
 (* The coordinator waits for N workers to join (one may leave, refusing    *)
-(* the model, and another is waited for), then keeps the initial states    *)
+(* the model, and another is waited for; if every worker that joined has   *)
+(* refused, and none has joined within 60 s of the last refusal, it exits  *)
+(* with an error, printing each reason), then keeps the initial states     *)
 (* with their owners. In a level each worker expands its states and sends  *)
 (* each successor to its owner; messages arrive in any order. The owner    *)
 (* keeps the first of a state, or, with SYMMETRY, of its class: the one    *)
@@ -16,7 +18,8 @@
 EXTENDS Naturals, FiniteSets, Sequences, TLC
 
 CONSTANTS NP, Initial, Succ, Bad, Class, Fp, Symmetry, MaxRefusals, MaxLost,
-          JoinersAlwaysRefuse   \* #1676: every joiner refuses the options it is sent
+          GivesUp,              \* the coordinator exits when every worker has refused (before #1676 it waited)
+          JoinersAlwaysRefuse   \* #1676: every joiner refuses what it is sent
 
 \* The graph of the configs: 1 to 2 and 3, which lead to 4 and 6, both to 5. States 4 and 6 are
 \* one class under SYMMETRY. Fingerprints (Fp) are of the classes; 2 and 3 are the parents of
@@ -39,7 +42,7 @@ Reached == Reach({Class[i] : i \in Initial})
 Rep(c) == CHOOSE s \in DOMAIN Succ : Class[s] = c   \* a state of the class: equal degrees by symmetry
 RefGenerated == Cardinality(Initial) + Cardinality(Pairs({Rep(c) : c \in Reached}))
 
-VARIABLES phase,     \* "join", "level", "ok", "violated", "lost"
+VARIABLES phase,     \* "join", "level", "ok", "violated", "lost", "refused"
           joined, refusals, lost,
           lvl,       \* the level being expanded
           cur,       \* each worker's states to expand
@@ -59,15 +62,25 @@ Init == /\ phase = "join" /\ joined = {} /\ refusals = 0 /\ lost = {}
         /\ lvl = 0 /\ cur = Empty /\ next = Empty /\ seen = Empty /\ expanded = {}
         /\ msgs = Empty /\ hist = {} /\ gen = 0 /\ reported = <<>>
 
-\* A worker joins, or refuses and leaves.
+\* A worker joins, or refuses and leaves (a new one may take its place: at most MaxRefusals come).
 Join == /\ phase = "join"
         /\ \E w \in Workers \ joined :
-             \/ /\ joined' = joined \cup {w} /\ ~JoinersAlwaysRefuse
+             \/ /\ ~JoinersAlwaysRefuse
+                /\ joined' = joined \cup {w}
                 /\ UNCHANGED refusals
-             \/ /\ (refusals < MaxRefusals \/ JoinersAlwaysRefuse)
-                /\ refusals' = IF JoinersAlwaysRefuse THEN refusals ELSE refusals + 1
+             \/ /\ refusals < MaxRefusals
+                /\ refusals' = refusals + 1
                 /\ UNCHANGED joined
         /\ UNCHANGED <<phase, lost, lvl, cur, next, seen, expanded, msgs, hist, gen, reported>>
+
+\* The coordinator, with no worker to wait on, waits.
+Waiting == phase = "join" /\ UNCHANGED vars
+
+\* Every worker that joined has refused, and none joined for 60 s: the coordinator
+\* exits with an error, with the reason of each refusal.
+GiveUp == /\ GivesUp /\ phase = "join" /\ joined = {} /\ refusals > 0
+          /\ phase' = "refused" /\ reported' = refusals
+          /\ UNCHANGED <<joined, refusals, lost, lvl, cur, next, seen, expanded, msgs, hist, gen>>
 
 \* With its workers, the coordinator starts: each initial state goes to its owner.
 Start == /\ phase = "join" /\ joined = Workers
@@ -129,13 +142,13 @@ Notice == /\ phase \in {"join", "level"} /\ lost # {}
           /\ phase' = "lost"
           /\ UNCHANGED <<joined, refusals, lost, lvl, cur, next, seen, expanded, msgs, hist, gen, reported>>
 
-Ended == phase \in {"ok", "violated", "lost"}
+Ended == phase \in {"ok", "violated", "lost", "refused"}
 
-Next == \/ Join \/ Start \/ EndLevel \/ Notice
+Next == \/ Join \/ Waiting \/ Start \/ EndLevel \/ Notice \/ GiveUp
         \/ \E w \in Workers : Expand(w) \/ Deliver(w) \/ Lose(w)
         \/ (Ended /\ UNCHANGED vars)
 
-Spec == Init /\ [][Next]_vars /\ WF_vars(Join) /\ WF_vars(Start) /\ WF_vars(EndLevel) /\ WF_vars(Notice)
+Spec == Init /\ [][Next]_vars /\ WF_vars(Join) /\ WF_vars(Start) /\ WF_vars(EndLevel) /\ WF_vars(Notice) /\ WF_vars(GiveUp)
         /\ \A w \in Workers : WF_vars(Expand(w)) /\ WF_vars(Deliver(w))
 
 (* Guarantees *)
@@ -166,8 +179,11 @@ Least == (Symmetry /\ Settled /\ lost = {}) =>
              \A m \in Pairs(UNION {cur[o] : o \in Workers}) :
                Class[m[2]] = Class[n[2]] => Fp[n[1]] <= Fp[m[1]]
 
-\* However the workers are lost or refuse, the check ends.
+\* However the workers are lost or refuse, the check ends; a check where every worker
+\* refuses ends with an error, which names each refusal, and never while one works.
 Ends == <>Ended
+Refused == phase = "refused" => (joined = {} /\ reported = refusals /\ refusals > 0)
+EveryRefuses == JoinersAlwaysRefuse => <>(phase = "refused")
 
 \* Reachable: the guarantees are not for a check that never completes.
 NeverOk == phase # "ok"
