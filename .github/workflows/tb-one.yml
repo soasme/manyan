@@ -16,7 +16,7 @@ jobs:
         with:
           test: false
           lint: false
-          build-args: manyan-sem
+          build-args: Manyanlib manyan-sem
       - name: Corpus and libraries
         run: |
           git clone -q https://github.com/specular-org/TLAPS-Bench.git "$RUNNER_TEMP/corpus"
