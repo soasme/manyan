@@ -46,8 +46,14 @@ build_repos() {
         while read -r path target; do mkdir -p "$repo/$(dirname "$path")"; ln -s "$target" "$repo/$path"; done < "$r$base.links"
       fi
       git -C "$repo" add -A -f && git -C "$repo" commit -q --allow-empty -m "$base"
-      if [ "$tag" != HEAD ]; then git -C "$repo" tag "$tag"; fi
-      echo "s|@COMMIT:$name:$tag@|$(git -C "$repo" rev-parse HEAD)|g" >> "$sedscript"
+      local t
+      for t in ${tag//+/ }; do   # a+b: two tags; a!: an annotated one; HEAD: none
+        local name_only=${t%!}
+        if [ "$name_only" != HEAD ]; then
+          if [ "$t" != "$name_only" ]; then git -C "$repo" tag -a -m "$name_only" "$name_only"; else git -C "$repo" tag "$name_only"; fi
+        fi
+        echo "s|@COMMIT:$name:$name_only@|$(git -C "$repo" rev-parse HEAD)|g" >> "$sedscript"
+      done
     done
   done
 }

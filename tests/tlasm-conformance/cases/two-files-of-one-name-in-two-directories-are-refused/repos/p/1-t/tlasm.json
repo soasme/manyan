@@ -1,0 +1,4 @@
+{
+  "tlasm": 1,
+  "modules": ["a/X.tla","b/X.tla"]
+}

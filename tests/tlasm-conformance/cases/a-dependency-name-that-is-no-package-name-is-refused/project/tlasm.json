@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "bad name": {
+      "git": "@REPO:p@",
+      "tag": "v1.0.0"
+    }
+  }
+}
