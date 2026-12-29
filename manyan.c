@@ -28663,6 +28663,7 @@ static int ly_made(Ln *x) {
     if (x->ndeps < 0 || !x->words) return 0;
     int same = x->made_gen == ly_cgen;
     for (int i = 0; same && i < x->ndeps - 1; i++) same = x->depv[i] == ly_frame[x->deps[i]];
+    if (!same) x->made_gen = ly_cgen - 1;   /* not made, until made whole again */
     return same;
 }
 
