@@ -18,6 +18,20 @@
 #ifndef __bounds_proven   /* every index of this function is proven in bounds */
 #define __bounds_proven
 #endif
+#ifndef __single          /* points to one */
+#define __single
+#endif
+#ifndef __null_terminated /* a string: a 0 follows its bytes */
+#define __null_terminated
+#endif
+#ifndef __unsafe_forge_null_terminated   /* a string safecc takes on trust */
+#define __unsafe_forge_null_terminated(T, p) ((T)(p))
+#endif
+#ifdef __clang__          /* _Nullable, may be NULL, is Clang's own */
+#pragma clang diagnostic ignored "-Wnullability-extension"
+#elif !defined(_Nullable)
+#define _Nullable
+#endif
 #endif
 
 #endif

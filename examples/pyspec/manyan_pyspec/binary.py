@@ -15,7 +15,7 @@ from manyan_pyspec import build, read
 
 FLAGS = ["-O2", "-std=c11", "-pthread"]
 SOURCES = ("manyan-cli.c", "manyan.c", "manyan-std.c")
-HEADERS = ("manyan.h", "manyan-std.h")
+HEADERS = ("manyan.h", "manyan-std.h", "manyan-safec.h")
 NOT_BUILDING = {"manyan_ir_new", "manyan_ir_free", "manyan_ir_error"}
 
 PROGRAM = """#include <stdint.h>
