@@ -37,14 +37,15 @@ What is out is in the [CHANGELOG](../CHANGELOG.md). What is open is in the
 is the full one. In short:
 
 **0.38.2** ([milestone](https://github.com/soasme/manyan/milestone/37)) is
+security fixes only: unpacking a tlasm archive, and links in `tlasm_modules/`.
+
+**0.38.3** ([milestone](https://github.com/soasme/manyan/milestone/38)) is
 further fixes to 0.38: tlasm, `-coverage` against TLC's, traces under `VIEW` and
 `ALIAS`, `-backend`, `-join` and `-partitions`, the
-[design spec of tlasm](https://github.com/soasme/manyan/issues/1648), the
-[4% that 0.38.0 lost on bench/](https://github.com/soasme/manyan/issues/1621),
-and a mode that keeps fingerprints in memory and the queue on disk
-([#943](https://github.com/soasme/manyan/issues/943)).
+[design spec of tlasm](https://github.com/soasme/manyan/issues/1648) and the
+[4% that 0.38.0 lost on bench/](https://github.com/soasme/manyan/issues/1621).
 
-**0.38.3** ([milestone](https://github.com/soasme/manyan/milestone/38)) is the
+**0.38.4** ([milestone](https://github.com/soasme/manyan/milestone/41)) is the
 smaller fixes after it: `-fpstop`, `-partitions`, checks of command-line values
 and error messages.
 
