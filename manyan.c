@@ -21404,13 +21404,13 @@ static double fp_bytes_each(void) {
    the levels l[0..n), fitted over the later two thirds: a bell curve, its
    tail past level n summed. 0 where the growth has not fallen off enough to
    say: the last three ratios of a level to the one before each less than the
-   one before, the last under 1.25, and the sum within 5 times the states. */
+   one before, the last under 1.1, and the sum within 3 times the states. */
 static double levels_projection(const StateId *l, int n) {
     if (n < 8) return 0;
     double r[4], seen = 0;
     for (int i = 0; i < n; i++) seen += l[i];
     for (int i = 0; i < 4; i++) r[i] = (double)l[n - 4 + i] / (l[n - 5 + i] ? l[n - 5 + i] : 1);
-    if (!(r[1] < r[0] && r[2] < r[1] && r[3] < r[2] && r[3] < 1.25)) return 0;
+    if (!(r[1] < r[0] && r[2] < r[1] && r[3] < r[2] && r[3] < 1.1)) return 0;
     int from = n / 3;
     double m[3][4] = {{0}}, c[3];
     for (int i = from; i < n; i++) {
@@ -21435,7 +21435,7 @@ static double levels_projection(const StateId *l, int n) {
     for (int i = n; i < n + 100000; i++) {
         double x = i - from, v = exp(c[0] + c[1] * x + c[2] * x * x);
         total += v;
-        if (!(total <= 5 * seen)) return 0;
+        if (!(total <= 3 * seen)) return 0;
         if (v < 0.5) break;
     }
     return total;
