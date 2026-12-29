@@ -434,13 +434,13 @@ static int cli_json_index(const CliJson *j, const char *key, int n) {
     return i;
 }
 
-static CliJson *cli_json_get(CliJson *j, const char *key) {
+static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) {
     if (!j || j->kind != 'o') return NULL;
     int i = cli_json_index(j, key, (int)strlen(key));
     return i < j->n ? j->v[i] : NULL;
 }
 
-static const char *__null_terminated _Nullable cli_json_str(CliJson *j, const char *key) {
+static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j, const char *key) {
     CliJson *v = cli_json_get(j, key);
     return v && v->kind == 's' ? cli_string(v->s) : NULL;
 }
@@ -1149,7 +1149,7 @@ static int cli_unpack(const char *archive, const char *dir) {
 }
 
 /* SHA-256 (FIPS 180-4) of n bytes, in hexadecimal. */
-static void tl_sha256(const char *data, size_t n, char hex[65]) {
+static void tl_sha256(const char *__counted_by_or_null(n) _Nullable data, size_t n, char hex[65]) {
     static const uint32_t K[64] = {
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
         0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
@@ -2878,9 +2878,38 @@ static int tlasm_command(int argc, char **argv) {
 #define BK_INDEX "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json"
 
 /* A checker of the index (where: its URL) or an installed one (its directory). */
-typedef struct { char *name, *version, *release, *sha, *where; } BkChecker;
-typedef struct { BkChecker *v; int n; char *release; int local; CliJson *all; } BkList;   /* all: an index's artifacts, every system's */
+typedef struct { const char *__null_terminated name, *__null_terminated version, *__null_terminated release, *__null_terminated sha, *__null_terminated where; } BkChecker;
+typedef struct { BkChecker *__counted_by(n) v; int n; const char *__null_terminated _Nullable release; int local; CliJson *_Nullable all; } BkList;   /* all: an index's artifacts, every system's */
 
+__unsafe static int bk_mkdir(const char *__counted_by(n) path, int n) { return mkdir(path, 0777); }   /* a 0 within n */
+/* The directory made from template, its X's filled in, NULL if none was. */
+__unsafe static const char *__null_terminated _Nullable bk_mkdtemp(const char *__null_terminated template) {
+    return mkdtemp((char *)template) ? template : NULL;
+}
+__unsafe static const char *__null_terminated bk_entry(struct dirent *e) { return e->d_name; }
+/* n bytes of fd mapped to read them, NULL if it cannot be. */
+__unsafe static const char *__counted_by_or_null(n) bk_map(int fd, size_t n) {
+    void *__single data = mmap(NULL, n, PROT_READ, MAP_PRIVATE, fd, 0);
+    return data == MAP_FAILED ? NULL : __unsafe_forge_bidi_indexable(const char *, data, n);
+}
+__unsafe static void bk_unmap(const char *__counted_by_or_null(n) _Nullable data, size_t n) { munmap((void *)data, n); }
+/* l with c after its last. */
+static _Noreturn void bk_die(const char *fmt, ...);
+__unsafe static void bk_add(BkList *l, BkChecker c) {
+    size_t size = sizeof *l->v * (size_t)(l->n + 1);
+    BkChecker *v = __unsafe_forge_bidi_indexable(BkChecker *, cli_realloc(l->v, size), size);
+    v[l->n] = c;
+    l->v = v, l->n++;
+}
+/* The i-th of j's values, i within them. */
+__unsafe static CliJson *cli_json_at(const CliJson *j, int i) {
+    if (i < 0 || i >= j->n) bk_die("no such JSON value");
+    return __unsafe_forge_bidi_indexable(CliJson *__single *, j->v, sizeof *j->v * (size_t)j->n)[i];
+}
+
+#if defined(__GNUC__)
+__attribute__((format(printf, 1, 2)))
+#endif
 static _Noreturn void bk_die(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -2891,7 +2920,7 @@ static _Noreturn void bk_die(const char *fmt, ...) {
     exit(MANYAN_ERROR);
 }
 
-static const char *bk_target(void) {
+static const char *__null_terminated bk_target(void) {
 #if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
     return "macos-arm64";
 #elif defined(__APPLE__) && defined(__x86_64__)
@@ -2902,7 +2931,6 @@ static const char *bk_target(void) {
     return "linux-x86_64";
 #else
     bk_die("there are no prebuilt checkers for this system");
-    return NULL;
 #endif
 }
 
@@ -2914,46 +2942,62 @@ static int bk_word(const char *s) {
 }
 
 /* $MANYAN_HOME/backends, else under the user's data directory. */
-static const char *bk_dir(void) {
-    static char *dir;
-    if (dir) return dir;
+static const char *__null_terminated bk_dir_named(void) {
     const char *home = getenv("MANYAN_HOME"), *xdg = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
-    if (home && *home) dir = tl_cat("%s/backends", home);
-    else if (xdg && *xdg) dir = tl_cat("%s/manyan/backends", xdg);
-    else if (h && *h) dir = tl_cat(
+    if (home && *home) return tl_cat("%s/backends", home);
+    if (xdg && *xdg) return tl_cat("%s/manyan/backends", xdg);
+    if (h && *h) return tl_cat(
 #ifdef __APPLE__
         "%s/Library/Application Support/manyan/backends",
 #else
         "%s/.local/share/manyan/backends",
 #endif
         h);
-    else bk_die("set MANYAN_HOME: there is no home directory");
-    if (dir[0] != '/') dir = tl_cat("./%s", dir);   /* to tar, a name with a colon is on another host */
-    return dir;
+    bk_die("set MANYAN_HOME: there is no home directory");
+}
+
+static const char *__null_terminated bk_dir(void) {
+    static _Thread_local const char *__null_terminated _Nullable dir;
+    const char *__null_terminated _Nullable had = dir;
+    if (had) return had;
+    const char *__null_terminated d = bk_dir_named();
+    if (*d != '/') d = tl_cat("./%s", d);   /* to tar, a name with a colon is on another host */
+    dir = d;
+    return d;
 }
 
 /* argv run, its standard output dropped and its errors shown; its status. */
 static void bk_mkdirs(const char *path) {
-    char *p = cli_strdup(path);
-    for (char *s = p + 1; *s; s++)
-        if (*s == '/') *s = 0, mkdir(p, 0777), *s = '/';
-    if (mkdir(p, 0777) && errno != EEXIST) bk_die("cannot make %s", path);
+    char p[PATH_MAX];
+    int n = snprintf(p, sizeof p, "%s", path);
+    if (n < 0 || n >= (int)sizeof p) bk_die("cannot make %s", path);
+    for (int i = 1; i < n && i < (int)sizeof p; i++)
+        if (p[i] == '/') p[i] = 0, bk_mkdir(p, sizeof p), p[i] = '/';
+    if (bk_mkdir(p, sizeof p) && errno != EEXIST) bk_die("cannot make %s", path);
 }
 
-static char *bk_made[4];
+static const char *__null_terminated _Nullable bk_made[4];
 static int bk_nmade;
-static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) cli_remove(bk_made[i]); }
+static void bk_sweep(void) {
+    for (int i = 0; i < bk_nmade && i < 4; i++) {
+        const char *__null_terminated _Nullable made = bk_made[i];
+        if (made) cli_remove(made);
+    }
+}
 
 /* A new directory in where, removed as this process exits. */
-static char *bk_scratch(const char *where) {
+static const char *__null_terminated bk_scratch(const char *where) {
     if (!bk_nmade) atexit(bk_sweep), manyan_scratch_on_signal(bk_sweep);
-    if (bk_nmade == 4) bk_die("too many scratch directories");
-    char *d = tl_cat("%s/.tmp-XXXXXX", where);
-    if (!mkdtemp(d)) bk_die("cannot make a directory in %s", where);
-    return bk_made[bk_nmade++] = d;
+    int n = bk_nmade;
+    if (n < 0 || n >= 4) bk_die("too many scratch directories");
+    const char *__null_terminated _Nullable d = bk_mkdtemp(tl_cat("%s/.tmp-XXXXXX", where));
+    if (!d) bk_die("cannot make a directory in %s", where);
+    bk_made[n] = d;
+    bk_nmade = n + 1;
+    return d;
 }
 
-static char *bk_tmp(void) {
+static const char *__null_terminated bk_tmp(void) {
     const char *t = getenv("TMPDIR");
     return bk_scratch(t && *t ? t : "/tmp");
 }
@@ -2973,22 +3017,26 @@ static void bk_sha_file(const char *path, char hex[65]) {
     int fd = open(path, O_RDONLY);
     struct stat st;
     if (fd < 0 || fstat(fd, &st)) bk_die("cannot read %s", path);
-    void *data = st.st_size ? mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0) : (void *)"";
-    if (data == MAP_FAILED) bk_die("cannot read %s", path);
-    tl_sha256(data, (size_t)st.st_size, hex);
-    if (st.st_size) munmap(data, (size_t)st.st_size);
+    size_t size = (size_t)st.st_size;
+    if (!size) tl_sha256("", 0, hex);
+    else {
+        const char *data = bk_map(fd, size);
+        if (!data) bk_die("cannot read %s", path);
+        tl_sha256(data, size, hex);
+        bk_unmap(data, size);
+    }
     close(fd);
 }
 
-static const char *bk_index_url(const char *release) {
+static const char *__null_terminated bk_index_url(const char *_Nullable release) {
     const char *url = getenv("MANYAN_BACKENDS_INDEX"), *releases = getenv("MANYAN_BACKENDS_RELEASES");
     if (release) return tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
     return url && *url ? url : BK_INDEX;
 }
 
 /* The scratch directory of what is read of the releases, one of the few a run has. */
-static char *bk_read_scratch;
-static const char *bk_read_dir(void) {
+static _Thread_local const char *__null_terminated _Nullable bk_read_scratch;
+static const char *__null_terminated bk_read_dir(void) {
     if (!bk_read_scratch) bk_read_scratch = bk_tmp();
     return bk_read_scratch;
 }
@@ -2996,70 +3044,86 @@ static const char *bk_read_dir(void) {
 /* The index of the target's checkers: the latest release's, or release's, which
    a pin names for a version later releases no longer have. With no release in
    the list where need is 0 and it cannot be had. */
-static BkList bk_index_if(const char *release, int need) {
-    const char *url = bk_index_url(release);
-    char *file = tl_cat("%s/index.json", bk_read_dir());
+static BkList bk_index_if(const char *_Nullable release, int need) {
+    const char *__null_terminated url = bk_index_url(release);
+    const char *__null_terminated file = tl_cat("%s/index.json", bk_read_dir());
     BkList l = {0};
     l.local = !strncmp(url, "file://", 7);
     if (need) bk_fetch(url, file, l.local);
     else if (!bk_try_fetch(url, file, l.local)) return l;
-    const char *p = cli_read_file(file);
-    CliJson *j = p ? cli_json_parse(&p, 0) : NULL, *a = cli_json_get(j, "artifacts");
-    if (!j || !a || a->kind != 'a' || !cli_json_str(j, "release")) bk_die("%s is not a release index", url);
-    l.release = cli_strdup(cli_json_str(j, "release"));
-    if (!bk_word(l.release)) bk_die("%s has a bad release", url);   /* written into installed.json and a pin */
+    char *read = cli_read_file(file);
+    CliJson *__single _Nullable j = NULL;
+    if (read) {
+        const char *__null_terminated p = cli_string(read);
+        j = cli_json_parse(&p, 0);
+    }
+    CliJson *__single _Nullable a = cli_json_get(j, "artifacts");
+    const char *__null_terminated _Nullable named = cli_json_str(j, "release");
+    if (!j || !a || a->kind != 'a' || !named) bk_die("%s is not a release index", url);
+    const char *__null_terminated got = cli_string(cli_strdup(named));
+    if (!bk_word(got)) bk_die("%s has a bad release", url);   /* written into installed.json and a pin */
+    l.release = got;
     l.all = a;
     for (int i = 0; i < a->n; i++) {
-        CliJson *e = a->v[i];
-        const char *c = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *t = cli_json_str(e, "target"), *u = cli_json_str(e, "url"), *s = cli_json_str(e, "sha256");
+        CliJson *__single e = cli_json_at(a, i);
+        const char *__null_terminated _Nullable c = cli_json_str(e, "checker"), *__null_terminated _Nullable v = cli_json_str(e, "version"),
+                   *__null_terminated _Nullable t = cli_json_str(e, "target"), *__null_terminated _Nullable u = cli_json_str(e, "url"), *__null_terminated _Nullable s = cli_json_str(e, "sha256");
         if (!c || !v || !t || !u || !s) bk_die("%s has an entry with no checker, version, target, url or sha256", url);
         if (strcmp(t, bk_target())) continue;
         if (!bk_word(c) || !bk_word(v) || strlen(s) != 64 || strspn(s, "0123456789abcdef") != 64) bk_die("%s has a bad entry for %s", url, c);
-        l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-        l.v[l.n++] = (BkChecker){cli_strdup(c), cli_strdup(v), l.release, cli_strdup(s), cli_strdup(u)};
+        bk_add(&l, (BkChecker){cli_string(cli_strdup(c)), cli_string(cli_strdup(v)), l.release, cli_string(cli_strdup(s)), cli_string(cli_strdup(u))});
     }
     return l;
 }
 
-static BkList bk_index(const char *release) { return bk_index_if(release, 1); }
+static BkList bk_index(const char *_Nullable release) { return bk_index_if(release, 1); }
 
-static BkChecker *bk_find(BkList *l, const char *name, const char *version) {
+static BkChecker *_Nullable bk_find(BkList *l, const char *name, const char *_Nullable version) {
     for (int i = 0; i < l->n; i++) if (!strcmp(l->v[i].name, name) && (!version || !strcmp(l->v[i].version, version))) return &l->v[i];
     return NULL;
 }
 
-static char *bk_where(const char *name, const char *version) { return tl_cat("%s/%s/%s-%s", bk_dir(), name, version, bk_target()); }
+static const char *__null_terminated bk_where(const char *name, const char *version) { return tl_cat("%s/%s/%s-%s", bk_dir(), name, version, bk_target()); }
+
+/* l's checkers by release, newest first. */
+static void bk_sort(BkList *l) {
+    for (int i = 1; i < l->n; i++)
+        for (int k = i; k > 0 && k < l->n; k--) {
+            BkChecker x = l->v[k - 1], y = l->v[k];
+            long long a[3], b[3];
+            tl_version(x.release, a), tl_version(y.release, b);
+            if (tl_compare(a, b) >= 0 || k >= l->n) break;
+            l->v[k - 1] = y, l->v[k] = x;
+        }
+}
 
 /* The installed checkers, the one released last first; name, if given, only. */
-static BkList bk_installed(const char *name) {
+static BkList bk_installed(const char *_Nullable name) {
     BkList l = {0};
     DIR *top = opendir(bk_dir());
-    char target[64];
-    snprintf(target, sizeof target, "-%s", bk_target());
+    const char *__null_terminated target = tl_cat("-%s", bk_target());
     for (struct dirent *t; top && (t = readdir(top));) {
-        if (t->d_name[0] == '.' || (name && strcmp(name, t->d_name))) continue;
-        DIR *d = opendir(tl_cat("%s/%s", bk_dir(), t->d_name));
+        const char *__null_terminated checker = bk_entry(t);
+        if (*checker == '.' || (name && strcmp(name, checker))) continue;
+        DIR *d = opendir(tl_cat("%s/%s", bk_dir(), checker));
         for (struct dirent *e; d && (e = readdir(d));) {
-            size_t n = strlen(e->d_name), m = strlen(target);
-            if (n <= m || strcmp(e->d_name + n - m, target)) continue;
-            char *dir = tl_cat("%s/%s/%s", bk_dir(), t->d_name, e->d_name), *text = cli_read_file(tl_cat("%s/installed.json", dir));
-            const char *p = text;
-            CliJson *j = text ? cli_json_parse(&p, 0) : NULL;
-            if (!j || !cli_json_str(j, "checker") || !cli_json_str(j, "version") || !cli_json_str(j, "release") || !cli_json_str(j, "sha256") || strcmp(cli_json_str(j, "checker"), t->d_name)) continue;
-            l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-            l.v[l.n++] = (BkChecker){cli_strdup(cli_json_str(j, "checker")), cli_strdup(cli_json_str(j, "version")), cli_strdup(cli_json_str(j, "release")), cli_strdup(cli_json_str(j, "sha256")), dir};
+            const char *__null_terminated entry = bk_entry(e);
+            if (strlen(entry) <= strlen(target) || !cli_ends(entry, target)) continue;
+            const char *__null_terminated dir = tl_cat("%s/%s/%s", bk_dir(), checker, entry);
+            char *text = cli_read_file(tl_cat("%s/installed.json", dir));
+            if (!text) continue;
+            const char *__null_terminated p = cli_string(text);
+            CliJson *j = cli_json_parse(&p, 0);
+            if (!j) continue;
+            const char *__null_terminated _Nullable c = cli_json_str(j, "checker"), *__null_terminated _Nullable v = cli_json_str(j, "version"),
+                       *__null_terminated _Nullable r = cli_json_str(j, "release"), *__null_terminated _Nullable s = cli_json_str(j, "sha256");
+            if (!c || !v || !r || !s || strcmp(c, checker)) continue;
+            bk_add(&l, (BkChecker){cli_string(cli_strdup(c)), cli_string(cli_strdup(v)), cli_string(cli_strdup(r)), cli_string(cli_strdup(s)), dir});
         }
         if (d) closedir(d);
     }
     if (top) closedir(top);
-    for (int i = 1; i < l.n; i++)   /* by release, newest first */
-        for (int k = i; k > 0; k--) {
-            long long a[3], b[3];
-            tl_version(l.v[k - 1].release, a), tl_version(l.v[k].release, b);
-            if (tl_compare(a, b) >= 0) break;
-            BkChecker x = l.v[k];
-            l.v[k] = l.v[k - 1], l.v[k - 1] = x;
-        }
+    bk_sort(&l);
     return l;
 }
 
