@@ -1619,7 +1619,11 @@ static void tl_save(const char *path, const char *text, size_t n) {
     struct stat st;
     char real[PATH_MAX];
     if (!lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real)) path = real;
-    if (!tl_stage(path, text, n) || rename(tl_staged(path), path)) tl_die("cannot write %s", path);
+    if (!tl_stage(path, text, n)) tl_die("cannot write %s", path);
+    if (rename(tl_staged(path), path)) {
+        remove(tl_staged(path));
+        tl_die("cannot write %s", path);
+    }
 }
 
 static void tl_save_json(const char *path, CliJson *j) {
@@ -2335,8 +2339,11 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             if (same && (!target || copy)) continue;
             if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
             if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
+            struct stat st;
+            /* a file no rename can replace; one named as a module was seen to above */
+            int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
             if (target && !copy) unlinkat(fd, tl_staged(name), 0);
-            if (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n)) {
+            if (taken || (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
                 while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
                 tl_die("cannot write %s", path);
             }
@@ -2344,7 +2351,10 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             staged[nstaged++] = name;
         }
     for (int i = 0; i < nstaged; i++)
-        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) tl_die("cannot write %s/%s", dir, staged[i]);
+        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) {
+            for (int left = i; left < nstaged; left++) unlinkat(fd, tl_staged(staged[left]), 0);
+            tl_die("cannot write %s/%s", dir, staged[i]);
+        }
     /* other files are removed only as the old lock listed them */
     for (int i = 0; i < old.n; i++)
         for (int k = 0; k < old.v[i].nfiles; k++) {
