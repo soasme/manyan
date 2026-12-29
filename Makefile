@@ -401,7 +401,7 @@ test-jit: manyan
 
 # The suite with -comp: the same reports.
 test-comp: manyan
-	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -comp" --strict
+	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -comp" --strict --memory 3000
 
 test-spec-oracle: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/spec_runner.py ./manyan --strict --oracle "$(TLC)"
