@@ -793,7 +793,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
             o->dump_text = !dot;
             size_t n = strlen(file), k = strlen(ext);
             char *path = cli_alloc(n + k + 1);
-            sprintf(path, "%s%s", file, cli_ends(file, ext) ? "" : ext);
+            snprintf(path, n + k + 1, "%s%s", file, cli_ends(file, ext) ? "" : ext);
             o->dump = path;
         } else if ((strcmp(option, "-version") == 0 || strcmp(option, "--version") == 0)) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
         else if (strcmp(option, "-nowarning") == 0) o->nowarning = 1;
