@@ -42371,6 +42371,27 @@ static signed char atom_quietly(TF *t, int s, Value **st, Value **next, int64_t 
 static int **again_states, again_cap;
 
 /* s's successors, as generate_again leaves them, s as it is kept. */
+/* generate_again of all the actions, quietly stopping where Next fails to
+   evaluate: the search failed on cur, and TLC's temporal checks keep the
+   successors made before the error. 0 if it did. */
+static int generate_to_error(Value **cur) {
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    Check *check = error_check;
+    Value **st = error_state;
+    Drawing draws = draws_from(cur);
+    sigjmp_buf here;
+    volatile int whole = 0;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) generate_again(cur, 0, nactions), whole = 1;
+    eval_restore(es);
+    error_restore(&er);
+    error_check = check, error_state = st;   /* the search's error's, which its trace ends in */
+    draws_restore(draws);
+    return whole;
+}
+
 static void successors_again(int s) {
     if (s < again_cap && again_states[s]) {
         real_found = (List){0};
@@ -42378,7 +42399,7 @@ static void successors_again(int s) {
         return;
     }
     unsigned long seen = effects;
-    generate_again(state_values(s), 0, nactions);
+    if (!generate_to_error(state_values(s))) return;   /* what came before the error, not kept for another time */
     if (effects != seen) return;
     int n = real_found.n, *at = NEWN(int, n + 1);
     at[0] = n;
