@@ -3438,7 +3438,18 @@ static int bk_run(int argc, char **argv) {
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
     char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
-    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version, 0);   /* @VERSION, from the pin's release if it is the pin's (#318) */
+    BkList index = bk_index_if(NULL, 0);
+    /* @VERSION, from the pin's release if it is the pin's (#318); a bare name,
+       the latest release's version (#1682), with no index the installed one. */
+    const char *dir = root ? root : "";
+    BkChecker *newest = !version && index.release ? bk_find(&index, name, NULL) : NULL;
+    if (newest) {
+        const char *release = NULL, *sha = NULL;
+        bk_pin(dir, name, &release, &sha);
+        version = newest->version;
+        if (release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
+    } else if (!version) dir = NULL;
+    BkChecker c = bk_resolve(dir, name, version, 0);
     CliJson *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = cli_json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
@@ -3446,9 +3457,10 @@ static void bk_pin_write(const char *name, const char *version) {
     const char *ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *orel = ov ? cli_json_str(old, "release") : NULL;
     CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
+    const char *kept = cli_json_str(h, bk_target());   /* also of an install the pin was not asked about (#1659) */
+    if (kept && strcmp(kept, c.sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; %s is left as it was", name, c.version, c.sha, kept, path);
     /* every system's hash in the release's index, so a pin made here protects
        the others; none it has is changed */
-    BkList index = bk_index_if(NULL, 0);
     if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
     if (!index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
     for (int i = 0; index.release && i < index.all->n; i++) {
