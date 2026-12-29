@@ -36056,7 +36056,7 @@ static int search(void) {
             /* the successor, which an ALIAS or SYMMETRY may have printed as made,
                kept as printing the behavior fills succ again */
             Value **next = outside && bad < 0 && (nsymmetry || alias_name) ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
-            int found = next && (!viewed || !nsymmetry) && alias_finds(expanding, next);
+            int found = next && alias_finds(expanding, next);
             if (!found && !nsymmetry) next = NULL;
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
                 /* a constraint TLC cannot fingerprint, or a successor its ALIAS
@@ -36067,7 +36067,7 @@ static int search(void) {
                 if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
                 else next_as_made = found, print_trace(expanding, found ? next : error_state, cur_action), next_as_made = 0;
                 /* between the two, the error printing it threw */
-                if (viewed && !(found && !nsymmetry) && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
+                if (viewed && !found && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
                 else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
             int lost = bad >= 0 && state_parent(expanding) >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
