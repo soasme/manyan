@@ -5,6 +5,7 @@ A trace TLC prints should be a behavior of its specification. Those that
 are not are listed below with why; any other is a bug in ref or in TLC,
 and fails. The rest are counted by what ref answers."""
 import collections, pathlib, re, shutil, subprocess, sys, tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 # Traces ref says are not behaviors, and why.
 NOT_BEHAVIORS = {

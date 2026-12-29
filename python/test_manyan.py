@@ -111,6 +111,13 @@ class TestResult(unittest.TestCase):
                     with self.assertRaises(KeyboardInterrupt):
                         manyan.check(Path(d, "W"), workers=workers, timeout=60, no_te_spec=1)
                     self.assertLess(time.monotonic() - began, 30)
+                # and a signal another thread gets, as the kernel may give it (#1695)
+                sender = threading.Timer(1, lambda: signal.pthread_kill(threading.get_ident(), signal.SIGALRM))
+                began = time.monotonic()
+                sender.start()
+                with self.assertRaises(KeyboardInterrupt):
+                    manyan.check(Path(d, "W"), timeout=60, no_te_spec=1)
+                self.assertLess(time.monotonic() - began, 30)
             finally:
                 signal.setitimer(signal.ITIMER_REAL, 0)
                 signal.signal(signal.SIGALRM, was)

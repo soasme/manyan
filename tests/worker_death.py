@@ -34,6 +34,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 CASES = {   # a model, and the seconds before a worker is killed, None for once they idle
     # levels of 30000 states, each state slow: the workers are busy

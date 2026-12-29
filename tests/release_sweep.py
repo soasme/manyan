@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import spec_runner
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ROOT = spec_runner.ROOT
 EXPECTED = ROOT / "tests/release_sweep.json"
