@@ -1996,7 +1996,7 @@ static void tl_add_file(TlPackage *p, const char *path) {
 static void tl_check_lists(const char *who, CliJson *m) {
     CliJson *modules = cli_json_get(m, "modules"), *files = cli_json_get(m, "files");
     if (modules && modules->kind != 'a') tl_die("%s: \"modules\" is not an array of paths", who);
-    if (files && files->kind != 'a') tl_die("%s: \"files\" is not an array of paths", who);
+    if (files && files->kind != 'a') tl_die("%s: \"files\" lists what is not a module's: it is not an array", who);
     for (int i = 0; modules && i < modules->n; i++) {
         const char *path = modules->v[i]->kind == 's' ? modules->v[i]->s : "";
         if (!tl_module_file(path)) tl_die("%s: not a module's path: %s", who, path);

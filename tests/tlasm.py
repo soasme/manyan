@@ -410,7 +410,7 @@ def format_refusals(manyan, base):
                        ('{"tlasm": 1, "dependencies": {}, "dependencies": {}}', 'has "dependencies" twice'),
                        ('{"tlasm": 1, "x": ' + "[" * 64 + "]" * 64 + "}", "is not valid JSON"),
                        ('{"tlasm": 1, "modules": ["../x.tla"]}', "not a module's path: ../x.tla"),
-                       ('{"tlasm": 1, "files": true}', '"files" is not an array of paths'),
+                       ('{"tlasm": 1, "files": true}', "it is not an array"),
                        ('{"tlasm": 1, "files": ["A.tla"]}', "lists what is not a module's")):
         manifest.write_text(text)
         p.fails("-lock", says=[says])
