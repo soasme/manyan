@@ -679,7 +679,7 @@ syntax "tla_lo " term : tactic
 macro_rules
   | `(tactic| tla_grind $h) => `(tactic| tla_bounded 100000 (
     try tla_str_ne $h
-    grind (splits := 64) (instances := 450) [holds_mem_intvl' $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+    grind (splits := 64) (instances := 377) [holds_mem_intvl' $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, ofInt_mem_Nat $h, addint_ofInt $h, subint_ofInt $h,
@@ -1101,6 +1101,6 @@ macro_rules
       -- `tla_close` again runs out of memory on a goal that does not close.
       | tla_bounded 200000 (
           simp only [Spec.cond_eq] at *
-          grind (splits := 8) (instances := 100) [str_inj $h, ofInt_inj $h, update_apply $h])))
+          grind (splits := 8) (instances := 377) [str_inj $h, ofInt_inj $h, update_apply $h])))
 
 end Manyanlib.Ref.Spec
