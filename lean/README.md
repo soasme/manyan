@@ -1544,6 +1544,10 @@ checks, which reject a module and change no definition
 (`flattenParts_unchecked`), so that the kernel computes it; `sem_eq`
 gives the module as written that meaning by `flatOk?` (`modSem_flatOk`),
 of each expression that names none of the names the flattening makes.
+Where the instantiated module's twin (`twinOf`) is not the module, the
+instance is read as written only where the twin defines each name as the
+module does but for writing `WF_v(A)` as `[](...)`, which `den` reads as `default`,
+as it does `WF_` (`twinReads?`, `FlatOf.plainTw`): `tests/ref/InstEn`.
 `DEF I!D` unfolds an instance's definition, as in TLAPS, and what it
 substitutes for a constant or variable is always unfolded: it is no
 definition. `MutexLockI` refines `Lock` through
@@ -1668,9 +1672,10 @@ What the proofs rest on but do not cover, each checked another way:
   (`Manyanlib/Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
   in it, and an `ENABLED` in an instantiated module's own definitions, are
   as Specifying Systems §17.8 has them (`twinOf`: each primed variable
-  under it renamed apart). Not yet: an `ENABLED` in a module the
+  under it renamed apart), a `WF_v` or `SF_v` read as its definition so
+  that its `ENABLED` is renamed so too. Not yet: an `ENABLED` in a module the
   instantiated one `EXTENDS` (`prove` refuses it), one reached through a
-  nested instance's arguments, and `WF_` and `SF_` (#898).
+  nested instance's arguments (#898).
   `prove` replaces each instantiated module with its twin first
   (`modSem_twin`), and proves of the result where flattening then renames
   nothing. `manyan-sem model` marks `ENABLED` instead; `modSem` is proved
