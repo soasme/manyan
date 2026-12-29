@@ -18065,6 +18065,12 @@ static const uint64_t fp_polys[] = {
 };
 static int fp_poly;   /* -fp */
 static uint64_t fp_bytes[256];
+static uint64_t fp_string(uint64_t fp, const char *s);
+static uint64_t fp_string_id(uint64_t fp, int64_t id);
+static uint64_t *str_fpc;        /* each string's fp_string(0, s), by its id */
+static unsigned char *str_fpk;   /* and the bytes it feeds: 0 not known, 255 too many to keep */
+static int cap_str_fp;
+static uint64_t (*fp_shifts[255])[256];   /* M^k of each of a fingerprint's bytes */
 
 static void fp_init(int k) {
     uint64_t power[72], t = 0x8000000000000000ULL, poly = fp_polys[fp_poly = k];
@@ -18074,6 +18080,8 @@ static void fp_init(int k) {
         for (int k = 0; k < 8; k++) if (j & (1 << k)) v ^= power[127 - 7 * 8 - k];
         fp_bytes[j] = v;
     }
+    if (str_fpk) memset(str_fpk, 0, (size_t)cap_str_fp);   /* of another polynomial's */
+    for (int i = 0; i < 255; i++) free(fp_shifts[i]), fp_shifts[i] = NULL;
 }
 
 static uint64_t fp_byte(uint64_t fp, unsigned b) { return (fp >> 8) ^ fp_bytes[(b ^ (unsigned)fp) & 0xFF]; }
@@ -18101,9 +18109,8 @@ static uint64_t fp_big(uint64_t fp, int neg, int n, const uint32_t *w) {
 
 /* A string as Java's: its length and each char in UTF-16, of which TLC
    takes the low byte. */
-static uint64_t fp_string(uint64_t fp, const char *s) {
+static int fp_units(const char *s) {   /* its UTF-16 units, as Java's string has */
     int len = 0;
-    unsigned units[2];
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
         unsigned c = *p++;
         int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
@@ -18111,7 +18118,12 @@ static uint64_t fp_string(uint64_t fp, const char *s) {
         while (more-- && (*p & 0xC0) == 0x80) c = c << 6 | (*p++ & 0x3F);
         len += c >= 0x10000 ? 2 : 1;
     }
-    fp = fp_int(fp_byte(fp, FP_STRING), len);
+    return len;
+}
+
+static uint64_t fp_string(uint64_t fp, const char *s) {
+    unsigned units[2];
+    fp = fp_int(fp_byte(fp, FP_STRING), fp_units(s));
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
         unsigned c = *p++;
         int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0, n = 1;
@@ -18122,6 +18134,43 @@ static uint64_t fp_string(uint64_t fp, const char *s) {
         for (int i = 0; i < n; i++) fp = fp_byte(fp, units[i]);
     }
     return fp;
+}
+
+/* fp_byte is linear over GF(2): fp_byte(fp, b) = M(fp) ^ fp_bytes[b & 0xFF],
+   M(fp) = fp >> 8 ^ fp_bytes[fp & 0xFF]. So a string's k bytes take fp to
+   M^k(fp) ^ fp_string(0, s): kept by its id, and M^k, past 8 steps, by a
+   table of each of fp's bytes. */
+
+static uint64_t fp_shift(uint64_t fp, int k) {
+    if (k <= 8) {
+        while (k--) fp = (fp >> 8) ^ fp_bytes[fp & 0xFF];
+        return fp;
+    }
+    uint64_t (*t)[256] = fp_shifts[k];
+    if (!t) {
+        t = fp_shifts[k] = xmalloc(sizeof(uint64_t[8][256]));
+        for (int j = 0; j < 8; j++)
+            for (int b = 0; b < 256; b++) t[j][b] = fp_shift((uint64_t)b << (8 * j), 8), t[j][b] = fp_shift(t[j][b], k - 8);
+    }
+    uint64_t r = 0;
+    for (int j = 0; j < 8; j++) r ^= t[j][(fp >> (8 * j)) & 0xFF];
+    return r;
+}
+
+static uint64_t fp_string_id(uint64_t fp, int64_t id) {
+    if (id >= cap_str_fp) {
+        int cap = cap_str_fp ? cap_str_fp : 64;
+        while (cap <= id) cap *= 2;
+        str_fpc = xrealloc(str_fpc, sizeof *str_fpc * (size_t)cap), str_fpk = xrealloc(str_fpk, (size_t)cap);
+        memset(str_fpk + cap_str_fp, 0, (size_t)(cap - cap_str_fp));
+        cap_str_fp = cap;
+    }
+    if (!str_fpk[id]) {
+        int units = fp_units(S(id));
+        str_fpk[id] = units < 250 ? (unsigned char)(5 + units) : 255;   /* FP_STRING, its length's 4, its units */
+        str_fpc[id] = fp_string(0, S(id));
+    }
+    return str_fpk[id] < 255 ? fp_shift(fp, str_fpk[id]) ^ str_fpc[id] : fp_string(fp, S(id));
 }
 
 static uint64_t fp_interval(uint64_t fp, int64_t lo, int64_t hi) {
@@ -18135,7 +18184,7 @@ static uint64_t fp_value(uint64_t fp, Value *v) {
     case V_BOOL: return fp_byte(fp_byte(fp, FP_BOOL), v->u.i ? 't' : 'f');
     case V_INT: return fp_integer(fp, v->u.i);
     case V_BIG: return fp_big(fp, v->u.big.neg, v->n, v->u.big.w);
-    case V_STR: return fp_string(fp, S(v->u.i));
+    case V_STR: return fp_string_id(fp, v->u.i);
     case V_MODEL: return fp_int(fp_byte(fp, FP_MODEL), v->u.i + 1);   /* its name's index in TLC's table of them, one after ours */
     case V_TUPLE: case V_FCN:
         fp = fp_int(fp_byte(fp, FP_FCN), v->n);
@@ -20780,7 +20829,7 @@ static uint64_t fp_encoded(uint64_t fp, const char **p) {
         for (int i = 0; i < abs(n); i++) w[i] = (uint32_t)get_int(p);
         return fp_big(fp, n < 0, abs(n), w);
     }
-    case 's': return fp_string(fp, S(get_int(p)));
+    case 's': return fp_string_id(fp, get_int(p));
     case 'm': return fp_int(fp_byte(fp, FP_MODEL), get_int(p) + 1);
     case 'I': { int64_t lo = get_int(p); return fp_interval(fp, lo, get_int(p)); }
     case 'S':
@@ -36622,6 +36671,10 @@ static int same_state(Value **s, Value **t) {
     return 1;
 }
 
+static uint64_t *kept_keys;   /* kept_key's */
+static char *kept_known;
+static int cap_kept_keys;
+
 static States behavior_all, behavior_b;
 /* The behavior so far, then `last` reached by act if it is not NULL, as
    TLC's worker gives it: a state equal to the one before it left out,
@@ -36792,6 +36845,7 @@ static int sim_violates(States *trace) {
     edge_pool_used = 0;
     nstates = nlevels = 0;
     known_states = -1;   /* the values kept are of the behavior before, even of its shape */
+    if (kept_known) memset(kept_known, 0, (size_t)cap_kept_keys);   /* and their keys */
     store.n = 0;
     if (fp_size) memset(fp_table, 0, sizeof(FpSlot) * (size_t)fp_size);
     while (nfp_runs) fp_run_free(&fp_runs[--nfp_runs]);
@@ -41932,6 +41986,19 @@ static Value **state_values(int s) {
     return values;
 }
 
+/* state_key of state s's values, kept once found. */
+static uint64_t kept_key(int s) {
+    if (s >= cap_kept_keys) {
+        int cap = cap_kept_keys ? cap_kept_keys : 1024;
+        while (cap <= s) cap *= 2;
+        kept_keys = xrealloc(kept_keys, sizeof *kept_keys * (size_t)cap), kept_known = xrealloc(kept_known, (size_t)cap);
+        memset(kept_known + cap_kept_keys, 0, (size_t)(cap - cap_kept_keys));
+        cap_kept_keys = cap;
+    }
+    if (!kept_known[s]) kept_keys[s] = state_key(state_values(s)), kept_known[s] = 1;
+    return kept_keys[s];
+}
+
 /* None decoded: each check after the search decodes the states it needs again. */
 static void decoded_reset(void) {
     decoded_full = 0;
@@ -42304,7 +42371,7 @@ static void successors_again(int s) {
     for (int k = 0; k < n; k++) {
         Value **st = (Value **)real_found.v[k];
         int to = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
-        if (to < 0 || state_key(st) != state_key(state_values(to))) return;
+        if (to < 0 || state_key(st) != kept_key(to)) return;
         at[k + 1] = to;
     }
     if (s >= again_cap) {
@@ -45129,7 +45196,7 @@ static void eval_merged_steps(LiveGroup *groups, int n, int s) {
     for (int k = 0; k < found.n; k++) {
         Value **next = (Value **)found.v[k];
         int to = fp_find(fingerprint(next, state_depth(s) + 1), next, state_depth(s) + 1);
-        if (to < 0 || state_key(next) == state_key(state_values(to))) continue;
+        if (to < 0 || state_key(next) == kept_key(to)) continue;
         sigjmp_buf here, *outer = handler;
         handler = &here;
         fp_depth = 0;
@@ -45418,16 +45485,19 @@ static int tlc_real_succ(int s) {
     tlc_vals = xrealloc(tlc_vals, sizeof(Value **) * (size_t)tlc_succ_cap);
     Value ***v = NEWN(Value **, n);
     int *at = NEWN(int, n), *pairs = NEWN(int, 2 * n), *order = NEWN(int, n);
-    uint64_t *fps = NEWN(uint64_t, n), *same = NEWN(uint64_t, n), key = state_key(state_values(s));
+    uint64_t *fps = NEWN(uint64_t, n), *same = NEWN(uint64_t, n), key = kept_key(s);
     char *dup = NEWN(char, n);
+    int *kept = s < again_cap && again_states[s] ? again_states[s] + 1 : NULL;   /* the states kept they are, whose keys and fingerprints are known */
+    if (kept && ntlc_fps < nstates) tlc_fps_fill();
+    int fps_kept = kept && !view_expr && !simulating;   /* a view's may be of the level; a behavior's states are numbered anew */
     for (int k = 0; k < found.n; k++) {
         Value **st = (Value **)found.v[k];
-        uint64_t h = state_key(st);
+        uint64_t h = kept ? kept_key(kept[k]) : state_key(st);
         v[c] = st, same[c] = h, dup[c] = 0, pairs[2 * c] = c;
         for (int i = 0; i < c && !dup[c]; i++) dup[c] = same[i] == h;
         self |= h == key;
-        fps[c] = tlc_state_fp(st, state_depth(s) + 1);
-        at[c++] = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
+        fps[c] = fps_kept ? tlc_fps[kept[k]] : tlc_state_fp(st, state_depth(s) + 1);
+        at[c++] = kept ? kept[k] : fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
     }
     v[c] = state_values(s), at[c] = s;
     int len = 16 * print_mult;
@@ -45674,7 +45744,7 @@ static char *variant_atoms(Value **cur, Value **next, int64_t level) {
 
 /* The variant of state s with the values st, or of the state kept (st NULL). */
 static Variant *variant(int s, Value **st) {
-    uint64_t kept = state_key(state_values(s)), key = st ? state_key(st) : kept;
+    uint64_t kept = kept_key(s), key = st ? state_key(st) : kept;
     for (Variant *v = variants[s]; v; v = v->next) if (v->key == key) return v;
     Variant *v = NEW(Variant);
     *v = (Variant){.state = s, .n = -1, .key = key, .next = variants[s]};
@@ -45699,12 +45769,14 @@ static void variant_expand(Variant *v) {
     reprinting = quiet;
     int n = real_found.n, *to = xmalloc(sizeof(int) * (size_t)(n + 1));
     Value ***st = xmalloc(sizeof(Value **) * (size_t)(n + 1));
+    int *kept = !v->vals && v->state < again_cap && again_states[v->state] ? again_states[v->state] + 1 : NULL;   /* the states kept they are */
     for (int j = 0; j < n; j++) {
         Value **found = (Value **)real_found.v[j];
-        to[j] = fp_find(fingerprint(found, state_depth(v->state) + 1), found, state_depth(v->state) + 1);
         st[j] = NULL;
+        if (kept) { to[j] = kept[j]; continue; }
+        to[j] = fp_find(fingerprint(found, state_depth(v->state) + 1), found, state_depth(v->state) + 1);
         uint64_t key = state_key(found);
-        if (to[j] < 0 || key == state_key(state_values(to[j]))) continue;
+        if (to[j] < 0 || key == kept_key(to[j])) continue;
         for (Variant *o = variants[to[j]]; o && !st[j]; o = o->next) if (o->key == key) st[j] = o->vals;
         if (st[j]) continue;
         arena = saved;
@@ -46797,7 +46869,7 @@ static int view_hides(void) {
         for (int k = 0; k < real_found.n && !hides; k++) {
             Value **st = (Value **)real_found.v[k];
             int to = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
-            hides = to < 0 || state_key(st) != state_key(state_values(to));
+            hides = to < 0 || state_key(st) != kept_key(to);
         }
         region_close(region);
         if (saved != &scratch_arena) arena_reset(&scratch_arena);   /* what a kept value held, as holds_in drops it */
@@ -55682,7 +55754,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap); Z(kept_keys); Z(kept_known); Z(cap_kept_keys); Z(str_fpc); Z(str_fpk); Z(cap_str_fp); Z(fp_shifts);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
