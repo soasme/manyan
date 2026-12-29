@@ -248,7 +248,7 @@ static void place(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {
         put(t, "w = NXT(%lld), at = 0;\n", (long long)x->k);
         return;
     }
-    put(t, "A->fail();\n");
+    put(t, "A->place(T[%d], &w, &at);\n", tnum(u, x->ln));
 }
 
 static void w_read(ManyanCompUnit *u, Text *t, const ManyanCompNode *x) {

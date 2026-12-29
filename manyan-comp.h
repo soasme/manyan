@@ -59,7 +59,8 @@ enum {
     LN_RANK,     /* a[1], an LN_EQ or LN_INSET of a[0], an atom read, and a constant: by a[0]'s rank, kept in tab */
     LN_ELEMS,    /* the elements of the set a[0], an id, as a domain */
     LN_SAME,     /* variables dom[0..ndom) have equal values in the state and the successor */
-    LN_EQUIV
+    LN_EQUIV,
+    LN_FILTER    /* {m \in a[0] : a[1]}, a[0] a subset's place, m in slot: a place of its layout, in words of its own */
 };
 /* Statements: the generator's ways (gen_untracked), in its order. */
 enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };
@@ -93,7 +94,8 @@ struct ManyanCompNode {
     void (*assign_to)(void *ln, uint64_t *w); int (*assign_holds)(void *ln); int (*formula)(void *ln, int by_gen); \
     int (*bool_id)(int b); int (*int_id)(int64_t v); int64_t (*dot)(void *ln, int id); int64_t (*toint_rank)(void *ln, int k); \
     int (*rank_id)(void *layout, int id); int (*rank_put)(void *layout, int id); \
-    void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v);
+    void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
+    void (*place)(void *ln, uint64_t **w, int64_t *at);
 typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
 
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */

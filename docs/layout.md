@@ -208,6 +208,13 @@ gave it back.
 - **Filters.** `\E m \in S : P(m) /\ ...` over a subset, P reading only m,
   remembers for each element of S's universe whether P holds, and skips
   those where it does not: the engine finds P false there and goes on.
+  `{m \in S : P(m)}` over a subset is a subset of the same universe, in
+  words of its own, which a quantifier, `\in` or a read take as they take
+  a variable's.
+- **The engine's parts.** What does not lower is the engine's, with what
+  it reads lowered as its inputs: a bound name, a variable read whole, a
+  LET's definition without parameters; a call whose body does not lower
+  is the engine's call of its arguments.
 
 ## Plan
 
@@ -284,4 +291,6 @@ Measured so far: `\A` with a generating body lowers (Decide), and a whole
 variable is read once a state: PaxosCommit 17 of 19 actions, lower 37.6G
 cycles to the engine's 42.4 (plain -O2). Phase2a's filter given to the
 engine as eval cost 60G: a filter over a subset needs its own packed form
-(a bitset of the same universe) before it pays.
+(a bitset of the same universe) before it pays. With that form all 19
+lower (2026-12-29), at the same time as 17: Phase2a's set read as an id
+for `Maximum`, and the fingerprint, are now its cost.

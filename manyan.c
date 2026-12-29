@@ -27654,7 +27654,8 @@ struct Ln {
     int64_t k;           /* LN_CONST: the value; LN_SLOT: its slot; LN_VAR: the variable; LN_FIELD, LN_DOT: the field's name */
     Layout *l;           /* a place's layout */
     int *dom, ndom;      /* LN_EXISTS, LN_FORALL over a constant set, LN_INSET: its ids' classes (LN_INSET: a bitmap by class) */
-    int slot;            /* LN_EXISTS, LN_FORALL: the bound slot */
+    int slot;            /* LN_EXISTS, LN_FORALL, LN_FILTER: the bound slot */
+    uint64_t *words;     /* LN_FILTER: the subset it makes */
     int *tab, ntab;      /* LN_DOT: id -> id + 1, 0 unknown, -1 none */
     Expr *e;             /* LN_EVAL: the expression, in c, its inputs a[i] bound to defs[i] */
     Ctx c;
@@ -27740,6 +27741,29 @@ static void ly_filter(Ln *q, Ln **conj, int n, int stmt);
 static Ln *ly_val(Ln *x);
 static int ly_free_vars;   /* ly_free takes a state variable for an input, read whole */
 
+static Ln *ly_let_call(Def *d, Expr *e, Ctx c, LyEnv *env, Ln *(*how)(Expr *, Ctx, LyEnv *));
+
+/* e, a call of a LET's definition without parameters: one of in, lowered
+   in its scope, if it lowers; the engine binds it as let_env would. */
+static int ly_free_let(Expr *e, Ctx c, LyEnv *env, LyEnv **in) {
+    Def *d = e->def;
+    if (d->kind != D_OP || d->nparams || ly_priming) return 0;
+    for (LyEnv *q = *in; q; q = q->next) if (q->d == d) return 1;
+    LyEnv *p = env;
+    while (p && !(p->let && p->d == d)) p = p->next;
+    if (!p) return 0;
+    sigjmp_buf here, *was = ly_fail_to;
+    int vars = ly_free_vars;
+    ly_fail_to = &here, ly_free_vars = 0;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_free_vars = vars; return 0; }
+    Ln *x = ly_val(ly_let_call(d, e, c, env, ly_lower));
+    ly_fail_to = was, ly_free_vars = vars;
+    LyEnv *q = xcalloc(1, sizeof *q);
+    *q = (LyEnv){.d = d, .n = x, .next = *in};
+    *in = q;
+    return 1;
+}
+
 static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     if (!e) return 1;
     if (depth > 64) return 0;
@@ -27772,6 +27796,11 @@ static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     }
     case K_CALL: {
         Def *d = e->def;
+        if (d->local == 2 && !d->replacement) {
+            for (LyEnv *p = env; p; p = p->next) if (p->let && p->d == d) return ly_free_let(e, c, env, in);
+            if (env_find(c.env, d)) return 0;
+            break;   /* a LET's within e: the engine binds it */
+        }
         Ctx at = c;
         LyEnv *within = env;
         if (d->replacement) d = d->replacement, at = (Ctx){NULL, NULL}, within = NULL;   /* the configuration's, of the root module */
@@ -27781,6 +27810,13 @@ static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     }
     case X_NUM: case X_STR: case X_BOOL: case X_SETENUM: case X_TUPLE: case X_RECORD: case X_RCDSET: case X_FCNSET:
     case X_FCN: case X_APPLY: case X_DOT: case X_EXCEPT: case X_FILTER: case X_MAP: case X_FORALL: case X_EXISTS:
+    case X_LET:
+        for (int i = 0; i < e->ndefs; i++) {
+            Def *d = e->defs[i];
+            if (!ly_free(d->body, c, env, in, depth + 1)) return 0;
+            for (int j = 0; j < d->nb; j++) if (!ly_free(d->bounds[j].set, c, env, in, depth + 1)) return 0;
+        }
+        break;
     case X_CHOOSE: case X_IF: case X_CASE: case K_BOOLEAN: case K_STRINGSET: case K_AND: case K_OR: case K_NOT:
     case K_IMPLIES: case K_EQUIV: case K_EQ: case K_NEQ: case K_IN: case K_NOTIN: case K_CUP: case K_CAP:
     case K_SETMINUS: case K_SUBSETEQ: case K_SUBSET: case K_UNION: case K_DOMAIN: case K_TIMES:
@@ -27955,6 +27991,19 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
     return ly_lower(d->body, c, inner);
 }
 
+/* e, a call of d: its body lowered, or, if that fails, the engine's call
+   over the arguments lowered. */
+static Ln *ly_call_or_engine(Def *d, Expr *e, Ctx c, LyEnv *env) {
+    sigjmp_buf here, *was = ly_fail_to;
+    Ln *at = ly_at;
+    int priming = ly_priming;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_at = at, ly_priming = priming; return ly_generic(e, c, env); }
+    Ln *x = ly_call(d, e->args, e->n, c, env, e);
+    ly_fail_to = was;
+    return x;
+}
+
 /* v enumerated, if it is a set small enough to bind over; else NULL. */
 static Value *ly_enumerated(Value *v) {
     EvalState es = eval_save();
@@ -28007,6 +28056,21 @@ static int ly_bounds(Expr *e, Def ***defs, Expr ***sets) {
     for (int i = 0, j = 0; i < e->nb; i++)
         for (int m = 0; m < e->bounds[i].n; m++, j++) (*defs)[j] = e->bounds[i].defs[m], (*sets)[j] = e->bounds[i].set;
     return total;
+}
+
+/* {m \in S : P}, e, S a subset: a place of S's layout. */
+static Ln *ly_set_filter(Expr *e, Ctx c, LyEnv *env) {
+    if (e->nb != 1 || e->bounds[0].tuple || e->bounds[0].n != 1 || !e->bounds[0].set) return ly_generic(e, c, env);
+    Ln *s = ly_lower(e->bounds[0].set, c, env);
+    if (s->t != LT_P || s->l->kind != LY_SUBSET) return ly_generic(e, c, env);
+    Ln *x = ln_new(LN_FILTER, LT_P, 2);
+    x->a[0] = s, x->l = s->l, x->slot = ly_nslots++;
+    Ln *m = ln_new(LN_SLOT, LT_ID, 0);
+    m->k = x->slot;
+    LyEnv *p = xcalloc(1, sizeof *p);
+    *p = (LyEnv){.d = e->bounds[0].defs[0], .n = m, .next = env};
+    x->a[1] = ly_bool(ly_lower(e->args[0], c, p));
+    return x;
 }
 
 /* A quantifier op of e over its names to the i-th, around what body lowers
@@ -28241,6 +28305,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
     }
     case X_EXISTS: return ly_quantifier(LN_EXISTS, e, c, env, ly_lower_b);
     case X_FORALL: return ly_quantifier(LN_FORALL, e, c, env, ly_lower_b);
+    case X_FILTER: return ly_set_filter(e, c, env);
     case X_IF:
         x = ln_new(LN_IF, LT_B, 3);
         x->a[0] = ly_lower_b(e->args[0], c, env);
@@ -28253,7 +28318,8 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind == D_VAR) ly_fail();
-        if (d->local == 2) return ly_let_call(d, e, c, env, ly_lower);   /* a LET's definition: in its scope */
+        if (d->local == 2 && d->kind == D_OP) return ly_let_call(d, e, c, env, ly_lower);   /* a LET's definition: in its scope */
+        if (d->local == 2) return ly_generic(e, c, env);
         char op = d->intop ? d->intop : d->native == n_mod ? '%' : d->native == n_div ? '/' : 0;
         if (op && e->n == 2 && !e->def->replacement) {
             x = ln_new(LN_INT, strchr("<l>g", op) ? LT_B : LT_I, 2);
@@ -28262,7 +28328,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
             return x;
         }
         if (e->n == 0 && d->kind == D_OP && !d->native && constant_def(d)) return ly_generic(e, c, env);
-        return ly_call(d, e->args, e->n, c, env, e);
+        return ly_call_or_engine(d, e, c, env);
     }
     default:
         return ly_generic(e, c, env);
@@ -28461,6 +28527,18 @@ static LyPlace ly_place(Ln *x) {
         return p;
     case LN_TARGET:
         return (LyPlace){ly_next[x->k], 0};
+    case LN_FILTER: {   /* a[0]'s bits whose element passes a[1] */
+        LyPlace s = ly_spot(x->a[0]);
+        Layout *l = x->l;
+        size_t words = (size_t)(l->bits + 63) / 64;
+        if (!x->words) x->words = xmalloc(words * sizeof(uint64_t));
+        memset(x->words, 0, words * sizeof(uint64_t));
+        for (int r = ly_next_rank(s, l->n, -1); r >= 0; r = ly_next_rank(s, l->n, r)) {
+            ly_frame[x->slot] = ly_rid(l->sub[0], r);
+            if (ly_b(x->a[1])) x->words[(1 + r) >> 6] |= (uint64_t)1 << ((1 + r) & 63);
+        }
+        return (LyPlace){x->words, 0};
+    }
     }
     ly_fail();
 }
@@ -29725,10 +29803,11 @@ static int cr_rank_id(void *l, int id) { return ly_rank_id(l, id); }
 static int cr_rank_put(void *l, int id) { return ly_rank_put(l, id); }
 static void cr_write(void *l, uint64_t *w, int64_t at, int id) { ly_write(l, w, at, id); }
 static void cr_write_int(void *l, uint64_t *w, int64_t at, int64_t v) { ly_write_int(l, w, at, v); }
+static void cr_place(void *x, uint64_t **w, int64_t *at) { LyPlace p = ly_place(x); *w = p.w, *at = p.at; }
 static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
                                cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
-                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int};
+                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place};
 
 /* x as the compiler takes it. */
 static ManyanCompNode *ly_comp_node(Ln *x) {
