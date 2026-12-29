@@ -504,7 +504,8 @@ The lock file is the same either way.
 Every other source (`ssh://`, `user@host:path`, `file://`, any other host)
 is read by running `git`, with its configuration: credential helpers,
 `url.insteadOf`, proxies. So is a package on those two hosts when its
-archive will not do: the request fails, a file is not in it, or a
+archive will not do: the request fails, the archive is not whole (a tar
+ends in two blocks of zeros), a file is not in it, or a
 `.gitattributes` of the commit would change what an archive holds
 (`export-subst`, `export-ignore`, `eol`, `ident`,
 `working-tree-encoding`). A `.gitattributes` may leave itself out of the

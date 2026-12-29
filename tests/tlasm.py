@@ -17,6 +17,7 @@ With --sshd, also an sshd started on 127.0.0.1, skipped where there is none.
 import argparse
 import getpass
 import hashlib
+import gzip
 import json
 import os
 import re
@@ -25,6 +26,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import tarfile
 import sys
 import tempfile
 import time
@@ -1272,6 +1274,14 @@ def forge(manyan, base):
     publish("github.com", "o/linked", linked, [pointed])
     for path, repo, commit in hidden:
         publish("github.com", path, repo, [commit])
+    # an archive cut between two entries, in a whole gzip stream
+    cut = Repo(base, "cut")
+    short = cut.commit({"A.tla": module("A"), "B.tla": module("B")}, "v1.0.0")
+    publish("github.com", "o/cut", cut, [short])
+    archive = web / "github.com/o/cut/archive" / f"{short}.tar.gz"
+    with tarfile.open(archive) as tar:
+        last = tar.getmembers()[-1].offset
+    archive.write_bytes(gzip.compress(gzip.decompress(archive.read_bytes())[:last]))
     env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
 
     def run(p, *args, status=0, says=()):
@@ -1313,6 +1323,8 @@ def forge(manyan, base):
     shutil.rmtree(p.dir / "tlasm_modules")
     run(p, "-sync", status=255, says=["do not have tlasm.lock's hash"])
 
+    q = Project(manyan, base, "cut", {"cut": {"git": "https://github.com/o/cut", "version": "^1.0.0"}})
+    run(q, "-sync", status=255, says=["https://github.com/o/cut needs git, which is not on PATH"])
     q = Project(manyan, base, "linked", {})
     run(q, "-add", "https://github.com/o/linked", says=["installed 1 package"])
     # both transports install what the commit holds, whatever its attributes
