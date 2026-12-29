@@ -1,0 +1,32 @@
+# The design specs in specs/: Manyan must pass every config, and TLC must print the same report.
+name: specs
+
+on:
+  push:
+    branches: [main]
+    paths: ["specs/**", ".github/workflows/specs.yml"]
+  pull_request:
+    paths: ["specs/**", ".github/workflows/specs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manyan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-specs
+  tlc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/tla-tools
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: make test-specs-tlc
