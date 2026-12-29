@@ -73,7 +73,7 @@ def main():
         status, out = run("-metadir", "m", "-fpmem", str(64 << 20), "-fpstop")
         check(status == 0 and f"{STATES} distinct states found" in out, f"under the budget: exit {status}:\n{out[-2000:]}")
         said = re.search(r"the fingerprint set held (\d+) states, at ([\d.]+) bytes a state", out)
-        check(said and int(said[1]) == STATES and float(said[2]) == 10, f"under the budget: no size:\n{out[-2000:]}")
+        check(said and int(said[1]) == STATES and float(said[2]) == 8.8, f"under the budget: no size:\n{out[-2000:]}")
         plain = run("-metadir", "m", "-fpmem", str(64 << 20))[1]
         same = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*|^  (?:calculated|based on).*", t, re.M)
         check(same(out) == same(plain), f"under the budget: not as without -fpstop: {same(out)}, {same(plain)}")
@@ -97,6 +97,17 @@ def main():
             said = re.search(r"projection: about ([\d.e+]+) states in all", p.stderr)
             check(p.returncode == 123 and "level " in p.stderr and bool(said) == projected, f"-fpmem {mem}M: {p.returncode}:\n{p.stderr}")
             check(not said or 8 ** 7 / 2 <= float(said[1]) <= 8 ** 7 * 2, f"-fpmem {mem}M: {p.stderr}")
+        # a set of 7-byte slots, filled and then recovered: the counts and the closest fingerprints, read back from the slots, as with none
+        counts = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*|^  (?:calculated|based on).*", t, re.M)
+        status, out = run("-workers", "4", "-metadir", "m", "-fpmem", str(15 << 20), "-fpstop", "Cube")
+        said = re.search(FULL, out)
+        check(status == 123 and said and int(said[1]) == int((15 << 20) / 8.75) - 1 and float(said[2]) == 8.8, f"7-byte slots: {status}:\n{out[-2000:]}")
+        left = [p for p in Path(d, "m").rglob("checkpoint")]
+        check(len(left) == 1, f"7-byte slots, no checkpoint: {left}")
+        status, out = run("-metadir", "m", "-fpmem", str(64 << 20), "-fpstop", "-recover", str(left[0].parent), "Cube")
+        plain = run("-metadir", "m2", "-fpmem", str(64 << 20), "Cube")[1]
+        check(status == 0 and counts(out) == counts(plain), f"7-byte slots, recovered: {status}: {counts(out)}, not {counts(plain)}")
+        shutil.rmtree(Path(d, "m"), ignore_errors=True)
         # with workers, no state past the budget, though a level holds many
         for workers in "1", "4":
             status, out = run("-workers", workers, "-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "Cube")
@@ -114,7 +125,7 @@ def main():
             # a set of more states than an int counts, mapped and hardly touched; and no more than 2^30 with coverage, which counts them with one
             Path(d, "Tiny.tla").write_text("---- MODULE Tiny ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 100\n====\n")
             Path(d, "Tiny.cfg").write_text("INIT Init\nNEXT Next\n")
-            for extra, room in ([], 1200000000), (["-workers", "4"], 1200000000), (["-coverage", "1"], (1 << 30) - 1):
+            for extra, room in ([], 1600000000), (["-workers", "4"], 1600000000), (["-coverage", "1"], (1 << 30) - 1):
                 p = subprocess.run([manyan, "-metadir", "m", "-fpmem", "12000000000", "-fpstop", *extra, "Tiny"], cwd=d, capture_output=True, text=True)
                 check(p.returncode == 0 and f"room for {room} states" in p.stderr, f"{extra} room: {p.returncode}:\n{p.stdout}{p.stderr}")
         # where states are asked for by fingerprint, as liveness's steps are, the table with their indexes

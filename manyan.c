@@ -20909,11 +20909,18 @@ static int fp_size;
 static int64_t fp_cap;        /* the slots the table may grow to, then its states go to the file; 0 for no end */
 static double fp_budget;      /* -fpmem's bytes, with -metadir */
 /* -fpstop, where nothing asks which state a fingerprint is: in place of the
-   table and fp_recent, the fingerprints alone, 8 bytes a slot, four slots
-   in five used, all of -fpmem's size at once. fp_cap is then twice the
-   states they hold, as where half the table is used. */
-static uint64_t *fp_compact;
+   table and fp_recent, the fingerprints alone, four slots in five used,
+   all of -fpmem's size at once. fp_cap is then twice the states they hold,
+   as where half the table is used.
+
+   A slot is fp_width bytes. Of 8, it is the fingerprint itself, 0 an empty
+   one. Of 6 or 7, fingerprint fp goes d slots past fp % fp_slots, its home,
+   in a slot holding, from the top, a bit set, fp / fp_slots and d in
+   fp_dbits bits: home and quotient are the whole fingerprint, so none is
+   lost. No entry moves once written (specs/fpstop/Fptable.tla). */
+static unsigned char *fp_compact;
 static size_t fp_slots;
+static int fp_width, fp_dbits;
 static int fp_spilled;        /* the states in the runs; the table has the later ones */
 static int intern_frozen;     /* workers are at a level: the tables keep their size */
 static uint64_t *fp_recent;   /* with runs, the table's states' fingerprints, from the first not in them: no record is read */
@@ -20966,18 +20973,79 @@ static int fp_find_run(const FpRun *r, uint64_t fp, Value **st, int64_t level) {
     return -1;
 }
 
-/* fp's slot in fp_compact, or the empty one it goes in; 0 is kept as
-   another fingerprint, as two of one fingerprint are one state. */
-static uint64_t *compact_slot(uint64_t fp) {
-    size_t j = (size_t)((fp = fp ? fp : ~fp) % fp_slots);
-    while (fp_compact[j] && fp_compact[j] != fp) j = j + 1 < fp_slots ? j + 1 : 0;
-    return &fp_compact[j];
+/* The bits of the largest quotient of a fingerprint by slots. */
+static int quotient_bits(size_t slots) {
+    int bits = 0;
+    for (uint64_t q = UINT64_MAX / slots; q; q >>= 1) bits++;
+    return bits;
+}
+
+/* Slot j's value, 0 where empty. The top byte, set last, says the rest is
+   there: a worker reads the table as the search inserts. */
+static inline uint64_t slot_read(size_t j) {
+    if (fp_width == 8) return ((const uint64_t *)fp_compact)[j];
+    const unsigned char *p = fp_compact + j * (size_t)fp_width;
+    unsigned char top = atomic_load_explicit((const _Atomic unsigned char *)(p + fp_width - 1), memory_order_acquire);
+    if (!top) return 0;
+    uint64_t v = (uint64_t)top << 8 * (fp_width - 1);
+    for (int i = 0; i < fp_width - 1; i++) v |= (uint64_t)p[i] << 8 * i;
+    return v;
+}
+
+static void slot_write(size_t j, uint64_t v) {
+    if (fp_width == 8) { ((uint64_t *)fp_compact)[j] = v; return; }
+    unsigned char *p = fp_compact + j * (size_t)fp_width;
+    for (int i = 0; i < fp_width - 1; i++) p[i] = (unsigned char)(v >> 8 * i);
+    atomic_store_explicit((_Atomic unsigned char *)(p + fp_width - 1), (unsigned char)(v >> 8 * (fp_width - 1)), memory_order_release);
+}
+
+/* Whether fp is in fp_compact: 1; 0, with the empty slot it goes in and
+   that slot's value in *at and *v; -1, further from home than a slot can
+   say. Of 8 bytes, 0 is kept as another fingerprint, as two of one
+   fingerprint are one state. */
+static int compact_find(uint64_t fp, size_t *at, uint64_t *v) {
+    if (fp_width == 8 && !fp) fp = ~fp;
+    size_t j = (size_t)(fp % fp_slots);
+    uint64_t want = fp, step = 0, last = UINT64_MAX;
+    if (fp_width < 8) {
+        want = (uint64_t)1 << (8 * fp_width - 1) | (fp / fp_slots) << fp_dbits;
+        step = 1, last = ((uint64_t)1 << fp_dbits) - 1;
+    }
+    for (uint64_t d = 0;; d++, want += step) {
+        uint64_t held = slot_read(j);
+        if (!held) {
+            if (at) *at = j, *v = want;
+            return 0;
+        }
+        if (held == want) return 1;
+        if (d == last) return -1;
+        j = j + 1 < fp_slots ? j + 1 : 0;
+    }
+}
+
+/* fp_compact's room: slots of the fewest bytes that take -fpmem's size and
+   leave 12 bits or more for the distance from home, else of 8; four in five
+   of them for states, at most `most`. */
+static void compact_alloc(double most) {
+    double states = 0;
+    for (fp_width = 6; fp_width <= 8; fp_width++) {
+        states = fp_budget / (fp_width * 1.25);
+        states = states < most ? states : most;
+        fp_slots = (size_t)(int64_t)states * 5 / 4 + 1;
+        fp_dbits = 8 * fp_width - 1 - quotient_bits(fp_slots);
+        if (fp_width == 8 || fp_dbits >= 12) break;
+    }
+    fp_cap = 2 * (int64_t)states;
+    /* 8 bytes a slot, of which those past fp_width stay untouched until
+       least_fp_distance needs them */
+    size_t bytes = 8 * fp_slots + 8;
+    fp_compact = nworkers > 1 ? shared(bytes) : mapped(bytes);
 }
 
 /* fp_find; wide: whether -fpwidth. Each of the two is compiled for itself,
    as the further bits' cost the search without them would pay. */
 static inline __attribute__((always_inline)) int fp_probe(uint64_t fp, Value **st, int64_t level, int wide) {
-    if (!wide && fp_compact) return *compact_slot(fp) ? 0 : -1;   /* 0 for any: it keeps no index */
+    if (!wide && fp_compact) return compact_find(fp, NULL, NULL) == 1 ? 0 : -1;   /* 0 for any: it keeps no index */
     if (!fp_size) return -1;
     for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
         if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp &&
@@ -21000,7 +21068,7 @@ static int fp_find(uint64_t fp, Value **st, int64_t level) {
 /* Asks for what fp_find(fp) reads first: its slot; with record, the slot
    at hand, the fingerprint of the state there. */
 static inline void fp_prefetch(uint64_t fp, int record) {
-    if (fp_compact) __builtin_prefetch(&fp_compact[(fp ? fp : ~fp) % fp_slots]);
+    if (fp_compact) __builtin_prefetch(fp_compact + (fp_width == 8 && !fp ? ~fp : fp) % fp_slots * (size_t)fp_width);
     if (!fp_size) return;
     FpSlot *slot = &fp_table[fp & (uint64_t)(fp_size - 1)];
     if (!record) __builtin_prefetch(slot);
@@ -21297,7 +21365,7 @@ static StateId expanded;
 /* The bytes of fingerprint set a state found takes. */
 static int fp_sorted;   /* the table's size, once least_fp_distance has put its fingerprints in order */
 static double fp_bytes_each(void) {
-    if (fp_compact) return (double)fp_slots * sizeof *fp_compact / (fp_cap / 2);   /* when full */
+    if (fp_compact) return (double)fp_slots * fp_width / (fp_cap / 2);   /* when full */
     return ((double)(fp_size ? fp_size : fp_sorted) * sizeof(FpSlot) + (double)nstates * (double)(sizeof *fp_recent + sizeof *fp_wide * (size_t)fp_more)) / (nstates ? nstates : 1);
 }
 
@@ -21387,19 +21455,18 @@ static void fp_insert(StateId idx) {
        moves nothing, ends the check at the first state past its budget */
     if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
     if (!fp_compact && !fp_size && compact_set()) {
-        double states_held = fp_budget / 10;   /* the records end at MAX_RECORDS */
-        double most = big_search() ? (double)MAX_RECORDS : (double)(MAX_STATES / 2);
-        fp_cap = 2 * (int64_t)(states_held < most ? states_held : most);
+        compact_alloc(big_search() ? (double)MAX_RECORDS : (double)(MAX_STATES / 2));   /* the records end at MAX_RECORDS */
 #ifdef MANYAN_STATE_BASE
         if (getenv("MANYAN_SAY_STATE_BASE")) fprintf(stderr, "manyan: room for %" PRId64 " states\n", fp_cap / 2);
 #endif
-        fp_slots = (size_t)(fp_cap / 2) * 5 / 4 + 1;
-        fp_compact = nworkers > 1 ? shared(sizeof *fp_compact * fp_slots) : mapped(sizeof *fp_compact * fp_slots);
         fp_gen++;   /* workers forked before have it not */
     }
     if (fp_compact) {
-        uint64_t fp = state_fp(idx);
-        *compact_slot(fp) = fp ? fp : ~fp;
+        size_t at;
+        uint64_t v;
+        int found = compact_find(state_fp(idx), &at, &v);
+        if (found < 0) fp_overflow();   /* 4096 slots from home or more: taken as full */
+        else if (!found) slot_write(at, v);
         return;
     }
     if ((nstates - fp_spilled + 1) * 2 >= fp_size) {
@@ -23300,15 +23367,43 @@ static void sort_fps(uint64_t *a, size_t n, int shift) {
     }
 }
 
+/* fp_compact's fingerprints, written as 64 bits each from its start, in no
+   order, and their number. The slots are first moved up past where a
+   fingerprint of 8 bytes would reach one not read yet. */
+static int64_t compact_drain(void) {
+    size_t width = (size_t)fp_width, up = 0;
+    int64_t n = 0;
+    for (size_t j = 0; j < fp_slots; j++)
+        if (slot_read(j) && 8 * (size_t)++n > width * (j + 1) + up) up = 8 * (size_t)n - width * (j + 1);
+    up = (up + 7) & ~(size_t)7;
+    memmove(fp_compact + up, fp_compact, width * fp_slots);
+    unsigned char *base = fp_compact;
+    uint64_t *out = (uint64_t *)base;
+    fp_compact = base + up;
+    n = 0;
+    for (size_t j = 0; j < fp_slots; j++) {
+        uint64_t v = slot_read(j);
+        if (!v) continue;
+        if (fp_width < 8) {
+            size_t d = (size_t)(v & (((uint64_t)1 << fp_dbits) - 1));
+            uint64_t q = (v ^ (uint64_t)1 << (8 * fp_width - 1)) >> fp_dbits;
+            v = q * fp_slots + (j >= d ? j - d : j + fp_slots - d);
+        }
+        out[n++] = v;
+    }
+    fp_compact = base;
+    return n;
+}
+
 /* The least distance between two of the fingerprints, as TLC's checkFPs:
    of the runs', in order already, the table's, and those PickSuccessor
    marked. It takes no memory: the table, at most half full, becomes its
    fingerprints in order, so no state can be looked up after. */
 static uint64_t least_fp_distance(void) {
     int64_t n = 0;   /* fp_compact's can be past an int's */
-    uint64_t *table = fp_compact;
+    uint64_t *table = (uint64_t *)fp_compact;
     if (fp_compact)   /* the fingerprints are all it has */
-        for (size_t j = 0; j < fp_slots; j++) { if (fp_compact[j]) fp_compact[n++] = fp_compact[j]; }
+        n = compact_drain();
     else {
         for (int j = 0; j < fp_size; j++) n += fp_table[j].state != 0;
         table = (uint64_t *)fp_table;
