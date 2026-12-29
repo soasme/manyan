@@ -90,6 +90,17 @@ Manyan (`specular run --guidance=docs/specular-guidance.md`), with
   records. A NUL in a name passed the path check (#621), and a short record is
   read past the message (#666).
 
+- The fifth and sixth runs (early 0.37.0, 0.38.0) fixed or filed: with
+  `-workers`, registers and counts of a level (#1466, #1467, #1469), a dead
+  worker's claim (#1474) and `manyan_cancel` at the edges of a check (#1479,
+  #1480); `-partitions` counts and output after a stop (#1670, #1680);
+  `poll` taking EINTR as ready (#1673, #1738); tlasm writing outside the
+  project (#1653) and changing `tlasm_modules` on failure (#1654). The
+  sixth found many by hand that no model reached: flags that are accepted
+  and do nothing, errors of reads, writes and archives nobody checks, and
+  the release binary's differences from a source build. Ask for those too.
+- `tests/tla` has no model of `-partitions`, `-fpstop`, the memory watcher
+  or tlasm; the fifth and sixth runs' models are under `.specular/specs/`.
 - `tests/tla`: TLA+ models of the search (`BFS`, `Workers`, `InitSlices`,
   `Liveness`, `Tableau`), checked against the C code by `make test-tla`. They
   may have drifted from `manyan.c`. Reuse them, and say where the code differs.

@@ -11,7 +11,9 @@ Init == x = 0 /\ y = 0
 Next == /\ ~(x = 200 /\ y = 200)
         /\ \/ x < 399 /\ x' = x + 1 /\ y' = y
            \/ y < 399 /\ y' = y + 1 /\ x' = x
-Spec == Init /\ [][Next]_<<x, y>>
+\* fair, so that P fails only where a behaviour ends, and not at the 1024
+\* states where the search first checks it
+Spec == Init /\ [][Next]_<<x, y>> /\ WF_<<x, y>>(Next)
 P == <>(x = 399)
 \* On a busy machine TLC's periodic liveness check finds P violated before
 \* the search reaches the deadlock.

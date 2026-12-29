@@ -5,7 +5,7 @@ name: windows-tlasm
 on:
   pull_request:
     branches: [main]
-    paths: [manyan.c, manyan-cli.c, tests/tlasm.py, .github/workflows/windows-tlasm.yml]
+    paths: [manyan-cli.c, tests/tlasm.py, "specs/tlasm/**", .github/workflows/windows-tlasm.yml]
 
 concurrency:
   group: windows-tlasm-${{ github.event.pull_request.number }}

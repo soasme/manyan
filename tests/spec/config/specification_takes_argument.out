@@ -1,0 +1,2 @@
+Error: TLC requires Spec not to take any argument.
+exit 151

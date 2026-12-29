@@ -15,6 +15,7 @@ usage: corpus.py MANYAN [--community DIR] [--only TEXT] [-j N]
 """
 import argparse, json, os, pathlib, re, shlex, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 CORPUS = pathlib.Path(__file__).resolve().parent / "corpus"
 HEADER = re.compile(r"^(manyan version|TLC2 Version|Running |Parsing file|Semantic processing|Starting\.\.\.|"

@@ -11,6 +11,7 @@ import resource
 import subprocess
 import sys
 import tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 STACK = 2 << 20
 N = 30000
