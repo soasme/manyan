@@ -11,7 +11,6 @@ The intended design of manyan's commands, through crashes, failures and
 commands run at once, is in [specs/tlasm](../specs/tlasm/Tlasm.tla). manyan
 does not keep all of it yet: see
 [#1650](https://github.com/soasme/manyan/issues/1650),
-[#1651](https://github.com/soasme/manyan/issues/1651),
 [#1653](https://github.com/soasme/manyan/issues/1653),
 [#1654](https://github.com/soasme/manyan/issues/1654),
 [#1664](https://github.com/soasme/manyan/issues/1664),
@@ -332,7 +331,8 @@ A client has four commands, and manyan has `-test` besides. Their names and mean
 - `-sync -locked` and `-lock -locked` fail, changing nothing, if the lock is
   missing or out of date. A continuous integration run uses this.
 - `-sync -frozen` installs the lock as it is, without comparing it with the
-  manifest. It fails if there is no lock.
+  manifest. It fails if there is no lock, and on a broken lock, which it does
+  not install as an empty one: tlasm removes nothing it cannot show it put there.
 
 A lock with no package for a name in its `requires` or `devRequires`, a
 workspace member's included, as a

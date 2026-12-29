@@ -11,7 +11,7 @@
 
    This is the intended design.  Five constants say what keeps its
    guarantees; manyan 0.38.0 has none of them, each a hunt: Tlasm_race
-   (#1650), _stray (#1651), _latewrite and _halfinstall (#1654) and _link
+   (#1650), _sweep, _latewrite and _halfinstall (#1654) and _link
    (#1653).  Tlasm.cfg and Tlasm_workspace.cfg check it with all five.
    Unpack.tla has the unpacking of archives.  Not modelled: path
    dependencies, conflicting requirements. *)
@@ -19,7 +19,7 @@ EXTENDS Naturals, FiniteSets, Sequences, TlasmGuarantees
 
 CONSTANTS
     Mutex,      \* a command holds a lock of the project from its first read to its end (#1650)
-    Sweep,      \* a sync removes every jar the lock does not list, as it does modules (#1651)
+    Sweep,      \* a sync removes every jar the lock does not list, as it does modules: it would delete a user's own
     StageAll,   \* every file, the lock and manifest too, is written before any is renamed (#1654)
     Confine,    \* a tlasm_modules that is a link is refused (#1653)
     Undo,       \* a failure as tlasm_modules/ is changed puts it back (#1654)
@@ -64,7 +64,10 @@ Same(a, b) == a = b \/ (Fold /\ Low(a) = Low(b))
 
 Files(ds) == UNION {FilesOf(p) : p \in Packages(ds)}
 
-IsModule(f) == f[1] # "over.jar"
+IsModule(f) == f[1] \notin {"over.jar", "mine.jar"}
+
+\* A jar of the user's own, which no lock lists.
+Mine == <<"mine.jar", 1>>
 
 \* A module of the user's, outside the project.
 Precious == <<"Precious.tla", 1>>
@@ -105,13 +108,17 @@ vars == <<asks, lock, dir, linked, cmd, runs, checkouts, wanted, stale, last>>
 
 Project == [asks |-> Asked(asks), lock |-> lock, dir |-> dir]
 
+\* What a command answers for in a directory: the modules, and the files that a lock lists, as the
+\* lock the command began with or the one it ended with; another file is the user's.
+Keep(d, listed) == {f \in d : IsModule(f) \/ f \in listed}
+
 Running == {p \in Procs : cmd[p] # <<>>}
 
 Init ==
     /\ asks = [m \in Members |-> {}]
     /\ lock = <<>>
     /\ linked \in BOOLEAN
-    /\ dir = IF linked THEN {Precious} ELSE {}
+    /\ dir = IF linked THEN {Precious} ELSE {Mine}
     /\ cmd = [p \in Procs |-> <<>>]
     /\ runs = 0 /\ checkouts = 0
     /\ wanted = [m \in Members |-> {}]
@@ -143,7 +150,7 @@ Start(p, op, m, d) ==
        IN cmd' = [cmd EXCEPT ![p] =
               <<[op |-> op, member |-> m, dep |-> d, new |-> new, old |-> lock, to |-> to,
                current |-> current, install |-> install,
-               before |-> IF Running = {} THEN <<Project>> ELSE <<>>,
+               before |-> IF Running = {} THEN <<Project>> ELSE <<>>, raw |-> dir,
                step |-> IF refused THEN "refuse"
                         ELSE IF current /\ (~install \/ LooksInstalled(to)) THEN "manifest" ELSE "fetch"]>>]
     /\ runs' = runs + 1
@@ -160,7 +167,11 @@ At(p, steps) == cmd[p] # <<>> /\ cmd[p][1].step \in steps
 Ends(p, status) ==
     /\ cmd' = [cmd EXCEPT ![p] = <<>>]
     /\ last' = IF Running = {p} /\ cmd[p][1].before # <<>>
-               THEN <<[op |-> cmd[p][1].op, status |-> status, before |-> cmd[p][1].before[1]]>> ELSE <<>>
+               THEN LET listed == (IF cmd[p][1].old = <<>> THEN {} ELSE cmd[p][1].old[1].files)
+                                  \cup (IF lock = <<>> THEN {} ELSE lock[1].files)
+                    IN <<[op |-> cmd[p][1].op, status |-> status, listed |-> listed,
+                          before |-> [cmd[p][1].before[1] EXCEPT !.dir = Keep(cmd[p][1].raw, listed)]]>>
+               ELSE <<>>
 
 \* A command fails: a source that cannot be had, files that do not have the
 \* lock's hash, a tlasm_modules refused or a full disk as the files are
@@ -170,7 +181,7 @@ Ends(p, status) ==
 Fail(p) ==
     /\ At(p, {"refuse", "fetch", "write", "remove"} \cup (IF StageAll THEN {} ELSE {"lock", "manifest"}))
     /\ dir' = IF Undo /\ At(p, {"write", "remove"}) /\ cmd[p][1].before # <<>>
-              THEN cmd[p][1].before[1].dir ELSE dir
+              THEN cmd[p][1].raw ELSE dir
     /\ Ends(p, 255)
     /\ UNCHANGED <<stale, asks, lock, linked, runs, checkouts, wanted>>
 
@@ -259,10 +270,14 @@ TypeOK ==
    lock is the manifests' and tlasm_modules/ holds exactly its files, and
    after an error nothing changed.  This is also recovery: whatever a crash
    left, the next successful sync repairs. *)
-Kept == last # <<>> => Allowed(last[1].op, last[1].status, last[1].before, Project)
+Kept == last # <<>> =>
+    Allowed(last[1].op, last[1].status, last[1].before, [Project EXCEPT !.dir = Keep(dir, last[1].listed)])
 
 \* No dependency is lost: what -add reported written stays in its manifest.
 NothingLost == \A m \in Members : wanted[m] \subseteq asks[m]
+
+\* A file that tlasm did not put in tlasm_modules/ stays.
+MineKept == ~linked => Mine \in dir
 
 \* Nothing outside the project is deleted.
 OutsideKept == linked => Precious \in dir
