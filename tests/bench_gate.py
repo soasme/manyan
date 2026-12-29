@@ -1,56 +1,50 @@
-"""bench/compare.py fails a run slower than its base (#1768), with engines
-that only sleep in place of TLC, the base and Manyan.
+"""bench/compare.py fails a run slower than its base (#1768). The engines and
+their times are made up, as a process's own time would blur a 10% change.
 
 usage: bench_gate.py
 """
+import contextlib
+import io
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-COMPARE = Path(__file__).resolve().parent.parent / "bench/compare.py"
-RUNS = 3
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench"))
+import compare  # noqa: E402
 
 
-def engine(tmp, name, seconds, planted):
-    """An engine taking seconds, and on the log spec planted: only its first
-    runs where planted is (first, rest)."""
-    first, rest = planted if isinstance(planted, tuple) else (planted, planted)
-    count = tmp / (name + ".count")
-    count.write_text("")
-    path = tmp / name
-    path.write_text(f"""#!/bin/sh
-case "$*" in
-*log*) echo >> {count}; if [ $(wc -l < {count}) -le {RUNS} ]; then sleep {first}; else sleep {rest}; fi ;;
-*) sleep {seconds} ;;
-esac
-""")
-    path.chmod(0o755)
-    return str(path)
+def run(report, ours, *options):
+    """compare.py on closure and log, each taking a second but ours on log,
+    which takes the times in ours, one a run, then the last of them."""
+    times = list(ours)
 
+    def once(command, path):
+        planted = command[0] == "ours" and path.stem == "log"
+        return (times.pop(0) if len(times) > 1 else times[0]) if planted else 1.0, "as TLC\n"
 
-def run(tmp, base, ours, *options):
-    """compare.py on closure and log, ours taking the time of ours on log."""
-    tlc = engine(tmp, "tlc", 0, 0)
-    was = engine(tmp, "base", base, base)
-    now = engine(tmp, "ours", base, ours)
-    done = subprocess.run([sys.executable, str(COMPARE), now, "--tlc", tlc, "--base", was, "--only", "lo",
-                           "--runs", str(RUNS), "--report", str(tmp / "report.md"), *options], capture_output=True, text=True)
-    return done.returncode, done.stdout
+    compare.once = once
+    sys.argv = ["compare.py", "ours", "--tlc", "tlc", "--base", "base", "--only", "lo", "--runs", "2",
+                "--report", str(report), *options]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        status = compare.main()
+    return status, out.getvalue()
 
 
 def main():
-    # status, and the specs reported slower
-    cases = [("unchanged", 0.5, (), 0, set()),
-             ("10% slower in one spec", 0.55, (), 1, {"log"}),
-             ("10% slower, meant", 0.55, ("--allow-slower", "log"), 0, {"log"}),
-             ("slower once, not again", (0.55, 0.5), (), 0, set()),
-             ("faster", 0.45, (), 0, set())]
+    compare.spec_runner.metadir = lambda: "meta"
+    compare.Path.resolve = lambda self, strict=False: self   # the engines' names, as they are
+    # ours' times on log, options, the exit status and the specs reported slower
+    cases = [("unchanged", [1.0], (), 0, set()),
+             ("10% slower in one spec", [1.1], (), 1, {"log"}),
+             ("10% slower, meant", [1.1], ("--allow-slower", "log"), 0, {"log"}),
+             ("slower once, not again", [1.1, 1.1, 1.0], (), 0, set()),
+             ("faster", [0.9], (), 0, set())]
     failed = 0
     with tempfile.TemporaryDirectory() as tmp:
         for name, ours, options, status, specs in cases:
-            got, output = run(Path(tmp), 0.5, ours, *options)
+            got, output = run(Path(tmp) / "report.md", ours, *options)
             named = set(re.findall(r"^(\w+) with \d+ worker\(s\) is ", output, re.M))
             if got != status or named != specs:
                 print(f"bench_gate: {name}: exit {got}, not {status}; slower {named}, not {specs}\n{output}")
