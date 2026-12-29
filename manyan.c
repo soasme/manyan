@@ -33827,8 +33827,10 @@ static void dist_expand(Value **st, int level, Buf *out) {
 
 #define PART_CHUNK 512              /* states a partition expands at once */
 
-/* The partition of fingerprint fp: the ranges of equal size, in order. */
-static int part_of(uint64_t fp) { return (int)(((fp >> 32) * (uint64_t)partitions) >> 32); }
+/* The partition of fingerprint fp: the ranges, of equal size, of its
+   product with an odd constant. Under SYMMETRY fp is the least of the
+   permutations', mostly small (#1679). */
+static int part_of(uint64_t fp) { return (int)((((fp * 0x9E3779B97F4A7C15u) >> 32) * (uint64_t)partitions) >> 32); }
 /* A partition's fingerprints, each with its parent's (0 an initial one's). */
 typedef struct { uint64_t fp, parent; } PartSlot;
 static PartSlot *part_set;
