@@ -121,6 +121,7 @@ test: test-spec test-verdicts test-corpus test-result test-again test-claims tes
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
 test-spec: manyan
+	python3 tests/prefetch.py ./manyan
 	python3 tests/spec_runner.py ./manyan --strict --verbose
 	python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
 	rm -f $(OBJDIR)/served && mkdir -p $(OBJDIR)
