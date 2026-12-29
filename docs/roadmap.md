@@ -838,14 +838,15 @@ for tar and zip, and a small TOML parser.
 The issues are the children of #1435. 0.38.0 also carries the `-backend` work,
 built in `manyan-cli.c` too, in C.
 
-### `-compile`
+### `-comp`
 
-A new engine ([#1455](https://github.com/soasme/manyan/issues/1455), Later):
-`manyan -compile` translates a spec's `Init`, `Next`, invariants and
+A new engine ([#1455](https://github.com/soasme/manyan/issues/1455), goal
+[#1645](https://github.com/soasme/manyan/issues/1645), on branch `comp`):
+`manyan -comp` translates a spec's `Init`, `Next`, invariants and
 properties into instructions once, then runs those to explore states. The
 aim is the fastest TLA⁺ checker. It is opt-in: without it Manyan behaves as
 it does now, and `-jit` stays, the two sharing code where they can. With
-`-compile` the verdicts, state counts and traces must be the same as
+`-comp` the verdicts, state counts and traces must be the same as
 without, checked by the spec tests and the differential sweeps on both
 engines. What the instructions are is open, and so is which constructs
 compile.

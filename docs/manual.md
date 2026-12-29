@@ -78,6 +78,7 @@ those given, read and written in memory).
 | `-deadlock` | do not report deadlock, as TLC's `-deadlock` |
 | `-workers N` | expand states with N processes; `auto` uses one per core |
 | `-coordinator PORT` | take workers on other machines that join on PORT, `manyan -join HOST:PORT [-workers N]`, and wait for the first ([Workers on other machines](#workers-on-other-machines)) |
+| `-comp` | compile the check before it runs, and check with the compiled code, as [comp.md](comp.md) says: the same report as without it. Without a compiler Manyan warns and checks as without it |
 | `-jit` | once the check has run about twice as long as compiling would take, compile the checks, guards and actions to native code with the system's C compiler (`cc`, or `MANYAN_JIT_CC`), the check going on meanwhile, and load it, in the workers too; the same report, faster where they dominate, and a short check compiles nothing. Without a compiler, or on Windows without Cygwin and WebAssembly, Manyan warns and checks as without it |
 | `-dump dot FILE` | write the state graph to `FILE.dot` (FILE if it ends in `.dot`) in Graphviz dot format, as TLC does, with one worker; `-dump dot,actionlabels FILE` labels each step with its action, `colorize` colours it by its action and adds a legend, `constrained` also draws the successors a constraint discards, and `snapshot` copies the graph to `FILE_snapshot.dot` |
 | `-dump FILE` | write each state found to `FILE.dump` (FILE if it ends in `.dump`), `State N:` and the state as a trace prints it, numbered in the order written, as TLC does, with one worker; with temporal properties each state again after its successors |
@@ -940,6 +941,7 @@ make test-spec-oracle  # also runs TLC on every test (downloads tla2tools 1.8.0)
 make test-sem          # builds lean/'s proofs and tests manyan-sem on tests/ref (needs Lean 4)
 make mutants-sem       # checks that manyan-sem's tests catch changes to it
 make test-jit          # tests/spec with -jit, each check compiled as it starts: the same reports (needs cc)
+make test-comp         # tests/spec with -comp: the same reports (needs cc)
 make bless ONLY=name   # writes a test's expected output from TLC
 make sanitize          # tests/spec, tests/lint, tests/fmt and -recover under UBSan (and Guard Malloc on macOS)
 make fuzz              # mutated tests/spec models under the sanitizer build
