@@ -59,7 +59,11 @@ static long processors(void) {
 #endif
 
 /* ----------------------------------------------------------------- helpers */
-/* Memory is the command's until it ends, but where it is freed. */
+/* The command owns what cli_alloc, cli_calloc and cli_realloc give: each
+   block is on its list until cli_free frees it, or cli_release, at the
+   command's end, frees what is left, however the command came to it. What a
+   static keeps (tl_repo's repositories, bk_dir) goes with it then. What grows
+   with the work done, as -test's models do, is freed as it goes. */
 
 static void *allocated(void *p) {
     if (p) return p;
@@ -67,9 +71,42 @@ static void *allocated(void *p) {
     exit(MANYAN_ERROR);
 }
 
-static void *cli_alloc(size_t n) { return allocated(malloc(n ? n : 1)); }
-static void *cli_calloc(size_t n, size_t size) { return allocated(calloc(n ? n : 1, size ? size : 1)); }
-static void *cli_realloc(void *p, size_t n) { return allocated(realloc(p, n ? n : 1)); }
+typedef union CliBlock {
+    struct { union CliBlock *prev, *next; } link;
+    long double align;   /* the block's memory follows, aligned for any type */
+} CliBlock;
+static CliBlock cli_blocks = {.link = {&cli_blocks, &cli_blocks}};
+
+static void *cli_link(CliBlock *b) {
+    b->link.prev = &cli_blocks, b->link.next = cli_blocks.link.next;
+    cli_blocks.link.next->link.prev = b, cli_blocks.link.next = b;
+    return b + 1;
+}
+
+/* Takes p's block off the list; NULL for NULL. */
+static CliBlock *cli_unlink(void *p) {
+    if (!p) return NULL;
+    CliBlock *b = (CliBlock *)p - 1;
+    b->link.prev->link.next = b->link.next, b->link.next->link.prev = b->link.prev;
+    return b;
+}
+
+static void *cli_alloc(size_t n) {
+    if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
+    return cli_link(allocated(malloc(sizeof(CliBlock) + n)));
+}
+static void *cli_calloc(size_t n, size_t size) {
+    if (size && n > SIZE_MAX / size) allocated(NULL);
+    return memset(cli_alloc(n * size), 0, n * size);
+}
+static void *cli_realloc(void *p, size_t n) {
+    if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
+    return cli_link(allocated(realloc(cli_unlink(p), sizeof(CliBlock) + n)));
+}
+static void cli_free(void *p) { free(cli_unlink(p)); }
+static void cli_release(void) {
+    while (cli_blocks.link.next != &cli_blocks) cli_free(cli_blocks.link.next + 1);
+}
 
 static char *cli_strndup(const char *s, size_t n) {
     size_t length = strnlen(s, n);
@@ -109,7 +146,7 @@ static void put_format(CliBuf *b, const char *fmt, ...) {
         char *text = cli_alloc((size_t)n + 1);
         vsnprintf(text, (size_t)n + 1, fmt, again);
         put(b, text, (size_t)n);
-        free(text);
+        cli_free(text);
     }
     va_end(again);
 }
@@ -188,7 +225,7 @@ static int write_result(int status) {
     fwrite(b.s, 1, b.n, result_file);
     int lost = ferror(result_file);
     if (fclose(result_file)) lost = 1;
-    free(b.s);
+    cli_free(b.s);
     if (lost) fprintf(stderr, "manyan: cannot write %s\n", result_path);
     result_file = NULL, result_path = NULL;   /* a check after this one in the process has none */
     return lost && status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
@@ -319,12 +356,12 @@ static char *cli_tlasm_nearest(const char *dir) {
         int found = !stat(file, &here);
         sprintf(file, "%s.", p);
         int top = stat(file, &here) || (sprintf(file, "%s..", p), stat(file, &up)) || (here.st_dev == up.st_dev && here.st_ino == up.st_ino);
-        free(file);
+        cli_free(file);
         if (found) return p;
-        if (top) return free(p), NULL;   /* the file system's root is its own parent */
+        if (top) return cli_free(p), NULL;   /* the file system's root is its own parent */
         char *parent = cli_alloc(strlen(p) + 4);
         sprintf(parent, "%s../", p);
-        free(p);
+        cli_free(p);
         p = parent;
     }
 }
@@ -579,7 +616,7 @@ static void mcp_reply(CliJson *id, const char *result, const char *error) {
     else put_format(&b, ",\"result\":%s}\n", result);
     fwrite(b.s, 1, b.n, mcp_out);
     fflush(mcp_out);
-    free(b.s);
+    cli_free(b.s);
 }
 
 static int mcp_serve(const char *self) {
@@ -608,7 +645,7 @@ static int mcp_serve(const char *self) {
             put_string(&r, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"manyan\",\"version\":\"" MANYAN_VERSION "\"},"
                          "\"instructions\":\"Manyan checks TLA+ specs as TLC does. Paths are the server's, relative to its directory.\"}");
             mcp_reply(id, r.s, NULL);
-            free(r.s);
+            cli_free(r.s);
         } else if (!strcmp(method, "ping")) mcp_reply(id, "{}", NULL);
         else if (!strcmp(method, "tools/list")) mcp_reply(id, MCP_TOOLS, NULL);
         else if (!strcmp(method, "tools/call")) {
@@ -620,7 +657,7 @@ static int mcp_serve(const char *self) {
             put_json_string(&r, text.s);
             put_format(&r, "}],\"isError\":%s}", error ? "true" : "false");
             mcp_reply(id, r.s, NULL);
-            free(text.s), free(r.s);
+            cli_free(text.s), cli_free(r.s);
         } else mcp_reply(id, NULL, "Method not found");
     }
 }
@@ -2430,6 +2467,9 @@ static int tl_test(const TlWorkspace *w, int cur) {
         }
         if (status == t[i].status) printf("ok    %s%s %s%s: %s\n", in[i], t[i].spec, in[i], t[i].config, want);
         else printf("FAIL  %s%s %s%s: expected %s, got %s (exit %d)\n%.*s", in[i], t[i].spec, in[i], t[i].config, want, got ? got : "an error", status, (int)out.n, out.s ? out.s : "");
+        /* a model's output may be a long trace: freed, for many models not to
+           add up */
+        cli_free(out.s), cli_free(argv);
     }
     printf("tlasm: %d model%s, %d failed\n", total, total == 1 ? "" : "s", failed);
     return failed ? MANYAN_ERROR : 0;
@@ -3251,6 +3291,7 @@ static int run(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    atexit(cli_release);   /* first, so last: after what reads the command's memory */
     int status = run(argc, argv);
     /* What was printed is output too: a full disk loses it as it does a file's. */
     int e = fflush(stdout) ? errno : 0;
