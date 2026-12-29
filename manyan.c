@@ -19070,6 +19070,8 @@ static int gen_unchanged(Expr *e, Ctx c, Cont *k, Inst *pc) {
     return found;
 }
 
+static Expr *unchanged_subst;   /* the substitute UNCHANGED last resolved a variable to */
+
 static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
     if (!pc) pc = c.inst;
     if (e->kind == X_TUPLE) {
@@ -19112,18 +19114,23 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
         else if (sub && gen_emit == enabled_emit)
             for (Inst *in = c.inst; in; in = in->parent)
                 if (in->def != &enabled_mark && subst_index(in->def, e->def) >= 0) { named = enabled_owns(in, e->def, pc); break; }
-        if (sub && sub->kind != X_OPREF && !named) return gen_unchanged(sub, outer, k, pc);
+        if (sub && sub->kind != X_OPREF && !named) {
+            unchanged_subst = sub;
+            return gen_unchanged(sub, outer, k, pc);
+        }
         Expr prime;
         memset(&prime, 0, sizeof prime);
         prime.kind = K_PRIME;
         prime.n = 1;
         prime.args = &e;
         int var = assignable(&prime, c, pc);
-        if (var >= 0 && !gen_target[var]) {
-            Value *v = eval(e, c);
-            return gen_assign(var, v, k);
-        }
-        if (var >= 0 && !veq(gen_target[var], eval(e, c))) {   /* as TLC's processUnchangedImplVar */
+        /* TLC resolves a substituted variable it keeps without counting the substitute */
+        Cov *at = cov_at;
+        if (e == unchanged_subst) cov_at = NULL;
+        Value *v = var >= 0 ? eval(e, c) : NULL;
+        cov_at = at;
+        if (var >= 0 && !gen_target[var]) return gen_assign(var, v, k);
+        if (var >= 0 && !veq(gen_target[var], v)) {   /* as TLC's processUnchangedImplVar */
             warn_unchanged(e);
             return 0;
         }
@@ -55894,7 +55901,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(cov_middles); Z(cov_composed); Z(cov_kept); Z(ncov_kept); Z(capcov_kept); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(unchanged_subst); Z(cov_middles); Z(cov_composed); Z(cov_kept); Z(ncov_kept); Z(capcov_kept); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(printing_held); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
