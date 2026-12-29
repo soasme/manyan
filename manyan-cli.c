@@ -192,7 +192,9 @@ static char *cli_read_stream(FILE *f) {
     CliBuf b = {0};
     char chunk[1 << 16];   /* not the file's size: a pipe has none */
     for (size_t got; (got = fread(chunk, 1, sizeof chunk, f)) > 0;) put(&b, chunk, got);
+    int failed = ferror(f);
     fclose(f);
+    if (failed) return cli_free(b.s), NULL;   /* not what was read before it (#1674) */
     if (!b.s) put(&b, "", 0);
     cli_read_size = b.n;
     return b.s;
