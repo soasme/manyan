@@ -479,6 +479,18 @@ def shared_name(manyan, base):
     check((p.dir / "tlasm_modules/Lib.tla").is_file() and (p.dir / "tlasm.lock").is_file(), "-sync wrote nothing")
 
 
+def failed_rename(manyan, base):
+    """A rename that fails leaves nothing written and no temporary file (#1799)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"A.tla": module("A"), "X.jar": "jar", "tlasm.json": json.dumps({"tlasm": 1, "name": "lib", "files": ["X.jar"]})}, "v1.0.0")
+    deps = {"lib": {"git": lib.url, "version": "^1.0.0"}}
+    p = Project(manyan, base, "jar", deps)
+    p.run("-lock")
+    (p.dir / "tlasm_modules/X.jar").mkdir(parents=True)
+    p.fails("-sync", says=["cannot write tlasm_modules/X.jar"])
+
+
 def numbers(manyan, base):
     """A number of a manifest's is written back as it was (#633, #634)."""
     base.mkdir()
@@ -1400,7 +1412,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
