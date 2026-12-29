@@ -37,7 +37,7 @@ What is out is in the [CHANGELOG](../CHANGELOG.md). What is open is in the
 is the full one. In short:
 
 **0.38.2** ([milestone](https://github.com/soasme/manyan/milestone/37)) is
-fixes to 0.38.0: tlasm, `-coverage` against TLC's, traces under `VIEW` and
+further fixes to 0.38: tlasm, `-coverage` against TLC's, traces under `VIEW` and
 `ALIAS`, `-backend`, `-join` and `-partitions`, the
 [design spec of tlasm](https://github.com/soasme/manyan/issues/1648), the
 [4% that 0.38.0 lost on bench/](https://github.com/soasme/manyan/issues/1621),
