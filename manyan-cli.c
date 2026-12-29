@@ -1606,8 +1606,9 @@ static CliJson *tl_parse(const char *text, const char *what) {
     if (!j || *p || j->kind != 'o') tl_die("%s is not a JSON object", what);
     tl_no_duplicates(j, what);
     CliJson *v = cli_json_get(j, "tlasm");
-    if (!v || v->kind != 'n' || v->s[strspn(v->s, "0123456789")] || v->num < 1) tl_die("%s has no \"tlasm\": 1", what);
+    if (!v || v->kind != 'n' || v->num < 1) tl_die("%s has no \"tlasm\": 1", what);
     if (v->num != 1 && v->num != 2) tl_die("%s is of tlasm %g, newer than this manyan's 2", what, v->num);
+    if (v->s[strspn(v->s, "0123456789")]) tl_die("%s has no \"tlasm\": 1", what);   /* 1.0 and 1e0 are not integers */
     return j;
 }
 
