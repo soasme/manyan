@@ -29696,6 +29696,11 @@ static int ly_compare_emit(void) {
    engine is to generate it. */
 static int ly_compiled;
 static void ly_compile(void);
+static void ly_comp_load(int wait);
+static ManyanCompBuild *ly_build;   /* -comp's, until cc is done */
+static unsigned ly_build_tick;
+static clock_t ly_comp_from;   /* when the first state was expanded, plus 1 */
+static int ly_comp_wait;   /* MANYAN_COMP_WAIT: built at the first state, and waited for, as the tests check it */
 
 static void expanding_values(void);
 
@@ -29706,7 +29711,10 @@ static int ly_expand(StateId idx, int a) {
     }
     LyAct *la = ly_acts[a];
     if (!la || !ly_load(idx)) return 0;
-    if (comp_on && !ly_compiled) ly_compile();
+    if (comp_on && !ly_compiled) {   /* as -jit's: once the check has run 0.2 s, so that a short one builds nothing */
+        if (!ly_comp_from) ly_comp_from = clock() + 1;
+        if (ly_comp_wait || (!(++ly_build_tick & 1023) && clock() - ly_comp_from >= CLOCKS_PER_SEC / 5)) ly_compile(), ly_comp_load(ly_comp_wait);
+    } else if (ly_build && !(++ly_build_tick & 1023)) ly_comp_load(0);
     if (la->first && !layout_comparing) {   /* false as its rank was found before: no successor, as gen finds */
         Ln *f = la->first, *at = f->a[0]->a[0];
         int64_t off = at->k;
@@ -29839,6 +29847,15 @@ static void ly_comp_free(ManyanCompNode *c) {
     xfree(c->a), xfree(c);
 }
 
+/* The build -comp started, and what it is to load. */
+static void **ly_build_t;
+static char *ly_build_made;
+
+static void ly_comp_abandon(void) {
+    if (ly_build) manyan_comp_abandon(ly_build), ly_build = NULL, free(ly_build_t), xfree(ly_build_made);
+}
+
+/* The lowered actions as C, given to cc in the background. */
 static void ly_compile(void) {
     ly_compiled = 1;
     int64_t *bits = xcalloc((size_t)nvars + 1, sizeof *bits);
@@ -29858,22 +29875,41 @@ static void ly_compile(void) {
     void **t;
     int nt;
     char *src = manyan_comp_source(u, &n, &t, &nt);
-    ManyanCompBuild *b = src ? manyan_comp_build(src, n) : NULL;
+    ly_build = src ? manyan_comp_build(src, n) : NULL;
     free(src);
-    void *h = b ? manyan_comp_load(b) : NULL;   /* once cc is done */
-    void (*init)(const ManyanCompApi *, void *const *) = h ? (void (*)(const ManyanCompApi *, void *const *))manyan_comp_symbol(h, "comp_init") : NULL;
-    if (!init) {
+    if (!ly_build) {
         fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
         free(t), xfree(made);
         return;
     }
-    init(&ly_api, t);   /* t is the code's for good */
+    ly_build_t = t, ly_build_made = made;
+#if FORKS
+    catch_ends();   /* which stops it with the check */
+#endif
+    static int registered;
+    if (!registered) registered = 1, atexit(ly_comp_abandon);
+}
+
+/* Once cc is done (wait: until it is), the code in place of the actions'
+   trees. */
+static void ly_comp_load(int wait) {
+    if (!ly_build || !manyan_comp_done(ly_build, wait)) return;
+    void *h = manyan_comp_load(ly_build);
+    ly_build = NULL;
+    void (*init)(const ManyanCompApi *, void *const *) = h ? (void (*)(const ManyanCompApi *, void *const *))manyan_comp_symbol(h, "comp_init") : NULL;
+    if (!init) {
+        fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
+        free(ly_build_t), xfree(ly_build_made);
+        return;
+    }
+    init(&ly_api, ly_build_t);   /* t is the code's for good */
+    char name[32];
     for (int a = 0; a < nactions; a++)
-        if (made[a]) {
+        if (ly_build_made[a]) {
             snprintf(name, sizeof name, "act%d", a);
             ly_acts[a]->code = (void (*)(void))manyan_comp_symbol(h, name);
         }
-    xfree(made);
+    xfree(ly_build_made);
 }
 
 static void layout_lower_report(void) {
@@ -29899,7 +29935,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_compiled); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_compiled); LZ(ly_build_tick); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);
@@ -32971,6 +33007,7 @@ static void ended_by(int sig) {
         if (scratch_clean) scratch_clean();
         for (int i = 0; i < nforked; i++) if (worker_pids[i] > 0) kill(worker_pids[i], SIGKILL);   /* 0: reaped, and the whole group */
         if (jit_pending) manyan_comp_stop(jit_pending->b);
+        if (ly_build) manyan_comp_stop(ly_build);
         run_files_gone();
     }
     signal(sig, SIG_DFL);
@@ -56348,6 +56385,8 @@ static int check_model(const ManyanOptions *o) {
     if (o->workers > 1 && o->simulate) one_process("-simulate");
     const char *ly = getenv("MANYAN_LAYOUT");
     if (!ly && comp_on && !dist_port && !partitions) ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be */
+    const char *cw = getenv("MANYAN_COMP_WAIT");
+    ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
     if (ly && !strcmp(ly, "check")) layout_infer(), layout_checking = 1;
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
@@ -56896,7 +56935,7 @@ void manyan_set_jit(long after) {
 }
 void manyan_set_comp(void) {
     comp_on = 1;
-    manyan_set_jit(0);
+    manyan_set_jit(-1);   /* what does not lower, as -jit */
 }
 void manyan_set_coordinator(const char *port, int argc, char **argv) { dist_port = port, dist_argc = argc, dist_argv = argv; }
 int manyan_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *)) { return dist_join(argc, argv, options); }
