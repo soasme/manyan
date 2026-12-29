@@ -7,6 +7,14 @@ standard. Any tool may implement it. Manyan is one client.
 There is no registry. A package is a git repository, and its versions are
 its tags.
 
+The intended design of manyan's commands, through crashes, failures and
+commands run at once, is in [specs/tlasm](../specs/tlasm/Tlasm.tla). manyan
+does not keep all of it yet: see
+[#1650](https://github.com/soasme/manyan/issues/1650),
+[#1651](https://github.com/soasme/manyan/issues/1651),
+[#1653](https://github.com/soasme/manyan/issues/1653) and
+[#1654](https://github.com/soasme/manyan/issues/1654).
+
 ## Files
 
 A project has, in one directory, its root:
