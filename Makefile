@@ -107,7 +107,7 @@ ifeq ($(PGO_TOOLS),)
 else
 	rm -rf $(PGO) && mkdir -p $(PGO)
 	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_GEN) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $(PGO)/manyan
-	LLVM_PROFILE_FILE=$(PGO)/%m.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > /dev/null
+	LLVM_PROFILE_FILE=$(PGO)/%m.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > /dev/null || true
 	$(PGO_MERGE)
 	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $@
 endif

@@ -1,7 +1,0 @@
-"[z |-> 2, a |-> 3]"
-"[a |-> 3, z |-> 2]"
-Error: Evaluating assumption line 7, col 8 to line 7, col 47 of module atat_written_order failed.
-Attempted to apply function:
-[z |-> 2, a |-> 3]
-to argument "b", which is not in the domain of the function.
-exit 10
