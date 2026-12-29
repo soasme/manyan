@@ -20991,8 +20991,18 @@ static inline uint64_t slot_read(size_t j) {
     unsigned char top = atomic_load_explicit((const _Atomic unsigned char *)(p + fp_width - 1), memory_order_acquire);
     if (!top) return 0;
     uint64_t v = (uint64_t)top << 8 * (fp_width - 1);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    /* copies of a length the compiler knows: a load or two */
+    uint32_t low;
+    uint16_t mid;
+    memcpy(&low, p, 4);
+    if (fp_width == 7) memcpy(&mid, p + 4, 2);
+    else mid = p[4];
+    return v | low | (uint64_t)mid << 32;
+#else
     for (int i = 0; i < fp_width - 1; i++) v |= (uint64_t)p[i] << 8 * i;
     return v;
+#endif
 }
 
 static void slot_write(size_t j, uint64_t v) {
