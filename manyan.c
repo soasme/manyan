@@ -29572,6 +29572,7 @@ static void ly_values(int j, Value **st) {
 /* The invariants lowered, each, if all are: a new successor that passes
    them on its words is added as its words, with no values made. */
 static Ln **ly_invs;
+static int (**ly_inv_code)(void);   /* each constraint's and invariant's code, as ly_invs */
 static int ly_invs_known;   /* 0 not tried, 1 they lower, 2 not */
 static int ly_inv_slots;
 static Buf ly_record;
@@ -29618,7 +29619,7 @@ static int ly_checks(int j, int from, int to, int step) {
     if (sigsetjmp(here, 0)) ok = -1;   /* not 1, set before the check that failed */
     else {
         ok = 1;
-        for (int i = from; i < to && ok; i++) ok = ly_b(ly_invs[i]);
+        for (int i = from; i < to && ok; i++) ok = !step && ly_inv_code && ly_inv_code[i] ? ly_inv_code[i]() : ly_b(ly_invs[i]);
     }
     if (!step) ly_cgen++;
     ly_cur = saved, ly_next = saved_next;
@@ -29863,10 +29864,11 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
 
 /* The build -comp started, and what it is to load. */
 static void **ly_build_t;
-static char *ly_build_made;
+static char *ly_build_made, *ly_build_imade;
+static int ly_build_ninv;
 
 static void ly_comp_abandon(void) {
-    if (ly_build) manyan_comp_abandon(ly_build), ly_build = NULL, xfree(ly_build_t), xfree(ly_build_made);
+    if (ly_build) manyan_comp_abandon(ly_build), ly_build = NULL, xfree(ly_build_t), xfree(ly_build_made), xfree(ly_build_imade);
 }
 
 /* The lowered actions as C, given to cc in the background. */
@@ -29888,6 +29890,17 @@ static void ly_compile(void) {
         for (int i = 0; i < n; i++) xfree(c[i].a), xfree(c[i].dom);
         xfree(c);
     }
+    int ninv = ly_invariants_lower() ? nconstraints + ninvariants : 0;   /* and the constraints and invariants, as code too */
+    char *imade = xcalloc((size_t)ninv + 1, 1);
+    for (int i = 0; i < ninv; i++) {
+        ManyanCompNode *c = NULL;
+        int n = 0, cap = 0;
+        ly_comp_node(&c, &n, &cap, ly_invs[i]);
+        snprintf(name, sizeof name, "inv%d", i);
+        imade[i] = (char)manyan_comp_formula(u, c, n, name);
+        for (int j = 0; j < n; j++) xfree(c[j].a), xfree(c[j].dom);
+        xfree(c);
+    }
     ManyanCompTable nodes = {0};
     ly_build = manyan_comp_build_unit(u, &nodes);
     void **t = xcalloc(nodes.n + 1, sizeof *t);
@@ -29895,10 +29908,10 @@ static void ly_compile(void) {
     free(nodes.t);
     if (!ly_build) {
         fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
-        xfree(t), xfree(made);
+        xfree(t), xfree(made), xfree(imade);
         return;
     }
-    ly_build_t = t, ly_build_made = made;
+    ly_build_t = t, ly_build_made = made, ly_build_imade = imade, ly_build_ninv = ninv;
 #if FORKS
     catch_ends();   /* which stops it with the check */
 #endif
@@ -29915,7 +29928,7 @@ static void ly_comp_load(int wait) {
     void (*init)(const ManyanCompApi *, void *const *) = h ? (void (*)(const ManyanCompApi *, void *const *))manyan_comp_symbol(h, "comp_init") : NULL;
     if (!init) {
         fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
-        xfree(ly_build_t), xfree(ly_build_made);
+        xfree(ly_build_t), xfree(ly_build_made), xfree(ly_build_imade);
         return;
     }
     init(&ly_api, ly_build_t);   /* t is the code's for good */
@@ -29925,7 +29938,13 @@ static void ly_comp_load(int wait) {
             snprintf(name, sizeof name, "act%d", a);
             ly_acts[a]->code = (void (*)(void))manyan_comp_symbol(h, name);
         }
-    xfree(ly_build_made);
+    ly_inv_code = xcalloc((size_t)ly_build_ninv + 1, sizeof *ly_inv_code);
+    for (int i = 0; i < ly_build_ninv; i++)
+        if (ly_build_imade[i]) {
+            snprintf(name, sizeof name, "inv%d", i);
+            ly_inv_code[i] = (int (*)(void))manyan_comp_symbol(h, name);
+        }
+    xfree(ly_build_made), xfree(ly_build_imade);
 }
 
 static void layout_lower_report(void) {
@@ -29951,7 +29970,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_compiled); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_inv_code); LZ(ly_compiled); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);

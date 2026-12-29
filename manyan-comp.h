@@ -106,6 +106,7 @@ ManyanCompUnit *_Owned _Nullable manyan_comp_unit(int nvars, const int64_t *__co
    function name(void), returning 1; 0, writing nothing, out of memory. A
    statement it does not write is the checker's, through the api's gen. */
 int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
+int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
 /* T, the checker's nodes the code names, as integers (uintptr_t): at least n. */
 typedef struct { size_t n; uintptr_t *_Owned _Nullable __counted_by(n) t; } ManyanCompTable;
 

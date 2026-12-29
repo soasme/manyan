@@ -730,6 +730,25 @@ int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) 
     return 0;
 }
 
+/* A formula of the lowered tree, node[0], as the function name, of no
+   arguments: 1 if it holds of the state (CUR), else 0. */
+int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) nodes, int n, const char *__null_terminated name) {
+    Tree tr = {nodes, n};
+    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nln = u->nln;
+    int nfn = u->nfn;
+    Text body = {0};
+    put(&body, "int %s(void) { return ", name);
+    expr_b(u, &tr, &body, node(&tr, 0));
+    put(&body, "; }\n");
+    add_text(&u->code, &body);
+    u->code.oom |= body.oom;
+    free(_Take(body.s));
+    if (!u->code.oom && !u->protos.oom && !u->keys.oom) return 1;
+    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nln = nln;
+    u->code.oom = u->protos.oom = u->keys.oom = 0;
+    return 0;
+}
+
 #define STR_(...) #__VA_ARGS__
 #define STR(...) STR_(__VA_ARGS__)
 #define ADD(t, s) add(t, s, sizeof s - 1)
