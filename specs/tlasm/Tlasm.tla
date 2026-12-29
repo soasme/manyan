@@ -254,7 +254,10 @@ WriteManifest(p) ==
     /\ LET c == cmd[p][1] IN
        /\ asks' = IF c.op \in {"add", "remove"} THEN [asks EXCEPT ![c.member] = c.new[c.member]] ELSE asks
        /\ wanted' = IF c.op = "add" THEN [wanted EXCEPT ![c.member] = @ \cup {c.dep}] ELSE wanted
-    /\ rec' = IF Adopt /\ cmd[p][1].install THEN rec \cup {f \in dir : f \in cmd[p][1].to.files} ELSE rec
+    \* The record is written last and may not be (a read-only tlasm_modules/): the command warns and succeeds, and
+    \* with no record nothing more is proven, so nothing more is removed.
+    /\ \/ rec' = IF Adopt /\ cmd[p][1].install THEN rec \cup {f \in dir : f \in cmd[p][1].to.files} ELSE rec
+       \/ rec' = rec
     /\ Ends(p, 0)
     /\ UNCHANGED <<stale, made, theirs, lock, dir, linked, runs, checkouts>>
 
