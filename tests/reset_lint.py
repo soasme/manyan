@@ -17,7 +17,7 @@ RESETS = ("reset_check", "layout_reset", "free_check", "dist_stop", "jit_abandon
 
 KEPT = {
     "tables, never written": "builtin_names cfg_keywords keywords sany_builtins symbols unicode_symbols "
-        "at_def computed_each_time fast_act_none fast_none fast_rec_none in_builtins builtins_module",
+        "ly_api at_def computed_each_time fast_act_none fast_none fast_rec_none in_builtins builtins_module",
     "the caller's, given before the check": "cur_ir defined ndefined library nlibrary quit validate_report "
         "explore_expr explore_exprs nexplore_exprs explore_invs nexplore_invs explored explored_json exploring loading",
     "the executable's command line, which checks once": "fp_width fp_stop vacuity ir_roundtrip jit_on jit_after comp_on",
