@@ -34,3 +34,36 @@ built at the first state and waited for, so that a short test runs it
 (and `MANYAN_JIT_AFTER=0`, the JIT's). `MANYAN_LAYOUT=compare` with
 `-comp` checks each lowered action's successors against the engine's. Goal and progress:
 [#1645](https://github.com/soasme/manyan/issues/1645).
+
+## Next: the whole step as code
+
+Today the code is the action alone: each successor's words go back to
+`ly_expand`, which fingerprints them (`ly_fp`, walking each layout),
+looks them up (`fp_find`), checks the lowered invariants and constraints
+by walking their trees (`ly_checks`), and adds them (`ly_add`). That part
+costs about what the action does, so a model gains little unless its
+actions are heavy (PaxosCommit: 13 s to 7 s; most others about even).
+
+The step to come writes all of it per model, in order:
+
+1. **Invariants and constraints as code**, as the actions are: one
+   function each over the successor's words.
+2. **The fingerprint as code**: per variable, its layout's hash unrolled
+   with the tables it reads (`eh`, `ph`, `kh`) given to the code, and the
+   variables the action leaves alone hashed once per state. It must equal
+   `fingerprint` of the values, as `ly_fp` does, so that a state packed
+   and the same state boxed are one state.
+3. **The successor's end as code**: each action's successor, once
+   written, is fingerprinted, checked and handed on in the same function.
+
+The interface between the code and the checker is one call for a
+successor, `found(words, fp)`, whose answer says it was seen, new, or
+the engine's (not packed, outside the constraints, or a step the engine
+must take), and one for what the code cannot do. The code never touches
+the seen-set or the queue, so a worker of the parallel search
+([specs/comp-parallel](../specs/comp-parallel)) runs the same code with
+its own `found`, which claims the state in the shared table.
+
+The generated C is safe-c checkable from this step on: the state's words
+and the tables come in one struct of counted arrays, and `make test-comp`
+runs safecc on the code made for PaxosCommit and a few arena models.
