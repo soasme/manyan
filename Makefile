@@ -138,6 +138,8 @@ test-spec: manyan
 	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
 	python3 tests/distributed_port.py ./manyan
+	python3 tests/distributed_fpstop.py ./manyan
+	python3 tests/distributed_refused.py ./manyan
 	python3 tests/partitions.py ./manyan
 
 # tests/corpus: an expression a case over the standard and CommunityModules'
