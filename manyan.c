@@ -31210,9 +31210,9 @@ static void cov_assigns(Expr *e, int depth) {
     }
 }
 
-/* Whether TLC reads the substitute x once a state in a property: a name, of a
-   variable or of a constant operator. */
-static int cov_cached_subst(Expr *x) { return x->kind == K_DECL || (x->kind == K_CALL && !x->n && expr_level(x) == 0); }
+/* Whether TLC reads the substitute x once a state in a property: a variable's
+   name or an operator's application. */
+static int cov_cached_subst(Expr *x) { return x->kind == K_DECL || x->kind == K_CALL; }
 
 static void cov_walk(Expr *e, Cov *up, int kept) {
     if (!e || ncov > COV_MOST) return;
