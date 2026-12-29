@@ -27,7 +27,7 @@ jobs:
         run: |
           sed 's/^#define FORKS WIDE$/#define FORKS 0/' manyan.c > "$RUNNER_TEMP/manyan-nofork.c"
           grep -q '^#define FORKS 0$' "$RUNNER_TEMP/manyan-nofork.c" && [ "$(grep -c '^#define FORKS 0$' "$RUNNER_TEMP/manyan-nofork.c")" = 2 ]
-          cc -O0 -w -I. "$RUNNER_TEMP/manyan-nofork.c" manyan-cli.c manyan-std.c -lm -lpthread -o "$RUNNER_TEMP/manyan-nofork"
+          cc -O0 -w -I. "$RUNNER_TEMP/manyan-nofork.c" manyan-*.c -lm -lpthread -o "$RUNNER_TEMP/manyan-nofork"
       - run: make test-ftlc
       - name: make CC=ftlc
         run: make CC="$(ls -d "$PWD"/.obj/ftlc-*/ftlc)"

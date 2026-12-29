@@ -26,8 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # a pull request builds x86-64 only; main, tags and dispatches add arm64
-        runner: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
+        # a pull request to main builds x86-64 only (a next-*/release-* rehearsal keeps all); main, tags and dispatches add arm64
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["ubuntu-24.04"]' || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -83,8 +83,8 @@ jobs:
 
   # one runner for both architectures: macOS runners are few
   macos:
-    # not on a pull request: the combo that lands it runs this on main
-    if: github.event_name != 'pull_request'
+    # not on a pull request to main; a next-*/release-* rehearsal, main, tags and dispatch run it
+    if: github.event_name != 'pull_request' || github.base_ref != 'main'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -117,7 +117,7 @@ jobs:
 
   # the release's Windows executable is Cygwin's
   windows:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || github.base_ref != 'main'
     runs-on: windows-latest
     defaults:
       run:
