@@ -2724,6 +2724,18 @@ static BkList bk_installed(const char *name) {
     return l;
 }
 
+#ifdef MANYAN_DEPS
+/* Whether the archive unpacked at dir, which left nothing outside it, is its
+   one directory, name/. */
+static void bk_check_top(const char *dir, const char *name) {
+    DIR *d = opendir(dir);
+    if (!d) bk_die("cannot read %s", dir);
+    for (struct dirent *e; (e = readdir(d));)
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, name))
+            bk_die("the archive of %s has %s outside of %s/; nothing installed", name, e->d_name, name);
+    closedir(d);
+}
+#else
 /* Whether the archive's entries are all inside its one directory, name/. */
 static void bk_check_entries(const char *archive, const char *name) {
     CliBuf b = {0};
@@ -2738,6 +2750,7 @@ static void bk_check_entries(const char *archive, const char *name) {
         if (!ok) bk_die("the archive of %s has %s outside of %s/; nothing installed", name, line, name);
     }
 }
+#endif
 
 /* Moves at, a path under root ("" is root itself), along target, following
    the links on the way, *left of them at most; whether it stays under root.
@@ -2807,10 +2820,15 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_fetch(c->where, archive, index->local);
     bk_sha_file(archive, hex);
     if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
-    bk_check_entries(archive, c->name);
+#ifndef MANYAN_DEPS
+    bk_check_entries(archive, c->name);   /* tar is not asked to hold to the directory */
+#endif
     char *x = tl_cat("%s/x", tmp);
     bk_mkdirs(x);
     if (!cli_unpack(archive, x) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
+#ifdef MANYAN_DEPS
+    bk_check_top(x, c->name);
+#endif
     char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
     if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
     char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
