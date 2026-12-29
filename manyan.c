@@ -31137,6 +31137,10 @@ static void cov_assigns(Expr *e, int depth) {
     }
 }
 
+/* Whether TLC reads the substitute x once a state in a property: a name, of a
+   variable or of a constant operator. */
+static int cov_cached_subst(Expr *x) { return x->kind == K_DECL || (x->kind == K_CALL && !x->n && expr_level(x) == 0); }
+
 static void cov_walk(Expr *e, Cov *up, int kept) {
     if (!e || ncov > COV_MOST) return;
     Cov *n = up;
@@ -31164,7 +31168,7 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
                 cov_walk(x, n, 0);
                 /* a compound substitute is kept by its value; a name is evaluated here at each use */
                 if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
-                if (x->kind == K_DECL && n->last != before && n->root->rel == 'P') n->last->cached = 1;
+                if (cov_cached_subst(x) && n->last != before && n->root->rel == 'P') n->last->cached = 1;
             }
         /* fall through */
     case K_CALL: {
@@ -31237,7 +31241,7 @@ static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name) {
                     Expr *x = pred->defs[i]->subst_expr[j];
                     Cov *before = r->last;
                     cov_walk(x, r, 0);
-                    if (rel == 'P' && x->kind == K_DECL && r->last != before) r->last->cached = 1;
+                    if (rel == 'P' && cov_cached_subst(x) && r->last != before) r->last->cached = 1;
                 }
         if (!r->def && rel != 'P') r->def = pred->def, r->name = pred->def->name;
         pred = pred->def->body;
