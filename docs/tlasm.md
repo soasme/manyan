@@ -12,8 +12,12 @@ commands run at once, is in [specs/tlasm](../specs/tlasm/Tlasm.tla). manyan
 does not keep all of it yet: see
 [#1650](https://github.com/soasme/manyan/issues/1650),
 [#1651](https://github.com/soasme/manyan/issues/1651),
-[#1653](https://github.com/soasme/manyan/issues/1653) and
-[#1654](https://github.com/soasme/manyan/issues/1654).
+[#1653](https://github.com/soasme/manyan/issues/1653),
+[#1654](https://github.com/soasme/manyan/issues/1654),
+[#1664](https://github.com/soasme/manyan/issues/1664),
+[#1674](https://github.com/soasme/manyan/issues/1674),
+[#1675](https://github.com/soasme/manyan/issues/1675) and
+[#1690](https://github.com/soasme/manyan/issues/1690).
 
 ## Files
 

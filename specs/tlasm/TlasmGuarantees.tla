@@ -12,6 +12,9 @@
 
 Installed(p) == p.lock # <<>> /\ p.dir = p.lock[1].files
 
+\* A lock that asks for something and lists no file: one that lost its packages, or no command reads.
+Unreadable(p) == p.lock # <<>> /\ p.lock[1].requires # {} /\ p.lock[1].files = {}
+
 Current(p) == p.lock # <<>> /\ p.lock[1].requires = p.asks
 
 Which(asks) == {a[1] : a \in asks}
@@ -30,7 +33,7 @@ Succeeded(op, before, after) ==
       [] op = "remove" -> Removed(before.asks, after.asks) /\ Current(after) /\ Installed(after)
       [] op = "sync" -> after.asks = before.asks /\ Current(after) /\ Installed(after)
       [] op = "sync -locked" -> Current(before) /\ Installed(after) /\ after.lock = before.lock /\ after.asks = before.asks
-      [] op = "sync -frozen" -> Installed(after) /\ after.lock = before.lock /\ after.asks = before.asks
+      [] op = "sync -frozen" -> ~Unreadable(before) /\ Installed(after) /\ after.lock = before.lock /\ after.asks = before.asks
       [] op = "lock" -> after.asks = before.asks /\ Current(after) /\ after.dir = before.dir
       [] op = "lock -locked" -> Current(before) /\ after = before
 
