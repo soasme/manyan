@@ -1330,6 +1330,8 @@ static int tl_no_hidden(TlRepo *r, const char *commit, const char *top, const ch
     if (!lstat(tl_cat("%s/%s", top, name), &st)) return 1;
     char *key = tl_cat("\n%s %s\n", commit, name);
     if (r->asked && strstr(r->asked, key)) return 1;
+    /* a name a URL would read another way ("#", "?", "%") is git's to read */
+    if (name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-/")]) return 0;
     int local;
     const char *token = tl_token(r);
     char *base = tl_forge_url(r, &local), *url, *file = tl_cat("%s.attributes", r->dir);
