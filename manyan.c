@@ -36408,7 +36408,22 @@ static int search(void) {
             print_counts(nstates - expanded);
             return MANYAN_VIOLATION_DEADLOCK;
         }
-        replay_error(from, NULL);
+        /* With -continue the replay checks the successors again, one outside
+           the model or of a failing action property violating again: those of
+           the actions before the one that fails (#1694). */
+        if (keep_going) nreplay_bad = 0, replay_dumped = 0, replay_counting = 1;
+        int threw = replay_error(from, NULL);
+        replay_counting = 0;
+        if (keep_going) {
+            for (int i = 0; threw && i < nreplay_bad; i++)
+                if (replay_bad[i].action == replay_action) nreplay_bad = i;
+            ErrorState last = error_save();
+            Expr **f = frozen;
+            int nf = nfrozen;
+            report_replay_bad(1);
+            frozen = f, nfrozen = nf;
+            error_restore(&last);
+        }
         if (keep_going) {   /* the error first found, as TLC reports it again */
             ErrorState again = error_save();
             error_restore(&first);
