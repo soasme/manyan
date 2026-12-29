@@ -20973,6 +20973,9 @@ static int fp_find_run(const FpRun *r, uint64_t fp, Value **st, int64_t level) {
     return -1;
 }
 
+static void *mapped(size_t bytes);
+static void *shared(size_t bytes);
+
 /* The bits of the largest quotient of a fingerprint by slots. */
 static int quotient_bits(size_t slots) {
     int bits = 0;
