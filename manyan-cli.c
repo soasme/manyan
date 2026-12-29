@@ -46,9 +46,10 @@ static long processors(void) {
 #define sysconf(name) processors()
 #endif
 #ifdef __FTLC__
-/* FTLC's own library has no renameat: the system call. */
+/* FTLC's own library has no renameat: the renameat2 system call, 316 on
+   x86-64, the one place FTLC builds manyan. */
 static int renameat(int from, const char *a, int to, const char *b) {
-    long r = __builtin_syscall(__FTL_NR_renameat2, from, a, to, b, 0);
+    long r = __builtin_syscall(316, from, a, to, b, 0);
     if (r < 0) errno = (int)-r;
     return r < 0 ? -1 : 0;
 }
