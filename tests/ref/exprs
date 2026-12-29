@@ -169,3 +169,47 @@ Nat # {1, 2}
 8>007
 6 > 007
 1>00
+SUBSET {1,2}
+<<SUBSET {1,2}>>
+{x \in SUBSET {1,2} : x # {}}
+{1,2} \X {3}
+[{1,2} -> {3}]
+[a : {1,2}, b : {3}]
+(SUBSET {1,2}) \cup {{7}}
+(SUBSET {1,2}) \cap (SUBSET {2,3})
+(SUBSET {1,2}) \ {{}}
+[{1} -> SUBSET {1}]
+{1,2} \X {3} \X {4,5}
+{1,2} \X SUBSET {3}
+<<SUBSET {1}, 2>>
+LET P(S) == SUBSET S IN P({1,2})
+{SUBSET {1}}
+SUBSET (1..17)
+LET Ap(F(_, _), a, b) == F(a, b) IN Ap(\cup, {1}, {2})
+LET C(a, b) == a \cap b IN C(SUBSET {1,2}, SUBSET {2})
+LET M(x, S) == x \in S IN <<M({1}, SUBSET {1}), M({1, 2}, SUBSET {1})>>
+LET F(S) == [S -> {0}] IN F({1})
+LET T(S) == S \X {3} IN T({1,2})
+LET F(S) == {x \in SUBSET S : x # {}} IN F({1,2})
+{{x \in SUBSET {1,2} : x # {}}}
+{[{1,2} -> {3}]}
+{[a : {1,2}, b : {3}]}
+{{1,2} \X {3}}
+LET a + b == a * b IN <<3 + 4, LET F(Op(_, _)) == Op(2, 5) IN F( + ), (LET a + b == a - b IN 9 + 4)>>
+LET a + b == a * b IN LET c == 1 + 2 IN <<c, 3 + 4>>
+DOMAIN [x \in Nat |-> x]
+DOMAIN [x \in Int |-> SUBSET {x}]
+DOMAIN [x \in STRING |-> 1 \div 0]
+3 \in DOMAIN [x \in Nat |-> x]
+[[x \in Nat |-> x] EXCEPT ![2] = 7][3]
+[[x \in Nat |-> x] EXCEPT ![2] = 7][2]
+LET f == [x \in Nat |-> x] IN f[3]
+LET f == [x \in Nat |-> x] IN 3 \in DOMAIN f
+LET f == [x \in Nat |-> x] IN f = f
+LET f == [x \in Nat |-> x] IN [f EXCEPT ![2] = 7][2]
+LET f == [x \in Int |-> x * x] IN f[-3] + [f EXCEPT ![1] = 0][1]
+LET f == [x \in Nat |-> x] IN f # [x \in 1..2 |-> x]
+LET F(S) == 3 \in S IN F(Nat)
+LET Id(S) == S IN 3 \in Id(Nat)
+LET Id(S) == S IN Id(Nat)
+LET F(S) == -1 \in S IN F(Nat)

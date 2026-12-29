@@ -43,8 +43,8 @@ deadlock proved as written
 Ungen
 deadlock proved as written
 Partial
-invariant Inv proved as written
-deadlock proved as written
+invariant Inv not proved: manyan-sem model says unknown: states TLA⁺ leaves open (a function applied outside its domain)
+deadlock not proved: manyan-sem model says unknown: states TLA⁺ leaves open (a function applied outside its domain)
 NoExt
 undefined: -, an operator of Naturals, which NoExt does not extend
 Stutter
@@ -65,7 +65,8 @@ property Done proved as written (tsem, spec)
 Nested
 property Done proved as written (tsem, spec)
 Table
-not proved: an operator the configuration defines by rows is not of the fragment
+invariant Inv proved
+deadlock proved
 Primed
 not proved: Next in the next-state action is not of the fragment
 Forms
@@ -114,14 +115,14 @@ Flip
 deadlock proved as written
 property P proved as written (tsem, spec)
 Order
-deadlock proved as written
+deadlock not proved: manyan-sem model says unknown: the variable z in a state that does not give it
 PrimedEnabled
 not proved: ENABLED A in the next-state action is not of the fragment
 Undecided
 invariant Inv proved as written
 deadlock proved as written
 OpConst
-not proved: the substitution Plus <- + is not of the fragment
+not proved: the override of -. is not of the fragment
 Preamble
 deadlock proved as written
 LetInstance
@@ -134,14 +135,14 @@ assumption 3 proved as written
 assumption 4 proved as written
 AssumeFalse
 assumption 1 proved as written
-deadlock proved as written
+deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
 FunDef
 invariant Inv proved as written
 deadlock proved as written
 InstanceParams
 deadlock proved as written
 InstanceDeclared
-deadlock proved as written
+undefined: I!c, which Tick does not define
 ConstrainedProps
 property Below proved as written where it holds (tsem, spec)
 property NoFour proved as written where it holds (tsem, spec)
@@ -170,17 +171,22 @@ property Avoided proved as written where it holds (tsem, spec)
 property Implied proved as written where it holds (tsem, spec)
 property Chosen proved as written where it holds (tsem, spec)
 OpenEnabled
-invariant Inv proved as written
-deadlock proved as written
+invariant Inv not proved: manyan-sem model says unknown: a state that leaves y with no value
+deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
 UnboundKept
-deadlock proved as written
+undefined: c, which UnboundKept does not define
 AssumeNamedFalse
 assumption 1 proved as written
-deadlock proved as written
+deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
 Keeps
 deadlock proved as written
 OverrideIn
-not proved: the substitution $cfg!OverLib!Size <- Len is not of the fragment
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+assumption 5 proved
+assumption 6 proved
 LetInstances
 assumption 1 proved
 assumption 2 proved
@@ -229,15 +235,18 @@ assumption 3 proved
 assumption 4 not proved: Op(v) is not of the fragment
 assumption 5 proved
 CfgNames
-not proved: an operator the configuration defines by rows is not of the fragment
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
 Deep
 assumption 1 proved as written
 assumption 2 proved as written
 SubstConst
-not proved: the substitution D <- K is not of the fragment
+assumption 1 proved as written
+assumption 2 proved as written
 Unbounded
 invariant Inv proved as written
-deadlock proved as written
+deadlock not proved: manyan-sem model cuts its search short and does not answer it
 UnboundedDeadlock
 deadlock proved as written
 Parts
@@ -256,13 +265,13 @@ assumption 12 proved as written
 assumption 13 proved as written
 assumption 14 proved as written
 ExceptLazy
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 4 not proved: [j \in Nat |-> i + j] is not of the fragment
-assumption 5 not proved: [j \in Nat |-> i + j] is not of the fragment
-assumption 6 not proved: fact is not of the fragment
-assumption 7 not proved: [i \in Int, j \in Int |-> i + j] is not of the fragment
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved
+assumption 5 proved
+assumption 6 proved
+assumption 7 proved as written
 assumption 8 proved as written
 ConstSub
 property P proved as written (tsem, spec)
@@ -274,7 +283,7 @@ property P proved as written (tsem, spec)
 property Q proved as written (tsem, spec)
 OpenProperty
 invariant Inv proved as written
-property P proved as written (tsem, spec)
+property P not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (= between values of different kinds)
 OverStd
 unknown: [OverStdLib] Nat in the configuration, where Nat may be an operator of a standard module OverStdLib uses
 Library
@@ -365,15 +374,25 @@ property Live proved as written (tsem, spec)
 property Live1 proved as written (tsem, spec)
 property Live2 proved as written (tsem, spec)
 property Live3 proved as written (tsem, spec)
+LiveOps
+deadlock proved as written
+property Direct proved as written (tsem, spec)
+property Via proved as written (tsem, spec)
+property Back proved as written (tsem, spec)
+property Stuck proved as written (tsem, spec)
+property Weak proved as written (tsem, spec)
+property Strong proved as written (tsem, spec)
+property Local proved as written (tsem, spec)
+property LocalBad proved as written (tsem, spec)
 Override
-invariant TypeOK proved
-invariant InSeq proved
-deadlock proved
+invariant TypeOK proved as written
+invariant InSeq proved as written
+deadlock proved as written
 SetOp
-invariant TypeOK proved
-invariant Short proved
-invariant Moves proved
-deadlock proved
+invariant TypeOK proved as written
+invariant Short proved as written
+invariant Moves proved as written
+deadlock proved as written
 Extend
 invariant TypeOK proved as written
 invariant Within proved as written
@@ -496,7 +515,7 @@ RecursiveGen
 invariant Inv proved as written
 deadlock proved as written
 RecursiveUnfixed
-assumption 1 not proved: R(n + 1) is not of the fragment
+assumption 1 proved
 RecursiveSubset
 assumption 1 proved as written
 assumption 2 proved as written
@@ -618,6 +637,15 @@ deadlock proved
 CfgInstMod
 invariant Inv proved
 deadlock proved
+CfgReplaceInstance
+invariant Kept proved
+deadlock proved
+CfgReplaceNamed
+invariant Kept proved as written
+deadlock proved as written
+CfgOverrideInstance
+invariant Kept proved
+deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet
@@ -680,17 +708,367 @@ property Vac not proved: No -+-> x = 5 is not of the fragment
 property Lag proved (tsem)
 property Short proved (tsem)
 property Longer proved (tsem)
-property Live not proved: the temporal operator -+->
+property Live proved (tsem)
 property NoValF not proved: the temporal operator -+->
 property NoValG not proved: the temporal operator -+->
 OpenUnfair
 deadlock proved as written
-property P not proved: the temporal operator -+->
+property P proved (tsem)
 OpenCycle
 deadlock proved as written
 property P proved (tsem)
 Spliced
-invariant Here proved
-deadlock proved
+invariant Here proved as written
+deadlock proved as written
 SpecEnabled
-not proved: ENABLED Next in the next-state action is not of the fragment
+deadlock proved as written
+property P proved as written (tsem, spec)
+SetVal
+invariant UnionDef proved as written
+invariant UnionSubset proved as written
+invariant UnionName proved as written
+invariant Tuple proved as written
+invariant TupleSubset proved as written
+invariant Fun proved as written
+invariant FunSubset proved as written
+invariant Rec proved as written
+OpenHolds
+deadlock proved as written
+property Safety proved (tsem)
+property Liveness proved (tsem)
+property Fairly proved (tsem)
+property Reaches not proved: the temporal operator -+->
+OpenConstraint
+deadlock proved as written
+property Safe proved (tsem)
+property Cut not proved: the temporal operator -+->
+OverrideOp
+invariant TypeOK proved as written
+invariant Short proved as written
+invariant Long proved as written
+deadlock proved as written
+OverrideOpInst
+invariant Short proved as written
+deadlock proved as written
+FcnLazyOps
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+assumption 6 proved
+assumption 7 proved as written
+InstLocal
+invariant Inv proved as written
+InstLocalHidden
+assumption 1 not proved: I!Helper(1) is not of the fragment
+InstLocalNest
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+InstLocalNestHidden
+assumption 1 not proved: I!Helper(1) is not of the fragment
+ExtOwnInst
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstMore
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstParams
+invariant Inv proved as written
+deadlock proved as written
+OpArgHigher
+invariant Inv proved as written
+property Moves proved as written (tsem, spec)
+ActCdot
+not proved: Inc \cdot Inc in the next-state action is not of the fragment
+InstEnabledAtom
+deadlock proved
+property Both not proved: I!E is not of the fragment
+property NotE not proved: I!E is not of the fragment
+property Impl not proved: I!E is not of the fragment
+property Iff not proved: I!E is not of the fragment
+CaseAgree
+deadlock proved as written
+property Agree proved as written (tsem)
+property AgreeBad proved as written (tsem)
+property AgreeOth proved as written (tsem)
+property Differ not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
+UndefInstName
+undefined: K!Nope, which UndefN does not define
+UndefName
+undefined: Nope, which UndefName does not define
+UnansweredAssume
+assumption 1 proved as written
+assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
+RecLocal
+assumption 1 not proved: Sum(3) is not of the fragment
+RecLocalInst
+assumption 1 not proved: I!Sum(3) is not of the fragment
+FragUnion
+invariant OfSubset proved as written
+invariant OfDef proved as written
+invariant OfUnion proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+CaseGuard
+deadlock proved as written
+property Cycle proved as written (tsem, spec)
+property Wrong proved as written (tsem, spec)
+property Other proved as written (tsem, spec)
+property NotOther proved as written (tsem, spec)
+CaseClash
+deadlock proved as written
+property Clash not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseGap
+deadlock proved as written
+property Gap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+CaseSame
+deadlock proved as written
+property Same proved as written (tsem, spec)
+property SameBad proved as written (tsem, spec)
+CaseReach
+deadlock proved as written
+property Reach proved as written (tsem, spec)
+FragMapApp
+assumption 1 proved as written
+invariant Enumerated proved as written
+invariant OverNat proved as written
+invariant Pairs proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragTupleApp
+assumption 1 proved as written
+invariant First proved as written
+invariant Second proved as written
+invariant Member proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+FragRecApp
+assumption 1 proved as written
+invariant Field proved as written
+invariant Other proved as written
+invariant Member proved as written
+invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+module_override_constraint
+invariant C2 proved as written
+deadlock proved as written
+module_override_invariant
+invariant CF proved as written
+deadlock proved as written
+module_override_unscoped
+invariant Uses proved as written
+deadlock proved as written
+module_override_scoped_first
+invariant Uses proved as written
+deadlock proved as written
+LandAfterList
+assumption 1 proved as written
+assumption 2 proved as written
+LandLor
+assumption 1 proved as written
+CaseOp
+deadlock proved as written
+property PTotal proved as written
+property PBad proved as written
+property POth proved as written
+property PGap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+property PDiffer not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
+OpNestCl
+deadlock proved as written
+property PNest proved as written
+property PNestY proved as written (tsem, spec)
+property PNest3 proved as written
+property PNest3Y proved as written (tsem, spec)
+property PNestBad proved as written
+property PNestBadY proved as written (tsem, spec)
+property PCaseNest proved as written
+property PCaseNestY proved as written (tsem, spec)
+property PCaseNestBad proved as written
+property PCaseNestBadY proved as written (tsem, spec)
+property POuter proved as written
+property POuterY proved as written (tsem, spec)
+LetLive
+deadlock proved as written
+property P3 proved as written (tsem, spec)
+property P4 proved as written (tsem, spec)
+property P5 proved as written (tsem, spec)
+property P12 proved as written (tsem, spec)
+property P12Bad proved as written (tsem, spec)
+OpGuard
+deadlock proved as written
+property PConstFalse proved as written (tsem, spec)
+property PConstTrue proved as written (tsem, spec)
+property PConstTrueBad proved as written (tsem, spec)
+property PEnabled proved as written (tsem, spec)
+property PEnabledBad proved as written (tsem, spec)
+property PEnabledNot proved as written (tsem, spec)
+property PConstFalseX proved as written
+property PEnabledX proved as written
+OpGuard2
+deadlock proved as written
+property PConstFalse proved as written (tsem, spec)
+property PEnabled proved as written (tsem, spec)
+property PEnabledBad proved as written (tsem, spec)
+property PEnabledNot proved as written (tsem, spec)
+property PEnabledNotBad proved as written (tsem, spec)
+FragFcnLazy
+assumption 1 proved as written
+invariant Applied proved as written
+invariant Domain proved as written
+invariant Excepted proved as written
+invariant Compared proved as written
+invariant OutsideApp proved
+invariant OutsideDom proved
+invariant OutsideExcept proved
+invariant OutsideCompared proved
+FragLetFcn
+assumption 1 proved as written
+invariant Applied proved as written
+invariant Domain proved as written
+invariant Excepted proved as written
+invariant Compared proved as written
+FragPart
+assumption 1 proved as written
+assumption 2 proved as written
+invariant SameTuple proved as written
+invariant SameRecord proved as written
+invariant OtherTuple proved as written
+invariant Unevaluated proved as written
+invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
+invariant OutsideIn proved as written
+FragPartFcn
+assumption 1 proved as written
+assumption 2 proved as written
+invariant SameFcn proved as written
+invariant OtherFcn proved as written
+invariant Differs proved as written
+invariant OtherDomain proved as written
+invariant AsTuple proved as written
+invariant Unevaluated proved as written
+invariant OutsideDomain proved as written
+invariant OutsideMember proved
+FragPartIn
+assumption 1 proved as written
+assumption 2 proved as written
+invariant TupleIn proved as written
+invariant TupleNotIn proved as written
+invariant RecordIn proved as written
+invariant FcnIn proved as written
+invariant FcnAsTuple proved as written
+invariant Absent proved as written
+invariant Unevaluated proved as written
+invariant OutsideSet proved as written
+FragPartLazy
+assumption 1 proved as written
+invariant SameNat proved as written
+invariant NotApart proved as written
+invariant SameBig proved as written
+invariant SameSub proved as written
+invariant ApartTuple proved as written
+invariant ApartFcn proved as written
+invariant ApartRecord proved as written
+invariant ApartMember proved as written
+invariant ApartInt proved as written
+invariant Equal proved as written
+invariant OutsideBody proved
+invariant OutsideApart not proved: [j \in Nat |-> j] is not of the fragment
+FragPartCup
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Cup1 proved as written
+invariant Cup2 proved as written
+invariant Cup3 proved as written
+invariant Cup4 proved as written
+invariant Cup5 proved as written
+invariant Cup6 proved as written
+invariant Cup7 proved as written
+invariant Cup8 proved as written
+invariant Cup9 proved as written
+invariant OutsideCap proved as written
+invariant OutsideMinus proved as written
+invariant OutsideFunSet proved as written
+FragPartFun
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Fun1 proved as written
+invariant Fun2 proved as written
+invariant Fun3 proved as written
+invariant Fun4 proved as written
+invariant Fun5 proved as written
+invariant Fun6 proved as written
+invariant Fun7 proved as written
+invariant Fun8 proved as written
+invariant Fun9 proved as written
+invariant OutsideSeq not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
+FragPartCap
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Cap1 proved as written
+invariant Cap2 proved as written
+invariant Cap3 proved as written
+invariant Cap4 proved as written
+invariant Cap5 proved as written
+invariant Minus1 proved as written
+invariant Minus2 proved as written
+invariant Minus3 proved as written
+invariant Minus4 proved as written
+invariant Minus5 proved as written
+invariant OutsideCapFun not proved: <<SUBSET {n}>> is not of the fragment
+CfgRows
+invariant Inv proved
+invariant Bad proved
+deadlock proved
+OverrideOpInstSeq
+invariant Short proved
+deadlock proved
+CfgNamesArg
+invariant Inv proved
+deadlock proved
+CaseArg
+deadlock proved as written
+property Turns proved as written (tsem, spec)
+InstRec
+invariant Inv proved as written
+invariant Ok proved as written
+RecursiveUnfixedNot
+assumption 1 not proved: R(n + 1) is not of the fragment
+RecursiveUnfixedMany
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+MutualFcn
+not proved: fact1, which mentions fact defined after it is not of the fragment
+FragLetFcn
+assumption 1 proved as written
+invariant Applied proved as written
+invariant Domain proved as written
+invariant Excepted proved as written
+invariant Compared proved as written
+Bad
+invariant Bad proved
+invariant Good proved
+KindsScope
+invariant A proved as written
+KindsScopeSame
+invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+KindsScopeOrder
+invariant A proved as written
+KindsScopeReach
+invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+KindsScopeClaims
+invariant A proved as written
+invariant B not proved: F({1} \X {2}) is not of the fragment
+KindsLoc
+assumption 1 proved as written
+KindsLocInst
+assumption 1 proved as written
+SetArgs
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+assumption 6 proved as written
+SetArgsBad
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written

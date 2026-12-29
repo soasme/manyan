@@ -23,23 +23,8 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Each", [], .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])),
-      ("Both", [], .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]])] }
+      ("Each", [], .bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])),
+      ("Both", [], .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -116,28 +101,13 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Each == \A n \in Nat : n < 2 -/
 theorem «lookup_Each» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Each" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])))) :=
+    (S M c).lookup "Each" = some (.exp (M.den (S M c) (.bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Both == (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 theorem «lookup_Both» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]))) :=
+    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -371,715 +341,63 @@ theorem none_11 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. PICK x, y -/
 def claim_Each_11 : Expr :=
-  .bind
-  (.ex)
-  "x"
-  (.op "{}" [.int 1])
-  (.bind
-    (.ex)
-    "y"
-    (.op "{}" [.int 2])
-    (.op "<" [.name "y", .name "x"]))
+  .bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "y", .name "x"]))
 
 /-- <1> QED of THEOREM \A n \in Nat : n < 2 -/
 def claim_Each_11_qed : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.op "{}" [.int 1])
-  (.bind
-    (.all)
-    "y"
-    (.op "{}" [.int 2])
-    (.op
-      "=>"
-      [.op "<" [.name "y", .name "x"],
-       .bind
-         (.all)
-         "n"
-         (.name "Nat")
-         (.op "<" [.name "n", .int 2])]))
+  .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 2]) (.op "=>" [.op "<" [.name "y", .name "x"], .bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])]))
 
 /-- QED of THEOREM \A n \in Nat : n < 2 -/
 def claim_Each_qed : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])
+  .bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])
 
 /-- <1>1. SUFFICES 1 = 2 -/
 def claim_Both_11 : Expr :=
-  .op
-  "=>"
-  [.op
-     "=>"
-     [.bind
-        (.ex)
-        "x"
-        (.op "{}" [.int 1])
-        (.bind
-          (.ex)
-          "y"
-          (.op "{}" [.int 2])
-          (.op "<" [.name "x", .name "y"])),
-      .op "=" [.int 1, .int 2]],
-   .op
-     "=>"
-     [.bind
-        (.ex)
-        "x"
-        (.op "{}" [.int 1])
-        (.bind
-          (.ex)
-          "y"
-          (.op "{}" [.int 2])
-          (.op "<" [.name "x", .name "y"])),
-      .op "=" [.int 1, .int 2]]]
+  .op "=>" [.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]], .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]]
 
 /-- <1>2. PICK x, y -/
 def claim_Both_12 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"]))]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"]))]
 
 /-- <1>3. y = 1 -/
 def claim_Both_13 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .bind
-     (.all)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.all)
-       "y"
-       (.op "{}" [.int 2])
-       (.op
-         "=>"
-         [.op "<" [.name "x", .name "y"],
-          .op "=" [.name "y", .int 1]]))]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 2]) (.op "=>" [.op "<" [.name "x", .name "y"], .op "=" [.name "y", .int 1]]))]
 
 /-- <1> QED of THEOREM (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 def claim_Both_12_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .bind
-     (.all)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.all)
-       "y"
-       (.op "{}" [.int 2])
-       (.op
-         "=>"
-         [.op "<" [.name "x", .name "y"],
-          .op "=" [.int 1, .int 2]]))]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 2]) (.op "=>" [.op "<" [.name "x", .name "y"], .op "=" [.int 1, .int 2]]))]
 
 /-- QED of THEOREM (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 def claim_Both_11_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]
 
 /-- QED of THEOREM (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 def claim_Both_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]
 
 /-- <1>1. SUFFICES T # {} -/
 def claim_Pair_11 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "=>"
-         [.bind
-            (.ex)
-            "#t"
-            (.name "S")
-            (.op
-              "/\\"
-              [.op
-                 "/\\"
-                 [.op
-                    "="
-                    [.op "DOMAIN" [.name "#t"],
-                     .op
-                       "{}"
-                       [.int 1, .int 2]],
-                  .op
-                    "="
-                    [.name "#t",
-                     .bind
-                       (.fcn)
-                       "#i"
-                       (.op
-                         "{}"
-                         [.int 1, .int 2])
-                       (.op
-                         "app"
-                         [.name "#t", .name "#i"])]],
-               .letIn
-                 "a"
-                 []
-                 (.op
-                   "app"
-                   [.name "#t", .int 1])
-                 (.letIn
-                   "b"
-                   []
-                   (.op
-                     "app"
-                     [.name "#t", .int 2])
-                   (.op
-                     "/\\"
-                     [.op
-                        "="
-                        [.name "a", .name "b"],
-                      .op
-                        "\\in"
-                        [.name "a", .name "T"]]))]),
-          .op "#" [.name "T", .op "{}" []]],
-       .op
-         "=>"
-         [.bind
-            (.ex)
-            "#t"
-            (.name "S")
-            (.op
-              "/\\"
-              [.op
-                 "/\\"
-                 [.op
-                    "="
-                    [.op "DOMAIN" [.name "#t"],
-                     .op
-                       "{}"
-                       [.int 1, .int 2]],
-                  .op
-                    "="
-                    [.name "#t",
-                     .bind
-                       (.fcn)
-                       "#i"
-                       (.op
-                         "{}"
-                         [.int 1, .int 2])
-                       (.op
-                         "app"
-                         [.name "#t", .name "#i"])]],
-               .letIn
-                 "a"
-                 []
-                 (.op
-                   "app"
-                   [.name "#t", .int 1])
-                 (.letIn
-                   "b"
-                   []
-                   (.op
-                     "app"
-                     [.name "#t", .int 2])
-                   (.op
-                     "/\\"
-                     [.op
-                        "="
-                        [.name "a", .name "b"],
-                      .op
-                        "\\in"
-                        [.name "a", .name "T"]]))]),
-          .op "#" [.name "T", .op "{}" []]]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .op "#" [.name "T", .op "{}" []]], .op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .op "#" [.name "T", .op "{}" []]]]))
 
 /-- <1>2. PICK #a,b -/
 def claim_Pair_12 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.bind
-         (.ex)
-         "#t"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "="
-                 [.op "DOMAIN" [.name "#t"],
-                  .op "{}" [.int 1, .int 2]],
-               .op
-                 "="
-                 [.name "#t",
-                  .bind
-                    (.fcn)
-                    "#i"
-                    (.op
-                      "{}"
-                      [.int 1, .int 2])
-                    (.op
-                      "app"
-                      [.name "#t", .name "#i"])]],
-            .letIn
-              "a"
-              []
-              (.op "app" [.name "#t", .int 1])
-              (.letIn
-                "b"
-                []
-                (.op
-                  "app"
-                  [.name "#t", .int 2])
-                (.op
-                  "/\\"
-                  [.op
-                     "="
-                     [.name "a", .name "b"],
-                   .op
-                     "\\in"
-                     [.name "a", .name "T"]]))]),
-       .bind
-         (.ex)
-         "#a,b"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "="
-                 [.op "DOMAIN" [.name "#a,b"],
-                  .op "{}" [.int 1, .int 2]],
-               .op
-                 "="
-                 [.name "#a,b",
-                  .bind
-                    (.fcn)
-                    "#i"
-                    (.op
-                      "{}"
-                      [.int 1, .int 2])
-                    (.op
-                      "app"
-                      [.name "#a,b", .name "#i"])]],
-            .letIn
-              "a"
-              []
-              (.op
-                "app"
-                [.name "#a,b", .int 1])
-              (.letIn
-                "b"
-                []
-                (.op
-                  "app"
-                  [.name "#a,b", .int 2])
-                (.op
-                  "/\\"
-                  [.op
-                     "="
-                     [.name "a", .name "b"],
-                   .op
-                     "\\in"
-                     [.name "a", .name "T"]]))])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .bind (.ex) "#a,b" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))])]))
 
 /-- <1>3. ? -/
 def claim_Pair_13 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.bind
-         (.ex)
-         "#t"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "="
-                 [.op "DOMAIN" [.name "#t"],
-                  .op "{}" [.int 1, .int 2]],
-               .op
-                 "="
-                 [.name "#t",
-                  .bind
-                    (.fcn)
-                    "#i"
-                    (.op
-                      "{}"
-                      [.int 1, .int 2])
-                    (.op
-                      "app"
-                      [.name "#t", .name "#i"])]],
-            .letIn
-              "a"
-              []
-              (.op "app" [.name "#t", .int 1])
-              (.letIn
-                "b"
-                []
-                (.op
-                  "app"
-                  [.name "#t", .int 2])
-                (.op
-                  "/\\"
-                  [.op
-                     "="
-                     [.name "a", .name "b"],
-                   .op
-                     "\\in"
-                     [.name "a", .name "T"]]))]),
-       .bind
-         (.all)
-         "#a,b"
-         (.name "S")
-         (.op
-           "=>"
-           [.op
-              "/\\"
-              [.op
-                 "/\\"
-                 [.op
-                    "="
-                    [.op "DOMAIN" [.name "#a,b"],
-                     .op
-                       "{}"
-                       [.int 1, .int 2]],
-                  .op
-                    "="
-                    [.name "#a,b",
-                     .bind
-                       (.fcn)
-                       "#i"
-                       (.op
-                         "{}"
-                         [.int 1, .int 2])
-                       (.op
-                         "app"
-                         [.name "#a,b", .name "#i"])]],
-               .letIn
-                 "a"
-                 []
-                 (.op
-                   "app"
-                   [.name "#a,b", .int 1])
-                 (.letIn
-                   "b"
-                   []
-                   (.op
-                     "app"
-                     [.name "#a,b", .int 2])
-                   (.op
-                     "/\\"
-                     [.op
-                        "="
-                        [.name "a", .name "b"],
-                      .op
-                        "\\in"
-                        [.name "a", .name "T"]]))],
-            .op
-              "#"
-              [.op
-                 "app"
-                 [.name "#a,b", .int 1],
-               .op
-                 "app"
-                 [.name "#a,b", .int 2]]])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .bind (.all) "#a,b" (.name "S") (.op "=>" [.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))], .op "#" [.op "app" [.name "#a,b", .int 1], .op "app" [.name "#a,b", .int 2]]])]))
 
 /-- <1> QED of THEOREM \A S : \A T : (\E <<a, b>> \in S : a = b /\ a \in T) => T # {} -/
 def claim_Pair_12_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.bind
-         (.ex)
-         "#t"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "="
-                 [.op "DOMAIN" [.name "#t"],
-                  .op "{}" [.int 1, .int 2]],
-               .op
-                 "="
-                 [.name "#t",
-                  .bind
-                    (.fcn)
-                    "#i"
-                    (.op
-                      "{}"
-                      [.int 1, .int 2])
-                    (.op
-                      "app"
-                      [.name "#t", .name "#i"])]],
-            .letIn
-              "a"
-              []
-              (.op "app" [.name "#t", .int 1])
-              (.letIn
-                "b"
-                []
-                (.op
-                  "app"
-                  [.name "#t", .int 2])
-                (.op
-                  "/\\"
-                  [.op
-                     "="
-                     [.name "a", .name "b"],
-                   .op
-                     "\\in"
-                     [.name "a", .name "T"]]))]),
-       .bind
-         (.all)
-         "#a,b"
-         (.name "S")
-         (.op
-           "=>"
-           [.op
-              "/\\"
-              [.op
-                 "/\\"
-                 [.op
-                    "="
-                    [.op "DOMAIN" [.name "#a,b"],
-                     .op
-                       "{}"
-                       [.int 1, .int 2]],
-                  .op
-                    "="
-                    [.name "#a,b",
-                     .bind
-                       (.fcn)
-                       "#i"
-                       (.op
-                         "{}"
-                         [.int 1, .int 2])
-                       (.op
-                         "app"
-                         [.name "#a,b", .name "#i"])]],
-               .letIn
-                 "a"
-                 []
-                 (.op
-                   "app"
-                   [.name "#a,b", .int 1])
-                 (.letIn
-                   "b"
-                   []
-                   (.op
-                     "app"
-                     [.name "#a,b", .int 2])
-                   (.op
-                     "/\\"
-                     [.op
-                        "="
-                        [.name "a", .name "b"],
-                      .op
-                        "\\in"
-                        [.name "a", .name "T"]]))],
-            .op
-              "#"
-              [.name "T", .op "{}" []]])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .bind (.all) "#a,b" (.name "S") (.op "=>" [.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))], .op "#" [.name "T", .op "{}" []]])]))
 
 /-- QED of THEOREM \A S : \A T : (\E <<a, b>> \in S : a = b /\ a \in T) => T # {} -/
 def claim_Pair_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.bind
-         (.ex)
-         "#t"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "="
-                 [.op "DOMAIN" [.name "#t"],
-                  .op "{}" [.int 1, .int 2]],
-               .op
-                 "="
-                 [.name "#t",
-                  .bind
-                    (.fcn)
-                    "#i"
-                    (.op
-                      "{}"
-                      [.int 1, .int 2])
-                    (.op
-                      "app"
-                      [.name "#t", .name "#i"])]],
-            .letIn
-              "a"
-              []
-              (.op "app" [.name "#t", .int 1])
-              (.letIn
-                "b"
-                []
-                (.op
-                  "app"
-                  [.name "#t", .int 2])
-                (.op
-                  "/\\"
-                  [.op
-                     "="
-                     [.name "a", .name "b"],
-                   .op
-                     "\\in"
-                     [.name "a", .name "T"]]))]),
-       .op "#" [.name "T", .op "{}" []]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .op "#" [.name "T", .op "{}" []]]))
 
 /-- QED of THEOREM \A S : \A T : (\E <<a, b>> \in S : a = b /\ a \in T) => T # {} -/
 def claim_Pair_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.bind
-         (.ex)
-         "#t"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "="
-                 [.op "DOMAIN" [.name "#t"],
-                  .op "{}" [.int 1, .int 2]],
-               .op
-                 "="
-                 [.name "#t",
-                  .bind
-                    (.fcn)
-                    "#i"
-                    (.op
-                      "{}"
-                      [.int 1, .int 2])
-                    (.op
-                      "app"
-                      [.name "#t", .name "#i"])]],
-            .letIn
-              "a"
-              []
-              (.op "app" [.name "#t", .int 1])
-              (.letIn
-                "b"
-                []
-                (.op
-                  "app"
-                  [.name "#t", .int 2])
-                (.op
-                  "/\\"
-                  [.op
-                     "="
-                     [.name "a", .name "b"],
-                   .op
-                     "\\in"
-                     [.name "a", .name "T"]]))]),
-       .op "#" [.name "T", .op "{}" []]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .op "#" [.name "T", .op "{}" []]]))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -1104,24 +422,20 @@ set_option maxHeartbeats 9000000 in
 theorem Each_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Each_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Each_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Each_11_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 theorem Each_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Each_11 : ∀ s t, M.holds (M.den (S M c) claim_Each_11 { cur := s, nxt := t }))
     (h_Each_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Each_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Each_qed { cur := s, nxt := t }) :=
-  pick M c [] [("x", .op "{}" [.int 1]), ("y", .op "{}" [.int 2])] (.op "<" [.name "y", .name "x"]) (.bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])) (by decide +kernel) (by decide +kernel) h_Each_11 h_Each_11_qed
+  pick M c [] [("x", .op "{}" [.int 1]), ("y", .op "{}" [.int 2])] (.op "<" [.name "y", .name "x"]) (.bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])) (by decide +kernel) (by decide +kernel) h_Each_11 h_Each_11_qed
 
 /-- Each, of its steps, in the module's definitions. -/
 theorem Each_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1139,46 +453,27 @@ theorem Each_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Both_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]) (by decide +kernel)
+  self_imp M c [] (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]) (by decide +kernel)
 
 theorem Both_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Both_11 : ∀ s t, M.holds (M.den (S M c) claim_Both_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_12 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.ex)
-  "x"
-  (.op "{}" [.int 1])
-  (.bind
-    (.ex)
-    "y"
-    (.op "{}" [.int 2])
-    (.op "<" [.name "x", .name "y"]))) (by decide +kernel)
+  self_imp M c [] (.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"]))) (by decide +kernel)
 
 set_option maxHeartbeats 9000000 in
 theorem Both_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Both_12 : ∀ s t, M.holds (M.den (S M c) claim_Both_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Both_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Both_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Both_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Both_13 : ∀ s t, M.holds (M.den (S M c) claim_Both_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Both_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Both_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Both_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1201,29 +496,7 @@ theorem Both_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Both_11 : ∀ s t, M.holds (M.den (S M c) claim_Both_11 { cur := s, nxt := t }))
     (h_Both_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Both_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_qed { cur := s, nxt := t }) :=
-  mp M c [] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]) (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]) (by decide +kernel) h_Both_11 h_Both_11_qed
+  mp M c [] (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]) (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]) (by decide +kernel) h_Both_11 h_Both_11_qed
 
 /-- Both, of its steps, in the module's definitions. -/
 theorem Both_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1241,66 +514,28 @@ theorem Both_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Pair_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_11 { cur := s, nxt := t }) :=
-  self_imp M c [Hyp.new "S" (.name "$any"), Hyp.new "T" (.name "$any")] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.name "S")
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "/\\"
-              [.op "=" [.name "a", .name "b"],
-               .op
-                 "\\in"
-                 [.name "a", .name "T"]]))]),
-   .op "#" [.name "T", .op "{}" []]]) (by decide +kernel)
+  self_imp M c [Hyp.new "S" (.name "$any"), Hyp.new "T" (.name "$any")] (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .op "#" [.name "T", .op "{}" []]]) (by decide +kernel)
 
 set_option maxHeartbeats 9000000 in
 theorem Pair_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pair_11 : ∀ s t, M.holds (M.den (S M c) claim_Pair_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Pair_11 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Pair_11 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Pair_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pair_12 : ∀ s t, M.holds (M.den (S M c) claim_Pair_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Pair_12 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Pair_12 s t; tla_bounded 2000000 (tla [])) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Pair_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pair_13 : ∀ s t, M.holds (M.den (S M c) claim_Pair_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_12_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Pair_13 s t; tla_bounded 4000000 (tla [])) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have := h_Pair_13 s t; tla_bounded 2000000 (tla [])) | sorry
 
 theorem Pair_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1341,121 +576,14 @@ theorem Pair_11_qed {U : Type} (M : Model U) (c : Consts U)
             (.op
               "/\\"
               [.op "=" [.name "a", .name "b"],
-               .op "\\in" [.name "a", .name "T"]]))]))] [("#a,b", .name "S")] (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.op "DOMAIN" [.name "#a,b"],
-         .op "{}" [.int 1, .int 2]],
-      .op
-        "="
-        [.name "#a,b",
-         .bind
-           (.fcn)
-           "#i"
-           (.op "{}" [.int 1, .int 2])
-           (.op
-             "app"
-             [.name "#a,b", .name "#i"])]],
-   .letIn
-     "a"
-     []
-     (.op "app" [.name "#a,b", .int 1])
-     (.letIn
-       "b"
-       []
-       (.op "app" [.name "#a,b", .int 2])
-       (.op
-         "/\\"
-         [.op "=" [.name "a", .name "b"],
-          .op
-            "\\in"
-            [.name "a", .name "T"]]))]) (.op "#" [.name "T", .op "{}" []]) (by decide +kernel) (by decide +kernel) h_Pair_12 h_Pair_12_qed
+               .op "\\in" [.name "a", .name "T"]]))]))] [("#a,b", .name "S")] (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#a,b"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#a,b", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#a,b", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#a,b", .int 1]) (.letIn "b" [] (.op "app" [.name "#a,b", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]) (.op "#" [.name "T", .op "{}" []]) (by decide +kernel) (by decide +kernel) h_Pair_12 h_Pair_12_qed
 
 theorem Pair_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Pair_11 : ∀ s t, M.holds (M.den (S M c) claim_Pair_11 { cur := s, nxt := t }))
     (h_Pair_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Pair_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pair_qed { cur := s, nxt := t }) :=
-  mp M c [Hyp.new "S" (.name "$any"), Hyp.new "T" (.name "$any")] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.name "S")
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "/\\"
-              [.op "=" [.name "a", .name "b"],
-               .op
-                 "\\in"
-                 [.name "a", .name "T"]]))]),
-   .op "#" [.name "T", .op "{}" []]]) (.op
-  "=>"
-  [.bind
-     (.ex)
-     "#t"
-     (.name "S")
-     (.op
-       "/\\"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op "DOMAIN" [.name "#t"],
-              .op "{}" [.int 1, .int 2]],
-           .op
-             "="
-             [.name "#t",
-              .bind
-                (.fcn)
-                "#i"
-                (.op "{}" [.int 1, .int 2])
-                (.op
-                  "app"
-                  [.name "#t", .name "#i"])]],
-        .letIn
-          "a"
-          []
-          (.op "app" [.name "#t", .int 1])
-          (.letIn
-            "b"
-            []
-            (.op "app" [.name "#t", .int 2])
-            (.op
-              "/\\"
-              [.op "=" [.name "a", .name "b"],
-               .op
-                 "\\in"
-                 [.name "a", .name "T"]]))]),
-   .op "#" [.name "T", .op "{}" []]]) (by decide +kernel) h_Pair_11 h_Pair_11_qed
+  mp M c [Hyp.new "S" (.name "$any"), Hyp.new "T" (.name "$any")] (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .op "#" [.name "T", .op "{}" []]]) (.op "=>" [.bind (.ex) "#t" (.name "S") (.op "/\\" [.op "/\\" [.op "=" [.op "DOMAIN" [.name "#t"], .op "{}" [.int 1, .int 2]], .op "=" [.name "#t", .bind (.fcn) "#i" (.op "{}" [.int 1, .int 2]) (.op "app" [.name "#t", .name "#i"])]], .letIn "a" [] (.op "app" [.name "#t", .int 1]) (.letIn "b" [] (.op "app" [.name "#t", .int 2]) (.op "/\\" [.op "=" [.name "a", .name "b"], .op "\\in" [.name "a", .name "T"]]))]), .op "#" [.name "T", .op "{}" []]]) (by decide +kernel) h_Pair_11 h_Pair_11_qed
 
 /-- Pair, of its steps, in the module's definitions. -/
 theorem Pair_steps {U : Type} (M : Model U) (c : Consts U)

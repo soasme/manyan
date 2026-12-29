@@ -27,13 +27,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Both", [], .op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8])] }
+      ("Both", [], .op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8])] }
 
 def mods : List Module := [
   { name := "PrunedThms", extends_ := ["Naturals"], consts := [], vars := [],
@@ -41,10 +35,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Zero", [], .op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0])] },
+      ("Zero", [], .op "=" [.op "+" [.int 0, .int 0], .int 0])] },
   { name := "PrunedA", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -56,9 +47,7 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Triple", ["n"], .op
-  "+"
-  [.op "Double" [.name "n"], .name "n"])] },
+      ("Triple", ["n"], .op "+" [.op "Double" [.name "n"], .name "n"])] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -76,10 +65,7 @@ def mods0 : List Module := [
     instances := [{ name := "", params := [], module := "PrunedA", substs := [], isLocal := true, after := 0 }],
     assumes := [],
     defs := [
-      ("Zero", [], .op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0])] },
+      ("Zero", [], .op "=" [.op "+" [.int 0, .int 0], .int 0])] },
   { name := "PrunedA", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -91,9 +77,7 @@ def mods0 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Triple", ["n"], .op
-  "+"
-  [.op "Double" [.name "n"], .name "n"])] },
+      ("Triple", ["n"], .op "+" [.op "Double" [.name "n"], .name "n"])] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -126,24 +110,13 @@ noncomputable def sem {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U
 /-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
 def D : List (_root_.String × List _root_.String × Expr) := [
-  ("Zero", [], .op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0]),
+  ("Zero", [], .op "=" [.op "+" [.int 0, .int 0], .int 0]),
   ("Double", ["n"], .op "+" [.name "n", .name "n"]),
-  ("Triple", ["n"], .op
-  "+"
-  [.op "Double" [.name "n"], .name "n"]),
+  ("Triple", ["n"], .op "+" [.op "Double" [.name "n"], .name "n"]),
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
-  ("Both", [], .op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8])]
+  ("Both", [], .op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8])]
 
 def ok (e : Expr) : Bool := true
 
@@ -227,10 +200,7 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
 
 /-- Zero == 0 + 0 = 0 -/
 theorem «lookup_Zero» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Zero" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "+" [.int 0, .int 0],
-   .int 0]))) :=
+    (S M c).lookup "Zero" = some (.exp (M.den (S M c) (.op "=" [.op "+" [.int 0, .int 0], .int 0]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 0) rfl)
     (by decide +kernel)
 
@@ -242,9 +212,7 @@ theorem «lookup_Double» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Triple(n) == Double(n) + n -/
 theorem «lookup_Triple» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Triple" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.op
-  "+"
-  [.op "Double" [.name "n"], .name "n"])) :=
+    (S M c).lookup "Triple" = some (.op fun as => M.den (M.bindParams ["n"] as ++ S M c) (.op "+" [.op "Double" [.name "n"], .name "n"])) :=
   lookup_flat (D := D) (ps := ["n"]) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
@@ -268,13 +236,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Both == Double(2) + Triple(1) = 8 -/
 theorem «lookup_Both» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8]))) :=
+    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -284,6 +246,49 @@ a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Double reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Double» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Double reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of expressions means a function of their values, at any moment. -/
+theorem «val_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Double» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- Triple reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Triple» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Triple", "Double"] (S M c) :=
+  PwScope.op («pw_Double» M c) («lookup_Triple» M c) (by kdecide)
+
+/-- Triple of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Triple» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Triple" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Triple» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Triple reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Triple» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Triple", "Double"] (S M c) :=
+  PwScope.op («rigid_Double» M c) («lookup_Triple» M c) (by kdecide)
+
+/-- Triple of expressions means a function of their values, at any moment. -/
+theorem «val_Triple» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Triple" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Triple» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
 
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
@@ -472,13 +477,7 @@ theorem none_2 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Double(2) + Triple(1) = 8 -/
 def claim_Both : Expr :=
-  .op
-  "="
-  [.op
-     "+"
-     [.op "Double" [.int 2],
-      .op "Triple" [.int 1]],
-   .int 8]
+  .op "=" [.op "+" [.op "Double" [.int 2], .op "Triple" [.int 1]], .int 8]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -503,7 +502,7 @@ set_option maxHeartbeats 9000000 in
 theorem Both {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Both { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Double», «lookup_Triple»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Double», «lookup_Triple»]) | sorry
 
 /-- Both, of its steps, in the module's definitions. -/
 theorem Both_steps {U : Type} (M : Model U) (c : Consts U)

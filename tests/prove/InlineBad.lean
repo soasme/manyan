@@ -32,10 +32,7 @@ def m : Module :=
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true),
       ("K", [], .int 1),
-      ("Sides", [], .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]])] }
+      ("Sides", [], .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]])] }
 
 def mods : List Module := [
   { name := "InlineA", extends_ := ["Naturals"], consts := [], vars := [],
@@ -78,10 +75,7 @@ def mods : List Module := [
       ("Double", ["n"], .op "*" [.name "n", .name "Two"]),
       ("Low", [], .op "+" [.name "Two", .int 1]),
       ("High", [], .op "Double" [.name "Two"]),
-      ("Sum", [], .op
-  "+"
-  [.op "+" [.name "Low", .name "High"],
-   .name "K"])] }]
+      ("Sum", [], .op "+" [.op "+" [.name "Low", .name "High"], .name "K"])] }]
 
 /-- The module as written, and the modules it uses: `m` and `mods` are these
 with what each extends written in place of its `EXTENDS`, as flattening them
@@ -93,10 +87,7 @@ def m0 : Module :=
     assumes := [],
     defs := [
       ("K", [], .int 1),
-      ("Sides", [], .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]])] }
+      ("Sides", [], .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]])] }
 
 def mods0 : List Module := [
   { name := "InlineA", extends_ := ["InlineC"], consts := [], vars := [],
@@ -131,16 +122,16 @@ def mods0 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Sum", [], .op
-  "+"
-  [.op "+" [.name "Low", .name "High"],
-   .name "K"])] }]
+      ("Sum", [], .op "+" [.op "+" [.name "Low", .name "High"], .name "K"])] }]
 
 theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
-theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined_core : Spec.Model.inlinesCore? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined_tw : Spec.Model.inlinesTw? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true :=
+  Spec.Model.inlines?_parts _ _ _ _ inlined_core inlined_tw
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := []
@@ -178,17 +169,15 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("I!Double", ["n"], .op "*" [.name "n", .name "I!Two"]),
   ("I!Low", [], .op "+" [.name "I!Two", .int 1]),
   ("I!High", [], .op "I!Double" [.name "I!Two"]),
-  ("I!Sum", [], .op
-  "+"
-  [.op "+" [.name "I!Low", .name "I!High"],
-   .name "I!$K"]),
-  ("Sides", [], .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]])]
+  ("I!Sum", [], .op "+" [.op "+" [.name "I!Low", .name "I!High"], .name "I!$K"]),
+  ("Sides", [], .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["I!$K"]
+
+-- listed once: a `sem_eq` whose `ok` rebuilt the list would cost it each time (PConProof)
+set_option maxHeartbeats 4000000 in
+theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
 
 def ok (e : Expr) : Bool := avoids? bad e
 
@@ -219,8 +208,6 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
-theorem bad_eq : m.instances.flatMap (instSubsts mods mods.length) ++ hidExt mods mods.length m = bad := by kdecide
-
 theorem fm_defs : fm.defs = D := sameDefs?_sound (by kdecide)
 
 theorem W_eq : extFlat mods mods.length m ++ (units m).flatMap (unitDefs mods mods.length m) = D := sameDefs?_sound (by kdecide)
@@ -237,26 +224,25 @@ theorem I0_twin : untwinned? mods mods.length N0 = true := by kdecide
 theorem I0_scoped : scopedFast? mods ((flatPlain mods mods.length N0).map (·.1)) mods.length N0 = true := by kdecide
 theorem I0_enabled : sameDefs? (instEnabledAll I0.module (instXs I0 (hideLocals F0)) (hideLocals F0).defs (hideLocals F0).defs) (hideLocals F0).defs = true := by kdecide
 theorem I0_apart : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !((hideLocals F0).defs.map (·.1)).contains c) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => ((hideLocals F0).defs.map (·.1)).all fun x => instInner I0 (hideLocals F0) c != instPre I0 ++ x)) = true := by kdecide
-theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
-theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)))) = true := by kdecide
-theorem I0_self : (hideLocals F0).defs.all (fun q => !mentions? q.1 q.2.2) = true := by kdecide
+theorem I0_kept : (((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || (!(substNames I0 (hideLocals F0)).contains c && (isExp? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames c || unbound? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) c && keptFree? I0 (hideLocals F0) c))) && ((hideLocals F0).vars ++ (hideLocals F0).consts).all (fun c => !instKept I0 c || declaredArity mods mods.length N0 c == 0)) = true := by kdecide
+theorem I0_subs : ((((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (fun c => (substNames I0 (hideLocals F0)).all fun z => (instSub I0 (hideLocals F0) c).1.contains z || !mentions? z (instSub I0 (hideLocals F0) c).2) && (((hideLocals F0).vars ++ (hideLocals F0).consts).filter (!instKept I0 ·)).all (subOk? mods mods.length N0 I0 (hideLocals F0) ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) onames)) = true := by kdecide
 theorem I0_later : laterUses? (hideLocals F0).defs = true := by kdecide
-theorem I0_free : freeAll (fun y => ((hideLocals F0).vars ++ (hideLocals F0).consts).contains y || (!(((hideLocals F0).vars ++ (hideLocals F0).consts).map (instInner I0 (hideLocals F0))).contains y && bare? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames y)) [] (hideLocals F0).defs = true := by kdecide
+theorem I0_free : freeAll (fun y => ((hideLocals F0).vars ++ (hideLocals F0).consts).contains y || (!(((hideLocals F0).vars ++ (hideLocals F0).consts).map (instInner I0 (hideLocals F0))).contains y && bare? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) (cnames ++ onames) y)) [] (hideLocals F0).defs = true := by kdecide
 theorem I0_untouched : untouched? I0 (hideLocals F0) ["@", "$self", "$any", "SelectSeq"] = true := by kdecide
 theorem I0_clash : ((hideLocals F0).defs.all fun q => untouched? I0 (hideLocals F0) q.2.2.binders && untouched? I0 (hideLocals F0) q.2.1 && (allNames q.2.2).all fun z => !mentions? z q.2.2 || (((hideLocals F0).vars ++ (hideLocals F0).consts) ++ ((hideLocals F0).defs.map (·.1))).contains z || (((hideLocals F0).vars ++ (hideLocals F0).consts) ++ ((hideLocals F0).defs.map (·.1))).all fun y => instInner I0 (hideLocals F0) y != z) = true := by kdecide
 theorem I0_inner : (instNames mods mods.length I0 N0 (hideLocals F0)).all bad.contains = true := by kdecide
 theorem I0_args : (declared mods mods.length N0).all (fun c => avoids? bad (instEs I0 c)) = true := by kdecide
 theorem I0_drop : dropOk? ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) (earlier m I0) (instanceDefs I0 (hideLocals F0)) [] (instanceDefs I0 (hideLocals F0)) = true := by kdecide
-theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames (.inr I0) = true :=
+theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((extFlat mods mods.length m) ++ (((units m).drop 0).take 8).flatMap (unitDefs mods mods.length m)) cnames onames (.inr I0) = true :=
   unitOk?_inst (N := N0) (by rfl) F0_flat
     (instOk?_parts (by kdecide) I0_plain I0_twin I0_scoped I0_enabled I0_nodup I0_names I0_apart
-      I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
+      I0_kept I0_subs I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
-theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames (extFlat mods mods.length m) (units m) = true := by
+theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames onames (extFlat mods mods.length m) (units m) = true := by
   rw [show units m = (((units m).drop 0).take 8) ++ .inr I0 :: (((units m).drop 9)) from by kernel_rfl]
   exact unitsOk?_split (by kdecide) I0_unit ((by kdecide))
 
-theorem flat_ok : flatOk? mods mods.length m fm D cnames (.name "TRUE") = true :=
+theorem flat_ok : flatOk? mods mods.length m fm D cnames onames (.name "TRUE") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by kdecide) units_ok D_nodup D_later_0 (by kdecide) (by kdecide)
 
 set_option maxHeartbeats 4000000 in
@@ -264,7 +250,7 @@ set_option maxHeartbeats 4000000 in
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
   rw [sem, M.modSem_inline inlined, mods_eq, m_eq, M.modSem_flatOk (κ := κ M c) (D := D)
-    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
+    (valScope_constsScope cnames onames c) hfl
     (flatOk?_avoids (e := .name "TRUE") flat_ok (by rw [bad_eq]; exact he)), Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -348,19 +334,13 @@ theorem «lookup_I!High» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- I!Sum == ? -/
 theorem «lookup_I!Sum» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "I!Sum" = some (.exp (M.den (S M c) (.op
-  "+"
-  [.op "+" [.name "I!Low", .name "I!High"],
-   .name "I!$K"]))) :=
+    (S M c).lookup "I!Sum" = some (.exp (M.den (S M c) (.op "+" [.op "+" [.name "I!Low", .name "I!High"], .name "I!$K"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- Sides == I!Sum = Low + High -/
 theorem «lookup_Sides» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Sides" = some (.exp (M.den (S M c) (.op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]]))) :=
+    (S M c).lookup "Sides" = some (.exp (M.den (S M c) (.op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
@@ -562,10 +542,7 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM I!Sum = Low + High -/
 def claim_Sides : Expr :=
-  .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]]
+  .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -590,7 +567,7 @@ set_option maxHeartbeats 9000000 in
 theorem Sides {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sides { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Two», «lookup_Double», «lookup_Low», «lookup_High», «lookup_K», «lookup_I!$K», «lookup_I!Two», «lookup_I!Double», «lookup_I!Low», «lookup_I!High», «lookup_I!Sum»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Two», «lookup_Double», «lookup_Low», «lookup_High», «lookup_K», «lookup_I!$K», «lookup_I!Two», «lookup_I!Double», «lookup_I!Low», «lookup_I!High», «lookup_I!Sum»]) | sorry
 
 /-- Sides, of its steps, in the module's definitions. -/
 theorem Sides_steps {U : Type} (M : Model U) (c : Consts U)

@@ -77,10 +77,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.subject.ref }}
-      - uses: leanprover/lean-action@v1
+      # the Lean setup is of this workflow's commit, whatever is measured
+      - uses: actions/checkout@v4
         with:
-          test: false
-          lint: false
+          path: tb
+      - uses: ./tb/.github/actions/lean
+      - run: lake build
       - uses: actions/upload-artifact@v4
         with:
           name: build-${{ matrix.subject.name }}
@@ -110,11 +112,8 @@ jobs:
         with:
           name: build-${{ matrix.subject.name }}
           path: .lake/build
-      - name: Lean toolchain
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
-          echo "$HOME/.elan/bin" >> $GITHUB_PATH
-          chmod +x .lake/build/bin/manyan-sem
+      - uses: ./tb/.github/actions/lean
+      - run: chmod +x .lake/build/bin/manyan-sem
       - name: Corpus and libraries
         run: |
           git clone -q https://github.com/specular-org/TLAPS-Bench.git "$RUNNER_TEMP/corpus"

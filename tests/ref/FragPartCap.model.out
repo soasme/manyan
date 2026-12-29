@@ -1,0 +1,5 @@
+states 3
+init 1
+depth 3
+invariant Cap5 1
+invariant Minus5 1

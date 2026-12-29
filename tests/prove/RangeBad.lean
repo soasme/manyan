@@ -23,30 +23,10 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("TypeOK", [], .op
-  "\\in"
-  [.name "hr",
-   .op ".." [.int 1, .int 12]]),
-      ("Nxt", [], .op
-  "="
-  [.op "'" [.name "hr"],
-   .op "+" [.name "hr", .int 1]]),
-      ("Wraps", [], .op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Nxt"],
-   .op "'" [.name "TypeOK"]]),
-      ("Counts", [], .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "\\in" [.name "n", .name "Nat"],
-      .op
-        "="
-        [.op "'" [.name "n"],
-         .op "-" [.name "n", .int 1]]],
-   .op
-     "\\in"
-     [.op "'" [.name "n"], .name "Nat"]])] }
+      ("TypeOK", [], .op "\\in" [.name "hr", .op ".." [.int 1, .int 12]]),
+      ("Nxt", [], .op "=" [.op "'" [.name "hr"], .op "+" [.name "hr", .int 1]]),
+      ("Wraps", [], .op "=>" [.op "/\\" [.name "TypeOK", .name "Nxt"], .op "'" [.name "TypeOK"]]),
+      ("Counts", [], .op "=>" [.op "/\\" [.op "\\in" [.name "n", .name "Nat"], .op "=" [.op "'" [.name "n"], .op "-" [.name "n", .int 1]]], .op "\\in" [.op "'" [.name "n"], .name "Nat"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -125,45 +105,25 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- TypeOK == hr \in 1 .. 12 -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "hr",
-   .op ".." [.int 1, .int 12]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "hr", .op ".." [.int 1, .int 12]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Nxt == hr' = hr + 1 -/
 theorem «lookup_Nxt» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Nxt" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "hr"],
-   .op "+" [.name "hr", .int 1]]))) :=
+    (S M c).lookup "Nxt" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "hr"], .op "+" [.name "hr", .int 1]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Wraps == TypeOK /\ Nxt => TypeOK' -/
 theorem «lookup_Wraps» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Wraps" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Nxt"],
-   .op "'" [.name "TypeOK"]]))) :=
+    (S M c).lookup "Wraps" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "TypeOK", .name "Nxt"], .op "'" [.name "TypeOK"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Counts == n \in Nat /\ n' = n - 1 => n' \in Nat -/
 theorem «lookup_Counts» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Counts" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.op "\\in" [.name "n", .name "Nat"],
-      .op
-        "="
-        [.op "'" [.name "n"],
-         .op "-" [.name "n", .int 1]]],
-   .op
-     "\\in"
-     [.op "'" [.name "n"], .name "Nat"]]))) :=
+    (S M c).lookup "Counts" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.op "\\in" [.name "n", .name "Nat"], .op "=" [.op "'" [.name "n"], .op "-" [.name "n", .int 1]]], .op "\\in" [.op "'" [.name "n"], .name "Nat"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
@@ -397,25 +357,11 @@ theorem none_11 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM TypeOK /\ Nxt => TypeOK' -/
 def claim_Wraps : Expr :=
-  .op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Nxt"],
-   .op "'" [.name "TypeOK"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .name "Nxt"], .op "'" [.name "TypeOK"]]
 
 /-- THEOREM n \in Nat /\ n' = n - 1 => n' \in Nat -/
 def claim_Counts : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "\\in" [.name "n", .name "Nat"],
-      .op
-        "="
-        [.op "'" [.name "n"],
-         .op "-" [.name "n", .int 1]]],
-   .op
-     "\\in"
-     [.op "'" [.name "n"], .name "Nat"]]
+  .op "=>" [.op "/\\" [.op "\\in" [.name "n", .name "Nat"], .op "=" [.op "'" [.name "n"], .op "-" [.name "n", .int 1]]], .op "\\in" [.op "'" [.name "n"], .name "Nat"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -440,7 +386,7 @@ set_option maxHeartbeats 9000000 in
 theorem Wraps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wraps { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Nxt»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Nxt»]) | sorry
 
 /-- Wraps, of its steps, in the module's definitions. -/
 theorem Wraps_steps {U : Type} (M : Model U) (c : Consts U)
@@ -459,7 +405,7 @@ set_option maxHeartbeats 9000000 in
 theorem Counts {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Counts { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Counts, of its steps, in the module's definitions. -/
 theorem Counts_steps {U : Type} (M : Model U) (c : Consts U)

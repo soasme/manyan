@@ -24,132 +24,17 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("TypeOK", [], .op
-  "\\in"
-  [.name "st",
-   .op
-     "->"
-     [.name "RM",
-      .op
-        "{}"
-        [.str "working",
-         .str "prepared",
-         .str "committed",
-         .str "aborted"]]]),
-      ("Init", [], .op
-  "="
-  [.name "st",
-   .bind
-     (.fcn)
-     "r"
-     (.name "RM")
-     (.str "working")]),
-      ("canCommit", [], .bind
-  (.all)
-  "r"
-  (.name "RM")
-  (.op
-    "\\in"
-    [.op "app" [.name "st", .name "r"],
-     .op
-       "{}"
-       [.str "prepared", .str "committed"]])),
-      ("notCommitted", [], .bind
-  (.all)
-  "r"
-  (.name "RM")
-  (.op
-    "#"
-    [.op "app" [.name "st", .name "r"],
-     .str "committed"])),
-      ("Prepare", ["r"], .op
-  "/\\"
-  [.op
-     "="
-     [.op "app" [.name "st", .name "r"],
-      .str "working"],
-   .op
-     "="
-     [.op "'" [.name "st"],
-      .except
-        (.name "st")
-        [([.name "r"], .str "prepared")]]]),
-      ("Decide", ["r"], .op
-  "\\/"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "st", .name "r"],
-            .str "prepared"],
-         .name "canCommit"],
-      .op
-        "="
-        [.op "'" [.name "st"],
-         .except
-           (.name "st")
-           [([.name "r"], .str "committed")]]],
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "\\in"
-           [.op "app" [.name "st", .name "r"],
-            .op
-              "{}"
-              [.str "working", .str "prepared"]],
-         .bool true],
-      .op
-        "="
-        [.op "'" [.name "st"],
-         .except
-           (.name "st")
-           [([.name "r"], .str "aborted")]]]]),
-      ("Next", [], .bind
-  (.ex)
-  "r"
-  (.name "RM")
-  (.op
-    "\\/"
-    [.op "Prepare" [.name "r"],
-     .op "Decide" [.name "r"]])),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "st"]]]),
-      ("Consistent", [], .bind
-  (.all)
-  "p"
-  (.name "RM")
-  (.bind
-    (.all)
-    "q"
-    (.name "RM")
-    (.op
-      "~"
-      [.op
-         "/\\"
-         [.op
-            "="
-            [.op
-               "app"
-               [.name "st", .name "p"],
-             .str "aborted"],
-          .op
-            "="
-            [.op
-               "app"
-               [.name "st", .name "q"],
-             .str "committed"]]]))),
+      ("TypeOK", [], .op "\\in" [.name "st", .op "->" [.name "RM", .op "{}" [.str "working", .str "prepared", .str "committed", .str "aborted"]]]),
+      ("Init", [], .op "=" [.name "st", .bind (.fcn) "r" (.name "RM") (.str "working")]),
+      ("canCommit", [], .bind (.all) "r" (.name "RM") (.op "\\in" [.op "app" [.name "st", .name "r"], .op "{}" [.str "prepared", .str "committed"]])),
+      ("notCommitted", [], .bind (.all) "r" (.name "RM") (.op "#" [.op "app" [.name "st", .name "r"], .str "committed"])),
+      ("Prepare", ["r"], .op "/\\" [.op "=" [.op "app" [.name "st", .name "r"], .str "working"], .op "=" [.op "'" [.name "st"], .except (.name "st") [([.name "r"], .str "prepared")]]]),
+      ("Decide", ["r"], .op "\\/" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "st", .name "r"], .str "prepared"], .name "canCommit"], .op "=" [.op "'" [.name "st"], .except (.name "st") [([.name "r"], .str "committed")]]], .op "/\\" [.op "/\\" [.op "\\in" [.op "app" [.name "st", .name "r"], .op "{}" [.str "working", .str "prepared"]], .bool true], .op "=" [.op "'" [.name "st"], .except (.name "st") [([.name "r"], .str "aborted")]]]]),
+      ("Next", [], .bind (.ex) "r" (.name "RM") (.op "\\/" [.op "Prepare" [.name "r"], .op "Decide" [.name "r"]])),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "st"]]]),
+      ("Consistent", [], .bind (.all) "p" (.name "RM") (.bind (.all) "q" (.name "RM") (.op "~" [.op "/\\" [.op "=" [.op "app" [.name "st", .name "p"], .str "aborted"], .op "=" [.op "app" [.name "st", .name "q"], .str "committed"]]]))),
       ("Inv", [], .op "/\\" [.name "TypeOK", .name "Consistent"]),
-      ("Safe", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]])] }
+      ("Safe", [], .op "=>" [.name "Spec", .op "[]" [.name "Inv"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -235,168 +120,55 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- TypeOK == st \in [RM -> {"working", "prepared", "committed", "aborted"}] -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "st",
-   .op
-     "->"
-     [.name "RM",
-      .op
-        "{}"
-        [.str "working",
-         .str "prepared",
-         .str "committed",
-         .str "aborted"]]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "st", .op "->" [.name "RM", .op "{}" [.str "working", .str "prepared", .str "committed", .str "aborted"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Init == st = [r \in RM |-> "working"] -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "="
-  [.name "st",
-   .bind
-     (.fcn)
-     "r"
-     (.name "RM")
-     (.str "working")]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "=" [.name "st", .bind (.fcn) "r" (.name "RM") (.str "working")]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- canCommit == \A r \in RM : st[r] \in {"prepared", "committed"} -/
 theorem «lookup_canCommit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "canCommit" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "r"
-  (.name "RM")
-  (.op
-    "\\in"
-    [.op "app" [.name "st", .name "r"],
-     .op
-       "{}"
-       [.str "prepared", .str "committed"]])))) :=
+    (S M c).lookup "canCommit" = some (.exp (M.den (S M c) (.bind (.all) "r" (.name "RM") (.op "\\in" [.op "app" [.name "st", .name "r"], .op "{}" [.str "prepared", .str "committed"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- notCommitted == \A r \in RM : st[r] # "committed" -/
 theorem «lookup_notCommitted» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "notCommitted" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "r"
-  (.name "RM")
-  (.op
-    "#"
-    [.op "app" [.name "st", .name "r"],
-     .str "committed"])))) :=
+    (S M c).lookup "notCommitted" = some (.exp (M.den (S M c) (.bind (.all) "r" (.name "RM") (.op "#" [.op "app" [.name "st", .name "r"], .str "committed"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Prepare(r) == st[r] = "working" /\ st' = [st EXCEPT ![r] = "prepared"] -/
 theorem «lookup_Prepare» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Prepare" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.op "app" [.name "st", .name "r"],
-      .str "working"],
-   .op
-     "="
-     [.op "'" [.name "st"],
-      .except
-        (.name "st")
-        [([.name "r"], .str "prepared")]]])) :=
+    (S M c).lookup "Prepare" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op "/\\" [.op "=" [.op "app" [.name "st", .name "r"], .str "working"], .op "=" [.op "'" [.name "st"], .except (.name "st") [([.name "r"], .str "prepared")]]])) :=
   lookup_flat (D := D) (ps := ["r"]) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Decide(r) == (st[r] = "prepared" /\ canCommit /\ st' = [st EXCEPT ![r] = "committed"]) \/ (st[r] \in {"working", "prepared"} /\ TRUE /\ st' = [st EXCEPT ![r] = "aborted"]) -/
 theorem «lookup_Decide» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Decide" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op
-  "\\/"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "st", .name "r"],
-            .str "prepared"],
-         .name "canCommit"],
-      .op
-        "="
-        [.op "'" [.name "st"],
-         .except
-           (.name "st")
-           [([.name "r"], .str "committed")]]],
-   .op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "\\in"
-           [.op "app" [.name "st", .name "r"],
-            .op
-              "{}"
-              [.str "working", .str "prepared"]],
-         .bool true],
-      .op
-        "="
-        [.op "'" [.name "st"],
-         .except
-           (.name "st")
-           [([.name "r"], .str "aborted")]]]])) :=
+    (S M c).lookup "Decide" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op "\\/" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "st", .name "r"], .str "prepared"], .name "canCommit"], .op "=" [.op "'" [.name "st"], .except (.name "st") [([.name "r"], .str "committed")]]], .op "/\\" [.op "/\\" [.op "\\in" [.op "app" [.name "st", .name "r"], .op "{}" [.str "working", .str "prepared"]], .bool true], .op "=" [.op "'" [.name "st"], .except (.name "st") [([.name "r"], .str "aborted")]]]])) :=
   lookup_flat (D := D) (ps := ["r"]) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Next == \E r \in RM : Prepare(r) \/ Decide(r) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "r"
-  (.name "RM")
-  (.op
-    "\\/"
-    [.op "Prepare" [.name "r"],
-     .op "Decide" [.name "r"]])))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind (.ex) "r" (.name "RM") (.op "\\/" [.op "Prepare" [.name "r"], .op "Decide" [.name "r"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_st -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "st"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "st"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- Consistent == \A p \in RM : \A q \in RM : ~ (st[p] = "aborted" /\ st[q] = "committed") -/
 theorem «lookup_Consistent» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Consistent" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.name "RM")
-  (.bind
-    (.all)
-    "q"
-    (.name "RM")
-    (.op
-      "~"
-      [.op
-         "/\\"
-         [.op
-            "="
-            [.op
-               "app"
-               [.name "st", .name "p"],
-             .str "aborted"],
-          .op
-            "="
-            [.op
-               "app"
-               [.name "st", .name "q"],
-             .str "committed"]]]))))) :=
+    (S M c).lookup "Consistent" = some (.exp (M.den (S M c) (.bind (.all) "p" (.name "RM") (.bind (.all) "q" (.name "RM") (.op "~" [.op "/\\" [.op "=" [.op "app" [.name "st", .name "p"], .str "aborted"], .op "=" [.op "app" [.name "st", .name "q"], .str "committed"]]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
@@ -408,9 +180,7 @@ theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Safe == Spec => [] Inv -/
 theorem «lookup_Safe» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]))) :=
+    (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "Inv"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
@@ -668,99 +438,31 @@ def claim_Safe_11 : Expr :=
 
 /-- <2>. SUFFICES Inv' -/
 def claim_Safe_12_2 : Expr :=
-  .op
-  "=>"
-  [.op
-     "=>"
-     [.name "Inv",
-      .op
-        "=>"
-        [.op
-           "[A]_"
-           [.name "Next", .name "st"],
-         .op "'" [.name "Inv"]]],
-   .op
-     "=>"
-     [.op
-        "/\\"
-        [.name "Inv",
-         .op
-           "[A]_"
-           [.name "Next", .name "st"]],
-      .op "'" [.name "Inv"]]]
+  .op "=>" [.op "=>" [.name "Inv", .op "=>" [.op "[A]_" [.name "Next", .name "st"], .op "'" [.name "Inv"]]], .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "st"]], .op "'" [.name "Inv"]]]
 
 /-- <2>1. ASSUME ... PROVE Inv' -/
 def claim_Safe_12_21 : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .op
-     "=>"
-     [.op "[A]_" [.name "Next", .name "st"],
-      .bind
-        (.all)
-        "r"
-        (.name "RM")
-        (.op
-          "=>"
-          [.op "Prepare" [.name "r"],
-           .op "'" [.name "Inv"]])]]
+  .op "=>" [.name "Inv", .op "=>" [.op "[A]_" [.name "Next", .name "st"], .bind (.all) "r" (.name "RM") (.op "=>" [.op "Prepare" [.name "r"], .op "'" [.name "Inv"]])]]
 
 /-- <2>2. ASSUME ... PROVE Inv' -/
 def claim_Safe_12_22 : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .op
-     "=>"
-     [.op "[A]_" [.name "Next", .name "st"],
-      .bind
-        (.all)
-        "r"
-        (.name "RM")
-        (.op
-          "=>"
-          [.op "Decide" [.name "r"],
-           .op "'" [.name "Inv"]])]]
+  .op "=>" [.name "Inv", .op "=>" [.op "[A]_" [.name "Next", .name "st"], .bind (.all) "r" (.name "RM") (.op "=>" [.op "Decide" [.name "r"], .op "'" [.name "Inv"]])]]
 
 /-- <2>3. CASE UNCHANGED st -/
 def claim_Safe_12_23 : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .op
-     "=>"
-     [.op "[A]_" [.name "Next", .name "st"],
-      .op
-        "=>"
-        [.op "UNCHANGED" [.name "st"],
-         .op "'" [.name "Inv"]]]]
+  .op "=>" [.name "Inv", .op "=>" [.op "[A]_" [.name "Next", .name "st"], .op "=>" [.op "UNCHANGED" [.name "st"], .op "'" [.name "Inv"]]]]
 
 /-- <2> QED of <1>2. Inv /\ [Next]_st => Inv' -/
 def claim_Safe_12_2_qed : Expr :=
-  .op
-  "=>"
-  [.name "Inv",
-   .op
-     "=>"
-     [.op "[A]_" [.name "Next", .name "st"],
-      .op "'" [.name "Inv"]]]
+  .op "=>" [.name "Inv", .op "=>" [.op "[A]_" [.name "Next", .name "st"], .op "'" [.name "Inv"]]]
 
 /-- QED of <1>2. Inv /\ [Next]_st => Inv' -/
 def claim_Safe_12_qed : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "[A]_" [.name "Next", .name "st"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "st"]], .op "'" [.name "Inv"]]
 
 /-- <1> QED of THEOREM Spec => [] Inv -/
 def claim_Safe_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "Inv"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -785,31 +487,31 @@ set_option maxHeartbeats 9000000 in
 theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Init», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Init», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_2 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_21 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_21 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Prepare», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Prepare», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_22 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_22 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_canCommit», «lookup_notCommitted», «lookup_Decide», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_canCommit», «lookup_notCommitted», «lookup_Decide», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_23 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_23 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Consistent», «lookup_Inv»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Consistent», «lookup_Inv»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12_2_qed {U : Type} (M : Model U) (c : Consts U)
@@ -818,26 +520,14 @@ theorem Safe_12_2_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Safe_12_22 : ∀ s t, M.holds (M.den (S M c) claim_Safe_12_22 { cur := s, nxt := t }))
     (h_Safe_12_23 : ∀ s t, M.holds (M.den (S M c) claim_Safe_12_23 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_2_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»]) | (intro s t; have := h_Safe_12_21 s t; have := h_Safe_12_22 s t; have := h_Safe_12_23 s t; tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»]) | (intro s t; have := h_Safe_12_21 s t; have := h_Safe_12_22 s t; have := h_Safe_12_23 s t; tla_bounded 2000000 (tla [«lookup_TypeOK», «lookup_Next», «lookup_Consistent», «lookup_Inv»])) | sorry
 
 theorem Safe_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Safe_12_2 : ∀ s t, M.holds (M.den (S M c) claim_Safe_12_2 { cur := s, nxt := t }))
     (h_Safe_12_2_qed : ∀ s t, M.holds (M.den (S M c) claim_Safe_12_2_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12_qed { cur := s, nxt := t }) :=
-  mp M c [] (.op
-  "=>"
-  [.name "Inv",
-   .op
-     "=>"
-     [.op "[A]_" [.name "Next", .name "st"],
-      .op "'" [.name "Inv"]]]) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op "[A]_" [.name "Next", .name "st"]],
-   .op "'" [.name "Inv"]]) (by decide +kernel) h_Safe_12_2 h_Safe_12_2_qed
+  mp M c [] (.op "=>" [.name "Inv", .op "=>" [.op "[A]_" [.name "Next", .name "st"], .op "'" [.name "Inv"]]]) (.op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "st"]], .op "'" [.name "Inv"]]) (by decide +kernel) h_Safe_12_2 h_Safe_12_2_qed
 
 theorem Safe_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -895,9 +585,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (v0 : Val) (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [("RM", v0)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Inv"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("RM", v0)] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "Inv"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("RM", v0)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("RM", v0)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("RM", v0)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -914,17 +602,7 @@ theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "st"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "st"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "st"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "st"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safe_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 set_option maxRecDepth 8192 in

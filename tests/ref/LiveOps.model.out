@@ -1,0 +1,11 @@
+states 2
+init 1
+depth 2
+property Direct holds
+property Via holds
+property Back holds
+property Stuck violated
+property Weak holds
+property Strong holds
+property Local holds
+property LocalBad violated

@@ -25,33 +25,14 @@ def m : Module :=
     assumes := [],
     defs := [
       ("Init", [], .op "=" [.name "x", .int 0]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "x"], .int 0]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]),
+      ("Next", [], .op "=" [.op "'" [.name "x"], .int 0]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]),
       ("AInit", [], .op "=" [.name "x", .int 0]),
-      ("ANext", [], .op
-  "="
-  [.op "'" [.name "x"], .int 0]),
-      ("ASpec", [], .op
-  "/\\"
-  [.name "AInit",
-   .op
-     "[]"
-     [.op "[A]_" [.name "ANext", .name "x"]]]),
+      ("ANext", [], .op "=" [.op "'" [.name "x"], .int 0]),
+      ("ASpec", [], .op "/\\" [.name "AInit", .op "[]" [.op "[A]_" [.name "ANext", .name "x"]]]),
       ("E", [], .op "ENABLED" [.name "Next"]),
-      ("I", [], .op
-  "/\\"
-  [.op "=" [.name "x", .int 0],
-   .op "\\/" [.name "E", .bool true]]),
-      ("Stays", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "I"]]),
+      ("I", [], .op "/\\" [.op "=" [.name "x", .int 0], .op "\\/" [.name "E", .bool true]]),
+      ("Stays", [], .op "=>" [.name "Spec", .op "[]" [.name "I"]]),
       ("Refines", [], .op "=>" [.name "Spec", .name "ASpec"])] }
 
 def mods : List Module := [
@@ -143,20 +124,13 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == x' = 0 -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "x"], .int 0]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "x"], .int 0]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_x -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -168,20 +142,13 @@ theorem «lookup_AInit» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- ANext == x' = 0 -/
 theorem «lookup_ANext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "ANext" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "x"], .int 0]))) :=
+    (S M c).lookup "ANext" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "x"], .int 0]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- ASpec == AInit /\ [] [ANext]_x -/
 theorem «lookup_ASpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "ASpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "AInit",
-   .op
-     "[]"
-     [.op "[A]_" [.name "ANext", .name "x"]]]))) :=
+    (S M c).lookup "ASpec" = some (.exp (M.den (S M c) (.op "/\\" [.name "AInit", .op "[]" [.op "[A]_" [.name "ANext", .name "x"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
@@ -193,18 +160,13 @@ theorem «lookup_E» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- I == x = 0 /\ (E \/ TRUE) -/
 theorem «lookup_I» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "I" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "x", .int 0],
-   .op "\\/" [.name "E", .bool true]]))) :=
+    (S M c).lookup "I" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "x", .int 0], .op "\\/" [.name "E", .bool true]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- Stays == Spec => [] I -/
 theorem «lookup_Stays» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "I"]]))) :=
+    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "I"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
@@ -440,19 +402,11 @@ def claim_Stays_11 : Expr :=
 
 /-- <1>2. I /\ [Next]_x => I' -/
 def claim_Stays_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "I",
-      .op "[A]_" [.name "Next", .name "x"]],
-   .op "'" [.name "I"]]
+  .op "=>" [.op "/\\" [.name "I", .op "[A]_" [.name "Next", .name "x"]], .op "'" [.name "I"]]
 
 /-- <1> QED of THEOREM Spec => [] I -/
 def claim_Stays_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "I"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "I"]]
 
 /-- <1>1. Init => AInit -/
 def claim_Refines_11 : Expr :=
@@ -464,23 +418,11 @@ def claim_Refines_12 : Expr :=
 
 /-- <1>3. I /\ [Next]_x => I' -/
 def claim_Refines_13 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "I",
-      .op "[A]_" [.name "Next", .name "x"]],
-   .op "'" [.name "I"]]
+  .op "=>" [.op "/\\" [.name "I", .op "[A]_" [.name "Next", .name "x"]], .op "'" [.name "I"]]
 
 /-- <1>4. I /\ [Next]_x => [ANext]_x -/
 def claim_Refines_14 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "I",
-      .op "[A]_" [.name "Next", .name "x"]],
-   .op "[A]_" [.name "ANext", .name "x"]]
+  .op "=>" [.op "/\\" [.name "I", .op "[A]_" [.name "Next", .name "x"]], .op "[A]_" [.name "ANext", .name "x"]]
 
 /-- <1> QED of THEOREM Spec => ASpec -/
 def claim_Refines_qed : Expr :=
@@ -509,13 +451,13 @@ set_option maxHeartbeats 9000000 in
 theorem Stays_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Stays_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_I»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_I»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Stays_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Stays_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_I»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Next», «lookup_I»]) | sorry
 
 theorem Stays_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -573,9 +515,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Stays_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "I"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "I"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι []) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [], fun _ _ => M.default⟩
   have hκ : M.constScope ι [] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -592,42 +532,32 @@ theorem Stays_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String 
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Stays_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_AInit»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_AInit»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_I»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_I»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_I»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Next», «lookup_I»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Refines_14 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Refines_14 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_ANext»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Next», «lookup_ANext»]) | sorry
 
 theorem Refines_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -684,22 +614,7 @@ theorem Refines_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "AInit",
-   .op
-     "[]"
-     [.op "[A]_" [.name "ANext", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "AInit", .op "[]" [.op "[A]_" [.name "ANext", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))))
     (by decide) (fun b ⟨H0, Hb⟩ => ⟨atom_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).1, box_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).2⟩)
 
 end OpenOnError

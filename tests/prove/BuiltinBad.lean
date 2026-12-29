@@ -23,37 +23,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("vars", [], .op
-  "<<>>"
-  [.name "n",
-   .name "i",
-   .name "b",
-   .name "s"]),
-      ("TypeOK", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "\\in" [.name "n", .name "Nat"],
-         .op "\\in" [.name "i", .name "Int"]],
-      .op
-        "\\in"
-        [.name "b", .name "BOOLEAN"]],
-   .op "\\in" [.name "s", .name "STRING"]]),
-      ("Moves", [], .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op
-        "UNCHANGED"
-        [.op
-           "<<>>"
-           [.name "i",
-            .name "b",
-            .name "s"]]],
-   .op "'" [.name "TypeOK"]])] }
+      ("vars", [], .op "<<>>" [.name "n", .name "i", .name "b", .name "s"]),
+      ("TypeOK", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "\\in" [.name "n", .name "Nat"], .op "\\in" [.name "i", .name "Int"]], .op "\\in" [.name "b", .name "BOOLEAN"]], .op "\\in" [.name "s", .name "STRING"]]),
+      ("Moves", [], .op "=>" [.op "/\\" [.name "TypeOK", .op "UNCHANGED" [.op "<<>>" [.name "i", .name "b", .name "s"]]], .op "'" [.name "TypeOK"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -131,47 +103,19 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- vars == <<n, i, b, s>> -/
 theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op
-  "<<>>"
-  [.name "n",
-   .name "i",
-   .name "b",
-   .name "s"]))) :=
+    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op "<<>>" [.name "n", .name "i", .name "b", .name "s"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- TypeOK == n \in Nat /\ i \in Int /\ b \in BOOLEAN /\ s \in STRING -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "\\in" [.name "n", .name "Nat"],
-         .op "\\in" [.name "i", .name "Int"]],
-      .op
-        "\\in"
-        [.name "b", .name "BOOLEAN"]],
-   .op "\\in" [.name "s", .name "STRING"]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "\\in" [.name "n", .name "Nat"], .op "\\in" [.name "i", .name "Int"]], .op "\\in" [.name "b", .name "BOOLEAN"]], .op "\\in" [.name "s", .name "STRING"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Moves == TypeOK /\ UNCHANGED <<i, b, s>> => TypeOK' -/
 theorem «lookup_Moves» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Moves" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op
-        "UNCHANGED"
-        [.op
-           "<<>>"
-           [.name "i",
-            .name "b",
-            .name "s"]]],
-   .op "'" [.name "TypeOK"]]))) :=
+    (S M c).lookup "Moves" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "TypeOK", .op "UNCHANGED" [.op "<<>>" [.name "i", .name "b", .name "s"]]], .op "'" [.name "TypeOK"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -417,19 +361,7 @@ theorem none_14 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM TypeOK /\ UNCHANGED <<i, b, s>> => TypeOK' -/
 def claim_Moves : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op
-        "UNCHANGED"
-        [.op
-           "<<>>"
-           [.name "i",
-            .name "b",
-            .name "s"]]],
-   .op "'" [.name "TypeOK"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .op "UNCHANGED" [.op "<<>>" [.name "i", .name "b", .name "s"]]], .op "'" [.name "TypeOK"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -454,7 +386,7 @@ set_option maxHeartbeats 9000000 in
 theorem Moves {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Moves { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Moves, of its steps, in the module's definitions. -/
 theorem Moves_steps {U : Type} (M : Model U) (c : Consts U)

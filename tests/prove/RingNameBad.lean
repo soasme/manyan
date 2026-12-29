@@ -25,40 +25,11 @@ def m : Module :=
     assumes := [],
     defs := [
       ("Ring", [], .op ".." [.int 1, .int 2]),
-      ("PcOK", [], .op
-  "\\in"
-  [.name "pc",
-   .op
-     "->"
-     [.name "Ring",
-      .op "{}" [.str "a", .str "b"]]]),
-      ("Init", [], .op
-  "="
-  [.name "pc",
-   .bind
-     (.fcn)
-     "i"
-     (.name "Ring")
-     (.str "a")]),
-      ("Next", [], .bind
-  (.ex)
-  "i"
-  (.name "Ring")
-  (.op
-    "="
-    [.op "'" [.name "pc"],
-     .except
-       (.name "pc")
-       [([.name "i"], .str "c")]])),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "pc"]]]),
-      ("PcTyped", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "PcOK"]])] }
+      ("PcOK", [], .op "\\in" [.name "pc", .op "->" [.name "Ring", .op "{}" [.str "a", .str "b"]]]),
+      ("Init", [], .op "=" [.name "pc", .bind (.fcn) "i" (.name "Ring") (.str "a")]),
+      ("Next", [], .bind (.ex) "i" (.name "Ring") (.op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "i"], .str "c")]])),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "pc"]]]),
+      ("PcTyped", [], .op "=>" [.name "Spec", .op "[]" [.name "PcOK"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -145,60 +116,31 @@ theorem «lookup_Ring» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- PcOK == pc \in [Ring -> {"a", "b"}] -/
 theorem «lookup_PcOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "PcOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "pc",
-   .op
-     "->"
-     [.name "Ring",
-      .op "{}" [.str "a", .str "b"]]]))) :=
+    (S M c).lookup "PcOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "pc", .op "->" [.name "Ring", .op "{}" [.str "a", .str "b"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Init == pc = [i \in Ring |-> "a"] -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "="
-  [.name "pc",
-   .bind
-     (.fcn)
-     "i"
-     (.name "Ring")
-     (.str "a")]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "=" [.name "pc", .bind (.fcn) "i" (.name "Ring") (.str "a")]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Next == \E i \in Ring : pc' = [pc EXCEPT ![i] = "c"] -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "i"
-  (.name "Ring")
-  (.op
-    "="
-    [.op "'" [.name "pc"],
-     .except
-       (.name "pc")
-       [([.name "i"], .str "c")]])))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind (.ex) "i" (.name "Ring") (.op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "i"], .str "c")]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_pc -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "pc"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "pc"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- PcTyped == Spec => [] PcOK -/
 theorem «lookup_PcTyped» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "PcTyped" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "PcOK"]]))) :=
+    (S M c).lookup "PcTyped" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "PcOK"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
@@ -436,19 +378,11 @@ def claim_PcTyped_11 : Expr :=
 
 /-- <1>2. PcOK /\ [Next]_pc => PcOK' -/
 def claim_PcTyped_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "PcOK",
-      .op "[A]_" [.name "Next", .name "pc"]],
-   .op "'" [.name "PcOK"]]
+  .op "=>" [.op "/\\" [.name "PcOK", .op "[A]_" [.name "Next", .name "pc"]], .op "'" [.name "PcOK"]]
 
 /-- <1> QED of THEOREM Spec => [] PcOK -/
 def claim_PcTyped_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "PcOK"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "PcOK"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -473,13 +407,13 @@ set_option maxHeartbeats 9000000 in
 theorem PcTyped_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_PcTyped_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_PcOK», «lookup_Init»]) | tla_bounded 4000000 (unfold_defs [«lookup_PcOK», «lookup_Init»] at *; tla_rigid; tla_close h) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_PcOK», «lookup_Init»]) | tla_bounded 2000000 (unfold_defs [«lookup_PcOK», «lookup_Init»] at *; tla_rigid; tla_close h) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem PcTyped_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_PcTyped_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_PcOK», «lookup_Next»]) | tla_bounded 4000000 (unfold_defs [«lookup_PcOK», «lookup_Next»] at *; tla_rigid; tla_close h) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_PcOK», «lookup_Next»]) | tla_bounded 2000000 (unfold_defs [«lookup_PcOK», «lookup_Next»] at *; tla_rigid; tla_close h) | sorry
 
 theorem PcTyped_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -537,9 +471,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem PcTyped_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "PcOK"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "PcOK"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι []) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [], fun _ _ => M.default⟩
   have hκ : M.constScope ι [] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -556,17 +488,7 @@ theorem PcTyped_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.Strin
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "pc"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "pc"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "pc"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "pc"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (PcTyped_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 set_option maxRecDepth 8192 in

@@ -1,0 +1,8 @@
+states 3
+init 1
+depth 2
+deadlock 2
+property Safety holds
+property Liveness holds
+property Fairly holds
+property Reaches unknown: -+-> of other than state predicates, []P and [][A]_v

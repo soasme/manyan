@@ -80,7 +80,7 @@ theorem exec_classical (χ) : ORel Agree.rel Oracle.exec (Oracle.classical χ) w
 
 /-- At every depth, evaluating with `exec` agrees with the definition. -/
 theorem tie_agree (χ w) : ∀ n, CRel Agree.rel Eq (tie .exec w n) (tie (.classical χ) w n)
-  | 0 => ⟨_root_.rfl, SRel.eq _ _, exec_classical χ, fun _ _ _ _ _ => Agree.err_left, fun _ _ => Agree.err_left,
+  | 0 => ⟨WRel.refl _ _, SRel.eq _ _, exec_classical χ, fun _ _ _ _ _ => Agree.err_left, fun _ _ => Agree.err_left,
           fun _ _ => Agree.err_left, fun _ _ => Agree.err_left⟩
   | n + 1 => (tie_agree χ w n).succ (exec_classical χ)
 

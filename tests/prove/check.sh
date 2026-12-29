@@ -30,7 +30,7 @@ for t in tests/prove/*.tla; do
   done
   c=tests/prove/$m.check.lean
   [ -f "$c" ] && { python3 -I tests/prove/guards.py "$l" "$c" | diff -u "$c" - || fail=1; }
-  hs=$(awk '/^theorem [A-Za-z0-9_]*_(spec|toLtl) /{p=1} p && /^    \(h_[A-Za-z0-9_]+ :/{sub(/^ *\(/, ""); print $1} /∃ f/{p=0}' "$l" | sort -u)
+  hs=$(awk '/^theorem /{p=0} /^theorem [A-Za-z0-9_]*_(spec|toLtl) /{p=1} p && /^    \(h_[A-Za-z0-9_]+ :/{sub(/^ *\(/, ""); print $1} /∃ f/{p=0}' "$l" | sort -u)
   # without its block, guards.py would leave the check file as it is
   [ -z "$hs" ] || grep -qx -e '-- premises' "$c" 2>/dev/null || { echo "$m: no -- premises block in $c"; fail=1; }
   for h in $hs; do
@@ -51,7 +51,12 @@ for t in tests/prove/*.tla; do
   [ "$open" = "$want" ] || { echo "$m: open '$open', expected '$want'"; fail=1; }
   closed=$(echo "$out" | grep -cE "_(spec|toLtl)' depends on axioms: \[propext, Classical.choice, Quot.sound\]")
   specs=$(grep -cE '^theorem [A-Za-z0-9_]*_(spec|toLtl)' "$l")
-  if [ -z "$want" ]; then [ "$closed" = "$specs" ]; else [ "$closed" = 0 ]; fi ||
+  # an open step leaves its theorem unproved; a theorem of a module it extends, cited, may be proved
+  proved=0
+  for w in $want; do
+    echo "$out" | grep -qE "[.]${w%%_*}_(spec|toLtl)' depends on axioms: \[propext, Classical.choice, Quot.sound\]" && proved=1
+  done
+  if [ -z "$want" ]; then [ "$closed" = "$specs" ]; else [ "$proved" = 0 ]; fi ||
     { echo "$m: $closed of $specs theorems proved, open: '$want'"; fail=1; }
 done
 exit $fail

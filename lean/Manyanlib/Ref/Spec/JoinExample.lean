@@ -59,8 +59,8 @@ theorem join_moves {U : Type _} (M : Model U) (ι : _root_.String → U) (s : Mo
       (M.scopeRec ([] ++ M.preludeScope) joinFm.defs).lookup x = none := fun x hx h1 h2 h3 => by
     rw [hsc, scopeOf_lookup (by simp [join_marked, h1, h2, h3])]
     exact preludeScope_none hx
-  refine atomIn_eq_modSem (Γ := []) (fm' := joinFm') (chk := false) ["InstEnabledN"] (by decide +kernel)
-    (fun y => .inr ⟨by simp, rfl⟩) (eq_ok_of_isOk joinM (by decide +kernel)) (xs := joinXs)
+  refine atomIn_eq_modSem (Γ := []) (Θ := []) (fm' := joinFm') (chk := false) ["InstEnabledN"] (by decide +kernel)
+    (fun y => .inr (.inr ⟨by simp, by simp, rfl⟩)) (eq_ok_of_isOk joinM (by decide +kernel)) (xs := joinXs)
     (by decide +kernel) ?_ (nodup_of_keys (by decide +kernel)) hl (by decide +kernel) (by decide +kernel)
     (by with_unfolding_all rfl) (by decide +kernel) (by decide +kernel) (fun _ _ h => by cases h) rfl
     (hnone _ (by decide) (by decide) (by decide) (by decide)) s
@@ -76,8 +76,8 @@ theorem try_marked : sameDefs? tryFm.defs (unmarkedDefs tryFm.defs) = false := b
 flattening of the `Try` example means, its mark read unmarked. -/
 theorem join_try {U : Type _} (M : Model U) :
     M.modSem [tryN] 2 tryM [] (.name "Goal") = M.sem [] (unmarkedDefs tryFm.defs) (.name "Goal") :=
-  modSem_eq_unmarked (k := 1) (fm' := tryFm') (Γ := []) (chk := false) ["N"] (by decide +kernel)
-    (fun y => .inr ⟨by simp, rfl⟩) (eq_ok_of_isOk tryM (by decide +kernel)) (by decide +kernel)
+  modSem_eq_unmarked (k := 1) (fm' := tryFm') (Γ := []) (Θ := []) (chk := false) ["N"] (by decide +kernel)
+    (fun y => .inr (.inr ⟨by simp, by simp, rfl⟩)) (eq_ok_of_isOk tryM (by decide +kernel)) (by decide +kernel)
     (by decide +kernel)
 
 /-- `Fair == WF_v(v' = v)`, a variable of an instantiated module. -/

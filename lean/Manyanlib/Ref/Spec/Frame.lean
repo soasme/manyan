@@ -137,6 +137,11 @@ theorem prim_frame {X : _root_.String → Prop} {o : _root_.String} {es : List (
     congr 1
     refine propext (exists_congr fun t => ?_)
     rw [he a (.head _) { cur := m.cur, nxt := t } { cur := m'.cur, nxt := t } ⟨rfl, rfl, hc⟩]
+  · rename_i a b; simp only
+    obtain ⟨hn, _, hc⟩ := hs
+    congr 1
+    refine propext (exists_congr fun t => ?_)
+    rw [he a (.head _) { cur := m.cur, nxt := t } { cur := m'.cur, nxt := t } ⟨rfl, rfl, hc⟩, hn]
   · simp only; rw [hmap]
 
 theorem denArgs_frame {X : _root_.String → Prop} {ρ : Scope U} : ∀ {args : List Expr}, (∀ a ∈ args, RespE X (M.den ρ a)) →

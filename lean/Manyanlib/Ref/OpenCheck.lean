@@ -411,16 +411,47 @@ def arrow (c : Ctx) : Nat → Env → Expr → Option (Env × Expr × Expr)
     | _ => none
   | _, _, _ => none
 
-/-- `v` with each property that is `F -+-> G` answered by `check`
-(`Spec.Model.model_whilePlus_holds`, `model_whilePlus_violated`): the
-tableau's formulas cannot say it. -/
+/-- Whether `ref model` says the property `g` holds: no state or step it
+checks as it finds them violates it (`boxViolates`), and the search of
+the product finds no fair violation (`Model.violatedIn`). -/
+def propertyHolds (md : Model) (g : Expr) : M Bool := do
+  let (levels, outside) ← md.explore
+  if ← boxViolates md.c (md.found levels outside) g then pure false
+  else pure !(← md.violatedIn (graph levels) g)
+
+/-- Where `g` holds, the search found no fair violation of it
+(`Model.violatedIn_false`). -/
+theorem propertyHolds_true {md : Model} {g} (h : propertyHolds md g = .ok true) :
+    ∃ levels outside, md.explore = .ok (levels, outside) ∧ md.violatedIn (graph levels) g = .ok false := by
+  unfold propertyHolds at h
+  obtain ⟨⟨levels, outside⟩, hx, h⟩ := bind_ok h
+  obtain ⟨b, hb, h⟩ := bind_ok h
+  refine ⟨levels, outside, hx, ?_⟩
+  cases b
+  · simp only [Bool.false_eq_true, ite_false] at h
+    obtain ⟨v, hv, h⟩ := bind_ok h
+    cases v
+    · exact hv
+    · cases h
+  · simp only [ite_true, pure, Except.pure, Except.ok.injEq] at h; cases h
+
+/-- `F -+-> G` of the model, whether it holds: `check`'s answer; where it
+has none, that of `g` alone, which any behavior that satisfies it satisfies
+`F -+-> G` with (`Spec.Model.model_whilePlus_of_property`), of any `F` and
+with constraints. -/
+def solve (md : Model) (ρ : Env) (f g : Expr) : M Bool :=
+  match check md ρ f g with
+  | .ok .holds => pure true
+  | .ok (.violated ..) => pure false
+  | .error e => if ρ.isEmpty && (propertyHolds md g).toOption == some true then pure true else .error e
+
+/-- `v` with each property that is `F -+-> G` answered by `solve`
+(`Spec.Model.model_whilePlus_holds`, `model_whilePlus_violated`,
+`model_whilePlus_of_property`): the tableau's formulas cannot say it. -/
 def verdict (md : Model) (v : Verdict) : Verdict :=
   { v with properties := v.properties.map fun (x, a) =>
       match (md.properties.lookup x).bind (arrow md.c 100 []) with
-      | some (ρ, f, g) => (x, outcome do
-          match ← check md ρ f g with
-          | .holds => pure true
-          | .violated .. => pure false)
+      | some (ρ, f, g) => (x, outcome (solve md ρ f g))
       | none => (x, a) }
 
 end Manyanlib.Ref.While

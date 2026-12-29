@@ -121,6 +121,8 @@ noncomputable def prim : _root_.String → List (Exp U) → Exp U
   | "[A]_", [a, v] => fun m => M.disj (a m) (M.eq (M.prime v m) (v m))
   | "<<A>>_", [a, v] => fun m => M.conj (a m) (M.not (M.eq (M.prime v m) (v m)))
   | "ENABLED", [a] => fun m => M.ofProp (∃ t, M.holds (a { cur := m.cur, nxt := t }))
+  | "\\cdot", [a, b] => fun m =>
+    M.ofProp (∃ t, M.holds (a { cur := m.cur, nxt := t }) ∧ M.holds (b { cur := t, nxt := m.nxt }))
   | o, es => fun m => M.op o (es.map (· m))
 
 /-- A name no scope binds: a constant of TLA⁺, else a variable. -/

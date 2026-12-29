@@ -174,7 +174,7 @@ theorem firstOrder?_sound {θ : Kinds} {o : _root_.String} (h : firstOrder? θ o
 def opArgOk? (θ : Kinds) (R : List _root_.String) : Expr → Bool
   | .lambda ps _ => !ps.isEmpty && ps.all fun p => !decide (p ∈ reserved) && !decide (p ∈ R)
   | .name g => !decide (g ∈ reserved) && !decide (g ∈ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"]) &&
-      !decide (g ∈ R) && firstOrder? θ g && !θ.sets g && !θ.recs g
+      !decide (g ∈ R) && !θ.sets g && !θ.recs g
   | _ => false
 
 theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
@@ -186,7 +186,7 @@ theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
     exact ⟨h.1, h.2⟩
   | name g =>
     simp only [opArgOk?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-    exact ⟨h.1.1.1.1.1, h.1.1.1.1.2, h.1.1.1.2, firstOrder?_sound h.1.1.2, h.1.2, h.2⟩
+    exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
   | _ => simp [opArgOk?] at h
 
 /-- Whether each argument passed as an operator is one, where `o` takes one. -/
@@ -225,8 +225,9 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .op o args =>
     ((decide (o ∈ coreOps) || decide ((o, args.length) ∈ preOps)) &&
       args.attach.all fun ⟨a, _⟩ => core? θ O R a) ||
-    (decide (o ∈ O) && !decide (o ∈ R) && !θ.sets o && kindsFit? θ O R o args && args.attach.all fun ⟨a, _⟩ =>
-      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else core? θ O R a) ||
+    (decide (o ∈ O) && !decide (o ∈ R) && !θ.sets o && kindsFit? θ O R o args && argsKind? θ O R o 0 args &&
+      args.attach.all fun ⟨a, _⟩ =>
+      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else setE? θ O R a) ||
     match args with
     | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) ||
         ((o == "Cardinality" || o == "IsFiniteSet" || o == "PrintT") && setE? θ O R a)
@@ -234,8 +235,12 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         (o == "\\subseteq" && setE? θ O R a && setE? θ O R b) ||
         ((o == "=" || o == "#") && setE? θ O R a && setE? θ O R b) ||
         ((o == "[A]_" || o == "<<A>>_") && core? θ O R a && (core? θ O R b || builtinSet b)) ||
+        ((o == "=" || o == "#") && fcnE? θ O R a && fcnE? θ O R b) ||
+        ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
+        ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
+        | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b
         | .bind .fcn y s body => o == "app" && !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s &&
             core? θ O R body && !mentions? "$self" body && core? θ O R b
         | _ => false
@@ -244,7 +249,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     match b with
     | .recfcn =>
       match body with
-      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) &&
+      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) && !θ.fcns f &&
           (core? θ O R s || (setE? θ O R s && !(Expr.letIn f [] (.name "$self") b').byPred y)) &&
           core? θ (f :: O) (f :: R) b'
       | _ => false
@@ -258,8 +263,10 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ R) && core? θ O R d && core? θ O R body) ||
       (!decide (x ∈ R) && setE? θ O R d && core? θ (x :: O) R body) ||
       match d with
+      | .bind .fcn y s' e' => !decide (x ∈ R) && θ.fcns x && !decide (y ∈ reserved) && !decide (y ∈ exceptNames) &&
+          !decide (y ∈ R) && setE? θ O R s' && core? θ O R e' && !mentions? "$self" e' && core? θ (x :: O) (x :: R) body
       | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
-        nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !decide (y ∈ reserved) && !decide (y ∈ R) &&
+        nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !θ.fcns g && !decide (y ∈ reserved) && !decide (y ∈ R) &&
           y != x && core? θ (x :: O) (x :: R) i && core? θ (x :: O) (x :: R) body &&
           match i with
           | .op ifo [.op eqo [.name y', .int z], a, b] => ifo == "IF" && eqo == "=" && y' == y && z == 0 &&
@@ -267,7 +274,8 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
           | _ => false
       | _ => false
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
-      core? θ (opsIn ps (θ x) ++ O) R d && core? θ (x :: O) R body
+      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+        core? θ (x :: O) R body
   | .record fs => fs.attach.all fun ⟨fe, _⟩ => core? θ O R fe.2
   | .except f us => !decide ("@" ∈ R) && core? θ O R f &&
       us.attach.all fun ⟨q, _⟩ => (q.1.attach.all fun ⟨k, _⟩ => core? θ O R k) && core? θ O R q.2
@@ -296,19 +304,26 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ reserved) && !decide (x ∈ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"]) && !decide (x ∈ R)) ||
       x == "Nat" || x == "Int" || x == "STRING"
   | .op o args => core? θ O R (.op o args) || (o == "\\X" && args.attach.all fun ⟨a, _⟩ => setE? θ O R a) ||
-    (decide (o ∈ O) && !decide (o ∈ R) && kindsFit? θ O R o args && args.attach.all fun ⟨a, _⟩ =>
-      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else core? θ O R a) ||
+    (decide (o ∈ O) && !decide (o ∈ R) && kindsFit? θ O R o args && argsKind? θ O R o 0 args &&
+      args.attach.all fun ⟨a, _⟩ =>
+      if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else setE? θ O R a) ||
     match args with
     | [a] => (o == "SUBSET" || o == "Seq" || o == "'") && setE? θ O R a ||
         o == "UNION" && (match a with
           | .bind .map y s b => !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && setE? θ O R b
           | .op "{}" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
-          | _ => false) ||
-        o == "DOMAIN" && match a with
+          | _ => setE? θ O R a) ||
+        o == "DOMAIN" && ((match a with
           | .bind .fcn y s b => !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && core? θ O R b
-          | _ => false
+          | _ => false) || fcnE? θ O R a)
     | [a, b] => (o == "->" && setE? θ O R a && setE? θ O R b) ||
-        (decide (o ∈ ["\\cup", "\\cap", "\\"]) && setE? θ O R a && setE? θ O R b)
+        (decide (o ∈ ["\\cup", "\\cap", "\\"]) && setE? θ O R a && setE? θ O R b) ||
+        match a with
+        | .bind .fcn y s' body => o == "app" && !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s' &&
+            setE? θ O R body && !mentions? "$self" body && core? θ O R b
+        | .op "<<>>" bs => o == "app" && (bs.attach.all fun ⟨e, _⟩ => setE? θ O R e) && core? θ O R b
+        | .record fs => o == "app" && (fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2) && core? θ O R b
+        | _ => false
     | [p, a, b] => o == "IF" && core? θ O R p && setE? θ O R a && setE? θ O R b
     | _ => false
   | .recordSet fs => fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2
@@ -319,7 +334,8 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ R) && core? θ O R d && setE? θ O R body) ||
       (!decide (x ∈ R) && setE? θ O R d && setE? θ (x :: O) R body)
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
-      core? θ (opsIn ps (θ x) ++ O) R d && setE? θ (x :: O) R body
+      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+        setE? θ (x :: O) R body
   | e => core? θ O R e
 termination_by e => (sizeOf e, 1)
 decreasing_by
@@ -331,13 +347,203 @@ decreasing_by
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; simp at *; omega)
+
+/-- Whether `e` is a function of the fragment, `FcnE θ O R`. -/
+def fcnE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .name f => (decide (f ∈ O) && decide (f ∈ R) && θ.fcns f) || core? θ O R (.name f)
+  | .except f us => (!decide ("@" ∈ R) && fcnE? θ O R f &&
+      us.attach.all fun ⟨q, _⟩ => !q.1.isEmpty && (q.1.attach.all fun ⟨k, _⟩ => core? θ O R k) && core? θ O R q.2) ||
+    core? θ O R (.except f us)
+  | .bind .fcn y s body => (!decide (y ∈ reserved) && !decide (y ∈ exceptNames) && !decide (y ∈ R) && setE? θ O R s &&
+      core? θ O R body && !mentions? "$self" body) || core? θ O R (.bind .fcn y s body)
+  | e => core? θ O R e
+termination_by e => (sizeOf e, 2)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ us›; omega)
+    | (apply Prod.Lex.left; have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›;
+       cases q; simp at *; omega)
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+
+/-- Whether the arguments `as` of a call of `o`, from the `j`th, that are no operators are as `ArgFit` has
+them: `Core` where `o`'s parameter is no operator's, else a set expression that is no name but `Nat`, `Int` or `STRING`. -/
+def argsKind? (θ : Kinds) (O R : List _root_.String) (o : _root_.String) : _root_.Nat → List Expr → Bool
+  | _, [] => true
+  | j, a :: as => (opArgLike O a || core? θ O R a ||
+      ((match a with | .name g => decide (g ∈ ["Nat", "Int", "STRING"]) | _ => true) && setE? θ O R a && kindAt θ o j)) &&
+    argsKind? θ O R o (j + 1) as
+termination_by _ as => (sizeOf as, 8)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
+
+/-- Whether `e` is a tuple, a record or a function of set expressions, `PartE θ O R`. -/
+def partE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "<<>>" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
+  | .record fs => fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2
+  | .bind .fcn y s body => !decide (y ∈ reserved) && !decide (y ∈ R) && core? θ O R s && setE? θ O R body
+  | _ => false
+termination_by e => (sizeOf e, 3)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (apply Prod.Lex.left; omega)
+
+/-- Whether `e` is of `PartL θ O R`: one of `PartE`, or a function `[x \in S |-> e]` of set expressions. -/
+def partL? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .bind .fcn y s body => (!decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && setE? θ O R body) ||
+      partE? θ O R (.bind .fcn y s body)
+  | e => partE? θ O R e
+termination_by e => (sizeOf e, 4)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
+
+/-- Whether `e` is of `PartSetE θ O R`: `{p1, ..., pn}` of `partE?`, or a `\cup`, `\cap` or `\` of two. -/
+def partSet? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "{}" bs => bs.attach.all fun ⟨b, _⟩ => partE? θ O R b
+  | .op "\\cup" [a, b] | .op "\\cap" [a, b] | .op "\\" [a, b] => partSet? θ O R a && partSet? θ O R b
+  | _ => false
+termination_by e => (sizeOf e, 5)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
+    | (apply Prod.Lex.left; omega)
+/-- Whether `b` is a set of sets `PartMemE` asks `\in` of: a `core?` set or `SUBSET T` of a `setE?` `T`. -/
+def elemSet? (θ : Kinds) (O R : List _root_.String) (b : Expr) : Bool :=
+  core? θ O R b || match b with
+    | .op "SUBSET" [t] => setE? θ O R t
+    | _ => false
+termination_by (sizeOf b, 7)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
+    | (apply Prod.Lex.left; simp at *; omega)
+
+/-- Whether `e` is of `PartMemE θ O R`: a set of `partSet?`, or `[A -> B]` of a `core?` set `A` and an `elemSet?` `B`. -/
+def partMem? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "->" [a, b] => core? θ O R a && elemSet? θ O R b
+  | e => partSet? θ O R e
+termination_by e => (sizeOf e, 6)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
+    | (apply Prod.Lex.left; simp at *; omega)
 end
 
+theorem argsKind?_get {θ : Kinds} {O R : List _root_.String} {o : _root_.String} :
+    ∀ (as : List Expr) (j : _root_.Nat), argsKind? θ O R o j as = true → ∀ k a, as[k]? = some a →
+      opArgLike O a = true ∨ core? θ O R a = true ∨
+        ((∀ g, a = .name g → g ∈ ["Nat", "Int", "STRING"]) ∧ setE? θ O R a = true ∧ kindAt θ o (j + k) = true)
+  | [], _, _, k, a, hk => by simp at hk
+  | b :: as, j, h, 0, a, hk => by
+    obtain rfl : b = a := by simpa using hk
+    unfold argsKind? at h
+    simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+    rcases h.1 with (h1 | h1) | h1
+    · exact .inl h1
+    · exact .inr (.inl h1)
+    · refine .inr (.inr ⟨fun g e => ?_, h1.1.2, by simpa using h1.2⟩)
+      subst e; simpa using h1.1.1
+  | b :: as, j, h, k + 1, a, hk => by
+    unfold argsKind? at h
+    simp only [Bool.and_eq_true] at h
+    rcases argsKind?_get as (j + 1) h.2 k a (by simpa using hk) with h1 | h1 | ⟨h2, h3, h4⟩
+    · exact .inl h1
+    · exact .inr (.inl h1)
+    · exact .inr (.inr ⟨h2, h3, by rw [show j + (k + 1) = j + 1 + k by omega]; exact h4⟩)
+
 theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? θ O R e = true → Core θ O R e) ∧
-    (∀ O R (e : Expr), sizeOf e < n → setE? θ O R e = true → SetE θ O R e)
-  | 0 => ⟨fun _ _ _ hn => absurd hn (Nat.not_lt_zero _), fun _ _ _ hn => absurd hn (Nat.not_lt_zero _)⟩
+    (∀ O R (e : Expr), sizeOf e < n → setE? θ O R e = true → SetE θ O R e) ∧
+    (∀ O R (e : Expr), sizeOf e < n → fcnE? θ O R e = true → FcnE θ O R e) ∧
+    (∀ O R (e : Expr), sizeOf e < n → partE? θ O R e = true → PartE θ O R e)
+  | 0 => ⟨fun _ _ _ hn => absurd hn (Nat.not_lt_zero _), fun _ _ _ hn => absurd hn (Nat.not_lt_zero _),
+    fun _ _ _ hn => absurd hn (Nat.not_lt_zero _), fun _ _ _ hn => absurd hn (Nat.not_lt_zero _)⟩
   | n + 1 => by
-    obtain ⟨ihc, ihs⟩ := fragment?_sound_n n
+    obtain ⟨ihc, ihs, ihf, ihp⟩ := fragment?_sound_n n
+    have hpl : ∀ O R (e : Expr), sizeOf e < n → partL? θ O R e = true → PartL θ O R e := by
+      intro O R e hn h
+      cases e with
+      | bind b y s body =>
+        cases b <;> try (simp only [partL?] at h; exact .part (ihp O R _ hn h))
+        simp only [partL?, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+        rcases h with ⟨⟨⟨h1, h2⟩, hs⟩, hb⟩ | h
+        · exact .fcn h1 h2 (ihs O R s (by simp at hn; omega) hs) (ihs O R body (by simp at hn; omega) hb)
+        · exact .part (ihp O R _ hn h)
+      | _ => simp only [partL?] at h; exact .part (ihp O R _ hn h)
+    have hps : ∀ k O R (e : Expr), sizeOf e < k → k ≤ n → partSet? θ O R e = true → PartSetE θ O R e := by
+      intro k
+      induction k with
+      | zero => intro O R e hk; omega
+      | succ k ihk =>
+        intro O R e hk hkn h
+        cases e with
+        | op o args =>
+          by_cases ho : o = "{}"
+          · subst ho
+            simp only [partSet?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
+            exact .enum fun b hb => ihp O R b (by have := List.sizeOf_lt_of_mem hb; simp at hk; omega) (h b hb)
+          · by_cases hbin : o = "\\cup" ∨ o = "\\cap" ∨ o = "\\"
+            · match args, h with
+              | [a, b], h =>
+                have h2 : partSet? θ O R a = true ∧ partSet? θ O R b = true := by
+                  rcases hbin with rfl | rfl | rfl <;> simpa [partSet?] using h
+                have ca := ihk O R a (by simp at hk; omega) (by omega) h2.1
+                have cb := ihk O R b (by simp at hk; omega) (by omega) h2.2
+                rcases hbin with rfl | rfl | rfl
+                · exact .cup ca cb
+                · exact .cap ca cb
+                · exact .minus ca cb
+              | [], h | [_], h | _ :: _ :: _ :: _, h =>
+                exfalso; rcases hbin with rfl | rfl | rfl <;> simp [partSet?] at h
+            · rw [not_or, not_or] at hbin
+              obtain ⟨hu, hp, hm⟩ := hbin
+              simp [partSet?, ho, hu, hp, hm] at h
+        | _ => simp [partSet?] at h
+    have hpm : ∀ O R (e : Expr), sizeOf e < n → partMem? θ O R e = true → PartMemE θ O R e := by
+      intro O R e hn h
+      have viaSets : partSet? θ O R e = true → PartMemE θ O R e := fun h' =>
+        .sets (hps n O R e hn (Nat.le_refl _) h')
+      cases e with
+      | op o args =>
+        by_cases ho : o = "->"
+        · subst ho
+          match args, h with
+          | [a, b], h =>
+            rw [partMem?] at h
+            simp only [Bool.and_eq_true] at h
+            have ca := ihc O R a (by simp at hn; omega) h.1
+            have hb := h.2
+            unfold elemSet? at hb
+            simp only [Bool.or_eq_true] at hb
+            rcases hb with hb | hb
+            · exact .funCore ca (ihc O R b (by simp at hn; omega) hb)
+            · cases b with
+              | op o' bs =>
+                by_cases ho2 : o' = "SUBSET"
+                · subst ho2
+                  match bs, hb with
+                  | [t], hb => exact .funSubset ca (ihs O R t (by simp at hn; omega) hb)
+                  | [], hb | _ :: _ :: _, hb => simp at hb
+                · simp [ho2] at hb
+              | _ => simp at hb
+          | [], h | [_], h | _ :: _ :: _ :: _, h => exact viaSets (by simpa [partMem?] using h)
+        · exact viaSets (by simpa [partMem?, ho] using h)
+      | _ => exact viaSets (by simpa [partMem?] using h)
     have hc : ∀ O R (e : Expr), sizeOf e < n + 1 → core? θ O R e = true → Core θ O R e := by
       intro O R e hn h
       cases e with
@@ -352,17 +558,28 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         unfold core? at h
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_attach,
           true_implies, Subtype.forall] at h
-        rcases h with (⟨ho, ha⟩ | ⟨⟨⟨⟨hO, hoR⟩, hos⟩, hkf⟩, ha⟩) | h
+        rcases h with (⟨ho, ha⟩ | ⟨⟨⟨⟨⟨hO, hoR⟩, hos⟩, hkf⟩, hak⟩, ha⟩) | h
         · have hargs : ∀ a ∈ args, Core θ O R a := fun a hm =>
             ihc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (ha a hm)
           rcases ho with ho | ho
           · exact .op ho hargs
           · exact .pre ho hargs
-        · refine .call hO (fun a hm hl => ?_) (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR)
-            (by simpa using hos)
-          · have := ha a hm
+        · have hsz : ∀ a ∈ args, sizeOf a < n := fun a hm => by
+            have := List.sizeOf_lt_of_mem hm; simp at hn; omega
+          refine .call hO (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl hg => ?_)
+            (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR) (by simpa using hos)
+          · rcases argsKind?_get args 0 hak j a hj with h1 | h1 | ⟨-, -, h1⟩
+            · rw [hl] at h1; cases h1
+            · exact ihc O R a (hsz a (List.mem_of_getElem? hj)) h1
+            · rw [Nat.zero_add, hk0] at h1; cases h1
+          · have := ha a (List.mem_of_getElem? hj)
             simp only [hl, Bool.false_eq_true, ↓reduceIte] at this
-            exact ihc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) this
+            exact ihs O R a (hsz a (List.mem_of_getElem? hj)) this
+          · obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hm
+            rcases argsKind?_get args 0 hak k a hk with h1 | h1 | ⟨h2, -, -⟩
+            · rw [hl] at h1; cases h1
+            · exact ihc O R a (hsz a hm) h1
+            · exact absurd (h2 g e) hg
           · subst e
             have := ha _ hm
             simp only [opArgLike, ↓reduceIte] at this
@@ -376,7 +593,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .preSet (by rcases ho with (h | h) | h <;> simp [h]) (ihs O R a (by simp at hn; omega) ha)
           · rename_i a b
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-            rcases h with (((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
+            rcases h with ((((((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
             · exact .memSet ho (ihc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .subSet (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .eqSet ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
@@ -390,11 +607,20 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 rcases ho with rfl | rfl
                 · exact .boxSet ca hx
                 · exact .angleSet ca hx
+            · exact .eqFcn ho (ihf O R a (by simp at hn; omega) ha) (ihf O R b (by simp at hn; omega) hb)
+            · exact .eqPart ho (hpl O R a (by simp at hn; omega) ha) (hpl O R b (by simp at hn; omega) hb)
+            · exact .memPart ho (ihp O R a (by simp at hn; omega) ha) (hpm O R b (by simp at hn; omega) hb)
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
                 obtain ⟨⟨⟨rfl, hfO⟩, hf⟩, hb⟩ := h
-                exact .appSelf hfO hf (ihc O R b (by simp at hn; omega) hb)
+                by_cases hfc : θ.fcns f = true
+                · exact .appFcn (.name hfO hf hfc) (ihc O R b (by simp at hn; omega) hb)
+                · exact .appSelf hfO hf (by simpa using hfc) (ihc O R b (by simp at hn; omega) hb)
+              · rename_i f' us'
+                simp only [Bool.and_eq_true, beq_iff_eq] at h
+                obtain ⟨⟨rfl, hfx⟩, hb⟩ := h
+                exact .appFcn (ihf O R _ (by simp at hn ⊢; omega) hfx) (ihc O R b (by simp at hn; omega) hb)
               · rename_i y s' body'
                 simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_false_iff_not] at h
                 obtain ⟨⟨⟨⟨⟨⟨rfl, hy⟩, hyR⟩, hs⟩, hb'⟩, hm⟩, hb⟩ := h
@@ -413,11 +639,11 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           · rename_i f ps z b'
             simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
               decide_eq_false_iff_not] at h
-            obtain ⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hcs⟩, hcb⟩ := h
+            obtain ⟨⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hfc⟩, hcs⟩, hcb⟩ := h
             rcases Bool.or_eq_true_iff.1 hcs with hcs | hcs
-            · exact .recfcn hy hyR hf (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb)
+            · exact .recfcn hy hyR hf hfc (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb)
             · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcs
-              exact .recfcnSet hy hyR hf (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb)
+              exact .recfcnSet hy hyR hf hfc (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb)
           · cases h
         · simp only [Bool.and_eq_true] at h
           exact .select hy hyR (ihc O R s hs h.1) (ihc O R body hb h.2)
@@ -454,10 +680,15 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           · exact .letIn hx hxR (ihc O R d hd h1) (ihc O R body hb h2)
           · exact .letSet hx hxR (ihs O R d hd h1) (ihc _ R body hb h2)
           · split at h
+            · rename_i y s' e'
+              simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+              obtain ⟨⟨⟨⟨⟨⟨⟨⟨hxR, hfc⟩, hy⟩, hyk⟩, hyR⟩, hs⟩, hce⟩, hm⟩, hcb⟩ := h
+              exact .letFcn hx hfc hxR hy hyk hyR (ihs O R s' (by simp at hd; omega) hs) (ihc O R e' (by simp at hd; omega) hce)
+                (fun h' => by rw [mentions?_complete h'] at hm; cases hm) (ihc _ _ body hb hcb)
             · rename_i y nat g qs self i
               simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
                 decide_eq_false_iff_not, bne_iff_ne, ne_eq] at h
-              obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hy⟩, hyR⟩, hyx⟩, hci⟩, hcb⟩, h⟩ := h
+              obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hfc⟩, hy⟩, hyR⟩, hyx⟩, hci⟩, hcb⟩, h⟩ := h
               split at h
               · rename_i ifo eqo y' z a b
                 simp only [Bool.and_eq_true, beq_iff_eq] at h
@@ -465,7 +696,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 subst hifo heqo hz
                 subst y'
                 have hi : sizeOf (natIf y a b) < n := by unfold natIf; simp at hd ⊢; omega
-                exact (Core.letRecNat hx hy hyR hyx (ihc _ _ (natIf y a b) hi hci) (predOnly?_sound pa)
+                exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y a b) hi hci) (predOnly?_sound pa)
                   (predOnly?_sound pb) (ihc _ _ body hb hcb) : Core θ O R (.letIn g [] (natRec g y a b) body))
               · cases h
             · cases h
@@ -473,7 +704,9 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
           obtain ⟨⟨⟨hp, hfo⟩, h1⟩, h2⟩ := h
           exact .letOp hx (by rintro rfl; exact hps rfl) (fun p hm => (hp p hm).1) (fun p hm => (hp p hm).2)
-            (fun p hm => firstOrder?_sound (hfo p hm)) (ihc _ R d hd h1) (ihc _ R body hb h2)
+            (fun p hm => firstOrder?_sound (hfo p hm)) (fun hs => ihc _ R d hd (by simpa [hs] using h1))
+            (fun hs => by have := h1; simp [hs] at this; exact this.1)
+            (fun hs => ihs _ R d hd (by have := h1; simp [hs] at this; exact this.2)) (ihc _ R body hb h2)
       | record fs =>
         unfold core? at h
         simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
@@ -500,7 +733,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         · cases hoo; exact ihc O R o (by simp at hn; omega) ho
       | recordSet fs => unfold core? at h; cases h
       | lambda ps body => unfold core? at h; cases h
-    refine ⟨hc, fun O R e hn h => ?_⟩
+    refine ⟨hc, fun O R e hn h => ?_, fun O R e hn h => ?_, fun O R e hn h => ?_⟩
     cases e with
     | name x =>
       unfold setE? at h
@@ -515,14 +748,25 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
       unfold setE? at h
       simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
         Subtype.forall] at h
-      rcases h with ((h | ⟨rfl, ha⟩) | ⟨⟨⟨hO, hoR⟩, hkf⟩, ha⟩) | h
+      rcases h with ((h | ⟨rfl, ha⟩) | ⟨⟨⟨⟨hO, hoR⟩, hkf⟩, hak⟩, ha⟩) | h
       · exact .core (hc O R _ hn h)
       · exact .product fun a hm => ihs O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (ha a hm)
-      · refine .call (by simpa using hO) (fun a hm hl => ?_) (fun a hm qs b e => ?_) (kindsFit?_sound hkf)
-          (by simpa using hoR)
-        · have := ha a hm
+      · have hsz : ∀ a ∈ args, sizeOf a < n := fun a hm => by
+          have := List.sizeOf_lt_of_mem hm; simp at hn; omega
+        refine .call (by simpa using hO) (fun j a hj hl hk0 => ?_) (fun j a hj hl hk1 => ?_) (fun a hm g e hl hg => ?_)
+          (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR)
+        · rcases argsKind?_get args 0 hak j a hj with h1 | h1 | ⟨-, -, h1⟩
+          · rw [hl] at h1; cases h1
+          · exact hc O R a (by have := hsz a (List.mem_of_getElem? hj); omega) h1
+          · rw [Nat.zero_add, hk0] at h1; cases h1
+        · have := ha a (List.mem_of_getElem? hj)
           simp only [hl, Bool.false_eq_true, ↓reduceIte] at this
-          exact hc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) this
+          exact ihs O R a (hsz a (List.mem_of_getElem? hj)) this
+        · obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hm
+          rcases argsKind?_get args 0 hak k a hk with h1 | h1 | ⟨h2, -, -⟩
+          · rw [hl] at h1; cases h1
+          · exact hc O R a (by have := hsz a hm; omega) h1
+          · exact absurd (h2 g e) hg
         · subst e
           have := ha _ hm
           simp only [opArgLike, ↓reduceIte] at this
@@ -542,18 +786,39 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · rename_i bs
               simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
               exact .unionEnum fun b hm => ihs O R b (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (h b hm)
-            · cases h
-          · split at h
-            · rename_i y s b
-              simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-              obtain ⟨⟨⟨h1, h2⟩, hs⟩, hb⟩ := h
-              exact .domMap h1 h2 (ihs O R s (by simp at hn; omega) hs) (hc O R b (by simp at hn; omega) hb)
-            · cases h
+            · exact .unionSet (ihs O R a (by simp at hn; omega) h)
+          · rcases h with h | h
+            · split at h
+              · rename_i y s b
+                simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+                obtain ⟨⟨⟨h1, h2⟩, hs⟩, hb⟩ := h
+                exact .domMap h1 h2 (ihs O R s (by simp at hn; omega) hs) (hc O R b (by simp at hn; omega) hb)
+              · cases h
+            · exact .domFcn (ihf O R a (by simp at hn; omega) h)
         · rename_i a b
           simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-          rcases h with ⟨⟨rfl, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩
+          rcases h with (⟨⟨rfl, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩) | h
           · exact .funSet (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
           · exact .setBin ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
+          · split at h
+            · rename_i y s' body
+              simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_false_iff_not] at h
+              obtain ⟨⟨⟨⟨⟨⟨rfl, hy⟩, hyR⟩, hs⟩, hb'⟩, hm⟩, hb⟩ := h
+              exact .mapApp hy hyR (ihs O R s' (by simp at hn; omega) hs) (ihs O R body (by simp at hn; omega) hb')
+                (fun h' => by rw [mentions?_complete h'] at hm; cases hm) (hc O R b (by simp at hn; omega) hb)
+            · rename_i bs
+              simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
+                Subtype.forall] at h
+              obtain ⟨⟨rfl, hbs⟩, hb⟩ := h
+              exact .tupleApp (fun e hm => ihs O R e (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (hbs e hm))
+                (hc O R b (by simp at hn; omega) hb)
+            · rename_i fs
+              simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
+                Subtype.forall] at h
+              obtain ⟨⟨rfl, hfs⟩, hb⟩ := h
+              exact .recApp (fun fe hm => ihs O R fe.2 (by have := List.sizeOf_lt_of_mem hm; cases fe; simp at *; omega)
+                (hfs fe hm)) (hc O R b (by simp at hn; omega) hb)
+            · cases h
         · rename_i p a b
           simp only [Bool.and_eq_true, beq_iff_eq] at h
           obtain ⟨⟨⟨rfl, hp⟩, ha⟩, hb⟩ := h
@@ -591,14 +856,63 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
         obtain ⟨⟨⟨hp, hfo⟩, h1⟩, h2⟩ := h
         exact .letOp hx (by rintro rfl; exact hps rfl) (fun p hm => (hp p hm).1) (fun p hm => (hp p hm).2)
-          (fun p hm => firstOrder?_sound (hfo p hm)) (ihc _ R d hd h1) (ihs _ R body hb h2)
+          (fun p hm => firstOrder?_sound (hfo p hm)) (fun hs => ihc _ R d hd (by simpa [hs] using h1))
+          (fun hs => by have := h1; simp [hs] at this; exact this.1)
+          (fun hs => ihs _ R d hd (by have := h1; simp [hs] at this; exact this.2)) (ihs _ R body hb h2)
     | _ => unfold setE? at h; exact .core (hc O R _ hn h)
+    cases e with
+    | name f =>
+      unfold fcnE? at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+      rcases h with ⟨⟨hO, hR⟩, hc'⟩ | h
+      · exact .name hO hR hc'
+      · exact .core (hc O R _ hn h)
+    | except f us =>
+      unfold fcnE? at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, List.all_eq_true,
+        List.mem_attach, true_implies, Subtype.forall, List.isEmpty_iff] at h
+      rcases h with ⟨⟨hat, hf'⟩, hu⟩ | h
+      · exact .except hat (ihf O R f (by simp at hn; omega) hf') (fun q hq => List.isEmpty_eq_false_iff.1 (hu q hq).1.1)
+          (fun q hq k hk => ihc O R k (by
+            have := List.sizeOf_lt_of_mem hq; have := List.sizeOf_lt_of_mem hk; cases q; simp at *; omega)
+            ((hu q hq).1.2 k hk))
+          (fun q hq => ihc O R q.2 (by have := List.sizeOf_lt_of_mem hq; cases q; simp at *; omega) (hu q hq).2)
+      · exact .core (hc O R _ hn h)
+    | bind b y s body =>
+      cases b <;> try (unfold fcnE? at h; exact .core (hc O R _ hn h))
+      unfold fcnE? at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      rcases h with ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, hs⟩, hb⟩, hm⟩ | h
+      · exact .lit h1 h2 h3 (ihs O R s (by simp at hn; omega) hs) (hc O R body (by simp at hn; omega) hb)
+          (fun h' => by rw [mentions?_complete h'] at hm; cases hm)
+      · exact .core (hc O R _ hn h)
+    | _ => unfold fcnE? at h; exact .core (hc O R _ hn h)
+    cases e with
+    | op o bs =>
+      by_cases ho : o = "<<>>"
+      · subst ho
+        simp only [partE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
+        exact .tuple fun b hb => ihs O R b (by have := List.sizeOf_lt_of_mem hb; simp at hn; omega) (h b hb)
+      · simp [partE?, ho] at h
+    | record fs =>
+      simp only [partE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
+      exact .record fun fe hfe => ihs O R fe.2 (by
+        have := List.sizeOf_lt_of_mem hfe; cases fe; simp at *; omega) (h fe hfe)
+    | bind b y s body =>
+      cases b <;> try (simp [partE?] at h; done)
+      simp only [partE?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      obtain ⟨⟨⟨h1, h2⟩, hs⟩, hb⟩ := h
+      exact .fcn h1 h2 (hc O R s (by simp at hn; omega) hs) (ihs O R body (by simp at hn; omega) hb)
+    | _ => simp [partE?] at h
 
 theorem core?_sound {O R : List _root_.String} {e : Expr} (h : core? θ O R e = true) : Core θ O R e :=
   (fragment?_sound_n _).1 O R e (Nat.lt_succ_self _) h
 
 theorem setE?_sound {O R : List _root_.String} {e : Expr} (h : setE? θ O R e = true) : SetE θ O R e :=
-  (fragment?_sound_n _).2 O R e (Nat.lt_succ_self _) h
+  (fragment?_sound_n _).2.1 O R e (Nat.lt_succ_self _) h
+
+theorem fcnE?_sound {O R : List _root_.String} {e : Expr} (h : fcnE? θ O R e = true) : FcnE θ O R e :=
+  (fragment?_sound_n _).2.2.1 O R e (Nat.lt_succ_self _) h
 
 /-- Whether `e` is of `FinSet θ O R`. -/
 def finSet? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
@@ -738,7 +1052,7 @@ theorem laterOk?_sound : ∀ {defs : List (_root_.String × List _root_.String �
 /-- Whether `d` is `f[y \in Nat] == IF y = 0 THEN a ELSE b` as `NatRecOk` asks. -/
 def natRecOk? (θ : Kinds) (O R : List _root_.String) (f : _root_.String) : Expr → Bool
   | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
-    nat == "Nat" && g == f && qs.isEmpty && self == "$self" && !decide (f ∈ reserved) && !decide (y ∈ reserved) &&
+    nat == "Nat" && g == f && qs.isEmpty && self == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !decide (y ∈ reserved) &&
       !decide (y ∈ R) && y != f && core? θ (f :: O) (f :: R) i &&
       match i with
       | .op ifo [.op eqo [.name y', .int z], a, b] => ifo == "IF" && eqo == "=" && y' == y && z == 0 &&
@@ -753,7 +1067,7 @@ theorem natRecOk?_sound {O R : List _root_.String} {f : _root_.String} {d : Expr
   · rename_i y nat g qs self i
     simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true', decide_eq_false_iff_not,
       bne_iff_ne, ne_eq] at h
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hg⟩, hq⟩, hs⟩, hf⟩, hy⟩, hyR⟩, hyf⟩, hci⟩, h⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hg⟩, hq⟩, hs⟩, hf⟩, hfc⟩, hy⟩, hyR⟩, hyf⟩, hci⟩, h⟩ := h
     subst hn hg hq hs
     split at h
     · rename_i ifo eqo y' z a b
@@ -761,7 +1075,7 @@ theorem natRecOk?_sound {O R : List _root_.String} {f : _root_.String} {d : Expr
       obtain ⟨⟨⟨⟨⟨hifo, heqo⟩, hyy⟩, hz⟩, pa⟩, pb⟩ := h
       subst hifo heqo hz
       subst y'
-      exact ⟨y, a, b, rfl, hf, hy, hyR, hyf, core?_sound hci, predOnly?_sound pa, predOnly?_sound pb⟩
+      exact ⟨y, a, b, rfl, hf, hfc, hy, hyR, hyf, core?_sound hci, predOnly?_sound pa, predOnly?_sound pb⟩
     · cases h
   · cases h
 
@@ -804,8 +1118,25 @@ theorem valsOk?_apart {R : List _root_.String} {ρ : Env} (h : valsOk? R ρ = tr
   simp only [Bool.and_eq_true] at hp'
   exact hp'.2.2
 
+/-- Whether `d` is `[y \in s |-> e]` as `FcnLit` asks of `y`, `s` and `e`. -/
+def fcnLit? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .bind .fcn y s e => !decide (y ∈ reserved) && !decide (y ∈ exceptNames) && !decide (y ∈ R) && setE? θ O R s &&
+      core? θ O R e && !mentions? "$self" e
+  | _ => false
+
+theorem fcnLit?_sound {θ : Kinds} {O R : List _root_.String} {d : Expr} (h : fcnLit? θ O R d = true) :
+    ∃ y s e, d = .bind .fcn y s e ∧ FcnLit θ O R y s e := by
+  unfold fcnLit? at h
+  split at h
+  · rename_i y s e
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+    obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
+    exact ⟨y, s, e, rfl, h1, h2, h3, setE?_sound h4, core?_sound h5, fun h' => by
+      rw [mentions?_complete h'] at h6; cases h6⟩
+  · cases h
+
 /-- Whether a definition is of the fragment: an operator of it, a set,
-`Nat`'s recursive function, or opaque. -/
+`Nat`'s recursive function, a function kept unevaluated, or opaque. -/
 def defOk? (θ : Kinds) (defs : List (_root_.String × List _root_.String × Expr))
     (S Rs : List _root_.String) (q : _root_.String × List _root_.String × Expr) : Bool :=
   ((core? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ||
@@ -814,7 +1145,8 @@ def defOk? (θ : Kinds) (defs : List (_root_.String × List _root_.String × Exp
       (opsIn q.2.1 (θ q.1)).all (firstOrder? θ) && !decide (q.1 ∈ Rs)) ||
     (q.2.1.isEmpty && decide (q.1 ∈ S) && setE? θ (opsOf defs S) Rs q.2.2 && !decide (q.1 ∈ Rs)) ||
     (q.2.1.isEmpty && decide (q.1 ∈ S) && decide (q.1 ∈ Rs) && natRecOk? θ (opsOf defs S) Rs q.1 q.2.2) ||
-    (decide (q.1 ∈ Rs) && (!q.2.1.isEmpty || !decide (q.1 ∈ S)))
+    (decide (q.1 ∈ Rs) && (!q.2.1.isEmpty || !decide (q.1 ∈ S))) ||
+    (q.2.1.isEmpty && decide (q.1 ∈ S) && decide (q.1 ∈ Rs) && θ.fcns q.1 && fcnLit? θ (opsOf defs S) Rs q.2.2)
 
 /-- Whether a module is of the fragment, those `S` of its definitions set
 expressions and those `Rs` recursive functions over `Nat` (`ModOk`). -/
@@ -839,14 +1171,17 @@ theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
     fun g hg hrun q hq => (runsBy_span _ _ (fun q => q.2.1 ≠ [] ∧
       (θ.recs q.1 && cyclic? (constEnv Γ ++ defsEnv defs) q.1) = true) defs (spanOk?_sound hm) g hg hrun q hq).imp_right
         Bool.and_eq_true_iff.1⟩
-  rcases hc q hq with ((⟨⟨h1, hfo⟩, h2⟩ | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨h1, h2⟩
+  rcases hc q hq with (((⟨⟨h1, hfo⟩, h2⟩ | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨h1, h2⟩) |
+    ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩
   · refine .inl ⟨?_, fun p hp => firstOrder?_sound (hfo p hp), h2⟩
     rcases h1 with h1 | ⟨⟨⟨hps, hs⟩, h1⟩, hf⟩
     · exact .inl (core?_sound h1)
     · exact .inr ⟨by simpa using hps, hs, setE?_sound h1, fun hrc => finSet?_sound (hf.resolve_left (by simp [hrc]))⟩
   · exact .inr (.inl ⟨h1, h2, setE?_sound h3, h4⟩)
   · exact .inr (.inr (.inl ⟨h1, h2, h3, natRecOk?_sound h4⟩))
-  · exact .inr (.inr (.inr ⟨h1, fun h0 => h2.resolve_left (by simp [h0])⟩))
+  · exact .inr (.inr (.inr (.inl ⟨h1, fun h0 => h2.resolve_left (by simp [h0])⟩)))
+  · obtain ⟨y, s, e, hd, hl⟩ := fcnLit?_sound h5
+    exact .inr (.inr (.inr (.inr ⟨h1, h2, h3, h4, y, s, e, hd, hl⟩)))
 
 /-- Whether an atom of a temporal formula is of `AtomE`. -/
 def atomOk? (θ : Kinds) (O R : List _root_.String) (e : Expr) : Bool :=
@@ -939,22 +1274,29 @@ def initOk? (θ : Kinds) (O R : List _root_.String) : Formula → Bool
 
 /-- Whether what `ref model` checks of the module is of the fragment: its
 initial predicate's conjuncts, its actions and constraints, with no
-universe. -/
+universe. An action of `[]` is an atom (`AtomE`: `ENABLED` of an action of
+the fragment too), the first, which ref's search enumerates the next states
+from, of `Core`. -/
 def specOk? (θ : Kinds) (O R : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (md : Ref.Model) : Bool :=
   md.univ.isNone &&
   md.init.all (initOk? θ O R) &&
-  md.box.all (fun a => a.2.isEmpty && core? θ O R a.1) &&
+  md.box.all (fun a => a.2.isEmpty && atomOk? θ O R a.1) &&
+  (md.box.head?.all fun a => core? θ O R a.1) &&
   md.constraints.all (invOk? θ O R defs) && md.actionConstraints.all (invOk? θ O R defs)
 
 theorem specOk?_sound {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
     {md : Ref.Model} (h : specOk? θ O R defs md = true) :
     md.univ = none ∧ (∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ O R e) ∧
-    (∀ a ∈ md.box, a.2 = [] ∧ Core θ O R a.1) ∧
+    (∀ a ∈ md.box, a.2 = [] ∧ AtomE θ O R a.1) ∧ (∀ a rest, md.box = a :: rest → Core θ O R a.1) ∧
     (∀ e ∈ md.constraints, InvE θ O R defs e) ∧ (∀ e ∈ md.actionConstraints, InvE θ O R defs e) := by
   simp only [specOk?, initOk?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff] at h
-  obtain ⟨⟨⟨⟨hu, hi⟩, hb⟩, hk⟩, hak⟩ := h
-  refine ⟨hu, fun f hf => ?_, fun a ha => ⟨(hb a ha).1, core?_sound (hb a ha).2⟩,
+  obtain ⟨⟨⟨⟨⟨hu, hi⟩, hb⟩, hh⟩, hk⟩, hak⟩ := h
+  have hhd : ∀ a rest, md.box = a :: rest → Core θ O R a.1 := fun a rest hbx => by
+    rw [hbx] at hh
+    simp only [List.head?_cons, Option.all_some] at hh
+    exact core?_sound hh
+  refine ⟨hu, fun f hf => ?_, fun a ha => ⟨(hb a ha).1, atomOk?_sound (hb a ha).2⟩, hhd,
     fun e h => invOk?_sound (hk e h), fun e h => invOk?_sound (hak e h)⟩
   have := hi f hf
   split at this
@@ -1079,7 +1421,8 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h3 : cfg.rows = []
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb h
     fun e he => invOk?_sound (hinv e he)
   exact ⟨e, hxe, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
@@ -1112,7 +1455,8 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   exact fun V M hM ι hι => invariant_holds (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb h hxe
     (invOk?_sound hinv) hx V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
@@ -1137,7 +1481,10 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
         ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨a, ha, k, p, hp⟩ := deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h
   exact ⟨a, ha, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
@@ -1165,7 +1512,8 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   exact fun V M hM ι hι => deadlock_free (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb
     (nextOk?_sound hnext) hdl h hd hna V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
@@ -1176,7 +1524,8 @@ checks of it, and the atoms of the formula it searched for (the
 fairness and the property's negation, as `toLtl` writes them) of
 `PropAtom`: no behavior of the specification in a model of TLAPS's
 axioms, where the constants are as ref has them, satisfies that formula, its atoms meaning what
-`atomIn` has them mean in the model. -/
+`atomIn` has them mean in the model; and the guards of each `CASE` the
+formula was written with leave no value open at any moment of it (`CalmIn`). -/
 theorem model_property_holds_model {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
@@ -1186,21 +1535,24 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h3 : cfg.rows = 
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+    ∃ e f Z, (x, e) ∈ md.properties ∧ toLtl md.c [] false e 0 Z = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
             (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
-  obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  obtain ⟨e, f, Z, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
+  exact ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
 universe u in
@@ -1222,8 +1574,8 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+    ∃ e f, (x, e) ∈ md.properties ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), toLtl md.c [] false e 0 (md.settledOn trace j hj) = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
             (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
@@ -1231,14 +1583,17 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) ∧
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
-  obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, trace, j, hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
+  exact ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
 /-- An order of `defs` putting each after those it mentions, where one
@@ -1267,9 +1622,9 @@ def fixpoint {α} [BEq α] (f : α → α) : _root_.Nat → α → α
 recursive functions or not at all (`Rs`: of the rest, those outside
 `Core`, operators too): a guess `modOk?` confirms. -/
 def setsOf (θ : Kinds) (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String × List _root_.String :=
-  let N := (defs.filter fun q => q.2.1.isEmpty && match q.2.2 with
+  let N := (defs.filter fun q => q.2.1.isEmpty && (θ.fcns q.1 || match q.2.2 with
     | .bind .recfcn _ (.name "Nat") (.letIn _ [] (.name "$self") _) => true
-    | _ => false).map (·.1)
+    | _ => false)).map (·.1)
   let step := fun ((S, Rs) : List _root_.String × List _root_.String) =>
     let O := opsOf defs S
     let S := N ++ (defs.filter fun q => q.2.1.isEmpty && !N.contains q.1 && !core? θ O N q.2.2 &&
@@ -1291,6 +1646,11 @@ partial def subs (e : Expr) : List Expr := e :: match e with
   | .case arms other => arms.flatMap (fun (p, a) => subs p ++ subs a) ++ (other.map subs).getD []
   | _ => []
 
+/-- Which operators are recursive: those of `defs` that apply themselves through others. -/
+def recsOf (defs : List (_root_.String × List _root_.String × Expr)) : _root_.String → Bool :=
+  let spans := spanNames defs
+  fun x => defs.any (fun q => q.1 == x && !q.2.1.isEmpty) && spans.contains x
+
 /-- Each operator's parameters, whether each is an operator, and whether
 it is a set, its body a set expression but not `Core`: guessed again until
 no more become one, as one may through another. A parameter is an
@@ -1298,28 +1658,46 @@ operator where the body applies it, and along each call `o(.., q, ..)` in
 `y`: where `q` names an operator, a set or an operator parameter of `y`,
 `o`'s parameter is one; where `o`'s parameter is one, so is `y`'s `q`. A
 guess the checkers above check. -/
-def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds :=
-  let all := defs ++ defs.flatMap fun q => (subs q.2.2).filterMap fun
-    | .letIn y ps d _ => some (y, ps, d)
-    | _ => none
-  -- the names of operators and of sets
-  let named := fixpoint (fun N => (all.filter fun q => let θ₀ : Kinds := { params := fun _ => [] }
-    !q.2.1.isEmpty || !core? θ₀ N [] q.2.2 && setE? θ₀ N [] q.2.2).map (·.1)) (all.length + 1) []
-  let calls := all.map fun (y, qs, d) => (y, qs, subs d)
-  let params (ks : List (_root_.String × List Bool)) := all.map fun (x, ps, d) => (x, ps.zipIdx.map fun (p, i) =>
-    (subs d).any (fun | .op o (_ :: _) => o == p | _ => false) ||
-    calls.any fun (y, qs, es) => es.any fun
+def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String × Expr)) : Kinds :=
+  -- each operator with its scope, the index of the definition it is or is in, and whether it is a `LET`'s
+  let allS : List (_root_.Nat × Bool × _root_.String × List _root_.String × Expr) :=
+    defs.zipIdx.map (fun (q, i) => (i, false, q.1, q.2.1, q.2.2)) ++
+    defs.zipIdx.flatMap fun (q, i) => (subs q.2.2).filterMap fun
+      | .letIn y ps d _ => some (i, true, y, ps, d)
+      | _ => none
+  let all := allS.map fun (_, _, y, ps, d) => (y, ps, d)
+  -- the operators of scope `c` that a call in `c` of `o` may mean: the `LET`s of `c`, and the definitions
+  -- (those a `LET` of `c` called `o` hides, where `shadow`): no other definition's `LET` is one
+  let recv (c : _root_.Nat) (o : _root_.String) (e : _root_.Nat × Bool × _root_.String × List _root_.String × Expr) : Bool :=
+    e.2.2.1 == o && (if e.2.1 then e.1 == c else
+      !shadow || e.1 == c || !allS.any fun e' => e'.2.1 && e'.1 == c && e'.2.2.1 == o)
+  -- the names of operators and of sets, with their scopes; those in sight of scope `c`
+  let vis := fun (N : List (_root_.Nat × Bool × _root_.String)) (c : _root_.Nat) =>
+    (N.filter fun e => !e.2.1 || e.1 == c).map (·.2.2)
+  let named := fixpoint (fun N => (allS.filter fun (s, _, _, ps, d) => let θ₀ : Kinds := { params := fun _ => [] }
+    !ps.isEmpty || !core? θ₀ (vis N s) [] d && setE? θ₀ (vis N s) [] d).map fun (s, m, y, _) => (s, m, y))
+    (all.length + 1) []
+  let calls := allS.map fun (c, _, _, _, d) => (c, subs d)
+  -- an argument that is a set expression, no name: its parameter is bound to a set, one of the names that are sets
+  let isSetArg (c : _root_.Nat) (a : Expr) : Bool := (match a with | .name _ | .lambda .. => false | _ => true) &&
+    !core? { params := fun _ => [] } (vis named c) [] a && setE? { params := fun _ => [] } (vis named c) [] a
+  let params (ks : List (List Bool)) := allS.zipIdx.map fun (e, ix) => (e.2.2.2.1.zipIdx.map fun (p, i) =>
+    (subs e.2.2.2.2).any (fun | .op o (_ :: _) => o == p | _ => false) ||
+    calls.zipIdx.any fun ((c, es), iy) => es.any fun
       | .op o args => (List.range args.length).any fun j => match args[j]? with
         | some (.name q) =>
-          (o == x && j == i && (named.contains q || (((ks.lookup y).getD []).zip qs).any fun (k, q') => k && q' == q)) ||
-          (y == x && q == p && ((ks.lookup o).getD []).getD j false)
+          (recv c o e && j == i && ((vis named c).contains q || q ∈ ["Nat", "Int", "STRING"] ||
+              (((ks.getD iy []).zip (allS.getD iy e).2.2.2.1).any fun (k, q') => k && q' == q))) ||
+          (iy == ix && q == p && allS.zipIdx.any fun (e', ie') => recv c o e' && (ks.getD ie' []).getD j false)
+        | some a => recv c o e && j == i && isSetArg c a
         | _ => false
       | _ => false)
   let ks := fixpoint params (all.foldl (· + ·.2.1.length) 1) []
-  let θ : Kinds := { params := fun x => (ks.lookup x).getD [] }
+  let θ : Kinds := { params := fun x => match allS.zipIdx.find? (fun (e, _) => e.2.2.1 == x) with
+    | some (_, ix) => ks.getD ix []
+    | none => [] }
   let O := opsOf defs (setsOf θ defs).1
-  let spans := spanNames defs
-  let recs := fun x => defs.any (fun q => q.1 == x && !q.2.1.isEmpty) && spans.contains x
+  let recs := recsOf defs
   let sets (Ss : List _root_.String) := (defs.filter fun
     | (x, ps@(_ :: _), d) =>
       let θ := { θ with sets := (· ∈ Ss), recs }
@@ -1327,7 +1705,35 @@ def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds 
         setE? θ (opsIn ps (θ x) ++ O) [] d
     | _ => false).map (·.1)
   let Ss := fixpoint sets (defs.length + 1) []
-  { θ with sets := (· ∈ Ss), recs }
+  let θ := { θ with sets := (· ∈ Ss), recs }
+  -- the definitions `f == [x \in S |-> e]` that ref keeps unevaluated: of the sets and functions `θ` has without them
+  let (S, Rs) := setsOf θ defs
+  let O := opsOf defs S
+  -- and a `LET f == [x \in S |-> e]` inside a definition, as `letKinds` has it, where nothing else of the module
+  -- (a definition, a `LET`, a parameter) is called `f`: a kind is by name
+  let isFcn := fun (q : _root_.String × List _root_.String × Expr) => q.2.1.isEmpty && match q.2.2 with
+    | .bind .fcn .. => true
+    | _ => false
+  { θ with fcns := fun x => (defs.any fun q => q.1 == x && q.2.1.isEmpty && !core? θ O Rs q.2.2 && fcnLit? θ O Rs q.2.2) ||
+      (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
+        defs.all fun q' => q'.1 != x) }
+
+/-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
+(`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
+def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds := kindsOfGen true defs
+
+/-- The kinds of the operators an expression's `LET`s define, as a module's definitions have them
+(`kindsOf`), but for the recursive operators and the functions kept unevaluated, which no `LET` makes
+(a `LET` operator's body does not see the operator itself). -/
+def letKinds (e : Expr) : Kinds :=
+  -- the expression itself stands as a definition, whose calls are the calls of the operators
+  -- a `LET f == [x \in S |-> e]` is a function ref keeps unevaluated where `S` is a set it does not enumerate
+  let fcns := fun f => (subs e).any (fun
+    | .letIn y [] (.bind .fcn _ _ _) _ => y == f
+    | _ => false)
+  { kindsOfGen false (((subs e).filterMap fun
+      | .letIn y ps d _ => some (y, ps, d)
+      | _ => none) ++ [("$main", [], e)]) with recs := fun _ => false, fcns := fcns }
 
 universe u in
 /-- Where `ref model` finds an assumption of a module TRUE or FALSE, of
@@ -1373,7 +1779,10 @@ theorem model_trace_behaves {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∃ s0, trace.head? = some s0 ∧ (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init s0 ∧
         ∀ i (hi : i + 1 < trace.length), (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[i] trace[i + 1] := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   intro V M hM ι hι
   exact trace_behaves (modOk?_sound hok) hc hwd hv hi hb hM hι ((modOk?_sound hok).wf hM hι) htr h
 
@@ -1400,7 +1809,10 @@ theorem model_trace_wrong {m : Module} {cfg : Config} (h3 : cfg.rows = [])
           (∀ i (hi : i + 2 < k), (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[i] trace[i + 1]) ∧
           ¬ (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[k - 2] trace[k - 1]) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   intro V M hM ι hι
   exact trace_wrong (modOk?_sound hok) hc hwd hv hi hb hM hι ((modOk?_sound hok).wf hM hι) htr h
 
@@ -1427,9 +1839,10 @@ theorem model_trace_invariant {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∀ i (hi : i < trace.length), (∀ k, r = some k → i + 1 ≤ k) →
         (M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι trace[i] trace[i])) ↔ r ≠ some (i + 1)) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   intro V M hM ι hι
   exact first_violation (modOk?_sound hok) hc hwd hv hst hen hd''.symm hv''.symm hM hι ((modOk?_sound hok).wf hM hι)
     htr (invOk?_sound hinv) h
@@ -1457,7 +1870,10 @@ theorem model_trace_lasso {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (lasso trace j hj 0) ∧
       ((∀ i, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (lasso trace j hj i) (lasso trace j hj (i + 1))) ↔ b = true) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   intro V M hM ι hι
   exact trace_lasso (modOk?_sound hok) hc hwd hv hi hb hM hι ((modOk?_sound hok).wf hM hι) htr h hj hl
 
@@ -1548,7 +1964,10 @@ theorem model_validate_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         ∀ i ≤ k, ∃ e, trace[i]? = some e ∧
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨init, out, hin, hiff⟩ := Model.followed_iff h
   intro k hk' V M hM ι hι
   obtain ⟨s, f⟩ := (hiff k).1 hk'
@@ -1588,7 +2007,8 @@ theorem model_validate_none {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   intro V M hM ι hι k hkt x hx0 hxs hfit
   exact follows_complete (modOk?_sound hok) hc hwd hv hu hi hb (actOk?_sound hact) hst hen hd''.symm hv''.symm
     hk hak (eventsOk?_sound hev) h hM hι ((modOk?_sound hok).wf hM hι) hkt hx0 hxs hfit
@@ -1620,7 +2040,10 @@ theorem model_next_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         ∀ i < trace.length, ∀ e, trace[i]? = some e →
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨init, out, hin, hiff⟩ := Model.reachedNext_iff h
   intro t ht V M hM ι hι
   have hev' : ∀ e ∈ trace ++ [[]], ∀ q ∈ e, (q.2.ground && q.2.canon.code == q.2.code && q.2.apart) = true := by
@@ -1665,7 +2088,8 @@ theorem model_next_all {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨init, out, first, hin, hfirst, hiff, hnext⟩ := Model.reachedNext_next h
   intro V M hM ι hι x hx0 hxs hfit
   have hev' : ∀ e ∈ trace ++ [[]], ∀ q ∈ e, q.1 ∈ m.vars ∧
@@ -1691,12 +2115,12 @@ universe u in
 /-- The value ref gives an expression read on standard input, of the
 fragment with no module, is its meaning in every model of TLAPS's
 axioms, at every moment not primed. -/
-theorem model_value {e : Expr} (hc : core? (kindsOf []) [] [] e = true) {v : Val}
+theorem model_value {θ : Kinds} {e : Expr} (hc : core? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -1708,13 +2132,13 @@ universe u in
 /-- Where ref finds two expressions read on standard input, of the
 fragment with no module, `same` or not, every model of TLAPS's axioms
 has them equal or not. -/
-theorem model_same {e₁ e₂ : Expr} (hc₁ : core? (kindsOf []) [] [] e₁ = true) (hc₂ : core? (kindsOf []) [] [] e₂ = true)
+theorem model_same {θ : Kinds} {e₁ e₂ : Expr} (hc₁ : core? θ [] [] e₁ = true) (hc₂ : core? θ [] [] e₂ = true)
     {a b : Val} (ea : (world .exec {}).ev .empty [] e₁ = .ok a) (eb : (world .exec {}).ev .empty [] e₂ = .ok b)
     {r : Bool} (h : (world .exec {}).eq a b = .ok r) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → (r = true ↔ M.sem [] [] e₁ m = M.sem [] [] e₂ m) := by
   intro V M hM ι hι m hm
-  have mo : ModOk (kindsOf []) [] [] [] [] [] := modOk?_sound (by decide)
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -1725,6 +2149,25 @@ theorem model_same {e₁ e₂ : Expr} (hc₁ : core? (kindsOf []) [] [] e₁ = t
   rw [ra.2.2, rb.2.2]
   exact eq_sound hM hι {} _ ra.1 rb.1 ra.2.1 rb.2.1 h
 
+/-- The definitions of `defs` that the names `xs` reach, in order: those named, and those a reached
+definition's body names (`namesIn`: through definitions, `LET` operators, operator parameters and their
+arguments alike, and through the mangled names of `LOCAL`, `INSTANCE` and recursive operators, which a
+body names as they are). -/
+def reachedDefs (defs : List (_root_.String × List _root_.String × Expr)) (xs : List _root_.String) :
+    List (_root_.String × List _root_.String × Expr) :=
+  let reached := fixpoint (fun ys => (ys ++ (defs.filter fun q => ys.contains q.1).flatMap fun q => namesIn q.2.2).eraseDups)
+    (defs.length + 2) xs.eraseDups
+  defs.filter fun q => reached.contains q.1
+
+/-- The kinds of the operators a module's claims reach (`kindsOf`): its assumptions, and what the
+configuration names to check; which operators are recursive is of all its definitions, as `modOk?` checks
+every one. One guess for the module: where two claims reach `LET`s of one name that
+need different kinds, the first's kinds stand for both. -/
+def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _root_.String × Expr)) : Kinds :=
+  { kindsOf (reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
+      cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn)) with
+    recs := recsOf defs }
+
 /-- The order, sets and opaque definitions the `model_` theorems above
 take, where the module (flattened, as `ref model` reads it) and the
 configuration are of the fragment. -/
@@ -1734,7 +2177,7 @@ def moduleOf? (m : Module) (cfg : Config) (w : World) :
   let order := topo ((all.foldl (fun acc q => if acc.any (·.1 == q.1) then acc else acc ++ [q]) []).filter
     fun q => !decide (q.1 ∈ cfg.allConsts.map (·.1)))
   let defs := reorder all order
-  let θ := kindsOf defs
+  let θ := kindsAt m cfg defs
   let S := (setsOf θ defs).1
   let Rs := (setsOf θ defs).2
   if cfg.rows.isEmpty &&
@@ -1749,7 +2192,7 @@ def fragmentOf? (m : Module) (cfg : Config) (w : World) (md : Ref.Model) :
     Option (List _root_.String × List _root_.String × List _root_.String) :=
   (moduleOf? m cfg w).filter fun (order, S, Rs) =>
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    specOk? (kindsOf defs) (opsOf defs S) Rs defs md
+    specOk? (kindsAt m cfg defs) (opsOf defs S) Rs defs md
 
 /-- What `moduleOf?` finds meets the premises the `model_` theorems share. -/
 theorem moduleOf?_sound {m : Module} {cfg : Config} {w : World} {order S Rs : List _root_.String}
@@ -1758,7 +2201,7 @@ theorem moduleOf?_sound {m : Module} {cfg : Config} {w : World} {order S Rs : Li
     cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
     (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
-    modOk? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+    modOk? (kindsAt m cfg (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
       (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
       (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true := by
   unfold moduleOf? at h
@@ -1773,6 +2216,26 @@ theorem moduleOf?_sound {m : Module} {cfg : Config} {w : World} {order S Rs : Li
   · cases h
 
 /-- What `fragmentOf?` finds meets the premises the `model_` theorems
+share, as checked with the guess of kinds `θ` it has: any guess, the checkers confirm it. -/
+theorem fragmentOf?_sound_gen {θ : Kinds} {m : Module} {cfg : Config} {w : World} {md : Ref.Model}
+    {order S Rs : List _root_.String}
+    (hθ : kindsAt m cfg (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = θ)
+    (h : fragmentOf? m cfg w md = some (order, S, Rs)) :
+    cfg.rows = [] ∧
+    cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
+    (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
+    modOk? θ
+      (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true ∧
+    specOk? θ
+      (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true := by
+  subst hθ
+  unfold fragmentOf? at h
+  obtain ⟨h, hp⟩ := Option.filter_eq_some_iff.1 h
+  exact ⟨(moduleOf?_sound h).1, (moduleOf?_sound h).2.1, (moduleOf?_sound h).2.2.1, (moduleOf?_sound h).2.2.2, hp⟩
+
+/-- What `fragmentOf?` finds meets the premises the `model_` theorems
 share. -/
 theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Model} {order S Rs : List _root_.String}
     (h : fragmentOf? m cfg w md = some (order, S, Rs)) :
@@ -1780,14 +2243,12 @@ theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Mode
     cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
     (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
-    modOk? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+    modOk? (kindsAt m cfg (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
       (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
       (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true ∧
-    specOk? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
-      (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true := by
-  unfold fragmentOf? at h
-  obtain ⟨h, hp⟩ := Option.filter_eq_some_iff.1 h
-  exact ⟨(moduleOf?_sound h).1, (moduleOf?_sound h).2.1, (moduleOf?_sound h).2.2.1, (moduleOf?_sound h).2.2.2, hp⟩
+    specOk? (kindsAt m cfg (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true :=
+  fragmentOf?_sound_gen rfl h
 
 /-- `m` and `cfg` with each override of an operator of the language or
 a standard module, `Seq <- D` or `Nat <- D` of `m`'s definition `D`, as
@@ -1806,6 +2267,60 @@ def overrides (m : Module) (cfg : Config) : Module × Config :=
          { cfg with substs := cfg.substs.filter (· != (x, y)) })
       else (m, cfg)
     | none => (m, cfg)) (m, cfg)
+
+/-- The operator a configuration gives by rows, `F(1) = 5`, as `mkWorld`
+has it: `F(p) == CASE p = 1 -> 5`, with no `OTHER`, so unspecified
+elsewhere. -/
+def rowDefs (rows : List (_root_.String × List Expr × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  (rows.map (·.1)).eraseDups.map fun f =>
+    let rs := rows.filter (·.1 == f)
+    let ps := (List.range ((rs.head?.map (·.2.1.length)).getD 0)).map (s!"#{·}")
+    let guard (args : List Expr) : Expr :=
+      (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
+    (f, ps, Expr.case (rs.map fun (_, args, e) => (guard args, e)) none)
+
+/-- The names of `ds`' bodies that nothing binds: not a parameter, not
+`Nat`, `Int`, `BOOLEAN` nor `STRING`. `mkWorld` reads each as a model value
+of its name, a definition's too, as TLC reads a configuration. -/
+def rowNames (ds : List (_root_.String × List _root_.String × Expr)) : List _root_.String :=
+  (ds.flatMap fun (_, ps, e) => e.names.filter fun n =>
+    !ps.contains n && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).eraseDups
+
+/-- The constant that is the model value `n`, as a row reads `n`. -/
+def rowConst (n : _root_.String) : _root_.String := s!"$row!{n}"
+
+/-- `ds` with each name `ns` of a body, free there and no parameter, written
+as the constant `rowConst` of it. -/
+def rowRenamed (ns : List _root_.String) (ds : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  ds.map fun (f, ps, e) => (f, ps, e.rename fun z =>
+    if ns.contains z && !ps.contains z then some fun | none => .name (rowConst z) | some args => .op z args else none)
+
+/-- `m` and `cfg` with the operators `cfg` gives by rows defined first, as
+`F(p) == CASE ...` (`rowDefs`), each model value a row names, `a`, read as
+the constant `$row!a` that `cfg` gives it, the model value `a`: the operator
+`ref` checks, `mkWorld`'s, and what the theorems are of. Where a
+substitution is of an operator's name, the rows are left. -/
+def rowsAsDefs (m : Module) (cfg : Config) : Module × Config :=
+  let ds := rowDefs cfg.rows
+  let ns := rowNames ds
+  let ds' := rowRenamed ns ds
+  let used := ns.filter fun n => ds'.any fun (_, _, e) => e.names.contains (rowConst n)
+  if ds.all (fun q => !cfg.allSubsts.any (·.1 == q.1)) then
+    ({ m with defs := ds' ++ m.defs },
+     { cfg with rows := [], consts := cfg.consts ++ used.map fun n => (rowConst n, .name n) })
+  else (m, cfg)
+
+/-- What `rowsAsDefs` leaves of the rows: none, or all, where it left the
+module and configuration as they were. -/
+theorem rowsAsDefs_rows (m : Module) (cfg : Config) :
+    (rowsAsDefs m cfg).2.rows = [] ∨ rowsAsDefs m cfg = (m, cfg) := by
+  unfold rowsAsDefs
+  dsimp only
+  by_cases h : (rowDefs cfg.rows).all (fun q => !cfg.allSubsts.any (·.1 == q.1)) = true
+  · rw [if_pos h]; exact .inl rfl
+  · rw [if_neg h]; exact .inr rfl
 
 /-- Of `e`, which `core?` refuses, the least part neither `core?` nor
 `setE?` takes: where the fragment stops, within the definition `defs`
@@ -1868,7 +2383,7 @@ def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Option Ref.Model) 
   let order := topo ((all.foldl (fun acc q => if acc.any (·.1 == q.1) then acc else acc ++ [q]) []).filter
     fun q => !decide (q.1 ∈ consts))
   let defs := reorder all order
-  let θ := kindsOf defs
+  let θ := kindsAt m cfg defs
   let S := (setsOf θ defs).1
   let Rs := (setsOf θ defs).2
   let O := opsOf defs S

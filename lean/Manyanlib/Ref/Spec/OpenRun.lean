@@ -1,5 +1,6 @@
 import Manyanlib.Ref.OpenCheck
 import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.Laws
 
 /-!
 # `F -+-> G` of a model's behaviors
@@ -144,7 +145,7 @@ end
 /-- Where `parts` reads a formula and folds none of its atoms, `toLtl`
 writes it as their conjunction, `[]` on the atoms of steps. -/
 theorem parts_toLtl (c : Ctx) : ∀ ρ e depth p, parts c ρ e depth = some p →
-    (∀ a ∈ p.1 ++ p.2, constBool c a.2 a.1 = none) →
+    (∀ a ∈ p.1 ++ p.2, constBool c a.2 a.1 = none ∧ a.2.any (·.2.isClosure) = false) →
     ∃ fl, toLtl c ρ true e depth = .ok fl ∧
       ∀ {X : Type u} (I : A → X → X → Bool → Prop) (b : Nat → X), fl.Sat I b ↔ SaysBy (fun a s t => I a s t true) p b := by
   intro ρ e depth
@@ -152,9 +153,10 @@ theorem parts_toLtl (c : Ctx) : ∀ ρ e depth p, parts c ρ e depth = some p �
   | case1 ρ e depth ht =>
     intro p h hc
     rw [parts.eq_def, ite_eq_left ht] at h; cases h
-    have hb : constBool c ρ e = none := hc (e, ρ) (by simp)
+    have hb : constBool c ρ e = none := (hc (e, ρ) (by simp)).1
+    have hρ : ρ.any (·.2.isClosure) = false := (hc (e, ρ) (by simp)).2
     refine ⟨_, by rw [toLtl.eq_def]; simp only [ht, ↓reduceIte]; rfl, fun I b => ?_⟩
-    simp [leaf, hb, Ltl.Sat, SaysBy]
+    simp [leafAtom, hb, leafAtomOf, hρ, Ltl.Sat, SaysBy]
   | case2 ρ e depth ht hd =>
     intro p h; rw [parts.eq_def, ite_eq_right ht, dite_eq_left hd] at h; cases h
   | case3 ρ depth hd a g ht iha ihg =>
@@ -186,9 +188,10 @@ theorem parts_toLtl (c : Ctx) : ∀ ρ e depth p, parts c ρ e depth = some p �
     intro p h hc
     rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd] at h
     simp only [ite_eq_left ha, Option.some.injEq] at h; subst h
-    have hb : constBool c ρ a = none := hc (a, ρ) (by simp)
+    have hb : constBool c ρ a = none := (hc (a, ρ) (by simp)).1
+    have hρ : ρ.any (·.2.isClosure) = false := (hc (a, ρ) (by simp)).2
     have ea : toLtl c ρ true a depth = .ok (.atom (a, ρ) true) := by
-      rw [toLtl.eq_def]; simp only [ha, ↓reduceIte]; simp [leaf, hb]; rfl
+      rw [toLtl.eq_def]; simp only [ha, ↓reduceIte]; simp [leafAtom, hb, leafAtomOf, hρ]; rfl
     refine ⟨.always (.atom (a, ρ) true), by rw [toLtl.eq_def]; simp [ht, hd, ea, bind, Except.bind, pure, Except.pure], fun I b => ?_⟩
     simp [Ltl.Sat, SaysBy, Nat.add_comm]
   | case5 ρ depth hd a ha ht =>
@@ -258,6 +261,12 @@ theorem stateOf_ofState {ι : _root_.String → U} {vars : List _root_.String} {
     M.StateOf vars (M.ofState ι s) := fun x hx => by
   simp [ofState, Model.moment, stateOk_none hs hx]
 
+theorem whileOk?_tsem {c : Ctx} {θ : Kinds} {O Rs : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
+    {f g : Expr} (h : whileOk? c θ O Rs defs f g = true) :
+    tsemOk? c θ O Rs defs true f = true ∧ tsemOk? c θ O Rs defs true g = true := by
+  simp only [whileOk?, Bool.and_eq_true] at h
+  exact ⟨h.1.1, h.1.2⟩
+
 /-- A state `sound` (`OpenCheck.lean`) has values every model has. -/
 theorem stateOk_of_sound (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {vars : List _root_.String}
     {s : State} (h : sound vars s = true) : StateOk M ι vars s := by
@@ -275,6 +284,29 @@ theorem whilePlus_iff {vars : List _root_.String} {ρ : Scope U} {τ : TScope U}
     M.WhilePlus vars ρ τ f g σ ↔ WhileBy (M.StateOf vars) Φ Ψ σ := by
   simp only [WhilePlus, WhileBy, PrefixSat, PrefixBy, hf, hg]
 
+/-- `WhileBy` of properties that agree. -/
+theorem whileBy_congr {X : Type u} {Q : X → Prop} {Φ Ψ Φ' Ψ' : (_root_.Nat → X) → Prop} (hf : ∀ b, Φ b ↔ Φ' b)
+    (hg : ∀ b, Ψ b ↔ Ψ' b) (σ : _root_.Nat → X) : WhileBy Q Φ Ψ σ ↔ WhileBy Q Φ' Ψ' σ := by
+  simp only [WhileBy, PrefixBy, hf, hg]
+
+/-- `-+->` of `tden` (`law_tWhile_def`), where `tden` of `F` and of `G` are `Φ` and `Ψ`: `WhileBy` of
+any behavior, not only of the variables `vars`. -/
+theorem tdenWhile_iff {ρ : Scope U} {τ : TScope U} {f g : Expr} {Φ Ψ : Behavior U → Prop}
+    (hτ : τ.lookup "-+->" = none) (hf : ∀ b, M.tden ρ τ f b ↔ Φ b) (hg : ∀ b, M.tden ρ τ g b ↔ Ψ b)
+    (σ : Behavior U) : M.tden ρ τ (.op "-+->" [f, g]) σ ↔ WhileBy (fun _ => True) Φ Ψ σ := by
+  rw [law_tWhile_def hτ]
+  simp only [WhileBy, PrefixBy, hf, hg, true_and, implies_true]
+
+/-- `tsemOk?` covers a module's formula: its temporal scope has no definition of `-+->`. -/
+theorem tscopeOf_while {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (ι : _root_.String → U) (mo : ModOk θ Γ defs vars S Rs) {c : Ctx}
+    {O : List _root_.String} {pos : Bool} {e : Expr} (h : tsemOk? c θ O Rs defs pos e = true) :
+    (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs).lookup "-+->" = none := by
+  simp only [tsemOk?, Bool.and_eq_true] at h
+  obtain ⟨hW, -⟩ := tscopeOf_wscope M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) mo h.1
+  cases hW with
+  | mk sc _ hc _ _ _ => exact hc "-+->" (by simp [connectives])
+
 section
 variable (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
   {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
@@ -286,11 +318,11 @@ include hM hι mo hw hwd hwv in
 /-- What `tsem` says of a formula `parts` reads is what its atoms say, as
 `atomIn` reads them. -/
 theorem parts_tsem {f : Expr} {p : List A × List A} (hp : parts (tie Oracle.exec w n) [] f 0 = some p)
-    (hpc : ∀ a ∈ p.1 ++ p.2, constBool (tie Oracle.exec w n) a.2 a.1 = none)
+    (hpc : ∀ a ∈ p.1 ++ p.2, constBool (tie Oracle.exec w n) a.2 a.1 = none ∧ a.2.any (·.2.isClosure) = false)
     (hb : tsemOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs defs true f = true) (b : Behavior U) :
     M.tsem (M.constScope ι Γ) defs f b ↔ SaysBy (fun a s t => AtomSat M ι (M.constScope ι Γ) defs a s t true) p b := by
   obtain ⟨fl, e, i⟩ := parts_toLtl _ [] f 0 p hp hpc
-  rw [← i, toLtl_tsem hM hι mo hw hwd hwv e hb b]; simp
+  rw [← i, toLtl_tsem hM hι mo hw hwd hwv e hb b (CalmIn.never _ _ _ _ _ _ _)]; simp
 
 include hM hι mo hw hwd hwv in
 /-- `atomIn` reads atoms of the fragment, with no values bound, as ref
@@ -338,6 +370,40 @@ theorem check_reachable {md : Ref.Model} {r} (h : md.check = .ok r) {init outsid
   obtain ⟨k, vv, -, -, hsucc⟩ := hall s hs
   exact ⟨_, hsucc⟩
 
+/-- `whilePlus_holds_model`, of any property `Q` of states of the behaviors that extend a prefix, `Q` of the
+images of ref's states: what `While.check` finds is `WhileBy Q`. -/
+theorem whileBy_holds_model {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
+    {r} (h : md.check = .ok r) {f g : Expr} (hck : While.check md [] f g = .ok .holds)
+    (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
+      (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      ∀ Q : (_root_.String → V) → Prop, (∀ s, StateOk M ι vars s → Q (M.ofState ι s)) →
+      WhileBy Q (M.tsem (M.constScope ι Γ) defs f) (M.tsem (M.constScope ι Γ) defs g) b := by
+  intro V M hM ι hι hΓw b hb0 hbs Q hQ
+  obtain ⟨-, hcon, hacon, F, G, init, outside, hf, hg, hin, R, hR⟩ := check_cert hck
+  obtain ⟨run, h0, hs, hrun⟩ := behavior_run mo hc hwd hwv hu hi hb hin (check_reachable h hin) hM hι hΓw
+    (fun e he => by rw [hcon] at he; cases he) (fun e he => by rw [hacon] at he; cases he) hb0 hbs
+  have hbr : b = fun k => M.ofState ι (run k) := funext fun k => (hrun k).2
+  simp only [whileOk?, hf, hg, Bool.and_eq_true] at hok
+  obtain ⟨⟨htf, htg⟩, haF, haG⟩ := hok
+  have aF := atomsOk?_sound haF
+  have aG := atomsOk?_sound haG
+  rw [hc] at hf hg htf htg aF aG
+  rw [hbr, whileBy_congr (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => ⟨(aF a ha).2.2, by rw [(aF a ha).1]; rfl⟩) htf b)
+    (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => ⟨(aG a ha).2.2, by rw [(aG a ha).1]; rfl⟩) htg b)]
+  exact whileBy_of_closed (holdsCert_closed hR)
+    (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aF a ha).1, (aF a ha).2.1⟩)
+    (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aG a ha).1, (aG a ha).2.1⟩)
+    hQ (fun k => (hrun k).1) h0 fun k => nextOf_step (hs k)
+
+
 /-- Where `While.check` says `F -+-> G` holds, of a module and
 specification of the fragment, no universe, and `F` and `G` as
 `whileOk?` asks: each behavior of the specification in a model of
@@ -349,7 +415,7 @@ theorem whilePlus_holds_model {Γ : List (_root_.String × Val)}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {r} (h : md.check = .ok r) {f g : Expr} (hck : While.check md [] f g = .ok .holds)
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
@@ -358,30 +424,35 @@ theorem whilePlus_holds_model {Γ : List (_root_.String × Val)}
       M.WhilePlus vars (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
         (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs) f g b := by
   intro V M hM ι hι hΓw b hb0 hbs
-  obtain ⟨-, hcon, hacon, F, G, init, outside, hf, hg, hin, R, hR⟩ := check_cert hck
-  obtain ⟨run, h0, hs, hrun⟩ := behavior_run mo hc hwd hwv hu hi hb hin (check_reachable h hin) hM hι hΓw
-    (fun e he => by rw [hcon] at he; cases he) (fun e he => by rw [hacon] at he; cases he) hb0 hbs
-  have hbr : b = fun k => M.ofState ι (run k) := funext fun k => (hrun k).2
-  simp only [whileOk?, hf, hg, Bool.and_eq_true] at hok
-  obtain ⟨⟨htf, htg⟩, haF, haG⟩ := hok
-  have aF := atomsOk?_sound haF
-  have aG := atomsOk?_sound haG
-  rw [hc] at hf hg htf htg aF aG
-  rw [hbr, whilePlus_iff (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => (aF a ha).2.2) htf b)
-    (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => (aG a ha).2.2) htg b)]
-  exact whileBy_of_closed (holdsCert_closed hR)
-    (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aF a ha).1, (aF a ha).2.1⟩)
-    (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aG a ha).1, (aG a ha).2.1⟩)
-    (fun s hs => stateOf_ofState hs) (fun k => (hrun k).1) h0 fun k => nextOf_step (hs k)
+  exact (whilePlus_iff (Φ := M.tsem (M.constScope ι Γ) defs f) (Ψ := M.tsem (M.constScope ι Γ) defs g)
+    (fun _ => Iff.rfl) (fun _ => Iff.rfl) b).2
+    (whileBy_holds_model mo hc hwd hwv hu hi hb h hck hok V M hM ι hι hΓw b hb0 hbs _ fun s hs => stateOf_ofState hs)
 
-/-- Where `While.check` says `F -+-> G` violated, of a module and
-specification of the fragment, no universe, and `F` and `G` as
-`whileOk?` asks: it has a lasso of states that, in every model of
-TLAPS's axioms where the constants are as ref has them, draws a behavior
-of the specification where the fairness holds (its atoms of `PropAtom`,
-meaning what `atomIn` has them mean) and `F -+-> G`, `F` and `G` read as
-`tsem` reads them, does not. -/
-theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
+/-- `whilePlus_holds_model` of `tden`, `F -+-> G` read as `tden` reads it, of every behavior with no restriction to
+`vars` on the extension of a prefix (`law_tWhile_def`). -/
+theorem tWhile_holds_model {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
+    {r} (h : md.check = .ok r) {f g : Expr} (hck : While.check md [] f g = .ok .holds)
+    (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
+      (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      M.tden (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
+        (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs) (.op "-+->" [f, g]) b := by
+  intro V M hM ι hι hΓw b hb0 hbs
+  have hτ := tscopeOf_while (M := M) ι mo (whileOk?_tsem hok).1
+  exact (tdenWhile_iff hτ (Φ := M.tsem (M.constScope ι Γ) defs f) (Ψ := M.tsem (M.constScope ι Γ) defs g)
+    (fun _ => Iff.rfl) (fun _ => Iff.rfl) b).2
+    (whileBy_holds_model mo hc hwd hwv hu hi hb h hck hok V M hM ι hι hΓw b hb0 hbs _ fun _ _ => trivial)
+
+/-- `whilePlus_violated_model`, of any property `Q` of states of the behaviors that extend a prefix, `Q` of the
+images of ref's states: the lasso's behavior is not `WhileBy Q`. -/
+theorem whileBy_violated_model {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
@@ -389,7 +460,7 @@ theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
     (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
     {f g : Expr} {trace : List State} {j k : _root_.Nat} (hck : While.check md [] f g = .ok (.violated trace j k))
     (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
     ∃ hj : j < trace.length,
@@ -398,8 +469,8 @@ theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
       let b := fun i => M.ofState ι (lasso trace j hj i)
       modelInit M ι Γ defs vars md (b 0) ∧ (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
       (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ∧
-      ¬ M.WhilePlus vars (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
-        (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs) f g b) := by
+      ∀ Q : (_root_.String → V) → Prop, (∀ s, StateOk M ι vars s → Q (M.ofState ι s)) →
+        ¬ WhileBy Q (M.tsem (M.constScope ι Γ) defs f) (M.tsem (M.constScope ι Γ) defs g) b) := by
   obtain ⟨-, hcon, hacon, F, G, init, outside, hf, hg, hin, s, hs⟩ := check_cert hck
   obtain ⟨hj, h0, hsteps, hsound, hfair, hGk, hFk⟩ := lassoCert_parts hs
   refine ⟨hj, fun hfc V M hM ι hι hΓw => ?_⟩
@@ -429,14 +500,77 @@ theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
   · refine Ltl.sat_mono (I := evalAtoms md.atom) (M.ofState ι) _ hfc (fun a ha i pos hp => ?_) hfair
     exact propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (ok i) (ok (i + 1))
       ⟨⟨ha.1, ha.1.wf hM hι ha.2.1⟩, ha.2.2⟩ hp
-  · rw [whilePlus_iff (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => (aF a ha).2.2) htf b)
-      (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => (aG a ha).2.2) htg b)]
+  · intro Q hQ
+    rw [whileBy_congr (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => ⟨(aF a ha).2.2, by rw [(aF a ha).1]; rfl⟩) htf b)
+      (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => ⟨(aG a ha).2.2, by rw [(aG a ha).1]; rfl⟩) htg b)]
     refine not_whileBy (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aF a ha).1, (aF a ha).2.1⟩)
       (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aG a ha).1, (aG a ha).2.1⟩)
-      (fun s hs => stateOf_ofState hs) ok (k := k) ?_ hGk
+      hQ ok (k := k) ?_ hGk
     cases k with
     | zero => obtain ⟨s, hs, h⟩ := hFk; exact ⟨s, stateOk_of_sound hM hι hs, h⟩
     | succ k => exact hFk
+
+
+/-- Where `While.check` says `F -+-> G` violated, of a module and
+specification of the fragment, no universe, and `F` and `G` as
+`whileOk?` asks: it has a lasso of states that, in every model of
+TLAPS's axioms where the constants are as ref has them, draws a behavior
+of the specification where the fairness holds (its atoms of `PropAtom`,
+meaning what `atomIn` has them mean) and `F -+-> G`, `F` and `G` read as
+`tsem` reads them, does not. -/
+theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
+    {f g : Expr} {trace : List State} {j k : _root_.Nat} (hck : While.check md [] f g = .ok (.violated trace j k))
+    (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
+    ∃ hj : j < trace.length,
+      ((md.fairness.foldl Ltl.and Ltl.tt).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
+      let b := fun i => M.ofState ι (lasso trace j hj i)
+      modelInit M ι Γ defs vars md (b 0) ∧ (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
+      (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ∧
+      ¬ M.WhilePlus vars (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
+        (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs) f g b) := by
+  obtain ⟨hj, hn⟩ := whileBy_violated_model mo hc hwd hwv hu hst hen hd₀ hv₀ hi hb hck hok
+  exact ⟨hj, fun hfc V M hM ι hι hΓw => by
+    obtain ⟨h1, h2, h3, h4⟩ := hn hfc V M hM ι hι hΓw
+    exact ⟨h1, h2, h3, (not_congr (whilePlus_iff (Φ := M.tsem (M.constScope ι Γ) defs f)
+      (Ψ := M.tsem (M.constScope ι Γ) defs g) (fun _ => Iff.rfl) (fun _ => Iff.rfl) _)).2
+      (h4 _ fun s hs => stateOf_ofState hs)⟩⟩
+
+/-- `whilePlus_violated_model` of `tden`: the behavior does not satisfy `F -+-> G` as `tden` reads it, of every
+behavior with no restriction to `vars` on the extension of a prefix (`law_tWhile_def`). -/
+theorem tWhile_violated_model {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
+    {f g : Expr} {trace : List State} {j k : _root_.Nat} (hck : While.check md [] f g = .ok (.violated trace j k))
+    (hok : whileOk? md.c θ (opsOf defs S) Rs defs f g = true) :
+    ∃ hj : j < trace.length,
+      ((md.fairness.foldl Ltl.and Ltl.tt).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι → (∀ q ∈ Γ, M.Wf ι q.2) →
+      let b := fun i => M.ofState ι (lasso trace j hj i)
+      modelInit M ι Γ defs vars md (b 0) ∧ (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
+      (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ∧
+      ¬ M.tden (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
+        (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs) (.op "-+->" [f, g]) b) := by
+  obtain ⟨hj, hn⟩ := whileBy_violated_model mo hc hwd hwv hu hst hen hd₀ hv₀ hi hb hck hok
+  exact ⟨hj, fun hfc V M hM ι hι hΓw => by
+    obtain ⟨h1, h2, h3, h4⟩ := hn hfc V M hM ι hι hΓw
+    exact ⟨h1, h2, h3, (not_congr (tdenWhile_iff (tscopeOf_while (M := M) ι mo (whileOk?_tsem hok).1)
+      (Φ := M.tsem (M.constScope ι Γ) defs f) (Ψ := M.tsem (M.constScope ι Γ) defs g)
+      (fun _ => Iff.rfl) (fun _ => Iff.rfl) _)).2 (h4 _ fun _ _ => trivial)⟩⟩
 
 end
 
@@ -461,8 +595,36 @@ theorem model_whilePlus_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
       M.WhilePlus m.vars (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) f g b := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   exact fun V M hM ι hι => whilePlus_holds_model (modOk?_sound hok) hc hwd hv hu hi hb h hck hwk V M hM ι hι
+    ((modOk?_sound hok).wf hM hι)
+
+/-- `model_whilePlus_holds` of `tden`: `F -+-> G` as `tden` reads it, `F` and `G` too, of every behavior of the
+specification. -/
+theorem model_tWhile_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {r} (h : md.check = .ok r) {f g : Expr} (hck : While.check md [] f g = .ok .holds)
+    (hwk : whileOk? md.c θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) f g = true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      M.tden (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+        (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (.op "-+->" [f, g]) b := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  exact fun V M hM ι hι => tWhile_holds_model (modOk?_sound hok) hc hwd hv hu hi hb h hck hwk V M hM ι hι
     ((modOk?_sound hok).wf hM hι)
 
 /-- `whilePlus_violated_model`, where the checkers find the module, what
@@ -493,9 +655,174 @@ theorem model_whilePlus_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
   obtain ⟨hj, hn⟩ := whilePlus_violated_model (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb hck hwk
   exact ⟨hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
+
+/-- `model_whilePlus_violated` of `tden`: its lasso draws a fair behavior of the specification that does not
+satisfy `F -+-> G` as `tden` reads it. -/
+theorem model_tWhile_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {f g : Expr} {trace : List State} {j k : _root_.Nat} (hck : While.check md [] f g = .ok (.violated trace j k))
+    (hwk : whileOk? md.c θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) f g = true) :
+    ∃ hj : j < trace.length,
+      ((md.fairness.foldl Ltl.and Ltl.tt).All (fun a => valsOk? Rs a.2 = true ∧
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      let b := fun i => M.ofState ι (lasso trace j hj i)
+      modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) ∧ (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
+      (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) b ∧
+      ¬ M.tden (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+        (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (.op "-+->" [f, g]) b) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  obtain ⟨hj, hn⟩ := tWhile_violated_model (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb hck hwk
+  exact ⟨hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
+    ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
+
+/-- Where `ref model` says `g` holds (`propertyHolds`), of a module and specification of the
+fragment, no universe, the formula `toLtl` writes of `g` with atoms of
+`propAtomOk?`, and `tsemOk?` covering `g`: each behavior of the
+specification in a model of TLAPS's axioms, where the constants are as ref
+has them and the fairness holds, satisfies `F -+-> g` for any `F`, its
+constraints too. `g` holds of the behavior, so it is the behavior that
+extends each of its prefixes. -/
+theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {f g : Expr} {G : Formula} (hp : propertyHolds md g = .ok true) (hG : toLtl md.c [] false g = .ok G)
+    (ha : (md.fairness.foldl .and G).All (fun a => valsOk? Rs a.2 = true ∧
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
+            (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true))
+    (ht : tsemOk? md.c θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) false g = true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      (∀ q ∈ md.fairness, q.Sat (AtomSat M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) b) →
+      M.WhilePlus m.vars (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+        (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) f g b := by
+  intro V M hM ι hι b hb0 hbs hfair
+  obtain ⟨levels, outside, hx, hv⟩ := propertyHolds_true hp
+  obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have mo := modOk?_sound hok
+  have hΓw := mo.wf hM hι
+  obtain ⟨init, hin, hall⟩ := Model.explore_reachable hx
+  obtain ⟨init', G', hin', hG', hn⟩ := Model.violatedIn_false hx hv
+  rw [hin] at hin'; cases hin'
+  rw [show md.negated (graph levels) g = .ok G by unfold Model.negated; rw [hG]; rfl] at hG'; cases hG'
+  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hv' hst hen hd''.symm hv''.symm hk hak hM hι hΓw
+  obtain ⟨run, h0, hs, hrun⟩ := behavior_run mo hc hwd hv' hu hi hb hin
+    (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hkM hakM hb0 hbs
+  have hbr : b = fun k => M.ofState ι (run k) := funext fun k => (hrun k).2
+  obtain ⟨hva, hns⟩ := hn run h0 hs
+  have hg : M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) g b := by
+    refine Classical.byContradiction fun hng => hns ?_
+    rw [hc] at hG ht
+    have hGs := (toLtl_tsem hM hι mo hΓw hwd hv' hG ht b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hng)
+    have hsat : (md.fairness.foldl .and G).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι
+        (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
+        a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b := (foldl_and_sat _ _).2 ⟨hGs, hfair⟩
+    refine (Ltl.sat_congr _ ?_).2 hsat
+    have hfc : (md.fairness.foldl .and G).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧
+        PropAtom θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
+          (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1) :=
+      ha.imp fun _ h => ⟨valsOk?_sound h.1, valsOk?_apart h.1, propAtomOk?_sound h.2⟩
+    refine (Ltl.All.and hva hfc).imp fun a ⟨hva, ha2, hap, ca⟩ j pos => ?_
+    obtain ⟨v, ev⟩ := hva j
+    show md.atom a (run j) (run (j + 1)) = .ok pos ↔ _
+    have hm : M.moment ι (run j) (run (j + 1)) = ⟨b j, b (j + 1), false⟩ := by
+      rw [(hrun j).2, (hrun (j + 1)).2]; rfl
+    rw [ev, ← hm, propAtom_holds mo hc hwd hv' hst hen hd''.symm hv''.symm hM hι hΓw (hrun j).1 (hrun (j + 1)).1
+      ⟨⟨ha2, ha2.wf hM hι hap⟩, ca⟩ ev]
+    cases v <;> cases pos <;> simp
+  have hSt : ∀ k, M.StateOf m.vars (b k) := fun k => by
+    rw [hbr]; exact stateOf_ofState (hrun k).1
+  exact ⟨fun _ => hg, fun n _ => ⟨b, hSt, fun _ _ => rfl, hg⟩⟩
+
+/-- `model_whilePlus_of_property` of `tden`: `F -+-> g` as `tden` reads it, for any `F`. -/
+theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {f g : Expr} {G : Formula} (hp : propertyHolds md g = .ok true) (hG : toLtl md.c [] false g = .ok G)
+    (ha : (md.fairness.foldl .and G).All (fun a => valsOk? Rs a.2 = true ∧
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
+            (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true))
+    (ht : tsemOk? md.c θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) false g = true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      (∀ q ∈ md.fairness, q.Sat (AtomSat M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) b) →
+      M.tden (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+        (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (.op "-+->" [f, g]) b := by
+  intro V M hM ι hι b hb0 hbs hfair
+  obtain ⟨levels, outside, hx, hv⟩ := propertyHolds_true hp
+  obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have mo := modOk?_sound hok
+  have hΓw := mo.wf hM hι
+  obtain ⟨init, hin, hall⟩ := Model.explore_reachable hx
+  obtain ⟨init', G', hin', hG', hn⟩ := Model.violatedIn_false hx hv
+  rw [hin] at hin'; cases hin'
+  rw [show md.negated (graph levels) g = .ok G by unfold Model.negated; rw [hG]; rfl] at hG'; cases hG'
+  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hv' hst hen hd''.symm hv''.symm hk hak hM hι hΓw
+  obtain ⟨run, h0, hs, hrun⟩ := behavior_run mo hc hwd hv' hu hi hb hin
+    (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hkM hakM hb0 hbs
+  have hbr : b = fun k => M.ofState ι (run k) := funext fun k => (hrun k).2
+  obtain ⟨hva, hns⟩ := hn run h0 hs
+  have hg : M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) g b := by
+    refine Classical.byContradiction fun hng => hns ?_
+    rw [hc] at hG ht
+    have hGs := (toLtl_tsem hM hι mo hΓw hwd hv' hG ht b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hng)
+    have hsat : (md.fairness.foldl .and G).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι
+        (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
+        a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b := (foldl_and_sat _ _).2 ⟨hGs, hfair⟩
+    refine (Ltl.sat_congr _ ?_).2 hsat
+    have hfc : (md.fairness.foldl .and G).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧
+        PropAtom θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
+          (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1) :=
+      ha.imp fun _ h => ⟨valsOk?_sound h.1, valsOk?_apart h.1, propAtomOk?_sound h.2⟩
+    refine (Ltl.All.and hva hfc).imp fun a ⟨hva, ha2, hap, ca⟩ j pos => ?_
+    obtain ⟨v, ev⟩ := hva j
+    show md.atom a (run j) (run (j + 1)) = .ok pos ↔ _
+    have hm : M.moment ι (run j) (run (j + 1)) = ⟨b j, b (j + 1), false⟩ := by
+      rw [(hrun j).2, (hrun (j + 1)).2]; rfl
+    rw [ev, ← hm, propAtom_holds mo hc hwd hv' hst hen hd''.symm hv''.symm hM hι hΓw (hrun j).1 (hrun (j + 1)).1
+      ⟨⟨ha2, ha2.wf hM hι hap⟩, ca⟩ ev]
+    cases v <;> cases pos <;> simp
+  have hSt : ∀ k, M.StateOf m.vars (b k) := fun k => by
+    rw [hbr]; exact stateOf_ofState (hrun k).1
+  have hτ := tscopeOf_while (M := M) ι mo ht
+  exact (law_tWhile_def hτ).2 ⟨fun _ => hg, fun n _ => ⟨b, fun _ _ => rfl, hg⟩⟩
+
 
 end Manyanlib.Ref.Spec.Model
