@@ -1432,6 +1432,18 @@ module has anything `LOCAL`, `X`'s instances are named, and `X` mentions no
 name the module's other `EXTENDS` export; `tests/prove/Splice`). Not yet: an
 `X` with instances that is extended after another module.
 
+A module whose extended modules have only unnamed `LOCAL INSTANCE`s, of modules
+that are plain and define nothing a definition of theirs mentions, is read
+with those instances left out (`dropLocal`, `Spec/DropLocal.lean`;
+`modSem_drop`, where `drops?` holds): they make only definitions `LOCAL` to the
+module, which nothing outside sees, so what remains means the same. The
+duplicates `SequenceTheorems`' `LOCAL INSTANCE`s make go with them, and the
+module takes the route of one reached twice (`modSem_once`).
+`tests/prove/Drop`, `tests/ref/LocalDiamond`, `tests/ref/LocalClash`. Not yet:
+a module that itself has a `LOCAL INSTANCE` (`LamportMutex_proofs`, whose
+definitions come out empty and which stays on the flat route, a known gap), a
+named instance or one with `WITH`.
+
 Not yet, so of TLAPS-Bench's twelve modules that would list a definition twice
 only `Consensus/Voting` is read whole: one where `X` also lists a definition
 twice (`PaxosCommit_proof`); one where the duplicates come of an unnamed
