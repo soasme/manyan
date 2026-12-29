@@ -99,6 +99,7 @@ def main():
             check(not said or 8 ** 7 / 2 <= float(said[1]) <= 8 ** 7 * 2, f"-fpmem {mem}M: {p.stderr}")
         # a set of 7-byte slots, filled and then recovered: the counts and the closest fingerprints, read back from the slots, as with none
         counts = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*|^  (?:calculated|based on).*", t, re.M)
+        shutil.rmtree(Path(d, "m"), ignore_errors=True)   # the runs above left their checkpoints
         status, out = run("-workers", "4", "-metadir", "m", "-fpmem", str(15 << 20), "-fpstop", "Cube")
         said = re.search(FULL, out)
         check(status == 123 and said and int(said[1]) == int((15 << 20) / 8.75) - 1 and float(said[2]) == 8.8, f"7-byte slots: {status}:\n{out[-2000:]}")
