@@ -907,9 +907,10 @@ $(OBJDIR)/libmanyan.a: $(LIB_SRC) $(HDR)
 	$(CC) $(CFLAGS) -fPIC -c manyan-std.c -o $(OBJDIR)/libmanyan-std.o
 	rm -f $@ && $(AR) rcs $@ $(OBJDIR)/libmanyan.o $(OBJDIR)/libmanyan-std.o
 
-# The library and its headers alone; the manyan command is not installed.
-install: $(LIB) $(OBJDIR)/libmanyan.a
-	install -d $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include
+# The manyan command, the library and its headers.
+install: manyan $(LIB) $(OBJDIR)/libmanyan.a
+	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include
+	install manyan $(DESTDIR)$(PREFIX)/bin/
 	install -m 644 $(OBJDIR)/libmanyan.a $(DESTDIR)$(PREFIX)/lib/
 	install $(LIB) $(DESTDIR)$(PREFIX)/lib/
 ifeq ($(SOEXT),dylib)

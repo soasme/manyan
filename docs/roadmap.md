@@ -815,7 +815,7 @@ opt-in options, never changing what a check without them prints.
 Direction from the owner ([#1435](https://github.com/soasme/manyan/issues/1435),
 December 2026, milestone 0.38.0): `manyan.c` becomes the C library only (the
 IR, lint, typecheck, fmt, and model checking with workers), with no
-dependency, and `make install` installs it and nothing else. The command
+dependency, and `make install` installs it, with the command (#1630). The command
 line moves to a new `manyan-cli.c`, in C, because the build is easy. Only the
 CLI links libraries: libcurl for HTTPS, libssh2 for SSH and SFTP, libarchive
 for tar and zip, and a small TOML parser.
