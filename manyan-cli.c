@@ -189,8 +189,14 @@ static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) {
     for (size_t i = 0; i < n; i++) {
         size_t found = 0;
         while (found < sizeof plain - 1 && plain[found] != s[i]) found++;
-        /* a lone surrogate, as cli_json_parse keeps one: its bytes are not UTF-8 */
-        if ((unsigned char)s[i] == 0xed && i + 1 < n && i + 2 < n && (s[i + 1] & 0xe0) == 0xa0) {
+        /* a lone surrogate, as cli_json_parse keeps one: its bytes are not UTF-8.
+           Bytes that only begin like one stay as they are, and so does a high
+           one before a low one: two escapes would be read as one character. */
+        int surrogate = (unsigned char)s[i] == 0xed && i + 1 < n && i + 2 < n && (s[i + 1] & 0xe0) == 0xa0 && (s[i + 2] & 0xc0) == 0x80;
+        if (surrogate && !(s[i + 1] & 0x10) && i + 3 < n && i + 4 < n && i + 5 < n && (unsigned char)s[i + 3] == 0xed && (s[i + 4] & 0xf0) == 0xb0 && (s[i + 5] & 0xc0) == 0x80) {
+            for (size_t end = i + 5; i < end; i++) put(b, &s[i], 1);
+            put(b, &s[i], 1);
+        } else if (surrogate) {
             put_format(b, "\\u%04x", 0xd000 | (s[i + 1] & 0x3f) << 6 | (s[i + 2] & 0x3f));
             i += 2;
         } else if (found < sizeof plain - 1) put_format(b, "\\%c", letter[found]);

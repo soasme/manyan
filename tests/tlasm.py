@@ -533,6 +533,12 @@ def unknown_fields(manyan, base):
     p.run("-add", lib.url)
     got = json.loads((p.dir / "tlasm.json").read_bytes().decode())
     check({k: got.get(k) for k in odd} == odd, f"keys and values: {got}")
+    # bytes that are not UTF-8 are written back as they are, none lost: what
+    # only begins like a surrogate, and a high and a low one side by side
+    for raw in (b"\xed\xa4A", b"\xed\xa0\x80\xed\xb0\x80", b"\xed\xa4"):
+        (p.dir / "tlasm.json").write_bytes(b'{"tlasm": 1, "note": "' + raw + b'", "dependencies": {}}')
+        p.run("-add", lib.url)
+        check(b'"' + raw + b'"' in (p.dir / "tlasm.json").read_bytes(), f"{raw} became {(p.dir / 'tlasm.json').read_bytes()}")
     # a NUL byte ends no file: what follows it is refused too (#1657)
     for name in ("tlasm.json", "tlasm.lock"):
         had = (p.dir / name).read_bytes()
