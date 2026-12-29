@@ -1198,7 +1198,9 @@ struct ManyanValue {
            fails, until the state holding it is stored */
         /* hash: the sum of the elements' or pairs' hashes, once known; else 0 */
         struct { int64_t lo, hi; } range;            /* V_INTERVAL */
-        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; Def *binder; MadeIn *made_in; } l;
+        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; union { Def *binder; void *cov; }; MadeIn *made_in; } l;
+        /* cov: with -coverage, a SUBSET's, [S -> T]'s, record set's or \X's node, until
+           a state holds it (cov_stored) */
         /* set: an L_CUP, L_CAP or L_DIFF's elements, once enumerated */
         /* V_LAMBDA: [x \in a |-> expr] in env, with b for @, then n EXCEPT pairs (key, value);
            made_in: in a simulation or under a shifted state, the current and next state it was made in */
@@ -18941,8 +18943,11 @@ static int assignable(Expr *lhs, Ctx c, Inst *pc) {
 
 /* Init fills the current state: what the fast forms keep of it is of
    another, each time a variable's value changes (fr_kept). */
+static void cov_stored(Value *v);
+
 static int gen_assign(int var, Value *v, Cont *k) {
     int now = gen_target == cur_state;
+    if (coverage >= 0) cov_stored(v);
     gen_target[var] = v, fast_stamp += now;
     int r = gen_cont(k);
     gen_target[var] = NULL, fast_stamp += now;
@@ -31288,6 +31293,54 @@ static void cov_fcnset(Cov *n, Value *v) {
     cov_inc(&n->cost, d * p);
 }
 
+/* As TLC, storing v in a state expands each SUBSET, [S -> T], record set
+   and \X in it, once: each costs its elements, and the others than SUBSET
+   what their enumeration takes of their parts. */
+static void cov_stored(Value *v) {
+    switch (v->kind) {
+    case V_TUPLE: case V_FCN:
+        for (int i = 0; i < v->n; i++) cov_stored(v->u.fcn.vals[i]);
+        return;
+    case V_SET:
+        if (v->u.set.product) cov_stored(v->u.set.product);
+        else for (int i = 0; i < v->n; i++) cov_stored(v->u.set.elems[i]);
+        return;
+    case V_LAZY: break;
+    default: return;
+    }
+    if (v->lazy == L_FILTER) {   /* of a SUBSET: one for each it tests and each it keeps */
+        Value *of = v->u.l.a;
+        Cov *f = v->u.l.cov;
+        if (!f || of->kind != V_LAZY || of->lazy != L_SUBSET) return;
+        v->u.l.cov = NULL;
+        int64_t tested = set_size(of);
+        if (tested < 0) return;
+        Cov *at = cov_at;
+        cov_at = f;   /* the predicate, evaluated here, counts under the filter */
+        cov_inc(&f->cost, tested + enumerate(v)->n);
+        cov_at = at;
+        return;
+    }
+    if (v->lazy != L_SUBSET && v->lazy != L_FCNSET && v->lazy != L_RCDSET && v->lazy != L_TIMES) return;
+    Cov *n = v->u.l.cov;
+    if (!n) return;
+    v->u.l.cov = NULL;
+    int64_t size = set_size(v);
+    if (size < 0) return;   /* TLC fails enumerating it */
+    if (v->lazy == L_SUBSET) cov_inc(&n->cost, size);
+    else if (v->lazy == L_FCNSET) cov_fcnset(n, v), cov_inc(&n->cost, size);
+    else if (size) {   /* the parts, an odometer, the last fastest */
+        cov_inc(&n->cost, size * (v->n + 1));
+        int64_t upto = 1;
+        for (int i = 0; i < v->n; i++) {
+            Value *part = v->u.l.names[v->n + i];
+            int64_t m = set_size(part);
+            upto *= m;
+            if (part->kind == V_SET && part->u.set.cost) cov_inc(part->u.set.cost, 1 + upto + (i ? upto / m : 0));
+        }
+    }
+}
+
 /* A LET definition's value, as TLC's, at a reference e made from n: of a
    LET of an action, the definition's evaluated each time, there; of
    another, evaluated once where the LET is. Returns 0 if neither. */
@@ -31373,6 +31426,10 @@ static Value *eval_cov(Expr *e, Ctx c) {
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
     if (n && n != at && e->kind == X_SETENUM && v->kind == V_SET) v->u.set.cost = &n->cost;
     if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, v);
+    if (n && n != at && (e->kind == K_TIMES || e->kind == K_SUBSET || e->kind == X_FCNSET || e->kind == X_RCDSET || e->kind == X_FILTER)) {
+        Value *l = v->kind == V_SET ? v->u.set.product : v;
+        if (l && l->kind == V_LAZY) l->u.l.cov = n;
+    }
     cov_at = at;
     return v;
 }
