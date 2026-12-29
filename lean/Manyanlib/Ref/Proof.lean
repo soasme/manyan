@@ -2157,7 +2157,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax \"unfold_defs\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" (Lean.Parser.Tactic.location)? : tactic
-macro_rules
+{if lemmas.length > 150 then "set_option maxRecDepth 100000 in\n" else ""}macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
     `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}, $ls,*] $[$loc]?)
 

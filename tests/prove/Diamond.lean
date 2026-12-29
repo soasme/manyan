@@ -116,11 +116,14 @@ theorem D_later_0 : laterUses? (D.drop 0) = true := laterUses?_at (by decide +ke
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
+theorem once_ok : once? mods D (mods.length + 1) m = true := of_decide_eq_true (by decide +kernel)
+theorem once_D : D.all (fun q => ((flatPlain mods (mods.length + 1) m).map (·.1)).contains q.1) = true :=
+  of_decide_eq_true (by decide +kernel)
 
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel), Model.sem, scopeRec_flat D_later]
+  rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok once_D, Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- Two == 2 -/
