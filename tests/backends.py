@@ -24,6 +24,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "AMD64": "x86_64"}[platform.machine()]
 FAKE = """#!/bin/sh

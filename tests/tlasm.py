@@ -29,6 +29,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "specs/tlasm"))
 import tlasm_trace   # noqa: E402

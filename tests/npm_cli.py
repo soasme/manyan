@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1\nInv == x < 3\n====\n"

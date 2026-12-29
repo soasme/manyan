@@ -36,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from spec_runner import ROOT, cross_check, guarded, stage, workers
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 TESTS = ROOT / "tests/symbolic"
 

@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 manyan = os.path.abspath(sys.argv[1])
 here = os.path.dirname(os.path.abspath(__file__))
