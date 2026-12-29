@@ -2550,7 +2550,7 @@ macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[{", ".intercalate (lemmas.map ("`" ++ ·))}].mapM fun n =>
+    let ds ← ({" ++ ".intercalate (((List.range ((lemmas.length + 39) / 40)).map fun i => (lemmas.drop (40 * i)).take 40).map fun l => "#[" ++ ", ".intercalate (l.map ("`" ++ ·)) ++ "]")}).mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := \{ decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
