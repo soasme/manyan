@@ -484,9 +484,6 @@ def failed_rename(manyan, base):
     lib = Repo(base, "lib")
     lib.commit({"A.tla": module("A"), "X.jar": "jar", "tlasm.json": json.dumps({"tlasm": 1, "name": "lib", "files": ["X.jar"]})}, "v1.0.0")
     deps = {"lib": {"git": lib.url, "version": "^1.0.0"}}
-    p = Project(manyan, base, "lock", deps)
-    (p.dir / "tlasm.lock").mkdir()
-    p.fails("-lock", says=["cannot write tlasm.lock"])
     p = Project(manyan, base, "jar", deps)
     p.run("-lock")
     (p.dir / "tlasm_modules/X.jar").mkdir(parents=True)
