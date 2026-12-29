@@ -12,6 +12,8 @@ A finding is a lead until someone reproduces it. A row below is a finding that w
 | 2 | 2026-12-21 | 0.32.3 | What a specification means: parser, levels, evaluator, modules, configuration, liveness, `-strict` | `.specular/specs/semantics-0.32.3/` | about $142, 13.5 hours |
 | 3 | 2026-12-24 | next-0.36 at 1567f70a | tlasm, `-backend`, the IR, `-vacuity`, `-strict` temporal forms, workers and checkpoints after 0.32.3, liveness under VIEW and SYMMETRY | `.specular/specs/features-0.35.0/` | about $51, 5 hours |
 | 4 | 2026-12-25 | 0.36.0 (6a7b2c25) | What changed since scan 3: pyspec's lowering, liveness under VIEW and after a violation, the configuration reader, workers and checkpoints, the fixes to tlasm and `-backend`, the IR. `-mcp` had not changed | `.specular/specs/changes-0.36.0/` | about $28, 6 hours; no confirmation or classification phase |
+| 5 | 2026-12-27 | 7f5bcfa80 (early 0.37.0) | The search again, after 0.37.0: workers, `-coordinator` and `-join`, checkpoints and `-recover`, `-jit`, how a check ends, cancel | `.specular/specs/search-0.37.0/` | about $45, 3.5 hours; no confirmation phase |
+| 6 | 2026-12-29 | 0.38.0 (753bdfa89) | What changed since scan 5: `-partitions`, `-fpstop`, workers' claims, cancel, limits and the pause prompt, the memory watcher, tlasm in C | `.specular/specs/changes-0.38.0/` | about $47, 7 hours; no confirmation or classification phase |
 
 Scans 1 and 2 ran before this page existed. Their rows come from the CHANGELOG, the git log and the scans' own reports. A row says "none" in the Issue column where the fix was made with no issue.
 
@@ -188,6 +190,68 @@ Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 an
 | S4-D-22 | #640 | pyspec: a second `model()` of one name silently replaces the first. | PR #710 | v0.36.4 | `.specular/specs/changes-0.36.0/` |
 | S4-D-24 | #669 | A removal stopped part-way leaves a half install that counts as installed. | PR #695 | v0.36.2 | `.specular/specs/changes-0.36.0/` |
 
+## Scan 5: 2026-12-27, Manyan 7f5bcfa80
+
+Run on early 0.37.0. Its issues were filed and fixed at the time; these rows were added with scan 6, from the run's findings and the issues. The fix and release of each are the issue's and the CHANGELOG's.
+
+| Id | Issue | What was wrong | Fix | Release | Spec |
+|---|---|---|---|---|---|
+| S5-MC-1 | #1469 | With `-workers`, the report of an error left out the workers' counts of the level (`-coverage`, `_POSSIBLE`, `TLCGet("all")`). | PR #1558 | v0.38.0 | `.specular/specs/search-0.37.0/` |
+| S5-MC-2 | #1467 | With `-workers`, an action's register writes counted twice when a successor's invariant set a register. | PR #1484 | v0.37.2 | `.specular/specs/search-0.37.0/` |
+| S5-MC-3 | #1466 | With `-workers`, a register an initial-state invariant set was not seen by the workers; states were lost. | PR #1483 | v0.37.2 | `.specular/specs/search-0.37.0/` |
+| S5-MC-4 | #1474 | A worker that died holding a claim others wait on hung the check. | PR #1529 | v0.38.0 | `.specular/specs/search-0.37.0/` |
+| S5-MC-6 | #1470 | A `-join` worker could exit 255 when the check ended on a violation. | PR #1501 | v0.37.4 | `.specular/specs/search-0.37.0/` |
+| S5-MC-7 | #1475 | A DONE for a batch the peer did not hold made the coordinator's held count negative. | PR #1519 | v0.38.0 | `.specular/specs/search-0.37.0/` |
+| S5-MC-8 | #1441 | With `-metadir` and workers, a worker's store chunk below the let-go boundary was not checkpointed; `-recover` lost states. Known before the scan. | PR #1447 | v0.37.0 | `.specular/specs/search-0.37.0/` |
+| S5-MC-9 | #1473 | `-recover` forgets the last liveness prefix check, so a violation is reported early with other counts. | none | not fixed | `.specular/specs/search-0.37.0/` |
+| S5-MC-10 | #1476 | A recovered check lost the tableau graphs `-coverage` counts by. | PR #1562 | v0.38.0 | `.specular/specs/search-0.37.0/` |
+| S5-MC-11 | #1477 | `-recover` forgot the states marked explored at a `PickSuccessor` prompt. | PR #1482 | v0.37.3 | `.specular/specs/search-0.37.0/` |
+| S5-MC-12 | #1478 | Workers forked by the mid-search temporal check keep allocating in the permanent arena. | none | not fixed | `.specular/specs/search-0.37.0/` |
+| S5-MC-13 | #1479 | `manyan_cancel` with no check running ended the host process with 130. | PR #1539 | v0.38.0 | `.specular/specs/search-0.37.0/` |
+| S5-MC-14 | #1480 | A `manyan_cancel` just after `manyan_check` was entered was dropped. | PR #1539 | v0.38.0 | `.specular/specs/search-0.37.0/` |
+| S5-MC-16 | #1471 | SIGPIPE ended a check with its run directory left behind. MC-5, the same end through a worker's death, is folded in. | PR #1492 | v0.37.4 | `.specular/specs/search-0.37.0/` |
+| S5-MC-17 | #1472 | `TLCSet("pause", TRUE)` served no limit and no cancel until enter. | PR #1497 | v0.37.4 | `.specular/specs/search-0.37.0/` |
+
+## Scan 6: 2026-12-29, Manyan 0.38.0
+
+What changed from scan 5 to 0.38.0 that no scan had modelled. Specular modelled `-partitions`, `-fpstop`, workers' claims, cancel, limits and the pause prompt, the memory watcher and tlasm; the flags, backends and library split were also tried by hand. Each row was reproduced on 0.38.0; releases are as of 2026-12-30. #1650, concurrent tlasm commands losing a dependency, was filed first by the session writing the tlasm design spec (#1648); the scan found it too.
+
+| Id | Issue | What was wrong | Fix | Release | Spec |
+|---|---|---|---|---|---|
+| S6-HAND-1 | #1653 | tlasm: a `tlasm_modules` that is a symlink made `-sync` delete and overwrite files outside the project. | PR #1726 | v0.38.1 | none |
+| S6-D-19 | #1654 | tlasm: a failed `-sync`, `-add` or `-remove` leaves `tlasm_modules` changed. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-17 | #1655 | tlasm: a `.gitattributes` that export-ignores itself makes the https path install other files and lock another hash than git. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-20 | #1656 | tlasm: rewriting `tlasm.json` cuts a key at `\u0000` and writes a lone surrogate as invalid UTF-8. | none | not fixed | none |
+| S6-D-22 | #1657 | tlasm: `tlasm.json` or `tlasm.lock` with a NUL byte and then garbage is accepted. | none | not fixed | none |
+| S6-D-21 | #1658 | tlasm, source build: a `.gitattributes` symlink to `/dev/zero` is read until out of memory. | none | not fixed | none |
+| S6-D-23 | #1659 | A bare `-backend-pin NAME` replaces a pinned hash that the index disagrees with. | none | not fixed | none |
+| S6-HAND-2 | #1661 | `-partitions`: the "actual fingerprints" collision estimate counts only the coordinator's states. | none | not fixed | none |
+| S6-D-9 | #1662 | `-fpwidth` 96 and 128 print the 64-bit collision estimates. | none | not fixed | none |
+| S6-HAND-3 | #1663 | The release binary's `-join` does not connect to `127.1:PORT` or `0x7f000001:PORT`. | none | not fixed | none |
+| S6-HAND-4 | #1664 | tlasm: a killed `-sync` leaves `*.tmpPID` files that later syncs keep. | none | not fixed | none |
+| S6-HAND-5 | #1665 | `IOSerialize` with compression to a path that cannot be written ends Manyan by SIGPIPE with no report. | none | not fixed | none |
+| S6-HAND-6 | #1666 | The release binary's `-backend-install` still runs the system `tar`. | none | not fixed | none |
+| S6-D-3 | #1670 | `-partitions`: a check stopped by `-timeout` or `-memory` reports 1 distinct state. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-11 | #1673 | Library: `manyan_cancel` from a signal handler is ignored while `TLCSet("pause", TRUE)` waits. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-HAND-7 | #1674 | tlasm: a read error while unpacking is ignored, so `-sync` installs an empty module and locks its hash. | none | not fixed | none |
+| S6-HAND-8 | #1675 | tlasm: `-sync -frozen` on a lock with no `requires` removes every module and exits 0. | none | not fixed | none |
+| S6-D-7 | #1676 | `-coordinator` with `-metadir -fpstop`: every worker refuses the model and the check never ends. | none | not fixed | none |
+| S6-D-8 | #1677 | `-fpstop -recover` with too small a set prints "0 states generated". | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-10 | #1678 | `-fpstop` with `-fpmem` below 10 bytes never ends. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-2 | #1679 | `-partitions`: under SYMMETRY nearly every state goes to one partition. | none | not fixed | none |
+| S6-D-1 | #1680 | `-partitions`: `Print` output is printed again when an error's behavior is rebuilt. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-15 | #1681 | Under `ulimit -f`, `-memory` with `-workers` ends the check by SIGXFSZ with no message. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-27 | #1682 | A bare `-backend-pin NAME` pins an installed older version, not the latest index's. | none | not fixed | none |
+| S6-D-28 | #1683 | `-join` with a port that is no port waits 60 s, then says only "cannot reach". | none | not fixed | none |
+| S6-D-29 | #1684 | `-workers` and `-stack` values past int wrap. | none | not fixed | none |
+| S6-D-33 | #1686 | `Serialize` after a short write reports an unrelated errno. | none | not fixed | none |
+| S6-D-25 | #1690 | tlasm on a case-insensitive file system: a module renamed only in case is left out of `tlasm_modules`, exit 0. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-14 | #1691 | `-fpstop` with a liveness property that prints: the stop writes no checkpoint. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-12 | #1738 | Library: a signal of the host's makes a check with a dead worker wait for ever. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-4 | #1746 | `-partitions`: a partition waiting on a hung peer never ends after the coordinator has given up. | none | not fixed | `.specular/specs/changes-0.38.0/` |
+| S6-D-30 | #1747 | `-partitions` is silently ignored with `-simulate`. | none | not fixed | none |
+| S6-HAND-9 | #1748 | tlasm: a tar cut at an entry boundary installs fewer modules and exits 0. | none | not fixed | none |
+
 ## Not reproduced, not a bug, or folded
 
 | Id | Issue | Reason | Fix | Release | Spec |
@@ -216,6 +280,15 @@ Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 an
 | S4-CR-3 | none | Level parts and checkpoint sums: nothing found by reading or by ten damaged checkpoints; the checkpoint models were not exhaustive. | none | none | `.specular/specs/changes-0.36.0/` |
 | S4-CR-5 to CR-8 | none | Groups for the configuration, pyspec, exit status and state between two checks. Not explored beyond the rows above: the confirmation phase was stopped. Look again. | none | none | `.specular/specs/changes-0.36.0/` |
 | S4 bounded searches | none | Not exhaustive: that a VIEW misses no violation (`ViewVerdictComplete`), and the larger `-join` and checkpoint searches. No violation seen. | none | none | `.specular/specs/changes-0.36.0/` |
+| S5-MC-5 | folded | A worker's death between the alive check and the write ends the search by SIGPIPE: the same end as #1471. | see MC-16 | see MC-16 | `.specular/specs/search-0.37.0/` |
+| S5-MC-15 | none | A `manyan_cancel` that arrives after "No error has been found" is printed, while `manyan_check` still runs, returns 130. No issue was filed. | none | none | `.specular/specs/search-0.37.0/` |
+| S6-D-18 | #1650 | Concurrent `-add` loses a dependency: filed before the scan reported it. | none | none | `.specular/specs/changes-0.38.0/` |
+| S6-D-34 | #1685 | Two module arguments, the last wins: a duplicate of #1278. | none | none | none |
+| S6-D-16 | none | The default budget is at most half of a small cgroup: as `docs/manual.md` says. | none | none | `.specular/specs/changes-0.38.0/` |
+| S6-PARTITIONS-5 | none | A full partition stops with no counts: the manual promises none. | none | none | `.specular/specs/changes-0.38.0/` |
+| S6-D-13 | none | The `MANYAN_DIE_CLAIMED` test hook is in the release binary: only its environment variable reaches it. | none | none | none |
+| S6-D-5, D-6, D-24, D-26, D-31, D-32, D-35 to D-37 | none | Read in the code only, not reproduced. Look again. | none | none | `.specular/specs/changes-0.38.0/` |
+| S6 bounded searches | none | Not exhaustive: workers' death and cancel at any step, and the liveness hunts without SYMMETRY and with the search killed (30 minutes each). No violation beyond the rows above. | none | none | `.specular/specs/changes-0.38.0/` |
 
 ## How to add a row
 
