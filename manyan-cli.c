@@ -817,11 +817,11 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
         else if (!strcmp(argv[i], "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = argv[++i];
         else if (!strcmp(argv[i], "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(argv[i + 1], "nomonolith");
         else if (!strcmp(argv[i], "-noGenerateSpecTE") || !strcasecmp(argv[i], "-noTE")) o->no_te_spec = 1;
-        else if (!strcmp(argv[i], "-jit")) {
+        else if (!strcmp(argv[i], "-jit") || !strcmp(argv[i], "-comp")) {   /* -comp: -jit for what does not lower */
             const char *after = getenv("MANYAN_JIT_AFTER");
+            if (argv[i][1] == 'c') manyan_set_comp();
             manyan_set_jit(after ? atol(after) : -1);
         }
-        else if (!strcmp(argv[i], "-comp")) manyan_set_comp();
         else if (!strcmp(argv[i], "-noGenerateSpecTEBin") || !strcasecmp(argv[i], "-noTEBin")) o->no_te_json = 1;
         else if (!strcasecmp(argv[i], "-loadTrace") && i + 2 < argc) {
             if (strcasecmp(argv[i + 1], "json")) {
