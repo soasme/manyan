@@ -128,7 +128,7 @@ jobs:
       - run: make test test-jit fuzz-while RUNS=$RUNS SEED=$SEED
 
   backends:   # -backend with the real checkers of soasme/tlaplus-mc-standalone (tests/backends.py --net)
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
+    strategy: { fail-fast: false, matrix: { os: "${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || '[\"ubuntu-latest\",\"macos-latest\"]') }}" } }
     runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || matrix.os }}
     timeout-minutes: 60
     steps:
