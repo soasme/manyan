@@ -815,7 +815,7 @@ def refused(manyan, base):
                 "https://host/-p", "ext::sh -c x", "http://host/p", "/local/path", "git://host/p"]:
         p = Project(manyan, base, f"u{len(list(base.iterdir()))}", {"a": {"git": url, "version": "1"}})
         p.fails("-sync", says=["not an https://, ssh:// or user@host:path URL"])
-    for i, (dep, says) in enumerate([({"tag": "-x"}, "not a tag"), ({"commit": "-x"}, "not a commit"),
+    for i, (dep, says) in enumerate([({"tag": "-x"}, "not a tag"), ({"tag": "v1\r"}, "not a tag"), ({"tag": "v1\f"}, "not a tag"), ({"commit": "-x"}, "not a commit"),
                                      ({"tag": "a", "version": "1"}, "one of"), ({"version": "<2"}, "lower bound"), ({"version": ">1"}, "not a version range")]):
         repo = Repo(base, f"r{i}")
         repo.commit({"A.tla": module("A")}, "v1.0.0")
