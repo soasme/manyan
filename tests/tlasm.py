@@ -504,6 +504,22 @@ def full_disk(manyan, base):
     p.run("-sync", says=["pk v1.1.0"])
 
 
+def failed_read(manyan, base):
+    """A -sync a read of which fails does not take what was read before it for the whole file (#1674)."""
+    if not shutil.which("strace") or subprocess.run(["strace", "-o", os.devnull, "true"], capture_output=True).returncode:
+        return   # no system call to fail
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"A.tla": module("A"), "B.tla": module("B")}, "v1.0.0")
+    for when in range(1, 80):
+        p = Project(manyan, base, f"r{when}", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+        done = subprocess.run(["strace", "-o", os.devnull, "-e", "trace=read", "-e", f"inject=read:error=EIO:when={when}", manyan, "-sync"],
+                              cwd=p.dir, env=ENV, capture_output=True, text=True, timeout=600)
+        if done.returncode:
+            continue
+        check(all((p.dir / "tlasm_modules" / n).stat().st_size for n in p.installed()), f"-sync took a failed read {when} for an empty file")
+
+
 def locked_tag(manyan, base):
     """A tag that only grows a suffix is not the locked one."""
     base.mkdir()
@@ -1396,7 +1412,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, numbers, full_disk, failed_read, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
