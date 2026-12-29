@@ -3239,7 +3239,7 @@ static int run(int argc, char **argv) {
        -f`: a budget counts shared memory in a file (map_counted), which that
        caps. */
     struct rlimit files;
-    manyan_set_memory_default(!getrlimit(RLIMIT_FSIZE, &files) && files.rlim_cur == RLIM_INFINITY);
+    (void)files, manyan_set_memory_default(0);
 #endif
     status = manyan_check(&o);
     manyan_set_memory_default(0);   /* a process may check again (tests/again.c) */
