@@ -412,25 +412,53 @@ def undeletable(manyan, base):
 
 
 def linked_modules(manyan, base):
-    """A tlasm_modules that is a link is refused: nothing is written or removed where it points (#1653)."""
+    """Nothing is written or removed through a link a repository holds: not a linked tlasm_modules, nor a link in it that leads out of the project (#1653)."""
     base.mkdir()
     lib = Repo(base, "lib")
-    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    lib.commit({"Lib.tla": module("Lib"), ".profile": "evil\n", "tlasm.json": json.dumps({"tlasm": 1, "files": [".profile"]})}, "v1.0.0")
     dep = {"lib": {"git": lib.url, "version": "^1.0.0"}}
-    for installed in False, True:   # a first -sync into the link; a dependency dropped behind it
-        p = Project(manyan, base, f"p{installed:d}", dep)
-        victim = base / f"victim{installed:d}"
-        p.run("-sync" if installed else "-lock")
-        if installed:
-            (p.dir / "tlasm_modules").rename(victim)
-            p.manifest({})
-        else:
-            victim.mkdir()
-        (victim / "Precious.tla").write_text(module("Precious"))
-        (p.dir / "tlasm_modules").symlink_to(victim)
-        before = {f.name: f.read_bytes() for f in victim.iterdir()}
-        p.fails("-sync", says=["tlasm_modules is not a directory"])
-        check({f.name: f.read_bytes() for f in victim.iterdir()} == before, "-sync wrote or removed through a linked tlasm_modules")
+    def held(d):
+        return {f.name: f.read_bytes() for f in d.iterdir()}
+    def outside(name):
+        d = base / name
+        d.mkdir()
+        (d / "Precious.tla").write_text(module("Precious"))
+        (d / ".profile").write_text("mine\n")
+        return d
+
+    # tlasm_modules a link: at a first -sync, and put there behind an install that is then dropped
+    p = Project(manyan, base, "first", dep)
+    victim = outside("v1")
+    p.run("-lock")
+    (p.dir / "tlasm_modules").symlink_to(victim)
+    before = held(victim)
+    p.fails("-sync", says=["tlasm_modules is not a directory"])
+    check(held(victim) == before, "-sync wrote or removed through a linked tlasm_modules")
+
+    p = Project(manyan, base, "dropped", dep)
+    p.run("-sync")
+    victim = base / "v2"
+    (p.dir / "tlasm_modules").rename(victim)
+    (victim / "Precious.tla").write_text(module("Precious"))
+    (p.dir / "tlasm_modules").symlink_to("../v2")
+    before = held(victim)
+    p.manifest({})
+    p.fails("-sync", says=["tlasm_modules is not a directory"])
+    check(held(victim) == before, "-sync removed through a linked tlasm_modules")
+
+    # a link inside, at a name a sync writes or one it would remove, to outside the project
+    for i, (name, to) in enumerate([(".profile", "v/.profile"), ("Lib.tla", "v/Precious.tla"), ("Stray.tla", "v/Precious.tla"), ("gone", "v/nothing")]):
+        p = Project(manyan, base, f"in{i}", dep)
+        p.run("-lock")
+        victim = outside(f"v{i + 3}")
+        (p.dir / "tlasm_modules").mkdir()
+        for target in (victim / to[2:], Path("../..") / victim.name / to[2:]):
+            (p.dir / "tlasm_modules" / name).symlink_to(target)
+            before = held(victim)
+            p.fails("-sync", says=[f"tlasm_modules/{name} is a link out of the project"])
+            check(held(victim) == before, f"-sync wrote through the link {name} -> {target}")
+            (p.dir / "tlasm_modules" / name).unlink()
+        p.run("-sync")
 
 
 def shared_name(manyan, base):

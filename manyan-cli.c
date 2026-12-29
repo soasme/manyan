@@ -137,9 +137,8 @@ static void put_value(CliBuf *b, ManyanValue *v) {
 static size_t cli_read_size;   /* the bytes cli_read_file read last */
 
 /* The file's bytes and a 0 after them, the caller's to free, or NULL. */
-static char *cli_read_file(const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
+/* All of f, which it closes. */
+static char *cli_read_stream(FILE *f) {
     CliBuf b = {0};
     char chunk[1 << 16];   /* not the file's size: a pipe has none */
     for (size_t got; (got = fread(chunk, 1, sizeof chunk, f)) > 0;) put(&b, chunk, got);
@@ -147,6 +146,11 @@ static char *cli_read_file(const char *path) {
     if (!b.s) put(&b, "", 0);
     cli_read_size = b.n;
     return b.s;
+}
+
+static char *cli_read_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    return f ? cli_read_stream(f) : NULL;
 }
 
 #if FORKS
@@ -1396,8 +1400,10 @@ static char *tl_staged(const char *path) { return tl_cat("%s.tmp%ld", path, (lon
 /* Writes tl_staged(path), of path's mode, which a failure removes. */
 static int tl_stage(const char *path, const char *text, size_t n) {
     char *tmp = tl_staged(path);
-    remove(tmp);   /* a link planted there is not written through */
-    FILE *f = fopen(tmp, "wb");
+    remove(tmp);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);   /* never through a link (#1653) */
+    FILE *f = fd < 0 ? NULL : fdopen(fd, "wb");
+    if (fd >= 0 && !f) close(fd);
     struct stat st;
     int ok = f && (stat(path, &st) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
     if (f && fclose(f)) ok = 0;
@@ -1967,35 +1973,106 @@ static char *tl_link_to(const TlPackage *p, const char *file) {
     return strcmp(p->path, ".") ? tl_cat("../%s/%s", p->path, file) : tl_cat("../%s", file);
 }
 
-/* Whether dir takes no symlink, so a member's file there is a copy. On
-   Cygwin, too: it makes links that Windows' own programs cannot open. */
-static int tl_no_links(const char *dir) {
-#ifdef __CYGWIN__
-    return (void)dir, 1;
-#endif
-    char *probe = tl_cat("%s/.tlasm-link%ld", dir, (long)getpid());
-    if (symlink("x", probe)) return 1;
-    remove(probe);
-    return 0;
+/* tlasm_modules is reached by a directory held open, and its files by name
+   in it, so that nothing is read, written or removed through a link that a
+   repository holds, or one put there meanwhile (#1653). */
+static int tl_open_modules(const char *dir) { return open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW); }
+
+static DIR *tl_entries(int fd) {
+    int copy = openat(fd, ".", O_RDONLY | O_DIRECTORY);
+    DIR *d = copy < 0 ? NULL : fdopendir(copy);
+    if (!d && copy >= 0) close(copy);
+    return d;
 }
 
-/* Whether path is the link to target. */
-static int tl_is_link(const char *path, const char *target) {
+static int tl_symlinked(int fd, const char *name) {
+    struct stat st;
+    return !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISLNK(st.st_mode);
+}
+
+/* Whether name is the link to target. */
+static int tl_is_link(int fd, const char *name, const char *target) {
     char got[PATH_MAX];
-    ssize_t n = readlink(path, got, sizeof got - 1);
+    ssize_t n = readlinkat(fd, name, got, sizeof got - 1);
     return n >= 0 && (got[n] = 0, !strcmp(got, target));
 }
 
-static int tl_symlinked(const char *path) {
+/* The first link of tlasm_modules, at dir, that leads out of the project at
+   root, else NULL. tlasm makes only links to a member's files, "../PATH". */
+static const char *tl_link_out(int fd, const char *dir, const char *root) {
+    char top[PATH_MAX], real[PATH_MAX];
+    if (!realpath(*root ? root : ".", top)) tl_die("cannot read %s", *root ? root : ".");
+    DIR *d = tl_entries(fd);
+    if (!d) tl_die("cannot read %s", dir);
+    const char *out = NULL;
+    for (struct dirent *e; !out && (e = readdir(d));) {
+        if (!tl_symlinked(fd, e->d_name)) continue;
+        char to[PATH_MAX];
+        ssize_t n = readlinkat(fd, e->d_name, to, sizeof to - 1);
+        to[n < 0 ? 0 : n] = 0;
+        size_t len = strlen(top);
+        if (strncmp(to, "../", 3) || !tl_file(to + 3) ||
+            (realpath(tl_cat("%s/%s", dir, e->d_name), real) && (strncmp(real, top, len) || real[len] != '/')))
+            out = cli_strdup(e->d_name);
+    }
+    closedir(d);
+    return out;
+}
+
+/* The contents of name in tlasm_modules, its length in cli_read_size; NULL
+   if it cannot be read. A link is read only if asked: one known to be a
+   member's. */
+static char *tl_read_at(int fd, const char *name, int follow) {
+    int in = openat(fd, name, follow ? O_RDONLY : O_RDONLY | O_NOFOLLOW);
+    FILE *f = in < 0 ? NULL : fdopen(in, "rb");
+    if (!f) {
+        if (in >= 0) close(in);
+        return NULL;
+    }
+    return cli_read_stream(f);
+}
+
+/* Removes name, a file, a link or an empty directory; 0 on success. */
+static int tl_remove_at(int fd, const char *name) {
     struct stat st;
-    return !lstat(path, &st) && S_ISLNK(st.st_mode);
+    if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW)) return -1;
+    return unlinkat(fd, name, S_ISDIR(st.st_mode) ? AT_REMOVEDIR : 0);
+}
+
+/* Stages text for name, of its mode, which a failure removes. */
+static int tl_stage_at(int fd, const char *name, const char *text, size_t n) {
+    char *tmp = tl_staged(name);
+    unlinkat(fd, tmp, 0);
+    int out = openat(fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);
+    FILE *f = out < 0 ? NULL : fdopen(out, "wb");
+    if (out >= 0 && !f) close(out);
+    struct stat st;
+    int ok = f && (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
+    if (f && fclose(f)) ok = 0;
+    if (!ok) unlinkat(fd, tmp, 0);
+    return ok;
+}
+
+/* Whether dir takes no symlink, so a member's file there is a copy. On
+   Cygwin, too: it makes links that Windows' own programs cannot open. */
+static int tl_no_links(int fd) {
+#ifdef __CYGWIN__
+    return (void)fd, 1;
+#endif
+    char *probe = tl_cat(".tlasm-link%ld", (long)getpid());
+    if (symlinkat("x", fd, probe)) return 1;
+    unlinkat(fd, probe, 0);
+    return 0;
 }
 
 /* Whether tlasm_modules holds ps's files, each package's of its hash, and
-   no other .tla file: a member's as links, a git package's as files. */
-static int tl_installed(const char *dir, TlPackages ps) {
-    if (tl_symlinked(dir)) return 0;   /* tl_install refuses it */
-    DIR *d = opendir(dir);
+   no other .tla file: a member's as links, a git package's as files. No,
+   too, if it or a link in it leads elsewhere: tl_install refuses it. */
+static int tl_installed(const char *dir, const char *root, TlPackages ps) {
+    int fd = tl_open_modules(dir);
+    if (fd < 0 && errno != ENOENT) return 0;
+    if (fd >= 0 && tl_link_out(fd, dir, root)) return close(fd), 0;
+    DIR *d = fd < 0 ? NULL : tl_entries(fd);
     int same = 1;
     for (const char *file; same && (file = tl_next_module(d));) same = tl_listed(ps, file);
     if (d) closedir(d);
@@ -2003,15 +2080,17 @@ static int tl_installed(const char *dir, TlPackages ps) {
         TlPackage p = ps.v[i];
         p.text = cli_calloc((size_t)p.nfiles, sizeof *p.text);
         for (int k = 0; same && k < p.nfiles; k++) {
-            char *path = tl_cat("%s/%s", dir, tl_name(p.files[k]));
-            if (p.path) same = tl_is_link(path, tl_link_to(&p, p.files[k])) || (!tl_symlinked(path) && tl_no_links(dir));
-            else same = !tl_symlinked(path);
-            if (same && (p.text[k].s = cli_read_file(path))) p.text[k].n = cli_read_size;
+            const char *name = tl_name(p.files[k]);
+            int linked = fd >= 0 && p.path && tl_is_link(fd, name, tl_link_to(&p, p.files[k]));
+            if (p.path) same = linked || (fd >= 0 && !tl_symlinked(fd, name) && tl_no_links(fd));
+            else same = fd >= 0 && !tl_symlinked(fd, name);
+            if (same && (p.text[k].s = tl_read_at(fd, name, linked))) p.text[k].n = cli_read_size;
             else same = 0;
         }
         char hash[72];
         if (same) tl_hash(&p, hash), same = !strcmp(hash, p.hash);
     }
+    if (fd >= 0) close(fd);
     return same;
 }
 
@@ -2019,62 +2098,65 @@ static int tl_installed(const char *dir, TlPackages ps) {
    had other contents, or one of no package, is told. All the new files are
    written before one replaces an old: a failed write changes none; nor does
    a directory named as a module that could not give way to the change. */
-static void tl_install(const char *dir, TlPackages ps, TlPackages old, int current) {
+static void tl_install(const char *dir, const char *root, TlPackages ps, TlPackages old, int current) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
-    /* what is written and removed there is the project's: never another
+    /* what is written and removed is the project's: never another
        directory's, through a link a repository holds (#1653) */
-    struct stat at;
-    if (lstat(dir, &at) || !S_ISDIR(at.st_mode)) tl_die("%s is not a directory: remove it, then run manyan -sync", dir);
-    DIR *had_dirs = opendir(dir);
+    int fd = tl_open_modules(dir);
+    if (fd < 0) tl_die("%s is not a directory that tlasm can use: remove it, then run manyan -sync", dir);
+    const char *out = tl_link_out(fd, dir, root);
+    if (out) tl_die("%s/%s is a link out of the project: remove it, then run manyan -sync", dir, out);
+    DIR *had_dirs = tl_entries(fd);
     for (const char *file; (file = tl_next_module(had_dirs));) {
         char *path = tl_cat("%s/%s", dir, file);
         struct stat st;
-        if (lstat(path, &st) || !S_ISDIR(st.st_mode)) continue;
+        if (fstatat(fd, file, &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode)) continue;
         if (tl_listed(ps, file)) tl_die("cannot write %s: it is a directory", path);
-        if (rmdir(path)) tl_die("cannot remove %s: %s", path, strerror(errno));   /* an empty one goes */
+        if (unlinkat(fd, file, AT_REMOVEDIR)) tl_die("cannot remove %s: %s", path, strerror(errno));   /* an empty one goes */
         if (!tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
     }
     if (had_dirs) closedir(had_dirs);
-    char **staged = NULL;
+    const char **staged = NULL;
     int nstaged = 0;
     for (int i = 0; i < ps.n; i++)
         for (int k = 0; k < ps.v[i].nfiles; k++) {
-            char *path = tl_cat("%s/%s", dir, tl_name(ps.v[i].files[k]));
+            const char *name = tl_name(ps.v[i].files[k]);
+            char *path = tl_cat("%s/%s", dir, name);
             CliBuf *text = &ps.v[i].text[k];
             const char *target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
-            if (target && tl_is_link(path, target)) continue;
-            int linked = tl_symlinked(path);
-            char *had = cli_read_file(path);
+            if (target && tl_is_link(fd, name, target)) continue;
+            int linked = tl_symlinked(fd, name);
+            char *had = linked ? NULL : tl_read_at(fd, name, 0);
             int same = had && cli_read_size == text->n && !memcmp(had, text->s, text->n);
-            int copy = target && tl_no_links(dir);
-            if (same && !linked && (!target || copy)) continue;
+            int copy = target && tl_no_links(fd);
+            if (same && (!target || copy)) continue;
             if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
-            if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", tl_name(ps.v[i].files[k]), ps.v[i].path);
-            if (target && !copy) remove(tl_staged(path));
-            if (target && !copy ? symlink(target, tl_staged(path)) != 0 : !tl_stage(path, text->s, text->n)) {
-                while (nstaged) remove(tl_staged(staged[--nstaged]));
+            if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
+            if (target && !copy) unlinkat(fd, tl_staged(name), 0);
+            if (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n)) {
+                while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
                 tl_die("cannot write %s", path);
             }
             staged = cli_realloc(staged, sizeof *staged * (size_t)(nstaged + 1));
-            staged[nstaged++] = path;
+            staged[nstaged++] = name;
         }
     for (int i = 0; i < nstaged; i++)
-        if (rename(tl_staged(staged[i]), staged[i])) tl_die("cannot write %s", staged[i]);
+        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) tl_die("cannot write %s/%s", dir, staged[i]);
     /* other files are removed only as the old lock listed them */
     for (int i = 0; i < old.n; i++)
         for (int k = 0; k < old.v[i].nfiles; k++) {
             const char *file = tl_name(old.v[i].files[k]);
-            char *path = tl_cat("%s/%s", dir, file);
-            if (!tl_ends(file, ".tla") && !tl_listed(ps, file) && remove(path) && errno != ENOENT) tl_die("cannot remove %s: %s", path, strerror(errno));
+            if (!tl_ends(file, ".tla") && !tl_listed(ps, file) && tl_remove_at(fd, file) && errno != ENOENT) tl_die("cannot remove %s/%s: %s", dir, file, strerror(errno));
         }
-    DIR *d = opendir(dir);
+    DIR *d = tl_entries(fd);
     for (const char *file; (file = tl_next_module(d));) {
         if (tl_listed(ps, file)) continue;
         char *path = tl_cat("%s/%s", dir, file);
-        if (remove(path)) tl_die("cannot remove %s: %s", path, strerror(errno));
+        if (tl_remove_at(fd, file)) tl_die("cannot remove %s: %s", path, strerror(errno));
         if (current || !tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
     }
     if (d) closedir(d);
+    close(fd);
 }
 
 /* A line of what a new lock adds or drops. */
@@ -2169,7 +2251,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
     if (locked && !current) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
     /* -frozen is of the members as they are: a copy of one may be behind */
-    if (current && (!install || (tl_installed(dir, old) && (!frozen || tl_paths_current(w, old))))) {
+    if (current && (!install || (tl_installed(dir, root, old) && (!frozen || tl_paths_current(w, old))))) {
         if (edited) tl_save_json(edited, manifest);
         if (install) printf("tlasm: %d package%s up to date\n", old.n, old.n == 1 ? "" : "s");
         else printf("tlasm: tlasm.lock is up to date\n");
@@ -2197,7 +2279,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
                     tl_die("%s and %s both give module file %s", ps.v[k].name, p->name, file);
                 }
     }
-    if (install) tl_install(dir, ps, old, current);
+    if (install) tl_install(dir, root, ps, old, current);
     if (!current) {
         CliJson *out = tl_json('o'), *packages = tl_json('o'), *one = tl_json('n');
         one->num = w->workspace ? 2 : 1;
@@ -2402,7 +2484,7 @@ static int tl_test(const TlWorkspace *w, int cur) {
         CliJson *lock = tl_parse(text, "tlasm.lock");
         TlPackages ps = tl_locked(lock, w->root);
         if (!tl_current(lock, w) || !tl_paths_current(w, ps)) tl_die("tlasm.lock is out of date with tlasm.json; run manyan -sync");
-        if (!tl_installed(tl_cat("%stlasm_modules", w->root), ps)) tl_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
+        if (!tl_installed(tl_cat("%stlasm_modules", w->root), w->root, ps)) tl_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
     }
     TlModel *t = cli_calloc((size_t)total, sizeof *t);
     const char **dirs = cli_calloc((size_t)total, sizeof *dirs), **in = cli_calloc((size_t)total, sizeof *in);
@@ -3083,7 +3165,7 @@ static char *bk_jars(const char *dir) {
     }
     if (!n) return "";
     char *modules = tl_cat("%stlasm_modules", root);
-    if (!tl_installed(modules, ps)) bk_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
+    if (!tl_installed(modules, root, ps)) bk_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
     qsort(jars, (size_t)n, sizeof *jars, tl_by_name);
     CliBuf path = {0};
     for (int i = 0; i < n; i++) {
