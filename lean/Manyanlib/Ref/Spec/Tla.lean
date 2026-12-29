@@ -528,11 +528,11 @@ theorem cond_eq {U : Type _} (M : Model U) (a b x y : U) :
 
 open Lean Elab Tactic in
 /-- `tla_capped t`: `t` within twice Lean's default heartbeats (`GCD3_1_qed` needs more than
-the default), running out of them a failure `first` passes over, as running out of the
-theorem's is not. -/
+the default), and within `tla.wallSecs` seconds if that is set; running out of either a failure
+`first` passes over, as running out of the theorem's is not. -/
 elab "tla_capped " t:tactic : tactic =>
   tryCatchRuntimeEx
-    (withCurrHeartbeats <| withTheReader Core.Context ({ · with maxHeartbeats := 400000 * 1000 }) <| evalTactic t)
+    (withCurrHeartbeats <| withTheReader Core.Context ({ · with maxHeartbeats := 400000 * 1000 }) <| withWallCap (evalTactic t))
     fun _ => throwError "tla_capped: out of heartbeats, or failed"
 
 /-- An operator's argument that is the same at every moment. -/
