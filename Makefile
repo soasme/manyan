@@ -112,7 +112,7 @@ endif
 # The library, libmanyan, and the manyan command over it.
 LIB_SRC = manyan.c manyan-std.c
 SRC = manyan-cli.c $(LIB_SRC)
-HDR = manyan.h manyan-std.h
+HDR = manyan.h manyan-std.h manyan-safec.h
 
 manyan: $(SRC) $(HDR)
 ifeq ($(PGO_TOOLS),)
