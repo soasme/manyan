@@ -1201,6 +1201,11 @@ def forge(manyan, base):
     head = mods.commit({"modules/Mod.tla": module("Mod"), "Root.tla": module("Root")})
     marked = crlf.commit({"Crlf.tla": module("Crlf"), "sub/.gitattributes": "*.tla export-subst\n"}, "v1.0.0")
 
+    # a .gitattributes that is a link is not read, as git reads none
+    linked = Repo(base, "linked")
+    (linked.work / ".gitattributes").symlink_to("attrs")
+    pointed = linked.commit({"Linked.tla": module("Linked"), "attrs": "*.tla export-subst\n"}, "v1.0.0")
+
     def publish(host, path, repo, commits):
         refs = web / host / f"{path}.git" / "info" / "refs"
         refs.parent.mkdir(parents=True, exist_ok=True)
@@ -1218,6 +1223,7 @@ def forge(manyan, base):
     publish("github.com", "o/lib", lib, [old, new])
     publish("gitlab.com", "g/sub/mods", mods, [head])
     publish("github.com", "o/crlf", crlf, [marked])
+    publish("github.com", "o/linked", linked, [pointed])
     env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
 
     def run(p, *args, status=0, says=()):
@@ -1258,6 +1264,9 @@ def forge(manyan, base):
     (p.dir / "tlasm.lock").write_text(json.dumps(lock))
     shutil.rmtree(p.dir / "tlasm_modules")
     run(p, "-sync", status=255, says=["do not have tlasm.lock's hash"])
+
+    q = Project(manyan, base, "linked", {})
+    run(q, "-add", "https://github.com/o/linked", says=["installed 1 package"])
 
     # what only git can read needs it: another host, ssh, and attributes that
     # change what an archive holds
