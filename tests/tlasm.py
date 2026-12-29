@@ -1205,6 +1205,12 @@ def forge(manyan, base):
     linked = Repo(base, "linked")
     (linked.work / ".gitattributes").symlink_to("attrs")
     pointed = linked.commit({"Linked.tla": module("Linked"), "attrs": "*.tla export-subst\n"}, "v1.0.0")
+    # attributes that leave a module out of the archive, and themselves
+    hid, deep = Repo(base, "hid"), Repo(base, "deep")
+    hiding = ".gitattributes export-ignore\n%s export-ignore\n"
+    two = {"modules/A.tla": module("A"), "modules/B.tla": module("B")}
+    hidden = [("o/hid", hid, hid.commit({**two, ".gitattributes": hiding % "modules/B.tla"}, "v1.0.0")),
+              ("o/deep", deep, deep.commit({**two, "modules/.gitattributes": hiding % "B.tla"}, "v1.0.0"))]
 
     def publish(host, path, repo, commits):
         refs = web / host / f"{path}.git" / "info" / "refs"
@@ -1219,11 +1225,19 @@ def forge(manyan, base):
                 archive = archive.with_name(f"{commit}.tar.gz")
             archive.parent.mkdir(parents=True, exist_ok=True)
             repo.git("--git-dir", str(repo.bare), "archive", "--format=tar.gz", f"--prefix={name}-{commit}/", "-o", str(archive), commit)
+            # a commit's files as they are, which no attribute leaves out
+            raw = web / host / path / ("-/raw" if gitlab else "raw") / commit
+            for file in repo.git("--git-dir", str(repo.bare), "ls-tree", "-r", "--name-only", commit).split():
+                if file.endswith(".gitattributes"):
+                    (raw / file).parent.mkdir(parents=True, exist_ok=True)
+                    (raw / file).write_text(repo.git("--git-dir", str(repo.bare), "show", f"{commit}:{file}"))
 
     publish("github.com", "o/lib", lib, [old, new])
     publish("gitlab.com", "g/sub/mods", mods, [head])
     publish("github.com", "o/crlf", crlf, [marked])
     publish("github.com", "o/linked", linked, [pointed])
+    for path, repo, commit in hidden:
+        publish("github.com", path, repo, [commit])
     env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
 
     def run(p, *args, status=0, says=()):
@@ -1267,6 +1281,21 @@ def forge(manyan, base):
 
     q = Project(manyan, base, "linked", {})
     run(q, "-add", "https://github.com/o/linked", says=["installed 1 package"])
+    # both transports install what the commit holds, whatever its attributes
+    # leave out of an archive
+    for path, repo, commit in hidden:
+        name, url = path.split("/")[1], f"https://github.com/{path}"
+        over = Project(manyan, base, f"{name}-https", {name: {"git": url, "version": "^1.0.0"}})
+        run(over, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
+        there = {**env, "PATH": os.environ["PATH"], "GIT_CONFIG_COUNT": "1",
+                 "GIT_CONFIG_KEY_0": f"url.{repo.url}.insteadOf", "GIT_CONFIG_VALUE_0": url}
+        r = subprocess.run([manyan, "-sync"], cwd=over.dir, env=there, capture_output=True, text=True, timeout=600)
+        check(r.returncode == 0, f"{name}: -sync: exit {r.returncode}:\n{r.stdout}{r.stderr}")
+        direct = Project(manyan, base, f"{name}-git", {name: {"git": repo.url, "version": "^1.0.0"}})
+        direct.run("-sync")
+        check(over.installed() == direct.installed() == ["A.tla", "B.tla"], (over.installed(), direct.installed()))
+        hashes = [p.read("tlasm.lock")["packages"][name]["hash"] for p in (over, direct)]
+        check(hashes[0] == hashes[1], f"{name}: the two hashes: {hashes}")
 
     # what only git can read needs it: another host, ssh, and attributes that
     # change what an archive holds
