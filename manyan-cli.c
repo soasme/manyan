@@ -1189,9 +1189,37 @@ static int tl_git(CliBuf *out, int quiet, const char *const *argv) {
 
 #define TL_GIT(out, quiet, ...) tl_git(out, quiet, (const char *const[]){"git", __VA_ARGS__, NULL})
 
+/* Removes path, a buffer of PATH_MAX, and what is under it, opening each
+   directory to its owner first (a checker's may not be writable) and following
+   no link; whether something of it stays. */
+static int cli_remove_at(char *path) {
+    struct stat st;
+    if (lstat(path, &st)) return errno != ENOENT;
+    if (!S_ISDIR(st.st_mode)) return unlink(path) != 0;
+    (void)chmod(path, (st.st_mode & 07777) | S_IRWXU);   /* if it cannot, what stays says so */
+    DIR *d = opendir(path);
+    size_t n = strlen(path);
+    /* a directory read while it loses entries may skip some: again, while some go */
+    for (int gone = 1; d && gone; rewinddir(d)) {
+        gone = 0;
+        for (struct dirent *e; (e = readdir(d));) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            if (snprintf(path + n, PATH_MAX - n, "/%s", e->d_name) < (int)(PATH_MAX - n)) gone |= !cli_remove_at(path);
+            path[n] = 0;
+        }
+    }
+    if (d) closedir(d);
+    return rmdir(path) != 0;
+}
+
+/* path's tree removed; whether something of it stays (#321, #1013). */
+static int cli_remove(const char *path) {
+    char at[PATH_MAX];
+    return snprintf(at, sizeof at, "%s", path) >= (int)sizeof at || cli_remove_at(at);
+}
+
 static void tl_clean(void) {
-    CliBuf out = {0};
-    if (tl_tmp) run_program((char *[]){"rm", "-rf", "--", tl_tmp, NULL}, &out, -1);
+    if (tl_tmp) cli_remove(tl_tmp);
 }
 
 /* A repository: on github.com or gitlab.com (forge 1 or 2) read over https,
@@ -2894,17 +2922,6 @@ static const char *bk_dir(void) {
 }
 
 /* argv run, its standard output dropped and its errors shown; its status. */
-static int bk_call(char **argv) {
-    CliBuf out = {0};
-    return run_program(argv, &out, -1);
-}
-
-/* path's tree removed, made writable first (a checker's may not be): rm's status (#321). */
-static int bk_rm(const char *path) {
-    bk_call((char *[]){"chmod", "-R", "--", "u+rwX", (char *)path, NULL});
-    return bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}) || !access(path, F_OK);
-}
-
 static void bk_mkdirs(const char *path) {
     char *p = cli_strdup(path);
     for (char *s = p + 1; *s; s++)
@@ -2914,7 +2931,7 @@ static void bk_mkdirs(const char *path) {
 
 static char *bk_made[4];
 static int bk_nmade;
-static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) bk_rm(bk_made[i]); }
+static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) cli_remove(bk_made[i]); }
 
 /* A new directory in where, removed as this process exits. */
 static char *bk_scratch(const char *where) {
@@ -3149,7 +3166,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
         int e = errno;
         if ((have = bk_have(c))) return *have;   /* an install of the same made meanwhile (#320) */
         if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
-        if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
+        if (cli_remove(where)) bk_die("cannot remove %s, which is not this install", where);
     }
     return (BkChecker){c->name, c->version, index->release, c->sha, where};
 }
@@ -3529,8 +3546,9 @@ static int bk_command(int argc, char **argv) {
             if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
             /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
             char *gone = bk_scratch(bk_dir());
-            bk_call((char *[]){"chmod", "u+rwx", where, NULL});   /* a directory moves only if writable */
-            if (rename(where, tl_cat("%s/old", gone)) || bk_rm(gone)) bk_die("cannot remove %s", where);
+            struct stat st;
+            if (!stat(where, &st)) (void)chmod(where, (st.st_mode & 07777) | S_IRWXU);   /* a directory moves only if writable */
+            if (rename(where, tl_cat("%s/old", gone)) || cli_remove(gone)) bk_die("cannot remove %s", where);
             bk_nmade--;
             return 0;
         }
