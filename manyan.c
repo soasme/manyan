@@ -28739,7 +28739,7 @@ static Value **ly_own;   /* the state ly_eval_generic computes in: its inputs' v
 
 static int64_t ly_eval_keyed(Ln *x, const int64_t *key);
 
-static int64_t ly_eval_generic(Ln *x) {
+static __attribute__((noinline)) int64_t ly_eval_generic(Ln *x) {   /* out of ly_id, whose frames its keys would widen */
     int64_t key[16];
     if (x->n > 15) ly_fail();
     for (int i = 0; i < x->n; i++) {
