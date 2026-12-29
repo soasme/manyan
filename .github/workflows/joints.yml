@@ -107,7 +107,7 @@ jobs:
             grep -h '^known:' */seed-*.log || true
             echo '```'
             # One line for each new way of disagreeing, with a model that shows it.
-            for s in */*/signature; do [ -f "$s" ] && printf '%s\t%s\n' "$(cat "$s")" "${s%/signature}"; done |
+            for s in */*/signature; do if [ -f "$s" ]; then printf '%s\t%s\n' "$(cat "$s")" "${s%/signature}"; fi; done |
               sort -t$'\t' -k1,2 -u
             sed -n '/^models/,/^pairs/p;/accepted by SANY/,/^pairs/p' */coverage-*.txt | head -12
             echo '```'
