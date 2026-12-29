@@ -164,12 +164,36 @@ static void put_format(CliBuf *b, const char *fmt, ...) {
     va_end(again);
 }
 
-static void put_json_bytes(CliBuf *b, const char *s, size_t n) {
+/* s past its first byte, unless that is the end. */
+static const char *__null_terminated cli_next(const char *__null_terminated s) {
+    if (*s) s++;
+    return s;
+}
+
+/* s past the bytes of it that are of set. */
+static const char *__null_terminated cli_skip(const char *__null_terminated s, const char *__null_terminated set) {
+    while (*s && strchr(set, *s)) s++;
+    return s;
+}
+
+/* What follows prefix in s, or NULL where s does not start with it. */
+static const char *__null_terminated _Nullable cli_after(const char *__null_terminated s, const char *__null_terminated prefix) {
+    for (; *prefix; s++, prefix++)
+        if (!*s || *s != *prefix) return NULL;
+    return s;
+}
+
+static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) {
     static const char plain[] = "\b\t\n\f\r\"\\", letter[] = "btnfr\"\\";
     put_string(b, "\"");
     for (size_t i = 0; i < n; i++) {
-        const char *found = s[i] ? strchr(plain, s[i]) : NULL;
-        if (found) put_format(b, "\\%c", letter[found - plain]);
+        size_t found = 0;
+        while (found < sizeof plain - 1 && plain[found] != s[i]) found++;
+        /* a lone surrogate, as cli_json_parse keeps one: its bytes are not UTF-8 */
+        if ((unsigned char)s[i] == 0xed && i + 1 < n && i + 2 < n && (s[i + 1] & 0xe0) == 0xa0) {
+            put_format(b, "\\u%04x", 0xd000 | (s[i + 1] & 0x3f) << 6 | (s[i + 2] & 0x3f));
+            i += 2;
+        } else if (found < sizeof plain - 1) put_format(b, "\\%c", letter[found]);
         else if ((unsigned char)s[i] < 0x20) put_format(b, "\\u%04x", (unsigned char)s[i]);
         else put(b, &s[i], 1);
     }
@@ -272,13 +296,6 @@ static const char *__null_terminated cli_arg(int argc, char **__counted_by(argc)
     return i >= 0 && i < argc ? cli_string(argv[i]) : "";
 }
 
-/* What follows prefix in s, or NULL where s does not start with it. */
-static const char *__null_terminated _Nullable cli_after(const char *__null_terminated s, const char *__null_terminated prefix) {
-    for (; *prefix; s++, prefix++)
-        if (!*s || *s != *prefix) return NULL;
-    return s;
-}
-
 static int cli_ends(const char *__null_terminated s, const char *__null_terminated suffix) {
     for (; *s; s++)
         if (!strcmp(s, suffix)) return 1;
@@ -306,57 +323,65 @@ static long long integer_arg(const char *__null_terminated option, const char *_
    model loaded in the server's (manyan_explore). */
 
 /* The JSON of j, as it was read. */
-typedef struct CliJson { char kind; double num; char *s; int n; struct CliJson **v; char **keys; } CliJson;   /* kind: 0 t f n s a o */
+typedef struct CliJson { char kind; double num; char *s; int n; struct CliJson **v, **keys; } CliJson;   /* kind: 0 t f n s a o */
 
 /* The value of the 4 hex digits at s, or -1. */
-static int cli_json_hex4(const char *s) {
+static int cli_json_hex4(const char *__null_terminated s) {
     int u = 0;
     for (int i = 0; i < 4; i++) {
-        if (!isxdigit((unsigned char)s[i])) return -1;
-        u = u * 16 + (isdigit((unsigned char)s[i]) ? s[i] - '0' : (s[i] | 32) - 'a' + 10);
+        unsigned char c = (unsigned char)*s;
+        if (!isxdigit(c)) return -1;
+        u = u * 16 + (isdigit(c) ? c - '0' : (c | 32) - 'a' + 10);
+        s = cli_next(s);
     }
     return u;
 }
 
-static CliJson *cli_json_parse(const char **p, int depth) {
-    while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
-    CliJson *j = cli_calloc(1, sizeof *j);
+static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int depth) {
+    *p = cli_skip(*p, " \t\r\n");
+    CliJson *__single j = cli_calloc(1, sizeof *j);
     char c = **p;
     if (depth > 64) return NULL;
     if (c == '{' || c == '[') {
         j->kind = c == '{' ? 'o' : 'a';
-        for (++*p;;) {
-            while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n' || **p == ',') ++*p;
-            if (**p == (c == '{' ? '}' : ']')) { ++*p; return j; }
-            CliJson *key = NULL;
+        for (*p = cli_next(*p);;) {
+            *p = cli_skip(*p, " \t\r\n,");
+            if (**p == (c == '{' ? '}' : ']')) { *p = cli_next(*p); return j; }
+            CliJson *_Nullable key = NULL;
             if (c == '{') {
                 if (!(key = cli_json_parse(p, depth + 1)) || key->kind != 's') return NULL;
-                while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
-                if (*(*p)++ != ':') return NULL;
+                *p = cli_skip(*p, " \t\r\n");
+                if (**p != ':') return NULL;
+                *p = cli_next(*p);
             }
             CliJson *v = cli_json_parse(p, depth + 1);
             if (!v) return NULL;
             j->v = cli_realloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
             j->keys = cli_realloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-            j->keys[j->n] = key ? key->s : NULL;
+            j->keys[j->n] = key;
             j->v[j->n++] = v;
         }
     }
     if (c == '"') {
         CliBuf b = {0};
         put_string(&b, "");
-        for (++*p; **p != '"'; ++*p) {
+        for (*p = cli_next(*p); **p != '"'; *p = cli_next(*p)) {
             if (!**p) return NULL;
             char e = **p;
             if (e == '\\') {
-                e = *++*p;
+                *p = cli_next(*p);
+                e = **p;
                 if (!e) return NULL;   /* a backslash ends the text */
                 if (e == 'u') {   /* UTF-8 of a code point, a pair of surrogates one */
-                    int u = cli_json_hex4(*p + 1);
+                    int u = cli_json_hex4(cli_next(*p));
                     if (u < 0) return NULL;
-                    *p += 4;
-                    int low = u >= 0xd800 && u < 0xdc00 && (*p)[1] == '\\' && (*p)[2] == 'u' ? cli_json_hex4(*p + 3) : -1;
-                    if (low >= 0xdc00 && low < 0xe000) u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00), *p += 6;
+                    for (int i = 0; i < 4; i++) *p = cli_next(*p);
+                    const char *__null_terminated _Nullable second = cli_after(cli_next(*p), "\\u");
+                    int low = u >= 0xd800 && u < 0xdc00 && second ? cli_json_hex4(second) : -1;
+                    if (low >= 0xdc00 && low < 0xe000) {
+                        u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00);
+                        for (int i = 0; i < 6; i++) *p = cli_next(*p);
+                    }
                     char out[4];
                     int n = u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
                     if (n == 1) out[0] = (char)u;
@@ -366,32 +391,47 @@ static CliJson *cli_json_parse(const char **p, int depth) {
                     put(&b, out, (size_t)n);
                     continue;
                 }
-                const char *at = strchr("b\bf\fn\nr\rt\t", e);
-                if (at && e) e = at[1];
+                for (const char *__null_terminated at = "b\bf\fn\nr\rt\t"; *at; at = cli_next(cli_next(at)))
+                    if (*at == e) {
+                        e = *cli_next(at);
+                        break;
+                    }
             }
             put(&b, &e, 1);
         }
-        ++*p;
+        *p = cli_next(*p);
         j->kind = 's', j->s = b.s, j->n = (int)b.n;
         return j;
     }
-    if (!strncmp(*p, "true", 4) || !strncmp(*p, "false", 5) || !strncmp(*p, "null", 4)) {
+    const char *__null_terminated _Nullable rest = cli_after(*p, "true");
+    if (!rest) rest = cli_after(*p, "false");
+    if (!rest) rest = cli_after(*p, "null");
+    if (rest) {
         j->kind = c == 'n' ? 0 : c;
-        *p += c == 'f' ? 5 : 4;
+        *p = rest;
         return j;
     }
-    char *end;
-    j->num = strtod(*p, &end);
+    const char *__null_terminated end = cli_fraction(*p, &j->num);
     if (end == *p) return NULL;
+    size_t length = 0;
+    for (const char *__null_terminated q = *p; q != end; q = cli_next(q)) length++;
     j->kind = 'n';
-    j->s = cli_strndup(*p, (size_t)(end - *p));   /* written back as read: a double has neither 2^53 + 1 nor 1e400 */
+    j->s = cli_strndup(*p, length);   /* written back as read: a double has neither 2^53 + 1 nor 1e400 */
     *p = end;
     return j;
 }
 
+/* Which of the object j's keys is the n bytes of key, or j->n: a key may hold a NUL. */
+static int cli_json_index(const CliJson *j, const char *key, int n) {
+    int i = 0;
+    while (i < j->n && (j->keys[i]->n != n || memcmp(j->keys[i]->s, key, (size_t)n))) i++;
+    return i;
+}
+
 static CliJson *cli_json_get(CliJson *j, const char *key) {
-    for (int i = 0; j && j->kind == 'o' && i < j->n; i++) if (!strcmp(j->keys[i], key)) return j->v[i];
-    return NULL;
+    if (!j || j->kind != 'o') return NULL;
+    int i = cli_json_index(j, key, (int)strlen(key));
+    return i < j->n ? j->v[i] : NULL;
 }
 
 static const char *cli_json_str(CliJson *j, const char *key) {
@@ -492,7 +532,7 @@ static void cli_json_write(CliBuf *b, CliJson *j) {
     put_string(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         if (i) put_string(b, ",");
-        if (j->kind == 'o') put_json_string(b, j->keys[i]), put_string(b, ":");
+        if (j->kind == 'o') cli_json_write(b, j->keys[i]), put_string(b, ":");
         cli_json_write(b, j->v[i]);
     }
     put_string(b, j->kind == 'o' ? "}" : "]");
@@ -965,7 +1005,7 @@ static int run_program(char **argv, CliBuf *out, int errors);
 static char *tl_cat(const char *fmt, ...);
 static char *tl_tmp;   /* the fetched repositories' */
 
-static void tl_die(const char *fmt, ...) {
+static _Noreturn void tl_die(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     fputs("tlasm: ", stderr);
@@ -980,6 +1020,7 @@ static void tl_die(const char *fmt, ...) {
 static char *tl_read_manifest(const char *path) {
     char *text = cli_read_file(path);
     if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
+    if (text && strlen(text) != cli_read_size) tl_die("%s is not valid JSON", path);
     return text;
 }
 
@@ -1437,7 +1478,7 @@ static int tl_blob(TlRepo *r, const char *commit, const char *path, CliBuf *out)
 }
 
 static CliJson *tl_json(char kind) {
-    CliJson *j = cli_calloc(1, sizeof *j);
+    CliJson *__single j = cli_calloc(1, sizeof *j);
     j->kind = kind;
     return j;
 }
@@ -1450,10 +1491,11 @@ static CliJson *tl_string(const char *s) {
 
 /* Object or array j with v at key (NULL in an array), in place of key's. */
 static void tl_set(CliJson *j, const char *key, CliJson *v) {
-    for (int i = 0; key && i < j->n; i++) if (!strcmp(j->keys[i], key)) { j->v[i] = v; return; }
+    int i = key ? cli_json_index(j, key, (int)strlen(key)) : j->n;
+    if (i < j->n) { j->v[i] = v; return; }
     j->v = cli_realloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
     j->keys = cli_realloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-    j->keys[j->n] = key ? cli_strdup(key) : NULL;
+    j->keys[j->n] = key ? tl_string(key) : NULL;
     j->v[j->n++] = v;
 }
 
@@ -1462,7 +1504,10 @@ static int tl_same(CliJson *a, CliJson *b) {
     if (!a || !b || a->kind != b->kind || a->n != b->n) return 0;
     if (a->kind == 's') return !memcmp(a->s, b->s, (size_t)a->n);
     if (a->kind == 'n') return a->num == b->num;
-    for (int i = 0; i < a->n; i++) if (!tl_same(a->v[i], a->kind == 'o' ? cli_json_get(b, a->keys[i]) : b->v[i])) return 0;
+    for (int i = 0; i < a->n; i++) {
+        int k = a->kind == 'o' ? cli_json_index(b, a->keys[i]->s, a->keys[i]->n) : i;
+        if (k == b->n || !tl_same(a->v[i], b->v[k])) return 0;
+    }
     return 1;
 }
 
@@ -1474,7 +1519,7 @@ static void tl_write(CliBuf *b, CliJson *j, int depth) {
     put_string(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         put_format(b, "%s\n%*s", i ? "," : "", 2 * depth + 2, "");
-        if (j->kind == 'o') put_json_string(b, j->keys[i]), put_string(b, ": ");
+        if (j->kind == 'o') cli_json_write(b, j->keys[i]), put_string(b, ": ");
         tl_write(b, j->v[i], depth + 1);
     }
     put_format(b, "\n%*s%s", 2 * depth, "", j->kind == 'o' ? "}" : "]");
@@ -1483,63 +1528,73 @@ static void tl_write(CliBuf *b, CliJson *j, int depth) {
 /* A manifest or lock from text, checked for the standard's version. */
 /* The end of the JSON value at p, after its blanks, as RFC 8259 has it, or
    NULL: cli_json_parse reads more, which a file rewritten would not keep. */
-static const char *json_valid(const char *p, int depth) {
-    p += strspn(p, " \t\r\n");
+static const char *__null_terminated _Nullable json_valid(const char *__null_terminated p, int depth) {
+    static const char blank[] = " \t\r\n", digits[] = "0123456789";
+    p = cli_skip(p, blank);
     char c = *p;
     if (depth > 64) return NULL;
     if (c == '{' || c == '[') {
         char close = c == '{' ? '}' : ']';
-        p++, p += strspn(p, " \t\r\n");
-        if (*p == close) return p + 1;
+        p = cli_skip(cli_next(p), blank);
+        if (*p == close) return cli_next(p);
         for (;;) {
+            const char *__null_terminated _Nullable end;
             if (c == '{') {
-                p += strspn(p, " \t\r\n");
-                if (*p != '"' || !(p = json_valid(p, depth + 1))) return NULL;
-                p += strspn(p, " \t\r\n");
-                if (*p++ != ':') return NULL;
+                p = cli_skip(p, blank);
+                if (*p != '"' || !(end = json_valid(p, depth + 1))) return NULL;
+                p = cli_skip(end, blank);
+                if (*p != ':') return NULL;
+                p = cli_next(p);
             }
-            if (!(p = json_valid(p, depth + 1))) return NULL;
-            p += strspn(p, " \t\r\n");
-            if (*p == close) return p + 1;
-            if (*p++ != ',') return NULL;
+            if (!(end = json_valid(p, depth + 1))) return NULL;
+            p = cli_skip(end, blank);
+            if (*p == close) return cli_next(p);
+            if (*p != ',') return NULL;
+            p = cli_next(p);
         }
     }
     if (c == '"') {
-        for (p++; *p != '"'; p++) {
+        for (p = cli_next(p); *p != '"'; p = cli_next(p)) {
             if ((unsigned char)*p < 0x20) return NULL;
             if (*p != '\\') continue;
-            if (*++p == 'u') {
-                if (cli_json_hex4(p + 1) < 0) return NULL;
-                p += 4;
+            p = cli_next(p);
+            if (*p == 'u') {
+                if (cli_json_hex4(cli_next(p)) < 0) return NULL;
+                for (int i = 0; i < 4; i++) p = cli_next(p);
             } else if (!*p || !strchr("\"\\/bfnrt", *p)) return NULL;
         }
-        return p + 1;
+        return cli_next(p);
     }
-    if (!strncmp(p, "true", 4) || !strncmp(p, "null", 4)) return p + 4;
-    if (!strncmp(p, "false", 5)) return p + 5;
-    p += c == '-';
-    size_t n = strspn(p, "0123456789");
-    if (!n || (n > 1 && *p == '0')) return NULL;
-    p += n;
+    const char *__null_terminated _Nullable rest = cli_after(p, "true");
+    if (!rest) rest = cli_after(p, "null");
+    if (!rest) rest = cli_after(p, "false");
+    if (rest) return rest;
+    if (c == '-') p = cli_next(p);
+    char first = *p;
+    const char *__null_terminated q = cli_skip(p, digits);
+    if (q == p || (q != cli_next(p) && first == '0')) return NULL;
+    p = q;
     if (*p == '.') {
-        if (!(n = strspn(++p, "0123456789"))) return NULL;
-        p += n;
+        p = cli_next(p);
+        if ((q = cli_skip(p, digits)) == p) return NULL;
+        p = q;
     }
     if (*p == 'e' || *p == 'E') {
-        p++, p += *p == '+' || *p == '-';
-        if (!(n = strspn(p, "0123456789"))) return NULL;
-        p += n;
+        p = cli_next(p);
+        if (*p == '+' || *p == '-') p = cli_next(p);
+        if ((q = cli_skip(p, digits)) == p) return NULL;
+        p = q;
     }
     return p;
 }
 
-static CliJson *tl_parse(const char *text, const char *what) {
-    if (!strncmp(text, "\xef\xbb\xbf", 3)) tl_die("%s starts with a byte order mark", what);
-    const char *end = json_valid(text, 0);
-    if (!end || end[strspn(end, " \t\r\n")]) tl_die("%s is not valid JSON", what);
-    const char *p = text;
-    CliJson *j = cli_json_parse(&p, 0);
-    if (j) p += strspn(p, " \t\r\n");
+static CliJson *tl_parse(const char *__null_terminated text, const char *what) {
+    if (cli_after(text, "\xef\xbb\xbf")) tl_die("%s starts with a byte order mark", what);
+    const char *__null_terminated _Nullable end = json_valid(text, 0);
+    if (!end || *cli_skip(end, " \t\r\n")) tl_die("%s is not valid JSON", what);
+    const char *__null_terminated p = text;
+    CliJson *_Nullable j = cli_json_parse(&p, 0);
+    if (j) p = cli_skip(p, " \t\r\n");
     if (!j || *p || j->kind != 'o') tl_die("%s is not a JSON object", what);
     CliJson *v = cli_json_get(j, "tlasm");
     if (!v || v->kind != 'n' || v->num < 1) tl_die("%s has no \"tlasm\": 1", what);
@@ -1849,15 +1904,18 @@ static void tl_require(TlReqs *q, CliJson *manifest, const char *key, const char
     if (deps && deps->kind != 'o') tl_die("%s: \"%s\" is not an object", by, key);
     for (int i = 0; deps && i < deps->n; i++) {
         q->v = cli_realloc(q->v, sizeof *q->v * (size_t)(q->n + 1));
-        q->v[q->n++] = cli_json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i], deps->v[i], by)
-                                                    : tl_dependency(deps->keys[i], deps->v[i], by, local);
+        q->v[q->n++] = cli_json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i]->s, deps->v[i], by)
+                                                    : tl_dependency(deps->keys[i]->s, deps->v[i], by, local);
     }
 }
 
 /* The manifest at commit, or NULL. */
 static CliJson *tl_manifest(TlRepo *r, const char *commit) {
     CliBuf b = {0};
-    return tl_blob(r, commit, "tlasm.json", &b) ? tl_parse(b.s, tl_cat("tlasm.json of %s", r->url)) : NULL;
+    if (!tl_blob(r, commit, "tlasm.json", &b)) return NULL;
+    char *what = tl_cat("tlasm.json of %s", r->url);
+    if (strlen(b.s) != b.n) tl_die("%s is not valid JSON", what);
+    return tl_parse(b.s, what);
 }
 
 /* q's commit: a range's lowest version tag, a tag's or itself. */
@@ -2088,7 +2146,7 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
         for (int k = 0; k < 2; k++) {
             CliJson *t = cli_json_get(m < 0 ? lock : members->v[m], tables[k]);
             for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
-                if (!cli_json_get(all, t->keys[i])) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]);
+                if (!cli_json_get(all, t->keys[i]->s)) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]->s);
         }
     for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
         CliJson *j = all->v[i], *files = cli_json_get(j, "files");
@@ -2096,11 +2154,11 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
         int bad = !hash || !files || files->kind != 'a' || strlen(hash) != 71;
         if (path) bad |= strcmp(path, ".") && !tl_file(path);
         else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || commit[strspn(commit, "0123456789abcdef")];
-        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]);
+        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]->s);
         ps.v = cli_realloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
         TlPackage *p = &ps.v[ps.n++];
         if (path) git = commit = tl_cat("path:%s", path);
-        *p = (TlPackage){.name = all->keys[i], .git = git, .commit = cli_strdup(commit), .tag = cli_json_str(j, "tag") ? cli_strdup(cli_json_str(j, "tag")) : NULL};
+        *p = (TlPackage){.name = all->keys[i]->s, .git = git, .commit = cli_strdup(commit), .tag = cli_json_str(j, "tag") ? cli_strdup(cli_json_str(j, "tag")) : NULL};
         if (path) p->path = path, p->dir = strcmp(path, ".") ? tl_cat("%s%s/", root, path) : root, p->version = cli_json_str(j, "version");
         for (int k = 0; k < files->n; k++) tl_add_file(p, files->v[k]->kind == 's' ? files->v[k]->s : "");
         strcpy(p->hash, hash);
@@ -2733,17 +2791,15 @@ static int tlasm_command(int argc, char **argv) {
         tl_set(table, name, d);
     } else if (removing) {
         CliJson *table = deps;
-        int k = 0;
-        while (k < table->n && strcmp(table->keys[k], argv[2])) k++;
-        if (k == table->n && dev)
-            for (table = dev, k = 0; k < table->n && strcmp(table->keys[k], argv[2]); k++) {}
+        int name_length = (int)strlen(argv[2]), k = cli_json_index(table, argv[2], name_length);
+        if (k == table->n && dev) table = dev, k = cli_json_index(table, argv[2], name_length);
         if (k == table->n) tl_die("%s: no dependency %s", path, argv[2]);
         table->n--;
         memmove(table->v + k, table->v + k + 1, sizeof *table->v * (size_t)(table->n - k));
         memmove(table->keys + k, table->keys + k + 1, sizeof *table->keys * (size_t)(table->n - k));
     }
     for (int i = 0; dev && i < dev->n; i++)
-        if (cli_json_get(deps, dev->keys[i])) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]);
+        if (cli_json_get(deps, dev->keys[i]->s)) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]->s);
     if (test) return tl_test(&w, cur);
     tl_sync(&w, add || removing ? path : NULL, manifest, strcmp(argv[1], "-lock") != 0, locked, frozen);
     return 0;
@@ -2770,7 +2826,7 @@ static int tlasm_command(int argc, char **argv) {
 typedef struct { char *name, *version, *release, *sha, *where; } BkChecker;
 typedef struct { BkChecker *v; int n; char *release; int local; CliJson *all; } BkList;   /* all: an index's artifacts, every system's */
 
-static void bk_die(const char *fmt, ...) {
+static _Noreturn void bk_die(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     fputs("manyan: ", stderr);
@@ -3407,7 +3463,7 @@ static void bk_pin_write(const char *name, const char *version) {
     CliJson *old = cli_json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
     const char *ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *orel = ov ? cli_json_str(old, "release") : NULL;
     CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
-    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
+    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i]->s, oh->v[i]);   /* other systems' */
     /* every system's hash in the release's index, so a pin made here protects
        the others; none it has is changed */
     BkList index = bk_index_if(NULL, 0);
