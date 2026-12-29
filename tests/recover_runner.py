@@ -314,6 +314,9 @@ def main():
         print(f"recover: {len(CASES) - len(cases)} cases with -coordinator or a checkpoint not written left out: this build cannot fork")
     passed = 0
     for config, checkpointing, last, recovering in cases:
+        # "fails" and "leads" checkpoint before a check of liveness fails them:
+        # not one from the first 1024 states (#1307).
+        os.environ["MANYAN_LIVE_LEVEL"] = "1048576" if config in ("fails", "leads") else ""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS[config])

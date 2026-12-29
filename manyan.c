@@ -44762,7 +44762,7 @@ static void live_prefix(int n) {
     StateId saved_expanded = expanded;
     sigjmp_buf *outer = handler, live;
     EvalState es = eval_save();
-    Arena step = scratch_arena;
+    Arena step = scratch_arena, *saved = arena;
     scratch_arena = (Arena){0};
     arena = &perm_arena;
     collect_fairnesses();
@@ -44786,6 +44786,7 @@ static void live_prefix(int n) {
     arena_free(&scratch_arena);
     scratch_arena = step;
     eval_restore(es);
+    arena = saved;
     expanded = saved_expanded;
 #if FORKS
     /* Those the check forked have its permanent arena to allocate in, and its
@@ -44813,10 +44814,10 @@ static int live_by_states(void) {
 }
 
 /* The states expanded from which the violations are looked for during the
-   search; MANYAN_LIVE_LEVEL lowers it for the tests. */
+   search; MANYAN_LIVE_LEVEL changes it for the tests. */
 static int64_t live_level(void) {
     const char *level = getenv("MANYAN_LIVE_LEVEL");
-    return level && atoll(level) > 0 ? atoll(level) : 1 << 20;
+    return level && atoll(level) > 0 ? atoll(level) : 1024;
 }
 
 static void live_watch(int n) {
@@ -44827,10 +44828,12 @@ static void live_watch(int n) {
             stop(live_report(failed == 2));
         }
     }
-    /* The violations from 2^20 states, so that a smaller state space ends
-       as TLC ends it, before its first check, then at each four times as
-       many, the checks costing together a third of the last; not with -minimize, whose
-       shortest counterexample is the whole graph's. */
+    /* The violations from 1024 states, as TLC's first progress report finds
+       one long before a slow search ends, then at each four times as many,
+       the checks costing together a third of the last. By the states and
+       not the clock, so that a model reports the same violation each time.
+       Not with -minimize, whose shortest counterexample is the whole
+       graph's. */
     if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
