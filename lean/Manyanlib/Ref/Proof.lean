@@ -2343,7 +2343,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           let wide := if (rigidUses D vars g).isEmpty then "" else
             let ls := ", ".intercalate (if lookups.isEmpty then [] else [lookups])
             let go := s!"tla_bounded 2000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
-            s!" | {go}" ++ (if inst.isEmpty then "" else s!" | (intro s t; {inst}{go})")
+            s!" | {go}"
           let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
           -- last, so that only a step none of the others closes rests on them, and
       -- capped, for it mostly tries steps that stay open
