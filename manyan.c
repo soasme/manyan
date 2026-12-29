@@ -35506,7 +35506,7 @@ static void print_unfingerprinted(Expr **fps, int n) {
    as they were: what each state's bytes refer to, the strings and the
    interned values, is in it too. With workers it is written between
    levels; the store's halves are put together. -gzip compresses it. */
-static int live_clean, live_watched;   /* liveness's, as the search goes */
+static int live_clean, live_watched, live_checked;   /* liveness's, as the search goes: the states expanded at its checks */
 static double checkpoint_minutes;
 static int checkpoint_gzip;
 static const char *recover_from;
@@ -35517,7 +35517,7 @@ static struct timespec checkpoint_last;
 typedef struct {
     char version[32];
     int64_t nstates, expanded;
-    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched;
+    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked;
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
     int64_t gone_states;
@@ -35571,7 +35571,7 @@ static void checkpoint_write(StateId next) {
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
-    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
+    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, generated, initials,
                     rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
@@ -35840,7 +35840,7 @@ static StateId recover(void) {
     checkpoint_read(f, picked_explored, sizeof *picked_explored * (size_t)npicked_explored, path);
     if (gzip ? pclose(f) : fclose(f)) checkpoint_bad(path, "it is damaged");
     xfree(path);
-    live_clean = h.live_clean, live_watched = h.live_watched;
+    live_clean = h.live_clean, live_watched = h.live_watched, live_checked = h.live_checked;
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
     gone_states = state_base + h.gone_states, recovered_states = nstates, expanded = state_base + h.expanded;
     memcpy(dist_counts, h.dist_counts, sizeof dist_counts);
@@ -45129,7 +45129,6 @@ static void live_first(void) {
    each time they double: at an error in the last state expanded it finds the first as
    TLC does, and a violation among the states expanded, their steps all
    known, is one of the whole graph. */
-static int live_watched, live_checked;   /* the states expanded at the last of each */
 /* Set while a variant's successors are generated: an error then is one of
    the next-state action, which the search, keeping one state of each
    symmetry class, did not meet. */
