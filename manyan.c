@@ -23366,7 +23366,9 @@ static uint64_t least_fp_distance(void) {
     }
 }
 
+#if FORKS
 static uint64_t part_least_distance(void);   /* -partitions' states are the partitions' */
+#endif
 
 /* TLC's report of success, with its estimates that two of the distinct
    states had one fingerprint: from their number, and, where that is not
@@ -23383,7 +23385,12 @@ static void report_success(int64_t generated, int64_t distinct) {
            "  because two distinct states had the same fingerprint:\n"
            "  calculated (optimistic):  val = %s\n", text);
     if (p >= 1e-10 || (dfid_max >= 0 && generated)) {
-        uint64_t least = partitions ? part_least_distance() : least_fp_distance();
+        uint64_t least;
+#if FORKS
+        if (partitions) least = part_least_distance();
+        else
+#endif
+            least = least_fp_distance();
         snprintf(text, sizeof text, "%.1e", ldexp(1.0 / (double)(least ? least : 1), -32 * fp_more));
         probability_text(strtod(text, NULL), text);
         printf("  based on the actual fingerprints:  val = %s\n", text);
