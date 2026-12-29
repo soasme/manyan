@@ -27046,10 +27046,15 @@ static Layout *ly_of(Value *s, const char **why) {
 }
 
 /* x \in S or x \subseteq S, x a variable: S's layout for x. */
+static int ly_probing;   /* only whether each variable has a conjunct whose set is a constant */
 static void ly_conjunct(Expr *e, int subset) {
     Expr *x = e->args[0];
     if (x->kind != K_DECL || x->def->kind != D_VAR || x->def->var_index < 0 || layouts[x->def->var_index]) return;
     int i = x->def->var_index;
+    if (ly_probing) {
+        if (!expr_level(e->args[1]) && !level_bound(e->args[1])) layout_from[i] = e;
+        return;
+    }
     Value *s = constant_value(e->args[1]);
     if (!s || !is_set(s)) { layout_why[i] = "a set that is not a constant"; return; }
     EvalState es = eval_save();
@@ -27085,17 +27090,25 @@ static void ly_print(Layout *l, Buf *b) {
     }
 }
 
-static void layout_infer(void) {
+static void layout_infer(int all) {
     layouts = xcalloc((size_t)nvars + 1, sizeof *layouts);
     layout_why = xcalloc((size_t)nvars + 1, sizeof *layout_why);
     layout_from = xcalloc((size_t)nvars + 1, sizeof *layout_from);
     for (int i = 0; i < nvars; i++) layout_why[i] = "no conjunct x \\in S of an invariant";
+    if (!all) {   /* a set is enumerated only if each variable may have one */
+        ly_probing = 1;
+        for (int i = 0; i < ninvariants; i++) ly_walk(invariants[i].expr, 0);
+        ly_probing = 0;
+        int each = 1;
+        for (int i = 0; i < nvars; i++) each &= !!layout_from[i], layout_from[i] = NULL;
+        if (!each) return;
+    }
     for (int i = 0; i < ninvariants; i++) ly_walk(invariants[i].expr, 0);
 }
 
 /* MANYAN_LAYOUT=print: each variable's layout, and how many have one. */
 static void layout_report(void) {
-    layout_infer();
+    layout_infer(1);
     int have = 0;
     int64_t bits = 0;
     for (int i = 0; i < nvars; i++) {
@@ -56388,9 +56401,9 @@ static int check_model(const ManyanOptions *o) {
     const char *cw = getenv("MANYAN_COMP_WAIT");
     ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
-    if (ly && !strcmp(ly, "check")) layout_infer(), layout_checking = 1;
+    if (ly && !strcmp(ly, "check")) layout_infer(1), layout_checking = 1;
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
-        layout_infer(), layout_store = 1;
+        layout_infer(strcmp(ly, "lower")), layout_store = 1;   /* lowering, only if each variable has one */
         int all = 1;
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
         layout_lowering = strcmp(ly, "store") && all;
