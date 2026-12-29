@@ -72,7 +72,7 @@ typedef struct ManyanCompNode ManyanCompNode;
 struct ManyanCompNode {
     short op, t;
     char intop, next;          /* LN_INT: the operator; LN_VAR: of the successor */
-    char atom, plain, nfilt;   /* an atom layout's (LN_READ: of the value read); SN_FORALL: its body only tests; a filter */
+    char atom, plain, nfilt;   /* an atom layout's (LN_READ: of the value read); SN_FORALL: its body only tests (1) or assigns nothing (2); a filter */
     int n;
     int *_Owned _Nullable __counted_by(n) a;   /* its operands, by index in the action's nodes; -1, none */
     int64_t k;                 /* LN_CONST: the value; LN_SLOT: its slot; LN_VAR: the variable; LN_FIELD: its offset */
@@ -100,7 +100,8 @@ struct ManyanCompNode {
     int (*bool_id)(int b); int (*int_id)(int64_t v); int64_t (*dot)(void *ln, int id); int64_t (*toint_rank)(void *ln, int k); \
     int (*rank_id)(void *layout, int id); int (*rank_put)(void *layout, int id); \
     void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
-    void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is);
+    void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is); \
+    int64_t (*count)(void *ln); int64_t (*eval)(void *ln, const int64_t *key); int64_t (*read)(void *ln, uint64_t *w, int64_t at);
 
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
 

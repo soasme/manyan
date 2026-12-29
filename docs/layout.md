@@ -220,6 +220,11 @@ gave it back.
   report, if S holds it). `CHOOSE m \in S : P` takes the first of S in
   its order that P holds of (none: the engine's error), and `S = {}` of
   a subset reads its bits.
+- **\A over a body that assigns nothing.** It continues as many times as
+  its body's `\E`s hold, each time with the same successors, which the
+  states generated count as TLC's do: the lowering counts the ways, in
+  the generator's order, and continues that many times, the code the
+  rest of the action (the counting is the checker's, through `count`).
 - **The engine's parts.** What does not lower is the engine's, with what
   it reads lowered as its inputs: a bound name, a variable read whole, a
   LET's definition without parameters; a call whose body does not lower

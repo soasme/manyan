@@ -28682,6 +28682,8 @@ static int ly_concrete(Value *v, int depth) {
 
 static Value **ly_own;   /* the state ly_eval_generic computes in: its inputs' variables */
 
+static int64_t ly_eval_keyed(Ln *x, const int64_t *key);
+
 static int64_t ly_eval_generic(Ln *x) {
     int64_t key[16];
     if (x->n > 15) ly_fail();
@@ -28689,6 +28691,13 @@ static int64_t ly_eval_generic(Ln *x) {
         if (x->a[i]->t == LT_P) ly_fail();
         key[i] = ly_id(x->a[i]);   /* an id, or a Boolean's or an integer's value */
     }
+    return ly_eval_keyed(x, key);
+}
+
+/* x's value, its inputs' ids (or Booleans' or integers' values) key: kept
+   by them, else the engine's. */
+static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
+    if (x->n > 15) ly_fail();
     LyMemo *m = x->memo;
     if (!m) {
         m = x->memo = xcalloc(1, sizeof *m);
@@ -29573,6 +29582,70 @@ static void ly_assign(Ln *s, LyK *k) {
     ly_assigned[var] = 0, ly_nassigned--;
 }
 
+/* Whether s assigns nothing: generating it continues as many times as
+   ly_count says, each the same. */
+static int ly_assign_free(Ln *s) {
+    switch (s->op) {
+    case SN_GUARD: return 1;
+    case SN_AND: case SN_OR: for (int i = 0; i < s->n; i++) if (!ly_assign_free(s->a[i])) return 0; return 1;
+    case SN_IF: return ly_assign_free(s->a[1]) && ly_assign_free(s->a[2]);
+    case SN_IMPLIES: case SN_EXISTS: case SN_FORALL: return ly_assign_free(s->a[1]);
+    default: return 0;
+    }
+}
+
+static int64_t ly_count_mul(int64_t a, int64_t b) {
+    if (a && b > INT64_MAX / a) ly_fail();
+    return a * b;
+}
+
+/* How many times generating s, which assigns nothing, continues: as ly_gen
+   would, in its order, but counting. */
+static int64_t ly_count(Ln *s) {
+    int64_t n = 0;
+    switch (s->op) {
+    case SN_GUARD: return ly_b(s->a[0]);
+    case SN_AND:
+        n = 1;
+        for (int i = 0; i < s->n && n; i++) n = ly_count_mul(n, ly_count(s->a[i]));
+        return n;
+    case SN_OR:
+        for (int i = 0; i < s->n; i++) if ((n += ly_count(s->a[i])) < 0) ly_fail();
+        return n;
+    case SN_IF: return ly_count(ly_b(s->a[0]) ? s->a[1] : s->a[2]);
+    case SN_IMPLIES: return ly_b(s->a[0]) ? ly_count(s->a[1]) : 1;
+    case SN_EXISTS: {
+        Ln *d = s->a[0];
+        if (d->t == LT_P) {
+            LyPlace p = ly_place(d);
+            Layout *e = d->l->sub[0];
+            if (p.w[p.at >> 6] >> (p.at & 63) & 1) ly_fail();   /* an interval: the engine's */
+            for (int r = s->nfilt ? ly_next_passing(s, p, -1) : ly_next_rank(p, d->l->n, -1); r >= 0;
+                 r = s->nfilt ? ly_next_passing(s, p, r) : ly_next_rank(p, d->l->n, r)) {
+                ly_frame[s->slot] = ly_rid(e, r);
+                if ((n += ly_count(s->a[1])) < 0) ly_fail();
+            }
+            return n;
+        }
+        int *dom, ndom = ly_dom_list(d, &dom);
+        for (int i = 0; i < ndom; i++) {
+            ly_frame[s->slot] = dom[i];
+            if ((n += ly_count(s->a[1])) < 0) ly_fail();
+        }
+        return n;
+    }
+    case SN_FORALL: {   /* each binding's ways, in ly_gen's order: the first, then the others from the last */
+        int64_t ids[LY_SLOTS_MAX], old = ly_frame[s->slot];
+        int m = ly_elements(s->a[0], ids, LY_SLOTS_MAX);
+        n = 1;
+        for (int t = 0; t < m && n; t++) ly_frame[s->slot] = ids[t ? m - t : 0], n = ly_count_mul(n, ly_count(s->a[1]));
+        ly_frame[s->slot] = old;
+        return n;
+    }
+    }
+    ly_fail();
+}
+
 static void ly_gen(Ln *s, LyK *k) {
     switch (s->op) {
     case SN_AND: ly_and(s, 0, k); return;
@@ -29602,6 +29675,10 @@ static void ly_gen(Ln *s, LyK *k) {
     case SN_FORALL: {   /* gn_forall: the first binding, then the others from the last */
         if (ly_plain(s->a[1])) {
             if (ly_formula_by(s, 1)) ly_cont(k);
+            return;
+        }
+        if (ly_assign_free(s->a[1])) {   /* the same successors, as many times as it continues */
+            for (int64_t n = ly_count(s); n > 0; n--) ly_cont(k);
             return;
         }
         int64_t ids[LY_SLOTS_MAX];
@@ -29964,6 +30041,9 @@ static int cr_rank_put(void *l, int id) { return ly_rank_put(l, id); }
 static void cr_write(void *l, uint64_t *w, int64_t at, int id) { ly_write(l, w, at, id); }
 static void cr_write_int(void *l, uint64_t *w, int64_t at, int64_t v) { ly_write_int(l, w, at, v); }
 static void cr_place(void *x, uint64_t **w, int64_t *at) { LyPlace p = ly_place(x); *w = p.w, *at = p.at; }
+static int64_t cr_count(void *s) { return ly_count(s); }
+static int64_t cr_eval(void *x, const int64_t *key) { return ly_eval_keyed(x, key); }
+static int64_t cr_read(void *x, uint64_t *w, int64_t at) { return ly_read(x, (LyPlace){w, at}); }
 static void cr_gen(void *s, int nk, void *const *ks, const int *is) {   /* k: ks[i]'s conjuncts from is[i], in turn */
     LyK c[nk + 1], *k = NULL;
     for (int i = nk - 1; i >= 0; i--) c[i] = (LyK){ks[i], is[i], k, 0}, k = &c[i];
@@ -29973,7 +30053,7 @@ typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
 static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
                                cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
-                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen};
+                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen, cr_count, cr_eval, cr_read};
 
 /* x as the compiler takes it, at the end of the *n nodes of *all (of room *cap): its index. */
 static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
@@ -29989,7 +30069,7 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
         c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM;
         if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
     }
-    if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]);
+    if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]) ? 1 : ly_assign_free(x->a[1]) ? 2 : 0;
     int *a = x->n ? xcalloc((size_t)x->n, sizeof *a) : NULL;
     for (int i = 0; i < x->n; i++) a[i] = x->a[i] ? ly_comp_node(all, n, cap, x->a[i]) : -1;   /* *all may move */
     (*all)[at].a = a;
