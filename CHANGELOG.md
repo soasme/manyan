@@ -1,5 +1,14 @@
 Unreleased:
 
+2026-12-30 0.38.2:
+
+Manyan 0.38.2 is a security fix: a malicious tlasm package or -backend archive could leave a symlink pointing outside the directory it was unpacked into, and tlasm now refuses links in or at tlasm_modules everywhere. Please update. Install: https://manyan.julin.ai/install.sh
+
+Security:
+
+- A malicious tlasm package or `-backend` archive could leave a symbolic link pointing outside the directory it was unpacked into; release builds of 0.38.0 and 0.38.1 are affected. Such entries are now refused, a refused archive's links are removed, and `tlasm` no longer reads a `.gitattributes` that is a link (#1699).
+- `tlasm` reads, writes and removes nothing through a link in or at `tlasm_modules`: it refuses links inside it and a `tlasm_modules` link that leads out of the project, and works through directory descriptors opened with `O_NOFOLLOW`, so no link planted between a check and its use is followed. 0.38.1 refused only a `tlasm_modules` that was not a directory. A workspace member that is a link leading outside the root is now refused (#1653, #1726).
+
 2026-12-29 0.38.1:
 
 Manyan 0.38.1 is a security fix: tlasm -sync no longer follows a symlinked tlasm_modules, which in a cloned repository could delete or overwrite files outside the project, such as ~/.profile. Please update. Install: https://manyan.julin.ai/install.sh

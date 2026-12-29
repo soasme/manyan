@@ -493,6 +493,7 @@ test-tla: manyan $(TLA_JAR) $(COMMUNITY)
 
 # The design specs in specs/: each config must pass in Manyan, and print as TLC prints it.
 test-specs: manyan
+	python3 specs/test_check.py ./manyan
 	python3 specs/check.py ./manyan
 
 test-specs-tlc: manyan $(TLA_JAR) $(COMMUNITY)

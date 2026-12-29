@@ -13,6 +13,11 @@ on:
     paths: ["deps/**", "scripts/notices*.sh", ".github/workflows/deps.yml"]
   workflow_dispatch:
 
+# A newer push replaces the older run, on a pull request or main; tags,
+# dispatches and schedules never. A called workflow sees its caller's event.
+concurrency:
+  group: deps-${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'main' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 permissions:
   contents: read
 
@@ -35,6 +40,7 @@ jobs:
           make CLI_DEPS=1 LDFLAGS="-static -Wl,-Map=manyan.map"
           sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > /dev/null
           python3 tests/tlasm.py ./manyan
+          python3 tests/backends.py ./manyan --deps
           sh tests/join_lookup.sh ./manyan
       - name: Static, and trusting what the system trusts
         run: |
@@ -93,6 +99,7 @@ jobs:
           sh scripts/notices.sh manyan.map .obj/deps/Darwin-arm64-*/THIRD-PARTY-NOTICES > /dev/null
           if otool -L manyan | tail -n +2 | grep -v -e '^[[:space:]]/usr/lib/' -e '^[[:space:]]/System/'; then exit 1; fi
           python3 tests/tlasm.py ./manyan
+          python3 tests/backends.py ./manyan --deps
       - name: Only the system's libraries, and trusting what the system trusts
         run: |
           for t in .obj/deps/*/link_test; do
