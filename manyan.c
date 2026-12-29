@@ -17230,16 +17230,19 @@ NATIVE(n_tlcget) {
 NATIVE(n_tlcset) {
     UNUSED;
     effects++;
-    tlcsets++;
-    if (precomputing) fail("TLCSet, as TLC starts, has no worker to set it for.");
-    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "exit")) {   /* the search stops after this state */
+    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "exit")) {   /* the search stops after this state; TLC's flag, no worker's */
         if (a[1]->kind == V_BOOL && a[1]->u.i) {
             if (in_worker) worker_cannot();
             exit_requested = 1;
         }
         return TRUEV;
     }
-    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "pause")) {   /* TRUE waits for Enter, in breadth-first search */
+    int pause = a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "pause");
+    if (!pause || (a[1]->kind == V_BOOL && a[1]->u.i)) {   /* FALSE only clears a flag, as "exit" */
+        tlcsets++;
+        if (precomputing) fail("TLCSet, as TLC starts, has no worker to set it for.");
+    }
+    if (pause) {   /* TRUE waits for Enter, in breadth-first search */
         if (a[1]->kind == V_BOOL && a[1]->u.i && !starting && !simulating) {
             if (in_worker) worker_cannot();
             puts("Press enter to resume model checking.");
@@ -36756,14 +36759,14 @@ static void sim_summary(void);
 
 /* A behavior to the error that stops TLC's simulator, its counts if
    counted, then its postconditions, the behavior their CounterExample. */
-static void sim_print_stopped(States *b, int counted) {
+static int sim_print_stopped(States *b, int counted, int status) {
     sim_print(b);
     if (counted) sim_summary();
-    if (!nposts) return;
+    if (!nposts) return status;
     if (!counted) print_evaluating();
     sim_stopped = 1;
     post_behavior(b->a, b->act, b->n, 0, 0, 1);
-    check_posts(1);
+    return check_posts(1) == MANYAN_ERROR_CONFIG ? MANYAN_ERROR_CONFIG : status;   /* one refused, as constant */
 }
 
 /* A simulated behavior: its states and the actions into them, and each
@@ -36987,8 +36990,8 @@ static int sim_run(const ManyanOptions *o) {
             printf("Evaluating %s %s failed.\n", invariant ? "invariant" : "action property", S(error_check->name));
             print_error_text();
             end_message(invariant ? 2111 : 2113);
-            sim_print_stopped(sim_behavior(trace, sim_checked, cur_action), 1);
-            return invariant ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS;
+            return sim_print_stopped(sim_behavior(trace, sim_checked, cur_action), 1,
+                                     invariant ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS);
         }
         int counted = report_exception(trace->n > 0);
         int status = trace->n && error_module == 2 ? error_status : MANYAN_ERROR;
@@ -36998,7 +37001,7 @@ static int sim_run(const ManyanOptions *o) {
         }
         if (trace->n) {
             error_check = NULL;
-            sim_print_stopped(sim_behavior(trace, NULL, 0), counted);
+            status = sim_print_stopped(sim_behavior(trace, NULL, 0), counted, status);
         } else if (stackless != 2) sim_summary();   /* for any, as TLC computes Init, but where its Java stack overflows out of it */
         return status;
     }
