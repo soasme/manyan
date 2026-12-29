@@ -98,6 +98,12 @@ PGO_GEN = -fprofile-generate -dumpdir $(PGO)/
 PGO_USE = -fprofile-use -dumpdir $(PGO)/ -fprofile-partial-training -Werror=missing-profile
 PGO_MERGE = true
 endif
+# Windows builds plainly, as it always has in effect: Cygwin's forked workers
+# leave counts gcc refuses, and a profiled MinGW build's stack holds another
+# depth of recursion than its tests expect.
+ifneq ($(filter CYGWIN% MINGW%,$(shell uname)),)
+PGO_TOOLS =
+endif
 
 # The library, libmanyan, and the manyan command over it.
 LIB_SRC = manyan.c manyan-std.c
