@@ -33481,6 +33481,7 @@ static int merge_atoms(void) {
 #endif
 
 enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DIST_DONE = 'D', DIST_ALIVE = 'A', DIST_END = 'E',
+       DIST_REFUSE = '!',   /* a worker's: why it cannot load the model */
        /* with -partitions: states to add, expand some, end the level, a state's parent; and the replies */
        DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P',
        /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
@@ -33573,6 +33574,7 @@ typedef struct {
     time_t last;          /* when bytes last went either way */
     Buf in, out;          /* what it sent that is not yet a whole message; what is still to send it */
     size_t out_at;
+    int sent;             /* it was sent the model */
     int part, got;        /* with -partitions: its partition + 1; the type of its reply, kept in reply */
     int port;             /* with -partitions: the port it listens on for the others + 1; 0 not yet said */
     Buf reply;
@@ -33585,6 +33587,11 @@ static int ndist_batches, dist_serial;   /* serial: the level being merged, as t
 static int64_t dist_counts[5];          /* the counts as the level began, which a worker reads, if [0] */
 static int dist_level_min = 256;        /* smaller levels the search expands alone */
 static int part_started;                /* the partitions are set: none may join */
+/* The workers that joined and could not load the model: once every one that
+   joined has, and none has joined for a while since, the check ends (#1676). */
+static Buf dist_refusals;               /* why, a line each */
+static time_t dist_refused_at;
+static int dist_loaded;                 /* one has loaded it */
 
 static int dist_listen(void) {
     signal(SIGPIPE, SIG_IGN);
@@ -33626,6 +33633,13 @@ static void dist_flush(Peer *w) {
 static void dist_drop(int i, const char *why) {
     Peer *w = &peers[i];
     if (why) fprintf(stderr, "manyan: warning: a worker %s\n", why);
+    if (why && w->sent && !w->ready) {   /* its reason, if it gave one, is in reply */
+        if (w->reply.n) buf_add(&dist_refusals, w->reply.s, w->reply.n);
+        else buf_puts(&dist_refusals, why);
+        if (!dist_refusals.n || dist_refusals.s[dist_refusals.n - 1] != '\n') buf_add(&dist_refusals, "\n", 1);
+        dist_refused_at = time(NULL);
+    }
+    if (!w->ready) xfree(w->reply.s);
     if (why && part_started && w->part) {
         fprintf(stderr, "manyan: partition %d of %d is lost, and its states with it\n", w->part, partitions);
         stop(MANYAN_ERROR);
@@ -33671,6 +33685,7 @@ static void dist_stop(void) {
     dist_listener = -1;
     npeers = ndist_batches = dist_serial = dist_clash = part_started = 0;
     dist_files.n = 0;
+    dist_refusals.n = 0, dist_loaded = 0;
     dist_level_min = 256;
 }
 
@@ -33690,10 +33705,13 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         }
         buf_add(&w->out, dist_files.s, dist_files.n);
         dist_end(&w->out, at);
+        w->sent = 1;
+    } else if (type == DIST_REFUSE && !w->ready) {
+        buf_add(&w->reply, p, n);
     } else if (type == DIST_READY) {
         uint32_t ns = dist_get32(&p);
         if (ns > (uint32_t)nstrs || dist_get64(&p) != strs_hash((int)ns)) { dist_drop(i, "read the model otherwise and left"); return; }
-        w->strs = (int)ns, w->ready = 1;
+        w->strs = (int)ns, w->ready = dist_loaded = 1;
     } else if (type == DIST_DONE) {
         uint32_t serial = 0, b = 0;
         if (n >= 2 * sizeof(uint32_t)) serial = dist_get32(&p), b = dist_get32(&p);
@@ -33750,12 +33768,13 @@ static void dist_poll(int ms) {
         if (w->fd < 0 || !fds[i + 1].revents) continue;
         if (fds[i + 1].revents & POLLOUT) dist_flush(w);
         if (!(fds[i + 1].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+        int gone = 0;   /* dropped once what it last sent is read */
         for (;;) {
             buf_room(&w->in, 1 << 16);
             ssize_t k = read(w->fd, w->in.s + w->in.n, 1 << 16);
             if (k > 0) { w->in.n += (size_t)k, w->last = time(NULL); continue; }
             if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) break;
-            dist_drop(i, w->ready ? "left" : "left before it loaded the model");
+            gone = 1;
             break;
         }
         size_t at = 0;
@@ -33768,10 +33787,22 @@ static void dist_poll(int ms) {
             at += 9 + len;
         }
         if (w->fd >= 0 && at) memmove(w->in.s, w->in.s + at, w->in.n -= at);
+        if (w->fd >= 0 && gone) dist_drop(i, w->ready ? "left" : "left before it loaded the model");
         if (w->fd >= 0) dist_flush(w);
     }
     for (int i = 0; i < n; i++)   /* stopped, or its machine gone without a word: its batches sent again */
         if (peers[i].fd >= 0 && peers[i].held && time(NULL) - peers[i].last > DIST_SILENCE) dist_drop(i, "stopped answering");
+}
+
+/* Where none could load the model the check would wait for ever: a minute
+   after the last refusal it says why each refused and fails. */
+static void dist_give_up(void) {
+    const char *grace = getenv("MANYAN_DIST_GRACE");   /* a test's, in seconds */
+    if (!dist_refusals.n || dist_loaded || time(NULL) - dist_refused_at < (grace ? atoi(grace) : 60)) return;
+    for (int i = 0; i < npeers; i++) if (peers[i].fd >= 0) return;   /* one has joined since */
+    fputs("manyan: no worker that joined could load the model:\n", stderr);
+    (void)fwrite(dist_refusals.s, 1, dist_refusals.n, stderr);
+    stop(MANYAN_ERROR);
 }
 
 /* The search waits for a worker, as TLC's server does. */
@@ -33779,6 +33810,7 @@ static void dist_wait(void) {
     for (;;) {
         for (int i = 0; i < npeers; i++) if (peers[i].ready) return;
         dist_poll(1000);
+        dist_give_up();
     }
 }
 
@@ -33937,6 +33969,41 @@ static uint64_t *dist_order;          /* those sent, in order, to undo a state's
 static size_t ndist_order, capdist_order;
 static Buf dist_found;                /* the successors of the state expanded, as they are sent */
 static uint32_t dist_count, dist_new;
+
+/* A worker's loading of the model: what it prints is held, its errors to
+   send the coordinator if the model does not load. */
+static FILE *dist_said[2];              /* what it wrote to stdout and stderr */
+static int dist_stderr = -1;            /* standard error, meanwhile */
+
+static void dist_hold(void) {
+    fflush(stdout), fflush(stderr);
+    dist_said[0] = tmpfile(), dist_said[1] = tmpfile();
+    if (!dist_said[0] || !dist_said[1] || (dist_stderr = dup(2)) < 0) return;
+    (void)dup2(fileno(dist_said[0]), 1);
+    (void)dup2(fileno(dist_said[1]), 2);
+}
+
+/* Ends the holding, writing the errors where they were to go; what it printed
+   is added to why, if that is wanted. */
+static void dist_release(Buf *why) {
+    if (dist_stderr < 0) return;
+    fflush(stdout), fflush(stderr);
+    dup2(dist_stderr, 2), close(dist_stderr), dist_stderr = -1;
+    int null = open("/dev/null", O_WRONLY);
+    if (null >= 0) dup2(null, 1), close(null);   /* the search prints */
+    for (int i = 1; i >= 0; i--) {
+        char some[4096];
+        size_t k;
+        rewind(dist_said[i]);
+        while ((k = fread(some, 1, sizeof some, dist_said[i])) > 0) {
+            if (i) (void)fwrite(some, 1, k, stderr);
+            if (why) buf_add(why, some, k);
+        }
+        (void)fclose(dist_said[i]);
+    }
+}
+
+static void dist_exiting(void) { dist_release(NULL); }   /* an exit() while held */
 
 static int dist_write(const char *p, size_t n) {
     while (n) {
@@ -34821,6 +34888,7 @@ static int part_search(void) {
         for (int i = 0; i < npeers; i++) ready += peers[i].ready && peers[i].port;
         if (ready >= partitions) break;
         dist_poll(1000);
+        dist_give_up();
     }
     part_peer = xmalloc(sizeof *part_peer * (size_t)partitions);
     part_adds = xcalloc((size_t)partitions, sizeof *part_adds);
@@ -34926,6 +34994,7 @@ static int dist_serve(void) {
     dist_u64(&out, strs_hash(nstrs));
     dist_end(&out, at);
     if (!dist_write(out.s, out.n)) return MANYAN_ERROR;
+    dist_release(NULL);
     in_worker = dist_frozen = 1;
     gen_init = 0;
     gen_emit = dist_emit;
@@ -35109,6 +35178,8 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
             p += size;
             if (f) buf_add(&names, name, len + 1);
         }
+        atexit(dist_exiting);
+        dist_hold();
         if (!whole) fputs("manyan: the coordinator's model is cut short\n", stderr);
         ManyanOptions o;
         int parsed = ok && options(m, args, &o) < 0;
@@ -35120,14 +35191,24 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
             dist_workers = o.workers, o.workers = 1;
             o.dump = o.user_file = o.metadir = o.run_dir = o.recover = NULL;
             o.checkpoint = 0;
+            fp_stop = 0;   /* the search's set: a worker keeps none, and has no -metadir for it */
             o.coverage_given = 0;
             o.timeout = 0, o.memory = 0;
             dist_remote = 1;
-            int null = open("/dev/null", O_WRONLY);
-            if (null >= 0) dup2(null, 1), close(null);   /* the search prints */
             status = manyan_check(&o);
         }
-        if (!dist_frozen) fputs("manyan: this worker cannot load the model\n", stderr);
+        if (!dist_frozen) {
+            Buf why = {0}, out = {0};
+            dist_release(&why);
+            fputs("manyan: this worker cannot load the model\n", stderr);
+            if (why.n) {   /* its end, where the error is, within what a coordinator takes */
+                size_t from = why.n > 2000 ? why.n - 2000 : 0, at = dist_begin(&out, DIST_REFUSE);
+                buf_add(&out, why.s + from, why.n - from);
+                dist_end(&out, at);
+                dist_write(out.s, out.n);
+            }
+            xfree(why.s), xfree(out.s);
+        }
         for (const char *q = names.s; q && q < names.s + names.n; q += strlen(q) + 1) remove(q);
         if (chdir("/") == 0) rmdir(join_dir);
     }
