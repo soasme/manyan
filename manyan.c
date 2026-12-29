@@ -17246,7 +17246,7 @@ NATIVE(n_tlcset) {
             fflush(stdout);
 #if FORKS
             struct pollfd in = {.fd = 0, .events = POLLIN};
-            while (!poll(&in, 1, 100)) limit_poll();   /* -timeout, -memory and manyan_cancel hold meanwhile */
+            while (poll(&in, 1, 100) <= 0) limit_poll();   /* -timeout, -memory and manyan_cancel hold meanwhile; a signal fails poll */
             char enter;   /* read, not getchar: what stdio held back poll would not see at the next pause */
             if (read(0, &enter, 1) < 0) {}
 #else
@@ -32989,7 +32989,7 @@ static int worker_go(int i) {
 static int worker_said(int i, char *c) {
 #if FORKS
     struct pollfd fd = {.fd = from_worker[i][0], .events = POLLIN};
-    while (!poll(&fd, 1, 100)) workers_alive();   /* it may wait on a claim a dead worker holds */
+    while (poll(&fd, 1, 100) <= 0) workers_alive();   /* it may wait on a claim a dead worker holds */
 #endif
     return read(from_worker[i][0], c, 1) == 1;
 }
