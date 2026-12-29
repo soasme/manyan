@@ -1,6 +1,7 @@
 ---- MODULE lower_eval_param ----
 \* Move's b is a place, the words of side: what -comp computes in the
 \* engine of it, as there's union, takes b's value, not its words.
+\* lowered: none given up
 EXTENDS Naturals, FiniteSets
 VARIABLES side, bank
 Other(b) == IF b = "E" THEN "W" ELSE "E"

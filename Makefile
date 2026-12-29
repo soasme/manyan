@@ -402,6 +402,7 @@ test-jit: manyan
 # The suite with -comp: the same reports.
 test-comp: manyan
 	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -comp" --strict --memory 3000
+	python3 tests/lowered.py "./manyan -comp"
 
 # Lowered code against the engine, step for step, on random models.
 fuzz-lower: manyan
