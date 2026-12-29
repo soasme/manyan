@@ -34265,6 +34265,9 @@ static int link_poll(int coordinator, int ms) {
    once each link's end mark has. */
 static void link_close(void) {
     if (!part_direct) return;
+#ifdef SIGSTOP
+    if (getenv("MANYAN_STALL_LINK")) raise(SIGSTOP);   /* a peer that hangs, for tests/partitions.py */
+#endif
     for (int k = 0; k < nlinks; k++) {
         if (k == self_part) continue;
         link_adds(k);
@@ -34285,7 +34288,9 @@ static void link_close(void) {
             fputs("manyan: a link to another partition is lost\n", stderr);
             stop(MANYAN_ERROR);
         }
-        link_poll(0, 200);
+        /* the coordinator sends nothing here but the end, its own or the
+           connection's: a peer that hangs says neither */
+        if (link_poll(1, 200)) break;
         part_alive();
     }
     for (int k = 0; k < nlinks; k++) links[k].marked = 0;
@@ -34464,8 +34469,7 @@ static void part_expand(int level, Buf *out) {
     for (;;) {   /* no more until the links have taken most of it */
         size_t queued = 0;
         for (int k = 0; k < nlinks; k++) queued += links[k].out.n - links[k].out_at;
-        if (queued <= PART_QUEUE) break;
-        link_poll(0, 200);
+        if (queued <= PART_QUEUE || link_poll(1, 200)) break;   /* or it is the end */
         part_alive();
     }
     dist_u32(out, part_at < part_now.n);
