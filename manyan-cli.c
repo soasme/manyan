@@ -742,7 +742,7 @@ static int mcp_tool(const char *__null_terminated name, CliJson *_Nullable a, Cl
 }
 
 __unsafe static void mcp_send(const CliBuf *b) {
-    fwrite(b->s, 1, b->n, mcp_out);
+    (void)fwrite(b->s, 1, b->n, mcp_out);   /* a client that left reads nothing */
     fflush(mcp_out);
 }
 
