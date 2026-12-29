@@ -1393,6 +1393,8 @@ static int tl_no_hidden_above(TlRepo *r, const char *commit, const char *top, co
     return 1;
 }
 
+static int bk_safe(const char *root, const char *dir);
+
 /* commit's files in r->tree, from the host's archive of it; whether they were
    had as the commit has them. */
 static int tl_archive(TlRepo *r, const char *commit) {
@@ -1418,6 +1420,9 @@ static int tl_archive(TlRepo *r, const char *commit) {
         if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "pax_global_header")) top = tl_cat("%s/%s", dir, e->d_name), entries++;
     if (d) closedir(d);
     if (entries != 1 || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
+    /* a link out of the archive is not the commit's to give: a build without
+       the libraries has tar unpack it, which keeps such a link */
+    if (!bk_safe(top, "")) return 0;
     /* a package's modules are listed from modules/ or the root */
     if (tl_rewrites(top) || !tl_no_hidden_above(r, commit, top, "modules/")) return 0;
     r->tree = top, r->had = cli_strdup(commit);
