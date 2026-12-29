@@ -1096,7 +1096,15 @@ static int cli_unpack(const char *archive, const char *dir) {
     fprintf(stderr, "manyan: %s\n", error);
     return 0;
 #else
-    CliBuf none = {0};
+    /* tar reads one cut between entries as a whole one: a tar ends in two blocks of zeros */
+    CliBuf plain = {0}, none = {0};
+    if (run_program((char *[]){"gzip", "-dc", (char *)archive, NULL}, &plain, -1)) return 0;
+    size_t last = plain.n;
+    while (last && !plain.s[last - 1]) last--;
+    if (plain.n % 512 || plain.n - last < 1024) {
+        fprintf(stderr, "manyan: %s: a tar with no end: it is cut short\n", archive);
+        return 0;
+    }
     return !run_program((char *[]){"tar", "-xzf", (char *)archive, "-C", (char *)dir, NULL}, &none, -1);
 #endif
 }
