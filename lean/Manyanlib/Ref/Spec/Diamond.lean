@@ -149,12 +149,12 @@ theorem hasArms_iff {x : _root_.String} {l : List (Expr × Expr)} :
   | nil => simp [Expr.hasArms]
   | cons b bs ih => obtain ⟨p, c⟩ := b; simp [Expr.hasArms, ih, or_assoc]
 
-theorem mentions?_eq_has_aux (x : _root_.String) : ∀ (n : Nat) (e : Expr), sizeOf e ≤ n → mentions? x e = e.has? x := by
+theorem mentions?_eq_has_aux (x : _root_.String) : ∀ (n : _root_.Nat) (e : Expr), sizeOf e ≤ n → mentions? x e = e.has? x := by
   intro n
-  induction n using Nat.strongRecOn with
+  induction n using _root_.Nat.strongRecOn with
   | _ n ih =>
     intro e hn
-    have hr : ∀ a : Expr, sizeOf a < sizeOf e → mentions? x a = a.has? x := fun a ha => ih (sizeOf a) (by omega) a (Nat.le_refl _)
+    have hr : ∀ a : Expr, sizeOf a < sizeOf e → mentions? x a = a.has? x := fun a ha => ih (sizeOf a) (by omega) a (_root_.Nat.le_refl _)
     cases e with
     | bool _ => simp [mentions?, Expr.has?]
     | int _ => simp [mentions?, Expr.has?]
@@ -231,7 +231,7 @@ theorem mentions?_eq_has_aux (x : _root_.String) : ∀ (n : Nat) (e : Expr), siz
 
 /-- The two agree: `has?` is `mentions?`, so what the kernel decides is what `mentions?` says. -/
 theorem mentions?_eq_has (x : _root_.String) (e : Expr) : mentions? x e = e.has? x :=
-  mentions?_eq_has_aux x (sizeOf e) e (Nat.le_refl _)
+  mentions?_eq_has_aux x (sizeOf e) e (_root_.Nat.le_refl _)
 
 /-- Whether module `m` and each it extends have their definitions in `D`,
 none using one after it, and none naming (apart from its parameters) a
