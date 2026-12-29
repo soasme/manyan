@@ -21,6 +21,8 @@ CONSTANTS
     Mutex,      \* a command holds a lock of the project from its first read to its end (#1650)
     Proof,      \* a sync removes only a file it can show it put there, by the record or the old lock; without, as 0.38.0, every unlisted module
     Record,     \* tlasm_modules/.tlasm-installed lists each path a sync installed, and counts as proof (#1651)
+    Adopt,      \* an up-to-date sync writes the record, listing the files it just verified against the lock's hashes
+    Legacy,     \* a project may begin as an older manyan left it: installed, with no record
     Hashes,     \* the proof is the file's hash too, not its name only: an edited file stays
     StageAll,   \* every file, the lock and manifest too, is written before any is renamed (#1654)
     Confine,    \* a tlasm_modules that is a link is refused (#1653)
@@ -99,7 +101,8 @@ VARIABLES
     asks,       \* each manifest's dependencies
     lock,       \* tlasm.lock: <<>> or <<LockOf(some requirements)>>
     dir,        \* the files of tlasm_modules/
-    made,       \* the files a sync installed, with their hashes: the record
+    made,       \* the files a sync installed, with their hashes (what is true)
+    rec,        \* the record, tlasm_modules/.tlasm-installed: what a sync wrote of it
     theirs,     \* the files that are the user's: their own, and what they edited after a sync
     linked,     \* tlasm_modules is a link to a directory outside the project, as a clone can bring
     cmd,        \* each process: <<>>, or <<the command it runs>>
@@ -108,7 +111,7 @@ VARIABLES
     stale,      \* a killed command left staged files in the project
     last        \* the command that ran alone and ended last, if nothing has changed since
 
-vars == <<asks, lock, dir, made, theirs, linked, cmd, runs, checkouts, wanted, stale, last>>
+vars == <<asks, lock, dir, made, rec, theirs, linked, cmd, runs, checkouts, wanted, stale, last>>
 
 Project == [asks |-> Asked(asks), lock |-> lock, dir |-> dir]
 
@@ -119,11 +122,14 @@ Keep(d, listed) == {f \in d : f \in listed}
 Running == {p \in Procs : cmd[p] # <<>>}
 
 Init ==
-    /\ asks = [m \in Members |-> {}]
-    /\ lock = <<>>
     /\ linked \in BOOLEAN
-    /\ dir = IF linked THEN {Precious} ELSE {Mine}
-    /\ made = {}
+    /\ \E r \in IF Legacy /\ ~linked THEN [Members -> SUBSET Direct] ELSE {[m \in Members |-> {}]} :
+         LET put == IF Legacy /\ ~linked THEN Files(UNION {r[m] : m \in Members}) ELSE {}
+         IN /\ asks = r
+            /\ lock = IF Legacy /\ ~linked THEN <<LockOf(r)>> ELSE <<>>
+            /\ dir = IF linked THEN {Precious} ELSE {Mine} \cup put
+            /\ made = put
+    /\ rec = {}
     /\ theirs = IF linked THEN {} ELSE {Mine}
     /\ cmd = [p \in Procs |-> <<>>]
     /\ runs = 0 /\ checkouts = 0
@@ -136,7 +142,7 @@ Init ==
 \* in 0.38.0, a module that the lock does not list goes, and another file if the old lock listed it.
 Goes(c) ==
     LET oldf == IF c.old = <<>> THEN {} ELSE c.old[1].files
-        known == oldf \cup (IF Record THEN made ELSE {})
+        known == oldf \cup (IF Record THEN rec ELSE {})
         names == {g[1] : g \in c.to.files}
         proven(f) == IF Hashes THEN f \in known ELSE \E g \in known : g[1] = f[1]
         listed == {f[1] : f \in oldf}
@@ -171,14 +177,14 @@ Start(p, op, m, d) ==
        IN cmd' = [cmd EXCEPT ![p] =
               <<[op |-> op, member |-> m, dep |-> d, new |-> new, old |-> lock, to |-> to,
                current |-> current, install |-> install,
-               before |-> IF Running = {} THEN <<Project>> ELSE <<>>, raw |-> dir, made0 |-> made,
+               before |-> IF Running = {} THEN <<Project>> ELSE <<>>, raw |-> dir, made0 |-> made, rec0 |-> rec,
                step |-> IF refused THEN "refuse"
                         ELSE IF current /\ (~install \/ LooksInstalled(to)) THEN "manifest" ELSE "fetch"]>>]
     /\ runs' = runs + 1
     /\ wanted' = IF op = "remove" THEN [wanted EXCEPT ![m] = @ \ {d}] ELSE wanted
     /\ stale' = IF Clean /\ op \in {"sync", "sync -locked", "sync -frozen"} THEN FALSE ELSE stale
     /\ last' = <<>>
-    /\ UNCHANGED <<asks, lock, dir, made, theirs, linked, checkouts>>
+    /\ UNCHANGED <<asks, lock, dir, made, rec, theirs, linked, checkouts>>
 
 Goto(p, step) == cmd' = [cmd EXCEPT ![p] = <<[@[1] EXCEPT !.step = step]>>]
 
@@ -204,6 +210,7 @@ Fail(p) ==
     /\ dir' = IF Undo /\ At(p, {"write", "remove"}) /\ cmd[p][1].before # <<>>
               THEN cmd[p][1].raw ELSE dir
     /\ made' = IF Undo /\ At(p, {"write", "remove"}) /\ cmd[p][1].before # <<>> THEN cmd[p][1].made0 ELSE made
+    /\ rec' = IF Undo /\ At(p, {"write", "remove"}) /\ cmd[p][1].before # <<>> THEN cmd[p][1].rec0 ELSE rec
     /\ Ends(p, 255)
     /\ UNCHANGED <<stale, theirs, asks, lock, linked, runs, checkouts, wanted>>
 
@@ -214,30 +221,31 @@ Fetch(p) ==
        \/ /\ ~Reads /\ cmd[p][1].install
           /\ cmd' = [cmd EXCEPT ![p] = <<[@[1] EXCEPT !.step = "write",
                          !.to = [@ EXCEPT !.files = {<<f[1], 0>> : f \in @}]]>>]
-    /\ UNCHANGED <<stale, made, theirs, asks, lock, dir, linked, runs, checkouts, wanted, last>>
+    /\ UNCHANGED <<stale, made, rec, theirs, asks, lock, dir, linked, runs, checkouts, wanted, last>>
 
 \* One file of the new lock renamed into place.
 Write(p) ==
     /\ At(p, {"write"})
     /\ LET to == cmd[p][1].to.files IN
-       IF to \subseteq dir THEN Goto(p, "remove") /\ UNCHANGED <<dir, made, theirs>>
+       IF to \subseteq dir THEN Goto(p, "remove") /\ UNCHANGED <<dir, made, rec, theirs>>
        ELSE \E f \in to \ dir : /\ dir' = {g \in dir : ~Same(g[1], f[1])} \cup {f}
                                 /\ made' = {g \in made : ~Same(g[1], f[1])} \cup {f}
+                                /\ rec' = {g \in rec : ~Same(g[1], f[1])} \cup {f}
                                 /\ theirs' = {t \in theirs : ~Same(t[1], f[1])}
                                 /\ UNCHANGED cmd
     /\ UNCHANGED <<stale, asks, lock, linked, runs, checkouts, wanted, last>>
 
 Remove(p) ==
     /\ At(p, {"remove"})
-    /\ IF Goes(cmd[p][1]) = {} THEN Goto(p, "lock") /\ UNCHANGED <<dir, made>>
-       ELSE \E f \in Goes(cmd[p][1]) : dir' = dir \ {f} /\ made' = made \ {f} /\ UNCHANGED cmd
+    /\ IF Goes(cmd[p][1]) = {} THEN Goto(p, "lock") /\ UNCHANGED <<dir, made, rec>>
+       ELSE \E f \in Goes(cmd[p][1]) : dir' = dir \ {f} /\ made' = made \ {f} /\ rec' = rec \ {f} /\ UNCHANGED cmd
     /\ UNCHANGED <<stale, theirs, asks, lock, linked, runs, checkouts, wanted, last>>
 
 WriteLock(p) ==
     /\ At(p, {"lock"})
     /\ lock' = IF cmd[p][1].current THEN lock ELSE <<cmd[p][1].to>>
     /\ Goto(p, "manifest")
-    /\ UNCHANGED <<stale, made, theirs, asks, dir, linked, runs, checkouts, wanted, last>>
+    /\ UNCHANGED <<stale, made, rec, theirs, asks, dir, linked, runs, checkouts, wanted, last>>
 
 \* The manifest that -add or -remove edits is written last, and the command
 \* succeeds.
@@ -246,6 +254,7 @@ WriteManifest(p) ==
     /\ LET c == cmd[p][1] IN
        /\ asks' = IF c.op \in {"add", "remove"} THEN [asks EXCEPT ![c.member] = c.new[c.member]] ELSE asks
        /\ wanted' = IF c.op = "add" THEN [wanted EXCEPT ![c.member] = @ \cup {c.dep}] ELSE wanted
+    /\ rec' = IF Adopt /\ cmd[p][1].install THEN rec \cup {f \in dir : f \in cmd[p][1].to.files} ELSE rec
     /\ Ends(p, 0)
     /\ UNCHANGED <<stale, made, theirs, lock, dir, linked, runs, checkouts>>
 
@@ -256,16 +265,19 @@ Crash(p) ==
     /\ cmd' = [cmd EXCEPT ![p] = <<>>]
     /\ stale' = (stale \/ At(p, {"write", "remove", "lock", "manifest"}))
     /\ last' = <<>>
-    /\ UNCHANGED <<asks, lock, dir, made, theirs, linked, runs, checkouts, wanted>>
+    /\ UNCHANGED <<asks, lock, dir, made, rec, theirs, linked, runs, checkouts, wanted>>
 
 \* git checkout, pull or a revert: another committed manifest and lock, and
 \* tlasm_modules/ (not committed) left as it was.
 Checkout(new) ==
     /\ Running = {} /\ checkouts < MaxCheckouts
+    \* Until a sync has recorded an install of an older manyan, a checkout that drops its files leaves them: tlasm
+    \* cannot tell them from the user's.  That is the limit of Adopt, so a design run starts after the first sync.
+    /\ Adopt => (made \ rec) \cap dir = {}
     /\ asks' = new /\ lock' \in {<<LockOf(new)>>, <<BrokenLock>>} /\ wanted' = new
     /\ checkouts' = checkouts + 1
     /\ last' = <<>>
-    /\ UNCHANGED <<stale, made, theirs, dir, linked, cmd, runs>>
+    /\ UNCHANGED <<stale, made, rec, theirs, dir, linked, cmd, runs>>
 
 \* The user edits a file a sync installed, so that its hash is no longer the one recorded and locked.
 Edit(f) ==
@@ -273,7 +285,7 @@ Edit(f) ==
     /\ dir' = (dir \ {f}) \cup {<<f[1], 99>>}
     /\ theirs' = theirs \cup {<<f[1], 99>>}
     /\ last' = <<>>
-    /\ UNCHANGED <<stale, made, asks, lock, linked, cmd, runs, checkouts, wanted>>
+    /\ UNCHANGED <<stale, made, rec, asks, lock, linked, cmd, runs, checkouts, wanted>>
 
 Next ==
     \/ \E f \in dir : Edit(f)
@@ -317,5 +329,11 @@ Tidy == last # <<>> /\ last[1].op \in {"sync", "sync -locked", "sync -frozen"} /
 
 \* No file is installed from a source that could not be read.
 NoEmpty == \A f \in dir : f[2] # 0
+
+
+\* A step that adds to the record, but to put it back, adds only files that are in tlasm_modules/ now and that the lock lists, with that hash.
+Verified == [][\A f \in rec' \ rec : \E p \in Procs : cmd[p] # <<>> /\
+    \/ f \in dir' /\ f \in cmd[p][1].to.files
+    \/ f \in cmd[p][1].rec0]_vars   \* a failed command puts back the record it began with
 
 =============================================================================
