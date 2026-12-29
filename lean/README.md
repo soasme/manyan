@@ -1541,6 +1541,10 @@ checks, which reject a module and change no definition
 (`flattenParts_unchecked`), so that the kernel computes it; `sem_eq`
 gives the module as written that meaning by `flatOk?` (`modSem_flatOk`),
 of each expression that names none of the names the flattening makes.
+Where the instantiated module's twin (`twinOf`) is not the module, the
+instance is read as written only where the twin defines each name as the
+module does but for writing `WF_v(A)` as `[](...)`, which `den` reads as `default`,
+as it does `WF_` (`twinReads?`, `FlatOf.plainTw`): `tests/ref/InstEn`.
 `DEF I!D` unfolds an instance's definition, as in TLAPS, and what it
 substitutes for a constant or variable is always unfolded: it is no
 definition. `MutexLockI` refines `Lock` through
