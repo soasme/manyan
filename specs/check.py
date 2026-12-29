@@ -7,7 +7,7 @@ Module_NAME.cfg. The engine must check each config without error, unless the
 config has a line `\\* expect: NAME violated` (a hunt: a defect the spec must
 still see, so that its invariant is not vacuous). With --tlc,
 TLC checks the same config and must print the same report, state counts
-included. Exit 1 on any violation or disagreement.
+included; for a hunt, the same violation and counts, not the same trace. Exit 1 on any violation or disagreement.
 """
 import argparse
 import re
@@ -24,9 +24,14 @@ import spec_runner  # noqa: E402
 
 
 def configs():
-    for tla in sorted(Path(__file__).parent.glob("*/*.tla")):
-        for cfg in sorted(tla.parent.glob(tla.stem + "[._]*cfg")):
-            yield tla, cfg
+    """Each config with its module: the longest name the config's starts with."""
+    for directory in sorted(p for p in Path(__file__).parent.iterdir() if p.is_dir()):
+        modules = sorted(directory.glob("*.tla"), key=lambda m: -len(m.stem))
+        for cfg in sorted(directory.glob("*.cfg")):
+            for tla in modules:
+                if cfg.stem == tla.stem or cfg.stem.startswith(tla.stem + "_"):
+                    yield tla, cfg
+                    break
 
 
 def run(command, tla, cfg):
@@ -40,6 +45,13 @@ def run(command, tla, cfg):
         return spec_runner.normalize(done.stdout, directory) + f"exit {done.returncode}\n"
 
 
+def verdict(report):
+    """What a hunt's engines must agree on: the violation and the counts, not the trace,
+    which a liveness check may pick differently."""
+    return [line for line in report.splitlines()
+            if re.match(r"Error: (Invariant|Temporal|Action)|\d+ states generated|The depth|exit ", line)]
+
+
 def check(engine, tlc, tla, cfg):
     mine = run(engine, tla, cfg)
     found = re.search(r"^\\\* expect: (\w+) violated$", cfg.read_text(), flags=re.M)
@@ -50,8 +62,10 @@ def check(engine, tlc, tla, cfg):
         ok = "No error has been found" in mine
     if not ok:
         return False, mine
-    if tlc and run(spec_runner.oracle_command(tlc), tla, cfg) != mine:
-        return False, mine + "TLC prints a different report\n"
+    if tlc:
+        theirs = run(spec_runner.oracle_command(tlc), tla, cfg)
+        if (verdict(theirs) != verdict(mine)) if found else (theirs != mine):
+            return False, mine + "TLC prints a different report\n"
     return True, mine
 
 

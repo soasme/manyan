@@ -6,7 +6,7 @@ name: fuzz-tlasm
 on:
   workflow_dispatch:
   pull_request:
-    paths: [manyan.c, manyan-cli.c, Makefile, tests/fuzz_tlasm.c, "tests/fuzz_tlasm/**", .github/workflows/fuzz-tlasm.yml]
+    paths: [manyan-cli.c, manyan-std.c, Makefile, tests/fuzz_tlasm.c, "tests/fuzz_tlasm/**", .github/workflows/fuzz-tlasm.yml]
 
 permissions:
   contents: read

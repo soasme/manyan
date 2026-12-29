@@ -13,7 +13,8 @@ on:
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
+    # Not tests/spec or Makefile, which most C fixes touch: a push to main checks those.
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", ".github/workflows/lean.yml"]
   workflow_dispatch:
 
 # Not on a draft, nor on a bug fix's pull request (a fix-* branch): its session runs
