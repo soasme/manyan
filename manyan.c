@@ -34584,6 +34584,8 @@ static int part_search(void) {
     int initial = (int)nstates;
     part_route_new(0);
     int64_t level_new = part_close(held), total = level_new;
+    /* what a report that stops the search counts, a limit's among them */
+    part_states = total, part_left = level_new;
     int64_t said = run_ms();
     for (int level = 1; level_new && !exit_requested; level++) {
         int status = 0, left = partitions;
@@ -34632,7 +34634,6 @@ static int part_search(void) {
             part_printed[k].n = 0;
         }
         if (npart_unclean) qsort(part_unclean, npart_unclean, sizeof *part_unclean, u64_order);
-        part_states = total, part_left = level_new;
         for (size_t i = 0; i < npart_unclean && !status && !exit_requested; i++) {
             PartMark mark = {(int)nstates, fp_size, nlevels, store.n};
             int idx = part_behavior(part_unclean[i]), had = (int)nstates;
@@ -34644,9 +34645,9 @@ static int part_search(void) {
             }
         }
         if (status) return status;
-        part_states = 0;
         level_new = part_close(held);
         total += level_new;
+        part_states = total, part_left = level_new;
         if (run_ms() - said >= 60000) {   /* as TLC, each minute */
             char g[32], d[32], l[32];
             said = run_ms();
