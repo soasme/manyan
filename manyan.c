@@ -22304,8 +22304,13 @@ static int print_shown(Value **st) {
 static void action_signature(Buf *b, const Action *a) {
     buf_puts(b, S(a->name));
     const char *sep = "(";
-    for (int i = 0; a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
-        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
+    for (int i = 0; a->op && i < a->op->nparams; i++) {   /* an operator argument as <Operator F>, as TLC */
+        Value *v = force(env_find(a->c.env, a->op->params[i]));
+        buf_puts(b, sep), sep = ",";
+        Def *d = v->kind == V_OPER && !v->u.op.table ? v->u.op.def : NULL;
+        if (d && d->java && d->native && !d->api) buf_printf(b, "<Java Method: %s>", d->java);   /* a standard module's, as TLC names it */
+        else pp_format(b, v, INT_MAX, 0, "");   /* unwrapped */
+    }
     if (*sep == ',') buf_puts(b, ")");
 }
 
