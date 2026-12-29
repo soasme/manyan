@@ -13,6 +13,11 @@ on:
     paths: ["deps/**", "scripts/notices*.sh", ".github/workflows/deps.yml"]
   workflow_dispatch:
 
+# A newer push replaces the older run, on a pull request or main; tags,
+# dispatches and schedules never. A called workflow sees its caller's event.
+concurrency:
+  group: deps-${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'main' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 permissions:
   contents: read
 
