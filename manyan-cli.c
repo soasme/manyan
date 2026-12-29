@@ -27,6 +27,8 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
+/* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
+extern int renameat(int, const char *, int, const char *);
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
