@@ -169,7 +169,11 @@ static void put_json_bytes(CliBuf *b, const char *s, size_t n) {
     put_string(b, "\"");
     for (size_t i = 0; i < n; i++) {
         const char *found = s[i] ? strchr(plain, s[i]) : NULL;
-        if (found) put_format(b, "\\%c", letter[found - plain]);
+        /* a lone surrogate, as cli_json_parse keeps one: its bytes are not UTF-8 */
+        if ((unsigned char)s[i] == 0xed && i + 2 < n && (s[i + 1] & 0xe0) == 0xa0) {
+            put_format(b, "\\u%04x", 0xd000 | (s[i + 1] & 0x3f) << 6 | (s[i + 2] & 0x3f));
+            i += 2;
+        } else if (found) put_format(b, "\\%c", letter[found - plain]);
         else if ((unsigned char)s[i] < 0x20) put_format(b, "\\u%04x", (unsigned char)s[i]);
         else put(b, &s[i], 1);
     }
@@ -306,7 +310,7 @@ static long long integer_arg(const char *__null_terminated option, const char *_
    model loaded in the server's (manyan_explore). */
 
 /* The JSON of j, as it was read. */
-typedef struct CliJson { char kind; double num; char *s; int n; struct CliJson **v; char **keys; } CliJson;   /* kind: 0 t f n s a o */
+typedef struct CliJson { char kind; double num; char *s; int n; struct CliJson **v, **keys; } CliJson;   /* kind: 0 t f n s a o */
 
 /* The value of the 4 hex digits at s, or -1. */
 static int cli_json_hex4(const char *s) {
@@ -338,7 +342,7 @@ static CliJson *cli_json_parse(const char **p, int depth) {
             if (!v) return NULL;
             j->v = cli_realloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
             j->keys = cli_realloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-            j->keys[j->n] = key ? key->s : NULL;
+            j->keys[j->n] = key;
             j->v[j->n++] = v;
         }
     }
@@ -389,9 +393,17 @@ static CliJson *cli_json_parse(const char **p, int depth) {
     return j;
 }
 
+/* Which of the object j's keys is the n bytes of key, or j->n: a key may hold a NUL. */
+static int cli_json_index(const CliJson *j, const char *key, int n) {
+    int i = 0;
+    while (i < j->n && (j->keys[i]->n != n || memcmp(j->keys[i]->s, key, (size_t)n))) i++;
+    return i;
+}
+
 static CliJson *cli_json_get(CliJson *j, const char *key) {
-    for (int i = 0; j && j->kind == 'o' && i < j->n; i++) if (!strcmp(j->keys[i], key)) return j->v[i];
-    return NULL;
+    if (!j || j->kind != 'o') return NULL;
+    int i = cli_json_index(j, key, (int)strlen(key));
+    return i < j->n ? j->v[i] : NULL;
 }
 
 static const char *cli_json_str(CliJson *j, const char *key) {
@@ -492,7 +504,7 @@ static void cli_json_write(CliBuf *b, CliJson *j) {
     put_string(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         if (i) put_string(b, ",");
-        if (j->kind == 'o') put_json_string(b, j->keys[i]), put_string(b, ":");
+        if (j->kind == 'o') cli_json_write(b, j->keys[i]), put_string(b, ":");
         cli_json_write(b, j->v[i]);
     }
     put_string(b, j->kind == 'o' ? "}" : "]");
@@ -996,6 +1008,7 @@ static void tl_die(const char *fmt, ...) {
 static char *tl_read_manifest(const char *path) {
     char *text = cli_read_file(path);
     if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
+    if (text && strlen(text) != cli_read_size) tl_die("%s is not valid JSON", path);
     return text;
 }
 
@@ -1499,10 +1512,11 @@ static CliJson *tl_string(const char *s) {
 
 /* Object or array j with v at key (NULL in an array), in place of key's. */
 static void tl_set(CliJson *j, const char *key, CliJson *v) {
-    for (int i = 0; key && i < j->n; i++) if (!strcmp(j->keys[i], key)) { j->v[i] = v; return; }
+    int i = key ? cli_json_index(j, key, (int)strlen(key)) : j->n;
+    if (i < j->n) { j->v[i] = v; return; }
     j->v = cli_realloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
     j->keys = cli_realloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-    j->keys[j->n] = key ? cli_strdup(key) : NULL;
+    j->keys[j->n] = key ? tl_string(key) : NULL;
     j->v[j->n++] = v;
 }
 
@@ -1511,7 +1525,10 @@ static int tl_same(CliJson *a, CliJson *b) {
     if (!a || !b || a->kind != b->kind || a->n != b->n) return 0;
     if (a->kind == 's') return !memcmp(a->s, b->s, (size_t)a->n);
     if (a->kind == 'n') return a->num == b->num;
-    for (int i = 0; i < a->n; i++) if (!tl_same(a->v[i], a->kind == 'o' ? cli_json_get(b, a->keys[i]) : b->v[i])) return 0;
+    for (int i = 0; i < a->n; i++) {
+        int k = a->kind == 'o' ? cli_json_index(b, a->keys[i]->s, a->keys[i]->n) : i;
+        if (k == b->n || !tl_same(a->v[i], b->v[k])) return 0;
+    }
     return 1;
 }
 
@@ -1523,7 +1540,7 @@ static void tl_write(CliBuf *b, CliJson *j, int depth) {
     put_string(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         put_format(b, "%s\n%*s", i ? "," : "", 2 * depth + 2, "");
-        if (j->kind == 'o') put_json_string(b, j->keys[i]), put_string(b, ": ");
+        if (j->kind == 'o') cli_json_write(b, j->keys[i]), put_string(b, ": ");
         tl_write(b, j->v[i], depth + 1);
     }
     put_format(b, "\n%*s%s", 2 * depth, "", j->kind == 'o' ? "}" : "]");
@@ -1898,15 +1915,18 @@ static void tl_require(TlReqs *q, CliJson *manifest, const char *key, const char
     if (deps && deps->kind != 'o') tl_die("%s: \"%s\" is not an object", by, key);
     for (int i = 0; deps && i < deps->n; i++) {
         q->v = cli_realloc(q->v, sizeof *q->v * (size_t)(q->n + 1));
-        q->v[q->n++] = cli_json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i], deps->v[i], by)
-                                                    : tl_dependency(deps->keys[i], deps->v[i], by, local);
+        q->v[q->n++] = cli_json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i]->s, deps->v[i], by)
+                                                    : tl_dependency(deps->keys[i]->s, deps->v[i], by, local);
     }
 }
 
 /* The manifest at commit, or NULL. */
 static CliJson *tl_manifest(TlRepo *r, const char *commit) {
     CliBuf b = {0};
-    return tl_blob(r, commit, "tlasm.json", &b) ? tl_parse(b.s, tl_cat("tlasm.json of %s", r->url)) : NULL;
+    if (!tl_blob(r, commit, "tlasm.json", &b)) return NULL;
+    char *what = tl_cat("tlasm.json of %s", r->url);
+    if (strlen(b.s) != b.n) tl_die("%s is not valid JSON", what);
+    return tl_parse(b.s, what);
 }
 
 /* q's commit: a range's lowest version tag, a tag's or itself. */
@@ -2137,7 +2157,7 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
         for (int k = 0; k < 2; k++) {
             CliJson *t = cli_json_get(m < 0 ? lock : members->v[m], tables[k]);
             for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
-                if (!cli_json_get(all, t->keys[i])) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]);
+                if (!cli_json_get(all, t->keys[i]->s)) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]->s);
         }
     for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
         CliJson *j = all->v[i], *files = cli_json_get(j, "files");
@@ -2145,11 +2165,11 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
         int bad = !hash || !files || files->kind != 'a' || strlen(hash) != 71;
         if (path) bad |= strcmp(path, ".") && !tl_file(path);
         else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || commit[strspn(commit, "0123456789abcdef")];
-        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]);
+        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]->s);
         ps.v = cli_realloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
         TlPackage *p = &ps.v[ps.n++];
         if (path) git = commit = tl_cat("path:%s", path);
-        *p = (TlPackage){.name = all->keys[i], .git = git, .commit = cli_strdup(commit), .tag = cli_json_str(j, "tag") ? cli_strdup(cli_json_str(j, "tag")) : NULL};
+        *p = (TlPackage){.name = all->keys[i]->s, .git = git, .commit = cli_strdup(commit), .tag = cli_json_str(j, "tag") ? cli_strdup(cli_json_str(j, "tag")) : NULL};
         if (path) p->path = path, p->dir = strcmp(path, ".") ? tl_cat("%s%s/", root, path) : root, p->version = cli_json_str(j, "version");
         for (int k = 0; k < files->n; k++) tl_add_file(p, files->v[k]->kind == 's' ? files->v[k]->s : "");
         strcpy(p->hash, hash);
@@ -2782,17 +2802,15 @@ static int tlasm_command(int argc, char **argv) {
         tl_set(table, name, d);
     } else if (removing) {
         CliJson *table = deps;
-        int k = 0;
-        while (k < table->n && strcmp(table->keys[k], argv[2])) k++;
-        if (k == table->n && dev)
-            for (table = dev, k = 0; k < table->n && strcmp(table->keys[k], argv[2]); k++) {}
+        int name_length = (int)strlen(argv[2]), k = cli_json_index(table, argv[2], name_length);
+        if (k == table->n && dev) table = dev, k = cli_json_index(table, argv[2], name_length);
         if (k == table->n) tl_die("%s: no dependency %s", path, argv[2]);
         table->n--;
         memmove(table->v + k, table->v + k + 1, sizeof *table->v * (size_t)(table->n - k));
         memmove(table->keys + k, table->keys + k + 1, sizeof *table->keys * (size_t)(table->n - k));
     }
     for (int i = 0; dev && i < dev->n; i++)
-        if (cli_json_get(deps, dev->keys[i])) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]);
+        if (cli_json_get(deps, dev->keys[i]->s)) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]->s);
     if (test) return tl_test(&w, cur);
     tl_sync(&w, add || removing ? path : NULL, manifest, strcmp(argv[1], "-lock") != 0, locked, frozen);
     return 0;
@@ -3456,7 +3474,7 @@ static void bk_pin_write(const char *name, const char *version) {
     CliJson *old = cli_json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
     const char *ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *orel = ov ? cli_json_str(old, "release") : NULL;
     CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
-    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
+    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i]->s, oh->v[i]);   /* other systems' */
     const char *kept = cli_json_str(h, bk_target());   /* also of an install the pin was not asked about (#1659) */
     if (kept && strcmp(kept, c.sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; %s is left as it was", name, c.version, c.sha, kept, path);
     /* every system's hash in the release's index, so a pin made here protects
