@@ -118,7 +118,72 @@ theorem D_later_0 : laterUses? (D.drop 0) = true := laterUses?_at (by decide +ke
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-theorem once_ok : once? mods D (mods.length + 1) m = true := of_decide_eq_true (by decide +kernel)
+def onceT : List (_root_.Nat × Module) := onceTree mods (mods.length + 1) m
+theorem oh_0 : onceHead? D (onceT.getD 0 (0, m)).2 = true := by decide +kernel
+theorem oc_0_0 : onceChunk? mods D (onceT.getD 0 (0, m)).1 (onceT.getD 0 (0, m)).2 0 1 = true := by decide +kernel
+theorem oc_0_1 : onceChunk? mods D (onceT.getD 0 (0, m)).1 (onceT.getD 0 (0, m)).2 1 1 = true := by decide +kernel
+theorem oc_0_2 : onceChunk? mods D (onceT.getD 0 (0, m)).1 (onceT.getD 0 (0, m)).2 2 1 = true := by decide +kernel
+theorem oc_0_3 : onceChunk? mods D (onceT.getD 0 (0, m)).1 (onceT.getD 0 (0, m)).2 3 1 = true := by decide +kernel
+theorem ol_0 : onceLevel? mods D (onceT.getD 0 (0, m)).1 (onceT.getD 0 (0, m)).2 = true :=
+  onceLevel?_of_chunks (by decide +kernel) oh_0 1 4 (by decide +kernel) fun j hj => match j, hj with
+    | 0, _ => oc_0_0 | 1, _ => oc_0_1 | 2, _ => oc_0_2 | 3, _ => oc_0_3
+    | _ + 4, h => absurd h (by omega)
+theorem oh_1 : onceHead? D (onceT.getD 1 (0, m)).2 = true := by decide +kernel
+theorem oc_1_0 : onceChunk? mods D (onceT.getD 1 (0, m)).1 (onceT.getD 1 (0, m)).2 0 1 = true := by decide +kernel
+theorem oc_1_1 : onceChunk? mods D (onceT.getD 1 (0, m)).1 (onceT.getD 1 (0, m)).2 1 1 = true := by decide +kernel
+theorem oc_1_2 : onceChunk? mods D (onceT.getD 1 (0, m)).1 (onceT.getD 1 (0, m)).2 2 1 = true := by decide +kernel
+theorem oc_1_3 : onceChunk? mods D (onceT.getD 1 (0, m)).1 (onceT.getD 1 (0, m)).2 3 1 = true := by decide +kernel
+theorem ol_1 : onceLevel? mods D (onceT.getD 1 (0, m)).1 (onceT.getD 1 (0, m)).2 = true :=
+  onceLevel?_of_chunks (by decide +kernel) oh_1 1 4 (by decide +kernel) fun j hj => match j, hj with
+    | 0, _ => oc_1_0 | 1, _ => oc_1_1 | 2, _ => oc_1_2 | 3, _ => oc_1_3
+    | _ + 4, h => absurd h (by omega)
+theorem oh_2 : onceHead? D (onceT.getD 2 (0, m)).2 = true := by decide +kernel
+theorem oc_2_0 : onceChunk? mods D (onceT.getD 2 (0, m)).1 (onceT.getD 2 (0, m)).2 0 1 = true := by decide +kernel
+theorem oc_2_1 : onceChunk? mods D (onceT.getD 2 (0, m)).1 (onceT.getD 2 (0, m)).2 1 1 = true := by decide +kernel
+theorem oc_2_2 : onceChunk? mods D (onceT.getD 2 (0, m)).1 (onceT.getD 2 (0, m)).2 2 1 = true := by decide +kernel
+theorem oc_2_3 : onceChunk? mods D (onceT.getD 2 (0, m)).1 (onceT.getD 2 (0, m)).2 3 1 = true := by decide +kernel
+theorem ol_2 : onceLevel? mods D (onceT.getD 2 (0, m)).1 (onceT.getD 2 (0, m)).2 = true :=
+  onceLevel?_of_chunks (by decide +kernel) oh_2 1 4 (by decide +kernel) fun j hj => match j, hj with
+    | 0, _ => oc_2_0 | 1, _ => oc_2_1 | 2, _ => oc_2_2 | 3, _ => oc_2_3
+    | _ + 4, h => absurd h (by omega)
+theorem oh_3 : onceHead? D (onceT.getD 3 (0, m)).2 = true := by decide +kernel
+theorem oc_3_0 : onceChunk? mods D (onceT.getD 3 (0, m)).1 (onceT.getD 3 (0, m)).2 0 1 = true := by decide +kernel
+theorem oc_3_1 : onceChunk? mods D (onceT.getD 3 (0, m)).1 (onceT.getD 3 (0, m)).2 1 1 = true := by decide +kernel
+theorem oc_3_2 : onceChunk? mods D (onceT.getD 3 (0, m)).1 (onceT.getD 3 (0, m)).2 2 1 = true := by decide +kernel
+theorem oc_3_3 : onceChunk? mods D (onceT.getD 3 (0, m)).1 (onceT.getD 3 (0, m)).2 3 1 = true := by decide +kernel
+theorem ol_3 : onceLevel? mods D (onceT.getD 3 (0, m)).1 (onceT.getD 3 (0, m)).2 = true :=
+  onceLevel?_of_chunks (by decide +kernel) oh_3 1 4 (by decide +kernel) fun j hj => match j, hj with
+    | 0, _ => oc_3_0 | 1, _ => oc_3_1 | 2, _ => oc_3_2 | 3, _ => oc_3_3
+    | _ + 4, h => absurd h (by omega)
+theorem oh_4 : onceHead? D (onceT.getD 4 (0, m)).2 = true := by decide +kernel
+theorem oc_4_0 : onceChunk? mods D (onceT.getD 4 (0, m)).1 (onceT.getD 4 (0, m)).2 0 1 = true := by decide +kernel
+theorem oc_4_1 : onceChunk? mods D (onceT.getD 4 (0, m)).1 (onceT.getD 4 (0, m)).2 1 1 = true := by decide +kernel
+theorem oc_4_2 : onceChunk? mods D (onceT.getD 4 (0, m)).1 (onceT.getD 4 (0, m)).2 2 1 = true := by decide +kernel
+theorem oc_4_3 : onceChunk? mods D (onceT.getD 4 (0, m)).1 (onceT.getD 4 (0, m)).2 3 1 = true := by decide +kernel
+theorem ol_4 : onceLevel? mods D (onceT.getD 4 (0, m)).1 (onceT.getD 4 (0, m)).2 = true :=
+  onceLevel?_of_chunks (by decide +kernel) oh_4 1 4 (by decide +kernel) fun j hj => match j, hj with
+    | 0, _ => oc_4_0 | 1, _ => oc_4_1 | 2, _ => oc_4_2 | 3, _ => oc_4_3
+    | _ + 4, h => absurd h (by omega)
+theorem oh_5 : onceHead? D (onceT.getD 5 (0, m)).2 = true := by decide +kernel
+theorem oc_5_0 : onceChunk? mods D (onceT.getD 5 (0, m)).1 (onceT.getD 5 (0, m)).2 0 1 = true := by decide +kernel
+theorem oc_5_1 : onceChunk? mods D (onceT.getD 5 (0, m)).1 (onceT.getD 5 (0, m)).2 1 1 = true := by decide +kernel
+theorem oc_5_2 : onceChunk? mods D (onceT.getD 5 (0, m)).1 (onceT.getD 5 (0, m)).2 2 1 = true := by decide +kernel
+theorem oc_5_3 : onceChunk? mods D (onceT.getD 5 (0, m)).1 (onceT.getD 5 (0, m)).2 3 1 = true := by decide +kernel
+theorem ol_5 : onceLevel? mods D (onceT.getD 5 (0, m)).1 (onceT.getD 5 (0, m)).2 = true :=
+  onceLevel?_of_chunks (by decide +kernel) oh_5 1 4 (by decide +kernel) fun j hj => match j, hj with
+    | 0, _ => oc_5_0 | 1, _ => oc_5_1 | 2, _ => oc_5_2 | 3, _ => oc_5_3
+    | _ + 4, h => absurd h (by omega)
+theorem once_len : (onceTree mods (mods.length + 1) m).length = 6 := by decide +kernel
+theorem once_ok : once? mods D (mods.length + 1) m = true :=
+  once?_of_tree _ _ (forall_mem_of_getD (onceTree mods (mods.length + 1) m) (fun p => onceLevel? mods D p.1 p.2 = true) (0, m)
+    fun i hi => match i, hi with
+    | 0, _ => ol_0
+    | 1, _ => ol_1
+    | 2, _ => ol_2
+    | 3, _ => ol_3
+    | 4, _ => ol_4
+    | 5, _ => ol_5
+    | _ + 6, h => by have := once_len; omega)
 theorem once_D : D.all (fun q => ((flatPlain mods (mods.length + 1) m).map (·.1)).contains q.1) = true :=
   of_decide_eq_true (by decide +kernel)
 
