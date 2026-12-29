@@ -29696,6 +29696,8 @@ static int ly_compare_emit(void) {
 static int ly_compiled;
 static void ly_compile(void);
 
+static void expanding_values(void);
+
 static int ly_expand(StateId idx, int a) {
     if (!ly_acts) {
         ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
@@ -29771,6 +29773,7 @@ static int ly_expand(StateId idx, int a) {
             continue;
         }
         ly_nengine++;
+        expanding_values();
         ly_values(j, st);
         memcpy(succ, st, sizeof(Value *) * (size_t)nvars);
         emit_fp = fp, emit_fp_known = seen_first();
@@ -32257,6 +32260,16 @@ static int expand_successors(StateId idx) {
     return v;
 }
 
+/* The state being expanded, its values decoded, as the engine reads them. */
+static void expanding_values(void) {
+    if (expanding_state) return;
+    cur_state = memo_state = expanding_state = expanded_state(expanding);
+    fast_stamp++;
+    /* Its values' hashes, which a successor's that shares or updates them then reuses. */
+    if (seen_first()) for (int i = 0; i < nvars; i++) elem_hash(cur_state[i]);
+    draw_restart(cur_state);
+}
+
 static int expand_one(StateId idx) {
     limit_poll();
     if (jit_on) jit_expanding(idx);
@@ -32264,26 +32277,26 @@ static int expand_one(StateId idx) {
     expanding = idx;
     expanded = idx + 1;
     cur_level = expanding_depth = state_depth(idx);
-    cur_state = memo_state = expanding_state = expanded_state(idx);
-    fast_stamp++;
-    /* Its values' hashes, which a successor's that shares or updates them then reuses. */
-    if (seen_first()) for (int i = 0; i < nvars; i++) elem_hash(cur_state[i]);
-    draw_restart(cur_state);
+    int lowering = layout_lowering && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
+    int packed = lowering && !dump_file && !dump_text && !layout_comparing;   /* each action lowered: the state's words alone */
+    for (int a = 0; a < nactions && packed; a++) packed = ly_lowered(a);
+    cur_state = memo_state = expanding_state = NULL;
+    if (!packed) expanding_values();
     succ_count = 0;
     dump_nredo = 0;
     if (dump_file) dump_from = ftell(dump_file);
-    int lowering = layout_lowering && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
     for (int a = 0, ready = 0; a < nactions; a++) {
         cur_action = a;
         next_state = succ;
         gen_target = succ;
         if (lowering && ly_expand(idx, a)) {
             if (a == ready) ready = a + 1;
-        } else if ((a != ready || (ready = fast_expand(a), cur_action = a, 1)) && !fast_emit(a)) {
+        } else if ((expanding_values(), a != ready || (ready = fast_expand(a), cur_action = a, 1)) && !fast_emit(a)) {
             memset(succ, 0, sizeof(Value *) * (size_t)nvars);
             gen(actions[a].e, actions[a].c, NULL);
         }
         if (violation) {
+            expanding_values();
             /* TLC's worker takes the violation as an exception, then adds the
                state to its temporal checks as ever: -dump writes its stuttering step */
             if (dump_text && ntemporal_props) dump_write(cur_state);
@@ -32298,6 +32311,7 @@ static int expand_one(StateId idx) {
         }
     }
     if (succ_count == 0 && check_deadlock) {
+        expanding_values();
         live_first();
         /* TLC stops at a finite counterexample before the deadlocked state;
            it adds that state to its temporal checks after reporting it. */
