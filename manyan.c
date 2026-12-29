@@ -22440,6 +22440,27 @@ static int64_t count_initial(void) {
     return initial_count;
 }
 
+/* The successors of the first action of `from` that has one, only counted:
+   an error of Next is raised. */
+static void count_successors(Value **from) {
+    Value **saved_cur = cur_state, **saved_next = next_state, **saved_target = gen_target;
+    int (*saved_emit)(void) = gen_emit;
+    int saved_init = gen_init;
+    Value **st = NEWN(Value *, nvars);
+    gen_target = st;
+    gen_emit = initial_emit;
+    gen_init = 0;
+    initial_count = 0;
+    for (int a = 0; a < nactions && !initial_count; a++) {
+        cur_state = from;
+        memset(st, 0, sizeof(Value *) * (size_t)nvars);
+        next_state = st;
+        gen(actions[a].e, actions[a].c, NULL);
+    }
+    cur_state = saved_cur; next_state = saved_next; gen_target = saved_target;
+    gen_emit = saved_emit; gen_init = saved_init;
+}
+
 /* The step from `from`, at level `level` (Init's 0 if from is NULL), to
    the first state of fingerprint fp, if find. */
 static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
@@ -22495,6 +22516,27 @@ static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
     return action;   /* the action that yields the state, the last tried if none */
 }
 
+/* The fingerprint of a successor to find from `from`. TLC generates an
+   action's successors before it fingerprints the state sought, so of an
+   error of each, Next's is the one it reports. */
+static uint64_t replay_sought(Value **from, Value **to, int64_t level) {
+    if (!from) return fingerprint(to, level + 1);
+    EvalState es = eval_save();
+    sigjmp_buf *outer = handler, here;
+    handler = &here;
+    if (!sigsetjmp(here, 0)) {
+        uint64_t fp = fingerprint(to, level + 1);
+        handler = outer;
+        return fp;
+    }
+    handler = outer;
+    eval_restore(es);
+    ErrorState er = error_save();
+    count_successors(from);   /* returns where Next does not fail */
+    error_restore(&er);
+    raise_error();
+}
+
 /* The step from `from` to `to`, which replay_match is if it is not found. */
 static int replay(Value **from, Value **to, int64_t level) {
     /* A successor not completely specified is no state to find. */
@@ -22502,7 +22544,7 @@ static int replay(Value **from, Value **to, int64_t level) {
     for (int i = 0; i < nvars && find; i++) find = to[i] != NULL;
     /* TLC runs the actions as far as the one a successor not completely specified is of */
     replay_last = from && to && !find ? cur_action + 1 : 0;
-    int action = replay_to(from, find ? fingerprint(to, level + 1) : 0, find, level);
+    int action = replay_to(from, find ? replay_sought(from, to, level) : 0, find, level);
     replay_last = 0;
     if (!replay_found) replay_match = to;
     return action;
@@ -30416,20 +30458,26 @@ static int continued_trace(const char *check, int name, Value **st) {
     replay_dumped = 0;   /* the replay writes each step it finds */
     int threw = replay_error(expanding_state, NULL);
     replay_counting = 0;
-    if (threw) {
-        int nfp = fp_depth < 64 ? fp_depth : 64;
-        Expr *fps[64];
-        memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
-        fp_depth = 0;
-        violation = nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
-        if (nfp) print_trace(expanding, NULL, 0);
-        else print_next_failure(expanding, NULL, 0, eval_failure_status());
-        print_unfingerprinted(fps, nfp);
-    } else if (report_replay_bad(1)) {   /* thrown out of TLC's replay, with no call stack */
+    int nfp = fp_depth < 64 ? fp_depth : 64;
+    Expr *fps[64];
+    memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
+    fp_depth = 0;
+    /* TLC checks an action's successors once it has them all: where Next
+       fails, only the violations of the actions before come first */
+    for (int i = 0; threw && i < nreplay_bad; i++)
+        if (replay_bad[i].action == replay_action) nreplay_bad = i;
+    ErrorState next = error_save();
+    if (report_replay_bad(1)) {   /* thrown out of TLC's replay, with no call stack */
         print_empty_stack();
         /* TLC's status is that error's: a failing Assert's, an
            evaluation's own exception's, or a Java method's */
         violation = failed == MANYAN_VIOLATION_ASSERT ? failed : strcmp(java, "tlc2.tool.EvalException") ? MANYAN_FAILURE_EVAL : MANYAN_ERROR;
+    } else if (threw) {
+        error_restore(&next);
+        violation = nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
+        if (nfp) print_trace(expanding, NULL, 0);
+        else print_next_failure(expanding, NULL, 0, eval_failure_status());
+        print_unfingerprinted(fps, nfp);
     }
     return failed;
 }
