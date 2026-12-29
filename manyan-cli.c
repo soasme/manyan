@@ -2168,6 +2168,14 @@ static int tl_listed(TlPackages ps, const char *file) {
     return 0;
 }
 
+/* Whether file is not one of ps's but is one's name in another case, which a
+   system that ignores case takes for that file. */
+static int tl_recased(TlPackages ps, const char *file) {
+    if (tl_listed(ps, file)) return 0;
+    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcasecmp(tl_name(ps.v[i].files[k]), file)) return 1;
+    return 0;
+}
+
 /* The next .tla file of d. */
 static const char *tl_next_module(DIR *d) {
     for (struct dirent *e; d && (e = readdir(d));) {
@@ -2484,11 +2492,14 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
                 const char *proof = target && !copy ? tl_cat("link:%s", target) : tl_cat("%s", hex);
                 noted |= tl_note(record, name, proof);
                 tl_note(now, name, proof);
-                if (target && tl_is_link(fd, name, target)) continue;
+                /* to be written though it reads as written: what is there goes first */
+                int renamed = 0;
+                for (int r = 0; r < gone->n && !renamed; r++) renamed = tl_recased(ps, gone->v[r]->s) && !strcasecmp(gone->v[r]->s, name);
+                if (!renamed && target && tl_is_link(fd, name, target)) continue;
                 int linked = tl_symlinked(fd, name);
                 char *had = linked ? NULL : tl_read_at(fd, name, 0);
                 int same = had && cli_read_size == text->n && !memcmp(had, text->s, text->n);
-                if (same && (!target || copy)) continue;
+                if (!renamed && same && (!target || copy)) continue;
                 if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
                 if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
                 struct stat st;
@@ -2503,6 +2514,13 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             staged = cli_realloc(staged, sizeof *staged * (size_t)(nstaged + 1));
             staged[nstaged++] = name;
         }
+    /* A stray whose name a new file takes in another case is removed before
+       the renames: where case is ignored the new one would keep its name, and
+       removing it afterwards would remove the new one (#1690). */
+    for (int i = 0; i < gone->n; i++) {
+        const char *name = gone->v[i]->s;
+        if (tl_recased(ps, name) && tl_remove_at(fd, name) && errno != ENOENT) tl_die("cannot remove %s/%s: %s", dir, name, strerror(errno));
+    }
     for (int i = nstaged - 1; i >= 0; i--)
         if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) {
             for (int left = i; left >= 0; left--) unlinkat(fd, tl_staged(staged[left]), 0);
@@ -2511,7 +2529,7 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
     for (int i = 0; i < gone->n; i++) {
         const char *name = gone->v[i]->s;
         char *path = tl_cat("%s/%s", dir, name);
-        if (tl_remove_at(fd, name) && errno != ENOENT) tl_die("cannot remove %s: %s", path, strerror(errno));
+        if (!tl_recased(ps, name) && tl_remove_at(fd, name) && errno != ENOENT) tl_die("cannot remove %s: %s", path, strerror(errno));
         if (current || !tl_listed(old, name)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
     }
     tl_tell_kept(dir, kept);
