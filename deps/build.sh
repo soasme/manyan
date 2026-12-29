@@ -8,7 +8,7 @@
 # Needs a C compiler, make, perl and curl.
 set -eu
 
-ZLIB=1.3.2
+ZLIB=1.4
 OPENSSL=3.5.10   # LTS, supported to 2030-04-08
 CURL=8.24.0
 LIBARCHIVE=3.8.12
@@ -49,7 +49,7 @@ build_cares() {
 }
 
 fetch zlib https://github.com/madler/zlib/releases/download/v$ZLIB/zlib-$ZLIB.tar.gz \
-  bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
+  02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
 fetch openssl https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL/openssl-$OPENSSL.tar.gz \
   809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 fetch curl https://github.com/curl/curl/releases/download/curl-$(echo $CURL | tr . _)/curl-$CURL.tar.gz \
