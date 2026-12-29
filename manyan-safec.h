@@ -30,6 +30,9 @@
 #ifndef __unsafe_forge_null_terminated   /* a string safecc takes on trust */
 #define __unsafe_forge_null_terminated(T, p) ((T)(p))
 #endif
+#ifndef __unsafe_null_terminated_to_indexable   /* a string as bytes to index */
+#define __unsafe_null_terminated_to_indexable(P) (P)
+#endif
 #ifndef __unsafe_forge_bidi_indexable   /* n bytes safecc takes on trust */
 #define __unsafe_forge_bidi_indexable(T, p, n) ((T)(p))
 #endif
