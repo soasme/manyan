@@ -136,6 +136,26 @@ def main():
         Path(d, "Live.cfg").write_text("SPECIFICATION Spec\nPROPERTY Back\n")
         p = subprocess.run([manyan, "-metadir", "m", "-fpstop", "Live"], cwd=d, capture_output=True, text=True)
         check(p.returncode == 0 and "1000 distinct states found" in p.stdout, f"liveness: {p.returncode}:\n{p.stdout}{p.stderr}")
+        # a property that prints: the stop writes its checkpoint too, and -recover prints the rest (#1691)
+        Path(d, "Says.tla").write_text("---- MODULE Says ----\nEXTENDS Naturals, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n"
+                                       "Next == (x < 400 /\\ x' = x + 1 /\\ y' = y) \\/ (y < 400 /\\ y' = y + 1 /\\ x' = x)\n"
+                                       "Spec == Init /\\ [][Next]_<<x, y>> /\\ WF_<<x, y>>(Next)\n"
+                                       "Live == <>[](x >= 0 /\\ ((x + y) % 97 # 0 \\/ PrintT(<<x, y>>)))\n====\n")
+        Path(d, "Says.cfg").write_text("SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE\n")
+
+        def says(*args):
+            p = subprocess.run([manyan, "-metadir", "m", "-fp", "0", *args, "Says"], cwd=d, capture_output=True, text=True, timeout=600)
+            return p.returncode, set(re.findall(r"^<<.*", p.stdout, re.M)), re.findall(r"^\d+ states generated.*|^The depth.*", p.stdout, re.M), p.stdout
+
+        status, printed, counts, out = says("-fpmem", str(64 << 20))
+        check(status == 0 and printed, f"Says: exit {status}:\n{out[-2000:]}")
+        shutil.rmtree(Path(d, "m"))
+        status, before, _, out = says("-fpstop", "-fpmem", str(1 << 20))
+        left = [p for p in Path(d, "m").rglob("checkpoint")]
+        check(status == 123 and len(left) == 1, f"Says, over the budget: exit {status}, {left}:\n{out[-2000:]}")
+        status, after, resumed, out = says("-fpstop", "-fpmem", str(64 << 20), "-recover", str(left[0].parent))
+        check(status == 0 and resumed == counts and before | after == printed, f"Says, resumed: exit {status}, {resumed} not {counts}:\n{out[-2000:]}")
+        shutil.rmtree(Path(d, "m"))
         # a violation: the same behavior with and without -fpstop
         Path(d, "Bad.tla").write_text("---- MODULE Bad ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n"
                                       "Next == x < 30 /\\ x' = x + 1 /\\ y' = y \\/ y < 30 /\\ y' = y + 1 /\\ x' = x\n"

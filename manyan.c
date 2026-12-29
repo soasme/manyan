@@ -35249,7 +35249,8 @@ static int fp_nearly_full(void) {
 static void checkpoint_due(StateId next) {
     if (coverage >= 0) cov_tick();
     int stopping = fp_nearly_full();
-    if ((nprint_groups && !groups_for_coverage) || (!checkpoint_minutes && !stopping)) return;
+    /* but for the stop's, the only one there may be: its graphs it keeps (#1691) */
+    if (!stopping && ((nprint_groups && !groups_for_coverage) || !checkpoint_minutes)) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     if (!stopping && (double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
