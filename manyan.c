@@ -31019,7 +31019,7 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
     if (!cov_out(e)) {
         n = cov_add(up, e);
         Expr *x = e->kind == K_EQ || e->kind == K_IN ? e->args[0] : NULL;
-        n->primed = n->root->rel == 'N' && ((x && e->assigns) || (kept == 1 && cov_var(e)) || kept == 2);
+        n->primed = (x && e->assigns) || (n->root->rel == 'N' && ((kept == 1 && cov_var(e)) || kept == 2));
         n->unchanged = e->kind == K_UNCHANGED;
         n->kept = kept && cov_var(e);
     }
@@ -31482,7 +31482,8 @@ static int cov_rest(Cov *leaf, Cont *k) {
     cov_at = at;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
+    /* ENABLED counts none: only what is evaluated under it */
+    if (!gen_init && gen_emit != enabled_emit && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
