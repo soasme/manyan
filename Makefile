@@ -179,12 +179,12 @@ fuzz-ir: $(OBJDIR)/fuzz-ir
 # tlasm's parsers of the manifest and the lockfile on the seeds of
 # tests/fuzz_tlasm, with the sanitizers; fuzz-tlasm-libfuzzer, which needs
 # clang, then fuzzes each for FUZZ_TIME seconds, and keeps what crashes or
-# hangs it in $(OBJDIR). No leaks: the command's memory is its own until it
-# ends.
+# hangs it in $(OBJDIR). On Linux fuzz-tlasm also checks for leaks of what is
+# not the command's to free at its end (cli_release).
 FUZZ_TIME ?= 60
 $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock: tests/fuzz_tlasm.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $@
 
 fuzz-tlasm: $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-manifest tests/fuzz_tlasm/manifest/*

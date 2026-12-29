@@ -159,6 +159,11 @@ int main(int argc, char **argv) {
         fclose(f);
         LLVMFuzzerTestOneInput(buf, n);
     }
+#ifdef MANYAN_LEAK_CHECK
+    /* what the inputs made with malloc and dropped: not cli_alloc's, whose
+       blocks are all freed after each */
+    __lsan_do_leak_check();
+#endif
     fprintf(stderr, "fuzz_tlasm: %d inputs, %ld accepted whole\n", argc - 1, whole);
     return 0;
 }

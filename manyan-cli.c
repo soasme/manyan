@@ -61,7 +61,9 @@ static long processors(void) {
 /* ----------------------------------------------------------------- helpers */
 /* The command owns what cli_alloc, cli_calloc and cli_realloc give: each
    block is on its list until cli_free frees it, or cli_release, at the
-   command's end, frees what is left, however the command came to it. */
+   command's end, frees what is left, however the command came to it. What a
+   static keeps (tl_repo's repositories, bk_dir) goes with it then. What grows
+   with the work done, as -test's models do, is freed as it goes. */
 
 static void *allocated(void *p) {
     if (p) return p;
