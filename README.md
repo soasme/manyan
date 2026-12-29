@@ -33,8 +33,8 @@ built for macOS, Linux and Windows. To build from source:
 
 ```sh
 make                          # builds ./manyan; needs a C11 compiler
-cp manyan ~/.local/bin/       # the command, anywhere on your PATH
-make install                  # the C library and its headers, under /usr/local
+sudo make install             # the command, the C library and its headers, under /usr/local
+# or: make install PREFIX=~/.local
 ```
 
 ## A first check

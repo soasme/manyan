@@ -11,7 +11,7 @@ Annotation Standard](standards/types.md); this manual covers how to run it.
 
 ```sh
 make            # builds ./manyan from manyan-cli.c, manyan.c and manyan-std.c; needs a C11 compiler
-make install    # installs the C library, not the command: lib/libmanyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
+make install    # installs bin/manyan, lib/libmanyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
 ```
 
 `make` builds Manyan instrumented, runs the conformance suite with it, and
