@@ -194,6 +194,8 @@ Inv == {inv}
         for s, o, e in runs:
             check(s == status and trace(o) == trace(out), f"{name}: {s}, a trace of {trace(o)}, not {trace(out)}\n{o}{e}")
             check(status or counts(o) == counts(out), f"{name}: {counts(o)}, not {counts(out)}")
+            # the least of a state's permutations is mostly small, yet each partition gets its share (#1679)
+            check(status or max(held(e)) < sum(held(e)) // 4 * 2, f"{name}: uneven: {held(e)}")
         check(len({o for s, o, e in runs}) == 1, f"{name}: runs differ\n" + "".join(sorted({o for s, o, e in runs})))
     # a step property that only a step back to a state already found violates
     with open(os.path.join(d, "Step.tla"), "w") as f:
