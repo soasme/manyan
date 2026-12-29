@@ -1,6 +1,5 @@
 ---- MODULE comp_none_lowered ----
-\* options: -comp -deadlock
-(* No action lowers, so -comp stores a state as without it: the initial
+(* Under -comp (make test-comp): no action lowers, so it stores a state as without it: the initial
    states, packed before that is known, are each found again. *)
 EXTENDS Naturals
 VARIABLES x, s
