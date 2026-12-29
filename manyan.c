@@ -33517,7 +33517,7 @@ static void dist_give_up(void) {
     if (!dist_refusals.n || dist_loaded || time(NULL) - dist_refused_at < (grace ? atoi(grace) : 60)) return;
     for (int i = 0; i < npeers; i++) if (peers[i].fd >= 0) return;   /* one has joined since */
     fputs("manyan: no worker that joined could load the model:\n", stderr);
-    fwrite(dist_refusals.s, 1, dist_refusals.n, stderr);
+    (void)fwrite(dist_refusals.s, 1, dist_refusals.n, stderr);
     stop(MANYAN_ERROR);
 }
 
@@ -33695,8 +33695,8 @@ static void dist_hold(void) {
     fflush(stdout), fflush(stderr);
     dist_said[0] = tmpfile(), dist_said[1] = tmpfile();
     if (!dist_said[0] || !dist_said[1] || (dist_stderr = dup(2)) < 0) return;
-    dup2(fileno(dist_said[0]), 1);
-    dup2(fileno(dist_said[1]), 2);
+    (void)dup2(fileno(dist_said[0]), 1);
+    (void)dup2(fileno(dist_said[1]), 2);
 }
 
 /* Ends the holding, writing the errors where they were to go; what it printed
@@ -33712,10 +33712,10 @@ static void dist_release(Buf *why) {
         size_t k;
         rewind(dist_said[i]);
         while ((k = fread(some, 1, sizeof some, dist_said[i])) > 0) {
-            if (i) fwrite(some, 1, k, stderr);
+            if (i) (void)fwrite(some, 1, k, stderr);
             if (why) buf_add(why, some, k);
         }
-        fclose(dist_said[i]);
+        (void)fclose(dist_said[i]);
     }
 }
 
