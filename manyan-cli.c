@@ -1133,7 +1133,7 @@ static int cli_remove_at(char *path) {
     struct stat st;
     if (lstat(path, &st)) return errno != ENOENT;
     if (!S_ISDIR(st.st_mode)) return unlink(path) != 0;
-    chmod(path, (st.st_mode & 07777) | S_IRWXU);
+    (void)chmod(path, (st.st_mode & 07777) | S_IRWXU);   /* if it cannot, what stays says so */
     DIR *d = opendir(path);
     size_t n = strlen(path);
     /* a directory read while it loses entries may skip some: again, while some go */
@@ -3428,7 +3428,7 @@ static int bk_command(int argc, char **argv) {
             /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
             char *gone = bk_scratch(bk_dir());
             struct stat st;
-            if (!stat(where, &st)) chmod(where, (st.st_mode & 07777) | S_IRWXU);   /* a directory moves only if writable */
+            if (!stat(where, &st)) (void)chmod(where, (st.st_mode & 07777) | S_IRWXU);   /* a directory moves only if writable */
             if (rename(where, tl_cat("%s/old", gone)) || cli_remove(gone)) bk_die("cannot remove %s", where);
             bk_nmade--;
             return 0;
