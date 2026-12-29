@@ -97,9 +97,9 @@ PGO_MERGE = true
 endif
 
 # The library, libmanyan, and the manyan command over it.
-LIB_SRC = manyan.c manyan-std.c
+LIB_SRC = manyan.c manyan-std.c manyan-comp.c
 SRC = manyan-cli.c $(LIB_SRC)
-HDR = manyan.h manyan-std.h
+HDR = manyan.h manyan-std.h manyan-comp.h
 
 manyan: $(SRC) $(HDR)
 ifeq ($(PGO_TOOLS),)
@@ -140,7 +140,7 @@ test-verdicts: manyan
 # What a check found (ManyanOptions.result) is what it printed.
 $(OBJDIR)/manyan-result: tests/result.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/result.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/result.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 $(OBJDIR)/manyan-cancel: tests/cancel.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
@@ -184,7 +184,7 @@ fuzz-ir: $(OBJDIR)/fuzz-ir
 FUZZ_TIME ?= 60
 $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock: tests/fuzz_tlasm.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 fuzz-tlasm: $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-manifest tests/fuzz_tlasm/manifest/*
@@ -194,14 +194,14 @@ fuzz-tlasm-libfuzzer:
 	mkdir -p $(OBJDIR)/corpus-manifest $(OBJDIR)/corpus-lock
 	set -e; for t in manifest lock; do \
 	  flag=; [ $$t = lock ] && flag=-DFUZZ_LOCK; \
-	  clang $(CFLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING $$flag tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $(OBJDIR)/libfuzz-$$t; \
+	  clang $(CFLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING $$flag tests/fuzz_tlasm.c manyan-std.c manyan-comp.c $(LDLIBS) -o $(OBJDIR)/libfuzz-$$t; \
 	  ASAN_OPTIONS=detect_leaks=0 $(OBJDIR)/libfuzz-$$t -max_total_time=$(FUZZ_TIME) -timeout=20 -rss_limit_mb=4096 -close_fd_mask=2 -print_final_stats=1 -artifact_prefix=$(OBJDIR)/$$t- $(OBJDIR)/corpus-$$t tests/fuzz_tlasm/$$t; \
 	done
 
 # A second check in one process prints what a first does, every global reset.
 $(OBJDIR)/manyan-again: tests/again.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/again.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/again.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 test-again: lint-reset $(OBJDIR)/manyan-again
 	python3 tests/spec_runner.py $(OBJDIR)/manyan-again --strict
@@ -220,7 +220,7 @@ $(OBJDIR)/manyan-parallel: $(SRC) $(HDR)
 # The decoded states' slots do not run together (tests/decoded.c).
 $(OBJDIR)/manyan-decoded: tests/decoded.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/decoded.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/decoded.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 test-decoded: $(OBJDIR)/manyan-decoded
 	$(OBJDIR)/manyan-decoded
@@ -230,11 +230,11 @@ test-decoded: $(OBJDIR)/manyan-decoded
 # process finds them.
 $(OBJDIR)/manyan-claims: tests/claims.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 $(OBJDIR)/manyan-orphans: tests/orphans.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/orphans.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/orphans.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 test-orphans: $(OBJDIR)/manyan-orphans
 	$(OBJDIR)/manyan-orphans
@@ -782,7 +782,7 @@ test-javascript: javascript/manyan.mjs
 	python3 tests/spec_runner.py "node $(abspath javascript/cli.js)" --strict --no-exec
 	cd javascript && node test.mjs
 
-# The Rust crates (crates/): manyan-sys builds the library, manyan.c and manyan-std.c,
+# The Rust crates (crates/): manyan-sys builds the library, manyan.c, manyan-std.c and manyan-comp.c,
 # from source; manyan wraps it.
 test-rust:
 	@broken=$$(find -L crates -type l); if [ -n "$$broken" ]; then echo "links to nothing: $$broken"; exit 1; fi
@@ -855,7 +855,8 @@ $(OBJDIR)/libmanyan.a: $(LIB_SRC) $(HDR)
 	@mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) -fPIC -c manyan.c -o $(OBJDIR)/libmanyan.o
 	$(CC) $(CFLAGS) -fPIC -c manyan-std.c -o $(OBJDIR)/libmanyan-std.o
-	rm -f $@ && $(AR) rcs $@ $(OBJDIR)/libmanyan.o $(OBJDIR)/libmanyan-std.o
+	$(CC) $(CFLAGS) -fPIC -c manyan-comp.c -o $(OBJDIR)/libmanyan-comp.o
+	rm -f $@ && $(AR) rcs $@ $(OBJDIR)/libmanyan.o $(OBJDIR)/libmanyan-std.o $(OBJDIR)/libmanyan-comp.o
 
 # The library and its headers alone; the manyan command is not installed.
 install: $(LIB) $(OBJDIR)/libmanyan.a

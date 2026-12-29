@@ -41,7 +41,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         binary = tmp / "manyan-proc"
-        subprocess.run(["cc", "-O1", "-w", str(src / "tests/proc.c"), str(src / "manyan-std.c"), "-lm", "-lpthread", "-o", str(binary)], check=True)
+        subprocess.run(["cc", "-O1", "-w", str(src / "tests/proc.c"), str(src / "manyan-std.c"), str(src / "manyan-comp.c"), "-lm", "-lpthread", "-o", str(binary)], check=True)
         for name, text in (("P", MODULE), ("Q", SMALL)):
             (tmp / f"{name}.tla").write_text(text)
             (tmp / f"{name}.cfg").write_text("INIT Init\nNEXT Next\n")
