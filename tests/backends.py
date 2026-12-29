@@ -658,10 +658,28 @@ def unsafe_entries(m):
     check(m.leftovers() == [], m.leftovers())
 
 
+def no_tools(m, deps):
+    """Manyan makes, reads and removes an install itself: it runs no chmod or
+    rm, and, built with its libraries (deps), no curl or tar either (#1013)."""
+    standard(m)
+    stubs, ran = m.base / "stubs", m.base / "tools.log"
+    stubs.mkdir()
+    for tool in ("chmod", "rm") + (("curl", "tar") if deps else ()):
+        (stubs / tool).write_text(f"#!/bin/sh\necho {tool} >> '{ran}'\nexit 99\n")
+        (stubs / tool).chmod(0o755)
+    m.env["PATH"] = f"{stubs}{os.pathsep}{m.env['PATH']}"
+    m.run("-backend-install", "tlc")
+    m.run("-backend-remove", "tlc")
+    check(not list((m.home / "backends").glob("tlc/*")), "tlc was not removed")
+    check(m.leftovers() == [], m.leftovers())
+    check(not ran.exists(), f"manyan ran: {ran.exists() and ran.read_text().split()}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
     ap.add_argument("--net", action="store_true")
+    ap.add_argument("--deps", action="store_true", help="MANYAN is built with CLI_DEPS=1")
     args = ap.parse_args()
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
@@ -670,6 +688,8 @@ def main():
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
+        (tmp / "no_tools").mkdir()
+        no_tools(Manyan(manyan, tmp / "no_tools"), args.deps)
         if args.net:
             net(manyan, tmp / "net")
     print("backends.py: passed")
