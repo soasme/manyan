@@ -1,0 +1,30 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ votes = (a1 :> {} @@ a2 :> {} @@ a3 :> {})
+/\ maxBal = (a1 :> -1 @@ a2 :> -1 @@ a3 :> -1)
+
+State 2: <acceptor(a1) line 132, col 24 to line 134, col 40 of module VoteProof>
+/\ votes = (a1 :> {} @@ a2 :> {} @@ a3 :> {})
+/\ maxBal = (a1 :> 4 @@ a2 :> -1 @@ a3 :> -1)
+
+State 3: <acceptor(a2) line 132, col 24 to line 134, col 40 of module VoteProof>
+/\ votes = (a1 :> {} @@ a2 :> {} @@ a3 :> {})
+/\ maxBal = (a1 :> 4 @@ a2 :> 4 @@ a3 :> -1)
+
+State 4: <acceptor(a1) line 135, col 24 to line 142, col 68 of module VoteProof>
+/\ votes = (a1 :> {<<4, "v1">>} @@ a2 :> {} @@ a3 :> {})
+/\ maxBal = (a1 :> 4 @@ a2 :> 4 @@ a3 :> -1)
+
+State 5: <acceptor(a2) line 135, col 24 to line 142, col 68 of module VoteProof>
+/\ votes = (a1 :> {<<4, "v1">>} @@ a2 :> {<<4, "v1">>} @@ a3 :> {})
+/\ maxBal = (a1 :> 4 @@ a2 :> 4 @@ a3 :> -1)
+
+State 6: <acceptor(a3) line 135, col 24 to line 142, col 68 of module VoteProof>
+/\ votes = (a1 :> {<<4, "v1">>} @@ a2 :> {<<4, "v1">>} @@ a3 :> {<<4, "v1">>})
+/\ maxBal = (a1 :> 4 @@ a2 :> 4 @@ a3 :> 4)
+
+116679 states generated, 36813 distinct states found, 23466 states left on queue.
+The depth of the complete state graph search is 7.
+exit 11

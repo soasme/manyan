@@ -1173,7 +1173,11 @@ Not supported, by decision, each for the reason given:
   them once the search ends, as a state not yet expanded has no
   `TLCGet("queue")` to give. A model that violates a liveness property, and
   an invariant in a state the search would expand later, is reported for the
-  property, as TLC does where a progress report comes first. A check that
+  property, as TLC does where a progress report comes first. The first
+  periodic liveness check runs at 1024 states; TLC's runs after about 3 s.
+  When a spec has both a deadlock and a liveness violation, the first error
+  reported can differ from TLC on short runs; `-lncheck final` reports the
+  same as TLC. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:
