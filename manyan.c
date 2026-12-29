@@ -13957,6 +13957,7 @@ static int is_noisy(Expr *e) {
 }
 
 static Cov *cov_forced(Def *d);
+static Cov *cov_own_arg(Env *b);
 static Value *force(Env *b) {
     if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
     if (b->v && !b->stateful) return b->v;
@@ -13969,6 +13970,7 @@ static Value *force(Env *b) {
        every later one reads, lazy if that applied it */
     Cov *at = cov_at;
     if (__builtin_expect(at != NULL, 0) && b->def && b->def->kind == D_FCN && b->def->local == 2) cov_at = cov_forced(b->def);
+    else if (__builtin_expect(at != NULL, 0) && b->def) cov_at = cov_own_arg(b);
     Value *v = b->def && b->def->kind == D_FCN ? fcndef_value(b->def, c) : eval(b->e, c);
     cov_at = at;
     if (b->perm == (arena == &perm_arena)) {
@@ -30918,6 +30920,7 @@ static Tok *cov_tok_before(Expr *x, int back) {
 }
 
 static void cov_walk(Expr *e, Cov *up, int kept);
+static int cov_in_recursive;   /* the recursive operators being walked */
 
 static int cov_let_fcn(Def *d) { return d && d->kind == D_FCN && d->local == 2; }
 
@@ -30964,8 +30967,10 @@ static void cov_walk_def(Def *d, Cov *up, int kept) {
     if (!d || (d->kind != D_OP && d->kind != D_FCN) || d->native || !d->body || ncov_walking == 256) return;
     for (int i = 0; i < ncov_walking; i++) if (cov_walking[i] == d) return;
     cov_walking[ncov_walking++] = d;
+    cov_in_recursive += d->recursive != 0;
     cov_walk(d->body, up, kept);
     for (int i = 0; i < d->nb; i++) cov_walk(d->bounds[i].set, up, 0);
+    cov_in_recursive -= d->recursive != 0;
     ncov_walking--;
 }
 
@@ -31034,6 +31039,8 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         n = cov_add(up, e);
         Expr *x = e->kind == K_EQ || e->kind == K_IN ? e->args[0] : NULL;
         n->primed = n->root->rel == 'N' && ((x && x->kind == K_PRIME && cov_var(x->args[0])) || (kept == 1 && cov_var(e)) || kept == 2);
+        /* TLC looks for primed expressions in no recursive operator (Spec.collectPrimedLocs): 2, unless one is elsewhere too */
+        if (n->primed && cov_in_recursive) n->primed = 2;
         n->unchanged = e->kind == K_UNCHANGED;
         n->kept = kept && cov_var(e);
     }
@@ -31136,7 +31143,9 @@ static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name, int whol
         pred = pred->def->body;
     }
     r->pred = pred;
+    cov_in_recursive += r->def && r->def->recursive;
     cov_walk(pred, r, 0);
+    cov_in_recursive -= r->def && r->def->recursive;
     return r;
 }
 
@@ -31235,6 +31244,11 @@ static void cov_build(void) {
     cov_add_checks(implied_inits, nimplied_inits, 'P');
     cov_add_checks(action_props, naction_props, 'P');
     cov_hll = NEWN(unsigned char, (size_t)nvars * 1024);
+    for (int i = 0; i < ncov; i++)
+        if (cov_all[i]->primed == 2) {   /* TLC marks by location */
+            cov_all[i]->primed = 0;
+            for (int j = 0; j < ncov; j++) if (cov_all[j]->e == cov_all[i]->e && cov_all[j]->primed == 1) cov_all[i]->primed = 1;
+        }
     arena = saved;
 }
 
@@ -31266,11 +31280,13 @@ struct CovArg {
     CovArg *prev;   /* the parameter's before this call, set back after it */
     CovArg *from;   /* the caller's, of the parameter passed on */
     Cov *node;
+    Cov *own;   /* a recursive call's argument: its node under that call */
     char used;
 };
 static CovArg cov_args[1024];   /* a call past these counts nothing */
 static int ncov_args;
 
+static int cov_recursive(Cov *n);
 static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     Def *d = e->def->replacement ? e->def->replacement : e->def;
     if (d->kind != D_OP || d->native) return;
@@ -31278,10 +31294,21 @@ static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     for (int i = 0; i < e->n && i < d->nparams && ncov_args < (int)(sizeof cov_args / sizeof *cov_args); i++) {
         Env *b = e->args[i]->kind == K_BOUND ? env_find(c.env, e->args[i]->def) : NULL;
         Cov *a = b && b->v && !b->stateful ? cov_find(n, e->args[i]) : NULL;
-        cov_args[ncov_args++] = (CovArg){d->params[i], d->params[i]->cov_arg, b ? e->args[i]->def->cov_arg : NULL, a == n ? NULL : a, 0};
+        /* TLC evaluates an argument under the call that passed it, also when a
+           recursive one's use of it is written under an outer call's */
+        Cov *own = NULL;
+        if (!b && n->e == e && cov_recursive(n))
+            for (Cov *k = n->kids; k; k = k->next) if (k->e == e->args[i]) own = k;
+        cov_args[ncov_args++] = (CovArg){d->params[i], d->params[i]->cov_arg, b ? e->args[i]->def->cov_arg : NULL, a == n ? NULL : a, own, 0};
     }
     /* only now: the arguments are the caller's, which may be the same parameters */
     for (int i = first; i < ncov_args; i++) cov_args[i].param->cov_arg = &cov_args[i];
+}
+
+/* Where b's expression counts: its own node, if a recursive call's argument. */
+static Cov *cov_own_arg(Env *b) {
+    CovArg *a = b->def->cov_arg;
+    return a && a->own && a->own->e == b->e ? a->own : cov_at;
 }
 
 /* The calls since the stack held `held` are over. */
@@ -31612,7 +31639,7 @@ static int worker_emit(void);
    after its mark; one that reaches the mark goes on as TLC's. */
 /* Whether n is a call under a call of the same definition, where the walk
    stopped: it has no body below it, so as TLC it is counted at each step
-   into it, which in Init no leaf does. */
+   into it, which no leaf does. */
 static int cov_recursive(Cov *n) {
     for (Cov *a = n->up; a; a = a->up)
         if (a->e && a->e->kind == K_CALL && a->e->def == n->e->def) return 1;
@@ -31634,7 +31661,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
     int held = ncov_args;
     if (!n) n = p;
     else if (e->kind >= K_CALL && e->kind <= K_INSTCALL) cov_bound_args(e, c, n);
-    if (gen_init && n->e == e && e->kind == K_CALL && cov_recursive(n)) cov_inc(&n->count, 1);
+    if (n->e == e && e->kind == K_CALL && cov_recursive(n)) cov_inc(&n->count, 1);
     if (e->kind == K_IN || e->kind == K_EQ) {
         int var = assignable(e->args[0], c, NULL);
         /* as TLC, which looks an assigned variable up and compares, evaluating only the right side */
