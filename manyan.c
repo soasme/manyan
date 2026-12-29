@@ -29461,6 +29461,7 @@ static void ly_write(Layout *l, uint64_t *w, int64_t at, int id) {
     if (l->kind == LY_ATOM) {
         int r = ly_rank_put(l, id);
         if (r < 0) ly_fail();
+        if (!l->bits) return;   /* one value: no word of its own, and at may be one past the state's */
         int64_t i = at >> 6, s = at & 63;   /* an atom's bits, fewer than 64, in one word or two */
         uint64_t m = ((uint64_t)1 << l->bits) - 1;
         w[i] = (w[i] & ~(m << s)) | (uint64_t)r << s;
