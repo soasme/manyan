@@ -72,7 +72,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-ftlc bless-ftlc test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install
+.PHONY: all lib test test-ftlc bless-ftlc test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install test-docs
 
 all: manyan
 
@@ -117,7 +117,7 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install
+test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-docs
 
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
@@ -907,9 +907,10 @@ $(OBJDIR)/libmanyan.a: $(LIB_SRC) $(HDR)
 	$(CC) $(CFLAGS) -fPIC -c manyan-std.c -o $(OBJDIR)/libmanyan-std.o
 	rm -f $@ && $(AR) rcs $@ $(OBJDIR)/libmanyan.o $(OBJDIR)/libmanyan-std.o
 
-# The library and its headers alone; the manyan command is not installed.
-install: $(LIB) $(OBJDIR)/libmanyan.a
-	install -d $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include
+# The manyan command, the library and its headers.
+install: manyan $(LIB) $(OBJDIR)/libmanyan.a
+	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include
+	install manyan $(DESTDIR)$(PREFIX)/bin/
 	install -m 644 $(OBJDIR)/libmanyan.a $(DESTDIR)$(PREFIX)/lib/
 	install $(LIB) $(DESTDIR)$(PREFIX)/lib/
 ifeq ($(SOEXT),dylib)
@@ -919,6 +920,9 @@ endif
 
 test-install:
 	python3 tests/install_runner.py
+
+test-docs:
+	python3 tests/docs_runner.py
 
 clean:
 	rm -f manyan libmanyan.so libmanyan.dylib javascript/manyan.mjs javascript/manyan.wasm
