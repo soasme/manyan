@@ -1248,8 +1248,8 @@ def forge(manyan, base):
     # in a directory whose name a URL would misread, which the host is not asked about
     odd = Repo(base, "odd")
     hidden.append(("o/odd", odd, odd.commit({**two, "a#b/X.jar": "$Format:%H$\n",
-                                             "a#b/.gitattributes": ".gitattributes export-ignore\nX.jar export-subst\n"},
-                                            "v1.0.0", files=["a#b/X.jar"])))
+                                             "a#b/.gitattributes": ".gitattributes export-ignore\nX.jar export-subst\n",
+                                             "tlasm.json": json.dumps({"tlasm": 1, "files": ["a#b/X.jar"]})}, "v1.0.0")))
 
     def publish(host, path, repo, commits):
         refs = web / host / f"{path}.git" / "info" / "refs"
