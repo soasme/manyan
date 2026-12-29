@@ -29,6 +29,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ROOT = Path(__file__).resolve().parent.parent
 NET_TAG = "202611060952"

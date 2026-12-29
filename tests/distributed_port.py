@@ -16,6 +16,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 
 TAKER = f"""#!{sys.executable}
 import os, socket, subprocess, sys
+import tmpdirs  # noqa: E402,F401  (#1744)
 args, taken = sys.argv[1:], os.path.join(os.path.dirname(__file__), "taken")
 if args[0] == "-coordinator" and not os.path.exists(taken):
     open(taken, "w").write(args[1])

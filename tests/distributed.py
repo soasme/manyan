@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 manyan, args = sys.argv[1], sys.argv[2:]
 for arg in args:

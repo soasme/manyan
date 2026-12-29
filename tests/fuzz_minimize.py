@@ -5,6 +5,7 @@ printed lasso is a fair behavior that violates a property, as manyan-sem
 (SEM) also says, and no lasso of fewer states is. For the latter the
 formulas are evaluated on a lasso here, with no tableau."""
 import os, random, re, subprocess, sys, tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 
 def holds(f, lasso, loop):
