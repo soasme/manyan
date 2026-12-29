@@ -23335,6 +23335,8 @@ static uint64_t least_fp_distance(void) {
     }
 }
 
+static uint64_t part_least_distance(void);   /* -partitions' states are the partitions' */
+
 /* TLC's report of success, with its estimates that two of the distinct
    states had one fingerprint: from their number, and, where that is not
    below 1E-10, or with -dfid, from the closest two found. */
@@ -23342,15 +23344,16 @@ static void report_success(int64_t generated, int64_t distinct) {
     limits_stop();   /* the verdict is in */
     begin_message(2193, M_INFO);
     printf("Model checking completed. No error has been found.\n");
-    double p = distinct * ((generated - distinct) / 18446744073709551616.0);
+    /* each of -fpwidth's further bits halves both */
+    double p = ldexp(distinct * ((generated - distinct) / 18446744073709551616.0), -32 * fp_more);
     char text[64];
     probability_text(p, text);
     printf("  Estimates of the probability that TLC did not check all reachable states\n"
            "  because two distinct states had the same fingerprint:\n"
            "  calculated (optimistic):  val = %s\n", text);
     if (p >= 1e-10 || (dfid_max >= 0 && generated)) {
-        uint64_t least = least_fp_distance();
-        snprintf(text, sizeof text, "%.1e", 1.0 / (double)(least ? least : 1));
+        uint64_t least = partitions ? part_least_distance() : least_fp_distance();
+        snprintf(text, sizeof text, "%.1e", ldexp(1.0 / (double)(least ? least : 1), -32 * fp_more));
         probability_text(strtod(text, NULL), text);
         printf("  based on the actual fingerprints:  val = %s\n", text);
     } else if (dfid_max >= 0)
@@ -33198,7 +33201,7 @@ static int merge_atoms(void) {
 
 enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DIST_DONE = 'D', DIST_ALIVE = 'A', DIST_END = 'E',
        /* with -partitions: states to add, expand some, end the level, a state's parent; and the replies */
-       DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P',
+       DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P', DIST_GAP = 'F',
        /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
           whether to use the links; a link's greeting; a level's end on a link */
        DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
@@ -33425,7 +33428,7 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         dist_batches[b].peer = -2;
     } else if (partitions && type == DIST_PORT && n == 4) {
         w->port = (int)dist_get32(&p) + 1;
-    } else if (partitions && (type == DIST_OUT || type == DIST_COUNT || type == DIST_PARENT || type == DIST_LINKED)) {
+    } else if (partitions && (type == DIST_OUT || type == DIST_COUNT || type == DIST_PARENT || type == DIST_GAP || type == DIST_LINKED)) {
         w->reply.n = 0;
         buf_add(&w->reply, p, n);
         w->got = type, w->held = 0;
@@ -34250,6 +34253,22 @@ static int part_serve(Buf *msg, Buf *out) {
             dist_u64(out, part_turn());
             dist_u64(out, part_n);
             dist_u32(out, (uint32_t)part_full);
+        } else if (type == DIST_GAP) {
+            /* the search is over: the set becomes its fingerprints in order */
+            uint64_t *fps = (uint64_t *)part_set, least = UINT64_MAX;
+            size_t n = 0;
+            for (size_t j = 0; j < part_cap; j++) {
+                if (j % 4096 == 0) part_alive();
+                if (part_set[j].fp) fps[n++] = part_set[j].fp;
+            }
+            part_cap = 0;
+            if (n) sort_fps(fps, n, 56);
+            for (size_t i = 1; i < n; i++) if (fps[i] - fps[i - 1] < least) least = fps[i] - fps[i - 1];
+            at = dist_begin(out, DIST_GAP);
+            dist_u64(out, n);
+            dist_u64(out, n ? fps[0] : 0);
+            dist_u64(out, n ? fps[n - 1] : 0);
+            dist_u64(out, least);
         } else if (type == DIST_ASK) {
             uint64_t fp = dist_get64(&p);
             at = dist_begin(out, DIST_PARENT);
@@ -34429,6 +34448,24 @@ static int64_t part_close(int64_t *held) {
         }
     }
     return added;
+}
+
+/* least_fp_distance, over the partitions' sets: their ranges are in order, so
+   the closest two are in one, or the last of one and the first of the next. */
+static uint64_t part_least_distance(void) {
+    uint64_t least = INT64_MAX, last = 0;
+    int any = 0;
+    for (int k = 0; k < partitions; k++) part_ask(k, part_begin(k, DIST_GAP));
+    for (int k = 0; k < partitions; k++) {
+        part_await(k);
+        const char *p = peers[part_peer[k]].reply.s;
+        uint64_t n = dist_get64(&p), first = dist_get64(&p), end = dist_get64(&p), within = dist_get64(&p);
+        if (!n) continue;
+        if (within < least) least = within;
+        if (any && first - last < least) least = first - last;
+        last = end, any = 1;
+    }
+    return least;
 }
 
 /* The search's store as it was with the initial states, n of them: what it
