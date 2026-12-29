@@ -17,6 +17,7 @@ top-level conjunction is checked one conjunct at a time. A
 violation the oracle misses at BOUND states is searched again at BOUND + 5. SYMMETRY is not covered
 (#523)."""
 import argparse, os, random, subprocess, tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("engine")

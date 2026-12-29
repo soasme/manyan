@@ -16,6 +16,7 @@ Exits 1 where a rewrite's verdict is not the one known."""
 import argparse, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 HOLDS, VIOLATED = 0, 13
 NO_VERDICT = {75, 150, 151, 255}

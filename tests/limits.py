@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 LONG = "\\A i, j \\in 1..100000 : i + j > %s"   # hours
 MODULE = """---- MODULE L ----
@@ -246,6 +247,50 @@ def early_check(engine, tmp):
     return None
 
 
+def file_limit_counted(engine, tmp):
+    """Under `ulimit -f`, -memory with workers, which counts shared memory in
+    a file, goes on without counting it; SIGXFSZ had ended the check (#1681)."""
+    write(tmp, {}, 100, "CHECK_DEADLOCK FALSE\n")
+    p, out = run(["sh", "-c", 'ulimit -f 1000; exec "$@"', "sh", *engine], tmp, ["-memory", "1000M", *WORKERS])
+    if p.returncode != 0 or "No error has been found" not in out:
+        return f"exit {p.returncode}:\n{out[-800:]}"
+
+
+def serialize_cut_short(engine, tmp):
+    """A Serialize that `ulimit -f` cuts short says so (#1686)."""
+    if os.name == "nt":
+        return None
+    t = Path(tmp)
+    (t / "IOUtils.tla").write_text("---- MODULE IOUtils ----\nSerialize(payload, dest, options) == TRUE\n====\n")
+    (t / "L.tla").write_text('---- MODULE L ----\nEXTENDS IOUtils, TLC, Naturals, Sequences\n'
+                             'D[n \\in 0..21] == IF n = 0 THEN "a" ELSE LET h == D[n-1] IN h \\o h\n'
+                             'ASSUME PrintT(Serialize(D[21], "o.txt", [format |-> "TXT", charset |-> "UTF-8", '
+                             'openOptions |-> <<"WRITE", "CREATE">>]).stderr)\n====\n')
+    (t / "L.cfg").write_text("")
+    p, out = run(["sh", "-c", 'ulimit -f 1000; exec "$@"', "sh", *engine], tmp, ["-allow-io"])
+    if "java.io.IOException: File too large" not in out:
+        return f"exit {p.returncode}: {out[-300:]!r}"
+    return None
+
+
+def gzip_stopped(engine, tmp):
+    """A gzip that stops before the value is written fails IOSerialize, which
+    the check reports; SIGPIPE had ended it with no report (#1665)."""
+    if os.name == "nt":
+        return None
+    t = Path(tmp)
+    (t / "gzip").write_text("#!/bin/sh\nexit 1\n")
+    (t / "gzip").chmod(0o755)
+    (t / "IOUtils.tla").write_text("---- MODULE IOUtils ----\nIOSerialize(val, absoluteFilename, compress) == TRUE\n====\n")
+    (t / "G.tla").write_text('---- MODULE G ----\nEXTENDS IOUtils, Integers\nASSUME IOSerialize([i \\in 1..100000 |-> i], "o.gz", TRUE)\n====\n')
+    (t / "G.cfg").write_text("")
+    env = dict(os.environ, PATH=f"{t}:{os.environ['PATH']}")
+    p = subprocess.run(engine + ["-allow-io", "G"], cwd=tmp, env=env, capture_output=True, text=True, timeout=60)
+    if p.returncode <= 0 or "\no.gz (" not in p.stdout:
+        return f"exit {p.returncode}: {p.stdout[-300:]!r}"
+    return None
+
+
 def capped(engine, tmp, parts, options):
     write(tmp, parts, n=100000000)
     p, out = run(SCOPE + engine, tmp, options, timeout=600)   # fills 400 MB, on a busy runner slowly
@@ -276,7 +321,7 @@ def main():
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit, file_limit_counted, serialize_cut_short, gzip_stopped)]
     if cgroups():
         cases += [(f"capped {name} {' '.join(options)}", lambda e, t, a=(parts, options): capped(e, t, *a)) for name, parts, options in CAPPED]
     else:

@@ -715,6 +715,19 @@ static int mcp_serve(const char *self) {
     }
 }
 
+/* Put in *out the integer n that follows option, if an int has it; as TLC,
+   another is refused, not cut short. Returns 0 then, the refusal printed: an
+   exit here would lose it under test-again. */
+static int int_option(const char *__null_terminated option, const char *__null_terminated n, int *out) {
+    long long v = integer_arg(option, n);
+    if (v < INT_MIN || v > INT_MAX) {
+        fprintf(stderr, "manyan: %s takes an integer from %d to %d, not %s\n", option, INT_MIN, INT_MAX, n);
+        return 0;
+    }
+    *out = (int)v;
+    return 1;
+}
+
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
 static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
@@ -776,11 +789,14 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-run-dir") == 0 && i + 1 < argc) o->run_dir = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(option, cli_arg(argc, argv, ++i)); o->seed_given = 1; }
-        else if (strcmp(option, "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-stack") == 0 && i + 1 < argc) {
+            if (!int_option(option, cli_arg(argc, argv, ++i), &o->stack)) return MANYAN_ERROR;
+        }
         else if (strcmp(option, "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-workers") == 0 && i + 1 < argc) {
             if (cli_casecmp(cli_arg(argc, argv, i + 1), "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if ((o->workers = (int)integer_arg(option, cli_arg(argc, argv, ++i))) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
+            else if (!int_option(option, cli_arg(argc, argv, ++i), &o->workers)) return MANYAN_ERROR;
+            else if (o->workers < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
         else if (strcmp(option, "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
@@ -1132,9 +1148,37 @@ static int tl_git(CliBuf *out, int quiet, const char *const *argv) {
 
 #define TL_GIT(out, quiet, ...) tl_git(out, quiet, (const char *const[]){"git", __VA_ARGS__, NULL})
 
+/* Removes path, a buffer of PATH_MAX, and what is under it, opening each
+   directory to its owner first (a checker's may not be writable) and following
+   no link; whether something of it stays. */
+static int cli_remove_at(char *path) {
+    struct stat st;
+    if (lstat(path, &st)) return errno != ENOENT;
+    if (!S_ISDIR(st.st_mode)) return unlink(path) != 0;
+    (void)chmod(path, (st.st_mode & 07777) | S_IRWXU);   /* if it cannot, what stays says so */
+    DIR *d = opendir(path);
+    size_t n = strlen(path);
+    /* a directory read while it loses entries may skip some: again, while some go */
+    for (int gone = 1; d && gone; rewinddir(d)) {
+        gone = 0;
+        for (struct dirent *e; (e = readdir(d));) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            if (snprintf(path + n, PATH_MAX - n, "/%s", e->d_name) < (int)(PATH_MAX - n)) gone |= !cli_remove_at(path);
+            path[n] = 0;
+        }
+    }
+    if (d) closedir(d);
+    return rmdir(path) != 0;
+}
+
+/* path's tree removed; whether something of it stays (#321, #1013). */
+static int cli_remove(const char *path) {
+    char at[PATH_MAX];
+    return snprintf(at, sizeof at, "%s", path) >= (int)sizeof at || cli_remove_at(at);
+}
+
 static void tl_clean(void) {
-    CliBuf out = {0};
-    if (tl_tmp) run_program((char *[]){"rm", "-rf", "--", tl_tmp, NULL}, &out, -1);
+    if (tl_tmp) cli_remove(tl_tmp);
 }
 
 /* A repository: on github.com or gitlab.com (forge 1 or 2) read over https,
@@ -1262,7 +1306,7 @@ static int tl_rewrites(const char *dir) {
         if (lstat(path, &st)) continue;
         if (S_ISDIR(st.st_mode)) rewrites = tl_rewrites(path);
         else if (S_ISREG(st.st_mode) && !strcmp(e->d_name, ".gitattributes") && (text = cli_read_file(path)))   /* no link is read; git reads none either */
-            rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident");
+            rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident") || strstr(text, "filter");
     }
     if (d) closedir(d);
     return rewrites;
@@ -1286,6 +1330,8 @@ static int tl_no_hidden(TlRepo *r, const char *commit, const char *top, const ch
     if (!lstat(tl_cat("%s/%s", top, name), &st)) return 1;
     char *key = tl_cat("\n%s %s\n", commit, name);
     if (r->asked && strstr(r->asked, key)) return 1;
+    /* a name a URL would read another way ("#", "?", "%") is git's to read */
+    if (name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-/")]) return 0;
     int local;
     const char *token = tl_token(r);
     char *base = tl_forge_url(r, &local), *url, *file = tl_cat("%s.attributes", r->dir);
@@ -1307,6 +1353,8 @@ static int tl_no_hidden_above(TlRepo *r, const char *commit, const char *top, co
         if (!tl_no_hidden(r, commit, top, tl_cat("%.*s", (int)(c + 1 - path), path))) return 0;
     return 1;
 }
+
+static int bk_safe(const char *root, const char *dir);
 
 /* commit's files in r->tree, from the host's archive of it; whether they were
    had as the commit has them. */
@@ -1333,6 +1381,9 @@ static int tl_archive(TlRepo *r, const char *commit) {
         if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "pax_global_header")) top = tl_cat("%s/%s", dir, e->d_name), entries++;
     if (d) closedir(d);
     if (entries != 1 || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
+    /* a link out of the archive is not the commit's to give: a build without
+       the libraries has tar unpack it, which keeps such a link */
+    if (!bk_safe(top, "")) return 0;
     /* a package's modules are listed from modules/ or the root */
     if (tl_rewrites(top) || !tl_no_hidden_above(r, commit, top, "modules/")) return 0;
     r->tree = top, r->had = cli_strdup(commit);
@@ -1570,7 +1621,11 @@ static void tl_save(const char *path, const char *text, size_t n) {
     struct stat st;
     char real[PATH_MAX];
     if (!lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real)) path = real;
-    if (!tl_stage(path, text, n) || rename(tl_staged(path), path)) tl_die("cannot write %s", path);
+    if (!tl_stage(path, text, n)) tl_die("cannot write %s", path);
+    if (rename(tl_staged(path), path)) {
+        remove(tl_staged(path));
+        tl_die("cannot write %s", path);
+    }
 }
 
 static void tl_save_json(const char *path, CliJson *j) {
@@ -1837,7 +1892,7 @@ static TlReq tl_dependency(const char *name, CliJson *d, const char *by, int loc
     if (!r.git || n != 1 || !r.spec) tl_die("%s: %s takes \"git\" and one of \"version\", \"tag\" and \"commit\"", by, name);
     if (!tl_url(r.git, local)) tl_die("%s: %s: not an https://, ssh:// or user@host:path URL: %s", by, name, r.git);
     size_t len = strlen(r.spec);
-    if (!strcmp(r.how, "tag") && (!len || tl_dashed(r.spec) || strpbrk(r.spec, " \t\n:"))) tl_die("%s: %s: not a tag: %s", by, name, r.spec);
+    if (!strcmp(r.how, "tag") && (!len || tl_dashed(r.spec) || strpbrk(r.spec, " \t\n\r\v\f:"))) tl_die("%s: %s: not a tag: %s", by, name, r.spec);
     if (!strcmp(r.how, "commit") && ((len != 40 && len != 64) || strspn(r.spec, "0123456789abcdef") != len))
         tl_die("%s: %s: not a commit's full name: %s", by, name, r.spec);
     return r;
@@ -2286,8 +2341,11 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             if (same && (!target || copy)) continue;
             if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
             if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
+            struct stat st;
+            /* a file no rename can replace; one named as a module was seen to above */
+            int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
             if (target && !copy) unlinkat(fd, tl_staged(name), 0);
-            if (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n)) {
+            if (taken || (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
                 while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
                 tl_die("cannot write %s", path);
             }
@@ -2295,7 +2353,10 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             staged[nstaged++] = name;
         }
     for (int i = 0; i < nstaged; i++)
-        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) tl_die("cannot write %s/%s", dir, staged[i]);
+        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) {
+            for (int left = i; left < nstaged; left++) unlinkat(fd, tl_staged(staged[left]), 0);
+            tl_die("cannot write %s/%s", dir, staged[i]);
+        }
     /* other files are removed only as the old lock listed them */
     for (int i = 0; i < old.n; i++)
         for (int k = 0; k < old.v[i].nfiles; k++) {
@@ -2822,17 +2883,6 @@ static const char *bk_dir(void) {
 }
 
 /* argv run, its standard output dropped and its errors shown; its status. */
-static int bk_call(char **argv) {
-    CliBuf out = {0};
-    return run_program(argv, &out, -1);
-}
-
-/* path's tree removed, made writable first (a checker's may not be): rm's status (#321). */
-static int bk_rm(const char *path) {
-    bk_call((char *[]){"chmod", "-R", "--", "u+rwX", (char *)path, NULL});
-    return bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}) || !access(path, F_OK);
-}
-
 static void bk_mkdirs(const char *path) {
     char *p = cli_strdup(path);
     for (char *s = p + 1; *s; s++)
@@ -2842,7 +2892,7 @@ static void bk_mkdirs(const char *path) {
 
 static char *bk_made[4];
 static int bk_nmade;
-static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) bk_rm(bk_made[i]); }
+static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) cli_remove(bk_made[i]); }
 
 /* A new directory in where, removed as this process exits. */
 static char *bk_scratch(const char *where) {
@@ -3077,7 +3127,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
         int e = errno;
         if ((have = bk_have(c))) return *have;   /* an install of the same made meanwhile (#320) */
         if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
-        if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
+        if (cli_remove(where)) bk_die("cannot remove %s, which is not this install", where);
     }
     return (BkChecker){c->name, c->version, index->release, c->sha, where};
 }
@@ -3400,7 +3450,18 @@ static int bk_run(int argc, char **argv) {
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
     char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
-    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version, 0);   /* @VERSION, from the pin's release if it is the pin's (#318) */
+    BkList index = bk_index_if(NULL, 0);
+    /* @VERSION, from the pin's release if it is the pin's (#318); a bare name,
+       the latest release's version (#1682), with no index the installed one. */
+    const char *dir = root ? root : "";
+    BkChecker *newest = !version && index.release ? bk_find(&index, name, NULL) : NULL;
+    if (newest) {
+        const char *release = NULL, *sha = NULL;
+        bk_pin(dir, name, &release, &sha);
+        version = newest->version;
+        if (release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
+    } else if (!version) dir = NULL;
+    BkChecker c = bk_resolve(dir, name, version, 0);
     CliJson *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = cli_json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
@@ -3408,9 +3469,10 @@ static void bk_pin_write(const char *name, const char *version) {
     const char *ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *orel = ov ? cli_json_str(old, "release") : NULL;
     CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
+    const char *kept = cli_json_str(h, bk_target());   /* also of an install the pin was not asked about (#1659) */
+    if (kept && strcmp(kept, c.sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; %s is left as it was", name, c.version, c.sha, kept, path);
     /* every system's hash in the release's index, so a pin made here protects
        the others; none it has is changed */
-    BkList index = bk_index_if(NULL, 0);
     if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
     if (!index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
     for (int i = 0; index.release && i < index.all->n; i++) {
@@ -3457,8 +3519,9 @@ static int bk_command(int argc, char **argv) {
             if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
             /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
             char *gone = bk_scratch(bk_dir());
-            bk_call((char *[]){"chmod", "u+rwx", where, NULL});   /* a directory moves only if writable */
-            if (rename(where, tl_cat("%s/old", gone)) || bk_rm(gone)) bk_die("cannot remove %s", where);
+            struct stat st;
+            if (!stat(where, &st)) (void)chmod(where, (st.st_mode & 07777) | S_IRWXU);   /* a directory moves only if writable */
+            if (rename(where, tl_cat("%s/old", gone)) || cli_remove(gone)) bk_die("cannot remove %s", where);
             bk_nmade--;
             return 0;
         }
@@ -3515,6 +3578,9 @@ static int run(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     atexit(cli_release);   /* first, so last: after what reads the command's memory */
+#ifdef SIGXFSZ
+    signal(SIGXFSZ, SIG_IGN);   /* a write past `ulimit -f` fails, and is told, as a full disk's (#1681) */
+#endif
     int status = run(argc, argv);
     /* What was printed is output too: a full disk loses it as it does a file's. */
     int e = fflush(stdout) ? errno : 0;

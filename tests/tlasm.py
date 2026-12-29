@@ -29,6 +29,10 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "specs/tlasm"))
+import tlasm_trace   # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 NET_TAG = "202611060952"
@@ -123,9 +127,11 @@ class Project:
         command, env = shim or ([self.manyan], ENV)
         lock = self.dir / "tlasm.lock"
         had = contents(lock)
+        record = tlasm_trace.recorder(self.dir, args, cwd)
         p = subprocess.run([*command, *args], cwd=cwd or self.dir, env=env, capture_output=True, text=True,
                            preexec_fn=cap if limit else None, timeout=600)
         out = p.stdout + p.stderr
+        record(p.returncode)
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
             check(s in out, f"{args}: no {s!r} in:\n{out}")
@@ -473,6 +479,18 @@ def shared_name(manyan, base):
     check((p.dir / "tlasm_modules/Lib.tla").is_file() and (p.dir / "tlasm.lock").is_file(), "-sync wrote nothing")
 
 
+def failed_rename(manyan, base):
+    """A rename that fails leaves nothing written and no temporary file (#1799)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"A.tla": module("A"), "X.jar": "jar", "tlasm.json": json.dumps({"tlasm": 1, "name": "lib", "files": ["X.jar"]})}, "v1.0.0")
+    deps = {"lib": {"git": lib.url, "version": "^1.0.0"}}
+    p = Project(manyan, base, "jar", deps)
+    p.run("-lock")
+    (p.dir / "tlasm_modules/X.jar").mkdir(parents=True)
+    p.fails("-sync", says=["cannot write tlasm_modules/X.jar"])
+
+
 def numbers(manyan, base):
     """A number of a manifest's is written back as it was (#633, #634)."""
     base.mkdir()
@@ -797,7 +815,7 @@ def refused(manyan, base):
                 "https://host/-p", "ext::sh -c x", "http://host/p", "/local/path", "git://host/p"]:
         p = Project(manyan, base, f"u{len(list(base.iterdir()))}", {"a": {"git": url, "version": "1"}})
         p.fails("-sync", says=["not an https://, ssh:// or user@host:path URL"])
-    for i, (dep, says) in enumerate([({"tag": "-x"}, "not a tag"), ({"commit": "-x"}, "not a commit"),
+    for i, (dep, says) in enumerate([({"tag": "-x"}, "not a tag"), ({"tag": "v1\r"}, "not a tag"), ({"tag": "v1\f"}, "not a tag"), ({"commit": "-x"}, "not a commit"),
                                      ({"tag": "a", "version": "1"}, "one of"), ({"version": "<2"}, "lower bound"), ({"version": ">1"}, "not a version range")]):
         repo = Repo(base, f"r{i}")
         repo.commit({"A.tla": module("A")}, "v1.0.0")
@@ -1223,7 +1241,9 @@ def forge(manyan, base):
     tools.mkdir()
     for tool in ("curl", "tar", "gzip", "rm"):   # all a Manyan built without the libraries runs
         os.symlink(shutil.which(tool), tools / tool)
-    lib, mods, crlf = Repo(base, "lib"), Repo(base, "mods"), Repo(base, "crlf")
+    lib, mods, crlf, link = Repo(base, "lib"), Repo(base, "mods"), Repo(base, "crlf"), Repo(base, "link")
+    os.symlink("/dev/zero", link.work / ".gitattributes")   # read, it would never end (#1658)
+    outward = link.commit({"Link.tla": module("Link")}, "v1.0.0")
     old = lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
     new = lib.commit({"Lib.tla": module("Lib", "New == 1")}, "v1.1.0", annotated=True)
     head = mods.commit({"modules/Mod.tla": module("Mod"), "Root.tla": module("Root")})
@@ -1239,6 +1259,11 @@ def forge(manyan, base):
     two = {"modules/A.tla": module("A"), "modules/B.tla": module("B")}
     hidden = [("o/hid", hid, hid.commit({**two, ".gitattributes": hiding % "modules/B.tla"}, "v1.0.0")),
               ("o/deep", deep, deep.commit({**two, "modules/.gitattributes": hiding % "B.tla"}, "v1.0.0"))]
+    # in a directory whose name a URL would misread, which the host is not asked about
+    odd = Repo(base, "odd")
+    hidden.append(("o/odd", odd, odd.commit({**two, "a#b/X.jar": "$Format:%H$\n",
+                                             "a#b/.gitattributes": ".gitattributes export-ignore\nX.jar export-subst\n",
+                                             "tlasm.json": json.dumps({"tlasm": 1, "files": ["a#b/X.jar"]})}, "v1.0.0")))
 
     def publish(host, path, repo, commits):
         refs = web / host / f"{path}.git" / "info" / "refs"
@@ -1264,8 +1289,12 @@ def forge(manyan, base):
     publish("gitlab.com", "g/sub/mods", mods, [head])
     publish("github.com", "o/crlf", crlf, [marked])
     publish("github.com", "o/linked", linked, [pointed])
+    # a filter (git-lfs's) may make the host's archive hold other bytes than the commit
+    lfs = Repo(base, "lfs")
+    publish("github.com", "o/lfs", lfs, [lfs.commit({"Lfs.tla": module("Lfs"), ".gitattributes": "*.tla filter=lfs\n"}, "v1.0.0")])
     for path, repo, commit in hidden:
         publish("github.com", path, repo, [commit])
+    publish("github.com", "o/link", link, [outward])
     env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
 
     def run(p, *args, status=0, says=()):
@@ -1325,9 +1354,9 @@ def forge(manyan, base):
         hashes = [p.read("tlasm.lock")["packages"][name]["hash"] for p in (over, direct)]
         check(hashes[0] == hashes[1], f"{name}: the two hashes: {hashes}")
 
-    # what only git can read needs it: another host, ssh, and attributes that
-    # change what an archive holds
-    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none"]):
+    # what only git can read needs it: another host, ssh, attributes that
+    # change what an archive holds, and a link out of one
+    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none", "https://github.com/o/link", "https://github.com/o/lfs"]):
         q = Project(manyan, base, f"q{i}", {"lib" if "crlf" not in url else "crlf": {"git": url, "version": "^1.0.0"}})
         run(q, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
 
@@ -1388,7 +1417,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
@@ -1400,6 +1429,7 @@ def main():
             real_sshd(manyan, tmp / "sshd")
         if args.net:
             community_net(manyan, tmp / "net")
+    check(tlasm_trace.check(manyan), "a command breaks the design, specs/tlasm")
     print("tlasm.py: passed")
 
 
