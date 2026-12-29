@@ -31553,6 +31553,15 @@ static int worker_emit(void);
 
 /* gen with coverage: a step through e is at its node, its continuation
    after its mark; one that reaches the mark goes on as TLC's. */
+/* Whether n is a call under a call of the same definition, where the walk
+   stopped: it has no body below it, so as TLC it is counted at each step
+   into it, which in Init no leaf does. */
+static int cov_recursive(Cov *n) {
+    for (Cov *a = n->up; a; a = a->up)
+        if (a->e && a->e->kind == K_CALL && a->e->def == n->e->def) return 1;
+    return 0;
+}
+
 static int gen_cov(Expr *e, Ctx c, Cont *k) {
     if (e->made == COV_MARK) return cov_rest((Cov *)((char *)e - offsetof(Cov, mark)), k);
     if (e->kind == X_LET && ncov_lets < 256) {   /* its definitions evaluated as they are referred to */
@@ -31568,6 +31577,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
     int held = ncov_args;
     if (!n) n = p;
     else if (e->kind >= K_CALL && e->kind <= K_INSTCALL) cov_bound_args(e, c, n);
+    if (gen_init && n->e == e && e->kind == K_CALL && cov_recursive(n)) cov_inc(&n->count, 1);
     if (e->kind == K_IN || e->kind == K_EQ) {
         int var = assignable(e->args[0], c, NULL);
         /* as TLC, which looks an assigned variable up and compares, evaluating only the right side */
