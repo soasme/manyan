@@ -1288,6 +1288,9 @@ def forge(manyan, base):
     publish("gitlab.com", "g/sub/mods", mods, [head])
     publish("github.com", "o/crlf", crlf, [marked])
     publish("github.com", "o/linked", linked, [pointed])
+    # a filter (git-lfs's) may make the host's archive hold other bytes than the commit
+    lfs = Repo(base, "lfs")
+    publish("github.com", "o/lfs", lfs, [lfs.commit({"Lfs.tla": module("Lfs"), ".gitattributes": "*.tla filter=lfs\n"}, "v1.0.0")])
     for path, repo, commit in hidden:
         publish("github.com", path, repo, [commit])
     publish("github.com", "o/link", link, [outward])
@@ -1352,7 +1355,7 @@ def forge(manyan, base):
 
     # what only git can read needs it: another host, ssh, attributes that
     # change what an archive holds, and a link out of one
-    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none", "https://github.com/o/link"]):
+    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none", "https://github.com/o/link", "https://github.com/o/lfs"]):
         q = Project(manyan, base, f"q{i}", {"lib" if "crlf" not in url else "crlf": {"git": url, "version": "^1.0.0"}})
         run(q, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
 
