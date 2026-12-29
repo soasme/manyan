@@ -351,6 +351,11 @@ test-mcp: manyan
 test-tlasm: manyan $(COMMUNITY)
 	python3 tests/tlasm.py ./manyan --community $(COMMUNITY)
 
+# A tlasm client's conformance suite, run on Manyan's own (tests/tlasm-conformance/README.md).
+.PHONY: test-tlasm-conformance
+test-tlasm-conformance: manyan
+	MANYAN=$(abspath manyan) tests/tlasm-conformance/run.sh tests/tlasm-conformance/adapters/manyan
+
 test-tlasm-net: manyan
 	python3 tests/tlasm.py ./manyan --net
 

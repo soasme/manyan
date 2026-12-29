@@ -1,0 +1,2 @@
+.gitattributes export-ignore
+modules/B.tla export-ignore

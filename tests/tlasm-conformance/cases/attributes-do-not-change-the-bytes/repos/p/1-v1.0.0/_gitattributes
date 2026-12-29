@@ -1,0 +1,1 @@
+*.tla export-subst eol=crlf ident
