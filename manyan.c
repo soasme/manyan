@@ -28663,10 +28663,17 @@ static int ly_made(Ln *x) {
     if (x->ndeps < 0 || !x->words) return 0;
     int same = x->made_gen == ly_cgen;
     for (int i = 0; same && i < x->ndeps - 1; i++) same = x->depv[i] == ly_frame[x->deps[i]];
-    if (same) return 1;
-    x->made_gen = ly_cgen;
-    for (int i = 0; i < x->ndeps - 1; i++) x->depv[i] = ly_frame[x->deps[i]];
-    return 0;
+    return same;
+}
+
+/* x's words made, whole, for this state and its inputs: not before, so that
+   a failure midway leaves them not made. */
+static LyPlace ly_made_now(Ln *x) {
+    if (x->ndeps > 0) {
+        x->made_gen = ly_cgen;
+        for (int i = 0; i < x->ndeps - 1; i++) x->depv[i] = ly_frame[x->deps[i]];
+    }
+    return (LyPlace){x->words, 0};
 }
 
 static LyPlace ly_place(Ln *x) {
@@ -28701,7 +28708,7 @@ static LyPlace ly_place(Ln *x) {
             ly_frame[x->slot] = ly_rid(l->sub[0], r);
             if (ly_b(x->a[1])) x->words[(1 + r) >> 6] |= (uint64_t)1 << ((1 + r) & 63);
         }
-        return (LyPlace){x->words, 0};
+        return ly_made_now(x);
     }
     case LN_IMAGE: {   /* the bits, by tab, of a[0]'s */
         if (ly_made(x)) return (LyPlace){x->words, 0};
@@ -28715,7 +28722,7 @@ static LyPlace ly_place(Ln *x) {
             int b = 1 + x->tab[r];
             x->words[b >> 6] |= (uint64_t)1 << (b & 63);
         }
-        return (LyPlace){x->words, 0};
+        return ly_made_now(x);
     }
     }
     ly_fail();
