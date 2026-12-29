@@ -2104,6 +2104,7 @@ struct Env {
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
     unsigned char unbound;   /* a LET's name in an action walked: TLC binds nothing for it (#843) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
+    unsigned char tlc_empty;   /* TLC's context here binds nothing yet (tlc_binds) */
 };
 
 /* An instance: the module instance definition and the context of the
@@ -3950,6 +3951,7 @@ struct Def {
     char state_kept;      /* of state level and no effect, kept for a state (state_def): 1 yes, 2 no, 0 unknown */
     int effectful;        /* one that had an effect as it was computed */
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
+    unsigned char tlceval;   /* def_tlceval: 0 not asked, 1 no, 2 yes */
     int scan_depth;       /* while def_scan scans it: its depth in the scan */
     unsigned scan_act;    /* while def_scan scans it: that scan's number */
     struct Def *scan_of;  /* a scan not whole: the definition, further out, it reached */
@@ -13728,6 +13730,31 @@ static Env *env_find(Env *env, Def *d) {
 }
 
 static int level_in(Expr *e, Ctx c);
+
+/* A context that binds something, for a definition without parameters
+   evaluated in one. */
+static const Env tlc_bound = {.perm = 1};
+
+/* Whether TLC's context at env binds anything, which decides if TLCEval
+   keeps a value: a parameter, a bound name, or a LET's definition without
+   parameters. TLC evaluates a definition without parameters in its
+   caller's context, and the first such one of a LET in the LET's. */
+static int tlc_binds(const Env *env) {
+    while (env && env->unbound) env = env->next;
+    return env && !env->tlc_empty;
+}
+
+static int expr_tlceval(Expr *e);
+
+/* Whether evaluating d, which takes no parameters, may reach a TLCEval in
+   the context d is evaluated in. */
+static int def_tlceval(Def *d) {
+    if (!d->tlceval) {
+        d->tlceval = 1;   /* also of a recursion met again */
+        if (expr_tlceval(d->body)) d->tlceval = 2;
+    }
+    return d->tlceval == 2;
+}
 static int level_in_bound(Expr *e, Ctx c);
 
 /* The level of a parameter op applied to args in c: that of the operator
@@ -14880,6 +14907,10 @@ static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     if (d->kind == D_VAR && !d->replacement) return decl_value(d, c, e);
     if (__builtin_expect(d->value != NULL, 0) && d->native && !d->replacement) return call_own(d, e->args, e->n, c, e);   /* the configuration's, D = v */
     if (d->intop && e->n == 2 && !d->replacement) return int_call(d, e, c);
+    /* One that reaches a TLCEval is of its caller's context: no kept value of it serves. */
+    if (__builtin_expect(d->tlceval != 1, 0) && !e->n && !strict && d->kind == D_OP && !d->native && !d->replacement &&
+        !d->value && d->local != 2 && !d->scoped && def_tlceval(d) && !constant_def(d))
+        return eval_body(d->body, (Ctx){tlc_binds(c.env) ? (Env *)&tlc_bound : NULL, c.inst});
     Value *vals[4];
     if (!d->replacement && plain_args(d, e, c, vals)) return call_native(d, e, vals, c);
     if (c.inst && d->cache && d->mod == root && !d->replacement) return d->cache;   /* the root module's, the same inside an instance */
@@ -14934,7 +14965,15 @@ static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
         if (v) return v;   /* NULL: as TLC's evaluation methods, it leaves this call to the definition */
         if (e->n && e->n == d->nparams) return native_left(d, e->args, e->n, c, NULL, inst);
     }
-    if (e->n == 0) { Ctx bare = {NULL, inst}; return call_own(d, NULL, 0, bare, e); }
+    if (e->n == 0) {
+        Ctx bare = {NULL, inst};
+        /* TLC's context binds an instance's parameters, and what the caller's does */
+        int bound = tlc_binds(c.env);
+        for (int i = 0; i < e->ndefs; i++) bound |= e->segs[i].n > 0;
+        if (bound && !strict && d->kind == D_OP && !d->native && !d->value && def_tlceval(d))
+            return eval_body(d->body, (Ctx){(Env *)&tlc_bound, inst});
+        return call_own(d, NULL, 0, bare, e);
+    }
     /* The arguments are evaluated in the caller's context. */
     Value *few[4], **vals = e->n <= 4 ? few : NEWN(Value *, e->n);
     if (plain_args(d, e, c, vals)) return call_native(d, e, vals, ic);
@@ -15819,10 +15858,20 @@ static __attribute__((noinline)) Value *ev_case(Expr *e, Ctx c) {
 
 /* The context of a LET's body. */
 static Ctx let_env(Expr *e, Ctx c) {
-    Env *env = c.env;
-    for (int i = 0; i < e->ndefs; i++) env = mk_thunk(e->defs[i], e->defs[i]->body, c, env);
+    Env *env = c.env, *first = NULL;   /* the first without parameters */
+    int empty = !tlc_binds(c.env);
+    for (int i = 0; i < e->ndefs; i++) {
+        env = mk_thunk(e->defs[i], e->defs[i]->body, c, env);
+        if (empty && !e->defs[i]->nparams) first = env, empty = 0;
+        env->tlc_empty = (unsigned char)empty;
+    }
     /* The definitions see each other: close them over the new environment. */
     for (Env *b = env; b != c.env; b = b->next) b->ctx_env = env;
+    if (first && !strict && def_tlceval(first->def)) {   /* TLC evaluates it in the LET's context */
+        Env *m = NEW(Env);
+        m->next = env, m->tlc_empty = 1, m->perm = lasting();
+        first->ctx_env = m;
+    }
     return (Ctx){env, c.inst};
 }
 
@@ -17899,7 +17948,7 @@ static void tlc_cache_behavior(Value **st) {
 static Value *tlceval_value(Expr *call, Value **a, Ctx c) {
     if (a) return tlceval_convert(a[0]);
     Expr *x = call->args[0];
-    if (strict || c.env || expr_level(x)) return tlceval_convert(eval(x, c));
+    if (strict || tlc_binds(c.env) || expr_level(x)) return tlceval_convert(eval(x, c));
     for (int i = 0; i < ntlc_cache; i++) if (tlc_cache[i].e == x) return tlc_cache[i].value;
     if (in_worker) worker_cannot();
     Value **st = cur_state, **next = next_state;
@@ -17925,6 +17974,20 @@ NATIVE(n_tlceval) {
     Value *v = tlceval_value(call, a, c);
     evaled_effects = evaled + (effects - seen);
     return v;
+}
+
+/* Whether e has a TLCEval, or a reference to a definition without
+   parameters that may reach one. */
+static int expr_tlceval(Expr *e) {
+    if (!e) return 0;
+    if ((e->kind == K_CALL || e->kind == K_INSTCALL) && e->def) {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        if (d->native == n_tlceval || (!e->n && d->kind == D_OP && !d->native && def_tlceval(d))) return 1;
+    }
+    if (e->kind == X_LET) for (int i = 0; i < e->ndefs; i++) if (def_tlceval(e->defs[i])) return 1;
+    for (int i = 0; i < e->n; i++) if (expr_tlceval(e->args[i])) return 1;
+    for (int i = 0; i < e->nb; i++) if (expr_tlceval(e->bounds[i].set)) return 1;
+    return 0;
 }
 
 NATIVE(n_tlccache) {
