@@ -699,7 +699,9 @@ again is undone first, so each expansion counts once. An invariant that
 sets a register is checked, once for each new state, by the worker that
 claims it, as TLC's: which workers have the register, and a count's split
 between them, are the scheduling's, and a postcondition reads worker 0's
-alone, as TLC does. Under `-strict`, `SYMMETRY`, a view, `-coverage` or `-coordinator`, and
+alone, as TLC does. Under `SYMMETRY` or a view, where several workers may
+check states taken for one, the first keeps what the invariant sets and
+the others' is undone. Under `-strict`, `-coverage` or `-coordinator`, and
 where the action set that register for the same state, Manyan checks the
 invariant itself, so worker 0 has what it set; for a stable answer, that a
 flag set on any state reads `TRUE` or a count is whole, use `-strict` (or
