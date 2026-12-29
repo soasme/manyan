@@ -355,6 +355,9 @@ A sync leaves `tlasm_modules/` holding exactly the lock's files.
    every other `.tla` file. The client names each file it restores that the
    lock already pinned, and each file it deletes that no lock had.
 
+A `tlasm_modules/` that is not a directory, such as a link to one, is refused:
+nothing is written or removed through it.
+
 A failed command changes nothing. `tlasm_modules/` is generated: an edit in
 it is lost at the next sync. To change a dependency, change its repository
 and depend on the change.

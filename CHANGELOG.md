@@ -1,5 +1,16 @@
 Unreleased:
 
+2026-12-29 0.38.1:
+
+Manyan 0.38.1 is a security fix: tlasm -sync no longer follows a symlinked tlasm_modules, which in a cloned repository could delete or overwrite files outside the project, such as ~/.profile. Please update. Install: https://manyan.julin.ai/install.sh
+
+Security:
+
+- tlasm refuses a tlasm_modules that is not a directory, such as a
+  symbolic link. Before, -sync followed one and could delete or overwrite
+  files outside the project, so running it in a cloned repository was
+  unsafe; 0.36.7 to 0.38.0 are affected (#1653).
+
 2026-12-29 0.38.0:
 
 Manyan 0.38.0: the checker is now a library and a separate command. New: -fpstop runs as far as RAM holds and resumes later, -partitions spreads states over -join workers, -fpwidth widens fingerprints; tlasm fetches GitHub and GitLab without git. Install: https://manyan.julin.ai/install.sh
