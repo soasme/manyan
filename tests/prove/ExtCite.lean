@@ -386,7 +386,7 @@ set_option maxHeartbeats 9000000 in
 theorem Two {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla []) | (intro s t; have late_0 := (Halved_steps M c h hA) s t; tla_bounded 1000000 (tla [])) | tla_capped (intro s t; have late_0 := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have late_0 := (Halved_steps M c h hA) s t; tla_bounded 400000 (tla [])) | tla_capped (intro s t; have late_0 := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)

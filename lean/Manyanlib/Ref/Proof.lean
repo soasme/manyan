@@ -2295,7 +2295,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
           -- a cited theorem's fact as it stands, an operator not unfolded in it: bounded at 1.3 times the
           -- most one that closed a step cost in `tests/prove` (301105 thousand heartbeats, EuclidEx)
-          let folded := if lates.isEmpty then "" else s!" | (intro s t; {inst}{lates}tla_bounded 1000000 (tla [{lookups}]))"
+          let folded := if lates.isEmpty then "" else s!" | (intro s t; {inst}{lates}tla_bounded 400000 (tla [{lookups}]))"
           s!" := by\n  first | {tla}{wide}{again}{folded}{later} | sorry\n"
       let cites := cites.filter fun f => !late.contains f || namesFact body f
       let hyps := cites.map fun f => match stmts.find? (·.1 == f) with

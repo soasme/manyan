@@ -400,7 +400,7 @@ set_option maxHeartbeats 9000000 in
 theorem Twice {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Twice { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_BNat»]) | (intro s t; have := hA s t; tla_bounded 2000000 (tla [«lookup_BNat»])) | (intro s t; have := hA s t; have late_0 := (Halved_steps M c h hA) s t; tla_bounded 1000000 (tla [«lookup_BNat»])) | tla_capped (intro s t; have := hA s t; have late_0 := (Halved_steps M c h hA) s t; tla [«lookup_BNat», «lookup_Half»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_BNat»]) | (intro s t; have := hA s t; tla_bounded 2000000 (tla [«lookup_BNat»])) | (intro s t; have := hA s t; have late_0 := (Halved_steps M c h hA) s t; tla_bounded 400000 (tla [«lookup_BNat»])) | tla_capped (intro s t; have := hA s t; have late_0 := (Halved_steps M c h hA) s t; tla [«lookup_BNat», «lookup_Half»]) | sorry
 
 /-- Twice, of its steps, in the module's definitions. -/
 theorem Twice_steps {U : Type} (M : Model U) (c : Consts U)

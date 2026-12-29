@@ -558,7 +558,7 @@ set_option maxHeartbeats 9000000 in
 theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_Inv»]) | (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla_bounded 1000000 (tla [«lookup_Init», «lookup_Inv»])) | tla_capped (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla [«lookup_Init», «lookup_Inv», «lookup_Double»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_Inv»]) | (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla_bounded 400000 (tla [«lookup_Init», «lookup_Inv»])) | tla_capped (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla [«lookup_Init», «lookup_Inv», «lookup_Double»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12 {U : Type} (M : Model U) (c : Consts U)
