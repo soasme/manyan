@@ -1,0 +1,34 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 6, col 11 to line 6, col 11 of module coverage_enabled_assigned>: 3
+<y line 6, col 14 to line 6, col 14 of module coverage_enabled_assigned>: 1
+<Init line 7, col 1 to line 7, col 4 of module coverage_enabled_assigned>: 1:1
+  line 7, col 9 to line 7, col 22 of module coverage_enabled_assigned: 1
+<Next line 8, col 1 to line 8, col 4 of module coverage_enabled_assigned>: 3:3
+  line 8, col 9 to line 8, col 13 of module coverage_enabled_assigned: 3
+  |line 8, col 9 to line 8, col 9 of module coverage_enabled_assigned: 4
+  line 8, col 18 to line 8, col 27 of module coverage_enabled_assigned: 3
+  line 8, col 32 to line 8, col 42 of module coverage_enabled_assigned: 3
+  line 9, col 16 to line 9, col 63 of module coverage_enabled_assigned: 3
+  line 10, col 16 to line 10, col 60 of module coverage_enabled_assigned: 3
+  |line 10, col 16 to line 10, col 52 of module coverage_enabled_assigned: 3
+  ||line 10, col 25 to line 10, col 29 of module coverage_enabled_assigned: 3
+  ||line 10, col 34 to line 10, col 51 of module coverage_enabled_assigned: 3
+<Compared line 11, col 1 to line 11, col 8 of module coverage_enabled_assigned>
+  line 11, col 13 to line 11, col 77 of module coverage_enabled_assigned: 4
+  |line 11, col 13 to line 11, col 69 of module coverage_enabled_assigned: 4
+  ||line 11, col 22 to line 11, col 27 of module coverage_enabled_assigned: 4
+  ||line 11, col 33 to line 11, col 42 of module coverage_enabled_assigned: 4
+  ||line 11, col 47 to line 11, col 57 of module coverage_enabled_assigned: 4
+  ||line 11, col 63 to line 11, col 68 of module coverage_enabled_assigned: 8
+<Kept line 12, col 1 to line 12, col 4 of module coverage_enabled_assigned>
+  line 12, col 9 to line 12, col 63 of module coverage_enabled_assigned: 4
+  |line 12, col 9 to line 12, col 55 of module coverage_enabled_assigned: 4
+  ||line 12, col 18 to line 12, col 22 of module coverage_enabled_assigned: 4
+  ||line 12, col 27 to line 12, col 44 of module coverage_enabled_assigned: 4
+  ||line 12, col 49 to line 12, col 54 of module coverage_enabled_assigned: 4
+End of statistics.
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0

@@ -19136,7 +19136,10 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
         /* TLC resolves a substituted variable it keeps without counting the substitute */
         Cov *at = cov_at;
         if (e == unchanged_subst) cov_at = NULL;
+        /* ENABLED counts a variable each time it is reached, kept or not */
+        if (gen_emit == enabled_emit) cov_comparing++;
         Value *v = var >= 0 ? eval(e, c) : NULL;
+        if (gen_emit == enabled_emit) cov_comparing--;
         cov_at = at;
         if (var >= 0 && !gen_target[var]) return gen_assign(var, v, k);
         if (var >= 0 && !veq(gen_target[var], v)) {   /* as TLC's processUnchangedImplVar */
@@ -31056,6 +31059,8 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
         n = cov_add(up, e);
         Expr *x = e->kind == K_EQ || e->kind == K_IN ? e->args[0] : NULL;
         n->primed = n->root->rel == 'N' && ((x && x->kind == K_PRIME && cov_var(x->args[0])) || (kept == 1 && cov_var(e)) || kept == 2);
+        /* ENABLED counts no assignment or comparison, only what it evaluates */
+        for (Cov *a = up; a && n->primed; a = a->up) if (a->e && a->e->kind == K_ENABLED) n->primed = 0;
         n->unchanged = e->kind == K_UNCHANGED;
         n->kept = kept && cov_var(e);
     }
@@ -31269,7 +31274,7 @@ static Cov *cov_find(Cov *n, Expr *e) {
     for (Cov *a = n; a; a = a->up)
         for (Cov *k = a->kids; k; k = k->next) {
             if (k->e == e) return k->same ? k->same : k;
-            if (!k->e || k->e->made == COV_PAIR) for (Cov *g = k->kids; g; g = g->next) if (g->e == e) return g;
+            if (!k->e || k->e->made == COV_PAIR || (a->unchanged && k->e->kind == X_TUPLE)) for (Cov *g = k->kids; g; g = g->next) if (g->e == e) return g;
             /* a LET function's body and set, under its constructor, which
                may itself be under the reference that applies it */
             Cov *f = k->e && k->e->kind == K_CALL && cov_let_fcn(k->e->def) ? k->kids : k->e && k->e->kind == X_FCN ? k : NULL;
@@ -31619,7 +31624,7 @@ static int cov_rest(Cov *leaf, Cont *k) {
     if (first && leaf->e && leaf->e->kind == K_CDOT) return stop;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
+    if (!gen_init && gen_emit != enabled_emit && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
