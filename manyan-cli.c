@@ -1364,6 +1364,13 @@ static int tl_no_hidden_above(TlRepo *r, const char *commit, const char *top, co
 
 static int bk_safe(const char *root, const char *dir);
 
+/* Whether file starts as a gzip stream does: unpacking takes a zip or a plain
+   tar too, and neither is the .tar.gz asked for. */
+static int tl_gzipped(const char *file) {
+    const char *text = cli_read_file(file);
+    return text && cli_read_size > 2 && (unsigned char)text[0] == 0x1f && (unsigned char)text[1] == 0x8b;
+}
+
 /* commit's files in r->tree, from the host's archive of it; whether they were
    had as the commit has them. */
 static int tl_archive(TlRepo *r, const char *commit) {
@@ -1379,7 +1386,7 @@ static int tl_archive(TlRepo *r, const char *commit) {
                                         : tl_cat("%s/%s/-/archive/%s/%s-%s.tar.gz", base, r->path, commit, name, commit);
         else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/tarball/%s", r->path, commit);
         else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", tl_project(r->path), commit);
-        if (!tl_fetch_url(url, file, local, token) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
+        if (!tl_fetch_url(url, file, local, token) || !tl_gzipped(file) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
     }
     /* the archive's one directory is the commit's root */
     char *top = NULL;

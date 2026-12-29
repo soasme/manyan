@@ -1294,6 +1294,12 @@ def forge(manyan, base):
     # a filter (git-lfs's) may make the host's archive hold other bytes than the commit
     lfs = Repo(base, "lfs")
     publish("github.com", "o/lfs", lfs, [lfs.commit({"Lfs.tla": module("Lfs"), ".gitattributes": "*.tla filter=lfs\n"}, "v1.0.0")])
+    # an archive that is a plain tar, not the .tar.gz asked for
+    bare = Repo(base, "bare")
+    tagged = bare.commit({"Bare.tla": module("Bare")}, "v1.0.0")
+    publish("github.com", "o/bare", bare, [tagged])
+    archive = web / "github.com" / "o/bare" / "archive" / f"{tagged}.tar.gz"
+    archive.write_bytes(gzip.decompress(archive.read_bytes()))
     for path, repo, commit in hidden:
         publish("github.com", path, repo, [commit])
     publish("github.com", "o/link", link, [outward])
@@ -1368,7 +1374,7 @@ def forge(manyan, base):
 
     # what only git can read needs it: another host, ssh, attributes that
     # change what an archive holds, and a link out of one
-    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none", "https://github.com/o/link", "https://github.com/o/lfs"]):
+    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none", "https://github.com/o/link", "https://github.com/o/lfs", "https://github.com/o/bare"]):
         q = Project(manyan, base, f"q{i}", {"lib" if "crlf" not in url else "crlf": {"git": url, "version": "^1.0.0"}})
         run(q, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
 
