@@ -18943,11 +18943,8 @@ static int assignable(Expr *lhs, Ctx c, Inst *pc) {
 
 /* Init fills the current state: what the fast forms keep of it is of
    another, each time a variable's value changes (fr_kept). */
-static void cov_stored(Value *v);
-
 static int gen_assign(int var, Value *v, Cont *k) {
     int now = gen_target == cur_state;
-    if (coverage >= 0) cov_stored(v);
     gen_target[var] = v, fast_stamp += now;
     int r = gen_cont(k);
     gen_target[var] = NULL, fast_stamp += now;
@@ -30287,6 +30284,8 @@ static void print_unspecified(Value **st) {
     end_message(2109);
 }
 
+static void cov_successor(Value **st);
+
 static int init_emit(void) {
     for (int i = 0; i < nvars; i++)
         if (!succ[i]) {
@@ -30302,6 +30301,7 @@ static int init_emit(void) {
         violation = check_initial(st);
         return violation != 0;
     }
+    if (coverage >= 0) cov_successor(st);
     error_state = st;
     uint64_t fp = fingerprint(st, cur_level + 1);
     error_state = NULL;
@@ -30715,6 +30715,7 @@ static int next_emit(void) {
     if (have_fp) {
         int found = fp_find(fp, st, cur_level + 1);
         if (found >= 0) {
+            if (coverage >= 0) cov_successor(st);
             if (ntemporal_props) add_edge(expanding, found, cur_action);
             if (dump_file) dump_edge(expanding, state_fp(found), cur_action);
             violation_fresh = 0;
@@ -30749,6 +30750,7 @@ static int next_emit(void) {
         }
         return action_violated(st);
     }
+    if (coverage >= 0) cov_successor(st);
     if (!have_fp) {
         fingerprinting = 1;
         fp = fingerprint(st, cur_level + 1);
@@ -31293,9 +31295,36 @@ static void cov_fcnset(Cov *n, Value *v) {
     cov_inc(&n->cost, d * p);
 }
 
-/* As TLC, storing v in a state expands each SUBSET, [S -> T], record set
-   and \X in it, once: each costs its elements, and the others than SUBSET
-   what their enumeration takes of their parts. */
+/* What TLC's enumeration of v, a set it keeps lazy, costs v and its parts. */
+static void cov_expand(Value *v) {
+    if (v->kind != V_LAZY) return;
+    Cov *n = v->u.l.cov;
+    if (v->lazy == L_FILTER) {
+        Value *of = v->u.l.a;
+        if (of->kind == V_SET && of->u.set.product) of = of->u.set.product;   /* S \X T, kept */
+        if (of->kind != V_LAZY) return;
+        int64_t tested = set_size(of);
+        if (n && tested >= 0) cov_inc(&n->cost, tested);
+        cov_expand(of);
+    } else if (!n) {
+        return;
+    } else if (v->lazy == L_FCNSET) {
+        cov_fcnset(n, v);
+    } else if (v->lazy == L_RCDSET || v->lazy == L_TIMES) {   /* an odometer, the last fastest */
+        int64_t size = set_size(v), upto = 1;
+        if (size <= 0) return;
+        cov_inc(&n->cost, size * v->n);
+        for (int i = 0; i < v->n; i++) {
+            Value *part = v->u.l.names[v->n + i];
+            int64_t m = set_size(part);
+            upto *= m;
+            if (part->kind == V_SET && part->u.set.cost) cov_inc(part->u.set.cost, 1 + upto + (i ? upto / m : 0));
+        }
+    }
+}
+
+/* As TLC, a successor that holds v expands each set it keeps lazy, once:
+   that costs its enumeration and one for each of its elements. */
 static void cov_stored(Value *v) {
     switch (v->kind) {
     case V_TUPLE: case V_FCN:
@@ -31308,37 +31337,21 @@ static void cov_stored(Value *v) {
     case V_LAZY: break;
     default: return;
     }
-    if (v->lazy == L_FILTER) {   /* of a SUBSET: one for each it tests and each it keeps */
-        Value *of = v->u.l.a;
-        Cov *f = v->u.l.cov;
-        if (!f || of->kind != V_LAZY || of->lazy != L_SUBSET) return;
-        v->u.l.cov = NULL;
-        int64_t tested = set_size(of);
-        if (tested < 0) return;
-        Cov *at = cov_at;
-        cov_at = f;   /* the predicate, evaluated here, counts under the filter */
-        cov_inc(&f->cost, tested + enumerate(v)->n);
-        cov_at = at;
-        return;
-    }
-    if (v->lazy != L_SUBSET && v->lazy != L_FCNSET && v->lazy != L_RCDSET && v->lazy != L_TIMES) return;
-    Cov *n = v->u.l.cov;
+    if (v->lazy != L_SUBSET && v->lazy != L_FCNSET && v->lazy != L_RCDSET && v->lazy != L_TIMES && v->lazy != L_FILTER) return;
+    Cov *n = v->u.l.cov, *at = cov_at;
     if (!n) return;
-    v->u.l.cov = NULL;
-    int64_t size = set_size(v);
-    if (size < 0) return;   /* TLC fails enumerating it */
-    if (v->lazy == L_SUBSET) cov_inc(&n->cost, size);
-    else if (v->lazy == L_FCNSET) cov_fcnset(n, v), cov_inc(&n->cost, size);
-    else if (size) {   /* the parts, an odometer, the last fastest */
-        cov_inc(&n->cost, size * (v->n + 1));
-        int64_t upto = 1;
-        for (int i = 0; i < v->n; i++) {
-            Value *part = v->u.l.names[v->n + i];
-            int64_t m = set_size(part);
-            upto *= m;
-            if (part->kind == V_SET && part->u.set.cost) cov_inc(part->u.set.cost, 1 + upto + (i ? upto / m : 0));
-        }
+    cov_at = n;   /* a filter's predicate, evaluated here, counts under it */
+    int64_t size = v->lazy == L_FILTER ? enumerate(v)->n : set_size(v);
+    if (size >= 0) {   /* else TLC fails enumerating it */
+        cov_expand(v);
+        cov_inc(&n->cost, size);
+        v->u.l.cov = NULL;
     }
+    cov_at = at;
+}
+
+static void cov_successor(Value **st) {
+    for (int i = 0; i < nvars; i++) cov_stored(st[i]);
 }
 
 /* A LET definition's value, as TLC's, at a reference e made from n: of a
@@ -32660,6 +32673,7 @@ static int worker_emit(void) {
     Found f = {cur_action, CONSTRAINED};
     if (check_list(constraints, nconstraints, succ) < 0 &&
         (gen_init || check_actions(action_constraints, naction_constraints, cur_state, succ) < 0)) {
+        if (coverage >= 0) cov_successor(succ);
         uint64_t fp = emit_fp_known ? emit_fp : fingerprint(succ, cur_level + 1);   /* fast_emit's */
         if (!fp || (!gen_init && check_actions(action_props, naction_props, cur_state, succ) >= 0)) { w_clean = 0; return 1; }
         f.seen = fp_find(fp, NULL, 0);
