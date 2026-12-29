@@ -1433,6 +1433,7 @@ static char *tl_staged(const char *path) { return tl_cat("%s.tmp%ld", path, (lon
 /* Writes tl_staged(path), of path's mode, which a failure removes. */
 static int tl_stage(const char *path, const char *text, size_t n) {
     char *tmp = tl_staged(path);
+    remove(tmp);   /* a link planted there is not written through */
     FILE *f = fopen(tmp, "wb");
     struct stat st;
     int ok = f && (stat(path, &st) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
@@ -2030,6 +2031,7 @@ static int tl_symlinked(const char *path) {
 /* Whether tlasm_modules holds ps's files, each package's of its hash, and
    no other .tla file: a member's as links, a git package's as files. */
 static int tl_installed(const char *dir, TlPackages ps) {
+    if (tl_symlinked(dir)) return 0;   /* tl_install refuses it */
     DIR *d = opendir(dir);
     int same = 1;
     for (const char *file; same && (file = tl_next_module(d));) same = tl_listed(ps, file);
@@ -2056,6 +2058,10 @@ static int tl_installed(const char *dir, TlPackages ps) {
    a directory named as a module that could not give way to the change. */
 static void tl_install(const char *dir, TlPackages ps, TlPackages old, int current) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
+    /* what is written and removed there is the project's: never another
+       directory's, through a link a repository holds (#1653) */
+    struct stat at;
+    if (lstat(dir, &at) || !S_ISDIR(at.st_mode)) tl_die("%s is not a directory: remove it, then run manyan -sync", dir);
     DIR *had_dirs = opendir(dir);
     for (const char *file; (file = tl_next_module(had_dirs));) {
         char *path = tl_cat("%s/%s", dir, file);
