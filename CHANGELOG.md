@@ -1,7 +1,5 @@
 Unreleased:
 
-- manyan-sem proof: an instance of a module with WF_ is proved as written, as
-  InstEn, where it was proved of its flattening only (#1008).
 - manyan-sem prove: prove the parts of a tuple known by membership or equality,
   as `t[1]` of `t \in {<<1, 2>>}` or `t \in S \X T` (#180).
 - manyan-sem prove: read a `PICK` of a tuple, `PICK <<a, b>> \in S : p`, which
