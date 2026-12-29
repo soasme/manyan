@@ -5,7 +5,8 @@
 # fails the run. The release before, built here too, is timed in turn with
 # this one: a runner's speed is in both, so only that table says whether
 # Manyan got slower (#774): a program much slower than the release before's
-# fails the run too (#1768), but one allow_slower names.
+# fails the run too, if it is again when measured again (#1768), but one
+# allow_slower names.
 name: bench
 
 on:

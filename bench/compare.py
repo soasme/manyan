@@ -14,8 +14,8 @@ With --base, an earlier release's binary, it and ENGINE run in turn, so both
 meet the same machine at the same time, and a second table gives the change
 in ENGINE's time. Two reports' times differ by the machines they ran on too.
 A spec that takes SLOWER longer than the base's, and SLOWER_SECONDS more,
-fails the run, unless --allow-slower, a comma-separated list, names it: a
-cost meant.
+is measured again, and fails the run if it does both times, unless
+--allow-slower, a comma-separated list, names it: a cost meant.
 """
 import argparse
 import os
@@ -118,8 +118,14 @@ def main():
                            f"| {change(wasn, oursn, wasn_out, reference)} |")
             print(changes[-1], flush=True)
             for workers, was, now, output in ((1, was1, ours1, was1_out), (cores, wasn, oursn, wasn_out)):
-                if output == reference and slower(was, now):
-                    slowed.append((path.stem, workers, (now / was - 1) * 100))
+                if output != reference or not slower(was, now):
+                    continue
+                flags = ["-workers", str(cores)] if workers > 1 else []
+                (again, _), (base_again, _) = measure([[e, *flags] for e in engines], path, args.runs)
+                if slower(base_again, again):
+                    slowed.append((path.stem, workers, (now / was - 1) * 100, (again / base_again - 1) * 100))
+                else:
+                    print(f"{path.stem} with {workers} worker(s) was slower once, not again", flush=True)
     report = args.report
     head = report.read_text().split("<!-- results -->")[0] if report.exists() else "# Benchmark\n\n"
     against = ""
@@ -134,10 +140,10 @@ def main():
                       f"| spec | distinct states | TLC | Manyan | speedup | TLC ({cores}) | Manyan ({cores}) | speedup |\n"
                       "|---|---:|---:|---:|---:|---:|---:|---:|\n"
                       + "\n".join(rows) + "\n" + against)
-    for name, workers, percent in slowed:
+    for name, workers, percent, again in slowed:
         meant = name in allowed
         failed |= not meant
-        print(f"{name} with {workers} worker(s) is {percent:.0f}% slower than {args.base_name}"
+        print(f"{name} with {workers} worker(s) is {percent:.0f}% slower than {args.base_name}, {again:.0f}% measured again"
               + (", allowed" if meant else ""))
     return 1 if failed else 0
 
