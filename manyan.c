@@ -29939,7 +29939,7 @@ static void ids_drop(void) {
     scratch_resets++;   /* a value's address may now be another's */
 }
 static int dump_actions, dump_text;   /* dump_actions: the MANYAN_DUMP_* options; dump_text: -dump FILE, each state as a trace prints it */
-static char *dump_path;   /* the dot file, to copy to its snapshot */
+static const char *dump_path;   /* the dot file, to copy to its snapshot */
 /* The actions coloured, in the order their first steps were written: TLC's
    colour of the ith is i + 2. */
 static const char **dump_colors;
