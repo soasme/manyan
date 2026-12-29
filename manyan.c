@@ -3031,7 +3031,8 @@ static Value *enumerate_lazy(Value *s) {
                     list_add(&out, sub), bounded(out.n);
                 } while (next_combination(c, (int)k, base->n));
             }
-        } else if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
+        } else if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET || in->lazy == L_RCDSET || in->lazy == L_TIMES))
+            each_filtered(s, bounded_keep, &out);
         else if (in->kind == V_INTERVAL) {   /* its integers in turn, as TLC: none held but those kept */
             for (int64_t i = in->u.range.lo, more = i <= in->u.range.hi; more; more = i < in->u.range.hi, i += more) {   /* to INT64_MAX, not past */
                 Value *v = mk_int(i);
