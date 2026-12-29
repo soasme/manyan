@@ -95,14 +95,15 @@ struct ManyanCompNode {
     int (*bool_id)(int b); int (*int_id)(int64_t v); int64_t (*dot)(void *ln, int id); int64_t (*toint_rank)(void *ln, int k); \
     int (*rank_id)(void *layout, int id); int (*rank_put)(void *layout, int id); \
     void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
-    void (*place)(void *ln, uint64_t **w, int64_t *at);
+    void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is);
 typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
 
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
 
 ManyanCompUnit *manyan_comp_unit(int nvars, const int64_t *var_bits);   /* each variable's packed bits */
-/* Writes action root's code as the function name(void), returning 1; 0
-   if it has a statement the code cannot run, writing nothing. */
+/* Writes action root's code as the function name(void), returning 1; 0,
+   writing nothing, out of memory. A statement it does not write is the
+   checker's, through the api's gen. */
 int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *root, const char *name);
 /* The unit's C, with comp_init(const ManyanCompApi *, void *const *t),
    t the checker's nodes it names (*ln, *nln of them), freeing it; NULL if

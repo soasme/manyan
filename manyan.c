@@ -29804,10 +29804,15 @@ static int cr_rank_put(void *l, int id) { return ly_rank_put(l, id); }
 static void cr_write(void *l, uint64_t *w, int64_t at, int id) { ly_write(l, w, at, id); }
 static void cr_write_int(void *l, uint64_t *w, int64_t at, int64_t v) { ly_write_int(l, w, at, v); }
 static void cr_place(void *x, uint64_t **w, int64_t *at) { LyPlace p = ly_place(x); *w = p.w, *at = p.at; }
+static void cr_gen(void *s, int nk, void *const *ks, const int *is) {   /* k: ks[i]'s conjuncts from is[i], in turn */
+    LyK c[nk + 1], *k = NULL;
+    for (int i = nk - 1; i >= 0; i--) c[i] = (LyK){ks[i], is[i], k, 0}, k = &c[i];
+    ly_gen(s, k);
+}
 static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
                                cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
-                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place};
+                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen};
 
 /* x as the compiler takes it. */
 static ManyanCompNode *ly_comp_node(Ln *x) {

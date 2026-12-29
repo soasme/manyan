@@ -142,7 +142,6 @@ struct ManyanCompUnit {
     Made *made;         /* each function written, by what it runs */
     int nmade, capmade;
     int nfn;
-    int cannot;         /* the action being written has a statement the code cannot run */
 };
 
 ManyanCompUnit *manyan_comp_unit(int nvars, const int64_t *var_bits) {
@@ -502,6 +501,13 @@ static int cont_fn(ManyanCompUnit *u, const Kont *k, int nk, const char *as) {
     return fn;
 }
 
+/* s, then k, by the interpreter (ly_gen), k its chain of LyK. */
+static void interpreted(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, const Kont *k, int nk) {
+    put(t, "void *ks[%d]; int is[%d];\n", nk + 1, nk + 1);
+    for (int i = 0; i < nk; i++) put(t, "ks[%d] = T[%d], is[%d] = %d;\n", i, tnum(u, k[i].s->ln), i, k[i].i);
+    put(t, "A->gen(T[%d], %d, ks, is);\n", tnum(u, s->ln), nk);
+}
+
 /* ly_gen: s, then k. */
 static void gen_body(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, const Kont *k, int nk, const char *as) {
     switch (s->op) {
@@ -524,7 +530,7 @@ static void gen_body(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, const 
         return;
     }
     case SN_FORALL:
-        if (!s->plain) { u->cannot = 1; return; }   /* a body that generates: the interpreter's */
+        if (!s->plain) { interpreted(u, t, s, k, nk); return; }   /* a body that generates */
         put(t, "if (!f%d()) return;\n", formula_fn(u, s, 1, as));
         cont_body(u, t, k, nk, as);
         return;
@@ -577,7 +583,7 @@ static void gen_body(ManyanCompUnit *u, Text *t, const ManyanCompNode *s, const 
         return;
     }
     }
-    u->cannot = 1;
+    interpreted(u, t, s, k, nk);
 }
 
 static int gen_fn(ManyanCompUnit *u, const ManyanCompNode *s, const Kont *k, int nk, const char *as) {
@@ -637,12 +643,12 @@ static int formula_fn(ManyanCompUnit *u, const ManyanCompNode *s, int by_gen, co
 int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *root, const char *name) {
     Text code = u->code, protos = u->protos;
     int nfn = u->nfn, nmade = u->nmade, nln = u->nln;
-    u->code = (Text){0}, u->protos = (Text){0}, u->cannot = 0;
+    u->code = (Text){0}, u->protos = (Text){0};
     char *none = calloc(1, (size_t)u->nvars + 1);
     if (!none) return 0;
     int fn = gen_fn(u, root, NULL, 0, none);
     free(none);
-    if (u->cannot || u->code.oom || u->protos.oom) {   /* as before it */
+    if (u->code.oom || u->protos.oom) {   /* as before it */
         free(u->code.s), free(u->protos.s);
         for (int i = nmade; i < u->nmade; i++) free(u->made[i].key);
         u->code = code, u->protos = protos, u->nfn = nfn, u->nmade = nmade, u->nln = nln;
