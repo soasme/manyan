@@ -27900,6 +27900,37 @@ static Ln *ly_shallow(Expr *e, Ctx c, LyEnv *env) {
     return x;
 }
 
+static int64_t ly_eval_keyed(Ln *x, const int64_t *key);
+
+/* x, an LN_EVAL of constants, computed once; an error left to x as it
+   runs, where the engine would raise it. */
+static Ln *ly_fold(Ln *x) {
+    if (x->n > 15) return x;
+    int64_t key[16];
+    for (int i = 0; i < x->n; i++) key[i] = x->a[i]->k;
+    sigjmp_buf here, *was = ly_fail_to;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was; return x; }
+    int64_t v = ly_eval_keyed(x, key);
+    ly_fail_to = was;
+    return ln_const(x->t, v);
+}
+
+static Ln *ly_generic(Expr *e, Ctx c, LyEnv *env);
+
+/* e's value, if it is computed from constants alone and without error; else NULL. */
+static Ln *ly_known(Expr *e, Ctx c, LyEnv *env) {
+    LyEnv *in = NULL;
+    if (expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS) || !ly_free(e, c, env, &in, 0)) return NULL;
+    for (LyEnv *q = in; q; q = q->next) if (q->n->op != LN_CONST || q->d->kind == D_VAR) return NULL;
+    sigjmp_buf here, *was = ly_fail_to;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was; return NULL; }   /* an error: lowered as it was */
+    Ln *x = ly_generic(e, c, env);
+    ly_fail_to = was;
+    return x->op == LN_CONST ? x : NULL;
+}
+
 /* e, which reads no state, computed by the engine from its inputs. */
 static Ln *ly_generic(Expr *e, Ctx c, LyEnv *env) {
     LyEnv *in = NULL;
@@ -27923,14 +27954,14 @@ static Ln *ly_generic(Expr *e, Ctx c, LyEnv *env) {
         eval_restore(es);
         return x;
     }
-    int n = 0;
-    for (LyEnv *q = in; q; q = q->next) n++;
+    int n = 0, known = 1;
+    for (LyEnv *q = in; q; q = q->next) n++, known &= q->n->op == LN_CONST && q->d->kind != D_VAR;
     Ln *x = ln_new(LN_EVAL, ly_boolean_kind(e) ? LT_B : LT_ID, n);
     x->e = e, x->c = c;
     x->defs = xcalloc((size_t)n, sizeof *x->defs);
     int i = 0;
     for (LyEnv *q = in; q; q = q->next, i++) x->defs[i] = q->d, x->a[i] = q->n;
-    return x;
+    return known ? ly_fold(x) : x;
 }
 
 static Ln *ly_val(Ln *x) {   /* a value: a place read */
@@ -28411,6 +28442,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
     case X_FILTER: return ly_set_filter(e, c, env);
     case X_MAP: return ly_set_image(e, c, env);
     case X_CHOOSE: {   /* CHOOSE m \in S : P: the first of S, in its order, that P holds of */
+        if ((x = ly_known(e, c, env))) return x;
         if (e->nb != 1 || e->bounds[0].tuple || e->bounds[0].n != 1 || !e->bounds[0].set) return ly_generic(e, c, env);
         x = ln_new(LN_CHOOSE, LT_ID, 2);
         x->a[0] = ly_domain(e->bounds[0].set, c, env);
@@ -28423,6 +28455,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         return x;
     }
     case X_IF:
+        if ((a = ly_known(e->args[0], c, env)) && a->t == LT_B) return ly_lower(e->args[a->k ? 1 : 2], c, env);   /* the other never runs */
         x = ln_new(LN_IF, LT_B, 3);
         x->a[0] = ly_lower_b(e->args[0], c, env);
         x->a[1] = ly_val(ly_lower(e->args[1], c, env)), x->a[2] = ly_val(ly_lower(e->args[2], c, env));
