@@ -7,6 +7,8 @@
 # labelled upstream-pin, or comments on the open one. A newer snapshot alone
 # is reported once every 7 days, since re-pinning TLC is a deliberate choice.
 # It never edits a pin: a re-pin means re-blessing against the new oracle.
+# Its second job does the same for the libraries deps/build.sh pins, an issue
+# labelled deps-pin for each new release (scripts/deps_watch.py).
 name: upstream-pins
 
 on:
@@ -101,3 +103,11 @@ jobs:
           else
             echo "Issue #$number already names these, or the snapshot was reported in the last $snapshot_days days."
           fi
+
+  libraries:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/deps_watch.py

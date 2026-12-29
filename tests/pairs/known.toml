@@ -5,28 +5,6 @@
 # any other. Remove an entry when its issue is fixed: the report says which
 # fail no longer.
 
-[[bug]]   # an error in CONSTRAINT, ACTION_CONSTRAINT or VIEW wrapped as unexpected
-issue = 212
-when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero", "assert_false"], place = ["constraint", "action_constraint", "view"] }
-differs = ["error", "trace"]
-
-[[bug]]   # a runaway recursion: exit 75, not TLC's 255
-issue = 226
-when = { replacement = "recursing_original" }
-differs = ["exit", "error", "trace"]
-exit = ["255", "75"]
-
-[[bug]]   # a VIEW comparing a function that fails: exit 75 where TLC exits 255
-issue = 212
-when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero"], carrier = "compared_function", place = "view" }
-differs = ["error", "exit", "trace"]
-exit = ["255", "75"]
-
-[[bug]]   # an error in a VIEW, with SYMMETRY and ALIAS: Manyan stops at the initial state and prints it unaliased, TLC after one step and aliased
-issue = 260
-when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero", "assert_false", "not_boolean", "no_witness", "not_enumerable", "incomparable", "no_case_arm"], place = "view", view = "on", symmetry = "on", alias = "on" }
-differs = ["error", "trace"]
-
 [[bug]]   # a liveness trace with a replaced constant: Manyan prints a state TLC does not, or loops back to another
 issue = 260
 when = { property = "leadsto_violated", replacement = ["constant", "scoped_constant"] }
@@ -36,4 +14,9 @@ differs = ["trace"]
 issue = 260
 when = { error = "no_case_arm", place = "view", view = "on" }
 modes = ["workers"]
+differs = ["trace"]
+
+[[bug]]   # an invariant broken outside the CONSTRAINT, the VIEW failing there, with an ALIAS: Manyan stops at the initial state
+issue = 1640
+when = { place = "view", view = "on", alias = "on", constraint = "cuts", property = "invariant_violated" }
 differs = ["trace"]

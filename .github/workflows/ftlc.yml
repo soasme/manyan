@@ -1,0 +1,42 @@
+# Manyan built with FTLC (https://ftlc.sh), its spec suite, and the report of
+# the analysis plugins (make test-ftlc): an artifact, summed up in the job's
+# summary. A warning that tests/ftlc_baseline.txt does not accept fails.
+name: ftlc
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["**", "!docs/**", "!**/*.md", "!.specular/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-ftlc
+      - name: make CC=ftlc
+        run: make CC="$(ls -d "$PWD"/.obj/ftlc-*/ftlc)"
+      - name: Sum up the report
+        if: always()
+        run: |
+          r=.obj/ftlc-report.txt
+          {
+            echo "### $(grep -c 'warning: .*\[-Wplugin' $r) plugin warnings"
+            echo '```'
+            sed -n 's/.*warning: \(.*\) \[-Wplugin.*/\1/p' $r |
+              sed 's/.* can reach itself.*/recursion/; s/[.:] .*//; s/ (here .*//' | sort | uniq -c | sort -rn
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ftlc-report
+          path: .obj/ftlc-report.txt

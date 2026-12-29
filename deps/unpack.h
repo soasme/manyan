@@ -34,6 +34,16 @@ static int unpack_within(const char *path)
     return 1;
 }
 
+/* Whether path is spelled as a directory's: it ends in "/" or its last name
+ * is ".". Only a directory is right under such a name: a symlink made as "s/"
+ * is not found again by it, so would go unchecked, and "." is the directory
+ * it is in. */
+static int unpack_names_directory(const char *path)
+{
+    size_t n = strlen(path);
+    return !n || path[n - 1] == '/' || (path[n - 1] == '.' && (n == 1 || path[n - 2] == '/'));
+}
+
 /* Whether a symlink is on the way to path under root, or is what it names. */
 static int unpack_through_link(const char *root, const char *path)
 {
@@ -112,6 +122,8 @@ static const char *unpack_place(struct archive_entry *e, const char *root)
 
     if (!name || !unpack_within(name))
         return "an entry's path leaves the directory";
+    if (unpack_names_directory(name) && (hard || type != AE_IFDIR))
+        return "a file or link is named as a directory";
     if (hard) {
         if (!unpack_within(hard))
             return "a hard link leaves the directory";
@@ -200,9 +212,9 @@ static int unpack(const char *file, const char *dir, char *error, size_t size)
     if (why)
         snprintf(error, size, "%s: %s", file, why);
     int failed = why != NULL;
-    archive_read_free(in);
-    archive_write_free(out);
-    /* refused: leave no link, as one unchecked may lead outside */
+    /* refused: leave no link, as one unchecked may lead outside. Before the
+     * writer is freed, which gives directories their modes: one may then no
+     * longer be searched. */
     for (size_t i = 0; i < nlinks; i++) {
         char path[PATH_MAX];
         struct stat st;
@@ -212,6 +224,8 @@ static int unpack(const char *file, const char *dir, char *error, size_t size)
         free(links[i]);
     }
     free(links);
+    archive_read_free(in);
+    archive_write_free(out);
     return failed;
 }
 

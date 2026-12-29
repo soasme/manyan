@@ -30,64 +30,63 @@ TLC and Apalache are cross-checks and guides. Running them on the same
 specifications finds where Manyan, `manyan-sem` or they are wrong; a difference
 is settled against TLA⁺'s semantics, and one that stays is written down.
 
-## The next two releases
+## The next releases
 
-Both releases below are out ([CHANGELOG](../CHANGELOG.md)). Not all that is
-listed here shipped in them: what is still open is in the
-[milestones](https://github.com/soasme/manyan/milestones).
+What is out is in the [CHANGELOG](../CHANGELOG.md). What is open is in the
+[milestones](https://github.com/soasme/manyan/milestones), and each list there
+is the full one. In short:
 
-**0.35.1** is cleanup after 0.35.0
-([milestone](https://github.com/soasme/manyan/milestone/1)):
+**0.38.2** ([milestone](https://github.com/soasme/manyan/milestone/37)) is
+further fixes to 0.38: tlasm, `-coverage` against TLC's, traces under `VIEW` and
+`ALIAS`, `-backend`, `-join` and `-partitions`, the
+[design spec of tlasm](https://github.com/soasme/manyan/issues/1648), the
+[4% that 0.38.0 lost on bench/](https://github.com/soasme/manyan/issues/1621),
+and a mode that keeps fingerprints in memory and the queue on disk
+([#943](https://github.com/soasme/manyan/issues/943)).
 
-- Trace validation of etcd/raft's whole log, where time and memory still grow
-  faster than the trace ([#169](https://github.com/soasme/manyan/issues/169)), and `IOUtils`' `TXT` serialization ([#168](https://github.com/soasme/manyan/issues/168)).
-- `ENABLED` inside an `INSTANCE` as Specifying Systems §17.8 has it, in the
-  trusted specification and in the theorems that keep the meaning through
-  flattening ([#170](https://github.com/soasme/manyan/issues/170)).
-- An exit status of 75 where TLC gives 255 after a deep `CHOOSE` chain
-  (hardening `manyan-035`, [#171](https://github.com/soasme/manyan/issues/171)).
-- Proof steps whose `DEF` list names a user's operator symbol, which the
-  prover leaves unread ([#177](https://github.com/soasme/manyan/issues/177)).
+**0.38.3** ([milestone](https://github.com/soasme/manyan/milestone/38)) is the
+smaller fixes after it: `-fpstop`, `-partitions`, checks of command-line values
+and error messages.
 
-**0.36.0** has five parts, in this order
-([milestone](https://github.com/soasme/manyan/milestone/2)):
+The two releases after those are planned. Whichever finishes first is 0.39.0,
+and the other is 0.40.0.
 
-1. **The model-checker manager.** Run another checker through a `-backend`
-   flag, with the checker's build from the releases of
-   [tlaplus-mc-standalone](https://github.com/soasme/tlaplus-mc-standalone)
-   ([#172](https://github.com/soasme/manyan/issues/172)). Goal 7 describes it.
-2. **Production traces.** Explain a failed trace ([#166](https://github.com/soasme/manyan/issues/166)), etcd/raft as an
-   example that runs in CI, and a how-to ([#173](https://github.com/soasme/manyan/issues/173)), with long traces
-   ([#169](https://github.com/soasme/manyan/issues/169)). Goal 6 describes it.
-3. **A smaller trusted base.** `TSat` over `Den` with no fuel, a change to
-   the trusted specification that is reviewed before it lands ([#175](https://github.com/soasme/manyan/issues/175)), then an
-   independent recheck of every proof, with lean4checker and then nanoda
-   ([#174](https://github.com/soasme/manyan/issues/174)). Goal 5 describes it.
-4. **TLAPS coverage in the prover.** Diamond `EXTENDS` and the duplicate
-   names that `INSTANCE` brings, operator constants ([#176](https://github.com/soasme/manyan/issues/176)), the proof steps
-   that are still unread, such as `BubbleSort`'s two and `PICK` of a tuple
-   ([#180](https://github.com/soasme/manyan/issues/180)), and the kernel memory of `Paxos/Voting`'s generated proof
-   ([#178](https://github.com/soasme/manyan/issues/178)).
-5. **Semantics without joints.** The defects FuzzTLA found most recently sit
-   where two features meet: an error in `Next` with a fairness condition as
-   the property ([hardening #673](https://github.com/tlaplus/fuzztla/issues/673)), a `VIEW` under liveness ([#167](https://github.com/soasme/manyan/issues/167)), a
-   configuration replacement `D <- E` together with `INSTANCE`
-   ([#224](https://github.com/soasme/manyan/issues/224)), and the other findings of
-   [hardening #673](https://github.com/tlaplus/fuzztla/issues/673) to [hardening #677](https://github.com/tlaplus/fuzztla/issues/677). Manyan's tests mostly cover one feature each, so
-   they pass while a pair fails. The goal has four parts:
-   1. **Combinatorial specs.** A spec for every pair of features across the
-      groups (language, errors, properties, configuration, engine modes),
-      and for triples among the risky groups, refereed by TLC. The pair
-      coverage is published ([#197](https://github.com/soasme/manyan/issues/197)).
-   2. **The model fuzzer, grown to the full language.** Three referees, C
-      Manyan, `manyan-sem` and TLC, and automatic minimising of what they
-      disagree on ([#198](https://github.com/soasme/manyan/issues/198)).
-   3. **FuzzTLA in Manyan's CI.** A run every few hours, new findings filed
-      as issues with the label `fuzztla`, and every past finding rerun on
-      each pull request ([#196](https://github.com/soasme/manyan/issues/196)).
-   4. **Prove and measure.** Which kinds of answer moved from computed to
-      proved (`lean/COVERAGE.md`), and the pair coverage
-      number, in each release's notes ([#195](https://github.com/soasme/manyan/issues/195)).
+- **`-comp`** ([milestone 0.39.0](https://github.com/soasme/manyan/milestone/39),
+  [tracker](https://github.com/soasme/manyan/issues/1645)): a compile mode that
+  places first on the [arena](https://tlaplus-arena.julin.ai/report/) in timing
+  and scaling, with all suites passing and no answer different from the default
+  mode's.
+- **Proved safe** ([milestone 0.40.0](https://github.com/soasme/manyan/milestone/40)):
+  [safe-c](https://github.com/safe-c-project/safe-c) passes on the CLI and
+  `-comp`'s code ([#1603](https://github.com/soasme/manyan/issues/1603)), every
+  design spec in `specs/` runs in CI
+  ([#1652](https://github.com/soasme/manyan/issues/1652)), and sanitized runs
+  cover downloads and unpacking
+  ([#1647](https://github.com/soasme/manyan/issues/1647)).
+
+## Bugs found
+
+Bugs found in React code with [React.tla](https://github.com/soasme/React.tla),
+which checks with Manyan, are written up in its
+[bugs-found/](https://github.com/soasme/React.tla/tree/main/docs/bugs-found).
+
+Manyan's own bugs are counted in
+[where bugs are found](https://github.com/soasme/manyan/issues/1687): every bug
+issue up to #1689, as of 2026-12-30, by what found it and by severity.
+
+| found by | critical | high | medium | low | total | open |
+|---|---:|---:|---:|---:|---:|---:|
+| Test suites, fuzzers, CI and differential runs | 29 | 50 | 243 | 130 | 452 | 69 |
+| Specular | 5 | 18 | 51 | 30 | 104 | 30 |
+| Code review | 11 | 18 | 18 | 5 | 52 | 10 |
+| Users | 2 | 3 | 7 | 1 | 13 | 0 |
+| Design specs | 0 | 0 | 3 | 0 | 3 | 3 |
+| Unknown | 0 | 0 | 1 | 0 | 1 | 1 |
+| **All** | 47 | 89 | 323 | 166 | 625 | 113 |
+
+The counts are approximate. Critical and high were judged by hand from each
+issue's title and part of its text; medium, low and many of the sources were
+assigned by script. "Users" includes downstream projects of Manyan's author.
 
 ## 1. Right, and known where it differs from TLC
 
@@ -433,9 +432,12 @@ exist to recheck its proofs. To be trusted:
 Oracle: `tlapm`, on the proofs of tlaplus/Examples and TLAPS's library,
 measured as TLAPS-Bench: the goal is that every module `manyan-sem prove`
 generates builds, each step it cannot prove left open
-([#269](https://github.com/soasme/manyan/issues/269)). The work is planned
-in the [0.36.0](https://github.com/soasme/manyan/milestone/2) and
-[0.37.0](https://github.com/soasme/manyan/milestone/4) milestones. A
+([#269](https://github.com/soasme/manyan/issues/269)). The current work is
+§17.8's `WF_` and `SF_` under `INSTANCE` in the trusted specification
+([#1008](https://github.com/soasme/manyan/pull/1008)) and the TLAPS-Bench
+modules that time out on one slow step
+([#1168](https://github.com/soasme/manyan/issues/1168)); the rest is in the
+[open `manyan-sem` issues](https://github.com/soasme/manyan/issues?q=is%3Aissue+is%3Aopen+manyan-sem). A
 proof accepted here and rejected by `tlapm`, or the reverse, is settled
 against the logic, as a difference with TLC is. What a proof rests on is
 Lean's kernel, its three axioms and the trusted spec; nothing else.
@@ -656,9 +658,10 @@ simplifies model-checker onboarding for tools such as Specular.
    of `manyan-sem` (`manyan-sem model`, `manyan-sem trace`, `manyan-sem validate`, a value) proved
    TLA⁺'s meaning in every model of TLAPS's axioms, or saying it is not.
    What is left is listed in [lean/README.md](../lean/README.md)
-   ("Checked, not proved"), each gap an issue in the
-   [0.36.0](https://github.com/soasme/manyan/milestone/2) and
-   [0.37.0](https://github.com/soasme/manyan/milestone/4) milestones.
+   ("Checked, not proved"). The current tracks are
+   [#1008](https://github.com/soasme/manyan/pull/1008) and
+   [#1168](https://github.com/soasme/manyan/issues/1168), with the other
+   [open `manyan-sem` issues](https://github.com/soasme/manyan/issues?q=is%3Aissue+is%3Aopen+manyan-sem).
    In order of risk to a verdict:
    1. Flattening `EXTENDS`, `INSTANCE` and `LOCAL` proved, against
       `INSTANCE`'s meaning (Specifying Systems §17.8) added to the
@@ -815,7 +818,7 @@ opt-in options, never changing what a check without them prints.
 Direction from the owner ([#1435](https://github.com/soasme/manyan/issues/1435),
 December 2026, milestone 0.38.0): `manyan.c` becomes the C library only (the
 IR, lint, typecheck, fmt, and model checking with workers), with no
-dependency, and `make install` installs it and nothing else. The command
+dependency, and `make install` installs it, with the command (#1630). The command
 line moves to a new `manyan-cli.c`, in C, because the build is easy. Only the
 CLI links libraries: libcurl for HTTPS, libssh2 for SSH and SFTP, libarchive
 for tar and zip, and a small TOML parser.
