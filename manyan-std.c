@@ -281,7 +281,7 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     size_t len[2] = {0, 0};
     struct pollfd fds[2] = {{out[0], POLLIN, 0}, {err[0], POLLIN, 0}};
     for (int open = 2; open;) {
-        poll(fds, 2, -1);
+        if (poll(fds, 2, -1) < 0) continue;   /* a signal: the revents are the last ones */
         for (int i = 0; i < 2; i++) {
             if (fds[i].fd < 0 || !fds[i].revents) continue;
             char chunk[4096];
