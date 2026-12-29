@@ -973,7 +973,21 @@ make test-fmt          # tests/fmt with -fmt (layout and idempotence)
 make test-fmt-oracle   # also validates formatted modules with SANY
 make test-tla          # tests/tla: the TLA⁺ models of the search, the evaluator and its caches, and SYMMETRY, in Manyan and TLC, with the same reports
 make test-tla-slow     # also the MCSlow* models: minutes each
+make test-ftlc         # tests/spec with 1 and with 4 workers on a build by FTLC, which also analyses the code (Linux on x86-64; downloads it)
 ```
+
+`make test-ftlc` builds Manyan with [FTLC](https://ftlc.sh), a second
+compiler, at a pinned release checked by its SHA-256, into `.obj/manyan-ftlc`.
+FTLC builds its plugins into itself, so this first builds it from the
+release's source with each plugin of `FTLC_PLUGINS`. The first is
+[KRAMPUS](https://github.com/chadbrewbaker/krampus), pinned to a commit,
+which warns of memory trouble in the C source: unbounded copies, `alloca`,
+recursion, large structs passed by value and results nobody looks at, such as
+`fclose`'s. It does not see a call inside a macro, and its SMT proofs cover
+assembly files only, which Manyan has none of. The warnings go to
+`.obj/ftlc-report.txt` and fail nothing. To add a plugin, add it to
+`FTLC_PLUGINS` and the file that turns it on to `FTLC_SWITCHES`, with a rule
+that fetches it under FTLC's `plugins/`.
 
 `tests/lint/sany` is ported from SANY's own tests in tlaplus/tlaplus by
 `tests/sany_port.py`: its syntax corpus, its semantic corpora, the

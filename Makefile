@@ -72,7 +72,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install
+.PHONY: all lib test test-ftlc test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install
 
 all: manyan
 
@@ -83,7 +83,11 @@ all: manyan
 # profile), ./manyan is a plain build.
 PGO = $(abspath $(OBJDIR))/pgo
 PYTHON = $(shell command -v python3)
-ifneq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
+# FTLC takes its profile's place from FTLC_PROFILE, not as either below does:
+# a plain build.
+ifneq ($(filter ftlc,$(shell $(CC) --version 2>/dev/null)),)
+PGO_TOOLS =
+else ifneq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
 PROFDATA ?= $(shell command -v "$$($(CC) -print-prog-name=llvm-profdata)" 2>/dev/null)
 PGO_TOOLS = $(and $(PYTHON),$(PROFDATA))
 PGO_GEN = -fprofile-instr-generate
@@ -486,6 +490,56 @@ $(TLA_JAR):
 	mkdir -p $(dir $@)
 	python3 tests/tla_jar.py $@.tmp $(TLA_PARTS)
 	mv $@.tmp $@
+
+# FTLC (https://ftlc.sh), a second compiler, with plugins that analyse the
+# code as they compile it: KRAMPUS (memory trouble). Linux on x86-64 alone.
+# The release's binary, its source (which the plugins build into) and KRAMPUS
+# are pinned.
+FTLC_VERSION = 0.4.28
+FTLC_SHA256 = aa745a5c199ed656c109e4dc41fb6d251168a2a8b29cbc4eab0aae382271665c
+FTLC_REV = 17864652475cad8da4daf2b5b71571fd75eecd27
+KRAMPUS_REV = 38c6468a95cf2c60abac8f66fee037e0347cbd51
+# The plugins built into FTLC, and the files compiled along that turn them
+# on, both under its source's plugins/.
+FTLC_PLUGINS = krampus/safe.cpp
+FTLC_SWITCHES = krampus/on.cpp
+FTLC_DIR = $(OBJDIR)/ftlc-$(FTLC_VERSION)
+KRAMPUS = $(OBJDIR)/krampus-$(KRAMPUS_REV)
+FTLC_REPORT = $(OBJDIR)/ftlc-report.txt
+FTLC_COMPILE = FTLC_NOCACHE=1 $(FTLC_DIR)/ftlc-plugins $(filter-out -W%,$(CFLAGS)) \
+	$(addprefix $(FTLC_DIR)/src/plugins/,$(FTLC_SWITCHES)) --all-warnings
+
+$(FTLC_DIR)/ftlc:
+	mkdir -p $(FTLC_DIR)
+	curl -fsSL -o $@.tmp https://github.com/rysana-os/ftlc/releases/download/$(FTLC_VERSION)/ftlc-x64-linux
+	echo "$(FTLC_SHA256)  $@.tmp" | sha256sum -c -
+	chmod +x $@.tmp && mv $@.tmp $@
+
+$(KRAMPUS)/on.cpp:
+	git init -q $(KRAMPUS)
+	git -C $(KRAMPUS) fetch -q --depth 1 https://github.com/chadbrewbaker/krampus $(KRAMPUS_REV)
+	git -C $(KRAMPUS) checkout -qf FETCH_HEAD
+
+$(FTLC_DIR)/ftlc-plugins: $(FTLC_DIR)/ftlc $(KRAMPUS)/on.cpp Makefile
+	git init -q $(FTLC_DIR)/src
+	git -C $(FTLC_DIR)/src fetch -q --depth 1 https://github.com/rysana-os/ftlc $(FTLC_REV)
+	git -C $(FTLC_DIR)/src checkout -qf FETCH_HEAD
+	ln -sfn $(abspath $(KRAMPUS)) $(FTLC_DIR)/src/plugins/krampus
+	printf '#include "%s"\n' $(FTLC_PLUGINS) > $(FTLC_DIR)/src/plugins/ftlc_plugins.inc
+	FTLC=$(abspath $(FTLC_DIR)/ftlc) sh $(FTLC_DIR)/src/plugins/build.sh
+	mv $(FTLC_DIR)/src/ftlc-plugins $@
+
+# The compile writes the plugins' report. A file with a result nobody looks
+# at comes first: no warning there would mean the plugins are off.
+$(OBJDIR)/manyan-ftlc: $(SRC) $(HDR) $(FTLC_DIR)/ftlc-plugins
+	printf '#include <stdio.h>\nint main(void) { FILE *f = fopen("f", "w"); fclose(f); }\n' > $(OBJDIR)/ftlc-canary.c
+	$(FTLC_COMPILE) $(OBJDIR)/ftlc-canary.c -o $(OBJDIR)/ftlc-canary 2>&1 | grep -q 'result of `fclose`'
+	$(FTLC_COMPILE) $(SRC) $(LDLIBS) -o $@ 2> $(FTLC_REPORT) || { cat $(FTLC_REPORT); exit 1; }
+
+test-ftlc: $(OBJDIR)/manyan-ftlc
+	python3 tests/spec_runner.py $(OBJDIR)/manyan-ftlc --strict
+	python3 tests/spec_runner.py "$(OBJDIR)/manyan-ftlc -workers 4" --strict
+	@echo "$$(grep -c 'warning: .*\[-Wplugin' $(FTLC_REPORT)) plugin warnings in $(FTLC_REPORT)"
 
 $(OBJDIR)/manyan-sanitize: $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
