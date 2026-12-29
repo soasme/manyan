@@ -25,7 +25,7 @@ import spec_runner  # noqa: E402
 
 def configs():
     for tla in sorted(Path(__file__).parent.glob("*/*.tla")):
-        for cfg in sorted(tla.parent.glob(tla.stem + "*.cfg")):
+        for cfg in sorted(tla.parent.glob(tla.stem + "[._]*cfg")):
             yield tla, cfg
 
 
@@ -33,7 +33,8 @@ def run(command, tla, cfg):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         for file in tla.parent.iterdir():
-            shutil.copy(file, directory)
+            if file.is_file():
+                shutil.copy(file, directory)
         done = subprocess.run(command + ["-config", cfg.name, tla.stem], cwd=directory,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return spec_runner.normalize(done.stdout, directory) + f"exit {done.returncode}\n"
