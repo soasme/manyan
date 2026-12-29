@@ -16992,6 +16992,7 @@ static int expansion_printed;   /* since the state being expanded began */
 static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
 static int settling;      /* a worker checks the invariants of a successor another may check too */
 static int settle_sets;   /* and none does: they may set registers, which stay with its claim */
+static int registers_discard;   /* another keeps what this check of invariants sets: undone after it */
 static int merging_claims;   /* the search merges a level whose claims say which states' invariants set registers */
 
 /* Print's line s, or s and t: a worker expanding a state keeps it for the
@@ -17101,9 +17102,9 @@ static void register_set(Value *k, Value *v) {
     if (settling && !settle_sets) worker_cannot();   /* a successor's invariant, which another may check too: the search's to set */
     int64_t key = register_id(k);
     Registers *rs = own_registers();
-    if (in_worker) {
+    if (in_worker || registers_discard) {
         /* an invariant's writes stay or go with its claim, the expansion's with the expansion: not both of one register */
-        for (int i = 0; settling && i < nexpansion_undos; i++) if (expansion_undos[i].key == key) worker_cannot();
+        for (int i = 0; settling && !registers_discard && i < nexpansion_undos; i++) if (expansion_undos[i].key == key) worker_cannot();
         int i = 0;
         while (i < nundos && undos[i].key != key) i++;
         if (i == nundos) {
@@ -17120,7 +17121,8 @@ static void register_set(Value *k, Value *v) {
     if (as_worker) {
         Buf *b = register_in(rs, key, 1);
         Register *r = (Register *)((char *)b - offsetof(Register, val));
-        if (in_worker || (b->n && (b->n != val.n || memcmp(b->s, val.s, val.n)))) r->varied = 1;
+        if (registers_discard) ;   /* undone: it says nothing of the register */
+        else if (in_worker || (b->n && (b->n != val.n || memcmp(b->s, val.s, val.n)))) r->varied = 1;
         else if (b->n) r->repeated = 1;
         xfree(b->s);
         *b = val;
@@ -30664,7 +30666,9 @@ static int check_step(Value **st) {
 
 static void note_expanded(StateId idx);
 static int live_cut_in(StateId n);
+enum { CHECK, CHECKED, RECHECK };
 static int checked_by_worker(uint64_t fp, StateId idx);
+static void registers_kept(int keep);
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -30756,7 +30760,10 @@ static int next_emit(void) {
         keep_made(idx, st);
         if (dump_file) dump_edge(expanding, fp, cur_action), dump_node(idx, st, cur_state);
         if (depth > max_depth) max_depth = depth;
-        int bad = checked_by_worker(fp, idx) ? -1 : check_step(st);
+        int checked = checked_by_worker(fp, idx);
+        registers_discard = checked == RECHECK;
+        int bad = checked == CHECKED ? -1 : check_step(st);
+        if (registers_discard) registers_discard = 0, registers_kept(0);
         if (ntemporal_props) add_edge(expanding, idx, cur_action);
         if (bad >= 0) {
             live_first();
@@ -32295,6 +32302,10 @@ typedef struct {
 static Control *control;
 static Batch *batches;
 static Claim *claims;
+/* Under symmetry or a view, several may check a claim's state: the first
+   to own it says here whether it kept registers its invariants set. */
+enum { UNSAID, KEPT, NONE_KEPT };
+static _Atomic unsigned char *claim_registers;
 static char **results;   /* each worker's region */
 static int (*to_worker)[2], (*from_worker)[2];
 static pid_t *worker_pids;
@@ -32442,6 +32453,7 @@ static void share_search(void) {
     batches = shared(sizeof(Batch) * (size_t)((capstates < MAX_STATES ? capstates : MAX_STATES) / BATCH + 1));   /* a run_level's states: as many as claims, or an int */
     max_claims = ((size_t)1 << CLAIMS_LOG2) >> shift;
     claims = shared(sizeof(Claim) * max_claims);
+    claim_registers = shared(max_claims);
     results_size = ((size_t)1 << RESULTS_LOG2) >> shift;
     results = xmalloc(sizeof(char *) * (size_t)nworkers);
     for (int i = 0; i < nworkers; i++) results[i] = shared(results_size);
@@ -32475,18 +32487,26 @@ static Claim *claim(uint64_t fp, int *made) {
    earliest state or slice to reach it owns it, ranked higher; 0 is none. */
 static uint64_t owner(int st) { return (uint64_t)(UINT32_MAX - (uint32_t)w_unit) << 2 | (uint64_t)st; }
 
+/* Whether registers a successor's invariant sets are kept by the worker that
+   checks it, as TLC's. With -strict the search checks it: all of one
+   register's writes are in one. */
+static int claims_set_registers(void) { return coverage < 0 && !strict; }
+
 /* Checks the invariants of the successor a worker claimed and keeps its
-   encoding, unless an earlier state took the claim meanwhile. */
+   encoding, unless an earlier state took the claim meanwhile; first, whether
+   none owned it before. */
 static void registers_kept(int keep);
-static void settle(Claim *c) {
+static void settle(Claim *c, int first) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
     volatile int ok = 0;
     settling = 1;
-    /* Only the claim's maker settles it, but under symmetry or a view. With
-       -strict the search checks it: all of one register's writes are in one. */
-    settle_sets = !gen_init && !nsymmetry && !view_expr && coverage < 0 && !strict;
+    /* Only the claim's maker settles it, but under symmetry or a view, where
+       the first to own it keeps what its invariants set. */
+    int shared_claim = nsymmetry || view_expr, keeps = first || !shared_claim;
+    settle_sets = !gen_init && claims_set_registers();
+    registers_discard = !keeps;
     Undo *outer = undos;
     int nouter = nundos;
     expansion_undos = outer, nexpansion_undos = nouter;
@@ -32502,14 +32522,15 @@ static void settle(Claim *c) {
         }
         ok = w_end <= 2 * store.cap;   /* else the search keeps it */
     }
-    settling = 0;
+    settling = registers_discard = 0;
     eval_restore(s);
     if (!ok) w_clean = 0;   /* the search expands the state, which reports it, and what the worker did is undone */
-    int set = ok && nundos;
-    registers_kept(ok);   /* what its invariants set stays with the claim, whatever the expansion comes to */
+    int set = ok && keeps && nundos;
+    registers_kept(ok && keeps);   /* what its invariants set stays with the claim, whatever the expansion comes to */
     xfree(undos);
     undos = outer, nundos = nouter;
     nexpansion_undos = settle_sets = 0;
+    if (shared_claim && first) atomic_store(&claim_registers[c - claims], set ? KEPT : NONE_KEPT);
     uint64_t o = owner(CLAIMED);
     if (!atomic_compare_exchange_strong(&c->owner, &o, owner(WRITING))) return;
     if (ok) {
@@ -32535,19 +32556,30 @@ static void workers_alive(void) {
 /* Whether a worker checked the invariants of the new state fp, setting
    registers, as the search, expanding a state itself, adds it: idx. The
    search claims it otherwise, so that no worker checks it too. */
+/* What the search does of the invariants of the state fp it adds: CHECK
+   them and keep the registers they set; nothing, CHECKED, a worker having
+   kept them; or, under symmetry or a view, where its member of the orbit or
+   view may not be the worker's, check it and RECHECK: what they set is undone. */
 static int checked_by_worker(uint64_t fp, StateId idx) {
-    if (!merging_claims) return 0;
+    if (!merging_claims) return CHECK;
     int made = 0;
     Claim *c = claim(fp, &made);
-    if (!c) return 0;   /* no room: no worker finds room either */
+    if (!c) return CHECK;   /* no room: no worker finds room either */
+    if (made) c->merged = idx < INT_MAX ? (int)idx + 1 : INT_MAX;
+    uint64_t searchs = (uint64_t)UINT32_MAX << 2 | SETTLED, none = 0;
+    if (nsymmetry || view_expr) {
+        _Atomic unsigned char *said = &claim_registers[c - claims];
+        if (atomic_compare_exchange_strong(&c->owner, &none, searchs)) { atomic_store(said, NONE_KEPT); return CHECK; }
+        while (atomic_load(said) == UNSAID) sched_yield(), workers_alive();
+        return atomic_load(said) == KEPT ? RECHECK : CHECK;
+    }
     if (made) {
-        c->merged = idx < INT_MAX ? (int)idx + 1 : INT_MAX;
-        atomic_store(&c->owner, (uint64_t)UINT32_MAX << 2 | SETTLED);
-        return 0;
+        atomic_store(&c->owner, searchs);
+        return CHECK;
     }
     int st;
     while ((st = atomic_load(&c->owner) & 3) == CLAIMED || st == WRITING) sched_yield(), workers_alive();
-    return c->registers_set;
+    return c->registers_set ? CHECKED : CHECK;
 }
 
 /* Settles claim c if the state being expanded is earlier than its owner. */
@@ -32558,7 +32590,7 @@ static void own(Claim *c) {
         if ((o & 3) == WRITING) workers_alive(), o = atomic_load(&c->owner);
         else if (atomic_compare_exchange_weak(&c->owner, &o, owner(CLAIMED))) break;
     }
-    settle(c);
+    settle(c, !o);
 }
 
 static long w_slice;     /* slicing Init: the slice whose states are being written */
@@ -33068,6 +33100,7 @@ static int run_level(StateId lo, StateId hi, int per, size_t n, int job) {
     control->islots = islots;
     control->nislots = nislots;
     memset(claims, 0, sizeof(Claim) * n);
+    if (nsymmetry || view_expr) memset(claim_registers, 0, n);
     control->nclaims = n;
     atomic_store(&control->claimed, 0);
     atomic_store(&control->starved, 0);
@@ -33086,7 +33119,7 @@ static int run_level(StateId lo, StateId hi, int per, size_t n, int job) {
     if (own_batch >= 0) steal_batch(own_batch);
     while (die_claimed && job == EXPAND && (!atomic_load(&control->died) || !atomic_load(&batches[0].done))) sched_yield();
     level_open = 1;
-    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && !nsymmetry && !view_expr && coverage < 0 && !strict, merge_level(lo, hi));
+    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && claims_set_registers(), merge_level(lo, hi));
     merging_claims = 0;
     level_close();
     control->job = EXPAND;
@@ -55711,7 +55744,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
+    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
@@ -55743,7 +55776,7 @@ static void reset_check(void) {
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_path); Z(dump_colors); Z(dump_ncolors); Z(dump_outside); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after); Z(dfid_ranks); Z(dfid_nranks); Z(dfid_capranks);
     Z(dump_ranked); Z(dump_nranked); Z(capdump_ranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
-    Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
+    Z(nseen_after); Z(control); Z(batches); Z(claims); Z(claim_registers); Z(results); Z(to_worker); Z(from_worker);
     Z(worker_pids); Z(workers_running); Z(max_claims); Z(results_size); Z(w_id); Z(w_n);
     Z(w_at); Z(w_end); Z(wv_at); Z(wv_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
     Z(nforked); Z(search_pid); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
