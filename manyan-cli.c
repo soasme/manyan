@@ -2881,7 +2881,7 @@ static int tlasm_command(int argc, char **argv) {
 typedef struct { const char *__null_terminated name, *__null_terminated version, *__null_terminated release, *__null_terminated sha, *__null_terminated where; } BkChecker;
 typedef struct { BkChecker *__counted_by(n) v; int n; const char *__null_terminated _Nullable release; int local; CliJson *_Nullable all; } BkList;   /* all: an index's artifacts, every system's */
 
-__unsafe static int bk_mkdir(const char *__counted_by(n) path, int n) { return mkdir(path, 0777); }   /* a 0 within n */
+__unsafe static int bk_mkdir(const char *__counted_by(n) path, int n) { return (void)n, mkdir(path, 0777); }   /* a 0 within n */
 /* The directory made from template, its X's filled in, NULL if none was. */
 __unsafe static const char *__null_terminated _Nullable bk_mkdtemp(const char *__null_terminated template) {
     return mkdtemp((char *)template) ? template : NULL;
@@ -3214,12 +3214,13 @@ static BkChecker *bk_have(BkChecker *c) {
 
 /* c of the index, downloaded, checked and installed (or already there). */
 static BkChecker bk_install(BkList *index, BkChecker *c) {
-    char *where = bk_where(c->name, c->version);
+    const char *__null_terminated where = bk_where(c->name, c->version);
     BkChecker *have = bk_have(c);   /* once: another process may remove it before a second look (#667) */
     if (have) return *have;
     fprintf(stderr, "manyan: installing %s %s for %s\n", c->name, c->version, bk_target());
     bk_mkdirs(bk_dir());
-    char *tmp = bk_scratch(bk_dir()), *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
+    const char *__null_terminated tmp = bk_scratch(bk_dir());
+    char *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
     bk_fetch(c->where, archive, index->local);
     bk_sha_file(archive, hex);
     if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
@@ -3534,7 +3535,7 @@ static int bk_run(int argc, char **argv) {
     const char *p = text;
     CliJson *meta = text ? cli_json_parse(&p, 0) : NULL, *run = cli_json_get(meta, "run");
     int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
-    char *tmp = bk_tmp();
+    const char *__null_terminated tmp = bk_tmp();
     int scan = 0;
     BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
     char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
@@ -3629,10 +3630,10 @@ static int bk_command(int argc, char **argv) {
             return 0;
         }
         if (!strcmp(verb, "-remove")) {
-            char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
+            const char *__null_terminated where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
             if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
             /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
-            char *gone = bk_scratch(bk_dir());
+            const char *__null_terminated gone = bk_scratch(bk_dir());
             struct stat st;
             if (!stat(where, &st)) (void)chmod(where, (st.st_mode & 07777) | S_IRWXU);   /* a directory moves only if writable */
             if (rename(where, tl_cat("%s/old", gone)) || cli_remove(gone)) bk_die("cannot remove %s", where);
