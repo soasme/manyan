@@ -8,7 +8,7 @@ format has cases here; a client that passes them all has the format.
 tests/tlasm-conformance/run.sh CLIENT [CASE...]
 ```
 
-needs `bash`, `git`, `sed`, `cmp` and `cksum`; no network. It prints `pass`,
+needs `bash`, `git`, `sed`, `cmp` and `cksum`, and `python3` for the case that holds a lock; no network. It prints `pass`,
 `FAIL` or `known` for each case, and exits 1 if any case fails.
 
 ## The client
@@ -34,7 +34,7 @@ or its own reader of one.
 |---|---|
 | `repos/R/N-TAG/` | the files of the next commit of repository `R`, tagged `TAG` (`HEAD`: no tag); `N` orders the commits. `N-TAG.links` lists `PATH TARGET` symbolic links to add |
 | `project/` | the project's files at the start |
-| `cmds` | what to run, a line each: `run ARGS` (the client must succeed), `fail ARGS` (it must fail, and change nothing), `sh COMMAND` (in the project, with `$CASE` and `$REPOS`), `par A -- B` (two commands at once, their statuses in `$par1` and `$par2`) |
+| `cmds` | what to run, a line each: `run ARGS` (the client must succeed), `fail ARGS` (it must fail, and change nothing), `sh COMMAND` (in the project, with `$CASE` and `$REPOS`), `par A -- B` (two commands at once, their statuses in `$par1` and `$par2`), `locked ARGS` (the command, with another process holding the project's lock: it must wait, then succeed; needs `python3`) |
 | `expect/` | files the project must hold, byte for byte; if it has `tlasm_modules/`, the project's holds those files and no other that is not a dot file |
 | `absent` | paths the project must not have |
 | `variants/` | files that `cmds` copies in |

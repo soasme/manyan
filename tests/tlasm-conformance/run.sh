@@ -69,6 +69,16 @@ run_cmds() {
         (cd "$proj" && eval "\"\$client\" $a") >"$work/out1" 2>&1 & local p1=$!
         (cd "$proj" && eval "\"\$client\" $b") >"$work/out2" 2>&1 & local p2=$!
         wait $p1; par1=$?; wait $p2; par2=$? ;;
+      locked) # a client waits for another process's lock on the project, then does its work
+        mkfifo "$work/release"; python3 "$here/hold.py" "$proj" < "$work/release" > "$work/held" & local holder=$!
+        exec 7> "$work/release"
+        local n=0; until grep -q held "$work/held" 2>/dev/null; do n=$((n+1)); [ $n -lt 100 ] || { echo "hold.py could not lock the project"; exec 7>&-; return 1; }; sleep 0.1; done
+        before=$(snap "$proj")
+        (cd "$proj" && eval "\"\$client\" $rest") >"$work/out" 2>&1 & local cp=$!
+        sleep 2
+        if ! kill -0 $cp 2>/dev/null || [ "$before" != "$(snap "$proj")" ]; then echo "'$rest' did not wait for the lock on the project"; exec 7>&-; wait $holder; return 1; fi
+        exec 7>&-; wait $holder
+        wait $cp || { echo "'$rest' failed after the lock was released: $(tail -n 3 "$work/out" | tr '\n' ' ')"; return 1; } ;;
       sh) (cd "$proj" && eval "$rest") || { echo "setup '$rest' failed"; return 1; } ;;
       *) echo "bad line in cmds: $line"; return 1 ;;
     esac
