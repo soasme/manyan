@@ -264,29 +264,6 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
-/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
-def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
-
-/-- Id reads each argument only where it is applied, as each operator it applies does. -/
-theorem «pw_Id» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Id"] (S M c) :=
-  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Id» M c) (by kdecide)
-
-/-- Id of arguments that mean the same at a moment means the same there. -/
-theorem «agree_Id» {U : Type} (M : Model U) (c : Consts U) :
-    ∀ f, (S M c).lookup "Id" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
-  fun f hf as as' m => PwScope.agree («pw_Id» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
-
-/-- Id reads no variable: it reads each argument only where it is applied, at any moment. -/
-theorem «rigid_Id» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Id"] (S M c) :=
-  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Id» M c) (by kdecide)
-
-/-- Id of expressions means a function of their values, at any moment. -/
-theorem «val_Id» {U : Type} (M : Model U) (c : Consts U) :
-    ∀ f, (S M c).lookup "Id" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
-      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
-  fun f hf => (PwScope.val («rigid_Id» M c) (by decide +kernel) hf).imp fun g hg =>
-    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
-
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })

@@ -118,23 +118,6 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
-/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
-def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
-
-/-- Plus reads each argument only where it is applied, as each operator it applies does. -/
-theorem «pw_Plus» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Plus"] (S M c) :=
-  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Plus» M c) (by kdecide)
-
-/-- Plus of arguments that mean the same at a moment means the same there. -/
-theorem «agree_Plus» {U : Type} (M : Model U) (c : Consts U) :
-    ∀ f, (S M c).lookup "Plus" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
-  fun f hf as as' m => PwScope.agree («pw_Plus» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
-
-/-- Plus of expressions means that of their values. -/
-theorem «norm_Plus» {U : Type} (M : Model U) (c : Consts U) :
-    ∀ f, (S M c).lookup "Plus" = some (.op f) → ∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = f [.const (e1 m)] m :=
-  fun f hf e1 m => «agree_Plus» M c f hf _ _ m ⟨rfl, trivial⟩
-
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })
@@ -327,6 +310,23 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 /-- = -/
 theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "=" = none := S_none M c _ (by decide +kernel)
+
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Plus reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Plus» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Plus"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Plus» M c) (by kdecide)
+
+/-- Plus of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Plus» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Plus" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Plus» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Plus of expressions means that of their values. -/
+theorem «norm_Plus» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Plus" = some (.op f) → ∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = f [.const (e1 m)] m :=
+  fun f hf e1 m => «agree_Plus» M c f hf _ _ m ⟨rfl, trivial⟩
 
 /-- THEOREM x = 1 => Plus(x) = Plus(2) -/
 def claim_Same : Expr :=
