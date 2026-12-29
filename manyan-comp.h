@@ -60,7 +60,10 @@ enum {
     LN_ELEMS,    /* the elements of the set a[0], an id, as a domain */
     LN_SAME,     /* variables dom[0..ndom) have equal values in the state and the successor */
     LN_EQUIV,
-    LN_FILTER    /* {m \in a[0] : a[1]}, a[0] a subset's place, m in slot: a place of its layout, in words of its own */
+    LN_FILTER,   /* {m \in a[0] : a[1]}, a[0] a subset's place, m in slot: a place of its layout, in words of its own */
+    LN_IMAGE,    /* {f : m \in a[0]}, a[0] a subset's place: a place of a subset of f's values, by tab from a[0]'s ranks */
+    LN_EMPTY,    /* a[0], a subset's place, has no element */
+    LN_CHOOSE    /* CHOOSE m \in a[0] : a[1], m in slot: an id */
 };
 /* Statements: the generator's ways (gen_untracked), in its order. */
 enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };

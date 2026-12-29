@@ -27668,8 +27668,8 @@ struct Ln {
     Layout *l;           /* a place's layout */
     int *dom, ndom;      /* LN_EXISTS, LN_FORALL over a constant set, LN_INSET: its ids' classes (LN_INSET: a bitmap by class) */
     int slot;            /* LN_EXISTS, LN_FORALL, LN_FILTER: the bound slot */
-    uint64_t *words;     /* LN_FILTER: the subset it makes */
-    int *tab, ntab;      /* LN_DOT: id -> id + 1, 0 unknown, -1 none */
+    uint64_t *words;     /* LN_FILTER, LN_IMAGE: the subset it makes */
+    int *tab, ntab;      /* LN_DOT: id -> id + 1, 0 unknown, -1 none; LN_IMAGE: a[0]'s rank -> its value's */
     Expr *e;             /* LN_EVAL: the expression, in c, its inputs a[i] bound to defs[i] */
     Ctx c;
     Def **defs;
@@ -28004,14 +28004,27 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
     return ly_lower(d->body, c, inner);
 }
 
-/* e, a call of d: its body lowered, or, if that fails, the engine's call
-   over the arguments lowered. */
+/* e, a call of d: its body lowered; if that fails, the engine's body over
+   the arguments lowered, as values; else the engine's call. */
 static Ln *ly_call_or_engine(Def *d, Expr *e, Ctx c, LyEnv *env) {
     sigjmp_buf here, *was = ly_fail_to;
     Ln *at = ly_at;
-    int priming = ly_priming;
+    volatile int body = 0, priming = ly_priming;
     ly_fail_to = &here;
-    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_at = at, ly_priming = priming; return ly_generic(e, c, env); }
+    if (sigsetjmp(here, 0)) {
+        ly_at = at, ly_priming = priming;
+        if (body++ || d->kind != D_OP || d->native || d->recursive || d->nparams != e->n || !d->body || !e->n) { ly_fail_to = was; return ly_generic(e, c, env); }
+        LyEnv *inner = env;
+        for (int i = 0; i < e->n; i++) {
+            if (d->params[i]->arity) ly_fail();
+            LyEnv *p = xcalloc(1, sizeof *p);
+            *p = (LyEnv){d->params[i], ly_val(ly_lower(e->args[i], c, env)), inner, e->args[i], c, env, 0};
+            inner = p;
+        }
+        Ln *x = ly_generic(d->body, c, inner);
+        ly_fail_to = was;
+        return x;
+    }
     Ln *x = ly_call(d, e->args, e->n, c, env, e);
     ly_fail_to = was;
     return x;
@@ -28083,6 +28096,67 @@ static Ln *ly_set_filter(Expr *e, Ctx c, LyEnv *env) {
     LyEnv *p = xcalloc(1, sizeof *p);
     *p = (LyEnv){.d = e->bounds[0].defs[0], .n = m, .next = env};
     x->a[1] = ly_bool(ly_lower(e->args[0], c, p));
+    return x;
+}
+
+static int ly_concrete(Value *v, int depth);
+
+/* {f : m \in S}, e, S a subset and f a function of m alone, of atoms: a subset of
+   f's values over S's universe, each element's taken once, as lowering:
+   a place of its own layout, in words of its own, made by tab, from the
+   rank of an element of S to that of its value; -1 where f fails, the
+   engine's to report if S holds it. */
+static Ln *ly_set_image(Expr *e, Ctx c, LyEnv *env) {
+    if (e->nb != 1 || e->bounds[0].tuple || e->bounds[0].n != 1 || !e->bounds[0].set) return ly_generic(e, c, env);
+    Ln *s = ly_lower(e->bounds[0].set, c, env);
+    if (s->t != LT_P || s->l->kind != LY_SUBSET) return ly_generic(e, c, env);
+    Def *m = e->bounds[0].defs[0];
+    LyEnv one = {.d = m, .n = ln_new(LN_SLOT, LT_ID, 0)}, *in = NULL;
+    int vars = ly_free_vars;
+    ly_free_vars = 0;
+    int free = ly_free(e->args[0], c, &one, &in, 0);
+    ly_free_vars = vars;
+    if (!free || (in && (in->d != m || in->next)) || expr_scan(e->args[0]) & (SCAN_IMPURE | SCAN_PRINTS)) return ly_generic(e, c, env);
+    Layout *from = s->l->sub[0];
+    Value **of = xcalloc((size_t)from->n + 1, sizeof *of);
+    List vals = {0};
+    Arena *saved = arena;
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors;
+    handler = &here, silent_errors = 1, arena = &perm_arena;
+    for (volatile int r = 0; r < from->n; r++) {
+        EvalState es = eval_save();
+        if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); of[r] = NULL; continue; }
+        Value *v = eval(e->args[0], (Ctx){mk_binding(m, from->univ->u.set.elems[r], c.env), c.inst});
+        eval_restore(es);
+        of[r] = v->kind <= V_MODEL ? v : NULL;   /* an atom, of one encoding */
+        if (of[r]) PUSH(vals.v, vals.n, of[r]);
+    }
+    Value *u = list_set(&vals);
+    const char *why = NULL;
+    Layout *to = ly_atom(u, &why);
+    handler = was, silent_errors = silent, arena = saved;
+    if (!to || to->n > LY_SLOTS_MAX) { xfree(of); return ly_generic(e, c, env); }
+    to->canon = xcalloc((size_t)to->n + 1, sizeof *to->canon);
+    for (int r = 0; r < to->n; r++) to->canon[r] = ly_enc(to->univ->u.set.elems[r]);
+    Ln *x = ln_new(LN_IMAGE, LT_P, 1);
+    x->a[0] = s;
+    x->l = ly_new(LY_SUBSET, to->n);
+    x->l->sub = xcalloc(1, sizeof *x->l->sub);
+    x->l->sub[0] = to;
+    x->l->bits = 1 + to->n;
+    x->tab = xmalloc(sizeof(int) * (size_t)(from->n + 1)), x->ntab = from->n;
+    for (int r = 0; r < from->n; r++) {
+        int lo = 0, hi = to->n - 1;
+        if (!of[r]) { x->tab[r] = -1; continue; }
+        while (lo < hi) {   /* of[r] is one of them */
+            int mid = (lo + hi) / 2;
+            if (vcmp(to->univ->u.set.elems[mid], of[r]) < 0) lo = mid + 1;
+            else hi = mid;
+        }
+        x->tab[r] = lo;
+    }
+    xfree(of);
     return x;
 }
 
@@ -28289,8 +28363,18 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         x->a[0] = ly_lower_b(e->args[0], c, env), x->a[1] = ly_lower_b(e->args[1], c, env);
         return x;
     case K_EQ: case K_NEQ:
+        a = ly_lower(e->args[0], c, env), b = ly_lower(e->args[1], c, env);
+        if (b->t == LT_P && b->l->kind == LY_SUBSET) x = a, a = b, b = x;
+        if (a->t == LT_P && a->l->kind == LY_SUBSET && b->op == LN_CONST && b->t == LT_ID && is_set(lid_v[b->k]) && set_size(lid_v[b->k]) == 0) {
+            x = ln_new(LN_EMPTY, LT_B, 1);   /* S = {}: no element's bit */
+            x->a[0] = a;
+            if (e->kind == K_EQ) return x;
+            Ln *not = ln_new(LN_NOT, LT_B, 1);
+            not->a[0] = x;
+            return not;
+        }
         x = ln_new(e->kind == K_EQ ? LN_EQ : LN_NEQ, LT_B, 2);
-        x->a[0] = ly_val(ly_lower(e->args[0], c, env)), x->a[1] = ly_val(ly_lower(e->args[1], c, env));
+        x->a[0] = ly_val(a), x->a[1] = ly_val(b);
         if (x->a[0]->t == LT_P || x->a[1]->t == LT_P) ly_fail();
         if ((x->a[0]->t == LT_I) != (x->a[1]->t == LT_I)) x->a[0] = ly_int(x->a[0]), x->a[1] = ly_int(x->a[1]);
         if ((x->a[0]->t == LT_B) != (x->a[1]->t == LT_B)) ly_fail();
@@ -28319,6 +28403,19 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
     case X_EXISTS: return ly_quantifier(LN_EXISTS, e, c, env, ly_lower_b);
     case X_FORALL: return ly_quantifier(LN_FORALL, e, c, env, ly_lower_b);
     case X_FILTER: return ly_set_filter(e, c, env);
+    case X_MAP: return ly_set_image(e, c, env);
+    case X_CHOOSE: {   /* CHOOSE m \in S : P: the first of S, in its order, that P holds of */
+        if (e->nb != 1 || e->bounds[0].tuple || e->bounds[0].n != 1 || !e->bounds[0].set) return ly_generic(e, c, env);
+        x = ln_new(LN_CHOOSE, LT_ID, 2);
+        x->a[0] = ly_domain(e->bounds[0].set, c, env);
+        x->slot = ly_nslots++;
+        Ln *m = ln_new(LN_SLOT, LT_ID, 0);
+        m->k = x->slot;
+        LyEnv *p = xcalloc(1, sizeof *p);
+        *p = (LyEnv){.d = e->bounds[0].defs[0], .n = m, .next = env};
+        x->a[1] = ly_lower_b(e->args[0], c, p);
+        return x;
+    }
     case X_IF:
         x = ln_new(LN_IF, LT_B, 3);
         x->a[0] = ly_lower_b(e->args[0], c, env);
@@ -28552,6 +28649,19 @@ static LyPlace ly_place(Ln *x) {
         }
         return (LyPlace){x->words, 0};
     }
+    case LN_IMAGE: {   /* the bits, by tab, of a[0]'s */
+        LyPlace s = ly_spot(x->a[0]);
+        size_t words = (size_t)(x->l->bits + 63) / 64;
+        if (s.w[s.at >> 6] >> (s.at & 63) & 1) ly_fail();   /* an interval: the engine's */
+        if (!x->words) x->words = xmalloc(words * sizeof(uint64_t));
+        memset(x->words, 0, words * sizeof(uint64_t));
+        for (int r = ly_next_rank(s, x->ntab, -1); r >= 0; r = ly_next_rank(s, x->ntab, r)) {
+            if (x->tab[r] < 0) ly_fail();
+            int b = 1 + x->tab[r];
+            x->words[b >> 6] |= (uint64_t)1 << (b & 63);
+        }
+        return (LyPlace){x->words, 0};
+    }
     }
     ly_fail();
 }
@@ -28763,10 +28873,30 @@ static int64_t ly_toint_rank(Ln *x, int k) {
     return v->u.i;
 }
 
+static int ly_dom_list(Ln *d, int **ids);
 static int64_t ly_id(Ln *x) {
     switch (x->op) {
     case LN_CONST: return x->k;
     case LN_SLOT: return ly_frame[x->k];
+    case LN_CHOOSE: {   /* none: the engine's error */
+        Ln *d = x->a[0];
+        if (d->t == LT_P) {
+            LyPlace p = ly_place(d);
+            Layout *e = d->l->sub[0];
+            if (p.w[p.at >> 6] >> (p.at & 63) & 1) ly_fail();   /* an interval: the engine's */
+            for (int r = ly_next_rank(p, d->l->n, -1); r >= 0; r = ly_next_rank(p, d->l->n, r)) {
+                ly_frame[x->slot] = ly_rid(e, r);
+                if (ly_b(x->a[1])) return ly_frame[x->slot];
+            }
+            ly_fail();
+        }
+        int *dom, ndom = ly_dom_list(d, &dom);
+        for (int i = 0; i < ndom; i++) {
+            ly_frame[x->slot] = dom[i];
+            if (ly_b(x->a[1])) return dom[i];
+        }
+        ly_fail();
+    }
     case LN_READ: {
         Ln *v = x->a[0];
         LyPlace p = ly_spot(v);
@@ -28893,6 +29023,10 @@ static int ly_b(Ln *x) {
         return !any;
     }
     case LN_IF: return ly_b(x->a[0]) ? ly_b(x->a[1]) : ly_b(x->a[2]);
+    case LN_EMPTY: {
+        LyPlace p = ly_place(x->a[0]);
+        return ly_next_rank(p, x->a[0]->l->n, -1) < 0;
+    }
     case LN_EVAL: return (int)ly_eval_generic(x);
     case LN_INT: return (int)ly_id(x);
     case LN_TOBOOL: {

@@ -213,10 +213,19 @@ gave it back.
   `{m \in S : P(m)}` over a subset is a subset of the same universe, in
   words of its own, which a quantifier, `\in` or a read take as they take
   a variable's.
+- **Images, CHOOSE, emptiness.** `{f(m) : m \in S}` over a subset, f an
+  atom of m alone, is a subset of f's values over S's universe, computed
+  once as it lowers: a table from each element's rank to its value's,
+  -1 where f fails (an element without the field: the engine's, to
+  report, if S holds it). `CHOOSE m \in S : P` takes the first of S in
+  its order that P holds of (none: the engine's error), and `S = {}` of
+  a subset reads its bits.
 - **The engine's parts.** What does not lower is the engine's, with what
   it reads lowered as its inputs: a bound name, a variable read whole, a
   LET's definition without parameters; a call whose body does not lower
-  is the engine's call of its arguments.
+  is the engine's body over its arguments lowered, as values (PaxosCommit's
+  Maximum, a recursive function, over the image of the ballots rather
+  than over the messages), else the engine's call.
 
 ## Plan
 
