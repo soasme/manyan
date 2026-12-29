@@ -162,8 +162,13 @@ $(OBJDIR)/manyan-cancel: tests/cancel.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/cancel.c $(LIB_SRC) $(LDLIBS) -o $@
 
-test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel
+$(OBJDIR)/manyan-host-signals: tests/host_signals.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/host_signals.c $(LIB_SRC) $(LDLIBS) -o $@
+
+test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel $(OBJDIR)/manyan-host-signals
 	cd tests/cancel && ../../$(OBJDIR)/manyan-cancel
+	cd tests/host_signals && ../../$(OBJDIR)/manyan-host-signals
 	python3 tests/spec_runner.py $(OBJDIR)/manyan-result --strict
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-result -workers 4 -result result.json" --strict
 
