@@ -129,6 +129,12 @@ static char *cli_strndup(const char *s, size_t n) {
     return p;
 }
 static char *cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
+/* manyan_tlasm_root's, on the command's list: its own is the caller's. */
+static char *cli_tlasm_root(const char *dir) {
+    char *root = manyan_tlasm_root(dir), *copy = root ? cli_strdup(root) : NULL;
+    (free)(root);
+    return copy;
+}
 
 /* A growable byte buffer; s is its owner's to free. */
 typedef struct { char *s; size_t n, cap; } CliBuf;
@@ -3144,7 +3150,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
    names one, and its archive's SHA-256 for this system, or NULL: "backends" of the tlasm.json at or above dir (none if dir
    is NULL) maps a checker to a version, or to {"version": V, "release": R, "sha256": {TARGET: HASH}}. */
 static const char *bk_pin(const char *dir, const char *name, const char **release, const char **sha) {
-    char *root = dir ? manyan_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
+    char *root = dir ? cli_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
     if (!text) return NULL;
     CliJson *m = tl_parse(text, path), *b = cli_json_get(m, "backends"), *p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
     if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
@@ -3381,7 +3387,7 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
    ':'. A package those depend on adds none: a project sees what Java it
    runs. */
 static char *bk_jars(const char *dir) {
-    char *root = manyan_tlasm_root(dir);
+    char *root = cli_tlasm_root(dir);
     if (!root) return "";
     char *text = tl_read_manifest(tl_cat("%stlasm.lock", root)), *manifest_text = tl_read_manifest(tl_cat("%stlasm.json", root));
     if (!text || !manifest_text) return "";
@@ -3411,7 +3417,7 @@ static char *bk_jars(const char *dir) {
 /* The project's tlasm_modules, which TLC is to search as Manyan does, or
    NULL: none, or the user gives TLC a TLA-Library. */
 static char *bk_library(const char *dir) {
-    char *root = manyan_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+    char *root = cli_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
     const char *given = getenv("JAVA_TOOL_OPTIONS");
     struct stat st;
     return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
@@ -3457,7 +3463,7 @@ static int bk_run(int argc, char **argv) {
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
-    char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
+    char *root = cli_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
     BkList index = bk_index_if(NULL, 0);
     /* @VERSION, from the pin's release if it is the pin's (#318); a bare name,
        the latest release's version (#1682), with no index the installed one. */
