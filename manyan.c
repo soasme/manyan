@@ -29602,7 +29602,8 @@ static int ly_checks(int j, int from, int to, int step) {
     if (step) ly_next = at, memset(ly_assigned, 1, (size_t)nvars);
     else ly_cur = at, ly_cgen++;
     ly_stamp++;
-    if (!sigsetjmp(here, 0)) {
+    if (sigsetjmp(here, 0)) ok = -1;   /* not 1, set before the check that failed */
+    else {
         ok = 1;
         for (int i = from; i < to && ok; i++) ok = ly_b(ly_invs[i]);
     }
