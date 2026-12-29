@@ -56691,8 +56691,8 @@ static int check_model(const ManyanOptions *o) {
     /* A 32-bit build has one worker, which prints what TLC's of any number print. */
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
     if (o->workers > 1 && o->simulate) one_process("-simulate");
-    const char *ly = getenv("MANYAN_LAYOUT");
-    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props) ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, whose check unpacks each state again */
+    const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
+    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props && !naction_props) ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again */
     const char *cw = getenv("MANYAN_COMP_WAIT");
     ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
@@ -56703,6 +56703,7 @@ static int check_model(const ManyanOptions *o) {
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
+        if (!ly_set && !layout_lowering) layout_store = 0;   /* -comp: values packed only for the code, which a model that does not lower has none of */
     }
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
