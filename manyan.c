@@ -31195,6 +31195,9 @@ static void cov_build(void) {
         if (!spec_def) cov_at_instance(r, inits[i]);   /* INIT's own name */
         if (!d && ninits == n && init_names[i] && strchr(S(init_names[i]), '!'))
             r->at = r->pred = init_wheres[i], r->name = init_names[i];   /* a specification's B!Init, as B!Next */
+        /* a specification's, through an instance that renames: TLC names none */
+        if (spec_def && !d && !init_names[i] && inits[i]->kind == K_INSTCALL && init_wheres[i])
+            r->def = NULL, r->name = 0, r->at = r->pred = init_wheres[i];
         cov_add_root(r);
     }
     int first = ncov_roots;
@@ -31598,6 +31601,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
    checked is if not its whole body. */
 static void cov_label(Buf *b, Cov *r) {
     Expr *p = r->pred, *w = r->at && r->name ? r->at : r->def ? r->def->where : NULL;   /* an instance's action: at its name */
+    if (r->at && r->name && !strcmp(S(r->name), "Action")) w = NULL;   /* unnamed: all of its INSTANCE statement */
     if (!w) {
         buf_puts(b, "<Action ");
         loc_text(b, r->at ? r->at : p);
