@@ -1,5 +1,6 @@
 {
   "tlasm": 1,
+  "dependencies": {},
   "devDependencies": {
     "seqs": {
       "git": "@REPO:seqs@",
