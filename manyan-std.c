@@ -834,11 +834,24 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
     size_t n;
     const char *text = manyan_string_value(payload, &n), *path = manyan_string_value(file, NULL);
     int fd = open(path, flags, 0644);
-    int written = fd >= 0 && write(fd, text, n) == (ssize_t)n, err = errno;
+    int err = fd < 0 ? errno : 0;
+    /* A write cut short says why at the next. */
+    for (size_t at = 0; !err && at < n; ) {
+        ssize_t took = write(fd, text + at, n - at);
+        if (took > 0) at += (size_t)took;
+        else err = took < 0 ? errno : ENOSPC;
+    }
     if (fd >= 0) close(fd);
-    if (written) return exec_record(0, "Finish writing to the file with success!", 40, "");
+    if (!err) return exec_record(0, "Finish writing to the file with success!", 40, "");
+    /* TLC's: Java's exception, which names the file where it cannot open it */
+    const char *is = err == ENOENT ? "NoSuchFileException" : err == EACCES || err == EPERM ? "AccessDeniedException"
+                   : err == EEXIST ? "FileAlreadyExistsException" : "FileSystemException";
     char message[4096];
-    snprintf(message, sizeof message, "Serialize error writing to the file: %s: %s", path, strerror(err));
+    if (fd >= 0)
+        snprintf(message, sizeof message, "Serialize error writing to the file: java.io.IOException: %s", strerror(err));
+    else
+        snprintf(message, sizeof message, "Serialize error writing to the file: java.nio.file.%s: %s%s%s", is, path,
+                 strcmp(is, "FileSystemException") ? "" : ": ", strcmp(is, "FileSystemException") ? "" : strerror(err));
     return exec_record(1, "", 0, message);
 }
 

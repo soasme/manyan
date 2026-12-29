@@ -255,6 +255,23 @@ def file_limit_counted(engine, tmp):
         return f"exit {p.returncode}:\n{out[-800:]}"
 
 
+def serialize_cut_short(engine, tmp):
+    """A Serialize that `ulimit -f` cuts short says so (#1686)."""
+    if os.name == "nt":
+        return None
+    t = Path(tmp)
+    (t / "IOUtils.tla").write_text("---- MODULE IOUtils ----\nSerialize(payload, dest, options) == TRUE\n====\n")
+    (t / "L.tla").write_text('---- MODULE L ----\nEXTENDS IOUtils, TLC, Naturals, Sequences\n'
+                             'D[n \\in 0..21] == IF n = 0 THEN "a" ELSE LET h == D[n-1] IN h \\o h\n'
+                             'ASSUME PrintT(Serialize(D[21], "o.txt", [format |-> "TXT", charset |-> "UTF-8", '
+                             'openOptions |-> <<"WRITE", "CREATE">>]).stderr)\n====\n')
+    (t / "L.cfg").write_text("")
+    p, out = run(["sh", "-c", 'ulimit -f 1000; exec "$@"', "sh", *engine], tmp, ["-allow-io"])
+    if "java.io.IOException: File too large" not in out:
+        return f"exit {p.returncode}: {out[-300:]!r}"
+    return None
+
+
 def gzip_stopped(engine, tmp):
     """A gzip that stops before the value is written fails IOSerialize, which
     the check reports; SIGPIPE had ended it with no report (#1665)."""
@@ -303,7 +320,7 @@ def main():
     engine[0] = str(Path(engine[0]).resolve())
     cases = [(f"{name} {' '.join(options)}", lambda e, t, a=(parts, options, status): stopped(e, t, *a))
              for name, parts, options, status in STOPPED]
-    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit, file_limit_counted, gzip_stopped)]
+    cases += [(f.__name__, f) for f in (spilled, small_volume, recovered, deep, violated, paused, usage, coordinator, early_check, file_limit, file_limit_counted, serialize_cut_short, gzip_stopped)]
     if cgroups():
         cases += [(f"capped {name} {' '.join(options)}", lambda e, t, a=(parts, options): capped(e, t, *a)) for name, parts, options in CAPPED]
     else:
