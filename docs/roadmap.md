@@ -66,7 +66,11 @@ and the other is 0.40.0.
 
 ## Bugs found
 
-The bugs themselves are written up in [bugs-found/](bugs-found/). This table is
+Bugs found in React code with [React.tla](https://github.com/soasme/React.tla),
+which checks with Manyan, are written up in its
+[bugs-found/](https://github.com/soasme/React.tla/tree/main/docs/bugs-found).
+
+Manyan's own bugs are counted in
 [where bugs are found](https://github.com/soasme/manyan/issues/1687): every bug
 issue up to #1689, as of 2026-12-30, by what found it and by severity.
 
