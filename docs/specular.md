@@ -218,7 +218,7 @@ What changed from scan 5 to 0.38.0 that no scan had modelled. Specular modelled 
 
 | Id | Issue | What was wrong | Fix | Release | Spec |
 |---|---|---|---|---|---|
-| S6-HAND-1 | #1653 | tlasm: a `tlasm_modules` that is a symlink made `-sync` delete and overwrite files outside the project. | PR #1726 | v0.38.1 | none |
+| S6-HAND-1 | #1653 | tlasm: a `tlasm_modules` that is a symlink made `-sync` delete and overwrite files outside the project. | eaa1838ba | v0.38.1 | none |
 | S6-D-19 | #1654 | tlasm: a failed `-sync`, `-add` or `-remove` leaves `tlasm_modules` changed. | none | not fixed | `.specular/specs/changes-0.38.0/` |
 | S6-D-17 | #1655 | tlasm: a `.gitattributes` that export-ignores itself makes the https path install other files and lock another hash than git. | none | not fixed | `.specular/specs/changes-0.38.0/` |
 | S6-D-20 | #1656 | tlasm: rewriting `tlasm.json` cuts a key at `\u0000` and writes a lone surrogate as invalid UTF-8. | none | not fixed | none |
