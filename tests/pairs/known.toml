@@ -10,12 +10,6 @@ issue = 212
 when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero", "assert_false"], place = ["constraint", "action_constraint", "view"] }
 differs = ["error", "trace"]
 
-[[bug]]   # a runaway recursion: exit 75, not TLC's 255
-issue = 226
-when = { replacement = "recursing_original" }
-differs = ["exit", "error", "trace"]
-exit = ["255", "75"]
-
 [[bug]]   # a VIEW comparing a function that fails: exit 75 where TLC exits 255
 issue = 212
 when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero"], carrier = "compared_function", place = "view" }
