@@ -27960,7 +27960,7 @@ static Ln *ly_generic(Expr *e, Ctx c, LyEnv *env) {
     x->e = e, x->c = c;
     x->defs = xcalloc((size_t)n, sizeof *x->defs);
     int i = 0;
-    for (LyEnv *q = in; q; q = q->next, i++) x->defs[i] = q->d, x->a[i] = q->n;
+    for (LyEnv *q = in; q; q = q->next, i++) x->defs[i] = q->d, x->a[i] = ly_val(q->n);   /* a parameter may be a place: its value */
     return known ? ly_fold(x) : x;
 }
 
