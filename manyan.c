@@ -31103,11 +31103,12 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
 }
 
 /* A root of TLC's for pred: a definition called with no arguments as its
-   body, which is what TLC checks. */
-static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name) {
+   body, which is what TLC checks; but as written for []P's internal
+   invariant (whole). */
+static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name, int whole) {
     Cov *r = cov_add(up, NULL);
     r->root = r, r->rel = rel, r->def = def, r->name = name;
-    if ((pred->kind == K_CALL || pred->kind == K_INSTCALL) && !pred->n && pred->def->kind == D_OP && !pred->def->native && pred->def->body) {
+    if (!whole && (pred->kind == K_CALL || pred->kind == K_INSTCALL) && !pred->n && pred->def->kind == D_OP && !pred->def->native && pred->def->body) {
         if (pred->kind == K_INSTCALL)
             for (int i = 0; i < pred->ndefs; i++)
                 for (int j = 0; j < pred->defs[i]->nsubst; j++) {
@@ -31149,7 +31150,8 @@ static void cov_add_checks(Check *list, int n, char rel) {
         if (!list[i].possible || list[i].tracked) {
             /* TLC names no implied property, nor PROPERTY []P's internal invariant */
             int unnamed = rel == 'P' && (list != invariants || list[i].where);
-            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name));
+            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name,
+                                              list == invariants && list[i].where && list[i].expr->kind == K_CALL));
             /* []P's at P as the property writes it; through an instance, at its INSTANCE */
             if (rel == 'P' && ((list == invariants && list[i].where) || (list[i].expr->made && list[i].expr->kind == K_INSTCALL))) list[i].cov->at = list[i].where;
             if (!unnamed && !list[i].where) cov_at_instance(list[i].cov, list[i].expr);
@@ -31187,7 +31189,7 @@ static void cov_build(void) {
             e = NEW(Expr);
             e->kind = K_CALL, e->def = d, e->mod = d->mod;
         }
-        Cov *r = cov_root(cov_inits, 'I', e, d, d ? d->name : 0);
+        Cov *r = cov_root(cov_inits, 'I', e, d, d ? d->name : 0, 0);
         /* through a substituting instance: TLC's suffix is its INSTANCE statement */
         if (d && init_wheres[i] && init_wheres[i]->mod != r->pred->mod) r->pred = init_wheres[i];
         if (!spec_def) cov_at_instance(r, inits[i]);   /* INIT's own name */
@@ -31200,7 +31202,7 @@ static void cov_build(void) {
         for (int b = 0; b < a && !actions[a].cov; b++) if (actions[b].e == actions[a].e) actions[a].cov = actions[b].cov;
         if (actions[a].cov) continue;
         Def *d = actions[a].op && actions[a].op->name == actions[a].name ? actions[a].op : cov_named(actions[a].name);
-        Cov *r = actions[a].cov = cov_root(NULL, 'N', actions[a].e, d, d ? actions[a].name : 0);
+        Cov *r = actions[a].cov = cov_root(NULL, 'N', actions[a].e, d, d ? actions[a].name : 0, 0);
         if (actions[a].e->kind == K_INSTCALL && actions[a].loc != actions[a].e) r->at = actions[a].loc, r->name = actions[a].name;
         int at = ncov_roots;
         for (; at > first && cov_loc_cmp(cov_where(cov_roots[at - 1]), cov_where(r)) > 0; at--) ;
