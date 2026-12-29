@@ -1433,6 +1433,8 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let D := if once then (D.foldl (fun (seen, out) q =>
       if seen.contains q.1 then (seen, out) else (seen.insert q.1, q :: out)) (({} : Std.HashSet String), [])).2.reverse
     else D
+  if once && !Spec.Model.once? mods D (mods.length + 1) m then
+    throw s!"{m.name}: a module reached twice that one list of definitions does not mean: a definition names, other than as a parameter, a name another module defines"
   let ns := leanName m.name
   -- a `NEW VARIABLE` of a name defined or declared, which SANY rejects, would read as it
   if let some x := (ts.flatMap (·.vars)).find? (D.map (·.1) ++ allc ++ Spec.prelude.map (·.1)).contains then
