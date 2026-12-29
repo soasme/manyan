@@ -40,7 +40,7 @@ __unsafe static struct archive_entry *_Nullable unpack_next(struct archive *in, 
 /* 0, or the archive that failed. */
 __unsafe static struct archive *_Nullable unpack_data(struct archive *in, struct archive *out)
 {
-    const void *__unsafe_indexable data;
+    const void *__single data;
     size_t n;
     la_int64_t at;
     int r;
