@@ -31377,6 +31377,11 @@ static int ncov_args;
 
 static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     Def *d = e->def->replacement ? e->def->replacement : e->def;
+    if (e->kind == K_PARAMCALL && d->kind == D_PARAM) {   /* an operator passed in: its own parameters */
+        Env *op = env_find(c.env, d);
+        if (!op || !op->v || op->v->kind != V_OPER) return;
+        d = op->v->u.op.def;
+    }
     if (d->kind != D_OP || d->native) return;
     int first = ncov_args;
     for (int i = 0; i < e->n && i < d->nparams && ncov_args < (int)(sizeof cov_args / sizeof *cov_args); i++) {
@@ -31428,7 +31433,7 @@ static void cov_fcnset(Cov *n, Expr *e, Value *v) {
 /* A LET definition's value, as TLC's, at a reference e made from n: of a
    LET of an action, the definition's evaluated each time, there; of
    another, evaluated once where the LET is. Returns 0 if neither. */
-static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
+static int cov_let(Expr *e, Ctx c, Cov *at, Cov *n, Value **v) {
     Env *b = env_find(c.env, e->def);
     if (!b || !b->e || e->def->kind == D_FCN) return 0;   /* a function: made of its bounds, not its body */
     for (int i = 0; i < ncov_lets; i++) {
@@ -31440,6 +31445,7 @@ static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
         }
     }
     Cov *let = cov_find(at, b->e);
+    if (!let && n) let = cov_find(n, b->e);   /* of a LET split apart into actions: under the reference */
     cov_at = let && let->up ? let->up : at;
     *v = force(b);
     return 1;
@@ -31484,7 +31490,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
     int held = ncov_args;
     switch (e->kind) {
     case K_CALL:
-        if (e->def->local == 2 && !e->n && cov_let(e, c, at, &v)) {
+        if (e->def->local == 2 && !e->n && cov_let(e, c, at, n, &v)) {
             cov_at = at;
             return v;
         }
