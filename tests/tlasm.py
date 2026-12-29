@@ -1126,7 +1126,7 @@ WRONG_TYPES = [
     ("plain", "tlasm.lock", ("packages", "lib"), None, "a bad entry for lib"),
     ("plain", "tlasm.lock", ("packages", "lib", "files"), "x", "a bad entry for lib"),
     ("plain", "tlasm.lock", ("packages", "lib", "files"), [1], "not a file's path"),
-    ("plain", "tlasm.lock", ("packages", "lib", "tag"), 1, "up to date"),
+    ("plain", "tlasm.lock", ("packages", "lib", "tag"), 1, "tlasm.lock: a bad entry for lib"),   # F12
     ("plain", "tlasm.lock", ("packages", "lib", "path"), 1, "up to date"),
     ("paths", "tlasm.lock", ("packages", "a", "path"), 1, "a bad entry for a"),
     ("paths", "tlasm.lock", ("packages", "a", "version"), 1, None),
