@@ -14,6 +14,7 @@
 #define _DARWIN_C_SOURCE
 #define __USE_MINGW_ANSI_STDIO 1
 #include "manyan.h"
+#include "manyan-comp.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -26151,8 +26152,6 @@ static void jit_expanding(long idx) {
 }
 
 #if FORKS
-#include <dlfcn.h>
-
 /* What generated code reads and calls in here. */
 typedef struct {
     Value *t, *f, ***cur, ***next;
@@ -26724,14 +26723,12 @@ static int jit_shape(Buf *shapes, int *n, Buf *code, int *new) {
 
 /* A build cc is making: what loading it changes. */
 typedef struct {
-    pid_t pid, owner;
+    ManyanCompBuild *b;
     JitUnit *units;
     int nunits;
-    char dir[4096], src[4200], lib[4200];
 } JitBuild;
 static JitBuild *jit_pending;
 static int jit_building(void) { return jit_pending != NULL; }
-static void jit_files_gone(const char *dir, const char *src, const char *lib);
 static void jit_abandon(void);
 
 /* Generates the code of the nodes noted so far and starts cc on it, which
@@ -26851,47 +26848,18 @@ static void jit_compile(void) {
     xfree(jit_gn), xfree(jit_built), xfree(jit_index);
     jit_gn = NULL, capjit_gn = 0, jit_index = NULL, jit_built = NULL;
     if (!nunits) { xfree(units), xfree(b.s); return; }
-    /* built in a directory of its own, removed once loaded */
-    const char *tmp = getenv("TMPDIR");
-    char dir[4096], src[4200], lib[4200];
-    snprintf(dir, sizeof dir, "%s/manyan-jit-XXXXXX", tmp && *tmp ? tmp : "/tmp");
-    if (mkdtemp(dir)) {
-        snprintf(src, sizeof src, "%s/jit.c", dir);
-        snprintf(lib, sizeof lib, "%s/jit.so", dir);
-        FILE *fp = fopen(src, "w");
-        int written = fp && fwrite(b.s, 1, b.n, fp) == b.n;
-        if (fp && fclose(fp)) written = 0;   /* closed even when its flush fails, as on a full disk */
-        if (written) {
-            const char *cc = getenv("MANYAN_JIT_CC");
-            pid_t pid = fork();
-            if (pid > 0) setpgid(pid, pid), catch_ends();   /* its own group, which jit_abandon stops whole */
-            if (pid == 0) {
-                setpgid(0, 0);
-#ifdef __linux__   /* no libc of its own, nor its headers: a static Manyan's glibc loads no other (#146) */
-                execlp(cc && *cc ? cc : "cc", cc && *cc ? cc : "cc", "-O1", "-fPIC", "-shared", "-nostdlib", "-ffreestanding", "-w", "-o", lib, src, (char *)NULL);
-#else
-                execlp(cc && *cc ? cc : "cc", cc && *cc ? cc : "cc", "-O1", "-fPIC", "-shared", "-w", "-o", lib, src, (char *)NULL);
-#endif
-                _exit(127);
-            }
-            if (pid > 0) {
-                xfree(b.s);
-                JitBuild *p = jit_pending = xcalloc(1, sizeof *p);
-                p->pid = pid, p->owner = getpid(), p->units = units, p->nunits = nunits;
-                memcpy(p->dir, dir, sizeof dir), memcpy(p->src, src, sizeof src), memcpy(p->lib, lib, sizeof lib);
-                static int registered;
-                if (!registered) registered = 1, atexit(jit_abandon);
-                return;
-            }
-        }
-        jit_files_gone(dir, src, lib);
+    ManyanCompBuild *cb = manyan_comp_build(b.s, b.n);
+    xfree(b.s);
+    if (cb) {
+        catch_ends();   /* which stops it with the check */
+        JitBuild *p = jit_pending = xcalloc(1, sizeof *p);
+        p->b = cb, p->units = units, p->nunits = nunits;
+        static int registered;
+        if (!registered) registered = 1, atexit(jit_abandon);
+        return;
     }
-    xfree(b.s), jit_units_free(units, nunits);
+    jit_units_free(units, nunits);
     fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
-}
-
-static void jit_files_gone(const char *dir, const char *src, const char *lib) {
-    if (!getenv("MANYAN_JIT_KEEP")) { remove(src), remove(lib), rmdir(dir); }
 }
 
 /* At exit, a build still being made: stopped, its files removed, by the
@@ -26899,10 +26867,8 @@ static void jit_files_gone(const char *dir, const char *src, const char *lib) {
 static void jit_abandon(void) {
     JitBuild *p = jit_pending;
     jit_pending = NULL;
-    if (!p || p->owner != getpid()) return;   /* a worker's copy */
-    if (kill(-p->pid, SIGTERM)) kill(p->pid, SIGTERM);   /* cc's own, which remove their files */
-    waitpid(p->pid, NULL, 0);
-    jit_files_gone(p->dir, p->src, p->lib);
+    if (!p) return;
+    manyan_comp_abandon(p->b);   /* not a worker's copy */
     jit_units_free(p->units, p->nunits), xfree(p);
 }
 
@@ -26910,15 +26876,13 @@ static void jit_abandon(void) {
    place of the nodes'. Whether one was loaded. */
 static int jit_load(int wait) {
     JitBuild *p = jit_pending;
-    int status;
-    if (!p || waitpid(p->pid, &status, wait ? 0 : WNOHANG) != p->pid) return 0;
+    void *h;
+    if (!p || !manyan_comp_load(p->b, wait, &h)) return 0;
     jit_pending = NULL;
-    void *h = WIFEXITED(status) && !WEXITSTATUS(status) ? dlopen(p->lib, RTLD_NOW | RTLD_LOCAL) : NULL;
-    jit_files_gone(p->dir, p->src, p->lib);
     JitUnit *u = p->units;
     int n = p->nunits;
     xfree(p);
-    void (*init)(JitApi *) = h ? (void (*)(JitApi *))dlsym(h, "jit_init") : NULL;
+    void (*init)(JitApi *) = h ? (void (*)(JitApi *))manyan_comp_symbol(h, "jit_init") : NULL;
     if (!init) {
         fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
         jit_units_free(u, n);
@@ -26934,22 +26898,22 @@ static int jit_load(int wait) {
     for (int i = 0; i < n; i++) {   /* each unit's code in place, its tables kept, which the code reads */
         if (u[i].f) {
             snprintf(name, sizeof name, "j%d", u[i].shape);
-            FastFn fn = (FastFn)dlsym(h, name);
+            FastFn fn = (FastFn)manyan_comp_symbol(h, name);
             if (fn) u[i].f->jt = (void **)u[i].loc, u[i].f->run = fn, u[i].loc = NULL;
             continue;
         }
         GNode *g = u[i].g;
         snprintf(name, sizeof name, "g%d", u[i].shape);
-        GenFn fn = (GenFn)dlsym(h, name);
+        GenFn fn = (GenFn)manyan_comp_symbol(h, name);
         snprintf(name, sizeof name, "a%d", u[i].shape);
-        int (*after)(GNode *, Value **) = (int (*)(GNode *, Value **))dlsym(h, name);
+        int (*after)(GNode *, Value **) = (int (*)(GNode *, Value **))manyan_comp_symbol(h, name);
         if (!fn || !after) continue;
         g->jt = (void **)u[i].loc, g->jg = (void **)u[i].gloc;
         for (GNode **r = u[i].gloc; r < u[i].gloc + u[i].ngloc; r++) {   /* its conjuncts' rests first: its code goes on to them */
             JitRest *q = (*r)->gen == jit_rest_gen ? (JitRest *)(*r)->f : NULL;
             if (!q || q->g != g) continue;
             snprintf(name, sizeof name, "r%d_%d", u[i].shape, q->i);
-            GenFn rf = (GenFn)dlsym(h, name);
+            GenFn rf = (GenFn)manyan_comp_symbol(h, name);
             if (rf) (*r)->jt = g->jt, (*r)->jg = g->jg, (*r)->gen = rf;
         }
         for (int a = 0; a < nactions; a++) {   /* fast_expand's, where the guard holds */
@@ -32825,12 +32789,7 @@ static void ended_by(int sig) {
         }
         if (scratch_clean) scratch_clean();
         for (int i = 0; i < nforked; i++) if (worker_pids[i] > 0) kill(worker_pids[i], SIGKILL);   /* 0: reaped, and the whole group */
-        JitBuild *p = jit_pending;
-        if (p && p->owner == getpid()) {
-            if (kill(-p->pid, SIGTERM)) kill(p->pid, SIGTERM);
-            waitpid(p->pid, NULL, 0);
-            unlink(p->src), unlink(p->lib), rmdir(p->dir);
-        }
+        if (jit_pending) manyan_comp_stop(jit_pending->b);
         run_files_gone();
     }
     signal(sig, SIG_DFL);

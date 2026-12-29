@@ -72,18 +72,19 @@ jobs:
           make CLI_DEPS=1 LDFLAGS=-Wl,-map,arm64.map
           mv manyan arm64/manyan
           make deps ARCH=x86_64
-          cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch x86_64 manyan-cli.c manyan.c manyan-std.c \
+          cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch x86_64 manyan-cli.c manyan.c manyan-std.c manyan-comp.c \
             $(make -s cli-flags CLI_DEPS=1 ARCH=x86_64) -lm -Wl,-map,x86_64.map -o x86_64/manyan
           for arch in arm64 x86_64; do
             sh scripts/notices.sh $arch.map .obj/deps/Darwin-$arch-*/THIRD-PARTY-NOTICES > $arch/THIRD-PARTY-NOTICES
             if otool -L $arch/manyan | tail -n +2 | grep -v -e '^[[:space:]]/usr/lib/' -e '^[[:space:]]/System/'; then exit 1; fi
             cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch $arch -shared -fPIC \
-              manyan.c manyan-std.c -lm -o $arch/libmanyan.dylib
+              manyan.c manyan-std.c manyan-comp.c -lm -o $arch/libmanyan.dylib
             # for a pyspec build to link: main renamed, so the options stay
             cc -O2 -std=c11 -arch $arch -c -Dmain=manyan_main manyan-cli.c -o $arch/manyan-cli.o
             cc -O2 -std=c11 -arch $arch -c manyan.c -o $arch/manyan.o
             cc -O2 -std=c11 -arch $arch -c manyan-std.c -o $arch/manyan-std.o
-            ar rcs $arch/libmanyan.a $arch/manyan-cli.o $arch/manyan.o $arch/manyan-std.o
+            cc -O2 -std=c11 -arch $arch -c manyan-comp.c -o $arch/manyan-comp.o
+            ar rcs $arch/libmanyan.a $arch/manyan-cli.o $arch/manyan.o $arch/manyan-std.o $arch/manyan-comp.o
           done
       - uses: astral-sh/setup-uv@v10.4.2
       - run: make -o manyan -o libmanyan.dylib test-pyspec PYSPEC_BIN=$PWD/arm64/manyan PYSPEC_LIB=$PWD/arm64/libmanyan.dylib
@@ -193,11 +194,12 @@ jobs:
           for libc in manylinux_2_17 musllinux_1_2; do
             image=quay.io/pypa/$([ $libc = manylinux_2_17 ] && echo manylinux2014 || echo $libc)_${{ matrix.wheel }}
             docker run --rm -e TAG=${libc}_${{ matrix.wheel }} -v "$PWD":/io -w /io $image sh -ec '
-              gcc -O2 -std=gnu11 -shared -fPIC manyan.c manyan-std.c -lm -pthread -o libmanyan.so
+              gcc -O2 -std=gnu11 -shared -fPIC manyan.c manyan-std.c manyan-comp.c -lm -pthread -o libmanyan.so
               gcc -O2 -std=gnu11 -pthread -c -Dmain=manyan_main manyan-cli.c -o manyan-cli.o
               gcc -O2 -std=gnu11 -pthread -c manyan.c -o manyan.o
               gcc -O2 -std=gnu11 -pthread -c manyan-std.c -o manyan-std.o
-              rm -f libmanyan.a && ar rcs libmanyan.a manyan-cli.o manyan.o manyan-std.o && rm manyan-cli.o manyan.o manyan-std.o
+              gcc -O2 -std=gnu11 -pthread -c manyan-comp.c -o manyan-comp.o
+              rm -f libmanyan.a && ar rcs libmanyan.a manyan-cli.o manyan.o manyan-std.o manyan-comp.o && rm manyan-cli.o manyan.o manyan-std.o manyan-comp.o
               python3.12 python/wheel.py $TAG wheels manyan libmanyan.so libmanyan.a manyan.h manyan-std.h THIRD-PARTY-NOTICES
               python3.12 -m venv /tmp/venv && /tmp/venv/bin/pip install -q wheels/*-$TAG.whl && /tmp/venv/bin/manyan -version
               cd examples && /tmp/venv/bin/python -c "import manyan, re; r = manyan.run([\"DieHard\"]); assert r.status == 12 and len(r.result.states) == 7, r.output; t = lambda x: (x.status, x.result, re.sub(\"_TTrace_[0-9]+\", \"\", x.output)); assert t(manyan.check(\"DieHard\")) == t(r)"'
@@ -590,7 +592,7 @@ jobs:
             npm publish --access public --tag $tag
           fi
 
-  # The Rust crates (crates/): manyan-sys compiles manyan.c and manyan-std.c
+  # The Rust crates (crates/): manyan-sys compiles manyan.c, manyan-std.c and manyan-comp.c
   # from source; manyan wraps it.
   rust:
     needs: [version, changes]
