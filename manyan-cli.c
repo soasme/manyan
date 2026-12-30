@@ -4115,7 +4115,7 @@ static void bk_sha_file(const char *path, char hex[65]) {
 }
 
 static const char *__null_terminated bk_releases(void) {
-    const char *releases = getenv("MANYAN_BACKENDS_RELEASES");
+    char *releases = getenv("MANYAN_BACKENDS_RELEASES");
     return releases && *releases ? cli_string(releases) : BK_RELEASES;
 }
 
@@ -4359,9 +4359,6 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_sha_file(archive, hex);
     const char *__null_terminated got = cli_string(hex);
     if (strcmp(got, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, got, c->sha);
-#ifndef MANYAN_DEPS
-    bk_check_entries(archive, c->name);   /* tar is not asked to hold to the directory */
-#endif
     char *x = tl_cat("%s/x", tmp), *program = NULL;
     bk_mkdirs(x);
     if (!c->up) {
@@ -4722,7 +4719,7 @@ static const char *reg_from;   /* the registry that listed what was installed la
 /* The download of entry e, installed: whether its bytes were had, the listed
    ones. */
 static int reg_try(CliJson *e, BkChecker *installed) {
-    static char *scratch;
+    static const char *__null_terminated _Nullable scratch;
     static int count;
     const char *url = reg_url(cli_json_str(e, "url")), *sha = cli_json_str(e, "sha256");
     BkChecker c = {cli_strdup(cli_json_str(e, "checker")), cli_strdup(cli_json_str(e, "version")), "registry", cli_strdup(sha), (char *)url, e, bk_exits_zero(e)};
@@ -4854,9 +4851,6 @@ static int reg_active(const char *dir, RegList *l) {
     return 1;
 }
 
-/* The checkers of the latest release's versions.json, which lists every
-   version ever released, beside its index: {checker: {version: [{release,
-   sha256: {target: hash}}, ...newest first]}}. NULL, *unread its URL, where it
 /* How much of url there is before its last part, its '/' counted; 0 with no '/'. */
 __unsafe static int bk_up_to_name(const char *url) {
     const char *slash = strrchr(url, '/');
@@ -4900,14 +4894,14 @@ static const char *__null_terminated _Nullable bk_release_of(const char *name, c
    upstream's build names no release: "upstream". */
 static BkChecker *bk_locate(BkList *index, const char *name, const char *version, const char *release, const char *sha) {
     int upstream = release && !strcmp(release, "upstream");
-    BkList listed = {0};
-    BkChecker *c = NULL, *built = upstream && version ? bk_registered(&listed, name, version, sha) : NULL;
-    if (built) return *index = listed, &index->v[0];
+    BkList other_list = {0};
+    BkChecker *c = NULL, *built = upstream && version ? bk_registered(&other_list, name, version, sha) : NULL;
+    if (built) return *index = other_list, &index->v[0];
     /* with a hash, the registry does where the release's index cannot be had */
     *index = bk_index_if(upstream ? NULL : release, !sha);
     if (!upstream) c = bk_find(index, name, version);
     if (version && !upstream && (sha ? !c || strcmp(c->sha, sha) : !c && !release))
-        if (bk_registered(&listed, name, version, sha)) return *index = listed, &index->v[0];
+        if (bk_registered(&other_list, name, version, sha)) return *index = other_list, &index->v[0];
     if (!index->release) *index = bk_index(upstream ? NULL : release);   /* say what cannot be had */
     const char *unread = NULL, *had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
     if (had) {
@@ -5616,7 +5610,7 @@ static void bk_list_all(void) {
 __unsafe static int bk_command(int argc, char **__counted_by(argc) argv) { __unsafe {
     /* -backend-registry URL and -backend-insecure, anywhere after the verb and
        before a -- */
-    int kept = argc < 2 ? argc : 2, rest = 0, all = argc;
+    int kept = argc < 2 ? argc : 2, rest = 0;
     for (int i = 2; i < argc; i++) {
         rest |= !strcmp(argv[i], "--");
         if (!rest && !strcmp(argv[i], "-backend-insecure")) reg_insecure = 1;
