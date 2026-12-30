@@ -1,0 +1,77 @@
+LET S(k) == {k} \X {2} IN S(n) = {<<n, 2>>}
+LET S(k) == {k} \cup {2} IN S(n) = {n, 2}
+LET S(k) == {k} \cap {1, 2} IN S(n) = {n}
+LET S(k) == {x \in {1,2,3} : x > k} IN S(n) # {}
+LET S(k) == [a : {k}] IN S(n) = {[a |-> n]}
+LET S(k) == [{1} -> {k}] IN S(n) = {<<n>>}
+LET S(k) == UNION {{k}, {2}} IN S(n) = {n, 2}
+LET S(k) == SUBSET {k} IN S(n) = {{}, {n}}
+LET S(k) == {s \in SUBSET {1, 2} : k \in s} IN S(n) # {}
+LET S(k) == {k} \X {2} IN <<S(n)>>[1] = {<<n, 2>>}
+LET S(k) == {k} \X {2} IN [a |-> S(n)].a = {<<n, 2>>}
+LET Id(S) == S IN Id({n} \X {2}) = {<<n, 2>>}
+LET Id(S) == S IN Id(SUBSET {n}) = {{}, {n}}
+LET Id(S) == S IN Id([{1} -> {n}]) = {<<n>>}
+LET Id(S) == S IN Id([a : {n}]) = {[a |-> n]}
+LET Id(S) == S IN Id({n} \cup {2}) = {n, 2}
+LET Id(S) == S IN Id(UNION {{n}, {2}}) = {n, 2}
+LET Id(S) == S IN Id({x \in {1,2} : x > 1}) = {2}
+LET Id(S) == S IN <<Id(SUBSET {n})>>[1] = {{}, {n}}
+LET Id(S) == S IN Cardinality(Id(SUBSET {n, 2})) = 4
+<<UNION {SUBSET {n}}>>[1] = {{}, {n}}
+{UNION {{n}, {2}}} = {{n, 2}}
+{{n} \X {2}} = {{<<n, 2>>}}
+{[a : {n}]} = {{[a |-> n]}}
+{[{1} -> {n}]} = {{<<n>>}}
+{{n} \cup {2}} = {{n, 2}}
+{x \in {{n}, {2}} : x # {}} = {{n}, {2}}
+{s \cup {9} : s \in SUBSET {n}} = {{9}, {n, 9}}
+{<<a, b>> : a \in {n}, b \in {1,2}} = {<<n, 1>>, <<n, 2>>}
+{{x} \X {1} : x \in {n, 2}} # {}
+UNION {{x} \X {1} : x \in {n, 2}} = {<<n, 1>>, <<2, 1>>}
+{[a |-> x] : x \in {n} \cup {2}} = {[a |-> n], [a |-> 2]}
+{[a |-> x] : x \in SUBSET {n}} # {}
+[x \in SUBSET {n} |-> Cardinality(x)][{n}] = 1
+[x \in {n} \X {2} |-> x[2]][<<n, 2>>] = 2
+[x \in [{1} -> {n}] |-> x[1]][<<n>>] = n
+<<n, SUBSET {n}>>[2] = {{}, {n}}
+<<n, {n} \X {2}>>[2] = {<<n, 2>>}
+[a |-> n, b |-> {n} \X {2}].b = {<<n, 2>>}
+[<<{n} \X {2}>> EXCEPT ![1] = {}][1] = {}
+[[a |-> {n} \X {2}] EXCEPT !.a = {}].a = {}
+[[a |-> {n} \cup {2}] EXCEPT !.a = {}].a = {}
+[[a |-> [{1} -> {n}]] EXCEPT !.a = {}].a = {}
+[[a |-> [b : {n}]] EXCEPT !.a = {}].a = {}
+[<<SUBSET {n}>> EXCEPT ![1] = {}][1] = {}
+[[x \in {1,2} |-> SUBSET {x}] EXCEPT ![1] = {}][2] = {{}, {2}}
+CASE n = 1 -> SUBSET {n} = {{}, {1}} [] OTHER -> TRUE
+IF n = 1 THEN {n} \X {2} ELSE {} = {<<1, 2>>}
+(IF n = 1 THEN {n} \X {2} ELSE {}) = {<<1, 2>>}
+(IF n = 1 THEN SUBSET {n} ELSE {}) = {{}, {1}}
+(CASE n = 1 -> SUBSET {n} [] OTHER -> {}) = {{}, {1}}
+\A x \in {n} \X {2} : x[2] = 2
+\E x \in SUBSET {n} : x = {n}
+\A x \in [{1} -> {n}] : x[1] = n
+\A x \in [a : {n}] : x.a = n
+\A x \in UNION {{n}} : x = n
+(CHOOSE x \in {n} \X {2} : TRUE) = <<n, 2>>
+(CHOOSE x \in [a : {n}] : TRUE) = [a |-> n]
+(CHOOSE x \in [{1} -> {n}] : TRUE) = <<n>>
+(CHOOSE x \in SUBSET {n} : x # {}) = {n}
+Cardinality({n} \X {1, 2, 3}) = 3
+Cardinality(UNION {{n}, {2}}) = 2
+Cardinality([a : {n, 2}, b : {1, 2}]) = 4
+IsFiniteSet({n} \X {2})
+IsFiniteSet(SUBSET {n})
+IsFiniteSet([{1,2} -> {n}])
+{n} \X {2} \subseteq {1,2,3} \X {2}
+SUBSET {n} \subseteq SUBSET {n, 2}
+[a : {n}] \subseteq [a : {n, 2}]
+[{1} -> {n}] \subseteq [{1} -> {n, 2}]
+{n} \X {2} = {n} \X {2}
+SUBSET {n} = SUBSET {n}
+[a : {n}] = [a : {n}]
+[{1} -> {n}] = [{1} -> {n}]
+{n} \X {2} # {n} \X {3}
+SUBSET {n} # SUBSET {n, 2}
+[a : {n}] # [a : {n, 2}]
