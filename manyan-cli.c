@@ -4252,6 +4252,7 @@ __unsafe static void bk_ignore(int number) { signal(number, SIG_IGN); }
 
 static int bk_exec(const BkArgs *a, int scan, char tail[8192]) {
     int cap = a->cap;
+    const char *__null_terminated _Nullable *__counted_by(cap) argv = a->v;
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
     fflush(NULL);
@@ -4263,8 +4264,8 @@ static int bk_exec(const BkArgs *a, int scan, char tail[8192]) {
         bk_default(SIGTERM), bk_default(SIGHUP);   /* ended_by is Manyan's: the child takes a signal by default */
         bk_unblock(&was);
         if (scan) dup2(fd[1], 1), close(fd[0]), close(fd[1]);
-        if (cap > 0) bk_execv(a->v);
-        fprintf(stderr, "manyan: cannot run %s\n", cap ? a->v[0] : "");
+        if (cap > 0) bk_execv(argv);
+        fprintf(stderr, "manyan: cannot run %s\n", cap > 0 ? argv[0] : "");
         _exit(MANYAN_ERROR);
     }
     bk_ignore(SIGINT);   /* the checker is interrupted; this goes on to clean up */
