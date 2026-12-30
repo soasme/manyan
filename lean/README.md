@@ -1294,6 +1294,9 @@ or set ref keeps unevaluated (`tests/ref`):
   of an unreached definition no longer decides the kinds of a reached one (`KindsScopeOrder`). Two claims
   that reach `LET`s of one name needing different kinds still share one guess, the first's: `KindsScopeClaims`
   proves `A` and not `B`, and `KindsScopeReach` (one claim reaching both) is `not proved`.
+  `Expr.uniq` (`Manyanlib/Ref/Spec/Uniq.lean`) writes each `LET` under a name of its own and `den_uniq` says that
+  keeps what an expression means (`M.den ρ e.uniq = M.den ρ e`); the proof route does not use it yet, because the same
+  for ref's evaluator (`ev σ ρ e.uniq = ev σ ρ e`) is not proved (`NOTES.md`): those three lines stay `not proved`.
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it

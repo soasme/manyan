@@ -89,6 +89,16 @@ MUTANTS = [
      ['"[i \\\\in 1..(Len(s)-1) |-> s[i+1]]"', '(', '[.name "i", .int 1]]))),']),
     ("Permutations of functions not onto", DEN, ['{f \\\\in [S -> S] : \\\\A w \\\\in S : \\\\E v \\\\in S : f[v]=w}', '(.bind .all "w" (.name "S") (.bind .ex "v"'],
      ['{f \\\\in [S -> S] : \\\\E w \\\\in S : \\\\E v \\\\in S : f[v]=w}', '(.bind .ex "w" (.name "S") (.bind .ex "v"']),
+    # renaming each LET apart
+    ('uniq: a name is not renamed', 'Spec/Uniq.lean', '| .name x => .name (m x)', '| .name x => .name x'),
+    ("uniq: a LET's body keeps the old name", 'Spec/Uniq.lean', "(body.uniqAt L (fun y => if y = x then x' else m y) (letPath path x))\n  | .case", '(body.uniqAt L m (letPath path x))\n  | .case'),
+    ('uniq: a quantifier does not shadow', 'Spec/Uniq.lean', '(body.uniqAt L (shadow [x] m) (subPath path 1))', '(body.uniqAt L m (subPath path 1))'),
+    ('uniq: a LAMBDA does not shadow', 'Spec/Uniq.lean', '.lambda ps (body.uniqAt L (shadow ps m) (subPath path 0))', '.lambda ps (body.uniqAt L m (subPath path 0))'),
+    ("uniq: a LET's parameters do not shadow", 'Spec/Uniq.lean', "\n    .letIn x' ps (d.uniqAt L (shadow ps m) (subPath path 0))", "\n    .letIn x' ps (d.uniqAt L m (subPath path 0))"),
+    ('uniq: a LET of a name read as it is is renamed', 'Spec/Uniq.lean', "let x' := if x ∈ specials then x else uniqName L path x", "let x' := uniqName L path x"),
+    ('uniq: new names no longer than the names written', 'Spec/Uniq.lean', '(((specials ++ e.written).map String.length).sum + 1)', '(((specials ++ e.written).map String.length).sum)'),
+    ("uniq: a LET's name does not grow with its place", 'Spec/Uniq.lean', 'def uniqName (L : Nat) (path x : String) : String := ("".pushn \'#\' L ++ path) ++ "/" ++ x', 'def uniqName (L : Nat) (path x : String) : String := "".pushn \'#\' L ++ x'),
+    ("uniq: an operator's name is not renamed", 'Spec/Uniq.lean', '| .op o args => .op (m o) (', '| .op o args => .op o ('),
     # recursion
     ("a recursive operator's equation ignored", DEN, 'then Classical.choose h else M.fixedOp (M.knotBody mean)', 'then M.fixedOp (M.knotBody mean) else M.fixedOp (M.knotBody mean)'),
     ("a recursive operator with no solution default", DEN, 'then Classical.choose h else M.fixedOp (M.knotBody mean)', 'then Classical.choose h else fun _ => M.default'),

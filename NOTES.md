@@ -1,3 +1,50 @@
+# sem8-d (kinds-per-let, route 2): the `den` half is proved; the evaluator half is not
+
+Targets still "not proved": `KindsScopeSame`, `KindsScopeReach`, `KindsScopeClaims B`
+(`tests/ref/proofs.out`). No line moved: nothing yet runs the proof route on `uniq e`.
+
+## Done: `Ref/Spec/Uniq.lean`, `den_uniq` (listed in `Ref/Audit.lean`)
+`Expr.uniq e` writes each `LET`'s operator, and each use of it, under a name of its own:
+`uniqName L path x` = `L` times `#`, then the `LET`'s place in `e` (`path`), then `/x`; `L` is longer than every name
+`e` writes (`Expr.written`) plus the four names `Den.lean` reads as they are (`specials`: `@`, `$self`, `$any`,
+`SelectSeq`), so no new name is one `e` writes, and a `LET` stands under the names of the `LET`s it is in, each shorter
+(the proof reads lengths, not text). Two `LET`s of one name at two places get two names. A name a quantifier, `LAMBDA`
+or parameter binds again is left alone (`shadow`); `LET`s of a special name are not renamed.
+`theorem den_uniq (e : Expr) (ρ : Scope U) : M.den ρ e.uniq = M.den ρ e`: any scope, no hypothesis on `e`
+(`den_uniqAt` is the general statement, with the invariant `UOk` on the renaming so far and the relation `URel` of the
+two scopes; `Rename.lean`'s `den_rename` could not be reused: it needs the binders of `e` apart from the names
+renamed, which no spec with two `\A x` has). 9 mutants of `Uniq.lean`'s definitions are in `tests/ref_spec_mutants.py` (9 of 9 caught).
+
+## Not done: `(tie ...).ev σ ρ (uniq e) = (tie ...).ev σ ρ e`
+Not started beyond reading; it is not a small step after the `den` one:
+1. `ev` is not the only thing that reads `ρ`: `Ctx.op`, `binder`, `update`, `constLevel`, `unchanged`, `arg`, the world's
+   `enabled` callback (`c.w.enabled σ ρ e`) and `c.w.states` all take the environment and expressions, and the closures
+   in `ρ` (`Def.expr d ρ'`, `Def.op ps d ρ'`) hold expressions of the renamed run. The statement needs a relation of
+   environments closed under closures (a name map as `URel`, applied under each closure), proved by induction on the
+   fuel of `tie`, and a hypothesis that the world's callbacks respect it.
+2. Where `ev` reads *names* instead of values, renaming a `LET` can change what it does: `Expr.predOnly`/`byPred`
+   (`Sem.lean:471-490`, used at `:766` to keep `f[x \in Nat]`) refuse a `LET` named like `f` or `x`; `mentions?`
+   (`:496`), `namesIn`/`reaches`/`cyclic?` (`:524-562`, read by `constLevel` for `UNCHANGED`) count a `LET`'s
+   name. After `uniq` those can answer the other way (the fresh name is not `f`, `x`, nor a definition's), so the equation
+   may be an inequality of definedness (`unknown` before, a value after) in a spec that binds a name twice. I could not
+   build a witness: `LET f[x \in Nat] == IF x = 0 THEN 1 ELSE (LET x == 2 IN 3) IN f[1]` is `3` before and after
+   renaming by hand, and a module with such a `LET` is refused by `manyan-sem model` ("undefined: x, which f binds where
+   ... has it already"). So the lemma is probably provable under what that check ensures (no name bound inside the
+   scope of its own), but not as an unconditional equation; the proof must say that check, or prove the one-sided
+   `ev e = .ok v → ev (uniq e) = .ok v`, which is all `model_*` use.
+3. The theorems `model_*` (`Decide.lean`, `Report.lean`) take the module's own definitions (`kindsAt`, `modOk?`,
+   `specOk?`, `reorder`, `substDefs`); `uniq` would be applied to each definition's body before `kindsAt`, and each
+   theorem restated or wrapped for `uniqModule m`.
+
+## A way around the evaluator lemma (not tried)
+Run ref on the uniq'd definitions too, in the proof route only, and print `proved` only if the verdict equals
+`manyan-sem model`'s on the original (a runtime check). Then the theorems are applied to the uniq'd module, whose
+`ev` premises were checked on it, and `den_uniq` carries the semantics back to the original; no statement about
+`ev (uniq e)` is needed. What it needs: `modSem (uniqModule m) = modSem m` from `den_uniq` over each definition
+(`Spec/Module.lean`, `Instance.lean`'s `modSem` is trusted: only imported), and the transfer of each `model_*`
+conclusion (`holds (M.sem ..)`, `tden`) from `m'` to `m`. Every report line's `claim` (`Report.lean`) has to
+change; the decision to do it is the owner's: it makes the proof route run ref twice.
+
 # tb-ptl: what is left (issue #1216)
 
 ## (b) `[]P => P` in a `BY PTL` step: not done, and not doable as asked
