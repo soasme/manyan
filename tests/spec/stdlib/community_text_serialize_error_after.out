@@ -1,0 +1,19 @@
+Finished computing initial states: 1 distinct state generated.
+1
+Error: The second argument of % should be a positive number, but instead it is:
+0
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+1
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 11, column 9 to line 12, column 21 in community_text_serialize_error_after
+1. Line 11, column 12 to line 11, column 71 in community_text_serialize_error_after
+2. Line 12, column 12 to line 12, column 21 in community_text_serialize_error_after
+3. Line 12, column 17 to line 12, column 21 in community_text_serialize_error_after
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 255

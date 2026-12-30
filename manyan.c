@@ -23248,6 +23248,8 @@ Value *manyan_try_arg(ManyanCall *call, int i, const char **error) {
     if (in_worker) worker_cannot();
     EvalState s = eval_save();
     ErrorState saved = error_save();
+    Expr **was_frozen = frozen;
+    int was_nfrozen = nfrozen;   /* a caught error is none to report */
     sigjmp_buf here;
     handler = &here;
     java_depth = 0;
@@ -23272,6 +23274,7 @@ Value *manyan_try_arg(ManyanCall *call, int i, const char **error) {
     xfree(held.s);
     eval_restore(s);
     error_restore(&saved);
+    frozen = was_frozen, nfrozen = was_nfrozen;
     *error = text;
     return NULL;
 }
