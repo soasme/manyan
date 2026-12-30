@@ -117,7 +117,7 @@ theorem written_val {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     ∀ d v, worldVal? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs w fuel d = some v → ∀ m',
       M.den (M.scopeOf (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) d m' = M.ofVal ι v := by
   obtain ⟨hv, hwd⟩ := mkWorld_defs h3 hsub hw hord
-  exact fun d v h m' => scopeRec_flat hl ▸ worldVal?_sound hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv h m'
+  exact fun d v h m' => scopeRec_flat hl ▸ worldVal?_sound hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) h m'
 
 section
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {Γ : List (_root_.String × Val)} {sem : Expr → Exp U} {mods : List Module}
