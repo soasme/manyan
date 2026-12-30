@@ -1653,7 +1653,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat 
     else if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
   let unpruned := (if pruned then
-      "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else "") ++
+      "← M.modSem_prune dropped modsW (mods.length + 1) m prunable (by rfl), modsW_eq, " else "") ++
     (if twinned then s!"← M.modSem_twin twinned mods1 (mods.length + 1) {if twice || spliced then "m0" else "m"} twins_ok, tmods_eq, " else "")
   -- as written: a module written in another's place leaves its assumptions
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
@@ -1760,14 +1760,14 @@ theorem twins_ok : Spec.Model.twins? twinned mods1 (mods.length + 1) {if twice |
 " else ""}{if pruned then s!"
 /-- The modules as written: `mods` is them without the `LOCAL INSTANCE`s of
 those `dropped` names, which no definition of theirs uses. -/
-def mods0 : List Module := [
+def modsW : List Module := [
   {",\n  ".intercalate (mods0.map moduleLit)}]
 
 def dropped : List _root_.String := {strsLit dropped}
 
-theorem mods_eq : mods0.map (Spec.Model.prune dropped) = {if twinned then "mods1" else "mods"} := by rfl
+theorem modsW_eq : modsW.map (Spec.Model.prune dropped) = {if twinned then "mods1" else "mods"} := by rfl
 
-theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true := by decide +kernel
+theorem prunable : Spec.Model.prunes? modsW dropped (mods.length + 1) m = true := by decide +kernel
 " else ""}
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := {strsLit allc}
@@ -1781,7 +1781,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if pruned then "mods0" else if twinned then "mods1" else if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if pruned then "modsW" else if twinned then "mods1" else if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/

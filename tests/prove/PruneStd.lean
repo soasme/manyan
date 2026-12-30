@@ -57,7 +57,7 @@ def mods : List Module := [
 
 /-- The modules as written: `mods` is them without the `LOCAL INSTANCE`s of
 those `dropped` names, which no definition of theirs uses. -/
-def mods0 : List Module := [
+def modsW : List Module := [
   { name := "PruneStdLib", extends_ := ["PruneStdBase"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [{ name := "", params := [], module := "Naturals", substs := [], isLocal := true, after := 0 }],
@@ -85,9 +85,9 @@ def mods0 : List Module := [
 
 def dropped : List _root_.String := ["PruneStdThms"]
 
-theorem mods_eq : mods0.map (Spec.Model.prune dropped) = mods := by rfl
+theorem modsW_eq : modsW.map (Spec.Model.prune dropped) = mods := by rfl
 
-theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true := by decide +kernel
+theorem prunable : Spec.Model.prunes? modsW dropped (mods.length + 1) m = true := by decide +kernel
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := []
@@ -101,7 +101,7 @@ noncomputable def κ {U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem mods0 (mods.length + 1) m (κ M c) e
+  M.modSem modsW (mods.length + 1) m (κ M c) e
 
 /-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -158,7 +158,7 @@ set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, ← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide), Model.sem, scopeRec_flat D_later]
+  rw [sem, ← M.modSem_prune dropped modsW (mods.length + 1) m prunable (by rfl), modsW_eq, M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide), Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- Yes == TRUE -/
