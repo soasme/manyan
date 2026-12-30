@@ -2821,6 +2821,8 @@ static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
    makes tlasm_modules match it; and the manifest, if edited. */
 #if FORKS
 static int bk_recorded(CliJson *pins, CliJson *lock);
+static CliJson *bk_old_lock(CliJson *pins, CliJson *lock);
+static CliJson *bk_pins_of(CliJson *pins, CliJson *lock);
 static CliJson *bk_sync(const char *root, CliJson *pins, CliJson *was, int install, int strict);
 #endif
 
@@ -2843,18 +2845,20 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     }
     for (int i = 0; current && !local && i < old.n; i++)
         if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
-    /* the root's pins: a lock made before it recorded them reads under -locked
-       as before; -locked and -frozen install what it records */
+    /* the root's pins: -locked and -frozen install what the lock records, and
+       a pin it has no entry of, as one made before it recorded them, is not
+       installed and reads as before */
     CliJson *pins = cli_json_get(w->v[0].manifest, "backends"), *was = cli_json_get(lock, "backends"), *backends = was;
     int stale = 0;
 #if FORKS
-    stale = !frozen && !bk_recorded(pins, was);
+    was = backends = bk_old_lock(pins, was);
+    CliJson *all = cli_json_get(lock, "backends");
+    int old_lock = all && was != all;   /* with entries of 0.39.0's, which may lack a pin */
+    stale = !frozen && !bk_recorded(locked && (!was || old_lock) ? bk_pins_of(pins, was) : pins, was);
 #endif
-    if (locked && (!current || (was && stale))) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
-    if (locked && !was && pins && pins->kind == 'o') {
-        for (int i = 0; i < pins->n; i++) fprintf(stderr, "manyan: tlasm.lock does not record the pin of %s; run `manyan -sync` to record it\n", pins->keys[i]->s);
-        stale = 0;
-    }
+    if (locked && (!current || stale)) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
+    for (int i = 0; locked && pins && pins->kind == 'o' && i < pins->n; i++)
+        if (!cli_json_get(was, pins->keys[i]->s)) fprintf(stderr, "manyan: tlasm.lock does not record the pin of %s; run `manyan -sync` to record it\n", pins->keys[i]->s);
     /* -frozen is of the members as they are: a copy of one may be behind */
     if (current && (!install || (tl_installed(dir, root, old) && (!frozen || tl_paths_current(w, old))))) {
 #if FORKS
@@ -4443,6 +4447,44 @@ static int bk_recorded(CliJson *pins, CliJson *lock) {
     return 1;
 }
 
+/* 0.39.0's -backend-pin records only a pin's registry and hashes, in a lock of
+   the pins it made, or in a later one's beside its entries. Such an entry is
+   read as the one recorded now: the version and release of its pin where their
+   hashes are the same; one of other hashes stays, and so is out of date; one of
+   no pin is dropped. NULL with no entry left; a lock with no such entry as it
+   is. */
+static CliJson *bk_old_lock(CliJson *pins, CliJson *lock) {
+    if (!lock || lock->kind != 'o') return lock;
+    int old = 0;
+    CliJson *out = tl_json('o');
+    for (int i = 0; i < lock->n; i++) {
+        const char *name = lock->keys[i]->s, *release = NULL;
+        CliJson *pin = cli_json_get(pins, name), *e = lock->v[i], *hashes = NULL;
+        if (!cli_json_get(e, "version")) {
+            old = 1;
+            if (!pin) continue;
+            const char *version = bk_pin_read(pin, name, "tlasm.json", &release, &hashes);
+            if (version && hashes && tl_same(cli_json_get(e, "sha256"), hashes)) {
+                CliJson *now = tl_json('o'), *registry = cli_json_get(e, "registry");
+                tl_set(now, "version", tl_string(version));
+                if (release) tl_set(now, "release", tl_string(release));
+                if (registry) tl_set(now, "registry", registry);
+                tl_set(now, "sha256", hashes);
+                e = now;
+            }
+        }
+        tl_set(out, name, e);
+    }
+    return !old ? lock : out->n ? out : NULL;
+}
+
+/* The pins that have an entry in lock. */
+static CliJson *bk_pins_of(CliJson *pins, CliJson *lock) {
+    CliJson *out = tl_json('o');
+    for (int i = 0; pins && pins->kind == 'o' && i < pins->n; i++) if (cli_json_get(lock, pins->keys[i]->s)) tl_set(out, pins->keys[i]->s, pins->v[i]);
+    return out;
+}
+
 /* manyan -sync's backends (specs/sync-pinned-backends): each of pins installed
    by its hash for this system, never without one, and what tlasm.lock is to
    record of them, or NULL with none. was: what it records now. strict
@@ -4454,6 +4496,7 @@ static CliJson *bk_sync(const char *root, CliJson *pins, CliJson *was, int insta
         const char *name = pins->keys[i]->s, *release = NULL;
         CliJson *hashes = NULL;
         const char *version = bk_pin_read(pins->v[i], name, strict ? "tlasm.lock" : "tlasm.json", &release, &hashes);
+        if (strict && !version) tl_die("tlasm.lock: backends.%s has no version and is not of tlasm.json's pin; run manyan -sync", name);
         if (!bk_word(name) || !version || !bk_word(version) || (release && !bk_word(release))) tl_die("backends.%s is not a checker's pin", name);
         const char *sha = cli_json_str(hashes, bk_target());
         CliJson *old = cli_json_get(was, name), *e = tl_json('o');
