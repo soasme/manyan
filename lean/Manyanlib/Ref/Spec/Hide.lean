@@ -281,6 +281,9 @@ theorem flatten_plainL {mods : List Module} : ∀ {n m fm}, PlainL mods n m → 
     simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
     obtain ⟨_, -, h⟩ := ok_bind h
     obtain ⟨out, hf, h⟩ := ok_bind h
+    obtain ⟨sh, hsh, h⟩ := ok_bind h
+    cases hsh
+    simp only [Module.renameOwn_nil] at h
     obtain ⟨out', ho, h⟩ := ok_bind h
     cases forIn_keep (fun i hi' s r hr => by
       simp only [hi i hi'] at hr

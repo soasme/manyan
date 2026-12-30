@@ -133,6 +133,9 @@ Cycle
 Fwd
 FwdInst
 InstStd
+InstStdConst
+InstStdExt
+InstStdDeep
 InstEarlier
 InstOwn
 InstVar
@@ -210,6 +213,7 @@ ClashDecl
 ActionTemporal
 ActionStutter
 OpenArrow
+ArrowCase
 OpenUnfair
 OpenCycle
 Spliced
@@ -265,6 +269,7 @@ FragPartLazy
 FragPartCup
 FragPartFun
 FragPartCap
+FragSetsEq
 CfgRows
 OverrideOpInstSeq
 CfgNamesArg
@@ -299,3 +304,8 @@ InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef
 InstAssumeLocal
+SpecFalseConjunct
+Fib
+FibBadZero
+FibBadFar
+FibBadGuard

@@ -13,26 +13,27 @@ open Manyanlib.Ref
 
 variable {θ : Kinds}
 
-/-- Whether `e` is `f[x - 1]`. -/
-def isPred (f x : _root_.String) : Expr → Bool
-  | .op o [.name g, .op m [.name y, .int n]] => o == "app" && g == f && m == "-" && y == x && n == 1
+/-- Whether `e` is `f[x - j]`, `1 <= j <= k`. -/
+def isPred (f x : _root_.String) (k : _root_.Nat) : Expr → Bool
+  | .op o [.name g, .op m [.name y, .int n]] =>
+    o == "app" && g == f && m == "-" && y == x && decide (1 ≤ n) && decide (n ≤ (k : _root_.Int))
   | _ => false
 
-theorem isPred_eq {f x : _root_.String} {e : Expr} (h : isPred f x e = true) :
-    e = .op "app" [.name f, .op "-" [.name x, .int 1]] := by
+theorem isPred_eq {f x : _root_.String} {k : _root_.Nat} {e : Expr} (h : isPred f x k e = true) :
+    ∃ j : _root_.Nat, 1 ≤ j ∧ j ≤ k ∧ e = .op "app" [.name f, .op "-" [.name x, .int (j : _root_.Int)]] := by
   unfold isPred at h
   split at h
-  · simp only [Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
-    rfl
+  · rename_i o g m y n
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, h1⟩, h2⟩ := h
+    exact ⟨n.toNat, by omega, by omega, by rw [Int.toNat_of_nonneg (by omega)]⟩
   · cases h
 
-/-- Whether `e` applies `f` only at `x - 1`, if `k`, or not at all
-(`PredOnly`). -/
-def predOnly? (f x : _root_.String) (k : Bool) : Expr → Bool
+/-- Whether `e` applies `f` only at `x - j`, `1 <= j <= k` (`PredOnly`). -/
+def predOnly? (f x : _root_.String) (k : _root_.Nat) : Expr → Bool
   | .bool _ | .int _ | .str _ => true
   | .name y => y != f && y != "$self"
-  | .op o args => (k && isPred f x (.op o args)) ||
+  | .op o args => isPred f x k (.op o args) ||
       (o != f && o != "$self" && args.attach.all fun ⟨a, _⟩ => predOnly? f x k a)
   | .bind b y s body =>
     y != f && y != x && predOnly? f x k s &&
@@ -64,7 +65,7 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
-theorem predOnly?_sound_n {f x : _root_.String} {k : Bool} :
+theorem predOnly?_sound_n {f x : _root_.String} {k : _root_.Nat} :
     ∀ n {e : Expr}, sizeOf e < n → predOnly? f x k e = true → PredOnly f x k e
   | 0, _, hn, _ => absurd hn (Nat.not_lt_zero _)
   | n + 1, e, hn, h => by
@@ -82,8 +83,8 @@ theorem predOnly?_sound_n {f x : _root_.String} {k : Bool} :
       rw [predOnly?] at h
       simp only [Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, List.all_eq_true, List.mem_attach,
         true_implies, Subtype.forall] at h
-      rcases h with ⟨hk, hp⟩ | ⟨⟨ho1, ho2⟩, ha⟩
-      · rw [isPred_eq hp]; cases hk; exact .pred
+      rcases h with hp | ⟨⟨ho1, ho2⟩, ha⟩
+      · obtain ⟨j, hj1, hjk, e⟩ := isPred_eq hp; rw [e]; exact .pred hj1 hjk
       · exact .op ho1 ho2 fun a hm => ih a (by have := List.sizeOf_lt_of_mem hm; simp; omega) (ha a hm)
     | bind b y s body =>
       unfold predOnly? at h
@@ -143,9 +144,54 @@ theorem predOnly?_sound_n {f x : _root_.String} {k : Bool} :
         simp only [Bool.and_eq_true] at h
         exact .case (harms h.1).1 (harms h.1).2 fun o' ho => by cases ho; exact ih o (by simp; omega) h.2
 
-theorem predOnly?_sound {f x : _root_.String} {k : Bool} {e : Expr} (h : predOnly? f x k e = true) :
+theorem predOnly?_sound {f x : _root_.String} {k : _root_.Nat} {e : Expr} (h : predOnly? f x k e = true) :
     PredOnly f x k e :=
   predOnly?_sound_n _ (Nat.lt_succ_self _) h
+
+/-- The guard of `IF guard THEN a ELSE b` that `natIf` writes. -/
+def natGuard? (y : _root_.String) : Expr → Option NatGuard
+  | .op "=" [.name y', .int 0] => if y' == y then some .zero else none
+  | .op "<" [.name y', .int c] => if y' == y && decide (0 ≤ c) then some (.lt c.toNat) else none
+  | _ => none
+
+theorem natGuard?_eq {y : _root_.String} {g : Expr} {γ : NatGuard} (h : natGuard? y g = some γ) : g = γ.expr y := by
+  unfold natGuard? at h
+  split at h
+  · split at h
+    · rename_i e; cases h; simp only [beq_iff_eq] at e; subst e; rfl
+    · cases h
+  · rename_i y' c
+    split at h
+    · rename_i e
+      cases h
+      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at e
+      obtain ⟨rfl, hc⟩ := e
+      simp [NatGuard.expr, Int.toNat_of_nonneg hc]
+    · cases h
+  · cases h
+
+/-- Whether `i` is `IF guard THEN a ELSE b` (`natIf`), `f` applied in `a` nowhere and in `b` only at `x - j`,
+`1 <= j <= c`. -/
+def natBody? (f y : _root_.String) : Expr → Bool
+  | .op ifo [g, a, b] => ifo == "IF" && match natGuard? y g with
+      | some γ => predOnly? f y 0 a && predOnly? f y γ.bound b
+      | none => false
+  | _ => false
+
+theorem natBody?_sound {f y : _root_.String} {i : Expr} (h : natBody? f y i = true) :
+    ∃ γ a b, i = natIf y γ a b ∧ PredOnly f y 0 a ∧ PredOnly f y γ.bound b := by
+  unfold natBody? at h
+  split at h
+  · rename_i ifo g a b
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, h⟩ := h
+    split at h
+    · rename_i γ hγ
+      simp only [Bool.and_eq_true] at h
+      rw [natGuard?_eq hγ]
+      exact ⟨γ, a, b, rfl, predOnly?_sound h.1, predOnly?_sound h.2⟩
+    · cases h
+  · cases h
 
 /-- Whether `Core.quant` takes the binder `b`, over a set expression. -/
 def quantB : Binder → Bool
@@ -238,6 +284,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && fcnE? θ O R a && fcnE? θ O R b) ||
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
+        ((o == "=" || o == "#") && setsE? θ O R a && setsE? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b
@@ -267,11 +314,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
           !decide (y ∈ R) && setE? θ O R s' && core? θ O R e' && !mentions? "$self" e' && core? θ (x :: O) (x :: R) body
       | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
         nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !θ.fcns g && !decide (y ∈ reserved) && !decide (y ∈ R) &&
-          y != x && core? θ (x :: O) (x :: R) i && core? θ (x :: O) (x :: R) body &&
-          match i with
-          | .op ifo [.op eqo [.name y', .int z], a, b] => ifo == "IF" && eqo == "=" && y' == y && z == 0 &&
-              predOnly? x y false a && predOnly? x y true b
-          | _ => false
+          y != x && core? θ (x :: O) (x :: R) i && core? θ (x :: O) (x :: R) body && natBody? x y i
       | _ => false
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
       (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
@@ -419,6 +462,17 @@ decreasing_by
   all_goals first
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
     | (apply Prod.Lex.left; omega)
+/-- Whether `e` is of `SetsE θ O R`: `{S1, ..., Sn}` of `setE?` sets. -/
+def setsE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "{}" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
+  | _ => false
+termination_by e => (sizeOf e, 8)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
+    | (apply Prod.Lex.left; omega)
+
 /-- Whether `b` is a set of sets `PartMemE` asks `\in` of: a `core?` set or `SUBSET T` of a `setE?` `T`. -/
 def elemSet? (θ : Kinds) (O R : List _root_.String) (b : Expr) : Bool :=
   core? θ O R b || match b with
@@ -432,12 +486,25 @@ decreasing_by
     | (apply Prod.Lex.left; omega)
     | (apply Prod.Lex.left; simp at *; omega)
 
-/-- Whether `e` is of `PartMemE θ O R`: a set of `partSet?`, `[A -> B]` of a `core?` set `A` and an `elemSet?` `B`, or `Seq(B)` of one. -/
-def partMem? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+/-- Whether `e` is of `PartFunE θ O R`: `[A -> B]` of a `core?` set `A` and an `elemSet?` `B`, or `Seq(B)` of one. -/
+def partFun? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .op "->" [a, b] => core? θ O R a && elemSet? θ O R b
   | .op "Seq" [b] => elemSet? θ O R b
-  | e => partSet? θ O R e
+  | _ => false
 termination_by e => (sizeOf e, 6)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; omega)
+    | (apply Prod.Lex.left; simp at *; omega)
+
+/-- Whether `e` is of `PartMemE θ O R`: a set of `partSet?`, a `partFun?` set, or a `\cap` or `\` of a `partSet?` set and one. -/
+def partMem? (θ : Kinds) (O R : List _root_.String) (e : Expr) : Bool :=
+  partFun? θ O R e || partSet? θ O R e || match e with
+    | .op "\\cap" [a, b] | .op "\\" [a, b] => partSet? θ O R a && partFun? θ O R b
+    | _ => false
+termination_by (sizeOf e, 7)
 decreasing_by
   all_goals simp_wf
   all_goals first
@@ -515,49 +582,80 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
               obtain ⟨hu, hp, hm⟩ := hbin
               simp [partSet?, ho, hu, hp, hm] at h
         | _ => simp [partSet?] at h
-    have hpm : ∀ O R (e : Expr), sizeOf e < n → partMem? θ O R e = true → PartMemE θ O R e := by
+    have hpf : ∀ O R (e : Expr), sizeOf e < n → partFun? θ O R e = true → PartFunE θ O R e := by
       intro O R e hn h
-      have viaSets : partSet? θ O R e = true → PartMemE θ O R e := fun h' =>
-        .sets (hps n O R e hn (Nat.le_refl _) h')
+      have hel : ∀ b, sizeOf b < n → elemSet? θ O R b = true →
+          Core θ O R b ∨ ∃ t, b = .op "SUBSET" [t] ∧ SetE θ O R t := fun b hb hb' => by
+        unfold elemSet? at hb'
+        simp only [Bool.or_eq_true] at hb'
+        rcases hb' with hb' | hb'
+        · exact .inl (ihc O R b hb hb')
+        · cases b with
+          | op o' bs =>
+            by_cases ho2 : o' = "SUBSET"
+            · subst ho2
+              match bs, hb' with
+              | [t], hb' => exact .inr ⟨t, rfl, ihs O R t (by simp at hb; omega) hb'⟩
+              | [], hb' | _ :: _ :: _, hb' => simp at hb'
+            · simp [ho2] at hb'
+          | _ => simp at hb'
       cases e with
       | op o args =>
-        have hel : ∀ b, sizeOf b < n → elemSet? θ O R b = true →
-            Core θ O R b ∨ ∃ t, b = .op "SUBSET" [t] ∧ SetE θ O R t := fun b hb hb' => by
-          unfold elemSet? at hb'
-          simp only [Bool.or_eq_true] at hb'
-          rcases hb' with hb' | hb'
-          · exact .inl (ihc O R b hb hb')
-          · cases b with
-            | op o' bs =>
-              by_cases ho2 : o' = "SUBSET"
-              · subst ho2
-                match bs, hb' with
-                | [t], hb' => exact .inr ⟨t, rfl, ihs O R t (by simp at hb; omega) hb'⟩
-                | [], hb' | _ :: _ :: _, hb' => simp at hb'
-              · simp [ho2] at hb'
-            | _ => simp at hb'
         by_cases ho : o = "->"
         · subst ho
           match args, h with
           | [a, b], h =>
-            rw [partMem?] at h
+            rw [partFun?] at h
             simp only [Bool.and_eq_true] at h
             have ca := ihc O R a (by simp at hn; omega) h.1
             rcases hel b (by simp at hn; omega) h.2 with cb | ⟨t, rfl, ct⟩
             · exact .funCore ca cb
             · exact .funSubset ca ct
-          | [], h | [_], h | _ :: _ :: _ :: _, h => exact viaSets (by simpa [partMem?] using h)
+          | [], h | [_], h | _ :: _ :: _ :: _, h => simp [partFun?] at h
         · by_cases hq : o = "Seq"
           · subst hq
             match args, h with
             | [b], h =>
-              rw [partMem?] at h
+              rw [partFun?] at h
               rcases hel b (by simp at hn; omega) h with cb | ⟨t, rfl, ct⟩
               · exact .seqCore cb
               · exact .seqSubset ct
-            | [], h | _ :: _ :: _, h => exact viaSets (by simpa [partMem?] using h)
-          · exact viaSets (by simpa [partMem?, ho, hq] using h)
-      | _ => exact viaSets (by simpa [partMem?] using h)
+            | [], h | _ :: _ :: _, h => simp [partFun?] at h
+          · simp [partFun?, ho, hq] at h
+      | _ => simp [partFun?] at h
+    have hss : ∀ O R (e : Expr), sizeOf e < n → setsE? θ O R e = true → SetsE θ O R e := by
+      intro O R e hn h
+      cases e with
+      | op o bs =>
+        by_cases ho : o = "{}"
+        · subst ho
+          simp only [setsE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
+          exact .lit fun b hb => ihs O R b (by have := List.sizeOf_lt_of_mem hb; simp at hn; omega) (h b hb)
+        · simp [setsE?, ho] at h
+      | _ => simp [setsE?] at h
+    have hpm : ∀ O R (e : Expr), sizeOf e < n → partMem? θ O R e = true → PartMemE θ O R e := by
+      intro O R e hn h
+      unfold partMem? at h
+      simp only [Bool.or_eq_true] at h
+      rcases h with (h | h) | h
+      · exact .fun (hpf O R e hn h)
+      · exact .sets (hps n O R e hn (Nat.le_refl _) h)
+      · cases e with
+        | op o args =>
+          by_cases ho : o = "\\cap" ∨ o = "\\"
+          · match args, h with
+            | [a, b], h =>
+              have h2 : partSet? θ O R a = true ∧ partFun? θ O R b = true := by
+                rcases ho with rfl | rfl <;> simpa using h
+              have ca := hps n O R a (by simp at hn; omega) (by omega) h2.1
+              have cb := hpf O R b (by simp at hn; omega) h2.2
+              rcases ho with rfl | rfl
+              · exact .capFun ca cb
+              · exact .minusFun ca cb
+            | [], h | [_], h | _ :: _ :: _ :: _, h => rcases ho with rfl | rfl <;> simp at h
+          · rw [not_or] at ho
+            simp [ho.1, ho.2] at h
+        | _ => simp at h
     have hc : ∀ O R (e : Expr), sizeOf e < n + 1 → core? θ O R e = true → Core θ O R e := by
       intro O R e hn h
       cases e with
@@ -607,7 +705,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .preSet (by rcases ho with (h | h) | h <;> simp [h]) (ihs O R a (by simp at hn; omega) ha)
           · rename_i a b
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-            rcases h with ((((((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
+            rcases h with (((((((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
             · exact .memSet ho (ihc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .subSet (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .eqSet ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
@@ -624,6 +722,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .eqFcn ho (ihf O R a (by simp at hn; omega) ha) (ihf O R b (by simp at hn; omega) hb)
             · exact .eqPart ho (hpl O R a (by simp at hn; omega) ha) (hpl O R b (by simp at hn; omega) hb)
             · exact .memPart ho (ihp O R a (by simp at hn; omega) ha) (hpm O R b (by simp at hn; omega) hb)
+            · exact .eqSets ho (hss O R a (by simp at hn; omega) ha) (hss O R b (by simp at hn; omega) hb)
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -703,16 +802,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
               simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
                 decide_eq_false_iff_not, bne_iff_ne, ne_eq] at h
               obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hfc⟩, hy⟩, hyR⟩, hyx⟩, hci⟩, hcb⟩, h⟩ := h
-              split at h
-              · rename_i ifo eqo y' z a b
-                simp only [Bool.and_eq_true, beq_iff_eq] at h
-                obtain ⟨⟨⟨⟨⟨hifo, heqo⟩, hyy⟩, hz⟩, pa⟩, pb⟩ := h
-                subst hifo heqo hz
-                subst y'
-                have hi : sizeOf (natIf y a b) < n := by unfold natIf; simp at hd ⊢; omega
-                exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y a b) hi hci) (predOnly?_sound pa)
-                  (predOnly?_sound pb) (ihc _ _ body hb hcb) : Core θ O R (.letIn g [] (natRec g y a b) body))
-              · cases h
+              have hi : sizeOf i < n := by simp at hd ⊢; omega
+              obtain ⟨γ, a, b, rfl, pa, pb⟩ := natBody?_sound h
+              exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y γ a b) hi hci) pa pb (ihc _ _ body hb hcb) :
+                Core θ O R (.letIn g [] (natRec g y γ a b) body))
             · cases h
         · rename_i hps
           simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
@@ -1063,19 +1156,15 @@ theorem laterOk?_sound : ∀ {defs : List (_root_.String × List _root_.String �
       · rw [mentions?_complete hm] at h'; cases h'
     | cons d' pre => cases e; exact laterOk?_sound h.2 pre q post rfl
 
-/-- Whether `d` is `f[y \in Nat] == IF y = 0 THEN a ELSE b` as `NatRecOk` asks. -/
+/-- Whether `d` is `f[y \in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`) as `NatRecOk` asks. -/
 def natRecOk? (θ : Kinds) (O R : List _root_.String) (f : _root_.String) : Expr → Bool
   | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
     nat == "Nat" && g == f && qs.isEmpty && self == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !decide (y ∈ reserved) &&
-      !decide (y ∈ R) && y != f && core? θ (f :: O) (f :: R) i &&
-      match i with
-      | .op ifo [.op eqo [.name y', .int z], a, b] => ifo == "IF" && eqo == "=" && y' == y && z == 0 &&
-          predOnly? f y false a && predOnly? f y true b
-      | _ => false
+      !decide (y ∈ R) && y != f && core? θ (f :: O) (f :: R) i && natBody? f y i
   | _ => false
 
 theorem natRecOk?_sound {O R : List _root_.String} {f : _root_.String} {d : Expr} (h : natRecOk? θ O R f d = true) :
-    ∃ y a b, d = natRec f y a b ∧ NatRecOk θ O R f y a b := by
+    ∃ y γ a b, d = natRec f y γ a b ∧ NatRecOk θ O R f y γ a b := by
   unfold natRecOk? at h
   split at h
   · rename_i y nat g qs self i
@@ -1083,14 +1172,8 @@ theorem natRecOk?_sound {O R : List _root_.String} {f : _root_.String} {d : Expr
       bne_iff_ne, ne_eq] at h
     obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hg⟩, hq⟩, hs⟩, hf⟩, hfc⟩, hy⟩, hyR⟩, hyf⟩, hci⟩, h⟩ := h
     subst hn hg hq hs
-    split at h
-    · rename_i ifo eqo y' z a b
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨⟨⟨⟨hifo, heqo⟩, hyy⟩, hz⟩, pa⟩, pb⟩ := h
-      subst hifo heqo hz
-      subst y'
-      exact ⟨y, a, b, rfl, hf, hfc, hy, hyR, hyf, core?_sound hci, predOnly?_sound pa, predOnly?_sound pb⟩
-    · cases h
+    obtain ⟨γ, a, b, rfl, pa, pb⟩ := natBody?_sound h
+    exact ⟨y, γ, a, b, rfl, hf, hfc, hy, hyR, hyf, core?_sound hci, pa, pb⟩
   · cases h
 
 /-- Whether a value has nothing kept unevaluated and is written its one way. -/

@@ -1,6 +1,5 @@
 ---- MODULE InstStd ----
-\* InstStdN's Len is Sequences', not the Len defined here: the reference
-\* cannot name the standard one, so it cannot say what the model is.
+\* InstStdN's Len is Sequences', not the Len defined here.
 EXTENDS Naturals
 VARIABLE x
 Len(s) == 7

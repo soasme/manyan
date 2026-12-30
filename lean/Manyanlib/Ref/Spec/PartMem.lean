@@ -407,17 +407,17 @@ theorem holds_mem_setminus {z A B : U} :
     M.holds (M.mem z (M.setminus A B)) ↔ M.holds (M.mem z A) ∧ ¬ M.holds (M.mem z B) := by
   unfold setminus notin; rw [holds_mem_subsetOf h, holds_not]
 
-/-- The members of a set of functions `X₁` that a test keeps, which finds each in a set of functions `X₂`
-(`q = true`) or not (`q = false`), stand for the members of the set of functions `Z` that has those. -/
-theorem mkSet_filter_partsRep {n : _root_.Nat} {o₁ o₂ l : List Val} {X₁ X₂ Z : U}
-    {p : Val → Ref.M Bool} {q : Bool} {r : Val} (r₁ : PartsRep M ι w K o₁ X₁) (r₂ : PartsRep M ι w K o₂ X₂)
+/-- The members of a set of functions `X₁` that a test keeps, which finds each in a set `X₂` that `\in` answers of a
+function ref has written out (`q = true`) or not (`q = false`), stand for the members of the set of functions `Z` that has those. -/
+theorem mkSet_filter_partsRep {n : _root_.Nat} {o₁ l : List Val} {X₁ X₂ Z : U}
+    {v₂ : Val} {p : Val → Ref.M Bool} {q : Bool} {r : Val} (r₁ : PartsRep M ι w K o₁ X₁)
+    (r₂ : PartMemRep M ι w n v₂ X₂) (hn : n ≤ K)
     (hZ : ∀ Y, M.holds (M.mem Y Z) ↔ M.holds (M.mem Y X₁) ∧ (M.holds (M.mem Y X₂) ↔ q = true))
-    (hp : ∀ u ∈ o₁, ∀ t, p u = .ok t → ∃ t', (tie Oracle.exec w n).mem u (.set o₂) = .ok t' ∧ (t = true ↔ t' = q))
+    (hp : ∀ u ∈ o₁, ∀ t, p u = .ok t → ∃ t', (tie Oracle.exec w n).mem u v₂ = .ok t' ∧ (t = true ↔ t' = q))
     (el : o₁.filterM p = .ok l) (e : (tie Oracle.exec w n).mkSet l = .ok r) :
     ∃ out, r = .set out ∧ PartsRep M ι w K out Z := by
-  have mem2 : ∀ {u Y t'}, PartRep M ι w K u Y → (tie Oracle.exec w n).mem u (.set o₂) = .ok t' →
-      (M.holds (M.mem Y X₂) ↔ t' = true) := fun pu et =>
-    holds_of_rep (PartsRep.mem h hι pu r₂ et)
+  have mem2 : ∀ {u Y t'}, PartRep M ι w K u Y → (tie Oracle.exec w n).mem u v₂ = .ok t' →
+      (M.holds (M.mem Y X₂) ↔ t' = true) := fun pu et => (r₂ n (Nat.le_refl _) _ _ _ (pu.mono hn) et).symm
   refine mkSet_partsRep h hι (X := Z) (fun u hu => ?_) (fun Y hY => ?_) e
   · obtain ⟨hu₁, et⟩ := (filterM_ok el u).1 hu
     obtain ⟨Y, hY, pu⟩ := r₁.1 u hu₁

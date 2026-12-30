@@ -396,7 +396,7 @@ partial def lower : Expr → Expr
     | "choose", _ => nest .choose bs body
     | "filter", _ => over .filter body
     | "map", _ => over .map body
-    | "recfcn", [.name f] => over .recfcn (.letIn f [] (.name "$self") body)
+    | "recfcn", [.name f] => let (x, s, e) := product .recfcn bs body; .bind .recfcn x s (.letIn f [] (.name "$self") e)
     | "fcn", _ => over .fcn body
     | _, _ => .op ("\\" ++ k) [.lambda (boundNames (groupsOf gs)) body]   -- \EE x : F, \AA x : F
   | .op o args => .op o (args.map lower)

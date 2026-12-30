@@ -451,7 +451,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         -- where `G` holds of the specification, as a property of its own does, whatever `F` is
         let viaG := match hp : While.propertyHolds md g with
           | .ok true =>
-            match hG : toLtl md.c [] false g with
+            match hG : toLtl md.c [] false g 0 Calm.assumed with
             | .ok G =>
               match hfa : (md.fairness.foldl .and G).atoms.find?
                   (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with

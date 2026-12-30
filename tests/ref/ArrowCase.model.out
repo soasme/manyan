@@ -1,0 +1,6 @@
+states 3
+init 1
+depth 3
+property Total holds
+property Arms holds
+property Gap unknown: -+-> of other than state predicates, []P and [][A]_v

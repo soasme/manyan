@@ -120,6 +120,9 @@ theorem flatten_decl {mods : List Module} : ∀ {n N fN}, flattenParts mods N []
     simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
     obtain ⟨_, -, h⟩ := ok_bind h
     obtain ⟨out, hf, h⟩ := ok_bind h
+    obtain ⟨sh, hsh, h⟩ := ok_bind h
+    cases hsh
+    simp only [Module.renameOwn_nil] at h
     obtain ⟨out', ho, h⟩ := ok_bind h
     have hi := forIn_decl (V := fun _ _ => False) (fun i _ s r hr => by
       split at hr
@@ -818,6 +821,9 @@ theorem flatten_parts {mods : List Module} {k : _root_.Nat} {m fm : Module}
   simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
   obtain ⟨_, -, h⟩ := ok_bind h
   obtain ⟨s0, hs0, h⟩ := ok_bind h
+  obtain ⟨sh, hsh, h⟩ := ok_bind h
+  cases hsh
+  simp only [Module.renameOwn_nil] at h
   have he := forIn_defs' (D := extPart mods k m) (fun x hx s r hr => by
         split at hr
         · next e hfind =>
