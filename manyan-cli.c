@@ -3650,39 +3650,54 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 }
 
 /* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+static const char *__null_terminated _Nullable const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
    passes nothing, as -symbolic, which Apalache always is. */
-static const struct { const char *flag; int arity; const char *to; } bk_apalache[] = {
+static const struct { const char *__null_terminated const flag; int arity; const char *__null_terminated const to; } bk_apalache[] = {
     {"-config", 1, "--config=%s"}, {"-deadlock", 0, "--no-deadlock"}, {"-length", 1, "--length=%s"}, {"-inv", 1, "--inv=%s"},
     {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
 
-typedef struct { char **v; int n; } BkArgs;
-static void bk_push(BkArgs *a, const char *s) {
-    a->v = cli_realloc(a->v, sizeof *a->v * (size_t)(a->n + 2));
-    a->v[a->n++] = cli_strdup(s), a->v[a->n] = NULL;
+__unsafe static void bk_pop(BkArgs *a) { a->v[--a->n] = NULL; }
+/* t with the first key in it, if any, replaced by with. */
+__unsafe static const char *__null_terminated bk_replace(const char *t, const char *key, const char *with) {
+    const char *at = strstr(t, key);
+    if (!at) return __unsafe_forge_null_terminated(const char *, t);
+    uintptr_t from = (uintptr_t)at;
+    return tl_cat("%.*s%s%s", (int)(from - (uintptr_t)t), t, with, __unsafe_forge_null_terminated(const char *, (const char *)(from + strlen(key))));
+}
+static int bk_only(const char *s, const char *set) { return strspn(s, set) == strlen(s); }
+/* The i-th of run's arguments, "" for one that is not a string. */
+static const char *__null_terminated bk_run_arg(const CliJson *run, int i) {
+    CliJson *__single v = cli_json_at(run, i);
+    return v->kind == 's' ? cli_string(v->s) : "";
 }
 
 /* The checker's arguments for Manyan's: what -config, -workers and the like
    mean to it, and what follows a -- as written. A flag it has no counterpart for ends the run here, exit 255.
    family: 1 takes TLC's command line, 2 is Apalache's, 0 has only what its
    checker.json says, and -config. The last argument is the module. */
-static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc, char **argv, const char *tmp, int *scan) {
+__unsafe static BkArgs bk_translate(const char *__null_terminated name, int family, CliJson *_Nullable run, int argc, char **__counted_by(argc) argv, const char *__null_terminated tmp, int *scan) { __unsafe {
     BkArgs a = {0};
-    const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
-    if (!spec || *spec == '-') bk_die("%s: no module to check", name);
+    const char *__null_terminated _Nullable config = NULL, *__null_terminated _Nullable metadir = NULL;
+    const char *__null_terminated spec = cli_arg(argc, argv, argc - 1);
+    if (!argc || *spec == '-') bk_die("%s: no module to check", name);
     int module = family, takes = family;   /* checker.json's run takes the module, and a config (#323) */
     for (int i = 0; !family && run && i < run->n; i++)
-        if (run->v[i]->kind == 's') module |= !!strstr(run->v[i]->s, "{module}"), takes |= !!strstr(run->v[i]->s, "{config}");
+        module |= !!strstr(bk_run_arg(run, i), "{module}"), takes |= !!strstr(bk_run_arg(run, i), "{config}");
     if (!module) bk_die("%s: its checker.json has no \"run\" that takes {module}; nothing was run", name);
-    for (int i = 0; run && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) bk_push(&a, run->v[i]->s);
+    for (int i = 0; run && i < run->n; i++) {
+        const char *__null_terminated word = bk_run_arg(run, i);
+        if (cli_json_at(run, i)->kind != 's' || *word == '-' || strchr(word, '{')) break;
+        bk_push(&a, word);
+    }
     int prefix = a.n;
     for (int i = 0; i < argc - 1; i++) {
-        const char *f = argv[i];
+        const char *__null_terminated f = cli_arg(argc, argv, i);
         if (!strcmp(f, "--")) {   /* the rest is the checker's, as written */
-            for (; ++i < argc - 1; bk_push(&a, argv[i])) if (!strcmp(argv[i], "-metadir") && i + 1 < argc - 1) metadir = argv[i + 1];
+            for (; ++i < argc - 1; bk_push(&a, cli_arg(argc, argv, i)))
+                if (!strcmp(cli_arg(argc, argv, i), "-metadir") && i + 1 < argc - 1) metadir = cli_arg(argc, argv, i + 1);
             break;
         }
         if (family == 1) {
@@ -3690,9 +3705,9 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
                 bk_push(&a, f);
                 continue;
             }
-            for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
-            if (f[1] == 'D') bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
-            if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = argv[i + 1];
+            for (int k = 0; k < (int)(sizeof bk_own / sizeof *bk_own) && bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
+            if (!strncmp(f, "-D", 2)) bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
+            if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = cli_arg(argc, argv, i + 1);
             bk_push(&a, !strcmp(f, "-noTE") ? "-noGenerateSpecTE" : !strcmp(f, "-noTEBin") ? "-noGenerateSpecTEBin" : f);
             continue;
         }
@@ -3701,52 +3716,50 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
             while (k < 8 && strcmp(bk_apalache[k].flag, f)) k++;
             if (k < 8) arity = bk_apalache[k].arity;
         } else k = strcmp(f, "-config") || !takes ? 8 : 0;
-        if (k == 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
+        if (k >= 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
         if (i + arity > argc - 2) bk_die("%s takes an argument", f);
-        if (!strcmp(f, "-inv") && family == 2 && strspn(argv[i + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,") != strlen(argv[i + 1]))
-            bk_die("%s: Apalache's --inv takes operator names, as Inv or InvA,InvB, not %s; nothing was run", name, argv[i + 1]);
-        if (!strcmp(f, "-config")) config = argv[i + 1];
-        else if (family == 2 && *bk_apalache[k].to) bk_push(&a, arity ? tl_cat(bk_apalache[k].to, argv[i + 1]) : bk_apalache[k].to);
+        const char *__null_terminated next = cli_arg(argc, argv, i + 1);
+        if (!strcmp(f, "-inv") && family == 2 && !bk_only(next, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,"))
+            bk_die("%s: Apalache's --inv takes operator names, as Inv or InvA,InvB, not %s; nothing was run", name, next);
+        if (!strcmp(f, "-config")) config = next;
+        else if (family == 2 && *bk_apalache[k].to) bk_push(&a, arity ? tl_cat(bk_apalache[k].to, next) : bk_apalache[k].to);
         i += arity;
     }
-    char *cfg = NULL;
+    size_t length = strlen(spec);
+    int tla = length > 4 && cli_ends(spec, ".tla");
     if (!config && family != 1) {   /* as Manyan's, the module's .cfg */
-        size_t n = strlen(spec);
-        cfg = tl_cat("%.*s.cfg", (int)(n > 4 && !strcmp(spec + n - 4, ".tla") ? n - 4 : n), spec);
+        const char *__null_terminated cfg = tl_cat("%.*s.cfg", (int)(tla ? length - 4 : length), spec);
         if (!access(cfg, R_OK)) config = cfg;
     }
     if (family == 2) {
-        size_t n = strlen(spec);
         if (config) bk_push(&a, tl_cat("--config=%s", config));
-        bk_push(&a, n > 4 && !strcmp(spec + n - 4, ".tla") ? spec : tl_cat("%s.tla", spec));
+        bk_push(&a, tla ? spec : tl_cat("%s.tla", spec));
         *scan = 1;
     } else if (family == 1) {
         if (!metadir) bk_push(&a, "-metadir"), bk_push(&a, tmp);   /* or the states are kept in ./states */
         bk_push(&a, spec);
     } else {   /* checker.json's arguments, the config's left out where there is none */
         for (int i = prefix; run && i < run->n; i++) {
-            const char *s = run->v[i]->kind == 's' ? run->v[i]->s : "";
+            const char *__null_terminated s = bk_run_arg(run, i);
             if (strstr(s, "{config}") && !config) {
                 if (strstr(s, "{module}")) bk_die("%s: its checker.json takes the module and the config in one argument; nothing was run", name);
-                const char *before = i > prefix && run->v[i - 1]->kind == 's' ? run->v[i - 1]->s : "";
-                if (!strcmp(s, "{config}") && a.n > prefix && *before == '-' && !strchr(before, '=') && !strstr(before, "{module}")) a.v[--a.n] = NULL;   /* its flag */
+                const char *__null_terminated before = i > prefix ? bk_run_arg(run, i - 1) : "";
+                if (!strcmp(s, "{config}") && a.n > prefix && *before == '-' && !strchr(before, '=') && !strstr(before, "{module}")) {   /* its flag */
+                    bk_pop(&a);
+                }
                 continue;
             }
-            char *t = cli_strdup(s);
-            const char *rep[3][2] = {{"{config}", config}, {"{module}", spec}, {"{tmp}", tmp}};
-            for (int r = 0; r < 3; r++) {
-                char *at = strstr(t, rep[r][0]);
-                if (at) *at = 0, t = tl_cat("%s%s%s", t, rep[r][1], at + strlen(rep[r][0]));
-            }
+            const char *__null_terminated t = bk_replace(s, "{config}", config ? config : "");
+            t = bk_replace(bk_replace(t, "{module}", spec), "{tmp}", tmp);
             bk_push(&a, t);
         }
     }
     return a;
-}
+}}
 
 /* The status Manyan reports for the checker's: those it has, and as TLC's
    where the checker is TLC's; any other is 255. */
-static int bk_status(const char *name, int family, int status, int deadlock) {
+static int bk_status(const char *__null_terminated name, int family, int status, int deadlock) {
     static const int known[] = {0, 1, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 255};
     if (status < 0) {   /* bk_exec's: minus the signal */
         fprintf(stderr, "manyan: %s killed by signal %d; reporting %d\n", name, -status, MANYAN_ERROR);
@@ -3760,42 +3773,67 @@ static int bk_status(const char *name, int family, int status, int deadlock) {
 
 /* argv run, its output going on as it comes; with scan, its last lines are
    kept for the caller, in tail. The exit status, minus the signal for a signal. */
-static int bk_exec(char **argv, int scan, char tail[8192]) {
+__unsafe static void bk_execv(const char *__null_terminated _Nullable const *argv) {
+    execv(argv[0], (void *)argv);   /* execv changes none */
+}
+
+/* The default for signal, unless it is ignored. */
+__unsafe static void bk_default(int number) {
+    struct sigaction act;
+    if (!sigaction(number, NULL, &act) && act.sa_handler != SIG_IGN) signal(number, SIG_DFL);
+}
+/* got more bytes of chunk after the n in tail, which keeps the last 8191 and a 0: how many it has. */
+static size_t bk_keep(char *__counted_by(8192) tail, size_t n, const char *__counted_by(got) chunk, size_t got) {
+    __unsafe {
+    if (n + got > 8191) {
+        size_t drop = n + got - 8191;
+        memmove(tail, tail + drop, n - drop), n -= drop;
+    }
+    memcpy(tail + n, chunk, got), n += got;
+    tail[n] = 0;
+    }
+    return n;
+}
+
+/* Signal calls, which safe-c has no rule for. */
+__unsafe static void bk_block(sigset_t *was) {
+    sigset_t ends;
+    sigemptyset(&ends), sigaddset(&ends, SIGTERM), sigaddset(&ends, SIGHUP);
+    sigprocmask(SIG_BLOCK, &ends, was);
+}
+__unsafe static void bk_unblock(const sigset_t *was) { sigprocmask(SIG_SETMASK, was, NULL); }
+__unsafe static void bk_ignore(int number) { signal(number, SIG_IGN); }
+
+static int bk_exec(const BkArgs *a, int scan, char tail[8192]) {
+    int cap = a->cap;
+    const char *__null_terminated _Nullable *__counted_by(cap) argv = a->v;
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
     fflush(NULL);
-    sigset_t ends, was;   /* none of them between the fork and bk_child */
-    sigemptyset(&ends), sigaddset(&ends, SIGTERM), sigaddset(&ends, SIGHUP);
-    sigprocmask(SIG_BLOCK, &ends, &was);
+    sigset_t was;   /* neither SIGTERM nor SIGHUP between the fork and bk_child */
+    bk_block(&was);
     pid_t pid = fork();
     if (!pid) {
         signal(SIGINT, SIG_DFL);
-        struct sigaction act;   /* ended_by is Manyan's: the child takes a signal by default */
-        if (!sigaction(SIGTERM, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGTERM, SIG_DFL);
-        if (!sigaction(SIGHUP, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGHUP, SIG_DFL);
-        sigprocmask(SIG_SETMASK, &was, NULL);
+        bk_default(SIGTERM), bk_default(SIGHUP);   /* ended_by is Manyan's: the child takes a signal by default */
+        bk_unblock(&was);
         if (scan) dup2(fd[1], 1), close(fd[0]), close(fd[1]);
-        execv(argv[0], argv);
-        fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
+        if (cap > 0) bk_execv(argv);
+        fprintf(stderr, "manyan: cannot run %s\n", cap > 0 ? argv[0] : "");
         _exit(MANYAN_ERROR);
     }
-    signal(SIGINT, SIG_IGN);   /* the checker is interrupted; this goes on to clean up */
+    bk_ignore(SIGINT);   /* the checker is interrupted; this goes on to clean up */
     manyan_child_on_signal(pid);
-    sigprocmask(SIG_SETMASK, &was, NULL);
+    bk_unblock(&was);
     size_t n = 0;
     if (scan) {
         close(fd[1]);
         char chunk[4096];
         for (ssize_t got; (got = read(fd[0], chunk, sizeof chunk)) > 0;) {
             fwrite(chunk, 1, (size_t)got, stdout), fflush(stdout);
-            if (n + (size_t)got > 8191) {
-                size_t drop = n + (size_t)got - 8191;
-                memmove(tail, tail + drop, n - drop), n -= drop;
-            }
-            memcpy(tail + n, chunk, (size_t)got), n += (size_t)got;
+            n = bk_keep(tail, n, chunk, (size_t)got);
         }
         close(fd[0]);
-        tail[n] = 0;
     }
     int status = 0;
     int waited = pid < 0 || waitpid(pid, &status, 0) < 0;
@@ -3839,50 +3877,68 @@ static char *bk_jars(const char *dir) {
 
 /* The project's tlasm_modules, which TLC is to search as Manyan does, or
    NULL: none, or the user gives TLC a TLA-Library. */
-static char *bk_library(const char *dir) {
-    char *root = cli_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+static const char *__null_terminated _Nullable bk_library(const char *dir) {
+    char *root = manyan_tlasm_root(dir);
+    const char *__null_terminated _Nullable modules = root ? tl_cat("%stlasm_modules", cli_string(root)) : NULL;
     const char *given = getenv("JAVA_TOOL_OPTIONS");
+    if (given && strstr(given, "-DTLA-Library=")) return NULL;
     struct stat st;
-    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
+    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) ? modules : NULL;
 }
 
-static int bk_run(int argc, char **argv) {
+/* NAME[@VERSION]: *name is left the NAME, and the VERSION is returned. */
+__unsafe static const char *__null_terminated _Nullable bk_split(const char *__null_terminated *name) {
+    char *copy = cli_strndup(*name, SIZE_MAX), *at = strchr(copy, '@');
+    if (at) *at++ = 0;
+    *name = __unsafe_forge_null_terminated(const char *, copy);
+    return at ? __unsafe_forge_null_terminated(const char *, at) : NULL;
+}
+/* The directory of the file path names, with its '/', or "". */
+__unsafe static const char *__null_terminated bk_dir_of(const char *path) {
+    const char *slash = strrchr(path, '/');
+    return slash ? __unsafe_forge_null_terminated(const char *, cli_strndup(path, (size_t)(slash - path) + 1)) : "";
+}
+/* The checker.json at path, NULL if there is none. */
+__unsafe static CliJson *_Nullable bk_checker_json(const char *path) {
+    const char *p = cli_read_file(path);
+    return p ? cli_json_parse(&p, 0) : NULL;
+}
+
+__unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe {
     if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
-    char *name = cli_strdup(argv[2]), *version = strchr(name, '@');
-    if (version) *version++ = 0;
-    if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", argv[2]);
-    char *spec = argv[argc - 1], *slash = strrchr(spec, '/'), *dir = slash ? cli_strndup(spec, (size_t)(slash - spec) + 1) : cli_strdup("");
+    const char *__null_terminated name = cli_arg(argc, argv, 2), *__null_terminated _Nullable version = bk_split(&name);
+    if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", cli_arg(argc, argv, 2));
+    const char *__null_terminated spec = cli_arg(argc, argv, argc - 1), *__null_terminated dir = bk_dir_of(spec);
     BkChecker c = bk_resolve(dir, name, version, 1);
-    char *json = tl_cat("%s/%s/checker.json", c.where, name), *text = cli_read_file(json);
-    const char *p = text;
-    CliJson *meta = text ? cli_json_parse(&p, 0) : NULL, *run = cli_json_get(meta, "run");
+    CliJson *meta = bk_checker_json(tl_cat("%s/%s/checker.json", c.where, name)), *run = cli_json_get(meta, "run");
     int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
     const char *__null_terminated tmp = bk_tmp();
     int scan = 0;
     BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
-    char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
+    const char *__null_terminated exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
-    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir) : NULL;
-    char *args[a.n + 7];
-    int n = 0;
+    const char *__null_terminated jars = tlc ? bk_jars(dir) : "", *__null_terminated _Nullable library = tlc ? bk_library(dir) : NULL;
+    BkArgs args = {0};
     if (*jars || library) {
         if (library && strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
-        args[n++] = tl_cat("%s/%s/jre/bin/java", c.where, name);
-        args[n++] = "-XX:+UseParallelGC";
-        if (library) args[n++] = tl_cat("-DTLA-Library=%s", library);
-        args[n++] = "-cp";
-        args[n++] = tl_cat("%s/%s/lib/tla2tools.jar%s", c.where, name, jars);
-        args[n++] = "tlc2.TLC";
-    } else args[n++] = exe;
-    for (int i = 0; i < a.n; i++) args[n++] = a.v[i];
-    args[n] = NULL;
+        bk_push(&args, tl_cat("%s/%s/jre/bin/java", c.where, name));
+        bk_push(&args, "-XX:+UseParallelGC");
+        if (library) bk_push(&args, tl_cat("-DTLA-Library=%s", library));
+        bk_push(&args, "-cp");
+        bk_push(&args, tl_cat("%s/%s/lib/tla2tools.jar%s", c.where, name, jars));
+        bk_push(&args, "tlc2.TLC");
+    } else bk_push(&args, exe);
+    for (int i = 0; i < a.n; i++) {
+        const char *__null_terminated _Nullable word = a.v[i];
+        if (word) bk_push(&args, word);
+    }
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
-    int status = bk_exec(args, scan, tail);
+    int status = bk_exec(&args, scan, tail);
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
-}
+}}
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
