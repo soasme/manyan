@@ -1031,7 +1031,10 @@ invariant Minus2 proved as written
 invariant Minus3 proved as written
 invariant Minus4 proved as written
 invariant Minus5 proved as written
-invariant OutsideCapFun not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideCapFun proved as written
+invariant InsideCapFun proved as written
+invariant OutsideMinusFun proved as written
+invariant InsideMinusFun proved as written
 CfgRows
 invariant Inv proved
 invariant Bad proved
