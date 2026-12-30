@@ -802,7 +802,7 @@ variable {Δ : Env} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int",
 include hw hv hE
 
 /-- `<<e1, ..., en>>[a]` of what `tupleAt?` reads: ref's value is the element at `a`, an `LRep` of depth `d`. -/
-theorem lazyE_tuple_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {d n K N : _root_.Nat} {O R : List _root_.String}
+theorem lazyE_tuple_rep (h : M.Axioms) (hι : M.Fresh ι) {d n K N : _root_.Nat} {O R : List _root_.String}
     {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
     {f a : Expr} {v : Val} (hnK : n ≤ K) (hKN : K ≤ N) (ht : tupleAt? θ O R d f a = true)
     (ev : (tie Oracle.exec w n).ev σ ρ (.op "app" [f, a]) = .ok v) : LRep M ι w K d v (M.den ρ' (.op "app" [f, a]) m) := by
@@ -827,7 +827,7 @@ theorem lazyE_tuple_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {d n K N 
   obtain ⟨vs, e2, e3⟩ := strictOp_app e5
   obtain ⟨vf, va, ef, ea, rfl⟩ := mapM_two e2
   have e4 : (tie Oracle.exec w j).app vf va = .ok v₀ := by rw [← e3]; unfold Ctx.strict Ctx.strict2; rfl
-  have ra := ev_sound h hι hw hv hs hr (by omega) (core?_sound ca) ea
+  have ra := ev_sound h hι hw hv hE hs hr (by omega) (core?_sound ca) ea
   simp only [List.map_cons, List.map_nil]
   obtain ⟨j', rfl⟩ : ∃ j', j = j' + 1 := by
     cases j with
@@ -847,7 +847,7 @@ theorem lazyE_tuple_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {d n K N 
   · rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
   rw [e1'] at e5'
   have rb : ∀ b ∈ bs, ∀ vb, (tie Oracle.exec w j').ev σ ρ b = .ok vb → LRep M ι w K d vb (M.den ρ' b m) :=
-    fun b hb vb eb => lazyB_rep hw hv h hι d j' K N hs hr (by omega) hKN (cbs b hb) eb
+    fun b hb vb eb => lazyB_rep hw hv hE h hι d j' K N hs hr (by omega) hKN (cbs b hb) eb
   obtain ⟨vs', e6, e7⟩ := strictOp_vals (by decide) e5' fun b hb vb eb => (rb b hb vb eb).force _
   have er : v₁ = Manyanlib.Ref.tuple vs' := by
     unfold Ctx.strict at e7; simp only [pure, Except.pure] at e7; exact (Except.ok.inj e7).symm
@@ -932,7 +932,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
         · subst ho
           simp only [↓reduceIte, Bool.or_eq_true, Bool.and_eq_true] at hl
           by_cases ht : tupleAt? θ O R d f a = true
-          · exact lazyE_tuple_rep hw hv h hι hs hr hnK hKN ht ev
+          · exact lazyE_tuple_rep hw hv hE h hι hs hr hnK hKN ht ev
           obtain ⟨hf, ha⟩ := hl.resolve_right ht
           obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
           refine LRep.canon h ?_
