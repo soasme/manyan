@@ -1943,13 +1943,16 @@ static void tl_set(CliJson *j, const char *__null_terminated _Nullable key, CliJ
     cli_append(j, key ? tl_string(key) : NULL, v);
 }
 
-static void tl_unset(CliJson *j, const char *key) {
+__unsafe static void tl_unset(CliJson *j, const char *__null_terminated key) { __unsafe {
     int i = cli_json_index(j, key, (int)strlen(key));
     if (i == j->n) return;
     j->n--;
-    memmove(j->v + i, j->v + i + 1, sizeof *j->v * (size_t)(j->n - i));
-    memmove(j->keys + i, j->keys + i + 1, sizeof *j->keys * (size_t)(j->n - i));
-}
+    for (; i < j->n; i++) {
+        CliJson **v = __unsafe_forge_bidi_indexable(CliJson **, j->v, (size_t)(j->n + 1) * sizeof(CliJson *));
+        CliJson **keys = __unsafe_forge_bidi_indexable(CliJson **, j->keys, (size_t)(j->n + 1) * sizeof(CliJson *));
+        v[i] = v[i + 1], keys[i] = keys[i + 1];
+    }
+}}
 
 /* Whether a and b are the same JSON, in any order of keys. */
 static int tl_same(CliJson *a, CliJson *b) {
@@ -3425,10 +3428,10 @@ __unsafe static void tl_sweep_root(int at) { tl_sweep(at, NULL, NULL); }
    dependencies (never if frozen, an error if locked), then, to install,
    makes tlasm_modules match it; and the manifest, if edited. */
 #if FORKS
-static int bk_recorded(CliJson *pins, CliJson *lock);
-static CliJson *bk_old_lock(CliJson *pins, CliJson *lock);
-static CliJson *bk_pins_of(CliJson *pins, CliJson *lock);
-static CliJson *bk_sync(const char *root, CliJson *pins, CliJson *was, int install, int strict);
+static int bk_recorded(CliJson *_Nullable pins, CliJson *_Nullable lock);
+static CliJson *_Nullable bk_old_lock(CliJson *_Nullable pins, CliJson *_Nullable lock);
+static CliJson *bk_pins_of(CliJson *_Nullable pins, CliJson *_Nullable lock);
+static CliJson *_Nullable bk_sync(const char *__null_terminated root, CliJson *_Nullable pins, CliJson *_Nullable was, int install, int strict);
 #endif
 
 static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest, int install, int locked, int frozen) {
@@ -4923,7 +4926,7 @@ static BkChecker *bk_locate(BkList *index, const char *name, const char *version
 
 /* name's version, or any with no version, with the hash and release of its pin
    where it has them: the one installed, else installed first. */
-static BkChecker bk_obtain(const char *dir, const char *name, const char *version, const char *release, const char *sha) {
+static BkChecker bk_obtain(const char *_Nullable dir, const char *name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable release, const char *__null_terminated _Nullable sha) {
     BkList have = bk_installed(name);
     for (int i = 0; i < have.n; i++) if (!version || !strcmp(have.v[i].version, version)) {
         if (sha && strcmp(have.v[i].sha, sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; run -backend-remove %s@%s", name, version, have.v[i].sha, sha, name, version);
@@ -5275,19 +5278,26 @@ __unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe 
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
 }}
 
+/* Whether a and b are both none, or the same text. */
+static int bk_same_text(const char *__null_terminated _Nullable a, const char *__null_terminated _Nullable b) {
+    return a && b ? !strcmp(a, b) : !a && !b;
+}
+
 /* Whether tlasm.lock's "backends" record the pins: each one's version, release
    and hashes, whatever registry it came from. */
-static int bk_recorded(CliJson *pins, CliJson *lock) {
+static int bk_recorded(CliJson *_Nullable pins, CliJson *_Nullable lock) {
     int n = pins && pins->kind == 'o' ? pins->n : 0;
     if (!lock) return !n;
     if (lock->kind != 'o' || lock->n != n) return 0;
-    for (int i = 0; i < n; i++) {
-        const char *name = pins->keys[i]->s, *release = NULL, *had_release = NULL;
-        CliJson *hashes = NULL, *had_hashes = NULL, *e = cli_json_get(lock, name);
+    for (int i = 0; pins && i < n; i++) {
+        const char *__null_terminated name = cli_json_key(pins, i);
+        const char *__null_terminated _Nullable release = NULL, *__null_terminated _Nullable had_release = NULL;
+        CliJson *__single _Nullable hashes = NULL, *__single _Nullable had_hashes = NULL, *__single _Nullable e = cli_json_get(lock, name);
         if (!e || e->kind != 'o') return 0;
-        const char *v = bk_pin_read(pins->v[i], name, "tlasm.json", &release, &hashes), *had = bk_pin_read(e, name, "tlasm.lock", &had_release, &had_hashes);
-        if (!v || !had || strcmp(v, had) || !release != !had_release || (release && strcmp(release, had_release))
-            || !hashes != !had_hashes || (hashes && !tl_same(hashes, had_hashes))) return 0;
+        const char *__null_terminated _Nullable v = bk_pin_read(cli_json_at(pins, i), name, "tlasm.json", &release, &hashes);
+        const char *__null_terminated _Nullable had = bk_pin_read(e, name, "tlasm.lock", &had_release, &had_hashes);
+        if (!v || !had || strcmp(v, had) || !bk_same_text(release, had_release)) return 0;
+        if (!hashes != !had_hashes || (hashes && had_hashes && !tl_same(hashes, had_hashes))) return 0;
     }
     return 1;
 }
@@ -5298,19 +5308,23 @@ static int bk_recorded(CliJson *pins, CliJson *lock) {
    hashes are the same; one of other hashes stays, and so is out of date; one of
    no pin is dropped. NULL with no entry left; a lock with no such entry as it
    is. */
-static CliJson *bk_old_lock(CliJson *pins, CliJson *lock) {
+static CliJson *_Nullable bk_old_lock(CliJson *_Nullable pins, CliJson *_Nullable lock) {
     if (!lock || lock->kind != 'o') return lock;
     int old = 0;
-    CliJson *out = tl_json('o');
+    CliJson *__single out = tl_json('o');
     for (int i = 0; i < lock->n; i++) {
-        const char *name = lock->keys[i]->s, *release = NULL;
-        CliJson *pin = cli_json_get(pins, name), *e = lock->v[i], *hashes = NULL;
+        const char *__null_terminated name = cli_json_key(lock, i);
+        const char *__null_terminated _Nullable release = NULL;
+        CliJson *__single _Nullable pin = cli_json_get(pins, name), *__single _Nullable hashes = NULL;
+        CliJson *__single e = cli_json_at(lock, i);
         if (!cli_json_get(e, "version")) {
             old = 1;
             if (!pin) continue;
-            const char *version = bk_pin_read(pin, name, "tlasm.json", &release, &hashes);
-            if (version && hashes && tl_same(cli_json_get(e, "sha256"), hashes)) {
-                CliJson *now = tl_json('o'), *registry = cli_json_get(e, "registry");
+            const char *__null_terminated _Nullable version = bk_pin_read(pin, name, "tlasm.json", &release, &hashes);
+            CliJson *__single _Nullable had = cli_json_get(e, "sha256");
+            if (version && hashes && had && tl_same(had, hashes)) {
+                CliJson *__single now = tl_json('o');
+                CliJson *__single _Nullable registry = cli_json_get(e, "registry");
                 tl_set(now, "version", tl_string(version));
                 if (release) tl_set(now, "release", tl_string(release));
                 if (registry) tl_set(now, "registry", registry);
@@ -5324,9 +5338,12 @@ static CliJson *bk_old_lock(CliJson *pins, CliJson *lock) {
 }
 
 /* The pins that have an entry in lock. */
-static CliJson *bk_pins_of(CliJson *pins, CliJson *lock) {
-    CliJson *out = tl_json('o');
-    for (int i = 0; pins && pins->kind == 'o' && i < pins->n; i++) if (cli_json_get(lock, pins->keys[i]->s)) tl_set(out, pins->keys[i]->s, pins->v[i]);
+static CliJson *bk_pins_of(CliJson *_Nullable pins, CliJson *_Nullable lock) {
+    CliJson *__single out = tl_json('o');
+    for (int i = 0; pins && pins->kind == 'o' && i < pins->n; i++) {
+        const char *__null_terminated name = cli_json_key(pins, i);
+        if (cli_json_get(lock, name)) tl_set(out, name, cli_json_at(pins, i));
+    }
     return out;
 }
 
@@ -5334,26 +5351,30 @@ static CliJson *bk_pins_of(CliJson *pins, CliJson *lock) {
    by its hash for this system, never without one, and what tlasm.lock is to
    record of them, or NULL with none. was: what it records now. strict
    (-locked, -frozen): a pin with no hash here fails. */
-static CliJson *bk_sync(const char *root, CliJson *pins, CliJson *was, int install, int strict) {
-    if (pins && pins->kind != 'o') tl_die("%stlasm.%s: \"backends\" is not an object", root, strict ? "lock" : "json");
-    CliJson *out = tl_json('o');
+static CliJson *_Nullable bk_sync(const char *__null_terminated root, CliJson *_Nullable pins, CliJson *_Nullable was, int install, int strict) {
+    const char *__null_terminated file = "json", *__null_terminated whole = "tlasm.json";
+    if (strict) file = "lock", whole = "tlasm.lock";
+    if (pins && pins->kind != 'o') tl_die("%stlasm.%s: \"backends\" is not an object", root, file);
+    CliJson *__single out = tl_json('o');
     for (int i = 0; pins && i < pins->n; i++) {
-        const char *name = pins->keys[i]->s, *release = NULL;
-        CliJson *hashes = NULL;
-        const char *version = bk_pin_read(pins->v[i], name, strict ? "tlasm.lock" : "tlasm.json", &release, &hashes);
+        const char *__null_terminated name = cli_json_key(pins, i);
+        const char *__null_terminated _Nullable release = NULL;
+        CliJson *__single _Nullable hashes = NULL;
+        const char *__null_terminated _Nullable version = bk_pin_read(cli_json_at(pins, i), name, whole, &release, &hashes);
         if (strict && !version) tl_die("tlasm.lock: backends.%s has no version and is not of tlasm.json's pin; run manyan -sync", name);
         if (!bk_word(name) || !version || !bk_word(version) || (release && !bk_word(release))) tl_die("backends.%s is not a checker's pin", name);
-        const char *sha = cli_json_str(hashes, bk_target());
-        CliJson *old = cli_json_get(was, name), *e = tl_json('o');
-        const char *registry = hashes && tl_same(cli_json_get(old, "sha256"), hashes) ? cli_json_str(old, "registry") : NULL;
+        const char *__null_terminated _Nullable sha = cli_json_str(hashes, bk_target());
+        CliJson *__single _Nullable old = cli_json_get(was, name), *__single e = tl_json('o');
+        CliJson *__single _Nullable had = cli_json_get(old, "sha256");
+        const char *__null_terminated _Nullable registry = hashes && had && tl_same(had, hashes) ? cli_json_str(old, "registry") : NULL;
         if (!sha) {
             if (strict && install) bk_die("%s %s has no sha256 for %s in tlasm.lock; nothing installed", name, version, bk_target());
             if (install) fprintf(stderr, "manyan: %s %s has no sha256 for %s, so it is not installed; run `manyan -backend-pin %s@%s`\n", name, version, bk_target(), name, version);
         } else if (install) {
             BkChecker c = bk_obtain(root, name, version, release, sha);
             bk_warn_exit(&c);
-            char *text = cli_read_file(tl_cat("%s/installed.json", c.where));
-            const char *p = text, *from = text ? cli_json_str(cli_json_parse(&p, 0), "registry") : NULL;
+            CliJson *_Nullable installed = bk_checker_json(tl_cat("%s/installed.json", c.where));
+            const char *__null_terminated _Nullable from = cli_json_str(installed, "registry");
             if (from) registry = from;
         }
         tl_set(e, "version", tl_string(version));
