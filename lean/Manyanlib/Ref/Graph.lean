@@ -1039,14 +1039,17 @@ theorem mapM_ex {α β ε} {f : α → Except ε β} : ∀ {l : List α}, (∀ a
     obtain ⟨r, hr⟩ := mapM_ex (l := l) fun x hx => h x (List.mem_cons_of_mem _ hx)
     exact ⟨y :: r, by rw [List.mapM_cons, hy, hr]; rfl⟩
 
+universe u in
 /-- The converse of `tlcParts_sat`: where each part reads as a formula, so does the property,
 and it holds where the parts do. -/
-theorem tlcParts_conv {σ : Type _} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ} {c : Ctx}
+theorem tlcParts_conv {c : Ctx}
     (ρ : Env) (e : Expr) (d : Nat) {ps} (hp : tlcParts c ρ e d = .ok ps)
     (hok : ∀ q ∈ ps, ∃ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g) :
     ∃ f, toLtl c ρ true e d = .ok f ∧
+      ∀ {σ : Type u} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ},
       ((∀ q ∈ ps, ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b) → f.Sat I b) := by
   have whole : ps = [(e, ρ, d)] → ∃ f, toLtl c ρ true e d = .ok f ∧
+      ∀ {σ : Type u} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ},
       ((∀ q ∈ ps, ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b) → f.Sat I b) := by
     intro h; subst h
     obtain ⟨g, hg⟩ := hok _ (List.mem_singleton.2 rfl)
@@ -1095,6 +1098,7 @@ theorem tlcParts_conv {σ : Type _} {I : Expr × Env → σ → σ → Bool → 
     subst hp
     obtain ⟨eR, gR⟩ := mapM_ok_get hR
     have key : ∀ i (hi : i < vs.length), ∃ f, toLtl c ((x, .val vs[i]) :: ρ) true b' d = .ok f ∧
+        ∀ {σ : Type u} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ},
         ((∀ q ∈ R[i]'(eR ▸ hi), ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b) → f.Sat I b) :=
       fun i hi => tlcParts_conv _ b' d (gR i hi) fun q hq =>
         hok q (List.mem_flatten.2 ⟨_, List.getElem_mem _, hq⟩)

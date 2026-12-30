@@ -2224,6 +2224,42 @@ theorem flatMapM_mem {α β} {f : α → M (List β)} : ∀ {l : List α} {r : L
     · obtain ⟨b, hb, w⟩ := flatMapM_mem hz x hx
       exact ⟨b, by simp [hb], w⟩
 
+theorem flatMapM_ok_mem {α β} {f : α → M (List β)} : ∀ {l : List α} {r : List β},
+    l.flatMapM f = .ok r → ∀ a ∈ l, ∃ y, f a = .ok y ∧ ∀ z ∈ y, z ∈ r
+  | [], r, h, a, ha => by simp at ha
+  | a :: l, r, h, x, hx => by
+    simp only [List.flatMapM_cons, bind, Except.bind] at h
+    split at h <;> try contradiction
+    rename_i y hy
+    split at h <;> try contradiction
+    rename_i z hz
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact ⟨y, hy, fun w hw => List.mem_append_left _ hw⟩
+    · obtain ⟨w, hw, hsub⟩ := flatMapM_ok_mem hz x hx
+      exact ⟨w, hw, fun u hu => List.mem_append_right _ (hsub u hu)⟩
+
+/-- Each of `tlcParts`' parts reads as a formula, whose conjuncts `specParts` has, with whether the
+part is temporal. -/
+theorem specParts_ok {c s parts} (h : specParts c s = .ok parts) :
+    ∃ ps, tlcParts c [] (.name s) = .ok ps ∧
+      ∀ p ∈ ps, ∃ F, toLtl c p.2.1 true p.1 p.2.2 = .ok F ∧
+        ∀ g ∈ F.conjuncts, (g, temporal c p.2.1 64 p.1) ∈ parts := by
+  unfold specParts at h
+  simp only [bind, Except.bind] at h
+  split at h <;> try contradiction
+  rename_i ps hps
+  refine ⟨ps, hps, fun p hp => ?_⟩
+  obtain ⟨y, hy, hsub⟩ := flatMapM_ok_mem h p hp
+  obtain ⟨e, ρ, d⟩ := p
+  simp only [bind, Except.bind] at hy
+  split at hy <;> try contradiction
+  rename_i F hF
+  simp only [pure, Except.pure, Except.ok.injEq] at hy
+  subst hy
+  exact ⟨F, hF, fun g hg => hsub _ (List.mem_map.2 ⟨g, hg, rfl⟩)⟩
+
 /-- Each conjunct of `specParts` is of one of `tlcParts`' parts. -/
 theorem specParts_mem {c s parts} (h : specParts c s = .ok parts) :
     ∃ ps, tlcParts c [] (.name s) = .ok ps ∧
