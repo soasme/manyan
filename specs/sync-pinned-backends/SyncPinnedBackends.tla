@@ -8,7 +8,13 @@
 (* name. -sync writes the lock from the manifest where the two differ,    *)
 (* -locked fails there instead, and -frozen installs the lock as it is. A *)
 (* lock with no "backends" reads as before: -locked and -frozen install   *)
-(* packages only. A pin with no hash for this system installs nothing.    *)
+(* packages only, and -locked warns that the pinned checker is not        *)
+(* recorded, to be run through -sync.                                     *)
+(* A pin with no hash for this system installs nothing: never an          *)
+(* unverified build. The warning names the checker, its version and the   *)
+(* system; where the lock records that pin, -locked exits non-zero, and   *)
+(* -sync and -frozen warn and go on. (A lock with no "backends" passes    *)
+(* -locked whatever the pin.)                                             *)
 (* A failed or killed sync leaves the lock and tlasm_modules/ as they     *)
 (* were.                                                                  *)
 (*                                                                         *)
@@ -27,7 +33,9 @@ CONSTANTS Verify,       \* "bytes": a download is checked against the pinned has
           Commit,       \* the lock is written "after" the install, or "before" it
           Old,          \* a lock with no "backends" under -locked: read as "today", or "refused"
           Keep,         \* the lock keeps "every" system's hash, or "this" one's
-          Order         \* a pinned install asks the lock's registry "first", or "last"
+          Order,        \* a pinned install asks the lock's registry "first", or "last"
+          Missing,      \* -locked, a recorded pin with no hash here: "fail", or "skip"
+          Say           \* the warnings are printed, "loud", or not, "quiet"
 
 Regs == {1, 2}
 Builds == {1, 2}
@@ -81,6 +89,7 @@ Target(mode) == IF mode = "plain" THEN (IF pinned THEN pin[1] ELSE None)
 
 Refused(mode) ==
   CASE mode = "locked" -> \/ ~(IF lock.key THEN Current ELSE lock.deps = deps)
+                          \/ Missing = "fail" /\ lock.key /\ lock.hash[1] = None
                           \/ Old = "refused" /\ pinned /\ ~lock.key
     [] mode = "frozen" -> lock.deps = 0
     [] OTHER -> FALSE
@@ -101,8 +110,17 @@ Next_lock(mode, reg) ==
         hash |-> IF ~pinned THEN <<None, None>> ELSE IF Keep = "every" THEN pin ELSE <<pin[1], None>>,
         reg |-> IF pinned THEN reg ELSE None]
 
-End(ok, from) == /\ run' = Idle
-                 /\ last' = [mode |-> run.mode, ok |-> ok, before |-> run.before, could |-> run.could, from |-> from]
+\* The warning a sync in mode prints: the pin the lock does not record, or
+\* the pin with no hash for this system.
+Warning(mode) ==
+  IF Say = "quiet" THEN "none"
+  ELSE IF mode = "locked" /\ ~lock.key /\ pinned THEN "unrecorded"
+  ELSE IF Target(mode) = None /\ (IF mode = "plain" THEN pinned ELSE lock.key) THEN "nohash"
+  ELSE "none"
+
+End(ok, from, warn) == /\ run' = Idle
+                       /\ last' = [mode |-> run.mode, ok |-> ok, before |-> run.before, could |-> run.could,
+                                   from |-> from, warn |-> warn]
 
 Start == /\ run = Idle
          /\ \E m \in Modes :
@@ -115,9 +133,9 @@ Start == /\ run = Idle
 Done(reg, from) ==
   /\ lock' = Next_lock(run.mode, reg)
   /\ mods' = lock'.deps
-  /\ End(TRUE, from)
+  /\ End(TRUE, from, Warning(run.mode))
 
-Fail == /\ End(FALSE, None) /\ UNCHANGED <<lock, mods, cache>>
+Fail == /\ End(FALSE, None, "none") /\ UNCHANGED <<lock, mods, cache>>
 
 Work ==
   /\ run # Idle
@@ -159,6 +177,14 @@ KillSafe == [][run # Idle /\ run' = Idle /\ last'.mode = "none" => <<lock', mods
 Succeeds == last.mode # "none" /\ last.could => last.ok
 \* A lock made before "backends" reads as before under -locked.
 OldLock == last.mode = "locked" /\ ~last.before[1].key /\ last.before[1].deps = deps => last.ok
+
+\* A pin that installs nothing here, or that the lock does not record, is said.
+Loud == Ok =>
+  /\ last.mode = "plain" /\ pinned /\ pin[1] = None => last.warn = "nohash"
+  /\ last.mode = "frozen" /\ lock.key /\ lock.hash[1] = None => last.warn = "nohash"
+  /\ last.mode = "locked" /\ ~lock.key /\ pinned => last.warn = "unrecorded"
+\* -locked does not pass a recorded pin that installs nothing here.
+LockedHash == last.mode = "locked" /\ last.before[1].key /\ last.before[1].hash[1] = None => ~last.ok
 
 \* The lock has every system's hash: a lock made here serves the other system.
 Portable == Ok /\ last.mode = "plain" /\ lock.key => lock.hash = pin
