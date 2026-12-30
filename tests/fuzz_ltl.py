@@ -6,6 +6,7 @@ violation, that manyan-sem finds its counterexample a fair behavior that
 violates the property. With --opts=-simulate... only violations are
 checked."""
 import argparse, os, random, re, subprocess, sys, tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("engine")

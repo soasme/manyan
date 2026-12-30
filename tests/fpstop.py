@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 SPEC = """---- MODULE Grid ----
 EXTENDS Naturals
@@ -80,7 +81,10 @@ def main():
         # -fpwidth: its further bits are in the set's bytes, and stop as it does
         status, out = run("-metadir", "m", "-fpmem", str(64 << 20), "-fpstop", "-fpwidth", "128")
         wide = re.search(r"the fingerprint set held (\d+) states, at ([\d.]+) bytes a state", out)
-        check(status == 0 and same(out) == same(plain), f"-fpwidth: exit {status}:\n{out[-2000:]}")
+        # the same states; the collision estimates are smaller, by the further bits (#1662)
+        counts = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*", t, re.M)
+        estimate = lambda t: float(re.search(r"calculated \(optimistic\):  val = (\S+)", t)[1])
+        check(status == 0 and counts(out) == counts(plain) and estimate(out) < estimate(plain) * 1e-15, f"-fpwidth: exit {status}:\n{out[-2000:]}")
         check(wide and float(wide[2]) >= 24, f"-fpwidth: size {wide and wide[2]}")   # a slot's 8 bytes, 8 of its fingerprint, 8 more
         status, out = run("-metadir", "m2", "-fpmem", str(2 << 20), "-fpstop", "-fpwidth", "128")
         full = re.search(FULL, out)
