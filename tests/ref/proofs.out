@@ -1047,6 +1047,15 @@ invariant Product proved as written
 invariant Apart proved as written
 invariant Same proved as written
 invariant Wrong proved as written
+FragSetOps
+invariant Subset proved as written
+invariant FunSet proved as written
+invariant RecordSet proved as written
+invariant Product proved as written
+invariant ProductArg proved as written
+invariant IdProduct proved as written
+invariant IdRecord proved as written
+invariant Wrong proved as written
 CfgRows
 invariant Inv proved
 invariant Bad proved
@@ -1083,11 +1092,11 @@ invariant Good proved
 KindsScope
 invariant A proved as written
 KindsScopeSame
-invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+invariant A proved as written
 KindsScopeOrder
 invariant A proved as written
 KindsScopeReach
-invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+invariant A proved as written
 KindsScopeClaims
 invariant A proved as written
 invariant B not proved: F({1} \X {2}) is not of the fragment

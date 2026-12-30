@@ -18,6 +18,8 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a LET operator that is a set not one in a module: kinds of the module's definitions alone", 'Manyanlib/Ref/Spec/Decide.lean',
+     'let sets (Ss : List _root_.String) := (all.filter fun', 'let sets (Ss : List _root_.String) := (defs.filter fun'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',

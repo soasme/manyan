@@ -266,6 +266,7 @@ FragPartCup
 FragPartFun
 FragPartCap
 FragSetsEq
+FragSetOps
 CfgRows
 OverrideOpInstSeq
 CfgNamesArg
