@@ -1680,11 +1680,11 @@ static CliJson *tl_parse(const char *__null_terminated text, const char *what) {
 
 /* Where path is written before it is renamed to it: this process's own, as
    another may write path meanwhile. */
-static char *tl_staged(const char *path) { return tl_cat("%s.tmp%ld", path, (long)getpid()); }
+static const char *__null_terminated tl_staged(const char *__null_terminated path) { return tl_cat("%s.tmp%ld", path, (long)getpid()); }
 
 /* Writes tl_staged(path), of path's mode, which a failure removes. */
-static int tl_stage(const char *path, const char *text, size_t n) {
-    char *tmp = tl_staged(path);
+static int tl_stage(const char *__null_terminated path, const char *text, size_t n) {
+    const char *__null_terminated tmp = tl_staged(path);
     remove(tmp);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);   /* never through a link (#1653) */
     FILE *f = fd < 0 ? NULL : fdopen(fd, "wb");
@@ -1697,13 +1697,13 @@ static int tl_stage(const char *path, const char *text, size_t n) {
 }
 
 /* A symlinked path (a manifest shared by projects) is written through. */
-static const char *tl_through(const char *path) {
+__unsafe static const char *__null_terminated tl_through(const char *__null_terminated path) {
     struct stat st;
     char real[PATH_MAX];
-    return !lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real) ? cli_strdup(real) : path;
+    return !lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real) ? cli_string(cli_strdup(real)) : path;
 }
 
-static void tl_save(const char *path, const char *text, size_t n) {
+static void tl_save(const char *__null_terminated path, const char *text, size_t n) {
     path = tl_through(path);
     if (!tl_stage(path, text, n)) tl_die("cannot write %s", path);
     if (rename(tl_staged(path), path)) {
@@ -2302,7 +2302,7 @@ static int tl_listed(TlPackages ps, const char *file) {
 }
 
 /* The next .tla file of d. */
-static const char *tl_next_module(DIR *d) {
+__unsafe static const char *__null_terminated _Nullable tl_next_module(DIR *d) {
     for (struct dirent *e; d && (e = readdir(d));) {
         size_t n = strlen(e->d_name);
         if (n > 4 && !strcmp(e->d_name + n - 4, ".tla")) return e->d_name;
@@ -2311,7 +2311,7 @@ static const char *tl_next_module(DIR *d) {
 }
 
 /* What the link tlasm_modules/NAME of a member's file is to be. */
-static char *tl_link_to(const TlPackage *p, const char *file) {
+__unsafe static const char *__null_terminated tl_link_to(const TlPackage *p, const char *__null_terminated file) {
     return strcmp(p->path, ".") ? tl_cat("../%s/%s", p->path, file) : tl_cat("../%s", file);
 }
 
@@ -2327,13 +2327,13 @@ static DIR *tl_entries(int fd) {
     return d;
 }
 
-static int tl_symlinked(int fd, const char *name) {
+__unsafe static int tl_symlinked(int fd, const char *name) {
     struct stat st;
     return !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISLNK(st.st_mode);
 }
 
 /* Whether name is the link to target. */
-static int tl_is_link(int fd, const char *name, const char *target) {
+__unsafe static int tl_is_link(int fd, const char *__null_terminated name, const char *__null_terminated target) {
     char got[PATH_MAX];
     ssize_t n = readlinkat(fd, name, got, sizeof got - 1);
     return n >= 0 && (got[n] = 0, !strcmp(got, target));
@@ -2341,12 +2341,12 @@ static int tl_is_link(int fd, const char *name, const char *target) {
 
 /* The first link of tlasm_modules, at dir, that leads out of the project at
    root, else NULL. tlasm makes only links to a member's files, "../PATH". */
-static const char *tl_link_out(int fd, const char *dir, const char *root) {
+__unsafe static const char *__null_terminated _Nullable tl_link_out(int fd, const char *__null_terminated dir, const char *__null_terminated root) {
     char top[PATH_MAX], real[PATH_MAX];
     if (!realpath(*root ? root : ".", top)) tl_die("cannot read %s", *root ? root : ".");
     DIR *d = tl_entries(fd);
     if (!d) tl_die("cannot read %s", dir);
-    const char *out = NULL;
+    const char *__null_terminated _Nullable out = NULL;
     for (struct dirent *e; !out && (e = readdir(d));) {
         if (!tl_symlinked(fd, e->d_name)) continue;
         char to[PATH_MAX];
@@ -2355,7 +2355,7 @@ static const char *tl_link_out(int fd, const char *dir, const char *root) {
         size_t len = strlen(top);
         if (strncmp(to, "../", 3) || !tl_file(to + 3) ||
             (realpath(tl_cat("%s/%s", dir, e->d_name), real) && (strncmp(real, top, len) || real[len] != '/')))
-            out = cli_strdup(e->d_name);
+            out = cli_string(cli_strdup(e->d_name));
     }
     closedir(d);
     return out;
@@ -2375,23 +2375,28 @@ static char *tl_read_at(int fd, const char *name, int follow) {
 }
 
 /* Removes name, a file, a link or an empty directory; 0 on success. */
-static int tl_remove_at(int fd, const char *name) {
+static int tl_remove_at(int fd, const char *__null_terminated name) {
     struct stat st;
     if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW)) return -1;
-    return unlinkat(fd, name, S_ISDIR(st.st_mode) ? AT_REMOVEDIR : 0);
+    return tl_unlink(fd, name, S_ISDIR(st.st_mode) ? AT_REMOVEDIR : 0);
 }
 
 /* Stages text for name, of its mode, which a failure removes. */
-static int tl_stage_at(int fd, const char *name, const char *text, size_t n) {
-    char *tmp = tl_staged(name);
-    unlinkat(fd, tmp, 0);
+__unsafe static int tl_unlink(int fd, const char *__null_terminated name, int flags) { return unlinkat(fd, name, flags); }
+__unsafe static int tl_symlink(const char *__null_terminated target, int fd, const char *__null_terminated name) { return symlinkat(target, fd, name); }
+/* What error says, in one thread. */
+__unsafe static const char *__null_terminated tl_why(int error) { return __unsafe_forge_null_terminated(const char *, strerror(error)); }
+
+static int tl_stage_at(int fd, const char *__null_terminated name, const char *text, size_t n) {
+    const char *__null_terminated tmp = tl_staged(name);
+    tl_unlink(fd, tmp, 0);
     int out = openat(fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);
     FILE *f = out < 0 ? NULL : fdopen(out, "wb");
     if (out >= 0 && !f) close(out);
     struct stat st;
     int ok = f && (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
     if (f && fclose(f)) ok = 0;
-    if (!ok) unlinkat(fd, tmp, 0);
+    if (!ok) tl_unlink(fd, tmp, 0);
     return ok;
 }
 
@@ -2410,7 +2415,7 @@ static int tl_no_links(int fd) {
 /* Whether tlasm_modules holds ps's files, each package's of its hash, and
    no other .tla file: a member's as links, a git package's as files. No,
    too, if it or a link in it leads elsewhere: tl_install refuses it. */
-static int tl_installed(const char *dir, const char *root, TlPackages ps) {
+static int tl_installed(const char *__null_terminated dir, const char *__null_terminated root, TlPackages ps) {
     int fd = tl_open_modules(dir);
     if (fd < 0 && errno != ENOENT) return 0;
     if (fd >= 0 && tl_link_out(fd, dir, root)) return close(fd), 0;
@@ -2519,7 +2524,7 @@ static void tl_sweep(int fd, const TlPackages *ps, const TlPackages *old) {
 typedef struct { const char *__null_terminated _Nullable path; CliBuf text; char *_Nullable had; size_t nhad; } TlWritten;
 
 /* Whether the directory name, in the one held at fd, has anything in it. */
-static int tl_filled(int fd, const char *name) {
+static int tl_filled(int fd, const char *__null_terminated name) {
     int in = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW), filled = 0;
     DIR *d = in < 0 ? NULL : tl_entries(in);
     for (struct dirent *e; d && !filled && (e = readdir(d));) filled = strcmp(e->d_name, ".") && strcmp(e->d_name, "..");
@@ -2554,7 +2559,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
     for (const char *file; (file = tl_next_module(had_dirs));) {
         struct stat st;
         if (fstatat(fd, file, &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode)) continue;
-        if (tl_filled(fd, file)) tl_die("cannot remove %s/%s: %s", dir, file, strerror(ENOTEMPTY));
+        if (tl_filled(fd, file)) tl_die("cannot remove %s/%s: %s", dir, file, tl_why(ENOTEMPTY));
         tl_add_name(&emptied, cli_string(cli_strdup(file)));
     }
     if (had_dirs) closedir(had_dirs);
@@ -2564,7 +2569,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
             const char *name = tl_name(old.v[i].files[k]);
             struct stat st;
             if (!tl_listed(ps, name) && !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode) && tl_filled(fd, name))
-                tl_die("cannot remove %s/%s: %s", dir, name, strerror(ENOTEMPTY));
+                tl_die("cannot remove %s/%s: %s", dir, name, tl_why(ENOTEMPTY));
         }
     TlNames staged = {0};
     for (int i = 0; i < ps.n; i++)
@@ -2584,9 +2589,9 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
             struct stat st;
             /* a file no rename can replace; one named as a module was seen to above */
             int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
-            if (target && !copy) unlinkat(fd, tl_staged(name), 0);
-            if (taken || (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
-                for (int n = staged.n; n--;) unlinkat(fd, tl_staged(tl_name_at(&staged, n)), 0);
+            if (target && !copy) tl_unlink(fd, tl_staged(name), 0);
+            if (taken || (target && !copy ? tl_symlink(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
+                for (int n = staged.n; n--;) tl_unlink(fd, tl_staged(tl_name_at(&staged, n)), 0);
                 tl_die("cannot write %s", path);
             }
             tl_add_name(&staged, name);
@@ -2598,7 +2603,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
         f->had = cli_read_file(f->path), f->nhad = f->had ? cli_read_size : 0;
         int unread = !f->had && errno != ENOENT;   /* an undo would take it for none */
         if (!unread && tl_stage(f->path, f->text.s, f->text.n)) continue;
-        for (int n = staged.n; n--;) unlinkat(fd, tl_staged(tl_name_at(&staged, n)), 0);
+        for (int n = staged.n; n--;) tl_unlink(fd, tl_staged(tl_name_at(&staged, n)), 0);
         while (i--) if (files[i].path) remove(tl_staged(files[i].path));
         tl_die("cannot %s %s", unread ? "read" : "write", f->path);
     }
@@ -2649,9 +2654,9 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
             if (files[i].path && files[i].had) tl_save(files[i].path, files[i].had, files[i].nhad);
             else if (files[i].path) remove(files[i].path);
         tl_end(&m, 1);
-        for (int i = 0; i < staged.n; i++) unlinkat(fd, tl_staged(tl_name_at(&staged, i)), 0);
+        for (int i = 0; i < staged.n; i++) tl_unlink(fd, tl_staged(tl_name_at(&staged, i)), 0);
         for (int i = 0; i < nfiles; i++) if (files[i].path) remove(tl_staged(files[i].path));
-        tl_die("cannot %s %s: %s", what, failed, strerror(error));
+        tl_die("cannot %s %s: %s", what, failed, tl_why(error));
     }
     tl_end(&m, 0);
     for (int i = 0; i < removed.n; i++) printf("tlasm: removed %s, which is not in tlasm.lock\n", tl_name_at(&removed, i));
