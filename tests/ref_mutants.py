@@ -18,6 +18,14 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
+     'y == x && 1 ≤ k && k ≤ c', 'y == x && 0 ≤ k && k ≤ c'),
+    ("a recursive function over Nat applied further back than its guard's bound", 'Manyanlib/Ref/Sem.lean',
+     'y == x && 1 ≤ k && k ≤ c', 'y == x && 1 ≤ k'),
+    ("IF x < c read as bound c + 1", 'Manyanlib/Ref/Sem.lean',
+     '| .op "<" [.name y, .int k] => if y == x then some k else none', '| .op "<" [.name y, .int k] => if y == x then some (k + 1) else none'),
+    ("IF x = 0 read as bound 2", 'Manyanlib/Ref/Sem.lean',
+     'if y == x && k == 0 then some 1 else none', 'if y == x && k == 0 then some 2 else none'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
