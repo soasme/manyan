@@ -23019,8 +23019,11 @@ static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     alias_name = saved_alias;
     if (s2) {
         if (!next_as_made) {
-            replay(st[n - 1], s2, n);
+            int first = replay(st[n - 1], s2, n);
             if (!replay_found && replay_target && print == 1) unrecovered(5, -1, s2);   /* a whole state, not found */
+            /* TLC names the step by the first action that takes it, not by
+               the one being run, as when its state was seen before (#1849). */
+            if (replay_found && !simulating) action = first;
         }
         /* As TLC made it from the state before, as sets it keeps as
            written; unless another has its fingerprint under a view. */
