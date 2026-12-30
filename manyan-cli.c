@@ -2669,10 +2669,7 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             const char *name = TL_RECORD;
             if (i == ps.n) {   /* the record, of the old files and the new, is renamed first */
                 CliBuf b = tl_record_text(record);
-                if (!tl_stage_at(fd, name, b.s, b.n)) {
-                    while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
-                    tl_die("cannot write %s/%s", dir, name);
-                }
+                if (!tl_stage_at(fd, name, b.s, b.n)) continue;   /* tl_end_record tells */
             } else {
                 name = tl_name(ps.v[i].files[k]);
                 char *path = tl_cat("%s/%s", dir, name);
@@ -2715,6 +2712,10 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
     }
     for (int i = nstaged - 1; i >= 0; i--)
         if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) {
+            if (!strcmp(staged[i], TL_RECORD)) {   /* nor does this one fail a sync */
+                unlinkat(fd, tl_staged(staged[i]), 0);
+                continue;
+            }
             for (int left = i; left >= 0; left--) unlinkat(fd, tl_staged(staged[left]), 0);
             tl_die("cannot write %s/%s", dir, staged[i]);
         }
