@@ -946,11 +946,11 @@ macro_rules
       | (tla_next
          try (tla_redex
               simp (config := { contextual := true })
-                (disch := first | assumption | (simp [*]; done) | tla_bounded 20000 grind)
+                (disch := first | assumption | (simp [*]; done) | tla_bounded 100000 grind)
                 only [update_apply $h, Fcn_apply $h, fapply_ite, eq_self, ↓reduceIte] at *))
       | (tla_redex
          simp (config := { contextual := true })
-           (disch := first | assumption | (simp [*]; done) | tla_bounded 20000 grind)
+           (disch := first | assumption | (simp [*]; done) | tla_bounded 100000 grind)
            only [update_apply $h, Fcn_apply $h, fapply_ite, eq_self, ↓reduceIte] at *))
 
 open Lean Meta Elab Tactic in
