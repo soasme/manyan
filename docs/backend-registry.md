@@ -78,9 +78,11 @@ clients can ignore keeps the number; one they cannot raises it.
 ## Builds, versions, and the pin
 
 * **It only grows.** A build, once listed (`checker`, `version`, `target`,
-  `sha256`), is never changed or removed, and its `url` keeps serving the same
-  bytes as long as the registry exists. A client that cannot fetch an entry
-  says so, and tries another entry with the same `sha256`. A rebuilt version is
+  `sha256`), is never changed or removed, and its `url` should keep serving the same
+  bytes (a publisher cannot promise it for another project's file, or for a
+  release it withdraws). A client that cannot fetch an entry, or gets bytes
+  with another digest, says so and tries another entry with the same `sha256`;
+  with none left it fails, naming the entry. A rebuilt version is
   a new entry. The order of entries may change.
 * **The last entry is the one the publisher recommends.** Of the entries of
   one `checker`, `version` and `target`, the last is taken when nothing else
@@ -96,13 +98,15 @@ clients can ignore keeps the number; one they cannot raises it.
   `Verified`)**
 * **The lock** (`tlasm.lock`) records the base URL of the registry each pin came
   from. A pinned install looks there first, and goes to the others, in order,
-  only when that registry has no entry with the digest or is unreachable.
+  only when that registry has no entry with the digest, is unreachable, or serves
+  other bytes.
   **(model: `LockFirst`)**
 * **The bytes are the listed bytes.** An install compares the file's SHA-256
   with the entry's, and installs nothing on a difference. **(model: `Listed`)**
-* **Archive layout** is as in [backends.md](backends.md#what-is-checked): every
-  entry inside one directory, no `..`, only files, directories and links that
-  lead inside.
+* **Archive layout** is as in [backends.md](backends.md#what-is-checked), and
+  asks only this: no entry has a `..` component or an absolute name, an entry is
+  a file, a directory, or a link that stays inside, and `path` names a file. An
+  archive may hold one file at its root, or a program beside its licence files.
 
 ## Which registry
 
@@ -121,7 +125,11 @@ between. For an unpinned install:
   unreachable is not passed over: the install stops and says which, since a
   later registry may list another build under the same name. **(model:
   `FirstWins`)**
-* a pinned install may be served by any registry that lists the digest.
+* a pinned install may be served by any registry in the list that has an entry
+  with the digest and serves those bytes: the lock's registry first, if it is in
+  the list, then the others in order. One that serves other bytes is passed over,
+  as an unreachable one is. With an override, only its registries are used, the
+  lock's included: a mirror is not bypassed.
 
 ## User and password
 
@@ -153,5 +161,5 @@ rule are in `specs/backend-registry/`, as configs marked
 `tests/backend-registry-conformance/run.sh BASE` (with the code, next to
 `tests/tlasm-conformance`) checks a registry against this page: `registry.json`
 parses and has a known `format`; each entry has its members and a `sha256` of
-64 lowercase hex; each `url` serves bytes with that digest; an archive's layout
-is safe. It passes on tlaplus-mc-standalone and on the test registry.
+64 lowercase hex; each `url` serves bytes with that digest, for every entry or, with a sample
+or a base given, for a sample or the entries added since; an archive's layout is safe. It passes on tlaplus-mc-standalone and on the test registry.

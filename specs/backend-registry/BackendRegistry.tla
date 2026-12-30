@@ -50,6 +50,10 @@ Listing(o) == {i \in 1..2 : list[o[i]] # {}}
 Pick(o) == o[CHOOSE i \in Listing(o) : \A j \in Listing(o) : i <= j]       \* the first that lists the checker
 PickUp(o) == o[CHOOSE i \in {j \in Listing(o) : up[o[j]]} : \A j \in {k \in Listing(o) : up[o[k]]} : i <= j]
 
+\* The run's order reaches r when every registry before it was read, is up, and lists nothing:
+\* a client cannot know what a registry it cannot reach lists.
+Reaches(o, r) == \E i \in 1..2 : o[i] = r /\ \A j \in 1..(i - 1) : up[o[j]] /\ list[o[j]] = {}
+
 Init == /\ list = [r \in Regs |-> {}] /\ up = [r \in Regs |-> TRUE]
         /\ pin = 0 /\ lock = 0 /\ inst = 0 /\ src = 0 /\ sent = {}
 
@@ -72,7 +76,7 @@ Install(o, r, d) ==
        THEN /\ d = pin
             /\ LockFirst => (r = lock \/ ~(up[lock] /\ pin \in list[lock]))
        ELSE /\ d = Newest(r)
-            /\ r = IF SkipDown THEN PickUp(o) ELSE Pick(o)
+            /\ IF SkipDown THEN r = PickUp(o) ELSE Reaches(o, r)
   /\ (CheckListed => Served(r, d) = d)
   /\ (PinByDigest /\ pin # 0 => Served(r, d) = pin)
   /\ inst' = Served(r, d) /\ src' = r
