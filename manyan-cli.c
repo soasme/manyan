@@ -272,9 +272,18 @@ static void catch_to_write(void) {
     }
 }
 
-/* The signal that stopped the check ends the process, as it would have. */
+/* The signals as they were; one that stopped the check ends the process,
+   as it would have. */
 static void end_as_signalled(void) {
-    if (ending) signal(ending, SIG_DFL), raise(ending);
+    if (!checking_pid) return;
+    alarm(0);
+    int sigs[] = {SIGINT, SIGTERM, SIGHUP, SIGALRM};
+    for (int i = 0; i < 4; i++) {
+        struct sigaction was;
+        if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == stop_to_write) signal(sigs[i], SIG_DFL);
+    }
+    if (ending) raise(ending);
+    checking_pid = 0;
 }
 #endif
 
@@ -300,7 +309,7 @@ static int write_result(int status) {
     if (!result_file) {
         cli_free(b.s);
         fprintf(stderr, "manyan: cannot write %s\n", result_path);
-        result_path = NULL;
+        result_path = NULL, result_tmp = NULL;
         return status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
     }
     fwrite(b.s, 1, b.n, result_file);
@@ -309,7 +318,7 @@ static int write_result(int status) {
     if (result_tmp && (lost || rename(result_tmp, result_path))) lost = 1, remove(result_tmp);
     cli_free(b.s);
     if (lost) fprintf(stderr, "manyan: cannot write %s\n", result_path);
-    result_file = NULL, result_path = NULL;   /* a check after this one in the process has none */
+    result_file = NULL, result_path = NULL, result_tmp = NULL;   /* a check after this one in the process has none */
     return lost && status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
 }
 
