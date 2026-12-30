@@ -779,7 +779,8 @@ fuzz-workers: manyan
 bench: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 bench/compare.py ./manyan --tlc "$(TLC)" \
 		$(if $(BENCH_BASE),--base $(BENCH_BASE) --base-name $(BENCH_BASE_NAME)) \
-		$(if $(BENCH_ALLOW_SLOWER),--allow-slower $(BENCH_ALLOW_SLOWER))
+		$(if $(BENCH_ALLOW_SLOWER),--allow-slower $(BENCH_ALLOW_SLOWER)) \
+		$(if $(BENCH_IR_BASE),--ir-engine $(BENCH_IR) --ir-base $(BENCH_IR_BASE))
 
 # tlaplus/Examples, pinned, with the TLAPS modules its CI puts on TLC's
 # class path too. Move a pin with its date in the commit.
