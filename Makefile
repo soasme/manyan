@@ -37,12 +37,14 @@ OBJDIR = .obj
 # in place at upstream commits, so tests/tla_jar.py assembles it from parts
 # at fixed URLs, each pinned by checksum: Central's snapshot of the commit
 # (TLC's classes; kept until 2027-03-27, 90 days from its timestamp) and the
-# libraries the release's jar bundles, from the commit's lib/.
+# libraries the release's jar bundles, from the commit's lib/. A part may name
+# several URLs, A|B=SHA256, tried in turn: Central refuses some networks, and
+# tlaplus-mc-standalone mirrors the snapshot's bytes.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
 TLA_REV = 52a6ba2d8259ab43c365cc525d4f36e4da2986c9
 TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
 TLA_PARTS = \
-  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261227.015413-151.jar=80ad3e6dc574d27d7596f3ac53fe973ffcb34c16d0199906856b09304ccf6060 \
+  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261227.015413-151.jar|https://github.com/soasme/tlaplus-mc-standalone/releases/download/tla2tools-20261227.015413-151/tla2tools-1.8.0-20261227.015413-151.jar=80ad3e6dc574d27d7596f3ac53fe973ffcb34c16d0199906856b09304ccf6060 \
   $(TLA_LIB)/gson/gson-2.14.0.jar=2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f \
   $(TLA_LIB)/javax.mail/mailapi-1.6.8.jar=7e48062979926440efc304514035bff83199d9fbb34470fbc6355f0827755914 \
   $(TLA_LIB)/javax.mail/smtp-1.6.8.jar=a4279756e05745caf682e89079516056d2be4fd4199590a508e498a4e8da9379 \
@@ -510,7 +512,7 @@ test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
 tla-tools: $(TLA_JAR) $(COMMUNITY)
 $(TLA_JAR):
 	mkdir -p $(dir $@)
-	python3 tests/tla_jar.py $@.tmp $(TLA_PARTS)
+	python3 tests/tla_jar.py $@.tmp $(foreach part,$(TLA_PARTS),'$(part)')
 	mv $@.tmp $@
 
 # FTLC (https://ftlc.sh), a second compiler, with plugins that analyse the
