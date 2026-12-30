@@ -2,7 +2,7 @@ Unreleased:
 
 2026-12-31 0.38.3:
 
-Manyan 0.38.3 checks liveness during the search, as TLC does, so a violation is found early. It fixes a Node 24 crash in the npm library and Windows timing, and matches TLC in more -coverage, -continue, -partitions and tlasm cases. Install: https://manyan.julin.ai/install.sh
+Manyan 0.38.3 checks liveness early in the search, so a violation in a slow model is found early. It fixes a Node 24 crash in the npm library and Windows timing, and matches TLC in more -coverage, -continue, -partitions and tlasm cases. Install: https://manyan.julin.ai/install.sh
 
 Security:
 
@@ -10,7 +10,7 @@ Security:
 
 Changed:
 
-- A liveness property is now checked during the search, from 1024 states and then at each four times as many, as TLC does by default, so a violation is found long before the whole search ends (#1307). It costs time on a model with none: bench/liveness takes about 50% longer than in 0.38.2. `-lncheck final` checks once at the end, as before, and is faster than 0.38.2 (#1963).
+- A liveness property is now also checked once during the search, at 1024 expanded states, so a violation in a slow model is found long before the whole search ends; later checks are from 2^20 states, as before (#1307, #1963). `-lncheck final` checks only at the end.
 - A model that violates a liveness property and later an invariant or a deadlock now reports the property (exit 13). A violation may be reported at fewer distinct states than TLC reports, or before a deadlock TLC finds first, because the first check runs at 1024 states; the count is the same every run, and `-lncheck final` matches TLC. A property that reads `TLCGet`, calls `TLCSet`, prints or draws a random value is still checked only at the end (#1428, #1735).
 - As TLC, states that differ only above the low byte of a string's characters are now one state, so an invariant false only in the other now passes; `-strict` keeps them apart (#1429).
 - Bad command lines are refused as TLC refuses them: its message, its usage line, exit 1 (was 255). This covers an unknown option, an option lacking its value, no input file, a second input file (which Manyan checked in place of the first) and bad values of TLC's options (#1317).
