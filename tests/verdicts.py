@@ -11,6 +11,7 @@ import argparse, hashlib, json, os, pathlib, shlex, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 from verdicts_cases import CASES, random_case
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 EXPECTED = pathlib.Path(__file__).resolve().parent / "verdicts.json"
 SEEDS = range(1000)

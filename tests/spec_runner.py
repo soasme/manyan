@@ -53,6 +53,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = ROOT / "tests/spec"

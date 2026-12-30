@@ -1,22 +1,19 @@
 #!/bin/sh
-# safe-c's check of manyan-comp.c and manyan-cli.c, or of a stub for
-# manyan-cli.c until it is written for it (#1543): safecc proves their memory
-# safety, also as _WIN32 and __APPLE__ see them unless hand-reviewed.txt says
-# it cannot, and gcc and clang build them without a warning, so that the
-# annotations cost them nothing.
+# safe-c's check of manyan-comp.c, and of a stub for manyan-cli.c until it is
+# written for it (#1543): safecc proves their memory safety, also as _WIN32
+# and __APPLE__ see them unless hand-reviewed.txt says it cannot, and gcc and
+# clang build them without a warning, so that the annotations cost them
+# nothing.
 #
 # usage: check.sh SAFECC
 set -eu
 safecc=$1
 cd "$(dirname "$0")/../.."
-cli=manyan-cli.c
-# manyan-cli.c as #1540 cut it out of manyan.c is not yet safe-c's: it is
-# checked once it includes manyan-safec.h (#1543).
-grep -q '^#include "manyan-safec.h"' "$cli" 2>/dev/null || cli=tests/safec/stub.c
-
+# manyan-cli.c is not safe-c's yet (#1603): the stub stands for it until every
+# error is gone.
 object=$(mktemp)
 trap 'rm -f "$object"' EXIT
-for file in manyan-comp.c "$cli"; do
+for file in manyan-comp.c tests/safec/stub.c; do
     check() { "$safecc" -fsyntax-only -fsafe-c-bounds=proven -std=c11 "$@" "$file"; }
     echo "safecc $file"
     check

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 manyan = os.path.abspath(sys.argv[1])
 
@@ -128,6 +129,17 @@ with tempfile.TemporaryDirectory() as d:
         check(trace(o) == trace(out) > 0, f"{name}: a trace of {trace(o)}, not {trace(out)}\n{o}")
         again = partitioned(d, name, 3)[1]
         check(again == o, f"{name}: another run differs:\n" + "".join(difflib.unified_diff(o.splitlines(True), again.splitlines(True))))
+    # what Next prints is printed as often as alone: not again as the
+    # coordinator expands a behavior's states anew (#1680)
+    with open(os.path.join(d, "Printed.tla"), "w") as f:   # one state a level, so no more are expanded than alone
+        f.write('---- MODULE Printed ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\n'
+                'Next == PrintT(<<"expand", x>>) /\\ x < 6 /\\ x\' = x + 1\nInv == x # 3\n====\n')
+    with open(os.path.join(d, "Printed.cfg"), "w") as f:
+        f.write("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+    status, out = alone(d, "Printed")
+    s, o, e = partitioned(d, "Printed", 2)
+    printed = lambda out: len(re.findall(r'^<<"expand"', out, re.M))
+    check(s == status == 12 and printed(o) == printed(out) > 0, f"Printed: {printed(o)} lines printed, not {printed(out)}\n{o}")
     # a state the search expands itself, of those deeper than found: the
     # behavior and depth are the partitions' (TLCGet("duration") is its own)
     for name, top, inv in ("Path", 24, "x # 25"), ("Depth", 18, "TRUE"):
@@ -194,6 +206,8 @@ Inv == {inv}
         for s, o, e in runs:
             check(s == status and trace(o) == trace(out), f"{name}: {s}, a trace of {trace(o)}, not {trace(out)}\n{o}{e}")
             check(status or counts(o) == counts(out), f"{name}: {counts(o)}, not {counts(out)}")
+            # the least of a state's permutations is mostly small, yet each partition gets its share (#1679)
+            check(status or max(held(e)) < sum(held(e)) // 4 * 2, f"{name}: uneven: {held(e)}")
         check(len({o for s, o, e in runs}) == 1, f"{name}: runs differ\n" + "".join(sorted({o for s, o, e in runs})))
     # a step property that only a step back to a state already found violates
     with open(os.path.join(d, "Step.tla"), "w") as f:

@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bench"))
 import examples  # noqa: E402
 import spec_runner  # noqa: E402
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 PINS = ROOT / "tests/examples_pins.json"
 SLOW_SECONDS = 10
