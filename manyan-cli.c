@@ -56,7 +56,11 @@ static int renameat(int from, const char *a, int to, const char *b) {
 }
 #elif !defined(_WIN32)
 /* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
-__unsafe extern int renameat(int, const char *, int, const char *);
+#ifdef __SAFE_C__
+#include "manyan-libc.h"
+#else
+extern int renameat(int, const char *, int, const char *);
+#endif
 #endif
 #ifdef MANYAN_LEAK_CHECK
 #include <sanitizer/lsan_interface.h>
@@ -1267,17 +1271,19 @@ __unsafe static int cli_fetch(const char *__null_terminated url, const char *__n
 /* curl's command line, and its config of the token: unchecked calls of libc
    and of run_program, on terminated strings. */
 __unsafe static int cli_fetch(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) { __unsafe {
-    char *__unsafe_indexable argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, "-w", "%{http_code}"};
+    char *argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", __unsafe_forge_single(char *, file), "-w", "%{http_code}"};
     int n = 13;
-    char *__unsafe_indexable config = NULL;
+    char *config = NULL;
     if (auth) {   /* in a file of the scratch directory's: an argument is for all to read */
-        config = tl_cat("%s.auth", file);
-        int fd = open(config, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-        char *__unsafe_indexable line = strchr(auth, ':') ? tl_cat("user = \"%s\"\n", auth) : tl_cat("header = \"Authorization: Bearer %s\"\n", auth);
-        if (fd < 0 || write(fd, line, strlen(line)) != (ssize_t)strlen(line) || close(fd)) return 0;
+        char *__null_terminated made = tl_cat("%s.auth", file);
+        config = __unsafe_forge_single(char *, made);
+        int fd = open(made, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        char *__null_terminated line = strchr(auth, ':') ? tl_cat("user = \"%s\"\n", auth) : tl_cat("header = \"Authorization: Bearer %s\"\n", auth);
+        size_t length = strlen(line);
+        if (fd < 0 || write(fd, __unsafe_forge_bidi_indexable(const char *, line, length), length) != (ssize_t)length || close(fd)) return 0;
         argv[n++] = "-K", argv[n++] = config;
     }
-    argv[n++] = (char *)url;
+    argv[n++] = __unsafe_forge_single(char *, url);
     CliBuf none = {0};
     int status = run_program(argv, &none, cli_quiet_fetch ? 0 : -1);
     if (config) remove(config);
@@ -4059,7 +4065,10 @@ static void bk_pin_write(const char *name, const char *version) {
     } else if (!version) dir = NULL;
     BkChecker c = bk_resolve(dir, name, version, 0);
     CliJson *__single m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *__single _Nullable b = cli_json_get(m, "backends");
-    if (!b) b = tl_json('o'), tl_set(m, "backends", b);
+    if (!b) {
+        CliJson *__single empty = tl_json('o');
+        tl_set(m, "backends", empty), b = empty;
+    }
     if (!b || b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     CliJson *__single _Nullable old = cli_json_get(b, name), *__single p = tl_json('o'), *__single h = tl_json('o');
     const char *__null_terminated _Nullable ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *__null_terminated _Nullable orel = ov ? cli_json_str(old, "release") : NULL;
