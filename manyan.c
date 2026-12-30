@@ -36088,7 +36088,7 @@ static int search(void) {
             else if (!live_init_failed) print_general_error();
             /* After an error in a property TLC went on as it replays Init. */
             /* A constraint that is a literal is TLC's ClassCastException. */
-            Expr *body = error_check >= constraints && error_check < constraints + nconstraints && error_check->def ? error_check->def->body : NULL;
+            Expr *body = checking(constraints, nconstraints) && error_check->def ? error_check->def->body : NULL;
             int cast = body && (body->kind == X_NUM || body->kind == X_STR);
             ErrorState first = error_save();
             init_goes_on = nfp > 0;
