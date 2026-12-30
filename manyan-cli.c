@@ -2767,7 +2767,7 @@ static int tlasm_command(int argc, char **argv) {
 #define BK_INDEX "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json"
 
 /* A checker of the index (where: its URL) or an installed one (its directory). */
-typedef struct { char *name, *version, *release, *sha, *where; } BkChecker;
+typedef struct { char *name, *version, *release, *sha, *where; CliJson *up; } BkChecker;   /* up: an upstream's own file, its registry entry */
 typedef struct { BkChecker *v; int n; char *release; int local; CliJson *all; } BkList;   /* all: an index's artifacts, every system's */
 
 static void bk_die(const char *fmt, ...) {
@@ -2880,9 +2880,14 @@ static void bk_sha_file(const char *path, char hex[65]) {
     close(fd);
 }
 
+static const char *bk_releases(void) {
+    const char *releases = getenv("MANYAN_BACKENDS_RELEASES");
+    return releases && *releases ? releases : BK_RELEASES;
+}
+
 static const char *bk_index_url(const char *release) {
-    const char *url = getenv("MANYAN_BACKENDS_INDEX"), *releases = getenv("MANYAN_BACKENDS_RELEASES");
-    if (release) return tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
+    const char *url = getenv("MANYAN_BACKENDS_INDEX");
+    if (release) return tl_cat("%s/%s/index.json", bk_releases(), release);
     return url && *url ? url : BK_INDEX;
 }
 
@@ -2916,7 +2921,7 @@ static BkList bk_index_if(const char *release, int need) {
         if (strcmp(t, bk_target())) continue;
         if (!bk_word(c) || !bk_word(v) || strlen(s) != 64 || strspn(s, "0123456789abcdef") != 64) bk_die("%s has a bad entry for %s", url, c);
         l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-        l.v[l.n++] = (BkChecker){cli_strdup(c), cli_strdup(v), l.release, cli_strdup(s), cli_strdup(u)};
+        l.v[l.n++] = (BkChecker){cli_strdup(c), cli_strdup(v), l.release, cli_strdup(s), cli_strdup(u), NULL};
     }
     return l;
 }
@@ -2947,7 +2952,7 @@ static BkList bk_installed(const char *name) {
             CliJson *j = text ? cli_json_parse(&p, 0) : NULL;
             if (!j || !cli_json_str(j, "checker") || !cli_json_str(j, "version") || !cli_json_str(j, "release") || !cli_json_str(j, "sha256") || strcmp(cli_json_str(j, "checker"), t->d_name)) continue;
             l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-            l.v[l.n++] = (BkChecker){cli_strdup(cli_json_str(j, "checker")), cli_strdup(cli_json_str(j, "version")), cli_strdup(cli_json_str(j, "release")), cli_strdup(cli_json_str(j, "sha256")), dir};
+            l.v[l.n++] = (BkChecker){cli_strdup(cli_json_str(j, "checker")), cli_strdup(cli_json_str(j, "version")), cli_strdup(cli_json_str(j, "release")), cli_strdup(cli_json_str(j, "sha256")), dir, NULL};
         }
         if (d) closedir(d);
     }
@@ -2975,8 +2980,9 @@ static void bk_check_top(const char *dir, const char *name) {
     closedir(d);
 }
 #else
-/* Whether the archive's entries are all inside its one directory, name/. */
-static void bk_check_entries(const char *archive, const char *name) {
+/* Whether the archive's entries are all inside its one directory, name/; with
+   no top, all inside where it is unpacked. */
+static void bk_check_entries(const char *archive, const char *name, int top) {
     CliBuf b = {0};
     if (run_program((char *[]){"tar", "-tzf", (char *)archive, NULL}, &b, -1)) bk_die("cannot read the archive of %s", name);
     put(&b, "", 1);
@@ -2984,7 +2990,7 @@ static void bk_check_entries(const char *archive, const char *name) {
     for (char *line = b.s, *next; *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
-        int ok = !strncmp(line, name, len) && (!line[len] || line[len] == '/');
+        int ok = top ? !strncmp(line, name, len) && (!line[len] || line[len] == '/') : *line != '/';
         for (char *c = line; ok && *c; c = strchr(c, '/') ? strchr(c, '/') + 1 : c + strlen(c)) ok = strncmp(c, "../", 3) && strcmp(c, "..");
         if (!ok) bk_die("the archive of %s has %s outside of %s/; nothing installed", name, line, name);
     }
@@ -3059,19 +3065,47 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_fetch(c->where, archive, index->local);
     bk_sha_file(archive, hex);
     if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
-#ifndef MANYAN_DEPS
-    bk_check_entries(archive, c->name);   /* tar is not asked to hold to the directory */
-#endif
-    char *x = tl_cat("%s/x", tmp);
+    char *x = tl_cat("%s/x", tmp), *program = NULL;
     bk_mkdirs(x);
-    if (!cli_unpack(archive, x) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
-#ifdef MANYAN_DEPS
-    bk_check_top(x, c->name);
+    if (!c->up) {
+#ifndef MANYAN_DEPS
+        bk_check_entries(archive, c->name, 1);   /* tar is not asked to hold to the directory */
 #endif
-    char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
-    if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
-    char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
-    tl_save(tl_cat("%s/installed.json", x), marker, strlen(marker));
+        if (!cli_unpack(archive, x) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
+#ifdef MANYAN_DEPS
+        bk_check_top(x, c->name);
+#endif
+        char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
+        if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
+    } else {   /* an upstream's file, the program its registry entry names */
+        char *top = tl_cat("%s/%s", x, c->name);
+        bk_mkdirs(top);
+        int binary = !strcmp(cli_json_str(c->up, "format"), "binary");
+        program = tl_cat("%s/%s", c->name, binary ? "program" : cli_json_str(c->up, "path"));
+        char *exe = tl_cat("%s/%s", x, program);
+        if (binary) {
+            if (rename(archive, exe)) bk_die("cannot move %s", archive);
+        } else {
+#ifndef MANYAN_DEPS
+            bk_check_entries(archive, c->name, 0);
+#endif
+            if (!cli_unpack(archive, top) || !bk_safe(x, "")) bk_die("cannot unpack %s", archive);
+        }
+        struct stat st;
+        if (stat(exe, &st) || !S_ISREG(st.st_mode) || chmod(exe, st.st_mode | 0755)) bk_die("the archive of %s has no program %s; nothing installed", c->name, program);
+    }
+    CliBuf marker = {0};
+    put_format(&marker, "{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"", c->name, c->version, bk_target(), index->release, c->sha);
+    if (c->up) {   /* an upstream ships no checker.json: what a run needs, kept here */
+        CliJson *run = cli_json_get(c->up, "run");
+        put_string(&marker, ", \"program\": "), put_json_string(&marker, program);
+        put_string(&marker, ", \"run\": [");
+        for (int i = 0; run && run->kind == 'a' && i < run->n; i++)
+            if (run->v[i]->kind == 's') put_string(&marker, i ? ", " : ""), put_json_string(&marker, run->v[i]->s);
+        put_string(&marker, "]");
+    }
+    put_string(&marker, "}\n");
+    tl_save(tl_cat("%s/installed.json", x), marker.s, marker.n);
     bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
     for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
         int e = errno;
@@ -3079,7 +3113,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
         if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
         if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
     }
-    return (BkChecker){c->name, c->version, index->release, c->sha, where};
+    return (BkChecker){c->name, c->version, index->release, c->sha, where, NULL};
 }
 
 /* The version the project pins for name, and the release that has it, if it
@@ -3101,14 +3135,79 @@ static const char *bk_pin(const char *dir, const char *name, const char **releas
     return NULL;
 }
 
+/* The URL of the file named beside the latest index, or NULL. */
+static char *bk_beside(const char *file) {
+    const char *index = bk_index_url(NULL), *slash = strrchr(index, '/');
+    return slash ? tl_cat("%.*s%s", (int)(slash + 1 - index), index, file) : NULL;
+}
+
+/* The builds of the latest release's registry.json, which lists every build of
+   every checker (#1756), or NULL where it cannot be had. */
+static CliJson *bk_registry(int *local) {
+    char *url = bk_beside("registry.json"), *file = tl_cat("%s/registry.json", bk_read_dir());
+    if (!url) return NULL;
+    *local = !strncmp(url, "file://", 7);
+    cli_quiet_fetch = 1;   /* a mirror with none: versions.json and the indexes do */
+    const char *p = bk_try_fetch(url, file, *local) ? cli_read_file(file) : NULL;
+    cli_quiet_fetch = 0;
+    CliJson *a = cli_json_get(p ? cli_json_parse(&p, 0) : NULL, "artifacts");
+    return a && a->kind == 'a' ? a : NULL;
+}
+
+/* The release of ours that url is an asset of; "upstream" for another's file. */
+static const char *bk_url_release(const char *url) {
+    const char *base = bk_releases();
+    size_t n = strlen(base);
+    if (strncmp(url, base, n) || url[n] != '/') return "upstream";
+    const char *tag = url + n + 1, *end = strchr(tag, '/');
+    const char *release = end ? cli_strndup(tag, (size_t)(end - tag)) : "";
+    return bk_word(release) ? release : "upstream";
+}
+
+/* A path that stays under where it is taken from. */
+static int bk_inside(const char *path) {
+    if (!*path || *path == '/') return 0;
+    for (const char *c = path; c; c = strchr(c, '/') ? strchr(c, '/') + 1 : NULL)
+        if (!strncmp(c, "..", 2) && (!c[2] || c[2] == '/')) return 0;
+    return 1;
+}
+
+/* Whether a is a registry's build of name for this system, well formed. */
+static int bk_listed(CliJson *a, const char *name) {
+    const char *c = cli_json_str(a, "checker"), *v = cli_json_str(a, "version"), *t = cli_json_str(a, "target"), *u = cli_json_str(a, "url"), *s = cli_json_str(a, "sha256");
+    return c && v && t && u && s && !strcmp(c, name) && !strcmp(t, bk_target()) && bk_word(v) && strlen(s) == 64 && strspn(s, "0123456789abcdef") == 64;
+}
+
+/* The registry's build of name's version with the SHA-256 sha; with none, the
+   last of our own that is listed, else the last of an upstream's (which may lack
+   licenses and what we bundle). NULL with no such build, or no registry. */
+static BkChecker *bk_registered(BkList *index, const char *name, const char *version, const char *sha) {
+    int local = 0;
+    CliJson *a = bk_registry(&local), *found = NULL;
+    int hosted = 0;
+    for (int i = 0; a && i < a->n; i++) {
+        CliJson *e = a->v[i];
+        if (!bk_listed(e, name) || strcmp(cli_json_str(e, "version"), version)) continue;
+        if (sha && strcmp(cli_json_str(e, "sha256"), sha)) continue;
+        int ours = strcmp(bk_url_release(cli_json_str(e, "url")), "upstream") != 0;
+        if (ours >= hosted) found = e, hosted = ours;
+    }
+    if (!found) return NULL;
+    const char *url = cli_json_str(found, "url"), *release = bk_url_release(url), *format = cli_json_str(found, "format"), *path = cli_json_str(found, "path");
+    if (!hosted && !(format && path && ((!strcmp(format, "binary") && !*path) || (!strcmp(format, "tar.gz") && bk_inside(path)))))
+        bk_die("the registry's %s %s has a format or path this manyan cannot install", name, version);
+    *index = (BkList){cli_realloc(NULL, sizeof *index->v), 1, cli_strdup(release), local, NULL};
+    index->v[0] = (BkChecker){cli_strdup(name), cli_strdup(version), index->release, cli_strdup(cli_json_str(found, "sha256")), cli_strdup(url), hosted ? NULL : found};
+    return &index->v[0];
+}
+
 /* The checkers of the latest release's versions.json, which lists every
    version ever released, beside its index: {checker: {version: [{release,
    sha256: {target: hash}}, ...newest first]}}. NULL, *unread its URL, where it
    cannot be had. */
 static CliJson *bk_versions(const char **unread) {
-    const char *index = bk_index_url(NULL), *slash = strrchr(index, '/');
-    if (!slash) { *unread = index; return NULL; }
-    char *url = tl_cat("%.*sversions.json", (int)(slash + 1 - index), index), *file = tl_cat("%s/versions.json", bk_read_dir());
+    char *url = bk_beside("versions.json"), *file = tl_cat("%s/versions.json", bk_read_dir());
+    if (!url) { *unread = bk_index_url(NULL); return NULL; }
     const char *p = bk_try_fetch(url, file, !strncmp(url, "file://", 7)) ? cli_read_file(file) : NULL;
     CliJson *j = p ? cli_json_parse(&p, 0) : NULL, *c = cli_json_get(j, "checkers");
     if (!c || c->kind != 'o') { *unread = url; return NULL; }
@@ -3130,10 +3229,20 @@ static const char *bk_release_of(const char *name, const char *version, const ch
 }
 
 /* name's version (NULL: the latest) in release's index, or with no release in
-   the latest, else in the one versions.json names; index, the one it is of. */
+   the latest; else, or where the hash there is not sha, the registry's build,
+   else in the release versions.json names; index, the one it is of. A pin of an
+   upstream's build names no release: "upstream". */
 static BkChecker *bk_locate(BkList *index, const char *name, const char *version, const char *release, const char *sha) {
-    *index = bk_index(release);
-    BkChecker *c = bk_find(index, name, version);
+    int upstream = release && !strcmp(release, "upstream");
+    BkList listed = {0};
+    BkChecker *c = NULL, *built = upstream && version ? bk_registered(&listed, name, version, sha) : NULL;
+    if (built) return *index = listed, &index->v[0];
+    /* with a hash, the registry does where the release's index cannot be had */
+    *index = bk_index_if(upstream ? NULL : release, !sha);
+    if (!upstream) c = bk_find(index, name, version);
+    if (version && !upstream && (sha ? !c || strcmp(c->sha, sha) : !c && !release))
+        if (bk_registered(&listed, name, version, sha)) return *index = listed, &index->v[0];
+    if (!index->release) *index = bk_index(upstream ? NULL : release);   /* say what cannot be had */
     const char *unread = NULL, *had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
     if (had) {
         BkList old = bk_index(had);
@@ -3375,14 +3484,20 @@ static int bk_run(int argc, char **argv) {
     if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", argv[2]);
     char *spec = argv[argc - 1], *slash = strrchr(spec, '/'), *dir = slash ? cli_strndup(spec, (size_t)(slash - spec) + 1) : cli_strdup("");
     BkChecker c = bk_resolve(dir, name, version, 1);
-    char *json = tl_cat("%s/%s/checker.json", c.where, name), *text = cli_read_file(json);
+    char *text = cli_read_file(tl_cat("%s/installed.json", c.where));
     const char *p = text;
-    CliJson *meta = text ? cli_json_parse(&p, 0) : NULL, *run = cli_json_get(meta, "run");
+    CliJson *meta = text ? cli_json_parse(&p, 0) : NULL;
+    const char *program = cli_json_str(meta, "program");   /* an upstream's build */
+    if (!program) {
+        text = cli_read_file(tl_cat("%s/%s/checker.json", c.where, name)), p = text;
+        meta = text ? cli_json_parse(&p, 0) : NULL;
+    }
+    CliJson *run = cli_json_get(meta, "run");
     int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
     char *tmp = bk_tmp();
     int scan = 0;
     BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
-    char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
+    char *exe = program ? tl_cat("%s/%s", c.where, program) : tl_cat("%s/%s/bin/%s", c.where, name, name);
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
@@ -3390,6 +3505,7 @@ static int bk_run(int argc, char **argv) {
     char *args[a.n + 7];
     int n = 0;
     if (*jars || library) {
+        if (program) bk_die("an upstream's build of tlc takes no jars and no TLA-Library");
         if (library && strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
         args[n++] = tl_cat("%s/%s/jre/bin/java", c.where, name);
         args[n++] = "-XX:+UseParallelGC";
@@ -3419,9 +3535,21 @@ static void bk_pin_write(const char *name, const char *version) {
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
     /* every system's hash in the release's index, so a pin made here protects
        the others; none it has is changed */
-    BkList index = bk_index_if(NULL, 0);
-    if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
-    if (!index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
+    int upstream = !strcmp(c.release, "upstream"), local = 0;
+    CliJson *builds = upstream ? bk_registry(&local) : NULL;
+    if (upstream && !builds) fprintf(stderr, "manyan: cannot read registry.json: only %s's hash is pinned\n", bk_target());
+    CliJson *fresh = tl_json('o');
+    for (int i = 0; builds && i < builds->n; i++) {   /* the last listed of each */
+        CliJson *e = builds->v[i];
+        const char *n = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *t = cli_json_str(e, "target"), *u = cli_json_str(e, "url"), *sum = cli_json_str(e, "sha256");
+        if (n && v && t && u && sum && !strcmp(n, name) && !strcmp(v, c.version) && bk_word(t) && !strcmp(bk_url_release(u), "upstream")
+            && strlen(sum) == 64 && strspn(sum, "0123456789abcdef") == 64) tl_set(fresh, t, tl_string(sum));
+    }
+    for (int i = 0; i < fresh->n; i++) if (!cli_json_get(h, fresh->keys[i])) tl_set(h, fresh->keys[i], fresh->v[i]);
+    BkList index = {0};
+    if (!upstream) index = bk_index_if(NULL, 0);
+    if (!upstream && (!index.release || strcmp(index.release, c.release))) index = bk_index_if(c.release, 0);
+    if (!upstream && !index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
     for (int i = 0; index.release && i < index.all->n; i++) {
         CliJson *e = index.all->v[i];
         const char *n = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *t = cli_json_str(e, "target"), *sum = cli_json_str(e, "sha256"), *was;
@@ -3461,9 +3589,40 @@ static void bk_print_offered(const char *name, const char *version, const BkList
     printf("%s %s%s\n", name, version, installed ? " (installed)" : "");
 }
 
+static int bk_by_name(const void *x, const void *y) { return strcmp(*(const char *const *)x, *(const char *const *)y); }
+
+static void bk_offer(const char ***list, int *n, const char *s) {
+    for (int i = 0; i < *n; i++) if (!strcmp((*list)[i], s)) return;
+    *list = cli_realloc(*list, sizeof **list * (size_t)(*n + 1));
+    (*list)[(*n)++] = s;
+}
+
+/* The registry's versions with a build for this system; whether it was read. */
+static int bk_list_registry(void) {
+    int local = 0, n = 0;
+    CliJson *a = bk_registry(&local);
+    if (!a) return 0;
+    const char **names = NULL;
+    for (int i = 0; i < a->n; i++) {
+        const char *c = cli_json_str(a->v[i], "checker");
+        if (c && bk_word(c) && bk_listed(a->v[i], c)) bk_offer(&names, &n, c);
+    }
+    if (n > 1) qsort(names, (size_t)n, sizeof *names, bk_by_name);
+    for (int k = 0; k < n; k++) {
+        const char **versions = NULL;
+        int m = 0;
+        for (int i = 0; i < a->n; i++) if (bk_listed(a->v[i], names[k])) bk_offer(&versions, &m, cli_json_str(a->v[i], "version"));
+        if (m > 1) qsort(versions, (size_t)m, sizeof *versions, bk_newer);
+        BkList have = bk_installed(names[k]);
+        for (int i = 0; i < m; i++) bk_print_offered(names[k], versions[i], &have);
+    }
+    return 1;
+}
+
 /* -backend-list -all: every version with a build for this system, by
-   versions.json; where it cannot be had, the latest index's. */
+   registry.json; else by versions.json; else the latest index's. */
 static void bk_list_all(void) {
+    if (bk_list_registry()) return;
     const char *unread = NULL;
     CliJson *c = bk_versions(&unread);
     if (!c) {

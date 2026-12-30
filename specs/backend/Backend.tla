@@ -3,7 +3,9 @@
 (* -backend reads the registry of tlaplus-mc-standalone (#1756): one file  *)
 (* that lists every build of every checker, which only grows, and where a  *)
 (* version may have more than one build. A build is chosen by the pin's    *)
-(* SHA-256, or, with none, the last one listed. An install downloads the   *)
+(* SHA-256; with none, the latest index's build of the version, else the   *)
+(* last listed of our own, else the last of an upstream's, which may lack  *)
+(* licenses and what we bundle. An install downloads the   *)
 (* archive, checks its hash, and only then puts a directory with           *)
 (* installed.json in the cache; a run uses an installed directory, and     *)
 (* refuses one that is not the build the pin names. Installs and runs can  *)
@@ -18,6 +20,9 @@ EXTENDS Naturals, FiniteSets, TLC
 CONSTANTS Builds,        \* builds, in the order they are listed
           Version,       \* a function from a build to its version
           Late,          \* builds the registry does not list at first, and then adds
+          Upstream,      \* builds that are an upstream's own file
+          Index,         \* a function from a version to the latest index's build of it, or 0
+          Prefer,        \* with no hash, the index's build and then our own, not the last listed
           Procs,
           CheckHash,     \* an install compares the archive's hash with the registry's
           CheckPin,      \* a run compares the installed build with the pin's hash
@@ -35,6 +40,7 @@ VARIABLES reg,      \* the builds the registry lists
 vars == <<reg, pin, inst, proc, ran, refused>>
 
 VersionOf == [b \in 1..3 |-> IF b <= 2 THEN 1 ELSE 2]   \* the configs' Version: builds 1 and 2 are versions 1
+IndexOf == [v \in 1..2 |-> IF v = 1 THEN 1 ELSE 0]   \* the configs' Index
 Versions == {Version[b] : b \in Builds}
 Idle == [phase |-> "idle", b |-> 0, got |-> 0]
 
@@ -48,15 +54,20 @@ Publish == /\ \E b \in Late \ reg : reg' = reg \cup {b}
 
 Listed(v) == {b \in reg : Version[b] = v}
 Last(v) == CHOOSE b \in Listed(v) : \A c \in Listed(v) : c <= b
+Ours(v) == Listed(v) \ Upstream
+Preferred(v) == IF ~Prefer THEN Last(v)
+                ELSE IF Index[v] \in reg THEN Index[v]
+                ELSE IF Ours(v) # {} THEN CHOOSE b \in Ours(v) : \A c \in Ours(v) : c <= b
+                ELSE Last(v)
 PinHash(v) == IF pin # <<>> /\ pin[1] = v THEN pin[2] ELSE 0
 
-\* The build a command means: the pin's hash picks one; without, the last listed.
+\* The build a command means: the pin's hash picks one; without, the preferred.
 Choose(p, v) == /\ proc[p].phase = "idle" /\ Listed(v) # {}
                 /\ LET h == PinHash(v)
                    IN \/ h # 0 /\ h \in reg /\ Version[h] = v
                          /\ proc' = [proc EXCEPT ![p] = [phase |-> "chosen", b |-> h, got |-> 0]]
                       \/ h = 0
-                         /\ proc' = [proc EXCEPT ![p] = [phase |-> "chosen", b |-> Last(v), got |-> 0]]
+                         /\ proc' = [proc EXCEPT ![p] = [phase |-> "chosen", b |-> Preferred(v), got |-> 0]]
                 /\ UNCHANGED <<reg, pin, inst, ran, refused>>
 
 \* The download gives the build, or something else that has another hash.
@@ -104,7 +115,7 @@ Run(v) == /\ inst[v] # <<>> /\ inst[v][3]
 
 \* -backend-pin: the hash of the build the version has, kept if the pin has one for it.
 Pin(v) == /\ Listed(v) # {}
-          /\ LET h == IF pin # <<>> /\ pin[1] = v /\ pin[2] # 0 /\ KeepHash THEN pin[2] ELSE Last(v)
+          /\ LET h == IF pin # <<>> /\ pin[1] = v /\ pin[2] # 0 /\ KeepHash THEN pin[2] ELSE Preferred(v)
              IN pin' = <<v, h>>
           /\ UNCHANGED <<reg, inst, proc, ran, refused>>
 
@@ -135,6 +146,15 @@ RunsVerified == \A r \in ran : r[3] = r[1]
 \* directory is there without its installed.json, unless an install is still at it.
 NothingHalf == \A v \in Versions : inst[v] = <<>> \/ inst[v][3]
                  \/ \E p \in Procs : proc[p].phase = "renamed" /\ Version[proc[p].b] = v
+
+\* With no hash to go by, a command means the index's build where it has one, and
+\* an upstream's only where no build of ours is listed.
+ChoosesOurs == [][\A p \in Procs :
+                    (proc[p].phase = "idle" /\ proc'[p].phase = "chosen" /\ PinHash(Version[proc'[p].b]) = 0)
+                    => LET b == proc'[p].b
+                           v == Version[b]
+                       IN /\ Index[v] \in reg => b = Index[v]
+                          /\ Ours(v) # {} => b \notin Upstream]_vars
 
 \* The registry only grows.
 Grows == [][reg \subseteq reg']_vars
