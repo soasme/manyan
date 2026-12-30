@@ -2329,10 +2329,10 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
       · simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
       · simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
       · simp only [Ctx.constLevel, lookup_eq, hw, h1, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hk
-        obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := k) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb hk.1.1.1.1
+        obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := k) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb hk.1.1.1
         rcases e with e | ⟨-, hc, -⟩
         · rw [e]
-          exact const_den n r1 (cd.core hos) hk.1.1.2 m₁ m₂
+          exact const_den n r1 (cd.core hos) hk.1.2 m₁ m₂
         · -- a call of a recursive operator's body names a looping operator
           obtain ⟨y, -, hcy, hy⟩ := hc
           obtain ⟨z, hz, hl⟩ := loops?_of_cyclic hy hcy
@@ -2668,10 +2668,10 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
     · simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
     · simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
     · simp only [Ctx.constLevel, lookup_eq, hw, h1, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hk
-      obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := k) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb hk.1.1.1.1
+      obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := k) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb hk.1.1.1
       rcases e with e | ⟨-, hc, -⟩
       · rw [e]
-        exact const_den_set n r1 cd.setE hk.1.1.2 m₁ m₂
+        exact const_den_set n r1 cd.setE hk.1.2 m₁ m₂
       · obtain ⟨y, -, hcy, hy⟩ := hc
         obtain ⟨z, hz, hl⟩ := loops?_of_cyclic hy hcy
         have hk2 := hk.2

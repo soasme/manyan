@@ -1028,11 +1028,10 @@ def constLevel : Nat → Env → Expr → Bool
     | some (.expr d ρ') | some (.op [] d ρ') => constLevel n ρ' d
     | some (.op ..) => false
   | n + 1, ρ, .op o args => match c.lookup ρ o with
-    -- not a recursive operator's, which TLA⁺ fixes only where expanding
-    -- it ends (`Ref.Spec.Model.knot`), nor one that is passed it and
-    -- applies it, whose body names it
+    -- not of an operator whose body names a recursive one (its own, too),
+    -- which TLA⁺ fixes only where expanding it ends (`Ref.Spec.Model.knot`)
     | some (.op ps d ρ') => ps.length == args.length && !mentions? o d &&
-        constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ') d && !cyclic? c.w.defs o &&
+        constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ') d &&
         !(namesIn d).any (loops? c.w.defs)
     | some _ => false
     | none => (o == "IF" || strictOps.contains o) && args.all (constLevel n ρ)
