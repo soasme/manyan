@@ -2172,6 +2172,35 @@ def enabledAt (c : Ctx) (s : State) (ρ : Env) (e : Expr) : M Bool :=
     let own ← xs.mapM fun (x, y) => do pure (x, ← c.ev (.mk s none false) [] (.name y))
     enabledBy (world .exec { c.w with vars := c.w.vars ++ xs.map (·.1) }) (s ++ own) ρ t
 
+/-- The parts of a property as TLC splits it (`processConfigProps`): at
+`/\`, a definition, `LET` and `\A x \in S`, and nowhere else. `~`, `\/`,
+`=>`, `IF`, `CASE` and `\E` it leaves whole, though `toLtl` sees through
+a constant side: `TRUE => []P` is one temporal part, not `[]P`. Each part
+with the depth `toLtl` reads it at. -/
+def tlcParts (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat := 0) : M (List (Expr × Env × Nat)) := do
+  if !temporal c ρ 64 e then return [(e, ρ, depth)]
+  if h : depth > 1000 then unknown "a temporal formula nested too deep" else
+  match e with
+  | .op "~" [_] | .op "\\/" [_, _] | .op "=>" [_, _] | .op "<=>" [_, _] | .op "[]" [_] | .op "<>" [_]
+  | .op "~>" [_, _] | .op "WF_" [_, _] | .op "SF_" [_, _] | .op "IF" [_, _, _] | .case _ _ =>
+    pure [(e, ρ, depth)]
+  | .op "/\\" [a, b] => do pure ((← tlcParts c ρ a depth) ++ (← tlcParts c ρ b depth))
+  | .letIn x ps d b => tlcParts c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) b depth
+  | .bind .all x s b => do
+    let vs ← asSet (← c.ev .empty ρ s)
+    pure (← vs.mapM fun v => tlcParts c ((x, .val v) :: ρ) b depth).flatten
+  | .name x => match c.lookup ρ x with
+    | some (.expr d ρ') | some (.op [] d ρ') => tlcParts c ρ' d (depth + 1)
+    | _ => pure [(e, ρ, depth)]
+  | .op f args => match c.lookup ρ f with
+    | some (.op ps body ρ') =>
+      if ps.length != args.length then pure [(e, ρ, depth)]
+      else tlcParts c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') body (depth + 1)
+    | _ => pure [(e, ρ, depth)]
+  | _ => pure [(e, ρ, depth)]
+termination_by (1001 - depth, sizeOf e)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; simp; omega)
+
 /-- The model a module, its configuration and a universe give: with no
 universe, one whose behaviors can be checked but not searched. -/
 def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
@@ -2187,7 +2216,14 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
     | some s, _, _ => do
-      let parts := (← toLtl c [] true (.name s)).conjuncts
+      -- split as TLC does (`processConfigSpec`), then read each part: a temporal part
+      -- folded to FALSE is a fairness conjunct, as TLC has it, not the initial predicate
+      let parts ← (← tlcParts c [] (.name s)).flatMapM fun (e, ρ, d) => do
+        let t := temporal c ρ 64 e
+        pure ((← toLtl c ρ true e d).conjuncts.map (·, t))
+      let init := parts.filterMap fun (g, t) => if t && g matches .ff then none else Ltl.initPart g
+      let fairness := parts.filter fun (g, t) => (t && g matches .ff) || ((Ltl.initPart g).isNone && (Ltl.boxPart g).isNone)
+      let parts := parts.map (·.1)
       let box := parts.filterMap Ltl.boxPart
       let nexts := box.filterMap fun (e, ρ) => match e with | .op "[A]_" [a, v] => some (a, v, ρ) | _ => none
       -- [A]_v /\ [B]_v is [A /\ B]_v (Specifying Systems 8.2): its steps are the
@@ -2199,8 +2235,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
           if rest.all fun (_, v', ρ') => v'.same v && ρ'.isEmpty && ρ.isEmpty then
             some (rest.foldl (fun e (b, _, _) => Expr.op "/\\" [e, b]) a, ρ)
           else some (.op "a next-state action of [][A]_v /\\ [][B]_w, two subscripts" [], ρ)
-      pure (parts.filterMap Ltl.initPart, box, next,
-            parts.filter fun p => (Ltl.initPart p).isNone && (Ltl.boxPart p).isNone)
+      pure (init, box, next, fairness.map (·.1))
     | none, some i, some n =>
       pure ([Ltl.atom (.name i, []) true], [(Expr.op "[A]_" [.name n, vars], ([] : Env))], some (Expr.name n, ([] : Env)), [])
     | _, _, _ => undef "a configuration without SPECIFICATION or INIT and NEXT"
@@ -2394,35 +2429,6 @@ def graph (levels : List (List (Visit State (List State)))) : Graph :=
 /-- Where TLC checks a part of a property as it finds states: at an
 initial state, at each state, or on each step. -/
 inductive Place | init | state | step
-
-/-- The parts of a property as TLC splits it (`processConfigProps`): at
-`/\`, a definition, `LET` and `\A x \in S`, and nowhere else. `~`, `\/`,
-`=>`, `IF`, `CASE` and `\E` it leaves whole, though `toLtl` sees through
-a constant side: `TRUE => []P` is one temporal part, not `[]P`. Each part
-with the depth `toLtl` reads it at. -/
-def tlcParts (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat := 0) : M (List (Expr × Env × Nat)) := do
-  if !temporal c ρ 64 e then return [(e, ρ, depth)]
-  if h : depth > 1000 then unknown "a temporal formula nested too deep" else
-  match e with
-  | .op "~" [_] | .op "\\/" [_, _] | .op "=>" [_, _] | .op "<=>" [_, _] | .op "[]" [_] | .op "<>" [_]
-  | .op "~>" [_, _] | .op "WF_" [_, _] | .op "SF_" [_, _] | .op "IF" [_, _, _] | .case _ _ =>
-    pure [(e, ρ, depth)]
-  | .op "/\\" [a, b] => do pure ((← tlcParts c ρ a depth) ++ (← tlcParts c ρ b depth))
-  | .letIn x ps d b => tlcParts c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) b depth
-  | .bind .all x s b => do
-    let vs ← asSet (← c.ev .empty ρ s)
-    pure (← vs.mapM fun v => tlcParts c ((x, .val v) :: ρ) b depth).flatten
-  | .name x => match c.lookup ρ x with
-    | some (.expr d ρ') | some (.op [] d ρ') => tlcParts c ρ' d (depth + 1)
-    | _ => pure [(e, ρ, depth)]
-  | .op f args => match c.lookup ρ f with
-    | some (.op ps body ρ') =>
-      if ps.length != args.length then pure [(e, ρ, depth)]
-      else tlcParts c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') body (depth + 1)
-    | _ => pure [(e, ρ, depth)]
-  | _ => pure [(e, ρ, depth)]
-termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; simp; omega)
 
 /-- Whether TLC checks a part as it finds states: one not temporal, or
 `[]P` of a `P` not temporal. -/
