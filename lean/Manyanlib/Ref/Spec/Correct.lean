@@ -978,7 +978,7 @@ theorem eval_rep {n N : _root_.Nat}
       obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
         (by simpa using hlen)
       subst hc
-      rcases e with e | ⟨-, -, i, T, H, hG, hf, hv⟩
+      rcases e with e | ⟨-, -, -, i, T, H, hG, hf, hv⟩
       · rw [e]
         exact ih σ m hs _ _ d v r1 (cd.core hos) ev
       · exact staged_call ihAny hN hs (cd.core hos) ev hG hf hv
@@ -1852,7 +1852,7 @@ theorem finSet_pinned : ∀ (n : _root_.Nat), SoundBelow M ι θ Δ w (n + 1) �
         obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw (.of_core hargs) hlam hka h2 hb
           (by simpa using hlen)
         subst hc
-        rcases e with e | ⟨-, -, i, T, H, hG, hf, hv⟩
+        rcases e with e | ⟨-, -, -, i, T, H, hG, hf, hv⟩
         · rw [e]; exact ihP N (by omega) σ m hs _ _ d v₀ r1 (cd.fin hso hrc) e1
         · exact staged_pinned h hw ihP (by omega) hs (cd.fin hso hrc) e1 hG hf hv
 
@@ -2399,7 +2399,7 @@ theorem eval_set_rep {n N : _root_.Nat}
       obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
         (by simpa using hlen)
       subst hc
-      rcases e with e | ⟨-, hrc, i, T, H, hG, hf, hvs⟩
+      rcases e with e | ⟨-, -, hfin, i, T, H, hG, hf, hvs⟩
       · rw [e]
         exact ihS (K + 1) (by omega) hKN sb σ m hs _ _ d v r1 cd.setE ev
       · cases hso : θ.sets o
@@ -2410,7 +2410,7 @@ theorem eval_set_rep {n N : _root_.Nat}
             · obtain rfl : j = n := by omega
               exact ihAny
           exact (staged_pinned h hw (fun N' hN' {O R} σ m hs ρ ρ' e v hr cf ev => finSet_pinned h hι hw hv n sb' hs hr hN' cf ev)
-            hN hs (cd.fin hso hrc.1) ev hG hf hvs).setRep h hι
+            hN hs hfin ev hG hf hvs).setRep h hι
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
 expression that value; of a set expression, the set. By induction on

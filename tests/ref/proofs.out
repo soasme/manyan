@@ -251,7 +251,7 @@ LetRecursive
 assumption 1 proved
 assumption 2 proved
 assumption 3 proved
-assumption 4 not proved: Op(v) is not of the fragment
+assumption 4 proved
 assumption 5 proved
 CfgNames
 assumption 1 proved
@@ -799,6 +799,8 @@ deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
+OpArgRecursive
+assumption 1 proved as written
 ActCdot
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
 InstEnabledAtom

@@ -548,13 +548,16 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
+/-- The names the definition `z` of `ρ` has. -/
+def bodyNames (ρ : Env) (z : String) : List String := match ρ.lookup z with
+  | some (.op _ d _) | some (.expr d _) => namesIn d
+  | _ => []
+
 /-- Whether `o` is among the names `ys`, or those the definitions in `ρ`
 of them have, expanding at most `n` deep. -/
 def reaches (ρ : Env) (o : String) : Nat → List String → Bool
   | 0, _ => false
-  | n + 1, ys => ys.contains o || reaches ρ o n (ys.flatMap fun y => match ρ.lookup y with
-      | some (.op _ d _) | some (.expr d _) => namesIn d
-      | _ => []).eraseDups
+  | n + 1, ys => ys.contains o || reaches ρ o n (ys.flatMap (bodyNames ρ)).eraseDups
 
 /-- Whether `o`, an operator of `ρ`, applies itself, through others too:
 a recursive operator's, of definitions that may apply each other. -/
@@ -562,13 +565,81 @@ def cyclic? (ρ : Env) (o : String) : Bool := match ρ.lookup o with
   | some (.op _ d _) => reaches ρ o 32 (namesIn d)
   | _ => false
 
+/-- Whether the definition `z` of `ρ`, an operator or not, applies itself, through others too. -/
+def loops? (ρ : Env) (z : String) : Bool := reaches ρ z 32 (bodyNames ρ z)
+
+theorem bodyNames_congr {ρ₁ ρ₂ : Env} (hl : ∀ x, ρ₁.lookup x = ρ₂.lookup x) : bodyNames ρ₁ = bodyNames ρ₂ := by
+  funext z; simp only [bodyNames, hl]
+
 theorem reaches_congr {ρ₁ ρ₂ : Env} (hl : ∀ x, ρ₁.lookup x = ρ₂.lookup x) (o : String) :
     ∀ n ys, reaches ρ₁ o n ys = reaches ρ₂ o n ys
   | 0, _ => rfl
-  | n + 1, ys => by simp only [reaches, hl, reaches_congr hl o n]
+  | n + 1, ys => by simp only [reaches, bodyNames_congr hl, reaches_congr hl o n]
 
 theorem cyclic?_congr {ρ₁ ρ₂ : Env} (hl : ∀ x, ρ₁.lookup x = ρ₂.lookup x) : cyclic? ρ₁ = cyclic? ρ₂ := by
   funext o; simp only [cyclic?, hl, reaches_congr hl]
+
+theorem mem_expand {ρ : Env} {w : String} {ys : List String} :
+    w ∈ (ys.flatMap (bodyNames ρ)).eraseDups ↔ ∃ z ∈ ys, w ∈ bodyNames ρ z := by
+  simp [List.mem_eraseDups, List.mem_flatMap]
+
+theorem reaches_succ {ρ : Env} {o : String} {n : Nat} {ys : List String} :
+    reaches ρ o (n + 1) ys = true ↔ o ∈ ys ∨ reaches ρ o n (ys.flatMap (bodyNames ρ)).eraseDups = true := by
+  rw [reaches]; simp
+
+theorem reaches_mono {ρ : Env} {o : String} : ∀ n {ws zs : List String}, (∀ w ∈ ws, w ∈ zs) →
+    reaches ρ o n ws = true → reaches ρ o n zs = true
+  | 0, _, _, _, h => by simp [reaches] at h
+  | n + 1, ws, zs, hs, h => by
+    rw [reaches_succ] at h ⊢
+    rcases h with h | h
+    · exact .inl (hs _ h)
+    · refine .inr (reaches_mono n (fun w hw => ?_) h)
+      rw [mem_expand] at hw ⊢
+      obtain ⟨z, hz, hw⟩ := hw
+      exact ⟨z, hs _ hz, hw⟩
+
+theorem reaches_split {ρ : Env} {o : String} : ∀ n {ys : List String},
+    reaches ρ o (n + 1) ys = true → ∃ z ∈ ys, reaches ρ o (n + 1) [z] = true
+  | 0, ys, h => by
+    rw [reaches_succ] at h
+    exact ⟨o, h.resolve_right (by simp [reaches]), by simp [reaches]⟩
+  | n + 1, ys, h => by
+    by_cases ho : o ∈ ys
+    · exact ⟨o, ho, by simp [reaches]⟩
+    · rw [reaches_succ] at h
+      obtain ⟨w, hw, h⟩ := reaches_split n (h.resolve_left ho)
+      rw [mem_expand] at hw
+      obtain ⟨z, hz, hw⟩ := hw
+      refine ⟨z, hz, ?_⟩
+      rw [reaches_succ]
+      refine .inr (reaches_mono (n + 1) (fun w' hw' => ?_) h)
+      rw [List.mem_singleton] at hw'
+      rw [mem_expand]; exact ⟨z, by simp, hw' ▸ hw⟩
+
+theorem reaches_step {ρ : Env} {y z : String} (hz : z ∈ bodyNames ρ y) : ∀ n {ys : List String},
+    reaches ρ y n ys = true → reaches ρ z (n + 1) ys = true
+  | 0, _, h => by simp [reaches] at h
+  | n + 1, ys, h => by
+    rw [reaches_succ] at h ⊢
+    rcases h with h | h
+    · refine .inr ?_
+      rw [reaches_succ]; refine .inl ?_
+      rw [mem_expand]; exact ⟨y, h, hz⟩
+    · exact .inr (reaches_step hz n h)
+
+theorem loops?_of_cyclic {ρ : Env} {y ps d ρ'} (hy : ρ.lookup y = some (.op ps d ρ')) (hc : cyclic? ρ y = true) :
+    ∃ z ∈ namesIn d, loops? ρ z = true := by
+  have hb : bodyNames ρ y = namesIn d := by simp [bodyNames, hy]
+  simp only [cyclic?, hy] at hc
+  obtain ⟨z, hz, h⟩ := reaches_split 31 hc
+  refine ⟨z, hz, ?_⟩
+  by_cases hzy : z = y
+  · subst hzy; simpa [loops?, hb] using hc
+  · rw [reaches_succ] at h
+    have h := h.resolve_left (by simp [Ne.symm hzy])
+    have := reaches_step (z := z) (by rw [hb]; exact hz) 31 h
+    exact reaches_mono 32 (fun w hw => by rw [mem_expand] at hw; simpa using hw) this
 
 namespace Ctx
 variable (c : Ctx)
@@ -958,9 +1029,11 @@ def constLevel : Nat → Env → Expr → Bool
     | some (.op ..) => false
   | n + 1, ρ, .op o args => match c.lookup ρ o with
     -- not a recursive operator's, which TLA⁺ fixes only where expanding
-    -- it ends (`Ref.Spec.Model.knot`)
+    -- it ends (`Ref.Spec.Model.knot`), nor one that is passed it and
+    -- applies it, whose body names it
     | some (.op ps d ρ') => ps.length == args.length && !mentions? o d &&
-        constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ') d && !cyclic? c.w.defs o
+        constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ') d && !cyclic? c.w.defs o &&
+        !(namesIn d).any (loops? c.w.defs)
     | some _ => false
     | none => (o == "IF" || strictOps.contains o) && args.all (constLevel n ρ)
   | _ + 1, _, _ => false

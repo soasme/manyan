@@ -1111,7 +1111,7 @@ theorem constLevel_leaves {n k s} : ∀ fuel m ρ e xs, (tie O w k).constLevel m
           | op ps d ρ' =>
             simp only [hx, Bool.and_eq_true] at hl hc
             split at hl
-            · exact constLevel_leaves fuel m _ _ xs hc.1.2 hl
+            · exact constLevel_leaves fuel m _ _ xs hc.1.1.2 hl
             · cases hl
           | _ => simp [hx] at hl
     | _ => simp [Gen.leaves] at hl
