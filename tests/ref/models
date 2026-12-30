@@ -265,6 +265,7 @@ FragPartLazy
 FragPartCup
 FragPartFun
 FragPartCap
+FragSetsEq
 CfgRows
 OverrideOpInstSeq
 CfgNamesArg
@@ -299,6 +300,7 @@ InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef
 InstAssumeLocal
+SpecFalseConjunct
 Fib
 FibBadZero
 FibBadFar

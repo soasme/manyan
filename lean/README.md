@@ -390,7 +390,8 @@ unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
 `model_whilePlus_of_property`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
-of a specification is of its own conjuncts (`mkModel_fairness`), so of
+of a specification is of the conjuncts of the parts TLC splits it into at `/\`
+(`mkModel_fairness`), so of
 every behavior that satisfies the specification, so defined, where
 `tsemOk?` covers the specification too (`model_property_holds_spec`).
 And where the model's initial atoms and actions have no `ENABLED` at
@@ -1280,10 +1281,12 @@ or set ref keeps unevaluated (`tests/ref`):
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
-  Open: an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  `<<e1, ..., en>>[a]` of elements that are functions kept unevaluated (`tupleAt?`, `lazyE_tuple_rep`, `app_keyed_lrep`; `FragTupleApp`
+  Outside) is read. Open: a record's field of one (`FragRecApp`), and a `LET`-bound one (no `lazyE?` case for an operator's body);
+  an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
-  definition's or `f[a]`'s (only `\in DOMAIN f`); `=` of a function kept unevaluated and a tuple (`FragPartLazy` OutsideApart): `LRep.eq_fcn` has it, but
-  needs both operands known to be functions, which an `LRep` of a value written out does not say. The
+  definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
+  (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
   same-expression `=` is limited to a function literal (`fcnLit`): it would also prove `FragPart` OutsideMember
   (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
@@ -1738,7 +1741,9 @@ What the proofs rest on but do not cover, each checked another way:
   mentions such a constant. Where `N` is a definition of the module,
   `N <- D` or `N = e`, the module as written is read without that
   definition, its name such a constant (`asWritten`,
-  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). An override of an operator of the language
+  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). A definition of an operator of the language or
+  of a standard module, `-. a == a + 100`, `IsFiniteSet(S) == ...`, is checked as the operator
+  `$user!-.` and each use of it that (`userOps`, `tests/ref/OpConst`). An override of an operator of the language
   with arguments, `Seq <- LimitedSeq`, is not yet. `manyan-sem proof` runs it, with or without a trace, on
   each assumption, invariant and next-state action and each expression
   of the model, and of each atom of a property and its
