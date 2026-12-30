@@ -262,8 +262,8 @@ theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String
   unfold operand? at hx
   rcases Bool.or_eq_true_iff.1 hx with hx | hx
   · rcases Bool.or_eq_true_iff.1 hx with hx | hx
-    · exact ⟨1, lazyE_rep hw hv hE h hι x 1 n K N hs hr hD hnK hKN hx ev⟩
-    · exact ⟨2, lazyE_rep hw hv hE h hι x 2 n K N hs hr hD hnK hKN hx ev⟩
+    · exact ⟨1, lazyE_rep hw hv hE h hι x 1 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) hnK hKN hx ev⟩
+    · exact ⟨2, lazyE_rep hw hv hE h hι x 2 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) hnK hKN hx ev⟩
   · exact ⟨1, LRep.of_setRep ((ev_both h hι hw hv hE n).2 N K O R σ m hs [] ρ' x v hr hnK hKN
       (soundBelow_all hw hv hE h hι K) (setE?_sound hx) ev)⟩
 
@@ -367,7 +367,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Strin
     unfold Ctx.op; rw [hl]; rfl
   rw [hop] at e5
   have rf : ∀ vf, (tie Oracle.exec w j).ev σ [] f = .ok vf → LRep M ι w K d vf (M.den ρ' f m) := fun vf ef =>
-    lazyE_rep hw hv hE h hι f d j K N hs hr hD (by omega) hKN hf ef
+    lazyE_rep hw hv hE h hι f d j K N hs hr (fun p hp n σ m => hD p hp n K σ m) (by omega) hKN hf ef
   obtain ⟨vs, e2, e3⟩ := strictOp_vals (by decide) e5 fun b hb vb eb => by
     simp only [List.mem_singleton] at hb; subst hb
     exact (rf vb eb).force _

@@ -18,6 +18,17 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a LET operator that is a set not one in a module: kinds of the module's definitions alone", 'Manyanlib/Ref/Spec/Decide.lean',
+     'let sets (Ss : List _root_.String) := (all.filter fun', 'let sets (Ss : List _root_.String) := (defs.filter fun'),
+    ("a record's field of a function kept unevaluated read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a',
+      '  obtain ⟨cfs, ca⟩ := ht'],
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a && d == 0',
+      '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
+    ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
+     'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
+     '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
     ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
      'y == x && 1 ≤ k && k ≤ c', 'y == x && 0 ≤ k && k ≤ c'),
     ("a recursive function over Nat applied further back than its guard's bound", 'Manyanlib/Ref/Sem.lean',
@@ -81,8 +92,8 @@ MUTANTS = [
     ("sets of the same size taken to differ", 'Manyanlib/Ref/Sem.lean',
      'if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true',
      'if !(x.all Val.ground && y.all Val.ground) then pure true'),
-    ("operators that apply each other taken as of constant level", 'Manyanlib/Ref/Sem.lean',
-     'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d && !cyclic? c.w.defs o', 'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d'),
+    ("a call of an operator whose body names a recursive one taken as of constant level", 'Manyanlib/Ref/Sem.lean',
+     ' d &&\n        !(namesIn d).any (loops? c.w.defs)', ' d'),
     ("a recursive function's pattern parts bound outside its own name", 'Manyanlib/Ref/Parse.lean',
      'let (x, s, e) := product .recfcn bs body; .bind .recfcn x s (.letIn f [] (.name "$self") e)',
      'over .recfcn (.letIn f [] (.name "$self") body)'),
