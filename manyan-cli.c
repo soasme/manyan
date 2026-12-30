@@ -56,7 +56,7 @@ static int renameat(int from, const char *a, int to, const char *b) {
 }
 #elif !defined(_WIN32)
 /* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
-extern int renameat(int, const char *, int, const char *);
+__unsafe extern int renameat(int, const char *, int, const char *);
 #endif
 #ifdef MANYAN_LEAK_CHECK
 #include <sanitizer/lsan_interface.h>
@@ -500,7 +500,7 @@ __unsafe static CliJson *cli_json_name(const CliJson *j, int i) {
     return __unsafe_forge_bidi_indexable(CliJson *__single *, j->keys, sizeof *j->keys * (size_t)j->n)[i];
 }
 /* Whether name is the n bytes at key, a 0 among them or not. */
-__unsafe static int cli_json_named(const CliJson *name, const char *key, int n) { __unsafe { return name->n == n && !memcmp(name->s, key, (size_t)n); } }
+__unsafe static int cli_json_named(const CliJson *name, const char *key, int n) { __unsafe { return name->n == n && !memcmp(name->s, __unsafe_forge_bidi_indexable(const char *, key, n), (size_t)n); } }
 
 /* The index of the name that is the n bytes at key; j->n where j has none. */
 static int cli_json_index(const CliJson *j, const char *key, int n) {
@@ -1267,13 +1267,13 @@ __unsafe static int cli_fetch(const char *__null_terminated url, const char *__n
 /* curl's command line, and its config of the token: unchecked calls of libc
    and of run_program, on terminated strings. */
 __unsafe static int cli_fetch(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) { __unsafe {
-    char *argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, "-w", "%{http_code}"};
+    char *__unsafe_indexable argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, "-w", "%{http_code}"};
     int n = 13;
-    char *config = NULL;
+    char *__unsafe_indexable config = NULL;
     if (auth) {   /* in a file of the scratch directory's: an argument is for all to read */
         config = tl_cat("%s.auth", file);
         int fd = open(config, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-        char *line = strchr(auth, ':') ? tl_cat("user = \"%s\"\n", auth) : tl_cat("header = \"Authorization: Bearer %s\"\n", auth);
+        char *__unsafe_indexable line = strchr(auth, ':') ? tl_cat("user = \"%s\"\n", auth) : tl_cat("header = \"Authorization: Bearer %s\"\n", auth);
         if (fd < 0 || write(fd, line, strlen(line)) != (ssize_t)strlen(line) || close(fd)) return 0;
         argv[n++] = "-K", argv[n++] = config;
     }
@@ -2054,7 +2054,7 @@ typedef struct { const char *root; int workspace; TlMember *__counted_by(n) v; i
 /* The manifest of the directory dir, or NULL. */
 __unsafe static CliJson *_Nullable tl_peek(const char *dir) { __unsafe {
     char *path = tl_cat("%stlasm.json", dir), *text = tl_read_manifest(path);
-    return text ? tl_parse(cli_string(text), path) : NULL;
+    return text ? tl_parse(text, path) : NULL;
 }}
 
 /* The directory of member rel, as a prefix of a path. */
@@ -2199,7 +2199,7 @@ __unsafe static void tl_add_req(TlReqs *q, TlReq r) {
 }
 
 __unsafe static void tl_check_name(const char *name, const char *by) { __unsafe {
-    if (!isalnum((unsigned char)*name) || name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")])
+    if (!isalnum((unsigned char)*name) || strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != strlen(name))
         tl_die("%s requires a package of a bad name: %s", by, name);
 }}
 
@@ -2324,7 +2324,7 @@ __unsafe static const char *tl_name(const char *path) { __unsafe {
 
 __unsafe static int tl_ends(const char *s, const char *end) { __unsafe {
     size_t n = strlen(s), k = strlen(end);
-    return n > k && !strcmp(s + n - k, end);
+    return n > k && !strcmp(__unsafe_forge_null_terminated(const char *, __unsafe_forge_bidi_indexable(const char *, s, n + 1) + (n - k)), end);
 }}
 
 __unsafe static int tl_by_name(const void *a, const void *b) {
@@ -2518,7 +2518,7 @@ __unsafe static TlPackages tl_locked(CliJson *lock, const char *root) { __unsafe
         const char *__null_terminated _Nullable git = cli_json_str(j, "git"), *__null_terminated _Nullable commit = cli_json_str(j, "commit"), *__null_terminated _Nullable hash = cli_json_str(j, "hash"), *__null_terminated _Nullable path = cli_json_str(j, "path");
         int bad = !hash || !files || files->kind != 'a' || strlen(hash) != 71;
         if (path) bad |= strcmp(path, ".") && !tl_file(path);
-        else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || commit[strspn(commit, "0123456789abcdef")];
+        else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || strspn(commit, "0123456789abcdef") != strlen(commit);
         if (bad) tl_die("tlasm.lock: a bad entry for %s", cli_json_key(all, i));
         if (path) git = commit = tl_cat("path:%s", path);
         const char *__null_terminated _Nullable tag = cli_json_str(j, "tag");
@@ -3659,7 +3659,7 @@ static const char *__null_terminated _Nullable bk_pin(const char *_Nullable dir,
     const char *__null_terminated path = tl_cat("%stlasm.json", cli_string(root));
     char *text = tl_read_manifest(path);
     if (!text) return NULL;
-    CliJson *__single m = tl_parse(cli_string(text), path), *__single _Nullable b = cli_json_get(m, "backends"), *__single _Nullable p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
+    CliJson *__single m = tl_parse(text, path), *__single _Nullable b = cli_json_get(m, "backends"), *__single _Nullable p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
     if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     if (p && p->kind == 's') return cli_string(p->s);
     if (p && p->kind == 'o') {
@@ -4058,9 +4058,9 @@ static void bk_pin_write(const char *name, const char *version) {
         if (release && index.release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
     } else if (!version) dir = NULL;
     BkChecker c = bk_resolve(dir, name, version, 0);
-    CliJson *__single m = text ? tl_parse(cli_string(text), path) : tl_parse("{\"tlasm\": 1}", path), *__single _Nullable b = cli_json_get(m, "backends");
+    CliJson *__single m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *__single _Nullable b = cli_json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
-    if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
+    if (!b || b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     CliJson *__single _Nullable old = cli_json_get(b, name), *__single p = tl_json('o'), *__single h = tl_json('o');
     const char *__null_terminated _Nullable ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *__null_terminated _Nullable orel = ov ? cli_json_str(old, "release") : NULL;
     CliJson *__single _Nullable oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
