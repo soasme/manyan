@@ -309,6 +309,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 60 | `\A` as a condition of an action, a later member raising an error † | reports the error: it takes the first member, then the others from the last | as TLC | no step, where a member it takes first is `FALSE` | a conjunction with a `FALSE` conjunct is `FALSE`; #1126 |
 | 61 | A register only a successor's invariant sets, with `-workers` 2 or more † | set in the worker that checks the state; a postcondition reads worker 0's | as TLC | all set in worker 0: the same every run | a flag or a count then does not depend on the scheduling; #1488 |
 | 62 | Strings alike in the low byte of each UTF-16 unit, as `"é"` and `"ǩ"`, in a state † | not equal, but one fingerprint: states that differ only by them are one, so an invariant false in one of them can pass | as TLC | two states | they are two strings; #1416 |
+| 63 | `-validateTrace` under `SYMMETRY` † | keeps one state of each orbit, so a line that names a permuted value may miss its behavior: a behavior of the specification is rejected | as a trace specification in TLC (it has no `-validateTrace`) | checks every state, `SYMMETRY` left out | the behavior exists; #1908 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
