@@ -220,7 +220,7 @@ theorem firstOrder?_sound {θ : Kinds} {o : _root_.String} (h : firstOrder? θ o
 def opArgOk? (θ : Kinds) (R : List _root_.String) : Expr → Bool
   | .lambda ps _ => !ps.isEmpty && ps.all fun p => !decide (p ∈ reserved) && !decide (p ∈ R)
   | .name g => !decide (g ∈ reserved) && !decide (g ∈ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"]) &&
-      !decide (g ∈ R) && !θ.sets g && !θ.recs g
+      !decide (g ∈ R) && !θ.sets g
   | _ => false
 
 theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
@@ -232,7 +232,7 @@ theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
     exact ⟨h.1, h.2⟩
   | name g =>
     simp only [opArgOk?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-    exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
+    exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
   | _ => simp [opArgOk?] at h
 
 /-- Whether each argument passed as an operator is one, where `o` takes one. -/
@@ -1795,7 +1795,8 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
     | none => [] }
   let O := opsOf defs (setsOf θ defs).1
   let recs := recsOf defs
-  let sets (Ss : List _root_.String) := (defs.filter fun
+  -- the operators that are sets: those a LET defines too, as letKinds has them
+  let sets (Ss : List _root_.String) := (all.filter fun
     | (x, ps@(_ :: _), d) =>
       let θ := { θ with sets := (· ∈ Ss), recs }
       (!mentions? x d || finSet? θ (opsIn ps (θ x) ++ O) [] d) && !core? θ (opsIn ps (θ x) ++ O) [] d &&

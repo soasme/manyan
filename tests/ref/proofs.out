@@ -253,7 +253,7 @@ LetRecursive
 assumption 1 proved
 assumption 2 proved
 assumption 3 proved
-assumption 4 not proved: Op(v) is not of the fragment
+assumption 4 proved
 assumption 5 proved
 CfgNames
 assumption 1 proved
@@ -816,6 +816,8 @@ deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
+OpArgRecursive
+assumption 1 proved as written
 ActCdot
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
 InstEnabledAtom
@@ -882,7 +884,7 @@ assumption 1 proved as written
 invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 module_override_constraint
 invariant C2 proved as written
 deadlock proved as written
@@ -961,6 +963,7 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 FragPart
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1062,6 +1065,15 @@ invariant Product proved as written
 invariant Apart proved as written
 invariant Same proved as written
 invariant Wrong proved as written
+FragSetOps
+invariant Subset proved as written
+invariant FunSet proved as written
+invariant RecordSet proved as written
+invariant Product proved as written
+invariant ProductArg proved as written
+invariant IdProduct proved as written
+invariant IdRecord proved as written
+invariant Wrong proved as written
 CfgRows
 invariant Inv proved
 invariant Bad proved
@@ -1092,20 +1104,21 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 Bad
 invariant Bad proved
 invariant Good proved
 KindsScope
 invariant A proved as written
 KindsScopeSame
-invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+invariant A proved as written
 KindsScopeOrder
 invariant A proved as written
 KindsScopeReach
-invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+invariant A proved as written
 KindsScopeClaims
 invariant A proved as written
-invariant B not proved: F({1} \X {2}) is not of the fragment
+invariant B proved
 KindsLoc
 assumption 1 proved as written
 KindsLocInst

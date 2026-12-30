@@ -1151,14 +1151,15 @@ to one at or after it that it mentions is of operators each applying
 itself through the others (`spanOk?`, `cyclic?`; `built_scopeRec`), a
 run's operators the one function `knot` fixes (`tests/ref/MutualRecursive`,
 `LetRecursive`). Such an operator manyan-sem does not take for a
-constant (`constLevel`): what it means is fixed where expanding it ends,
-which reading it alone does not show. Read as written, through `EXTENDS`
+constant (`constLevel`), nor a call of one whose body names such an
+operator: what it means is fixed where expanding it ends, which reading
+it alone does not show. Read as written, through `EXTENDS`
 and `INSTANCE`, the theorems are of modules whose runs are each one unit
 (`scopeRec_flat`, `defined_seq`; `laterOk?`, `unitsLater?`), and recursive
 functions that apply each other are not of the fragment (`tlc/test202`,
 `tlc/test203`). An operator may take operators: a `LAMBDA` or the name
-of one with no operator parameter, where the operator's parameter is
-one (`OpArg`).
+of one with no operator parameter, recursive or not, where the operator's
+parameter is one (`OpArg`, `OpArgRecursive`).
 
 `model_invariant_holds`: where `manyan-sem model` reports an invariant not
 violated, of such a module and configuration, the invariant holds at
@@ -1285,9 +1286,11 @@ or set ref keeps unevaluated (`tests/ref`):
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
-  `<<e1, ..., en>>[a]` of elements that are functions kept unevaluated (`tupleAt?`, `lazyE_tuple_rep`, `app_keyed_lrep`; `FragTupleApp`
-  Outside) is read. Open: a record's field of one (`FragRecApp`), and a `LET`-bound one (no `lazyE?` case for an operator's body);
-  an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  `<<e1, ..., en>>[a]` and `[a1 |-> e1, ..., an |-> en].a` of elements that are functions kept unevaluated (`tupleAt?`,
+  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `app_keyed_lrep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
+  is `LET x == b IN body` of a `b` at depth `1` or `2` (`lazyE_rep` is stated over any environment; `EnvRep.hide` binds `x`,
+  a name of `R`, without a claim of its value; `FragLetFcn` Nested). Open: a definition of the module of depth `2` (`F[n][1]`
+  with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
@@ -1300,8 +1303,17 @@ or set ref keeps unevaluated (`tests/ref`):
   `INIT`, `NEXT`, `SPECIFICATION`, `INVARIANT`, `PROPERTY`, constraints) reach, through definitions, `LET`
   operators and parameters, and the mangled names of `LOCAL`, `INSTANCE` and recursive operators. A `LET`
   of an unreached definition no longer decides the kinds of a reached one (`KindsScopeOrder`). Two claims
-  that reach `LET`s of one name needing different kinds still share one guess, the first's: `KindsScopeClaims`
-  proves `A` and not `B`, and `KindsScopeReach` (one claim reaching both) is `not proved`.
+  that reach `LET`s of one name needing different kinds still share one guess, the first's, but a
+  module configured by `INIT` and `NEXT` is also tried with each `LET` its own name (`Module.uniq`,
+  `Expr.uniq` in `Manyanlib/Ref/Spec/Uniq.lean`: `den_uniq` says that keeps what an expression means): where
+  that module is of the fragment, `ref model` is run on it, and `model_invariant_holds_uniq` and
+  `model_invariant_violated_uniq` (`Manyanlib/Ref/Spec/UniqModule.lean`) say of the module as written what
+  `model_invariant_holds` and `_violated` say of the renamed one, by `den_uniq` and `sem_uniq`; `KindsScopeSame`,
+  `KindsScopeReach` and `KindsScopeClaims B` are `proved`, not `proved as written`. Not carried back: nothing
+  says `ev` on the renamed module is `ev` on the module as written, so the verdict the theorems are about is the
+  renamed module's, and so are the constants' values (`w'`); neither is checked against the module as written. It
+  is for an invariant, not yet an assumption, deadlock or property, nor a `SPECIFICATION` (whose formulas
+  `toLtl` reads off the bodies); both modules must have no definition mention one after it (`laterOk?`).
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it

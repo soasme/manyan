@@ -232,6 +232,7 @@ ExtOwnInst
 ExtOwnInstMore
 ExtOwnInstParams
 OpArgHigher
+OpArgRecursive
 ActCdot
 InstEnabledAtom
 CaseAgree
@@ -270,6 +271,7 @@ FragPartCup
 FragPartFun
 FragPartCap
 FragSetsEq
+FragSetOps
 CfgRows
 OverrideOpInstSeq
 CfgNamesArg

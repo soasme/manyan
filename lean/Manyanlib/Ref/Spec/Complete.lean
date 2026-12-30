@@ -65,6 +65,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {w : World} {N O R
   | fcn hf _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | recNat hn _ _ _ ih => simp only [List.lookup, ne hn.hf] at e; exact ih e
   | fcnLit hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
+  | hide hx _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
 
 /-- A name that stands for an operator is no name ref reserves. -/
 theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {w : World} {N O R} {ρ : Env}
@@ -278,7 +279,7 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
-          rcases e with e | ⟨-, -, i, T, H, hc, hf, hvs⟩
+          rcases e with e | ⟨-, -, -, i, T, H, hc, hf, hvs⟩
           · rw [e]
             exact var_M fuel _ x (by omega) r1 (cd.core hfs) hg mo
           · -- recursive: of each operator `fuel` expansions fix, the body names `x`
@@ -472,7 +473,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
             (by simpa using hlen)
-          rcases e with e | ⟨-, -, i, T, H, hc, hf, hvs⟩
+          rcases e with e | ⟨-, -, -, i, T, H, hc, hf, hvs⟩
           · rw [e]
             exact var_M_set fuel _ x (by omega) r1 cd.setE hg mo
           · obtain ⟨N', rfl⟩ : ∃ N', N = N' + 1 := ⟨N - 1, by omega⟩
@@ -751,7 +752,7 @@ theorem leaves_val {n} {s : Option State} : ∀ fuel (ρ : Env) (v : Expr) (xs :
           all_goals first | exact absurd hJ hfR | (rw [hlk] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
-          rcases e with e | ⟨-, -, i, T, H, hc, hf, hvs⟩
+          rcases e with e | ⟨-, -, -, i, T, H, hc, hf, hvs⟩
           · rw [e]
             exact hφ (by omega) r1 (cd.core hfs) mo
           · -- recursive: the body's value is `φ` whatever the operator's meaning
@@ -939,7 +940,7 @@ theorem states_none (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s
           all_goals first | exact absurd hJ hfR | (rw [← hl'] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
-          rcases e with e | ⟨-, -, i, T, H, hc, hf, hvs⟩
+          rcases e with e | ⟨-, -, -, i, T, H, hc, hf, hvs⟩
           · rw [e]
             exact states_none n s hs m fuel t _ body ts (by omega) r1 (cd.core hfs) ho hp hg hno
           · -- recursive: FALSE whatever the operator's meaning, so fixed FALSE
