@@ -2159,69 +2159,100 @@ static void tl_read_blobs(TlPackage *p) {
         if (!tl_blob(r, p->commit, p->files[i], tl_text(p, i))) tl_die("%s: %s is not in %s at %s", p->name, p->files[i], p->git, p->commit);
 }
 
+__unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i);
+__unsafe static const char *__null_terminated tl_member_rel(const TlWorkspace *w, int i) { __unsafe {
+    return __unsafe_forge_null_terminated(const char *, __unsafe_forge_bidi_indexable(TlMember *, w->v, sizeof *w->v * (size_t)(i + 1))[i].rel);
+}}
+__unsafe static const char *__null_terminated tl_member_dir(const TlWorkspace *w, int i) { __unsafe {
+    return __unsafe_forge_null_terminated(const char *, tl_dir(w, tl_member_rel(w, i)));
+}}
+/* The i-th requirement, i within them; it moves as more are added. */
+__unsafe static TlReq *__single tl_req(const TlReqs *q, int i) { __unsafe { return __unsafe_forge_single(TlReq *, &q->v[i]); } }
+/* The commit a requirement tl_take has taken names. */
+static const char *__null_terminated tl_commit_of(const TlReq *a) {
+    const char *__null_terminated _Nullable commit = a->commit;
+    if (!commit) tl_die("%s: no commit taken", a->name);
+    return commit;
+}
+
+/* The tag of pin's commit, named if that is not NULL, whose version every
+   range of the requirements from the i-th, of pin's name, takes; or NULL.
+   The tags are read as their reader gives them, untyped. */
+__unsafe static const char *__null_terminated _Nullable tl_pinned_tag(const TlReqs *q, int i, const TlReq *pin, const char *__null_terminated _Nullable named) { __unsafe {
+    const char *__null_terminated at = tl_tags(tl_repo(pin->git));
+    char *__single t, *__single commit;
+    while (tl_next_tag(&at, &t, &commit)) {
+        long long v[3];
+        if (strcmp(commit, pin->commit) || !tl_version(t, v) || (named && strcmp(named, t))) continue;
+        int in = 1;
+        for (int k = i; k < q->n; k++) if (!strcmp(tl_req(q, k)->name, pin->name) && !strcmp(tl_req(q, k)->how, "version")) in &= tl_in_range(tl_req(q, k)->spec, v);
+        if (in) return __unsafe_forge_null_terminated(const char *, t);
+    }
+    return NULL;
+}}
+
 /* The packages the manifest's dependencies take (docs/tlasm.md, Resolution). */
 static TlPackages tl_resolve(const TlWorkspace *w) {
     TlReqs q = {0};
     int nroot = 0;
     /* the root's and its members', dev ones too: no package's dev ones */
     for (int i = 0; i < w->n; i++) {
-        const char *by = i ? tl_cat("member %s", w->v[i].rel) : "the project";
-        tl_require(&q, w->v[i].manifest, "dependencies", by, 1, w, i);
-        tl_require(&q, w->v[i].manifest, "devDependencies", by, 1, w, i);
+        const char *__null_terminated by = i ? tl_cat("member %s", tl_member_rel(w, i)) : "the project";
+        tl_require(&q, tl_manifest_of(w, i), "dependencies", by, 1, w, i);
+        tl_require(&q, tl_manifest_of(w, i), "devDependencies", by, 1, w, i);
         if (!i) nroot = q.n;
     }
     for (int i = 0; i < q.n; i++) {
-        TlReq *a = &q.v[i];
+        TlReq *__single a = tl_req(&q, i);
         for (int k = 0; k < i; k++)
-            if (!strcmp(q.v[k].name, a->name) && strcmp(tl_source(q.v[k].git), tl_source(a->git))) tl_conflict(&q, a->name);
+            if (!strcmp(tl_req(&q, k)->name, a->name) && strcmp(cli_string(tl_source(tl_req(&q, k)->git)), cli_string(tl_source(a->git)))) tl_conflict(&q, a->name);
         tl_take(a);
+        a = tl_req(&q, i);
+        const char *__null_terminated commit = tl_commit_of(a);
         int seen = 0;
-        for (int k = 0; k < i; k++) seen |= !strcmp(q.v[k].name, a->name) && !strcmp(q.v[k].commit, a->commit);
+        for (int k = 0; k < i; k++) seen |= !strcmp(tl_req(&q, k)->name, a->name) && !strcmp(tl_commit_of(tl_req(&q, k)), commit);
         if (seen || a->member) continue;   /* a member's are already in */
-        CliJson *_Nullable m = tl_manifest(tl_repo(a->git), a->commit);
-        const char *name = cli_json_str(m, "name");
+        CliJson *__single _Nullable m = tl_manifest(tl_repo(a->git), commit);
+        const char *__null_terminated _Nullable name = cli_json_str(m, "name");
         if (name && strcmp(name, a->name)) tl_die("%s requires %s of %s, whose tlasm.json names it %s", a->by, a->name, a->git, name);
-        if (m) tl_require(&q, m, "dependencies", tl_cat("%s %.*s", a->name, a->tag ? 64 : 12, a->tag ? a->tag : a->commit), !strncmp(a->git, "file://", 7), w, -1);
+        if (m) tl_require(&q, m, "dependencies", tl_cat("%s %.*s", a->name, a->tag ? 64 : 12, a->tag ? a->tag : commit), !strncmp(a->git, "file://", 7), w, -1);
     }
     TlPackages ps = {0};
     for (int i = 0; i < q.n; i++) {
-        const char *name = q.v[i].name;
+        const char *__null_terminated name = tl_req(&q, i)->name;
         int first = 1;
-        for (int k = 0; k < i; k++) first &= !!strcmp(q.v[k].name, name);
+        for (int k = 0; k < i; k++) first &= !!strcmp(tl_req(&q, k)->name, name);
         if (!first) continue;
-        TlReq *pin = NULL, *top = NULL;
-        CliJson *_Nullable files = NULL;
+        TlReq *__single _Nullable pin = NULL, *__single _Nullable top = NULL;
+        CliJson *__single _Nullable files = NULL;
         for (int k = i; k < q.n; k++) {
-            TlReq *a = &q.v[k];
+            TlReq *__single a = tl_req(&q, k);
             if (strcmp(a->name, name)) continue;
             if (strcmp(a->how, "version")) {
-                if (pin && strcmp(pin->commit, a->commit)) tl_conflict(&q, name);
+                if (pin && strcmp(tl_commit_of(pin), tl_commit_of(a))) tl_conflict(&q, name);
                 if (!pin) pin = a;
             } else if (!top || tl_compare(a->version, top->version) > 0) top = a;
             if (a->files && !files) files = a->files;
-            else if (a->files && k >= nroot && !tl_same(a->files, files) && !(i < nroot && q.v[i].files)) tl_conflict(&q, name);
+            else if (a->files && k >= nroot && !tl_same(a->files, files) && !(i < nroot && tl_req(&q, i)->files)) tl_conflict(&q, name);
         }
-        TlReq *s = pin ? pin : top;
+        TlReq *__single _Nullable s = pin ? pin : top;
+        if (!s) continue;   /* the i-th is one of the two */
         const char *__null_terminated _Nullable tag = s->tag;
-        for (int k = i; pin && k < q.n; k++)   /* of the tags that pin the commit, one whatever the order */
-            if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "tag") && (!tag || strcmp(q.v[k].tag, tag) < 0)) tag = q.v[k].tag;
+        for (int k = i; pin && k < q.n; k++) {   /* of the tags that pin the commit, one whatever the order */
+            TlReq *__single a = tl_req(&q, k);
+            const char *__null_terminated _Nullable t = a->tag;
+            if (!strcmp(a->name, name) && !strcmp(a->how, "tag") && t && (!tag || strcmp(t, tag) < 0)) tag = t;
+        }
         if (pin && top) {   /* a version tag of the pinned commit that satisfies every range */
-            char *t, *commit;
-            const char *at = tl_tags(tl_repo(pin->git)), *named = tag;
-            tag = NULL;
-            while (!tag && tl_next_tag(&at, &t, &commit)) {
-                long long v[3];
-                if (strcmp(commit, pin->commit) || !tl_version(t, v) || (named && strcmp(named, t))) continue;
-                int in = 1;
-                for (int k = i; k < q.n; k++) if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "version")) in &= tl_in_range(q.v[k].spec, v);
-                if (in) tag = t;
-            }
+            tag = tl_pinned_tag(&q, i, pin, tag);
             if (!tag) tl_conflict(&q, name);
         } else
-            for (int k = i; top && k < q.n; k++)
-                if (!strcmp(q.v[k].name, name) && !tl_in_range(q.v[k].spec, top->version)) tl_conflict(&q, name);
-        TlPackage *p = tl_add_package(&ps, (TlPackage){.name = name, .git = s->git, .commit = s->commit, .tag = tag});
-        if (s->member) p->path = s->spec, p->dir = tl_dir(w, w->v[s->member - 1].rel), p->version = cli_json_str(w->v[s->member - 1].manifest, "version");
+            for (int k = i; top && k < q.n; k++) {
+                long long v[3] = {top->version[0], top->version[1], top->version[2]};
+                if (!strcmp(tl_req(&q, k)->name, name) && !tl_in_range(tl_req(&q, k)->spec, v)) tl_conflict(&q, name);
+            }
+        TlPackage *__single p = tl_add_package(&ps, (TlPackage){.name = name, .git = s->git, .commit = tl_commit_of(s), .tag = tag});
+        if (s->member) p->path = s->spec, p->dir = tl_member_dir(w, s->member - 1), p->version = cli_json_str(tl_manifest_of(w, s->member - 1), "version");
         tl_files(p, files);
     }
     return ps;
