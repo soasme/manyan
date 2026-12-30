@@ -25,6 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 #ifndef _WIN32
+#include <poll.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
@@ -250,42 +251,6 @@ static int result_open(const char *__null_terminated path) {
     if (!gone) remove(path);
     return 1;
 }
-
-#if !defined _WIN32 && !defined __EMSCRIPTEN__
-/* With -result, a signal that ends the check writes it first. */
-static volatile sig_atomic_t ending;   /* that signal */
-static pid_t checking_pid;
-
-static void stop_to_write(int sig) {
-    if (getpid() != checking_pid) return;   /* a worker: the search ends it */
-    if (sig == SIGALRM) manyan_end_by(ending);   /* the check did not stop */
-    else if (!ending) ending = sig, alarm(10), manyan_interrupt();
-}
-
-static void catch_to_write(void) {
-    int sigs[] = {SIGINT, SIGTERM, SIGHUP};
-    checking_pid = getpid();
-    signal(SIGALRM, stop_to_write);
-    for (int i = 0; i < 3; i++) {
-        struct sigaction was;
-        if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == SIG_DFL) signal(sigs[i], stop_to_write);
-    }
-}
-
-/* The signals as they were; one that stopped the check ends the process,
-   as it would have. */
-static void end_as_signalled(void) {
-    if (!checking_pid) return;
-    alarm(0);
-    int sigs[] = {SIGINT, SIGTERM, SIGHUP, SIGALRM};
-    for (int i = 0; i < 4; i++) {
-        struct sigaction was;
-        if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == stop_to_write) signal(sigs[i], SIG_DFL);
-    }
-    if (ending) manyan_end_by(ending);
-    checking_pid = 0;
-}
-#endif
 
 /* The result in JSON, as the executable ends: as the npm package's result is.
    The exit status, after a check's of status. */
@@ -619,6 +584,52 @@ static char **mcp_argv(CliJson *a, const char *const *before) {
     return argv;
 }
 
+static volatile sig_atomic_t ending;   /* the signal to end by, once cleaned up */
+static int cleaning;                   /* cleaning up: that signal waits */
+
+#if !defined _WIN32 && !defined __EMSCRIPTEN__
+/* With -result, or in tlasm, a signal that ends the command sets ending: the
+   command cleans up, then ends by it. */
+static pid_t checking_pid;
+
+static void stop_to_end(int sig) {
+    if (getpid() != checking_pid) return;   /* a worker: the search ends it */
+    if (sig == SIGALRM) manyan_end_by(ending);   /* the command did not stop */
+    else if (!ending) ending = sig, alarm(10), manyan_interrupt();
+}
+
+static void catch_to_end(void) {
+    int sigs[] = {SIGINT, SIGTERM, SIGHUP};
+    checking_pid = getpid();
+    signal(SIGALRM, stop_to_end);
+    for (int i = 0; i < 3; i++) {
+        struct sigaction was;
+        if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == SIG_DFL) signal(sigs[i], stop_to_end);
+    }
+}
+
+/* The signals as they were; one that stopped the check ends the process,
+   as it would have. */
+static void end_as_signalled(void) {
+    if (!checking_pid) return;
+    alarm(0);
+    int sigs[] = {SIGINT, SIGTERM, SIGHUP, SIGALRM};
+    for (int i = 0; i < 4; i++) {
+        struct sigaction was;
+        if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == stop_to_end) signal(sigs[i], SIG_DFL);
+    }
+    if (ending) manyan_end_by(ending);
+    checking_pid = 0;
+}
+#endif
+
+/* Where tlasm, having got the signal, ends: its scratch directory removed. */
+static void cli_ended(void) {
+#if !defined _WIN32 && !defined __EMSCRIPTEN__
+    if (ending && !cleaning) cleaning = 1, manyan_end_by(ending);
+#endif
+}
+
 #if FORKS
 /* argv run as a process of its own, no shell: its standard output in out,
    and its errors there too (errors 1), where this one's go (-1) or nowhere
@@ -637,10 +648,23 @@ static int run_program(char **argv, CliBuf *out, int errors) {
     }
     close(fd[1]);
     char chunk[4096];
-    for (ssize_t n; (n = read(fd[0], chunk, sizeof chunk)) > 0;) put(out, chunk, (size_t)n);
+    for (;;) {
+#ifndef __EMSCRIPTEN__
+        /* A signal is passed to the program, which is waited for: it writes
+           nothing more in a scratch directory as that is removed. */
+        struct pollfd ready = {.fd = fd[0], .events = POLLIN};
+        if (ending && !cleaning) { if (pid > 0) kill(pid, ending); break; }
+        if (poll(&ready, 1, 100) <= 0) continue;
+#endif
+        ssize_t n = read(fd[0], chunk, sizeof chunk);
+        if (n <= 0) break;
+        put(out, chunk, (size_t)n);
+    }
     close(fd[0]);
     int status = 0;
-    if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
+    if (pid < 0) return MANYAN_ERROR;
+    while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) return MANYAN_ERROR;
+    cli_ended();
     return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
 }
 #endif
@@ -1088,6 +1112,11 @@ static int cli_on_path(const char *program) {
 static int cli_quiet_fetch;   /* a failure is another way's to report */
 static int cli_missing;       /* the last one failed as there is no such file */
 #ifdef MANYAN_DEPS
+static int fetch_ending(void *data, curl_off_t total, curl_off_t now, curl_off_t up_total, curl_off_t up_now) {
+    (void)data, (void)total, (void)now, (void)up_total, (void)up_now;
+    return ending != 0;   /* stops the transfer */
+}
+
 static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
     static int ready;
     if (!ready++ && curl_global_init(CURL_GLOBAL_DEFAULT)) return 0;
@@ -1112,7 +1141,10 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
         headers = curl_slist_append(NULL, tl_cat("Authorization: Bearer %s", auth));
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     }
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, fetch_ending);
     CURLcode code = curl_easy_perform(curl);
+    cli_ended();
     long answer = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &answer);
     cli_missing = code == CURLE_FILE_COULDNT_READ_FILE || (code == CURLE_HTTP_RETURNED_ERROR && answer == 404);
@@ -1206,6 +1238,7 @@ static int tl_git(CliBuf *out, int quiet, const char *const *argv) {
 
 static void tl_clean(void) {
     CliBuf out = {0};
+    cleaning = 1;
     if (tl_tmp) run_program((char *[]){"rm", "-rf", "--", tl_tmp, NULL}, &out, -1);
 }
 
@@ -1244,7 +1277,10 @@ static TlRepo *tl_repo(const char *url) {
         tl_tmp = tl_cat("%s/tlasm-XXXXXX", t && *t ? t : "/tmp");
         if (!mkdtemp(tl_tmp)) tl_die("cannot make a temporary directory %s", tl_tmp);
         atexit(tl_clean);
-        manyan_scratch_on_signal(tl_clean);
+#if !defined _WIN32 && !defined __EMSCRIPTEN__
+        catch_to_end();
+#endif
+        manyan_scratch_on_signal(tl_clean);   /* for those not caught above, as SIGPIPE */
     }
     TlRepo *r = cli_calloc(1, sizeof *r);
     r->url = url, r->dir = tl_cat("%s/%d", tl_tmp, n++);
@@ -3565,7 +3601,11 @@ static int run(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "-mcp")) return mcp_serve(argv[0]);
     if (argc >= 2 && !strcmp(argv[1], "-join")) return manyan_join(argc, argv, command_options);
     if (argc >= 2 && !strncmp(argv[1], "-backend", 8)) return bk_command(argc, argv);
-    if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) return tlasm_command(argc, argv);
+    if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) {
+        int status = tlasm_command(argc, argv);
+        cli_ended();
+        return status;
+    }
     ManyanOptions o;
     int status = command_options(argc, argv, &o);
     if (status >= 0) return status;
@@ -3577,7 +3617,7 @@ static int run(int argc, char **argv) {
     manyan_set_memory_default(!getrlimit(RLIMIT_FSIZE, &files) && files.rlim_cur == RLIM_INFINITY);
 #endif
 #if !defined _WIN32 && !defined __EMSCRIPTEN__
-    if (result_path) catch_to_write();
+    if (result_path) catch_to_end();
 #endif
     status = manyan_check(&o);
     manyan_set_memory_default(0);   /* a process may check again (tests/again.c) */
