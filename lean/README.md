@@ -387,7 +387,8 @@ model, `F` and `G` read by `tden`, where `whileOk?` covers them;
 `tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`). Where that gives no
 answer (another form, a `CONSTRAINT`, an `F` no state satisfies), an
 unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
-`model_whilePlus_of_property`), and is unknown otherwise.
+`model_whilePlus_of_property`; a `CASE` of temporal formulas in `G`, its guards found to leave no value
+open at each step the search reaches, `tests/ref/ArrowCase`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
 of a specification is of the conjuncts of the parts TLC splits it into at `/\`

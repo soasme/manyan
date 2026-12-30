@@ -732,6 +732,11 @@ property Longer proved (tsem)
 property Live proved (tsem)
 property NoValF not proved: the temporal operator -+->
 property NoValG not proved: the temporal operator -+->
+ArrowCase
+deadlock proved as written
+property Total proved (tsem)
+property Arms proved (tsem)
+property Gap not proved: the temporal operator -+->
 OpenUnfair
 deadlock proved as written
 property P proved (tsem)
