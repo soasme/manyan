@@ -36000,6 +36000,7 @@ static int trace_verdict(void) {
         StateId lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
         miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], (int)lo, (int)hi);   /* the event after the last matched */
         miss_text(trace, path, n, found < 0 ? 0 : level);
+        if (nsymmetry) printf("With SYMMETRY, one state of each orbit is kept, as TLC keeps: the trace may name another. -strict checks without SYMMETRY.\n");
     }
     if (validate_report && (valid || trace->n)) miss_json(trace, path, n, found < 0 ? 0 : level, valid);
     return valid ? MANYAN_OK : MANYAN_VIOLATION_SAFETY;

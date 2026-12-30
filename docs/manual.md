@@ -386,8 +386,8 @@ are Manyan's: TLC has no `-validateTrace`.
 
 With `SYMMETRY`, the search keeps one state of each orbit, as TLC does
 for a trace specification, so a trace that names a permuted value may be
-rejected though a behavior has it. `-strict` checks a trace without the
-symmetry.
+rejected though a behavior has it; the report then says so. `-strict`
+checks a trace without the symmetry.
 
 ```
 The trace's state 3 is {"got":[2]}.
