@@ -2066,8 +2066,21 @@ static void tl_conflict(const TlReqs *q, const char *name) {
     exit(MANYAN_ERROR);
 }
 
+/* Some file names, in order once sorted. */
+typedef struct { const char *__null_terminated *__counted_by(n) v; int n; } TlNames;
+__unsafe static void tl_add_name(TlNames *names, const char *__null_terminated name) {
+    size_t size = sizeof *names->v * (size_t)(names->n + 1);
+    const char *__null_terminated *v = __unsafe_forge_bidi_indexable(const char *__null_terminated *, cli_realloc((void *)names->v, size), size);
+    v[names->n] = name;
+    names->v = v, names->n++;
+}
+/* The i-th of names, i within them. */
+__unsafe static const char *__null_terminated tl_name_at(const TlNames *names, int i) {
+    if (i < 0 || i >= names->n) tl_die("no such name");
+    return names->v[i];
+}
 /* The name tlasm_modules holds a package's file under, the path checked. */
-static const char *tl_name(const char *path) {
+static const char *__null_terminated tl_name(const char *__null_terminated path) {
     const char *slash = strrchr(path, '/');
     return slash ? slash + 1 : path;
 }
@@ -2425,28 +2438,30 @@ static int tl_installed(const char *dir, const char *root, TlPackages ps) {
 
 /* What a change to tlasm_modules, held open at fd, has moved aside or put
    in place, to undo if it fails. */
-typedef struct { const char *name; char *kept; } TlMove;   /* kept NULL: name was put in place */
-typedef struct { int fd, n, made; TlMove *v; const char *aside; } TlMoves;
+typedef struct { const char *__null_terminated name, *__null_terminated _Nullable kept; } TlMove;   /* kept NULL: name was put in place */
+typedef struct { int fd, n, made; TlMove *__counted_by(n) v; const char *__null_terminated aside; } TlMoves;
 
-static void tl_moved(TlMoves *m, const char *name, char *kept) {
-    m->v = cli_realloc(m->v, sizeof *m->v * (size_t)(m->n + 1));
-    m->v[m->n++] = (TlMove){name, kept};
+__unsafe static void tl_moved(TlMoves *m, const char *__null_terminated name, const char *__null_terminated _Nullable kept) {
+    size_t size = sizeof *m->v * (size_t)(m->n + 1);
+    TlMove *v = __unsafe_forge_bidi_indexable(TlMove *, cli_realloc(m->v, size), size);
+    v[m->n] = (TlMove){name, kept};
+    m->v = v, m->n++;
 }
 
 /* Moves what is at name, if anything, aside; 0 on an error. */
-static int tl_aside(TlMoves *m, const char *name) {
+static int tl_aside(TlMoves *m, const char *__null_terminated name) {
     struct stat st;
     if (fstatat(m->fd, name, &st, AT_SYMLINK_NOFOLLOW)) return errno == ENOENT;
     if (!m->made && mkdirat(m->fd, m->aside, 0700)) return 0;
     m->made = 1;
-    char *kept = tl_cat("%s/%d", m->aside, m->n);
+    const char *__null_terminated kept = tl_cat("%s/%d", m->aside, m->n);
     if (renameat(m->fd, name, m->fd, kept)) return 0;
     tl_moved(m, name, kept);
     return 1;
 }
 
 /* Renames what was staged for name to it; 0 on an error. */
-static int tl_place(TlMoves *m, const char *name) {
+static int tl_place(TlMoves *m, const char *__null_terminated name) {
     if (renameat(m->fd, tl_staged(name), m->fd, name)) return 0;
     tl_moved(m, name, NULL);
     return 1;
@@ -2455,9 +2470,12 @@ static int tl_place(TlMoves *m, const char *name) {
 /* Ends a change: drops what was moved aside, or, to undo it, moves back. */
 static void tl_end(TlMoves *m, int undo) {
     for (int i = m->n; i--;)
-        if (!undo) { if (m->v[i].kept) tl_remove_at(m->fd, m->v[i].kept); }
-        else if (m->v[i].kept) renameat(m->fd, m->v[i].kept, m->fd, m->v[i].name);
+    {
+        const char *__null_terminated _Nullable kept = m->v[i].kept;
+        if (!undo) { if (kept) tl_remove_at(m->fd, kept); }
+        else if (kept) renameat(m->fd, kept, m->fd, m->v[i].name);
         else unlinkat(m->fd, m->v[i].name, 0);
+    }
     if (m->made) unlinkat(m->fd, m->aside, AT_REMOVEDIR);
 }
 
@@ -2498,7 +2516,7 @@ static void tl_sweep(int fd, const TlPackages *ps, const TlPackages *old) {
 
 /* A file a sync writes besides tlasm_modules: its new text and, to undo the
    write, its old; path NULL for none. */
-typedef struct { const char *path; CliBuf text; char *had; size_t nhad; } TlWritten;
+typedef struct { const char *__null_terminated _Nullable path; CliBuf text; char *_Nullable had; size_t nhad; } TlWritten;
 
 /* Whether the directory name, in the one held at fd, has anything in it. */
 static int tl_filled(int fd, const char *name) {
@@ -2515,13 +2533,13 @@ static int tl_filled(int fd, const char *name) {
    the nfiles of files, are written before one replaces an old, and what is
    replaced or removed is kept until every change is made: an error leaves
    all as it was (#1654). */
-static void tl_install(const char *dir, const char *root, TlPackages ps, TlPackages old, int current, TlWritten *files, int nfiles) {
+static void tl_install(const char *__null_terminated dir, const char *__null_terminated root, TlPackages ps, TlPackages old, int current, TlWritten *__counted_by(nfiles) files, int nfiles) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
     /* what is written and removed is the project's: never another
        directory's, through a link a repository holds (#1653) */
     int fd = tl_open_modules(dir);
     if (fd < 0) tl_die("%s is not a directory that tlasm can use: remove it, then run manyan -sync", dir);
-    const char *out = tl_link_out(fd, dir, root);
+    const char *__null_terminated _Nullable out = tl_link_out(fd, dir, root);
     if (out) tl_die("%s/%s is a link out of the project: remove it, then run manyan -sync", dir, out);
     tl_sweep(fd, &ps, &old);
     for (int i = 0; i < ps.n; i++)
@@ -2531,15 +2549,13 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             if (!fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode)) tl_die("cannot write %s/%s: it is a directory", dir, name);
         }
     /* a directory named as a module that is none goes, if empty */
-    const char **emptied = NULL;
-    int nemptied = 0;
+    TlNames emptied = {0};
     DIR *had_dirs = tl_entries(fd);
     for (const char *file; (file = tl_next_module(had_dirs));) {
         struct stat st;
         if (fstatat(fd, file, &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode)) continue;
         if (tl_filled(fd, file)) tl_die("cannot remove %s/%s: %s", dir, file, strerror(ENOTEMPTY));
-        emptied = cli_realloc(emptied, sizeof *emptied * (size_t)(nemptied + 1));
-        emptied[nemptied++] = cli_strdup(file);
+        tl_add_name(&emptied, cli_string(cli_strdup(file)));
     }
     if (had_dirs) closedir(had_dirs);
     /* nor is a directory moved aside that could not then be removed */
@@ -2550,14 +2566,13 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             if (!tl_listed(ps, name) && !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode) && tl_filled(fd, name))
                 tl_die("cannot remove %s/%s: %s", dir, name, strerror(ENOTEMPTY));
         }
-    const char **staged = NULL;
-    int nstaged = 0;
+    TlNames staged = {0};
     for (int i = 0; i < ps.n; i++)
         for (int k = 0; k < ps.v[i].nfiles; k++) {
-            const char *name = tl_name(ps.v[i].files[k]);
-            char *path = tl_cat("%s/%s", dir, name);
-            CliBuf *text = &ps.v[i].text[k];
-            const char *target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
+            const char *__null_terminated name = tl_name(ps.v[i].files[k]);
+            const char *__null_terminated path = tl_cat("%s/%s", dir, name);
+            CliBuf *__single text = tl_text(&ps.v[i], k);
+            const char *__null_terminated _Nullable target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
             if (target && tl_is_link(fd, name, target)) continue;
             int linked = tl_symlinked(fd, name);
             char *had = linked ? NULL : tl_read_at(fd, name, 0);
@@ -2571,11 +2586,10 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
             if (target && !copy) unlinkat(fd, tl_staged(name), 0);
             if (taken || (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
-                while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
+                for (int n = staged.n; n--;) unlinkat(fd, tl_staged(tl_name_at(&staged, n)), 0);
                 tl_die("cannot write %s", path);
             }
-            staged = cli_realloc(staged, sizeof *staged * (size_t)(nstaged + 1));
-            staged[nstaged++] = name;
+            tl_add_name(&staged, name);
         }
     for (int i = 0; i < nfiles; i++) {
         TlWritten *f = &files[i];
@@ -2584,42 +2598,44 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
         f->had = cli_read_file(f->path), f->nhad = f->had ? cli_read_size : 0;
         int unread = !f->had && errno != ENOENT;   /* an undo would take it for none */
         if (!unread && tl_stage(f->path, f->text.s, f->text.n)) continue;
-        while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
+        for (int n = staged.n; n--;) unlinkat(fd, tl_staged(tl_name_at(&staged, n)), 0);
         while (i--) if (files[i].path) remove(tl_staged(files[i].path));
         tl_die("cannot %s %s", unread ? "read" : "write", f->path);
     }
     TlMoves m = {.fd = fd, .aside = tl_cat(".tlasm-old%ld", (long)getpid())};
-    const char *failed = NULL, *what = "write";
-    char **removed = NULL;
-    int nremoved = 0;
+    const char *__null_terminated _Nullable failed = NULL, *__null_terminated what = "write";
+    TlNames removed = {0};
     /* names whose removal is told of once all is done */
-#define TOLD(name) (removed = cli_realloc(removed, sizeof *removed * (size_t)(nremoved + 1)), removed[nremoved++] = tl_cat("%s/%s", dir, name))
-    for (int i = 0; !failed && i < nemptied; i++)
-        if (!tl_aside(&m, emptied[i])) failed = emptied[i], what = "remove";
-        else if (!tl_listed(old, emptied[i])) TOLD(emptied[i]);
-    for (int i = 0; !failed && i < nstaged; i++)
-        if (!tl_aside(&m, staged[i]) || !tl_place(&m, staged[i])) failed = staged[i];
+#define TOLD(name) tl_add_name(&removed, tl_cat("%s/%s", dir, name))
+    for (int i = 0; !failed && i < emptied.n; i++) {
+        const char *__null_terminated name = tl_name_at(&emptied, i);
+        if (!tl_aside(&m, name)) failed = name, what = "remove";
+        else if (!tl_listed(old, name)) TOLD(name);
+    }
+    for (int i = 0; !failed && i < staged.n; i++) {
+        const char *__null_terminated name = tl_name_at(&staged, i);
+        if (!tl_aside(&m, name) || !tl_place(&m, name)) failed = name;
+    }
     /* other files are removed only as the old lock listed them */
     for (int i = 0; !failed && i < old.n; i++)
         for (int k = 0; !failed && k < old.v[i].nfiles; k++) {
-            const char *file = tl_name(old.v[i].files[k]);
+            const char *__null_terminated file = tl_name(old.v[i].files[k]);
             if (!tl_ends(file, ".tla") && !tl_listed(ps, file) && !tl_aside(&m, file)) failed = file, what = "remove";
         }
     /* listed before any is moved: a directory read while it changes may miss one */
-    char **stray = NULL;
-    int nstray = 0;
+    TlNames stray = {0};
     DIR *d = tl_entries(fd);
     for (const char *file; (file = tl_next_module(d));) {
         if (tl_listed(ps, file)) continue;
-        stray = cli_realloc(stray, sizeof *stray * (size_t)(nstray + 1));
-        stray[nstray++] = cli_strdup(file);
+        tl_add_name(&stray, cli_string(cli_strdup(file)));
     }
     if (d) closedir(d);
-    for (int i = 0; !failed && i < nstray; i++) {
+    for (int i = 0; !failed && i < stray.n; i++) {
         struct stat st;
-        if (fstatat(fd, stray[i], &st, AT_SYMLINK_NOFOLLOW)) continue;   /* an emptied directory, gone */
-        if (!tl_aside(&m, stray[i])) failed = stray[i], what = "remove";
-        else if (current || !tl_listed(old, stray[i])) TOLD(stray[i]);
+        const char *__null_terminated name = tl_name_at(&stray, i);
+        if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW)) continue;   /* an emptied directory, gone */
+        if (!tl_aside(&m, name)) failed = name, what = "remove";
+        else if (current || !tl_listed(old, name)) TOLD(name);
     }
 #undef TOLD
     if (failed) failed = tl_cat("%s/%s", dir, failed);
@@ -2633,12 +2649,12 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
             if (files[i].path && files[i].had) tl_save(files[i].path, files[i].had, files[i].nhad);
             else if (files[i].path) remove(files[i].path);
         tl_end(&m, 1);
-        for (int i = 0; i < nstaged; i++) unlinkat(fd, tl_staged(staged[i]), 0);
+        for (int i = 0; i < staged.n; i++) unlinkat(fd, tl_staged(tl_name_at(&staged, i)), 0);
         for (int i = 0; i < nfiles; i++) if (files[i].path) remove(tl_staged(files[i].path));
         tl_die("cannot %s %s: %s", what, failed, strerror(error));
     }
     tl_end(&m, 0);
-    for (int i = 0; i < nremoved; i++) printf("tlasm: removed %s, which is not in tlasm.lock\n", removed[i]);
+    for (int i = 0; i < removed.n; i++) printf("tlasm: removed %s, which is not in tlasm.lock\n", tl_name_at(&removed, i));
     close(fd);
 }
 
@@ -2651,7 +2667,7 @@ static void tl_change(char sign, const TlPackage *p, TlPackages other) {
 
 /* The manifest's table of this key, empty if it has none. */
 static CliJson *tl_table(CliJson *manifest, const char *key) {
-    CliJson *t = cli_json_get(manifest, key);
+    CliJson *_Nullable t = cli_json_get(manifest, key);
     return t ? t : tl_json('o');
 }
 
@@ -2659,7 +2675,7 @@ static CliJson *tl_table(CliJson *manifest, const char *key) {
 static CliJson *tl_member_requires(const TlWorkspace *w) {
     CliJson *all = tl_json('o');
     for (int i = 1; i < w->n; i++) {
-        CliJson *deps = cli_json_get(w->v[i].manifest, "dependencies"), *dev = cli_json_get(w->v[i].manifest, "devDependencies");
+        CliJson *_Nullable deps = cli_json_get(tl_manifest_of(w, i), "dependencies"), *_Nullable dev = cli_json_get(tl_manifest_of(w, i), "devDependencies");
         if (!(deps && deps->n) && !(dev && dev->n)) continue;
         CliJson *e = tl_json('o');
         if (deps && deps->n) tl_set(e, "requires", deps);
@@ -2671,18 +2687,18 @@ static CliJson *tl_member_requires(const TlWorkspace *w) {
 
 /* Whether lock is of the manifests' dependencies and devDependencies. */
 static int tl_current(CliJson *lock, const TlWorkspace *w) {
-    CliJson *version = cli_json_get(lock, "tlasm");
+    CliJson *_Nullable version = cli_json_get(lock, "tlasm");
     return version && version->num == (w->workspace ? 2 : 1) &&
-           tl_same(cli_json_get(lock, "requires"), tl_table(w->v[0].manifest, "dependencies")) &&
-           tl_same(tl_table(lock, "devRequires"), tl_table(w->v[0].manifest, "devDependencies")) &&
+           tl_same(cli_json_get(lock, "requires"), tl_table(tl_manifest_of(w, 0), "dependencies")) &&
+           tl_same(tl_table(lock, "devRequires"), tl_table(tl_manifest_of(w, 0), "devDependencies")) &&
            tl_same(tl_table(lock, "members"), tl_member_requires(w));
 }
 
 /* The "modules" the first requirement of name that has one gives. */
-static CliJson *tl_given(const TlWorkspace *w, const char *name) {
+static CliJson *_Nullable tl_given(const TlWorkspace *w, const char *name) {
     for (int i = 0; i < w->n; i++)
         for (int dev = 0; dev < 2; dev++) {
-            CliJson *files = cli_json_get(cli_json_get(cli_json_get(w->v[i].manifest, dev ? "devDependencies" : "dependencies"), name), "modules");
+            CliJson *_Nullable files = cli_json_get(cli_json_get(cli_json_get(tl_manifest_of(w, i), dev ? "devDependencies" : "dependencies"), name), "modules");
             if (files) return files;
         }
     return NULL;
@@ -2696,12 +2712,12 @@ static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
         int m = 0;
         while (m < w->n && strcmp(*w->v[m].rel ? w->v[m].rel : ".", p->path)) m++;
         if (m == w->n) return 0;
-        const char *v = cli_json_str(w->v[m].manifest, "version"), *name = cli_json_str(w->v[m].manifest, "name");
+        const char *__null_terminated _Nullable v = cli_json_str(tl_manifest_of(w, m), "version"), *__null_terminated _Nullable name = cli_json_str(tl_manifest_of(w, m), "name");
         if ((name && strcmp(name, p->name)) || !v != !p->version || (v && strcmp(v, p->version))) return 0;
         TlPackage q = {.name = p->name, .git = p->git, .commit = p->commit, .path = p->path, .dir = p->dir};
         tl_files(&q, tl_given(w, p->name));
         if (q.nfiles != p->nfiles) return 0;
-        for (int k = 0; k < q.nfiles; k++) if (strcmp(q.files[k], p->files[k])) return 0;
+        for (int k = 0; k < q.nfiles && k < p->nfiles; k++) if (strcmp(q.files[k], p->files[k])) return 0;
         tl_read_blobs(&q);
         char hash[72];
         tl_hash(&q, hash);
@@ -2714,17 +2730,17 @@ static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
    dependencies (never if frozen, an error if locked), then, to install,
    makes tlasm_modules match it; and the manifest, if edited. */
 static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest, int install, int locked, int frozen) {
-    const char *root = w->root;
-    char *lock_path = tl_cat("%stlasm.lock", root), *dir = tl_cat("%stlasm_modules", root);
+    const char *__null_terminated root = cli_string((char *)w->root);
+    const char *__null_terminated lock_path = tl_cat("%stlasm.lock", root), *__null_terminated dir = tl_cat("%stlasm_modules", root);
     char *text = tl_read_manifest(lock_path);
-    CliJson *lock = text ? tl_parse(text, lock_path) : NULL;
-    CliJson *deps = tl_table(w->v[0].manifest, "dependencies"), *dev = tl_table(w->v[0].manifest, "devDependencies");
+    CliJson *_Nullable lock = text ? tl_parse(cli_string(text), lock_path) : NULL;
+    CliJson *deps = tl_table(tl_manifest_of(w, 0), "dependencies"), *dev = tl_table(tl_manifest_of(w, 0), "devDependencies");
     TlPackages old = tl_locked(lock, root);
     int at = open(*root ? root : ".", O_RDONLY | O_DIRECTORY);
     if (at >= 0) tl_sweep(at, NULL, NULL), close(at);
     /* one emptied would remove every module, and no requirement says which (#1675) */
     for (int m = 0; frozen && lock && !old.n && m < 2 * w->n; m++)
-        if (tl_table(w->v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies")->n)
+        if (tl_table(tl_manifest_of(w, m / 2), m % 2 ? "devDependencies" : "dependencies")->n)
             tl_die("tlasm.lock has no package, though tlasm.json requires some; run manyan -sync");
     int current = lock && (frozen || (tl_current(lock, w) && tl_paths_current(w, old)));
     if (frozen && !lock) tl_die("there is no tlasm.lock; run manyan -lock");
@@ -2733,8 +2749,11 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
        one way to reach one */
     int local = 0;
     for (int m = 0; m < 2 * w->n; m++) {
-        CliJson *t = cli_json_get(w->v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies");
-        for (int i = 0; t && t->kind == 'o' && i < t->n; i++) local |= cli_json_str(t->v[i], "git") && !strncmp(cli_json_str(t->v[i], "git"), "file://", 7);
+        CliJson *_Nullable t = cli_json_get(tl_manifest_of(w, m / 2), m % 2 ? "devDependencies" : "dependencies");
+        for (int i = 0; t && t->kind == 'o' && i < t->n; i++) {
+            const char *__null_terminated _Nullable git = cli_json_str(cli_json_at(t, i), "git");
+            local |= git && !strncmp(git, "file://", 7);
+        }
     }
     for (int i = 0; current && !local && i < old.n; i++)
         if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
@@ -2764,20 +2783,20 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         for (int k = 0; k <= i; k++)
             for (int a = 0; a < p->nfiles; a++)
                 for (int b = 0; b < (k < i ? ps.v[k].nfiles : a); b++) {
-                    const char *file = tl_name(p->files[a]);
+                    const char *__null_terminated file = tl_name(p->files[a]);
                     if (strcasecmp(file, tl_name(ps.v[k].files[b]))) continue;
                     if (k == i) tl_die("%s gives %s twice", p->name, file);
                     tl_die("%s and %s both give module file %s", ps.v[k].name, p->name, file);
                 }
     }
-    TlWritten files[2] = {{0}};   /* the lock and the manifest */
+    TlWritten files[2] = {{0}, {0}};   /* the lock and the manifest */
     if (!current) {
         CliJson *out = tl_json('o'), *packages = tl_json('o'), *one = tl_json('n');
         one->num = w->workspace ? 2 : 1;
         tl_set(out, "tlasm", one);
         tl_set(out, "requires", deps);
         if (dev->n) tl_set(out, "devRequires", dev);
-        CliJson *members = tl_member_requires(w);
+        CliJson *__single members = tl_member_requires(w);
         if (members->n) tl_set(out, "members", members);
         tl_set(out, "packages", packages);
         for (int i = 0; i < ps.n; i++) {
@@ -3747,14 +3766,6 @@ static int bk_exec(const char *__null_terminated _Nullable *__counted_by(cap) ar
    dir names itself, as tlasm.lock lists them, in name order, each after a
    ':'. A package those depend on adds none: a project sees what Java it
    runs. */
-/* Some file names, in order once sorted. */
-typedef struct { const char *__null_terminated *__counted_by(n) v; int n; } TlNames;
-__unsafe static void tl_add_name(TlNames *names, const char *__null_terminated name) {
-    size_t size = sizeof *names->v * (size_t)(names->n + 1);
-    const char *__null_terminated *v = __unsafe_forge_bidi_indexable(const char *__null_terminated *, cli_realloc((void *)names->v, size), size);
-    v[names->n] = name;
-    names->v = v, names->n++;
-}
 __unsafe static void tl_sort_names(TlNames *names) { qsort((void *)names->v, (size_t)names->n, sizeof *names->v, tl_by_name); }
 __unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i) {
     if (i < 0 || i >= w->n) tl_die("no such workspace member");
