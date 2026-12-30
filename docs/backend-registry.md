@@ -50,6 +50,7 @@ same facts; a registry need not serve them and a client never needs them.
 | `path` | the program inside the archive, as a path from the archive's root; empty for `binary` and `file`. A client assumes no top directory |
 | `run` | the checker's arguments, with `{module}`, `{config}`, `{tmp}` and, for `file`, `{file}` in them. For `file` it is the whole command, program first |
 | `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node` |
+| `glibc` | optional, Linux targets: the lowest glibc the binary runs on, as `"2.39"` |
 | `commit` | the source commit, when known |
 
 A client ignores members it does not know, at every level. It skips an entry
@@ -76,6 +77,14 @@ or `binary`. For a file that is no program, such as TLC's `tla2tools.jar`, the
 
 `target` may be `any` for a file that runs wherever its `requires` do; a
 client takes an entry of its own target before one of `any`.
+
+`glibc` is for a Linux binary built against a newer glibc than an old system has,
+which a registry may point to as upstream built it. A client reads the system's
+glibc before it downloads; if that is lower than the entry's `glibc`, or the
+system's C library is not glibc, it takes another entry of the same version and
+target that it can run, and with none refuses, installing nothing:
+`tlc-rs 0.4.0 needs glibc 2.39; this system has 2.35`. An entry with no `glibc`
+makes no claim. The field is not read on macOS.
 
 `requires` names programs the registry does not provide. A client looks for each
 on the `PATH` before it downloads, and if one is missing refuses with the
