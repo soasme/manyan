@@ -545,14 +545,17 @@ static const char *__null_terminated cli_json_key(const CliJson *j, int i) { ret
 /* j, a string, as JSON: its n bytes, a 0 among them or not. */
 __unsafe static void cli_json_write_string(CliBuf *b, const CliJson *j) { put_json_bytes(b, j->s, (size_t)j->n); }
 
-static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) {
+/* cli_json_get, on a j that its caller says it does not change: what is found
+   is only to be read. */
+static CliJson *_Nullable cli_json_in(const CliJson *_Nullable j, const char *key) {
     if (!j || j->kind != 'o') return NULL;
     int i = cli_json_index(j, key, (int)strlen(key));
     return i < j->n ? cli_json_at(j, i) : NULL;
 }
+static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) { return cli_json_in(j, key); }
 
-static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j, const char *key) {
-    CliJson *v = cli_json_get(j, key);
+static const char *__null_terminated _Nullable cli_json_str(const CliJson *_Nullable j, const char *key) {
+    CliJson *_Nullable v = cli_json_in(j, key);
     return v && v->kind == 's' ? cli_string(v->s) : NULL;
 }
 
@@ -3981,7 +3984,7 @@ __unsafe static _Noreturn void bk_die(const char *fmt, ...) {   /* va_list has n
     exit(MANYAN_ERROR);
 }
 
-static const char *__null_terminated bk_target(void) {
+static const char *_Static __null_terminated bk_target(void) {
 #if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
     return "macos-arm64";
 #elif defined(__APPLE__) && defined(__x86_64__)
@@ -4069,7 +4072,7 @@ static const char *__null_terminated bk_tmp(void) {
 /* The registry being read, its credentials ("user:password" or NULL), and
    whether -backend-insecure was given. */
 static _Thread_local const char *__null_terminated _Nullable reg_base, *__null_terminated _Nullable reg_auth;
-static int reg_insecure;
+static _Thread_local int reg_insecure;
 
 /* "scheme://host[:port]" of url; a URL with a user in it is refused, unsaid. */
 static const char *__null_terminated reg_origin(const char *__null_terminated url) {
@@ -4119,7 +4122,7 @@ static void bk_sha_file(const char *path, char hex[65]) {
     close(fd);
 }
 
-static const char *__null_terminated bk_releases(void) {
+static const char *_Static __null_terminated bk_releases(void) {
     const char *__null_terminated _Nullable releases = cli_env("MANYAN_BACKENDS_RELEASES");
     return releases && *releases ? releases : BK_RELEASES;
 }
@@ -4132,7 +4135,7 @@ static const char *__null_terminated bk_index_url(const char *_Nullable release)
 
 /* The scratch directory of what is read of the releases, one of the few a run has. */
 static _Thread_local const char *__null_terminated _Nullable bk_read_scratch;
-static const char *__null_terminated bk_read_dir(void) {
+static const char *_Static __null_terminated bk_read_dir(void) {
     if (!bk_read_scratch) bk_read_scratch = bk_tmp();
     return bk_read_scratch;
 }
@@ -4341,7 +4344,7 @@ static BkChecker *_Nullable bk_have(BkChecker *c) {
 }
 
 /* e's string at key, "" where it has none: of an entry checked to have it. */
-static const char *__null_terminated cli_field(CliJson *_Nullable e, const char *__null_terminated key) {
+static const char *__null_terminated cli_field(const CliJson *_Nullable e, const char *__null_terminated key) {
     const char *__null_terminated _Nullable v = cli_json_str(e, key);
     return v ? v : "";
 }
@@ -4481,7 +4484,7 @@ static const char *__null_terminated _Nullable bk_beside(const char *__null_term
     return before ? tl_cat("%.*s%s", before, index, file) : NULL;
 }
 
-static int bk_latest_published;   /* the one bk_registry read has "latest" */
+static _Thread_local int bk_latest_published;   /* the one bk_registry read has "latest" */
 
 /* The builds of the latest release's registry.json, which lists every build of
    every checker (#1756), or NULL where it cannot be had. */
@@ -4523,14 +4526,14 @@ static int bk_inside(const char *__null_terminated path) {
 }
 
 /* Whether a is a registry's build of name for this system, well formed. */
-static int bk_listed(CliJson *a, const char *__null_terminated name) {
+static int bk_listed(const CliJson *a, const char *__null_terminated name) {
     const char *__null_terminated _Nullable f = cli_json_str(a, "format");
     if (f && strcmp(f, "tar.gz") && strcmp(f, "binary")) return 0;   /* a kind the default registry without "latest" cannot install */
     const char *__null_terminated _Nullable c = cli_json_str(a, "checker"), *__null_terminated _Nullable v = cli_json_str(a, "version"), *__null_terminated _Nullable t = cli_json_str(a, "target"), *__null_terminated _Nullable u = cli_json_str(a, "url"), *__null_terminated _Nullable sum = cli_json_str(a, "sha256");
     return c && v && t && u && sum && !strcmp(c, name) && !strcmp(t, bk_target()) && bk_word(v) && strlen(sum) == 64 && cli_span(sum, "0123456789abcdef") == 64;
 }
 
-static const char *__null_terminated _Nullable reg_cannot(CliJson *e);
+static const char *__null_terminated _Nullable reg_cannot(const CliJson *e);
 
 /* The registry's build of name's version with the SHA-256 sha; with none, the
    last of our own that is listed, else the last of an upstream's (which may lack
@@ -4712,7 +4715,7 @@ static CliJson *_Nullable reg_load(void) {
 #ifdef __linux__
 /* The system's glibc, "2.39", or NULL where the C library is another. Asked of
    the system: a static manyan would report the glibc it was built with. */
-static const char *__null_terminated _Nullable reg_glibc(void) {
+static const char *_Static __null_terminated _Nullable reg_glibc(void) {
     static _Thread_local const char *__null_terminated _Nullable version;
     static _Thread_local int asked;
     if (asked++) return version;
@@ -4740,7 +4743,7 @@ static int reg_older(const char *__null_terminated a, const char *__null_termina
 
 /* Why this system cannot run the entry, or NULL: its glibc, or a program it
    requires that is not on the PATH. Asked before anything is downloaded. */
-static const char *__null_terminated _Nullable reg_cannot(CliJson *e) {
+static const char *__null_terminated _Nullable reg_cannot(const CliJson *e) {
     const char *__null_terminated name = cli_field(e, "checker"), *__null_terminated version = cli_field(e, "version");
 #ifdef __linux__
     const char *__null_terminated _Nullable need = cli_json_str(e, "glibc");
@@ -4750,7 +4753,7 @@ static const char *__null_terminated _Nullable reg_cannot(CliJson *e) {
         if (reg_older(has, need)) return tl_cat("%s %s needs glibc %s; this system has %s", name, version, need, has);
     }
 #endif
-    CliJson *_Nullable requires = cli_json_get(e, "requires");
+    CliJson *_Nullable requires = cli_json_in(e, "requires");
     for (int i = 0; requires && requires->kind == 'a' && i < requires->n; i++) {
         const char *__null_terminated program = cli_json_at(requires, i)->kind == 's' ? tl_string_at(requires, i) : "";
         if (!bk_word(program) || !cli_on_path(program)) return tl_cat("%s %s needs %s, which is not on the PATH", name, version, program);
@@ -4760,14 +4763,14 @@ static const char *__null_terminated _Nullable reg_cannot(CliJson *e) {
 
 /* Whether e is an entry of name this client knows, for target: others are
    skipped, never refused (#1927). */
-static int reg_entry(CliJson *e, const char *__null_terminated name, const char *__null_terminated target) {
+static int reg_entry(const CliJson *e, const char *__null_terminated name, const char *__null_terminated target) {
     const char *__null_terminated _Nullable c = cli_json_str(e, "checker"), *__null_terminated _Nullable v = cli_json_str(e, "version"), *__null_terminated _Nullable t = cli_json_str(e, "target"), *__null_terminated _Nullable u = cli_json_str(e, "url"),
       *__null_terminated _Nullable sum = cli_json_str(e, "sha256"), *__null_terminated _Nullable f = cli_json_str(e, "format"), *__null_terminated _Nullable path = cli_json_str(e, "path");
     if (!c || !v || !t || !u || !sum || !f || strcmp(c, name) || strcmp(t, target) || !bk_word(v)) return 0;
     if (strlen(sum) != 64 || cli_span(sum, "0123456789abcdef") != 64) return 0;
     if (!strcmp(f, "tar.gz")) return path && bk_inside(path);
     if (path && *path) return 0;
-    CliJson *_Nullable run = cli_json_get(e, "run");
+    CliJson *_Nullable run = cli_json_in(e, "run");
     return !strcmp(f, "binary") || (!strcmp(f, "file") && run && run->kind == 'a' && run->n);
 }
 
@@ -4835,7 +4838,7 @@ static int reg_lists(CliJson *j, const char *__null_terminated name) {
    NULL where name is not listed. */
 static const char *__null_terminated _Nullable reg_latest(CliJson *j, const char *__null_terminated name) {
     CliJson *_Nullable a = cli_json_get(j, "artifacts");
-    const char *__null_terminated _Nullable latest = cli_json_str(cli_json_get(j, "latest"), name), *__null_terminated _Nullable only = NULL;
+    const char *__null_terminated _Nullable latest = cli_json_str(cli_json_in(j, "latest"), name), *__null_terminated _Nullable only = NULL;
     CliBuf has = {0};
     int several = 0;
     for (int i = 0; a && i < a->n; i++) {
@@ -4953,7 +4956,7 @@ static const char *__null_terminated _Nullable bk_release_of(const char *name, c
     CliJson *v = cli_json_get(cli_json_get(c, name), version);
     for (int i = 0; v && v->kind == 'a' && i < v->n; i++) {   /* newest first */
         CliJson *had = cli_json_at(v, i);
-        const char *__null_terminated _Nullable r = cli_json_str(had, "release"), *__null_terminated _Nullable h = cli_json_str(cli_json_get(had, "sha256"), bk_target());
+        const char *__null_terminated _Nullable r = cli_json_str(had, "release"), *__null_terminated _Nullable h = cli_json_str(cli_json_in(had, "sha256"), bk_target());
         if (r && bk_word(r) && h && (!sha || !strcmp(h, sha))) return r;
     }
     return NULL;

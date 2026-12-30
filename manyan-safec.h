@@ -15,6 +15,9 @@
 #ifndef _Owned            /* this pointer frees what it points to */
 #define _Owned
 #endif
+#ifndef _Static           /* what this points to lasts as long as the program */
+#define _Static
+#endif
 #ifndef __counted_by      /* points to n elements */
 #define __counted_by(n)
 #endif
