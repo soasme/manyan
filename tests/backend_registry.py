@@ -3,6 +3,10 @@ specs/backend-registry on the code: fake checkers served by local https and
 http servers, whose logs say what was asked of them and with which password.
 
 usage: backend_registry.py MANYAN
+
+A manyan built with CLI_DEPS=1 trusts only the keychain's certificates on
+macOS, so there the cases over https are skipped unless
+BACKEND_REGISTRY_CERT names a directory with a trusted cert.pem, and key.pem.
 """
 import base64
 import hashlib
@@ -491,15 +495,34 @@ def default_registry(m, sites):
     wipe(m)
 
 
+def untrusted(manyan, base, cert):
+    """Whether manyan refuses the test's certificate, as a CLI_DEPS build on
+    macOS does, which asks only the keychain."""
+    site = Site(base, "127.0.0.1", cert)
+    publish(site)
+    env = dict(os.environ, HOME=str(base), MANYAN_HOME=str(base / "home"), CURL_CA_BUNDLE=str(cert[0]),
+               SSL_CERT_FILE=str(cert[0]), NO_PROXY="*", no_proxy="*")
+    p = subprocess.run([manyan, "-backend-list", "-all", "-backend-registry", site.url], env=env, capture_output=True, text=True, timeout=120)
+    site.server.shutdown()
+    return "SSL peer certificate" in p.stderr
+
+
 def main():
     manyan = str(Path(sys.argv[1]).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        cert, key = tmp / "cert.pem", tmp / "key.pem"
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", key,
-                        "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
-                       check=True, capture_output=True)
+        given = os.environ.get("BACKEND_REGISTRY_CERT")
+        cert, key = (Path(given) if given else tmp) / "cert.pem", (Path(given) if given else tmp) / "key.pem"
+        if not given:
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", key,
+                            "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
+                           check=True, capture_output=True)
+        no_https = sys.platform == "darwin" and untrusted(manyan, tmp / "probe", (cert, key))
+        check(not (no_https and given), "the certificate of BACKEND_REGISTRY_CERT is not trusted")
         for case in (static_site, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
+            if no_https and case not in (default_upstream, default_registry, trace):
+                print(f"skip {case.__name__}: this build trusts only the keychain's certificates")
+                continue
             base = tmp / case.__name__
             base.mkdir()
             m = Manyan(manyan, base)
