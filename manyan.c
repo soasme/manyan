@@ -23508,6 +23508,10 @@ static uint64_t least_fp_distance(void) {
     }
 }
 
+#if FORKS
+static uint64_t part_least_distance(void);   /* -partitions' states are the partitions' */
+#endif
+
 /* TLC's report of success, with its estimates that two of the distinct
    states had one fingerprint: from their number, and, where that is not
    below 1E-10, or with -dfid, from the closest two found. */
@@ -23515,15 +23519,21 @@ static void report_success(int64_t generated, int64_t distinct) {
     limits_stop();   /* the verdict is in */
     begin_message(2193, M_INFO);
     printf("Model checking completed. No error has been found.\n");
-    double p = distinct * ((generated - distinct) / 18446744073709551616.0);
+    /* each of -fpwidth's further bits halves both */
+    double p = ldexp(distinct * ((generated - distinct) / 18446744073709551616.0), -32 * fp_more);
     char text[64];
     probability_text(p, text);
     printf("  Estimates of the probability that TLC did not check all reachable states\n"
            "  because two distinct states had the same fingerprint:\n"
            "  calculated (optimistic):  val = %s\n", text);
     if (p >= 1e-10 || (dfid_max >= 0 && generated)) {
-        uint64_t least = least_fp_distance();
-        snprintf(text, sizeof text, "%.1e", 1.0 / (double)(least ? least : 1));
+        uint64_t least;
+#if FORKS
+        if (partitions) least = part_least_distance();
+        else
+#endif
+            least = least_fp_distance();
+        snprintf(text, sizeof text, "%.1e", ldexp(1.0 / (double)(least ? least : 1), -32 * fp_more));
         probability_text(strtod(text, NULL), text);
         printf("  based on the actual fingerprints:  val = %s\n", text);
     } else if (dfid_max >= 0)
@@ -33494,11 +33504,12 @@ static int merge_atoms(void) {
 enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DIST_DONE = 'D', DIST_ALIVE = 'A', DIST_END = 'E',
        DIST_REFUSE = '!',   /* a worker's: why it cannot load the model */
        /* with -partitions: states to add, expand some, end the level, a state's parent; and the replies */
-       DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P',
+       DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P', DIST_GAP = 'F',
        /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
           whether to use the links; a link's greeting; a level's end on a link */
        DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
 #define DIST_BATCH_STATES 512   /* states a worker is sent at once */
+#define GAP_CHUNK 4096   /* a partition's fingerprints sent at once, for the estimate */
 #define DIST_HELD 2             /* batches a worker holds at once, the next sent as it works */
 #define DIST_SILENCE 60         /* seconds a worker holding batches may say nothing: then it is taken for gone */
 
@@ -33738,7 +33749,7 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         dist_batches[b].peer = -2;
     } else if (partitions && type == DIST_PORT && n == 4) {
         w->port = (int)dist_get32(&p) + 1;
-    } else if (partitions && (type == DIST_OUT || type == DIST_COUNT || type == DIST_PARENT || type == DIST_LINKED)) {
+    } else if (partitions && (type == DIST_OUT || type == DIST_COUNT || type == DIST_PARENT || type == DIST_GAP || type == DIST_LINKED)) {
         w->reply.n = 0;
         buf_add(&w->reply, p, n);
         w->got = type, w->held = 0;
@@ -34581,6 +34592,7 @@ static int part_serve(Buf *msg, Buf *out) {
     dist_end(&port, pat);
     if (!dist_write(port.s, port.n)) return MANYAN_ERROR;
     xfree(port.s);
+    size_t sorted = 0;   /* DIST_GAP's fingerprints */
     for (;;) {
         while (part_direct && !link_poll(1, 1000)) {}
         if (!dist_recv(&type, msg) || type == DIST_END) break;
@@ -34616,6 +34628,22 @@ static int part_serve(Buf *msg, Buf *out) {
             dist_u64(out, part_turn());
             dist_u64(out, part_n);
             dist_u32(out, (uint32_t)part_full);
+        } else if (type == DIST_GAP) {
+            /* the search is over: the set becomes its fingerprints in order,
+               sent from the one asked for */
+            uint64_t from = dist_get64(&p), *fps = (uint64_t *)part_set;
+            if (part_cap) {
+                size_t n = 0;
+                for (size_t j = 0; j < part_cap; j++) {
+                    if (j % 4096 == 0) part_alive();
+                    if (part_set[j].fp) fps[n++] = part_set[j].fp;
+                }
+                part_cap = 0, sorted = n;
+                if (n) sort_fps(fps, n, 56);
+            }
+            size_t m = from < sorted ? sorted - (size_t)from : 0;
+            at = dist_begin(out, DIST_GAP);
+            if (m) buf_add(out, (const char *)(fps + from), (m < GAP_CHUNK ? m : GAP_CHUNK) * sizeof *fps);
         } else if (type == DIST_ASK) {
             uint64_t fp = dist_get64(&p);
             at = dist_begin(out, DIST_PARENT);
@@ -34797,6 +34825,52 @@ static int64_t part_close(int64_t *held) {
     return added;
 }
 
+/* Asks partition k for its fingerprints from the from-th, and takes them. */
+static void gap_ask(int k, uint64_t from) {
+    size_t at = part_begin(k, DIST_GAP);
+    dist_u64(&peers[part_peer[k]].out, from);
+    part_ask(k, at);
+}
+
+static size_t gap_take(int k, uint64_t *fps) {
+    part_await(k);
+    Buf *reply = &peers[part_peer[k]].reply;
+    if (reply->n) memcpy(fps, reply->s, reply->n);
+    return reply->n / sizeof *fps;
+}
+
+/* least_fp_distance, over the partitions' sets, which are not ranges of the
+   fingerprints (part_of): each sends its own in order, GAP_CHUNK at a time,
+   and they are merged here. */
+static uint64_t part_least_distance(void) {
+    uint64_t least = INT64_MAX, last = 0;
+    int any = 0;
+    uint64_t *fps = xmalloc(sizeof *fps * GAP_CHUNK * (size_t)partitions);
+    size_t *n = xmalloc(sizeof *n * (size_t)partitions), *at = xcalloc((size_t)partitions, sizeof *at);
+    uint64_t *taken = xcalloc((size_t)partitions, sizeof *taken);
+    for (int k = 0; k < partitions; k++) gap_ask(k, 0);
+    for (int k = 0; k < partitions; k++) n[k] = gap_take(k, fps + (size_t)k * GAP_CHUNK);
+    for (;;) {
+        int from = -1;
+        uint64_t next = 0;
+        for (int k = 0; k < partitions; k++) {
+            if (at[k] == n[k]) continue;
+            uint64_t fp = fps[(size_t)k * GAP_CHUNK + at[k]];
+            if (from < 0 || fp < next) from = k, next = fp;
+        }
+        if (from < 0) break;
+        if (any && next - last < least) least = next - last;
+        last = next, any = 1;
+        if (++at[from] == GAP_CHUNK) {
+            gap_ask(from, taken[from] += GAP_CHUNK);
+            n[from] = gap_take(from, fps + (size_t)from * GAP_CHUNK);
+            at[from] = 0;
+        }
+    }
+    xfree(fps), xfree(n), xfree(at), xfree(taken);
+    return least;
+}
+
 /* The search's store as it was with the initial states, n of them: what it
    holds of a behavior, and of an expansion, is dropped, as a state found
    again in another may be deeper here than where its partition has it. */
@@ -34916,6 +34990,8 @@ static int part_search(void) {
     int initial = (int)nstates;
     part_route_new(0);
     int64_t level_new = part_close(held), total = level_new;
+    /* what a report that stops the search counts, a limit's among them */
+    part_states = total, part_left = level_new;
     int64_t said = run_ms();
     for (int level = 1; level_new && !exit_requested; level++) {
         int status = 0, left = partitions;
@@ -34964,7 +35040,6 @@ static int part_search(void) {
             part_printed[k].n = 0;
         }
         if (npart_unclean) qsort(part_unclean, npart_unclean, sizeof *part_unclean, u64_order);
-        part_states = total, part_left = level_new;
         for (size_t i = 0; i < npart_unclean && !status && !exit_requested; i++) {
             PartMark mark = {(int)nstates, fp_size, nlevels, store.n};
             int idx = part_behavior(part_unclean[i]), had = (int)nstates;
@@ -34976,9 +35051,9 @@ static int part_search(void) {
             }
         }
         if (status) return status;
-        part_states = 0;
         level_new = part_close(held);
         total += level_new;
+        part_states = total, part_left = level_new;
         if (run_ms() - said >= 60000) {   /* as TLC, each minute */
             char g[32], d[32], l[32];
             said = run_ms();
