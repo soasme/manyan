@@ -30245,6 +30245,8 @@ static int ly_comp_wait;   /* MANYAN_COMP_WAIT: built at the first state, and wa
 
 static void expanding_values(void);
 
+static int ly_dirty;   /* ly_expand left by a jump out of the last: ly_assigned not cleared on its way back */
+
 static int ly_expand(StateId idx, int a) {
     if (!ly_acts) {
         ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
@@ -30266,9 +30268,8 @@ static int ly_expand(StateId idx, int a) {
     ly_nframe = la->nslots;
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
-    static int dirty;   /* left by a jump out of the last: each assignment is undone on its way back */
     ly_nout = 0;
-    if (dirty) memset(ly_assigned, 0, (size_t)nvars), dirty = 0;
+    if (ly_dirty) memset(ly_assigned, 0, (size_t)nvars), ly_dirty = 0;
     ly_nassigned = 0;
     la->ran++;
     if (sigsetjmp(here, 0)) {
@@ -30276,10 +30277,10 @@ static int ly_expand(StateId idx, int a) {
         la->gave_up++, la->why = ly_fail_line;
         return 0;
     }
-    dirty = 1;
+    ly_dirty = 1;
     if (la->code) la->code();
     else ly_gen(la->root, NULL);
-    dirty = 0;
+    ly_dirty = 0;
     ly_fail_to = was;
     if (layout_comparing) {
         ly_real_emit = gen_emit, gen_emit = ly_compare_emit;
@@ -30502,7 +30503,7 @@ static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
     LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_widened);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
