@@ -1598,32 +1598,7 @@ theorem «val_{x}» \{U : Type} (M : Model U) (c : Consts U) :
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
-def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat := 0) : Except String String := do
-  let (m0, mods0) := (m, mods)
-  -- an instance twins the `ENABLED`s of its module's own definitions (`twinOf`):
-  -- one reached only through its `EXTENDS` would be read as substituted, not as §17.8 has it
-  if let some i := (m.instances ++ mods.flatMap (·.instances)).find? fun i =>
-      (mods.find? (·.name == i.module)).any fun N => Spec.Model.noEnabled? N &&
-        !Spec.Model.noEnabled? { N with defs := flatPlain mods mods.length N } then
-    throw s!"{m.name}: INSTANCE {i.module}, which extends a module with ENABLED: not yet"
-  -- where it leaves the module plain, the modules it extends drop the `LOCAL
-  -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
-  -- are of them as written
-  let dropped := (mods.filter fun k => k.name != m.name && !k.instances.isEmpty &&
-    Spec.Model.droppable? mods mods.length k).map (·.name)
-  let pruned := !Spec.Model.plain? mods (mods.length + 1) m &&
-    Spec.Model.prunes? mods dropped (mods.length + 1) m &&
-    Spec.Model.plain? (mods.map (Spec.Model.prune dropped)) (mods.length + 1) m
-  if pruned then
-    if let .error e := flattenParts mods m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
-  let mods := if pruned then mods.map (Spec.Model.prune dropped) else mods
-  -- an instantiated module with `ENABLED` is replaced by its twin (§17.8,
-  -- `modSem_twin`): the flattening then renames no prime under one
-  let twinning := ((mods.flatMap (·.instances) ++ m.instances).map (·.module)).eraseDups.filter fun x =>
-    (mods.find? (·.name == x)).any (!Spec.Model.noEnabled? ·)
-  let twinned := !twinning.isEmpty && Spec.Model.twins? twinning mods (mods.length + 1) m
-  let mods1 := mods
-  let mods := if twinned then mods.map (Spec.Model.twinNamed twinning mods) else mods
+def spliceInline (mods : List Module) (m : Module) : Bool × Bool × Module :=
   -- a module with instances that is extended first is written in the place of
   -- its `EXTENDS` (`modSem_splice`): flattening takes only plain ones there
   let spliced :=
@@ -1637,6 +1612,38 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat 
       | .ok fm => (fm.defs.map (·.1)).eraseDups.length != fm.defs.length
       | .error _ => false) &&
     Spec.Model.inlines? mods mods.length (mods.length + 1) m
+  (spliced, twice, m)
+
+def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat := 0) : Except String String := do
+  let (m0, mods0) := (m, mods)
+  -- an instance twins the `ENABLED`s of its module's own definitions (`twinOf`):
+  -- one reached only through its `EXTENDS` would be read as substituted, not as §17.8 has it
+  if let some i := (m.instances ++ mods.flatMap (·.instances)).find? fun i =>
+      (mods.find? (·.name == i.module)).any fun N => Spec.Model.noEnabled? N &&
+        !Spec.Model.noEnabled? { N with defs := flatPlain mods mods.length N } then
+    throw s!"{m.name}: INSTANCE {i.module}, which extends a module with ENABLED: not yet"
+  -- where it leaves the module plain, the modules it extends drop the `LOCAL
+  -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
+  -- are of them as written
+  let dropped := (mods.filter fun k => k.name != m.name && !k.instances.isEmpty &&
+    Spec.Model.droppable? mods mods.length k).map (·.name)
+  -- or leaves it spliced or inlined, as it is not without
+  let routed (mods : List Module) := let (s, t, _) := spliceInline mods m; s || t
+  let mp := mods.map (Spec.Model.prune dropped)
+  let pruned := !Spec.Model.plain? mods (mods.length + 1) m &&
+    Spec.Model.prunes? mods dropped (mods.length + 1) m &&
+    (Spec.Model.plain? mp (mods.length + 1) m || !routed mods && routed mp)
+  if pruned then
+    if let .error e := flattenParts mods m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
+  let mods := if pruned then mods.map (Spec.Model.prune dropped) else mods
+  -- an instantiated module with `ENABLED` is replaced by its twin (§17.8,
+  -- `modSem_twin`): the flattening then renames no prime under one
+  let twinning := ((mods.flatMap (·.instances) ++ m.instances).map (·.module)).eraseDups.filter fun x =>
+    (mods.find? (·.name == x)).any (!Spec.Model.noEnabled? ·)
+  let twinned := !twinning.isEmpty && Spec.Model.twins? twinning mods (mods.length + 1) m
+  let mods1 := mods
+  let mods := if twinned then mods.map (Spec.Model.twinNamed twinning mods) else mods
+  let (spliced, twice, m) := spliceInline mods m
   let unwritten := mods
   let (m, mods) := if twice then
       (Spec.Model.inline mods mods.length m, mods.map (Spec.Model.inline mods mods.length))
@@ -1653,7 +1660,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat 
     else if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
   let unpruned := (if pruned then
-      "← M.modSem_prune dropped modsW (mods.length + 1) m prunable (by rfl), modsW_eq, " else "") ++
+      "← M.modSem_prune dropped modsW (mods.length + 1) " ++ (if twice || spliced then "m0" else "m") ++ " prunable (by rfl), modsW_eq, " else "") ++
     (if twinned then s!"← M.modSem_twin twinned mods1 (mods.length + 1) {if twice || spliced then "m0" else "m"} twins_ok, tmods_eq, " else "")
   -- as written: a module written in another's place leaves its assumptions
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
@@ -1765,9 +1772,9 @@ def modsW : List Module := [
 
 def dropped : List _root_.String := {strsLit dropped}
 
-theorem modsW_eq : modsW.map (Spec.Model.prune dropped) = {if twinned then "mods1" else "mods"} := by rfl
+theorem modsW_eq : modsW.map (Spec.Model.prune dropped) = {if twinned then "mods1" else if twice then "mods0" else "mods"} := by rfl
 
-theorem prunable : Spec.Model.prunes? modsW dropped (mods.length + 1) m = true := by decide +kernel
+theorem prunable : Spec.Model.prunes? modsW dropped (mods.length + 1) {if twice || spliced then "m0" else "m"} = true := by decide +kernel
 " else ""}
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := {strsLit allc}
