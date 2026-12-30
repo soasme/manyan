@@ -174,7 +174,10 @@ __unsafe static void put(CliBuf *b, const char *__counted_by_or_null(n) s, size_
     to[b->n] = 0;
 }}
 
-static void put_string(CliBuf *b, const char *s) { put(b, s, strlen(s)); }
+static void put_string(CliBuf *b, const char *s) { __unsafe { size_t n = strlen(s); put(b, __unsafe_forge_bidi_indexable(const char *, s, n), n); } }   /* a string holds its strlen */
+/* put takes a string to safe-c: these are for bytes that are none. */
+static void put_bytes(CliBuf *b, const char *__counted_by(n) bytes, size_t n) { put(b, bytes, n); }
+__unsafe static void put_buffer(CliBuf *b, const CliBuf *from) { put(b, from->s, from->n); }
 
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))
@@ -615,7 +618,7 @@ static char *cli_tlasm_workspace(const char *root, CliJson *(*peek)(const char *
     return cli_strdup(root);
 }
 
-static void cli_json_write(CliBuf *b, CliJson *j) {
+static void cli_json_write(CliBuf *b, CliJson *_Nullable j) {
     if (!j || !j->kind) { put_string(b, "null"); return; }
     if (j->kind == 't' || j->kind == 'f') { put_string(b, j->kind == 't' ? "true" : "false"); return; }
     if (j->kind == 'n') { j->s ? put_string(b, j->s) : put_format(b, "%.17g", j->num); return; }
@@ -631,8 +634,8 @@ static void cli_json_write(CliBuf *b, CliJson *j) {
 
 static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o);
 
-static const char *mcp_self;   /* the executable, which each check runs */
-static FILE *mcp_out;          /* the responses: standard output, which manyan's own printing leaves */
+static const char *__null_terminated mcp_self = "";   /* the executable, which each check runs */
+static FILE *_Nullable mcp_out;        /* the responses: standard output, which manyan's own printing leaves */
 
 static const char MCP_TOOLS[] =
     "{\"tools\":["
@@ -662,21 +665,41 @@ static const char MCP_TOOLS[] =
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"},\"expression\":{\"type\":\"string\"}},\"required\":[\"id\",\"expression\"]}}"
     "]}";
 
-/* The command line of a tool's arguments: manyan, then before, then
+/* The checker's argv: n arguments, then NULL, in cap places. */
+typedef struct { const char *__null_terminated _Nullable *__counted_by(cap) v; int cap, n; } BkArgs;
+__unsafe static void bk_push(BkArgs *a, const char *__null_terminated s) {
+    if (a->n + 2 > a->cap) {
+        int cap = 2 * a->n + 16;
+        size_t size = sizeof *a->v * (size_t)cap;
+        a->v = __unsafe_forge_bidi_indexable(const char *__null_terminated _Nullable *, cli_realloc((void *)a->v, size), size), a->cap = cap;
+    }
+    a->v[a->n++] = s, a->v[a->n] = NULL;
+}
+/* The end of a tool's command line, after manyan and the tool's own options:
    "args", -config, then the spec. */
-static char **mcp_argv(CliJson *a, const char *const *before) {
-    int n = 0;
-    char **argv = cli_calloc(64 + (size_t)(cli_json_get(a, "args") ? cli_json_get(a, "args")->n : 0), sizeof *argv);
-    argv[n++] = (char *)mcp_self;
-    for (; before && *before; before++) argv[n++] = (char *)*before;
+static void mcp_argv(BkArgs *argv, CliJson *_Nullable a, const char *__null_terminated spec) {
     CliJson *args = cli_json_get(a, "args");
-    for (int i = 0; args && args->kind == 'a' && i < args->n; i++) if (args->v[i]->kind == 's') argv[n++] = args->v[i]->s;
-    if (cli_json_str(a, "config")) argv[n++] = "-config", argv[n++] = (char *)cli_json_str(a, "config");
-    argv[n++] = (char *)cli_json_str(a, "spec");
-    return argv;
+    for (int i = 0; args && args->kind == 'a' && i < args->n; i++) {
+        CliJson *__single v = cli_json_at(args, i);
+        if (v->kind == 's') bk_push(argv, cli_string(v->s));
+    }
+    const char *__null_terminated _Nullable config = cli_json_str(a, "config");
+    if (config) bk_push(argv, "-config"), bk_push(argv, config);
+    bk_push(argv, spec);
 }
 
+/* command_options takes main's argv, and writes none of it. */
+__unsafe static int mcp_options(const BkArgs *argv, ManyanOptions *o) { return command_options(argv->n, (void *)argv->v, o); }
+
+
 #if FORKS
+/* argv, which ends with NULL, in this process's place: it returns only where
+   it cannot. */
+__unsafe static void cli_exec(char **argv) {
+    execvp(argv[0], argv);
+    fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
+}
+
 /* argv run as a process of its own, no shell: its standard output in out,
    and its errors there too (errors 1), where this one's go (-1) or nowhere
    (0); its exit status. */
@@ -688,15 +711,14 @@ __unsafe static int run_program(char **argv, CliBuf *out, int errors) {
     if (!pid) {
         dup2(fd[1], 1), close(fd[0]), close(fd[1]);
         if (errors >= 0) dup2(errors ? 1 : open("/dev/null", O_WRONLY), 2);
-        execvp(argv[0], argv);
-        fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
+        cli_exec(argv);
         _exit(MANYAN_ERROR);
     }
     close(fd[1]);
     char chunk[4096];
     ssize_t n;
-    while ((n = read(fd[0], chunk, sizeof chunk)) > 0 || (n < 0 && errno == EINTR))
-        if (n > 0) put(out, chunk, (size_t)n);
+    while (((n = read(fd[0], chunk, sizeof chunk)) > 0 && n <= (ssize_t)sizeof chunk) || (n < 0 && errno == EINTR))
+        if (n > 0) put_bytes(out, chunk, (size_t)n);
     close(fd[0]);
     int status = 0;
     if (pid < 0 || waitpid(pid, &status, 0) < 0 || n < 0) return MANYAN_ERROR;   /* not part of the output (#1674) */
@@ -706,9 +728,9 @@ __unsafe static int run_program(char **argv, CliBuf *out, int errors) {
 
 /* What the command line printed, its standard output and error, in out:
    its exit status. */
-static int mcp_run(char **argv, CliBuf *out) {
+__unsafe static int mcp_run(const BkArgs *argv, CliBuf *out) {
 #if FORKS
-    return run_program(argv, out, 1);
+    return run_program((void *)argv->v, out, 1);   /* execvp changes none */
 #else
     (void)argv;
     put_string(out, "manyan: -mcp runs a check as a process of its own, which this build cannot\n");
@@ -717,41 +739,42 @@ static int mcp_run(char **argv, CliBuf *out) {
 }
 
 /* f's text, removed. */
-static void mcp_slurp(const char *path, CliBuf *out) {
+static void mcp_slurp(const char *__null_terminated path, CliBuf *out) {
     FILE *f = fopen(path, "rb");
     char chunk[4096];
-    for (size_t n; f && (n = fread(chunk, 1, sizeof chunk, f)) > 0;) put(out, chunk, n);
+    for (size_t n; f && (n = fread(chunk, 1, sizeof chunk, f)) > 0 && n <= sizeof chunk;) put_bytes(out, chunk, n);
     if (f) fclose(f);
     remove(path);
 }
 
 /* The answer of tool name to its arguments a, in text: 1 if it is an
    error of the tool, as arguments it cannot take, not a check's verdict. */
-static int mcp_tool(const char *name, CliJson *a, CliBuf *text) {
-    static char result[4096], tmp[4096];
-    const char *dir = getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp";
-    snprintf(result, sizeof result, "%s/manyan-mcp-%ld.json", dir, (long)getpid());
-    snprintf(tmp, sizeof tmp, "%s/manyan-mcp-%ld.out", dir, (long)getpid());
+static int mcp_tool(const char *__null_terminated name, CliJson *_Nullable a, CliBuf *text) {
+    char result_path[4096], tmp_path[4096];
+    const char *set = getenv("TMPDIR"), *dir = set ? set : "/tmp";
+    snprintf(result_path, sizeof result_path, "%s/manyan-mcp-%ld.json", dir, (long)getpid());
+    snprintf(tmp_path, sizeof tmp_path, "%s/manyan-mcp-%ld.out", dir, (long)getpid());
+    const char *__null_terminated result = cli_string(result_path), *__null_terminated tmp = cli_string(tmp_path);
     if (!strcmp(name, "next_states") || !strcmp(name, "evaluate")) {
         CliJson *id = cli_json_get(a, "id");
         const char *expr = cli_json_str(a, "expression");
         if (!id || id->kind != 'n' || (*name == 'e' && !expr)) return put_string(text, "next_states takes an id, and evaluate an expression too"), 1;
-        const char *answer = *name == 'n' ? manyan_next((long)id->num) : manyan_eval((long)id->num, expr);
+        const char *answer = *name == 'n' ? manyan_next((long)id->num) : manyan_eval((long)id->num, expr ? expr : "");
         if (!answer) return put_string(text, "No spec is loaded: explore loads one."), 1;
         put_string(text, answer);
         return !strncmp(answer, "{\"error\"", 8);
     }
-    if (!cli_json_str(a, "spec")) return put_string(text, "The spec's path is missing."), 1;
+    const char *__null_terminated _Nullable spec = cli_json_str(a, "spec");
+    if (!spec) return put_string(text, "The spec's path is missing."), 1;
     if (!strcmp(name, "explore")) {   /* in this process: what loading printed, then the initial states */
-        const char *before[] = {NULL};
-        char **argv = mcp_argv(a, before);
-        int argc = 0;
-        while (argv[argc]) argc++;
+        BkArgs argv = {0};
+        bk_push(&argv, mcp_self);
+        mcp_argv(&argv, a, spec);
         ManyanOptions o;
         fflush(stdout);
         int saved = dup(1), f = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (f >= 0) dup2(f, 1), close(f);
-        int status = command_options(argc, argv, &o);
+        int status = mcp_options(&argv, &o);
         status = status < 0 ? manyan_explore(&o) : MANYAN_ERROR;   /* as -version: no model */
         fflush(stdout);
         dup2(saved, 1), close(saved);
@@ -760,77 +783,86 @@ static int mcp_tool(const char *name, CliJson *a, CliBuf *text) {
         put_string(text, manyan_initial());
         return 0;
     }
-    char depth[32], traces[48], seed[32];
-    const char *check[] = {"-result", result, NULL}, *sim[] = {"-result", result, "-simulate", traces, "-depth", depth, "-seed", seed, NULL},
-               *validate[] = {"-validateTrace", cli_json_str(a, "trace"), NULL}, *test[] = {"-result", result, "-inv", NULL, NULL};
-    const char *const *before = check;
+    BkArgs argv = {0};
+    CliBuf inv = {0};
+    char traces[48], depth[32], seed[32];   /* argv points into them */
+    int generate = !strcmp(name, "generate_test");
     if (!strcmp(name, "simulate")) {
         CliJson *t = cli_json_get(a, "traces"), *d = cli_json_get(a, "depth"), *s = cli_json_get(a, "seed");
         snprintf(traces, sizeof traces, "num=%ld", t && t->kind == 'n' ? (long)t->num : 1L);
         snprintf(depth, sizeof depth, "%ld", d && d->kind == 'n' ? (long)d->num : 100L);
         snprintf(seed, sizeof seed, "%lld", s && s->kind == 'n' ? (long long)s->num : (long long)time(NULL));
-        before = sim;
+        bk_push(&argv, mcp_self), bk_push(&argv, "-result"), bk_push(&argv, result), bk_push(&argv, "-simulate");
+        bk_push(&argv, cli_string(traces)), bk_push(&argv, "-depth"), bk_push(&argv, cli_string(depth));
+        bk_push(&argv, "-seed"), bk_push(&argv, cli_string(seed));
     } else if (!strcmp(name, "validate_trace")) {
-        if (!validate[1]) return put_string(text, "The trace's path is missing."), 1;
-        before = validate;
-    } else if (!strcmp(name, "generate_test")) {
-        if (!cli_json_str(a, "test")) return put_string(text, "The test is missing."), 1;
-        CliBuf inv = {0};
-        put_format(&inv, "~(%s)", cli_json_str(a, "test"));
-        test[3] = inv.s;
-        before = test;
+        const char *__null_terminated _Nullable trace = cli_json_str(a, "trace");
+        if (!trace) return put_string(text, "The trace's path is missing."), 1;
+        bk_push(&argv, mcp_self), bk_push(&argv, "-validateTrace"), bk_push(&argv, trace);
+    } else if (generate) {
+        const char *__null_terminated _Nullable test = cli_json_str(a, "test");
+        if (!test) return put_string(text, "The test is missing."), 1;
+        bk_push(&argv, mcp_self), bk_push(&argv, "-result"), bk_push(&argv, result), bk_push(&argv, "-inv");
+        put_format(&inv, "~(%s)", test);
+        bk_push(&argv, cli_string(inv.s));
     } else if (strcmp(name, "check")) return put_format(text, "There is no tool %s.", name), 1;
+    else bk_push(&argv, mcp_self), bk_push(&argv, "-result"), bk_push(&argv, result);
+    mcp_argv(&argv, a, spec);
     remove(result);
     CliBuf out = {0};
-    int status = mcp_run(mcp_argv(a, before), &out);
-    if (before == test) {   /* the behavior the check found, which violates the test's negation */
+    int status = mcp_run(&argv, &out);
+    if (generate) {   /* the behavior the check found, which violates the test's negation */
         CliBuf found = {0};
         mcp_slurp(result, &found);
-        if (status == MANYAN_VIOLATION_SAFETY && found.n) { put_string(text, found.s); return 0; }
+        if (status == MANYAN_VIOLATION_SAFETY && found.n) { put_string(text, cli_string(found.s)); return 0; }
         put_string(text, status ? "" : "No reachable state satisfies the test.\n");
     } else remove(result);
     put_format(text, "exit %d\n", status);
-    if (out.n) put(text, out.s, out.n);
+    if (out.n) put_buffer(text, &out);
     return 0;
 }
 
-static void mcp_reply(CliJson *id, const char *result, const char *error) {
+__unsafe static void mcp_send(const CliBuf *b) {
+    (void)fwrite(b->s, 1, b->n, mcp_out);   /* a client that left reads nothing */
+    fflush(mcp_out);
+}
+
+static void mcp_reply(CliJson *_Nullable id, const char *__null_terminated _Nullable result, const char *__null_terminated _Nullable error) {
     CliBuf b = {0};
     put_string(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
     cli_json_write(&b, id);
     if (error) put_format(&b, ",\"error\":{\"code\":%d,\"message\":\"%s\"}}\n", *error == 'M' ? -32601 : -32600, error);
-    else put_format(&b, ",\"result\":%s}\n", result);
-    fwrite(b.s, 1, b.n, mcp_out);
-    fflush(mcp_out);
+    else put_format(&b, ",\"result\":%s}\n", result ? result : "null");
+    mcp_send(&b);
     cli_free(b.s);
 }
 
-static int mcp_serve(const char *self) {
+static int mcp_serve(const char *__null_terminated self) {
     mcp_self = self;
     int fd = dup(1);
     if (fd < 0 || !(mcp_out = fdopen(fd, "w")) || dup2(2, 1) < 0) return MANYAN_ERROR;   /* what manyan prints is the log's */
     CliBuf line = {0};
     for (int c;;) {
         line.n = 0;
-        while ((c = getchar()) != EOF && c != '\n') { char ch = (char)c; put(&line, &ch, 1); }
+        while ((c = getchar()) != EOF && c != '\n') { char ch = (char)c; put_bytes(&line, &ch, 1); }
         if (c == EOF && !line.n) return MANYAN_OK;
         put(&line, "", 1);
-        const char *p = line.s;
+        const char *__null_terminated p = cli_string(line.s);
         CliJson *m = cli_json_parse(&p, 0), *id = cli_json_get(m, "id");
-        const char *method = cli_json_str(m, "method");
+        const char *__null_terminated _Nullable method = cli_json_str(m, "method");
         if (!m || !method) {
             if (m && id) mcp_reply(id, NULL, "Invalid Request");
             continue;
         }
         if (!id) continue;   /* a notification, as notifications/initialized */
         if (!strcmp(method, "initialize")) {
-            const char *version = cli_json_str(cli_json_get(m, "params"), "protocolVersion");
+            const char *__null_terminated _Nullable version = cli_json_str(cli_json_get(m, "params"), "protocolVersion");
             CliBuf r = {0};
             put_string(&r, "{\"protocolVersion\":");
             put_json_string(&r, version ? version : "2025-06-18");
             put_string(&r, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"manyan\",\"version\":\"" MANYAN_VERSION "\"},"
                          "\"instructions\":\"Manyan checks TLA+ specs as TLC does. Paths are the server's, relative to its directory.\"}");
-            mcp_reply(id, r.s, NULL);
+            mcp_reply(id, cli_string(r.s), NULL);
             cli_free(r.s);
         } else if (!strcmp(method, "ping")) mcp_reply(id, "{}", NULL);
         else if (!strcmp(method, "tools/list")) mcp_reply(id, MCP_TOOLS, NULL);
@@ -838,26 +870,20 @@ static int mcp_serve(const char *self) {
             CliJson *params = cli_json_get(m, "params");
             CliBuf text = {0}, r = {0};
             put_string(&text, "");
-            int error = mcp_tool(cli_json_str(params, "name") ? cli_json_str(params, "name") : "", cli_json_get(params, "arguments"), &text);
+            const char *__null_terminated _Nullable tool = cli_json_str(params, "name");
+            int error = mcp_tool(tool ? tool : "", cli_json_get(params, "arguments"), &text);
             put_string(&r, "{\"content\":[{\"type\":\"text\",\"text\":");
-            put_json_string(&r, text.s);
-            put_format(&r, "}],\"isError\":%s}", error ? "true" : "false");
-            mcp_reply(id, r.s, NULL);
+            put_json_string(&r, cli_string(text.s));
+            put_string(&r, error ? "}],\"isError\":true}" : "}],\"isError\":false}");
+            mcp_reply(id, cli_string(r.s), NULL);
             cli_free(text.s), cli_free(r.s);
         } else mcp_reply(id, NULL, "Method not found");
     }
 }
 
 /* A command line TLC refuses, refused as it does: on stdout, with exit 1. */
-static int refuse(const char *__null_terminated fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    printf("Error: ");
-    vprintf(fmt, ap);
-    va_end(ap);
-    printf("\nUsage: java tlc2.TLC [-help] [-option] inputfile\n");
-    return 1;
-}
+/* A macro, as safe-c has no rule for va_start. */
+#define refuse(...) (printf("Error: "), printf(__VA_ARGS__), printf("\nUsage: java tlc2.TLC [-help] [-option] inputfile\n"), 1)
 
 /* n as Java's Long.parseLong takes it */
 static int java_long(const char *__null_terminated n, long long *v) {
@@ -890,9 +916,7 @@ static const char *__null_terminated _Nullable lacks(const char *__null_terminat
 /* The length of the input file's name, less its .tla. */
 static int input_stem(const char *__null_terminated file) {
     int n = (int)strlen(file);
-    const char *__null_terminated end = file;
-    for (int i = 0; i < n - 4; i++) end++;
-    return n >= 4 && !strcmp(end, ".tla") ? n - 4 : n;
+    return n >= 4 && !strcmp(cli_drop(file, (size_t)(n - 4)), ".tla") ? n - 4 : n;
 }
 
 /* Put in *out the integer n that follows option, if an int has it; as TLC,
