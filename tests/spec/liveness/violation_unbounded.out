@@ -11,6 +11,6 @@ height = 1
 
 Back to state 1: <Slip line 10, col 9 to line 10, col 42 of module violation_unbounded>
 
-2048 states generated, 1025 distinct states found, 1 states left on queue.
-The depth of the complete state graph search is 1025.
+8192 states generated, 4097 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 4097.
 exit 13

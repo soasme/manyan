@@ -35713,6 +35713,7 @@ static void print_unfingerprinted(Expr **fps, int n) {
    interned values, is in it too. With workers it is written between
    levels; the store's halves are put together. -gzip compresses it. */
 static int live_clean, live_watched, live_checked;   /* liveness's, as the search goes: the states expanded at its checks */
+static int live_held, live_quiet;   /* a violation the first check found, not yet reported; then that check prints none */
 static double checkpoint_minutes;
 static int checkpoint_gzip;
 static const char *recover_from;
@@ -35723,7 +35724,7 @@ static struct timespec checkpoint_last;
 typedef struct {
     char version[32];
     int64_t nstates, expanded;
-    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked;
+    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, live_held;
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
     int64_t gone_states;
@@ -35777,7 +35778,7 @@ static void checkpoint_write(StateId next) {
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
-    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, generated, initials,
+    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, live_held, generated, initials,
                     rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
@@ -36046,7 +36047,7 @@ static StateId recover(void) {
     checkpoint_read(f, picked_explored, sizeof *picked_explored * (size_t)npicked_explored, path);
     if (gzip ? pclose(f) : fclose(f)) checkpoint_bad(path, "it is damaged");
     xfree(path);
-    live_clean = h.live_clean, live_watched = h.live_watched, live_checked = h.live_checked;
+    live_clean = h.live_clean, live_watched = h.live_watched, live_checked = h.live_checked, live_held = h.live_held;
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
     gone_states = state_base + h.gone_states, recovered_states = nstates, expanded = state_base + h.expanded;
     memcpy(dist_counts, h.dist_counts, sizeof dist_counts);
@@ -44894,7 +44895,7 @@ static int check_property(TF *negated) {
     arena_reset(&search_arena);
     if (scc_search(r, n, 0) >= 0) {
         pem_search(r, n);
-        print_counterexample(r, n);
+        if (!live_quiet) print_counterexample(r, n);
         return 1;
     }
     return 0;
@@ -45364,7 +45365,8 @@ static void live_prefix(int n) {
     live_partial = 0;
     handler = outer;
     if (violated == MANYAN_VIOLATION_SAFETY) stop(cut_reported(violated));
-    if (violated) {
+    if (violated && live_quiet) live_held = 1;
+    else if (violated) {
         int post = check_posts(2);
         if (post > 0) stop(post);
         print_counts(nstates - expanded);
@@ -45401,14 +45403,19 @@ static int live_by_states(void) {
     return !(f & (SCAN_IMPURE | SCAN_PRINTS));
 }
 
-/* The states expanded at which the violations are next looked for during the
-   search: 1024, then from 2^20 at each four times as many. MANYAN_LIVE_LEVEL,
-   for the tests, is the first instead, then each four times as many. */
-static int64_t live_due(void) {
+static int64_t live_level_set(void) {   /* MANYAN_LIVE_LEVEL's, or 0 */
     const char *level = getenv("MANYAN_LIVE_LEVEL");
-    int64_t set = level ? atoll(level) : 0, next = 4 * (int64_t)live_checked;
+    return level && atoll(level) > 0 ? atoll(level) : 0;
+}
+
+/* The states expanded at which the violations are next looked for during the
+   search: 1024, then from 2^20 at each four times as many, or at 4096 where
+   the first check held one. MANYAN_LIVE_LEVEL, for the tests, is the first
+   instead, then each four times as many, and none is held. */
+static int64_t live_due(void) {
+    int64_t set = live_level_set(), next = 4 * (int64_t)live_checked;
     if (!live_checked) return set > 0 ? set : 1024;
-    return set > 0 || next > 1 << 20 ? next : 1 << 20;
+    return set > 0 || live_held || next > 1 << 20 ? next : 1 << 20;
 }
 
 static void live_watch(int n) {
@@ -45422,12 +45429,17 @@ static void live_watch(int n) {
     /* The violations once at 1024 states, as TLC's first progress report
        finds one long before a slow search ends, then from 2^20: a check at
        4096 or 16384 costs a small model that holds up to half its search
-       again (#1963). By the states and not the clock, so that a model reports
-       the same violation each time. Not with -minimize, whose shortest
-       counterexample is the whole graph's. */
+       again (#1963). TLC's workers check the invariants as they go and its
+       first report comes after 3 s, so a violation found at 1024 is held, and
+       reported at 4096 if no invariant or deadlock fails before (#1989). By
+       the states and not the clock, so that a model reports the same
+       violation each time. Not with -minimize, whose shortest counterexample
+       is the whole graph's. */
     if (ntemporal_props && !minimize && n >= live_due() && live_by_states()) {
+        live_quiet = !live_checked && !live_level_set();
         live_checked = expanding = n;
         live_prefix(n);
+        live_quiet = 0;
     }
 }
 
@@ -47461,7 +47473,7 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
         int root = pem_sccs(roots, nroots, &com, pem_accept);
         if (root >= 0) {
             violated = 1;
-            if (!in_worker) pem_print(root, roots, nroots);
+            if (!in_worker && !live_quiet) pem_print(root, roots, nroots);
         }
     }
     if (found) unmap(found);
@@ -56391,7 +56403,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(live_held); Z(live_quiet); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);

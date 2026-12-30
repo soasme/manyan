@@ -30,6 +30,6 @@ State 5: <Spin line 13, col 9 to line 13, col 49 of module violation_before_inva
 
 Back to state 4: <Spin line 13, col 9 to line 13, col 49 of module violation_before_invariant>
 
-1724 states generated, 1035 distinct states found, 6 states left on queue.
-The depth of the complete state graph search is 174.
+6874 states generated, 4125 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 689.
 exit 13

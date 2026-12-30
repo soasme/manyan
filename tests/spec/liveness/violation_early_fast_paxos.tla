@@ -1,9 +1,8 @@
 ---- MODULE violation_early_fast_paxos ----
 \* tlaplus/Examples' SimplifiedFastPaxos (59fd4c8, MIT) with a property it
-\* violates, on fewer replicas: successors are slow to compute, and Manyan
-\* reported the violation only after all 1563 states. It is found during
-\* the search, with states still queued. (#1307)
-\* semantics: TLC checks liveness by the clock, and may find it at other counts, or after the whole search
+\* violates, on fewer replicas: successors are slow to compute (#1307). Its
+\* 1563 states end before the 4096 where a violation the check at 1024 found
+\* is reported (#1989), so it is reported once the search ends.
 EXTENDS FastPaxos
 ScoutP == FastTypeOK ~> ~FastTypeOK
 ====
