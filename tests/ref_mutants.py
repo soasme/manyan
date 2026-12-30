@@ -18,6 +18,8 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
+     'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
      '{ m with defs := m.defs.filter keep, instances', '{ m with defs := m.defs, instances'),
     ("an instance after a dropped definition not moved up", 'Manyanlib/Ref/Check.lean',
@@ -221,6 +223,12 @@ MUTANTS = [
     ("LOCAL after a RECURSIVE: not LOCAL, as SANY", 'Manyanlib/Ref/Parse.lean',
      '      else if let .id x ← peek then m := { m with locals := m.locals ++ [x] }\n',
      '      else if let .id x ← peek then if !recursive.contains x then m := { m with locals := m.locals ++ [x] }\n'),
+    ("I!x of a name some module has LOCAL: not undefined", 'Manyanlib/Ref/Check.lean',
+     '!exported.any (fun p => p.1 == x) && !recLocal x then', '!exported.any (fun p => p.1 == x) && !mods.any (·.locals.contains x) then'),
+    ("I!x of a module that exports nothing: not undefined", 'Manyanlib/Ref/Check.lean',
+     '(!exported.isEmpty || mods.any (·.name == i.module)) &&', '!exported.isEmpty &&'),
+    ("a name some module has LOCAL: not undefined", 'Manyanlib/Ref/Check.lean',
+     'language.contains x || recLocal x\n', 'language.contains x || mods.any (·.locals.contains x)\n'),
     ("INSTANCE N WITH c <- e without a name: c one name for all", 'Manyanlib/Ref/Check.lean',
      '    else (if p.isEmpty then i.module else p) ++ "$" ++ x\n', '    else p ++ "$" ++ x\n'),
     ("LET instance: the names bound around it not passed", 'Manyanlib/Ref/Parse.lean',

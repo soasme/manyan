@@ -2159,13 +2159,16 @@ def reachedDefs (defs : List (_root_.String × List _root_.String × Expr)) (xs 
     (defs.length + 2) xs.eraseDups
   defs.filter fun q => reached.contains q.1
 
-/-- The kinds of the operators a module's claims reach (`kindsOf`): its assumptions, and what the
+/-- The kinds of the operators a module's claims reach (`kindsOf`): its assumptions (each stands as a
+definition, so that a call it makes, `F(Nat)`, gives `F`'s parameters their kinds as a named
+assumption's body does), and what the
 configuration names to check; which operators are recursive is of all its definitions, as `modOk?` checks
 every one. One guess for the module: where two claims reach `LET`s of one name that
 need different kinds, the first's kinds stand for both. -/
 def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _root_.String × Expr)) : Kinds :=
   { kindsOf (reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
-      cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn)) with
+      cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
+      m.assumes.map fun a => ("$assume", [], a)) with
     recs := recsOf defs }
 
 /-- The order, sets and opaque definitions the `model_` theorems above
