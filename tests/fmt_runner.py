@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from spec_runner import ROOT, guarded, workers
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 TESTS = ROOT / "tests/fmt"
 PARSE_FAILED = 255   # SANY -error-codes' exit when a module does not parse
