@@ -154,7 +154,7 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   | preSet ho => rcases ho with rfl | rfl | rfl <;> simp at hm
   | prime c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
   | unchanged c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
-  | enabled _ _ c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
+  | enabled _ c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
   | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => simp at hm
 
 /-- `[A]_v` and `<<A>>_v`: `A` of the fragment, `v` too or one of `Nat`,
@@ -185,7 +185,7 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   | unchanged _ => exact .inr (.inr (.inr (.inl rfl)))
   | boxAct _ _ | boxSet _ _ => exact .inr (.inr (.inr (.inr (.inl rfl))))
   | angleAct _ _ | angleSet _ _ => exact .inr (.inr (.inr (.inr (.inr (.inl rfl)))))
-  | enabled _ _ _ => exact .inr (.inr (.inr (.inr (.inr (.inr rfl)))))
+  | enabled _ _ => exact .inr (.inr (.inr (.inr (.inr (.inr rfl)))))
   | appSelf | appMap | appFcn => exact .inl (by decide)
 
 /-- `a \in S`: `a` of the fragment, `S` of its sets, or `a` a tuple, a record or a function of set expressions. -/
@@ -1942,10 +1942,10 @@ universe is none (`w.states`), as for the model-checker's search with no univers
 theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hst : w.states = none) {k : _root_.Nat}
     (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k))) : EnabledOk M ι θ w.defs w := by
-  intro hfl hrec n N O R σ m hs ρ ρ' A v hr ce ev
+  intro hfl n N O R σ m hs ρ ρ' A v hr ce ev
   have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq]; exact hl.1
-  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := (hr.raise hfl hrec (k + 1000)).blind hb
+  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := (hr.raise hfl (k + 1000)).blind hb
   have hden : M.den ρ' (.op "ENABLED" [A]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t })) := by
     rw [den, hl.2]; rfl
   -- the answer of the search from the state `s`, which `m.cur` stands for

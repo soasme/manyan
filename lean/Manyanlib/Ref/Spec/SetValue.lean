@@ -101,12 +101,12 @@ for the set every model gives it. -/
 theorem fragment_set_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World}
     (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {e : Expr} (ce : SetE θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     SetRep M ι w n v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_set_sound h hι (w := w) rfl mo.hv (N := n) hs (.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
+  exact ev_set_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
     (Nat.le_refl _) ce ev
 
 /-- What ref gives a tuple, record or function of set expressions of the fragment in the module stands for
@@ -114,12 +114,12 @@ the function every model gives it, written out or kept unevaluated. -/
 theorem fragment_part_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World}
     (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {e : Expr} (ce : PartL θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     PartValRep M ι w n v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_part_sound h hι (w := w) rfl mo.hv (N := n) hs (.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
+  exact ev_part_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
     (Nat.le_refl _) ce ev
 
 end
@@ -154,7 +154,7 @@ theorem SetsRep.rep_of_ground (h : M.Axioms) {ι : _root_.String → U} {w : Wor
 /-- `{S1, ..., Sn}` of set expressions, where ref gives a value of it: a set of values standing for the
 sets. -/
 theorem sets_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w : World} (hw : w.defs = Δ)
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) {n N : _root_.Nat} {O R : List _root_.String}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w) {n N : _root_.Nat} {O R : List _root_.String}
     {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {bs : List Expr} {va : Val}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : n ≤ N) (cbs : ∀ b ∈ bs, SetE θ O R b)
     (ea : (tie Oracle.exec w n).ev σ ρ (.op "{}" bs) = .ok va) :
@@ -166,7 +166,7 @@ theorem sets_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w
   · rw [e1] at ea; cases ea
   rw [e1] at ea; cases ea
   have ihB : ∀ e v, SetE θ O R e → (tie Oracle.exec w n').ev σ ρ e = .ok v → SetRep M ι w n' v (M.den ρ' e m) :=
-    fun e v ce ee => ev_set_sound h hι hw hv hs hr (by omega) ce ee
+    fun e v ce ee => ev_set_sound h hι hw hv hE hs hr (by omega) ce ee
   obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "{}" ∈ setOps by decide) e1
     fun d hd vd ed => (ihB d vd (cbs d hd) ed).force _
   obtain ⟨hl, hv'⟩ := mapM_getElem e2
@@ -207,7 +207,7 @@ theorem model_setvalue {θ : Kinds} {e : Expr} (hc : setE? θ [] [] e = true) {v
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have r : SetRep M ι {} _ v (M.sem [] [] e m) := fragment_set_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl hs (setE?_sound hc) ev
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (setE?_sound hc) ev
   have r' := r.rep_of_ground (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
 
@@ -225,7 +225,7 @@ theorem model_partvalue {θ : Kinds} {e : Expr} (hc : partE? θ [] [] e = true) 
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have r : PartValRep M ι {} _ v (M.sem [] [] e m) := fragment_part_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl hs (.part (partE?_sound' hc)) ev
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (.part (partE?_sound' hc)) ev
   have r' := r.rep hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
 
@@ -256,7 +256,7 @@ theorem model_setsvalue {θ : Kinds} {e : Expr} (hc : setsE? θ [] [] e = true) 
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
-  obtain ⟨out, K, rfl, rs⟩ := sets_rep hM hι (w := {}) (Δ := []) (N := _) rfl mo.hv hs
+  obtain ⟨out, K, rfl, rs⟩ := sets_rep hM hι (w := {}) (Δ := []) (N := _) rfl mo.hv (enabledOk_blind rfl rfl rfl) hs
     (.nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)) (Nat.le_refl _) cbs ev
   have r' := rs.rep_of_ground hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩

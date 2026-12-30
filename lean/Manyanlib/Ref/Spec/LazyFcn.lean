@@ -106,12 +106,12 @@ theorem LRep.eq_any (h : M.Axioms) (hι : M.Fresh ι) {K k da db : _root_.Nat} {
 /-! ## Definitions of sets, and of functions whose values are sets -/
 
 section Walk
-variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
-include hw hv
+variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
+include hw hv hE
 
 /-- Each expression of the fragment ref evaluates stands for its value, at every depth. -/
-theorem soundBelow_all (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} (K : _root_.Nat) : SoundBelow M ι θ Δ w K :=
-  fun j _ N' hj' {_ _} _ _ hs _ _ _ _ hr ce ev => ev_sound h hι hw hv hs hr hj' ce ev
+theorem soundBelow_all (h : M.Axioms) (hι : M.Fresh ι) (K : _root_.Nat) : SoundBelow M ι θ Δ w K :=
+  fun j _ N' hj' {_ _} _ _ hs _ _ _ _ hr ce ev => ev_sound h hι hw hv hE hs hr hj' ce ev
 
 end Walk
 
@@ -247,11 +247,11 @@ def topF? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _
   | _ => false
 
 section Walk
-variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
-include hw hv
+variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
+include hw hv hE
 
 /-- The value of an operand the walk reads at depth `1` stands for the expression's meaning. -/
-theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_root_.String × _root_.Nat)}
+theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n K N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
@@ -260,9 +260,9 @@ theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (
     (ev : (tie Oracle.exec w n).ev σ [] x = .ok v) : LRep M ι w K 1 v (M.den ρ' x m) := by
   unfold operand? at hx
   rcases Bool.or_eq_true_iff.1 hx with hx | hx
-  · exact lazyE_rep hw hv h hι x 1 n K N hs hr hD hnK hKN hx ev
-  · exact LRep.of_setRep ((ev_both h hι hw hv n).2 N K O R σ m hs [] ρ' x v hr hnK hKN
-      (soundBelow_all hw hv h hι K) (setE?_sound hx) ev)
+  · exact lazyE_rep hw hv hE h hι x 1 n K N hs hr hD hnK hKN hx ev
+  · exact LRep.of_setRep ((ev_both h hι hw hv hE n).2 N K O R σ m hs [] ρ' x v hr hnK hKN
+      (soundBelow_all hw hv hE h hι K) (setE?_sound hx) ev)
 
 end Walk
 
@@ -286,11 +286,11 @@ theorem fcnName_part (h : M.Axioms) {Ls : List (_root_.String × _root_.Nat)} {j
   exact .inr (LRep.lazyPart (hD p hp j j σ m (Nat.le_refl _) hs _ ev))
 
 section Walk
-variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
-include hw hv
+variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
+include hw hv hE
 
 /-- `a = b` and `a # b` of what `topF?` reads: where ref answers, the model has the answer. -/
-theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_root_.String × _root_.Nat)}
+theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
@@ -334,13 +334,13 @@ theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
         (∀ {r : Bool}, (tie Oracle.exec w j).eq va vb = .ok r →
           Rep M ι (.bool r) (M.eq (M.den ρ' a m) (M.den ρ' b m))) := by
       rcases hab with (⟨ha, hb⟩ | ⟨ha, hb⟩) | ⟨ha, hb⟩
-      · have ra := operand_lrep hw hv h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) ha ea'
-        have rb := operand_lrep hw hv h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) hb eb'
+      · have ra := operand_lrep hw hv hE h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) ha ea'
+        have rb := operand_lrep hw hv hE h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) hb eb'
         exact ⟨ra.force _, rb.force _, fun e => LRep.eq_any h hι ra rb e⟩
       · have ra := fcnName_part h hs hD hF ha ea'
-        have rb := ev_part_sound h hι hw hv hs hr (by omega : j ≤ N) (.part (partE?_sound' hb)) eb'
+        have rb := ev_part_sound h hι hw hv hE hs hr (by omega : j ≤ N) (.part (partE?_sound' hb)) eb'
         exact ⟨ra.force _, rb.force _, fun e => PartValRep.eq h hι ra rb e⟩
-      · have ra := ev_part_sound h hι hw hv hs hr (by omega : j ≤ N) (.part (partE?_sound' ha)) ea'
+      · have ra := ev_part_sound h hι hw hv hE hs hr (by omega : j ≤ N) (.part (partE?_sound' ha)) ea'
         have rb := fcnName_part h hs hD hF hb eb'
         exact ⟨ra.force _, rb.force _, fun e => PartValRep.eq h hι ra rb e⟩
     simp only [List.mapM_cons, List.mapM_nil, hfa, hfb, bind, Except.bind, pure, Except.pure] at e5
@@ -348,7 +348,7 @@ theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
   · rw [e2] at e5; cases e5
 
 /-- `DOMAIN f` of a function kept unevaluated, or written out, that `lazyE?` reads. -/
-theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_root_.String × _root_.Nat)}
+theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n K N d : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
@@ -364,7 +364,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List 
     unfold Ctx.op; rw [hl]; rfl
   rw [hop] at e5
   have rf : ∀ vf, (tie Oracle.exec w j).ev σ [] f = .ok vf → LRep M ι w K d vf (M.den ρ' f m) := fun vf ef =>
-    lazyE_rep hw hv h hι f d j K N hs hr hD (by omega) hKN hf ef
+    lazyE_rep hw hv hE h hι f d j K N hs hr hD (by omega) hKN hf ef
   obtain ⟨vs, e2, e3⟩ := strictOp_vals (by decide) e5 fun b hb vb eb => by
     simp only [List.mem_singleton] at hb; subst hb
     exact (rf vb eb).force _
@@ -373,7 +373,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List 
   exact LRep.domain h (rf vf ef) e4
 
 /-- `a \in DOMAIN f` and `a \notin DOMAIN f` of an expression `a` of the fragment and a function `lazyE?` reads. -/
-theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_root_.String × _root_.Nat)}
+theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
@@ -400,15 +400,15 @@ theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
   have rS : ∀ vS, (tie Oracle.exec w j).ev σ [] (.op "DOMAIN" [f]) = .ok vS →
       SetRep M ι w j vS (M.DOMAIN (M.den ρ' f m)) := fun vS eS => by
     rcases hf with hf | hf
-    · exact domain_setRep hw hv h hι hs hr hD (Nat.le_refl _) (by omega) hf eS
-    · exact domain_setRep hw hv h hι hs hr hD (Nat.le_refl _) (by omega) hf eS
+    · exact domain_setRep hw hv hE h hι hs hr hD (Nat.le_refl _) (by omega) hf eS
+    · exact domain_setRep hw hv hE h hι hs hr hD (Nat.le_refl _) (by omega) hf eS
   obtain ⟨vs, e2, e3⟩ := strictOp_vals (by rcases ho with rfl | rfl <;> decide) e5 fun b hb vb eb => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
     rcases hb with rfl | rfl
-    · exact force_ground _ (ev_sound h hι hw hv hs hr (by omega) (core?_sound ha) eb).1
+    · exact force_ground _ (ev_sound h hι hw hv hE hs hr (by omega) (core?_sound ha) eb).1
     · exact (rS vb eb).force _
   obtain ⟨va, vS, ea, eS, rfl⟩ := mapM_two e2
-  obtain ⟨ga, wa, ea'⟩ := ev_sound h hι hw hv hs hr (by omega) (core?_sound ha) ea
+  obtain ⟨ga, wa, ea'⟩ := ev_sound h hι hw hv hE hs hr (by omega) (core?_sound ha) ea
   have mS := (rS vS eS).memRep h hι
   have hd : M.den ρ' (.op "DOMAIN" [f]) m = M.DOMAIN (M.den ρ' f m) := by
     have ⟨_, l2D⟩ := hr.lookup_core (show "DOMAIN" ∈ coreOps by decide)
@@ -429,7 +429,7 @@ theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
     rw [holds_not, ea', ← mS j (Nat.le_refl _) va b ga wa eb]; cases b <;> simp
 
 /-- Where ref evaluates an expression `topF?` reads, its value is what the model has: in every model. -/
-theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_root_.String × _root_.Nat)}
+theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
@@ -444,7 +444,7 @@ theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_roo
     by_cases ho : (o == "=" || o == "#") = true
     · simp only [ho, ↓reduceIte] at ht
       simp only [Bool.or_eq_true, beq_iff_eq] at ho
-      exact eqTop_rep hw hv h hι hs hr hD hF hn ho ht ev
+      exact eqTop_rep hw hv hE h hι hs hr hD hF hn ho ht ev
     · simp only [ho, Bool.false_eq_true, ↓reduceIte] at ht
       by_cases ho' : (o == "\\in" || o == "\\notin") = true
       · simp only [ho', ↓reduceIte, Bool.and_eq_true] at ht
@@ -455,7 +455,7 @@ theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_roo
         | some f =>
           rw [hf] at hb
           cases domArg?_eq hf
-          exact inTop_rep hw hv h hι hs hr hD hn ho' ha (by simpa using hb) ev
+          exact inTop_rep hw hv hE h hι hs hr hD hn ho' ha (by simpa using hb) ev
       · simp [ho'] at ht
   | .bool _, ht | .int _, ht | .str _, ht | .name _, ht | .op _ [], ht | .op _ [_], ht | .op _ (_ :: _ :: _ :: _), ht
   | .record _, ht | .bind .., ht | .letIn .., ht | .except .., ht | .lambda .., ht => simp [topF?] at ht
@@ -679,11 +679,11 @@ theorem model_invariant_lazyF {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
-  exact fun V M hM ι hι => invariant_holds_lazyF (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb h hxe
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  exact fun V M hM ι hι => invariant_holds_lazyF (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hk hak hi hb h hxe
     hinv hx V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
 
@@ -752,11 +752,11 @@ theorem model_invariant_violated_lazyF {m : Module} {cfg : Config} (h3 : cfg.row
       ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
-  obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated_lazyF (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb h hinv
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated_lazyF (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hi hb h hinv
   exact ⟨e, hxe, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
 end Manyanlib.Ref.Spec.Model

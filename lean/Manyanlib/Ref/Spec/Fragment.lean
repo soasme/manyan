@@ -20,8 +20,8 @@ unevaluated (`sets`), applied only where a set may be. -/
 structure Kinds where
   params : _root_.String → List Bool
   sets : _root_.String → Bool := fun _ => false
-  /-- The recursive operators: none is an operator's argument. -/
-  recs : _root_.String → Bool := fun _ => false
+  /-- The recursive operators: none is an operator's argument (`Kinds.recs`). -/
+  recursive : _root_.String → Bool := fun _ => false
   /-- The definitions `f == [x \in S |-> e]`: functions ref keeps unevaluated, named only where
   they are applied, under `DOMAIN`, `EXCEPT`ed and compared (`FcnE`). -/
   fcns : _root_.String → Bool := fun _ => false
@@ -30,6 +30,12 @@ structure Kinds where
   flat : Bool := false
 
 instance : CoeFun Kinds (fun _ => _root_.String → List Bool) := ⟨Kinds.params⟩
+
+/-- The recursive operators: none where the module has none (`flat`). -/
+def Kinds.recs (θ : Kinds) (x : _root_.String) : Bool := !θ.flat && θ.recursive x
+
+theorem Kinds.recs_flat {θ : Kinds} (h : θ.flat = true) (x : _root_.String) : θ.recs x = false := by
+  simp [Kinds.recs, h]
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ : Env} {Δ' : Scope U} (h : M.Axioms)
 include h
@@ -412,7 +418,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       y ∉ exceptNames → y ∉ R → SetE θ O R s → Core θ O R e → ¬ Mentions "$self" e → Core θ (x :: O) (x :: R) body →
       Core θ O R (.letIn x [] (.bind .fcn y s e) body)
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
-  | enabled {O R y} : θ.flat = true → (∀ x, θ.recs x = false) → Core θ O R y → Core θ O R (.op "ENABLED" [y])
+  | enabled {O R y} : θ.flat = true → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
   | angleAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "<<A>>_" [a, v])
@@ -854,13 +860,13 @@ theorem DefsRep.raise (hrec : ∀ x, θ.recs x = false) {N N' : _root_.Nat} {Δ'
 omit h in
 /-- Where the module has no recursive function or operator (`Kinds.flat`), what names stand for does not depend on the
 depth. -/
-theorem EnvRep.raise (hflat : θ.flat = true) (hrec : ∀ x, θ.recs x = false) {w N O R} {ρ : Env} {ρ' : Scope U}
+theorem EnvRep.raise (hflat : θ.flat = true) {w N O R} {ρ : Env} {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (N' : _root_.Nat) : EnvRep M ι θ Δ w N' O R ρ ρ' := by
   induction hr with
-  | nil hD => exact .nil (hD.raise hrec)
+  | nil hD => exact .nil (hD.raise (θ.recs_flat hflat))
   | val hx hR r _ ih => exact .val hx hR r ih
   | expr hx hR cd _ _ ih0 ih => exact .expr hx hR cd ih0 ih
-  | op hx hps hp hpR hks hfo hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo (hG.raise hrec) cd ih0 ih
+  | op hx hps hp hpR hks hfo hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo (hG.raise (θ.recs_flat hflat)) cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
   | fcn _ _ hfl => exact absurd hfl (by simp [hflat])
@@ -872,7 +878,7 @@ omit h in
 is the search of a world with no answer of its own, at a depth of its own (`enabledAt`): not one `eval_rep`'s
 induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
 def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
-  θ.flat = true → (∀ x, θ.recs x = false) → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+  θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)
 
@@ -1475,7 +1481,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
           have hq := (hk j _ hj rfl).2.2
           exact den_pred (hlam _ hm qs b rfl) hb (a.append qs (es.map .exp) (fun q hq' => (hq q hq').1) hfq hxq)
   | .prime ce | .unchanged ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
-  | .enabled _ _ ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
+  | .enabled _ ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
   | .boxAct ca cv | .angleAct ca cv =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
   | .boxSet ca _ | .angleSet ca _ =>
@@ -3347,7 +3353,7 @@ omit h in
 as every model has it. -/
 theorem enabledOk_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none) :
     EnabledOk M ι θ Δ w := by
-  intro _ _ n N O R σ m hs ρ ρ' A v hr ce ev
+  intro _ n N O R σ m hs ρ ρ' A v hr ce ev
   exfalso
   cases hp : σ.primed
   · exact eval_enabled_cur_blind hw hst hen hr hp ev

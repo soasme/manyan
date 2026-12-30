@@ -3543,12 +3543,12 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
       M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) (.name s) b ∧
       ¬ M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model_init (modOk?_sound hok) hc hwd hv hcon hacon
-    hst hen hd''.symm hv''.symm hi hb h hx
+    hst hen hd''.symm hv''.symm rfl hen₁ hi hb h hx
   obtain ⟨F, hF, hinit, hbox, hfair⟩ := mkModel_spec hmd hs
   refine ⟨e, f, hxe, trace, j, hj, hf, fun ha he hS hpl V M hM ι hι => ?_⟩
   obtain ⟨h0, h0', hsteps, hcalm, hsat⟩ := hn (ha.imp fun _ ⟨h1, h2⟩ =>
