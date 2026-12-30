@@ -3589,8 +3589,7 @@ static int bk_follow(const char *root, char at[PATH_MAX], const char *target, in
         if (!n || (n == 1 && *c == '.')) continue;
         if (n == 2 && c[0] == '.' && c[1] == '.') {
             if (!was) return 0;
-            char *up = strrchr(at, '/');
-            *(up ? up : at) = 0;
+            bk_up(at);
             continue;
         }
         if (snprintf(at + was, PATH_MAX - was, "%s%.*s", was ? "/" : "", (int)n, c) >= (int)(PATH_MAX - was)) return 0;
