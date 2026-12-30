@@ -2032,7 +2032,8 @@ static const char *__null_terminated _Nullable tl_module_file(const char *__null
 }
 
 /* A version tag: v?N(.N(.N)?)? */
-static int tl_version(const char *s, long long v[3]) {
+__unsafe static int tl_version(const char *text, long long v[3]) {   /* scans a string by hand */
+    const char *s = __unsafe_null_terminated_to_indexable(text);
     v[0] = v[1] = v[2] = 0;
     s += *s == 'v';
     for (int i = 0; i < 3; i++) {
@@ -2052,7 +2053,8 @@ static int tl_compare(const long long a[3], const long long b[3]) {
 }
 
 /* Whether v satisfies every comparator of range. */
-static int tl_in_range(const char *range, const long long v[3]) {
+__unsafe static int tl_in_range(const char *text, const long long v[3]) {
+    const char *range = __unsafe_null_terminated_to_indexable(text);
     int in = 1, lower = 0;
     for (const char *p = range + strspn(range, " "); *p; p += strspn(p, " ")) {
         char *word = cli_strndup(p, strcspn(p, " "));
@@ -2060,7 +2062,7 @@ static int tl_in_range(const char *range, const long long v[3]) {
         size_t nop = strspn(word, "^<>=");
         char *op = cli_strndup(word, nop);
         long long x[3];
-        if (!tl_version(word + nop, x)) tl_die("not a version range: \"%s\"", range);
+        if (!tl_version(word + nop, x)) tl_die("not a version range: \"%s\"", text);
         int c = tl_compare(v, x);
         if (!strcmp(op, "^")) {
             long long up[3] = {x[0] ? x[0] + 1 : 0, x[0] ? 0 : x[1] + 1, 0};
@@ -2068,17 +2070,19 @@ static int tl_in_range(const char *range, const long long v[3]) {
         } else if (!*op) in &= !c, lower = 1;
         else if (!strcmp(op, ">=")) in &= c >= 0, lower = 1;
         else if (!strcmp(op, "<")) in &= c < 0;
-        else tl_die("not a version range: \"%s\"", range);
+        else tl_die("not a version range: \"%s\"", text);
     }
-    if (!lower) tl_die("a version range needs a lower bound, ^, >= or a version: \"%s\"", range);
+    if (!lower) tl_die("a version range needs a lower bound, ^, >= or a version: \"%s\"", text);
     return in;
 }
 
 /* The source a URL names, the same for its https, ssh and user@host: forms. */
-static char *tl_source(const char *url) {
-    const char *scheme = strstr(url, "://"), *p = scheme ? scheme + 3 : url;
+__unsafe static char *tl_source(const char *text) {
+    const char *url = __unsafe_null_terminated_to_indexable(text);
+    const char *found = strstr(url, "://") ? __unsafe_null_terminated_to_indexable(strstr(url, "://")) : NULL;
+    const char *scheme = found, *p = scheme ? scheme + 3 : url;
     if (!strncmp(url, "file:", 5)) p = url;
-    else if (strcspn(p, "@") < strcspn(p, "/:")) p = strchr(p, '@') + 1;
+    else if (strcspn(p, "@") < strcspn(p, "/:")) p += strcspn(p, "@") + 1;
     char *s = cli_strdup(p), *colon = scheme ? NULL : strchr(s, ':');
     if (colon) *colon = '/';
     size_t n = strlen(s);
@@ -2089,7 +2093,8 @@ static char *tl_source(const char *url) {
 
 /* Whether a part of s, split at /, : and @, starts with -, which git or ssh
    would take as an option. */
-static int tl_dashed(const char *s) {
+__unsafe static int tl_dashed(const char *text) {
+    const char *s = __unsafe_null_terminated_to_indexable(text);
     for (const char *p = s;; p++) {
         if (*p == '-' && (p == s || strchr("/:@", p[-1]))) return 1;
         if (!*p) return 0;
@@ -2102,107 +2107,137 @@ static int tl_url(const char *url, int local) {
     if (!strncmp(url, "https://", 8) || !strncmp(url, "ssh://", 6)) return 1;
     if (!strncmp(url, "file://", 7)) return local;
     const char *colon = strchr(url, ':'), *at = strchr(url, '@');
-    return colon && at && at < colon && !strstr(url, "://") && !memchr(url, '/', (size_t)(colon - url));
+    return colon && at && at < colon && !strstr(url, "://") && strcspn(url, "/") >= (size_t)(colon - url);
 }
 
 /* A project's manifest and, of a workspace, its members' (rel: the directory
    from the root, "" the root's own, which is v[0]). */
 typedef struct { const char *rel; CliJson *manifest; } TlMember;
 
-typedef struct { const char *root; int workspace; TlMember *v; int n; } TlWorkspace;
+typedef struct { const char *root; int workspace; TlMember *__counted_by(n) v; int n; } TlWorkspace;
 
 /* The manifest of the directory dir, or NULL. */
-static CliJson *tl_peek(const char *dir) {
+static CliJson *_Nullable tl_peek(const char *dir) { __unsafe {
     char *path = tl_cat("%stlasm.json", dir), *text = tl_read_manifest(path);
     return text ? tl_parse(text, path) : NULL;
-}
+}}
 
 /* The directory of member rel, as a prefix of a path. */
 static const char *tl_dir(const TlWorkspace *w, const char *rel) { return *rel ? tl_cat("%s%s/", w->root, rel) : w->root; }
 
 /* Adds to out the directories under the root that pattern names from rel. */
-static void tl_expand(const char *root, const char *rel, const char *pattern, char ***out, int *n) {
+typedef struct { const char *__null_terminated *__counted_by(n) v; int n; } TlDirs;   /* directories */
+__unsafe static void tl_add_dir(TlDirs *out, const char *__null_terminated dir) {
+    size_t size = sizeof *out->v * (size_t)(out->n + 1);
+    const char *__null_terminated *v = __unsafe_forge_bidi_indexable(const char *__null_terminated *, cli_realloc(out->v, size), size);
+    v[out->n] = dir;
+    out->v = v, out->n++;
+}
+/* Scans pattern and reads directories by hand. */
+__unsafe static void tl_expand(const char *root, const char *rel, const char *glob, TlDirs *out) {
+    const char *pattern = __unsafe_null_terminated_to_indexable(glob);
     size_t len = strcspn(pattern, "/");
     const char *rest = pattern[len] ? pattern + len + 1 : NULL;
-    char *part = cli_strndup(pattern, len);
+    const char *__null_terminated part = cli_string(cli_strndup(pattern, len));
     if (!strchr(part, '*')) {
-        char *next = *rel ? tl_cat("%s/%s", rel, part) : part;
-        if (rest) tl_expand(root, next, rest, out, n);
-        else *out = cli_realloc(*out, sizeof **out * (size_t)(*n + 1)), (*out)[(*n)++] = next;
+        const char *__null_terminated next = *rel ? tl_cat("%s/%s", rel, part) : part;
+        if (rest) tl_expand(root, next, rest, out);
+        else tl_add_dir(out, next);
         return;
     }
     char *at = tl_cat("%s%s", root, rel);
     DIR *d = opendir(*at ? at : ".");
     for (struct dirent *e; d && (e = readdir(d));) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !cli_tl_glob(part, e->d_name)) continue;
-        char *next = *rel ? tl_cat("%s/%s", rel, e->d_name) : cli_strdup(e->d_name);
+        const char *__null_terminated next = *rel ? tl_cat("%s/%s", rel, e->d_name) : cli_string(cli_strdup(e->d_name));
         struct stat st;
         if (stat(tl_cat("%s%s", root, next), &st) || !S_ISDIR(st.st_mode)) continue;
-        if (rest) tl_expand(root, next, rest, out, n);
-        else *out = cli_realloc(*out, sizeof **out * (size_t)(*n + 1)), (*out)[(*n)++] = next;
+        if (rest) tl_expand(root, next, rest, out);
+        else tl_add_dir(out, next);
     }
     if (d) closedir(d);
 }
 
-static int tl_by_rel(const void *a, const void *b) { return strcmp(((const TlMember *)a)->rel, ((const TlMember *)b)->rel); }
+__unsafe static int tl_by_rel(const void *a, const void *b) { return strcmp(((const TlMember *)a)->rel, ((const TlMember *)b)->rel); }
+
+static int tl_is_2(CliJson *manifest) {
+    CliJson *_Nullable tlasm = cli_json_get(manifest, "tlasm");
+    return tlasm && tlasm->num == 2;
+}
 
 /* A manifest with a path dependency says "tlasm": 2, checked as it is read:
    a lock that is current resolves nothing. */
 static void tl_path_version(CliJson *manifest, const char *rel) {
     for (int dev = 0; dev < 2; dev++) {
-        CliJson *t = cli_json_get(manifest, dev ? "devDependencies" : "dependencies");
+        CliJson *_Nullable t = cli_json_get(manifest, dev ? "devDependencies" : "dependencies");
         for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
-            if (cli_json_get(t->v[i], "path") && cli_json_get(manifest, "tlasm")->num != 2)
+            if (cli_json_get(cli_json_at(t, i), "path") && !tl_is_2(manifest))
                 tl_die("%s%stlasm.json: a path dependency needs \"tlasm\": 2", rel, *rel ? "/" : "");
     }
 }
 
+static TlMember *tl_member(const TlWorkspace *w, int i) {
+    if (i < 0 || i >= w->n) tl_die("no such workspace member");
+    return &w->v[i];
+}
+/* The k-th of dirs. */
+static const char *__null_terminated tl_dir_at(const TlDirs *dirs, int k) {
+    if (k < 0 || k >= dirs->n) tl_die("no such directory");
+    return dirs->v[k];
+}
+__unsafe static void tl_add_member(TlWorkspace *w, const char *rel, CliJson *manifest) {
+    size_t size = sizeof *w->v * (size_t)(w->n + 1);
+    TlMember *v = __unsafe_forge_bidi_indexable(TlMember *, cli_realloc(w->v, size), size);
+    v[w->n] = (TlMember){rel, manifest};
+    w->v = v, w->n++;
+}
+__unsafe static void tl_sort_members(TlWorkspace *w) { qsort(w->v + 1, (size_t)(w->n - 1), sizeof *w->v, tl_by_rel); }
+
 /* The project at root, its manifest given, and its workspace's members. */
 static TlWorkspace tl_workspace(const char *root, CliJson *manifest) {
-    TlWorkspace w = {.root = root, .v = cli_alloc(sizeof *w.v), .n = 1};
-    w.v[0] = (TlMember){"", manifest};
+    TlWorkspace w = {.root = root};
+    tl_add_member(&w, "", manifest);
     tl_path_version(manifest, "");
-    CliJson *ws = cli_json_get(manifest, "workspace");
+    CliJson *_Nullable ws = cli_json_get(manifest, "workspace");
     if (!ws) return w;
     w.workspace = 1;
-    if (cli_json_get(manifest, "tlasm")->num != 2) tl_die("tlasm.json: a \"workspace\" needs \"tlasm\": 2");
-    CliJson *members = cli_json_get(ws, "members"), *exclude = cli_json_get(ws, "exclude");
+    if (!tl_is_2(manifest)) tl_die("tlasm.json: a \"workspace\" needs \"tlasm\": 2");
+    CliJson *__single _Nullable members = cli_json_get(ws, "members"), *__single _Nullable exclude = cli_json_get(ws, "exclude");
     if (!members || members->kind != 'a' || (exclude && exclude->kind != 'a')) tl_die("tlasm.json: \"workspace\" takes a \"members\" array, and an \"exclude\" one if wanted");
-    for (CliJson *list = members; list; list = list == members ? exclude : NULL)
+    for (CliJson *__single _Nullable list = members; list; list = list == members ? exclude : NULL)
         for (int i = 0; i < list->n; i++)
-            if (list->v[i]->kind != 's' || !tl_file(list->v[i]->s)) tl_die("tlasm.json: \"workspace\" lists what is not a path under the root");
+            if (cli_json_at(list, i)->kind != 's' || !tl_file(cli_string(cli_json_at(list, i)->s))) tl_die("tlasm.json: \"workspace\" lists what is not a path under the root");
     for (int i = 0; i < members->n; i++) {
-        const char *pattern = members->v[i]->s;
-        char **dirs = NULL;
-        int ndirs = 0;
-        tl_expand(root, "", pattern, &dirs, &ndirs);
-        for (int k = 0; k < ndirs; k++) {
-            int seen = cli_tl_matches(exclude, dirs[k]);
-            for (int j = 0; j < w.n; j++) seen |= !strcmp(w.v[j].rel, dirs[k]);
+        const char *__null_terminated pattern = cli_string(cli_json_at(members, i)->s);
+        TlDirs dirs = {0};
+        tl_expand(root, "", pattern, &dirs);
+        for (int k = 0; k < dirs.n; k++) {
+            const char *__null_terminated dir_k = tl_dir_at(&dirs, k);
+            int seen = exclude && cli_tl_matches(exclude, dir_k);
+            for (int j = 0; j < w.n; j++) seen |= !strcmp(tl_member(&w, j)->rel, dir_k);
             if (seen) continue;
-            const char *dir = tl_dir(&w, dirs[k]);
-            CliJson *m = tl_peek(dir);
+            const char *dir = tl_dir(&w, dir_k);
+            CliJson *_Nullable m = tl_peek(dir);
             if (!m && strchr(pattern, '*')) continue;
-            if (!m) tl_die("workspace member %s has no tlasm.json", dirs[k]);
-            if (cli_json_get(m, "workspace")) tl_die("%s/tlasm.json: a workspace member cannot have a \"workspace\"", dirs[k]);
+            if (!m) tl_die("workspace member %s has no tlasm.json", dir_k);
+            if (cli_json_get(m, "workspace")) tl_die("%s/tlasm.json: a workspace member cannot have a \"workspace\"", dir_k);
             struct stat st;
-            if (!lstat(tl_cat("%stlasm.lock", dir), &st)) tl_die("%s/tlasm.lock: a workspace has one lock, at its root; delete this one", dirs[k]);
-            tl_path_version(m, dirs[k]);
-            w.v = cli_realloc(w.v, sizeof *w.v * (size_t)(w.n + 1));
-            w.v[w.n++] = (TlMember){dirs[k], m};
+            if (!lstat(tl_cat("%stlasm.lock", dir), &st)) tl_die("%s/tlasm.lock: a workspace has one lock, at its root; delete this one", dir_k);
+            tl_path_version(m, dir_k);
+            tl_add_member(&w, dir_k, m);
         }
     }
-    qsort(w.v + 1, (size_t)(w.n - 1), sizeof *w.v, tl_by_rel);
+    tl_sort_members(&w);
     for (int i = 0; i < w.n; i++)
         for (int k = 0; k < i; k++) {
-            const char *a = cli_json_str(w.v[k].manifest, "name"), *b = cli_json_str(w.v[i].manifest, "name");
-            if (a && b && !strcmp(a, b)) tl_die("%s and %s are both named %s", *w.v[k].rel ? w.v[k].rel : "the root", w.v[i].rel, a);
+            const char *a = cli_json_str(tl_member(&w, k)->manifest, "name"), *b = cli_json_str(tl_member(&w, i)->manifest, "name");
+            if (a && b && !strcmp(a, b)) tl_die("%s and %s are both named %s", *tl_member(&w, k)->rel ? tl_member(&w, k)->rel : "the root", tl_member(&w, i)->rel, a);
         }
     return w;
 }
 
 /* The member at the directory path, or -1. */
-static int tl_member_at(const TlWorkspace *w, const char *path) {
+__unsafe static int tl_member_at(const TlWorkspace *w, const char *path) { __unsafe {
     char real[PATH_MAX], other[PATH_MAX];
     if (!realpath(*path ? path : ".", real)) return -1;
     for (int i = 0; i < w->n; i++) {
@@ -2210,7 +2245,7 @@ static int tl_member_at(const TlWorkspace *w, const char *path) {
         if (realpath(*dir ? dir : ".", other) && !strcmp(real, other)) return i;
     }
     return -1;
-}
+}}
 
 typedef struct {
     int member;                                   /* 1 + the member a "path" names, or 0 */
