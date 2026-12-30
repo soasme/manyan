@@ -142,6 +142,22 @@ def static_site(m, sites):
     wipe(m)
 
 
+def exits_zero(m, sites):
+    """A build whose entry has violation_exit_code 0 is said to be one, when it
+    is installed, run or pinned; another is not."""
+    a = sites("z")
+    publish(a, entry(a, "tlc", "1.5.7", violation_exit_code=0), entry(a, "tlc", "1.8.0"))
+    d = project(m, "zero", a)
+    said = "tlc 1.5.7 exits 0 even on a violation"
+    for args in (["-backend", "tlc@1.5.7", "Spec"], ["-backend", "tlc@1.5.7", "Spec"],
+                 ["-backend-install", "tlc@1.5.7"], ["-backend-pin", "tlc@1.5.7"]):   # fresh, then installed
+        out = m.run(*args, cwd=d)
+        check(out.count(said) == 1, f"{args}: {out}")
+    for args in (["-backend", "tlc@1.8.0", "Spec"], ["-backend-install", "tlc@1.8.0"]):
+        out = m.run(*args, cwd=d)
+        check("exits 0" not in out, f"{args}: {out}")
+
+
 def pin_and_lock(m, sites):
     """A pin is a digest, the lock names where to look first, a registry that
     serves other bytes is passed over, and only with an override's registries."""
@@ -519,8 +535,8 @@ def main():
                            check=True, capture_output=True)
         no_https = sys.platform == "darwin" and untrusted(manyan, tmp / "probe", (cert, key))
         check(not (no_https and given), "the certificate of BACKEND_REGISTRY_CERT is not trusted")
-        for case in (static_site, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
-            if no_https and case not in (default_upstream, default_registry, trace):
+        for case in (static_site, exits_zero, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
+            if no_https and case not in (exits_zero, default_upstream, default_registry, trace):
                 print(f"skip {case.__name__}: this build trusts only the keychain's certificates")
                 continue
             base = tmp / case.__name__

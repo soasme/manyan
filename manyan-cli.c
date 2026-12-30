@@ -3214,7 +3214,7 @@ static int tlasm_command(int argc, char **argv) {
 #define BK_INDEX "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json"
 
 /* A checker of the index (where: its URL) or an installed one (its directory). */
-typedef struct { char *name, *version, *release, *sha, *where; CliJson *up; } BkChecker;   /* up: an upstream's own file, its registry entry */
+typedef struct { char *name, *version, *release, *sha, *where; CliJson *up; int exits_zero; } BkChecker;   /* up: an upstream's own file, its registry entry */
 typedef struct { BkChecker *v; int n; char *release; int local; CliJson *all; } BkList;   /* all: an index's artifacts, every system's */
 
 static _Noreturn void bk_die(const char *fmt, ...) {
@@ -3362,6 +3362,17 @@ static const char *bk_read_dir(void) {
 /* The index of the target's checkers: the latest release's, or release's, which
    a pin names for a version later releases no longer have. With no release in
    the list where need is 0 and it cannot be had. */
+/* Whether a build's entry, or the install of it, says it exits 0 where it
+   finds a violation: TLC 1.5.6 and 1.5.7. */
+static int bk_exits_zero(CliJson *entry) {
+    CliJson *code = cli_json_get(entry, "violation_exit_code");
+    return code && code->kind == 'n' && !code->num;
+}
+
+static void bk_warn_exit(const BkChecker *c) {
+    if (c->exits_zero) fprintf(stderr, "manyan: %s %s exits 0 even on a violation: read the verdict from its output\n", c->name, c->version);
+}
+
 static BkList bk_index_if(const char *release, int need) {
     const char *url = bk_index_url(release);
     char *file = tl_cat("%s/index.json", bk_read_dir());
@@ -3382,7 +3393,7 @@ static BkList bk_index_if(const char *release, int need) {
         if (strcmp(t, bk_target())) continue;
         if (!bk_word(c) || !bk_word(v) || strlen(s) != 64 || strspn(s, "0123456789abcdef") != 64) bk_die("%s has a bad entry for %s", url, c);
         l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-        l.v[l.n++] = (BkChecker){cli_strdup(c), cli_strdup(v), l.release, cli_strdup(s), cli_strdup(u), NULL};
+        l.v[l.n++] = (BkChecker){cli_strdup(c), cli_strdup(v), l.release, cli_strdup(s), cli_strdup(u), NULL, bk_exits_zero(e)};
     }
     return l;
 }
@@ -3413,7 +3424,7 @@ static BkList bk_installed(const char *name) {
             CliJson *j = text ? cli_json_parse(&p, 0) : NULL;
             if (!j || !cli_json_str(j, "checker") || !cli_json_str(j, "version") || !cli_json_str(j, "release") || !cli_json_str(j, "sha256") || strcmp(cli_json_str(j, "checker"), t->d_name)) continue;
             l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-            l.v[l.n++] = (BkChecker){cli_strdup(cli_json_str(j, "checker")), cli_strdup(cli_json_str(j, "version")), cli_strdup(cli_json_str(j, "release")), cli_strdup(cli_json_str(j, "sha256")), dir, NULL};
+            l.v[l.n++] = (BkChecker){cli_strdup(cli_json_str(j, "checker")), cli_strdup(cli_json_str(j, "version")), cli_strdup(cli_json_str(j, "release")), cli_strdup(cli_json_str(j, "sha256")), dir, NULL, bk_exits_zero(j)};
         }
         if (d) closedir(d);
     }
@@ -3584,6 +3595,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
             if (run->v[i]->kind == 's') put_string(&marker, i ? ", " : ""), put_json_string(&marker, run->v[i]->s);
         put_string(&marker, "]");
     }
+    if (c->exits_zero) put_string(&marker, ", \"violation_exit_code\": 0");
     put_string(&marker, "}\n");
     tl_save(tl_cat("%s/installed.json", x), marker.s, marker.n);
     bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
@@ -3593,7 +3605,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
         if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
         if (cli_remove(where)) bk_die("cannot remove %s, which is not this install", where);
     }
-    return (BkChecker){c->name, c->version, index->release, c->sha, where, NULL};
+    return (BkChecker){c->name, c->version, index->release, c->sha, where, NULL, c->exits_zero};
 }
 
 /* The version the project pins for name, and the release that has it, if it
@@ -3688,7 +3700,7 @@ static BkChecker *bk_registered(BkList *index, const char *name, const char *ver
     if (!hosted && !(format && path && ((!strcmp(format, "binary") && !*path) || (!strcmp(format, "tar.gz") && bk_inside(path)))))
         bk_die("the registry's %s %s has a format or path this manyan cannot install", name, version);
     *index = (BkList){cli_realloc(NULL, sizeof *index->v), 1, cli_strdup(release), local, NULL};
-    index->v[0] = (BkChecker){cli_strdup(name), cli_strdup(version), index->release, cli_strdup(cli_json_str(found, "sha256")), cli_strdup(url), hosted ? NULL : found};
+    index->v[0] = (BkChecker){cli_strdup(name), cli_strdup(version), index->release, cli_strdup(cli_json_str(found, "sha256")), cli_strdup(url), hosted ? NULL : found, bk_exits_zero(found)};
     return &index->v[0];
 }
 
@@ -3888,7 +3900,7 @@ static int reg_try(CliJson *e, BkChecker *installed) {
     static char *scratch;
     static int count;
     const char *url = reg_url(cli_json_str(e, "url")), *sha = cli_json_str(e, "sha256");
-    BkChecker c = {cli_strdup(cli_json_str(e, "checker")), cli_strdup(cli_json_str(e, "version")), "registry", cli_strdup(sha), (char *)url, e};
+    BkChecker c = {cli_strdup(cli_json_str(e, "checker")), cli_strdup(cli_json_str(e, "version")), "registry", cli_strdup(sha), (char *)url, e, bk_exits_zero(e)};
     BkChecker *have = bk_have(&c);
     if (have) return *installed = *have, reg_from = reg_base, 1;
     if (!scratch) bk_mkdirs(bk_dir()), scratch = bk_scratch(bk_dir());
@@ -4353,6 +4365,7 @@ static int bk_run(int argc, char **argv) {
     } else args[n++] = exe;
     for (int i = 0; i < a.n; i++) args[n++] = a.v[i];
     args[n] = NULL;
+    bk_warn_exit(&c);
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
     int status = bk_exec(args, scan, tail);
@@ -4423,6 +4436,7 @@ static void bk_pin_write(const char *name, const char *version) {
         if (!strcmp(c.release, "registry"))
             bk_die("the installed %s %s is of a registry this project does not name: name it, or run -backend-remove %s@%s", name, c.version, name, c.version);
     }
+    bk_warn_exit(&c);
     CliJson *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = cli_json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
@@ -4626,6 +4640,7 @@ static int bk_command(int argc, char **argv) {
                 BkChecker *c = bk_locate(&index, name, version, NULL, NULL);
                 i = bk_install(&index, c);
             }
+            bk_warn_exit(&i);
             printf("%s %s: %s\n", i.name, i.version, i.where);
             return 0;
         }

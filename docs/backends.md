@@ -32,6 +32,11 @@ output as it comes, and exits with its status, as Manyan's own
 ([Exit statuses](#exit-statuses)). It prints one line of its own on standard
 error first, `manyan: running tlc 1.8.0`.
 
+TLC 1.5.6 and 1.5.7 exit 0 even where they find a violation, and the status
+passed on is theirs. Installing, running or pinning a build whose entry says so
+(`violation_exit_code`) prints `manyan: tlc 1.5.7 exits 0 even on a violation:
+read the verdict from its output`.
+
 | command | does |
 |---|---|
 | `-backend-list` | list the installed checkers |

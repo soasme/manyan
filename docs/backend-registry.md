@@ -54,6 +54,7 @@ same facts; a registry need not serve them and a client never needs them.
 | `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node` |
 | `glibc` | optional, Linux targets: the lowest glibc the binary runs on, as `"2.39"` |
 | `commit` | the source commit, when known |
+| `violation_exit_code` | optional: `0` on a build that exits 0 even where it finds a violation, as TLC 1.5.6 and 1.5.7 do. A client says to read its output. Absent from every other build |
 
 A client ignores members it does not know, at every level. It skips an entry
 whose `format` or `target` it does not know, or whose `target` is another system,
