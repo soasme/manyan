@@ -3,4 +3,4 @@
 #
 # __APPLE__: safe-c's safec.h then expects Apple's libc to say how much its
 # functions access, which glibc's headers do not: no call of malloc is checked.
-__APPLE__ tests/safec/stub.c
+__APPLE__ manyan-cli.c
