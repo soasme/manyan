@@ -121,6 +121,40 @@ NO_ORACLE = {
 }
 
 
+# The process groups of guarded commands still running. Each is a session of
+# its own, which a signal to the runner does not reach, so the runner kills
+# them as it goes.
+RUNNING = set()
+
+
+def kill_on(number):
+    """Has signal number kill RUNNING, then do what it did before: tmpdirs
+    removes the run's temporary files on some."""
+    before = signal.getsignal(number)
+    if before in (signal.SIG_IGN, None):
+        return
+
+    def killer(number, frame):
+        for group in list(RUNNING):
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except OSError:   # it ended meanwhile
+                pass
+        if callable(before) and before is not signal.default_int_handler:
+            before(number, frame)
+        else:
+            signal.signal(number, signal.SIG_DFL)
+            os.kill(os.getpid(), number)
+
+    signal.signal(number, killer)
+
+
+if threading.current_thread() is threading.main_thread():
+    for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGALRM"):
+        if getattr(signal, name, None):
+            kill_on(getattr(signal, name))
+
+
 def guarded(command, directory, timeout, memory, input=None, cpu=False):
     """The seconds command takes, its output and exit status, or why it was
     killed: past timeout seconds (CPU seconds when cpu is true, with a
@@ -134,6 +168,7 @@ def guarded(command, directory, timeout, memory, input=None, cpu=False):
                                    stdin=None if input is None else subprocess.PIPE, start_new_session=True)
     except OSError as error:
         return 0, f"{error}\n", "error", None
+    RUNNING.add(process.pid)
     chunks, size = [], [0]
 
     def pump():
@@ -177,6 +212,7 @@ def guarded(command, directory, timeout, memory, input=None, cpu=False):
                 pass
             break
     process.wait()
+    RUNNING.discard(process.pid)
     reader.join()
     return time.perf_counter() - start, b"".join(chunks).decode(errors="replace"), process.returncode, killed
 
