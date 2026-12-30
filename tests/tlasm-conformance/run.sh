@@ -86,7 +86,7 @@ run_cmds() {
         exec 7> "$work/release"
         local n=0; until grep -q held "$work/held" 2>/dev/null; do n=$((n+1)); [ $n -lt 100 ] || { echo "hold.py could not lock the project"; exec 7>&-; return 1; }; sleep 0.1; done
         before=$(snap "$proj")
-        (cd "$proj" && eval "\"\$client\" $rest") >"$work/out" 2>&1 & local cp=$!
+        (cd "$proj" && eval "\"\$client\" $rest") >"$work/out" 2>&1 7>&- & local cp=$!   # not holding the pipe that releases the lock
         sleep 2
         if ! kill -0 $cp 2>/dev/null || [ "$before" != "$(snap "$proj")" ]; then echo "'$rest' did not wait for the lock on the project"; exec 7>&-; wait $holder; return 1; fi
         exec 7>&-; wait $holder
