@@ -30416,12 +30416,14 @@ static int ly_mixes(Layout *l) {
     }
 }
 
-/* Whether the packed search may look a successor up before anything is
-   evaluated of it: as seen_first, and under SYMMETRY where there is no
-   constraint, which TLC evaluates of the state found, not of its class. */
-static int ly_seen_first(void) {
-    return seen_first() || (nsymmetry && !nconstraints && !naction_constraints && !view_expr && coverage < 0 && !tracking);
+/* Whether the packed search may look a successor up: as seen_first,
+   before anything is evaluated of it, or under SYMMETRY after its
+   constraints, which TLC evaluates of the state found, not of its class. */
+static int ly_sym_lookup(void) {
+    return nsymmetry && !naction_constraints && !view_expr && coverage < 0 && !tracking;
 }
+
+static int ly_seen_first(void) { return seen_first() || (ly_sym_lookup() && !nconstraints); }
 
 /* Successor j's fingerprint under SYMMETRY: the least of its
    permutations', as own_fingerprint's, whose kept hashes it shares. A
@@ -30675,6 +30677,17 @@ static void expanding_values(void);
 
 static int ly_dirty;   /* ly_expand left by a jump out of the last: ly_assigned not cleared on its way back */
 
+static int ly_asked;   /* MANYAN_LAYOUT given, not -comp's choice */
+
+/* Each action lowered, or, for -comp, none: where one is not, the engine
+   is the faster. */
+static int ly_lower_each(void) {
+    int each = 1;
+    ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
+    for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
+    return each || ly_asked;
+}
+
 /* -comp's layouts inferred once the search has run 0.2 s, as its build
    waits, or at the first state expanded if the build is waited for. */
 static void ly_infer_due(void) {
@@ -30683,11 +30696,7 @@ static void ly_infer_due(void) {
     ly_inferring = 0;
     int each = layout_infer_late();
     for (int i = 0; i < nvars && each; i++) if (nsymmetry && ly_mixes(layouts[i])) layout_why[i] = "under SYMMETRY, a function of values of two kinds", each = 0;
-    if (each) {
-        ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);   /* lowered now: each must be, or the engine is the faster */
-        for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
-        layout_store = layout_lowering = each;
-    }
+    if (each) layout_store = layout_lowering = ly_lower_each();
     if (getenv("MANYAN_LAYOUT_STATS"))
         for (int i = 0; i < nvars; i++) {
             Buf b = {0};
@@ -30698,9 +30707,9 @@ static void ly_infer_due(void) {
 }
 
 static int ly_expand(StateId idx, int a) {
-    if (!ly_acts) {
-        ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
-        for (int i = 0; i < nactions; i++) ly_acts[i] = ly_lower_action(&actions[i]);
+    if (!ly_acts && !ly_lower_each()) {
+        layout_store = layout_lowering = 0;
+        return 0;
     }
     LyAct *la = ly_acts[a];
     if (!la || !ly_load(idx)) return 0;
@@ -30749,22 +30758,23 @@ static int ly_expand(StateId idx, int a) {
     /* A successor found before is, to next_emit, only counted, with its
        edge for the temporal properties, unless a step or a property is
        to be written or checked of it. */
-    int counted = ly_seen_first() && !dump_file && gen_emit == next_emit && (!naction_props || ly_invariants_lower());
+    int counted = (seen_first() || ly_sym_lookup()) && !dump_file && gen_emit == next_emit && (!naction_props || ly_invariants_lower());
     int added = counted && !naction_constraints && !npicked_explored && !layout_checking && ly_invariants_lower();
-    int checks = nconstraints + ninvariants;
+    int checks = nconstraints + ninvariants, before = !ly_seen_first();   /* the constraints before the lookup */
     Value **st = NEWN(Value *, nvars);
     for (int j = 0; j < ly_nout; j++) {
         uint64_t fp = ly_fp(j);
         /* As next_emit: each step's action properties, whatever it reaches */
         int steps = !counted || !naction_props || ly_checks(j, checks, checks + naction_props, 1) == 1;
-        int found = counted && steps ? fp_find(fp, NULL, 0) : -1;   /* no layouts with -fpwidth */
+        int in = before && added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
+        int found = counted && steps && (!before || in == 1) ? fp_find(fp, NULL, 0) : -1;   /* no layouts with -fpwidth */
         if (found >= 0) {
             if (ntemporal_props) add_edge(expanding, found, cur_action);
             succ_count++, generated++, violation_fresh = 0;
             ly_nknown++;
             continue;
         }
-        int in = added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
+        if (!before) in = added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
         if (in == 1 && ly_checks(j, nconstraints, checks, 0) == 1) {
             ly_add(j, fp);
             ly_nadded++;
@@ -30959,7 +30969,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);
@@ -57498,6 +57508,7 @@ static int check_model(const ManyanOptions *o) {
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
     if (o->workers > 1 && o->simulate) one_process("-simulate");
     const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
+    ly_asked = ly_set != NULL;
     if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0)
         ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage) */
     const char *cw = getenv("MANYAN_COMP_WAIT");
