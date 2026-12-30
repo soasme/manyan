@@ -4603,41 +4603,50 @@ __unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe 
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
-    char *root = cli_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : "");
+    char *found = cli_tlasm_root("");
+    const char *__null_terminated root = found ? cli_string(found) : "", *__null_terminated path = tl_cat("%stlasm.json", root);
 #if FORKS
-    tl_lock_project(root ? root : "");   /* as -add, which writes it too */
+    tl_lock_project(found ? cli_string(found) : "");   /* as -add, which writes it too */
 #endif
     char *text = tl_read_manifest(path);
     BkList index = bk_index_if(NULL, 0);
     /* @VERSION, from the pin's release if it is the pin's (#318); a bare name,
        the latest release's version (#1682), with no index the installed one. */
-    const char *dir = root ? root : "";
+    const char *__null_terminated _Nullable dir = root;
     BkChecker *newest = !version && index.release ? bk_find(&index, name, NULL) : NULL;
     if (newest) {
         const char *__null_terminated _Nullable release = NULL, *__null_terminated _Nullable sha = NULL;
         bk_pin(dir, name, &release, &sha);
         version = newest->version;
-        if (release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
+        if (release && index.release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
     } else if (!version) dir = NULL;
     BkChecker c = bk_resolve(dir, name, version, 0);
-    CliJson *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = cli_json_get(m, "backends");
-    if (!b) b = tl_json('o'), tl_set(m, "backends", b);
-    if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
-    CliJson *old = cli_json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
-    const char *ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *orel = ov ? cli_json_str(old, "release") : NULL;
-    CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
-    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i]->s, oh->v[i]);   /* other systems' */
-    const char *kept = cli_json_str(h, bk_target());   /* also of an install the pin was not asked about (#1659) */
+    CliJson *__single m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *__single _Nullable b = cli_json_get(m, "backends");
+    if (!b) {
+        CliJson *__single empty = tl_json('o');
+        tl_set(m, "backends", empty), b = empty;
+    }
+    if (!b || b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
+    CliJson *__single _Nullable old = cli_json_get(b, name), *__single p = tl_json('o'), *__single h = tl_json('o');
+    const char *__null_terminated _Nullable ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *__null_terminated _Nullable orel = ov ? cli_json_str(old, "release") : NULL;
+    CliJson *__single _Nullable oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
+    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) {   /* other systems' */
+        CliJson *__single hash = cli_json_at(oh, i);
+        if (hash->kind == 's') tl_set(h, cli_json_key(oh, i), hash);
+    }
+    const char *__null_terminated _Nullable kept = cli_json_str(h, bk_target());   /* also of an install the pin was not asked about (#1659) */
     if (kept && strcmp(kept, c.sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; %s is left as it was", name, c.version, c.sha, kept, path);
     /* every system's hash in the release's index, so a pin made here protects
        the others; none it has is changed */
     if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
     if (!index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
-    for (int i = 0; index.release && i < index.all->n; i++) {
-        CliJson *e = index.all->v[i];
-        const char *n = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *t = cli_json_str(e, "target"), *sum = cli_json_str(e, "sha256"), *was;
+    for (int i = 0; index.release && index.all && i < index.all->n; i++) {
+        CliJson *e = cli_json_at(index.all, i);
+        const char *__null_terminated _Nullable n = cli_json_str(e, "checker"), *__null_terminated _Nullable v = cli_json_str(e, "version"),
+                   *__null_terminated _Nullable t = cli_json_str(e, "target"), *__null_terminated _Nullable sum = cli_json_str(e, "sha256");
+        if (!n || !v || !t || !sum) continue;   /* bk_index_if refused such an index */
         if (strcmp(n, name) || strcmp(v, c.version) || !bk_word(t) || strlen(sum) != 64 || strspn(sum, "0123456789abcdef") != 64) continue;
-        was = strcmp(t, bk_target()) ? cli_json_str(h, t) : c.sha;
+        const char *__null_terminated _Nullable was = strcmp(t, bk_target()) ? cli_json_str(h, t) : c.sha;
         if (was && strcmp(was, sum)) bk_die("%s %s for %s has SHA-256 %s in release %s, not %s; %s is left as it was", name, c.version, t, sum, c.release, was, path);
         tl_set(h, t, tl_string(sum));
     }
@@ -4648,20 +4657,23 @@ static void bk_pin_write(const char *name, const char *version) {
     printf("%s: %s %s\n", path, name, c.version);
 }
 
-static int bk_command(int argc, char **argv) {
-    const char *verb = argv[1] + strlen("-backend");
-    if (!*verb) return bk_run(argc, argv);
-    char *name = argc > 2 ? cli_strdup(argv[2]) : NULL, *version = name ? strchr(name, '@') : NULL;
-    if (version) *version++ = 0;
-    if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "-all")))) {
+__unsafe static int bk_command(int argc, char **__counted_by(argc) argv) { __unsafe {
+    const char *__null_terminated _Nullable verb = cli_after(cli_arg(argc, argv, 1), "-backend");
+    if (!verb || !*verb) return bk_run(argc, argv);
+    const char *__null_terminated _Nullable name = argc > 2 ? cli_arg(argc, argv, 2) : NULL;
+    const char *__null_terminated _Nullable version = name ? bk_split(&name) : NULL;
+    if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(cli_arg(argc, argv, 2), "-all")))) {
         BkList l = argc == 3 ? bk_index(NULL) : bk_installed(NULL);
         for (int i = 0; i < l.n; i++) {
-            BkList have = argc == 3 ? bk_installed(l.v[i].name) : (BkList){0};
+            BkList have = {0};
+            if (argc == 3) have = bk_installed(l.v[i].name);
             int installed = 0;
             for (int j = 0; j < have.n; j++) installed |= !strcmp(have.v[j].version, l.v[i].version);
-            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, installed ? " (installed)" : "");
-            else printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
+            if (argc != 3) printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
+            else if (installed) printf("%s %s (installed)\n", l.v[i].name, l.v[i].version);
+            else printf("%s %s\n", l.v[i].name, l.v[i].version);
         }
+
         return 0;
     }
     if (argc == 3 && name && bk_word(name) && (!version || bk_word(version))) {
@@ -4673,8 +4685,12 @@ static int bk_command(int argc, char **argv) {
             return 0;
         }
         if (!strcmp(verb, "-remove")) {
-            char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
-            if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
+            const char *__null_terminated where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
+            if (access(where, F_OK)) {
+                const char *__null_terminated space = "", *__null_terminated asked = "";
+                if (version) space = " ", asked = version;
+                bk_die("%s%s%s is not installed", name, space, asked);
+            }
             /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
             const char *__null_terminated gone = bk_scratch(bk_dir());
             struct stat st;
