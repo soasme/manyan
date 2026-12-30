@@ -40495,6 +40495,8 @@ static int config_check(Expr *e, const char *what) {
         }
         return 0;
     }
+    /* TLC refuses one that is FALSE; -strict finds it FALSE in a state (#1248). */
+    if (strict && v->kind == V_BOOL && !strcmp(what, "invariant")) return 1;
     config_error("The %s of %s is equal to %s", what, S(e->def->name), one_line(v));
 }
 
