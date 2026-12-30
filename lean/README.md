@@ -1737,7 +1737,9 @@ What the proofs rest on but do not cover, each checked another way:
   mentions such a constant. Where `N` is a definition of the module,
   `N <- D` or `N = e`, the module as written is read without that
   definition, its name such a constant (`asWritten`,
-  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). An override of an operator of the language
+  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). A definition of an operator of the language or
+  of a standard module, `-. a == a + 100`, `IsFiniteSet(S) == ...`, is checked as the operator
+  `$user!-.` and each use of it that (`userOps`, `tests/ref/OpConst`). An override of an operator of the language
   with arguments, `Seq <- LimitedSeq`, is not yet. `manyan-sem proof` runs it, with or without a trace, on
   each assumption, invariant and next-state action and each expression
   of the model, and of each atom of a property and its
