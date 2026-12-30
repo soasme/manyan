@@ -1,0 +1,38 @@
+Finished computing initial states: 1 distinct state generated.
+<<1, 2>>
+<<2, 4>>
+<<2, 4>>
+<<3, 6>>
+<<2, 4>>
+<<3, 6>>
+<<3, 6>>
+<<4, 8>>
+<<3, 6>>
+<<4, 8>>
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<m line 7, col 14 to line 7, col 14 of module operator_argument_primed>: 6
+<y line 7, col 11 to line 7, col 11 of module operator_argument_primed>: 4
+<Init line 10, col 1 to line 10, col 4 of module operator_argument_primed>: 1:1
+  line 10, col 9 to line 10, col 22 of module operator_argument_primed: 1
+<Next line 11, col 1 to line 11, col 4 of module operator_argument_primed (11 12 13 29)>: 4:5
+  line 11, col 15 to line 11, col 19 of module operator_argument_primed: 5
+  |line 11, col 15 to line 11, col 15 of module operator_argument_primed: 9
+  line 12, col 15 to line 12, col 24 of module operator_argument_primed: 5
+  line 13, col 15 to line 13, col 29 of module operator_argument_primed: 5
+  |line 13, col 20 to line 13, col 29 of module operator_argument_primed: 5
+  ||line 8, col 14 to line 8, col 35 of module operator_argument_primed: 5
+  |||line 8, col 17 to line 8, col 21 of module operator_argument_primed: 5
+  |||line 8, col 28 to line 8, col 28 of module operator_argument_primed: 1
+  |||line 8, col 35 to line 8, col 35 of module operator_argument_primed: 4
+  ||line 13, col 24 to line 13, col 24 of module operator_argument_primed: 5
+  ||line 13, col 27 to line 13, col 28 of module operator_argument_primed: 5
+<Next line 11, col 1 to line 11, col 4 of module operator_argument_primed (14 12 15 80)>: 4:10
+  line 14, col 15 to line 14, col 19 of module operator_argument_primed: 5
+  |line 14, col 15 to line 14, col 15 of module operator_argument_primed: 9
+  line 15, col 33 to line 15, col 80 of module operator_argument_primed: 10
+  line 15, col 24 to line 15, col 29 of module operator_argument_primed: 5:15
+End of statistics.
+16 states generated, 9 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0
