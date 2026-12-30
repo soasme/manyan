@@ -26,6 +26,14 @@ MUTANTS = [
      '| .op "<" [.name y, .int k] => if y == x then some k else none', '| .op "<" [.name y, .int k] => if y == x then some (k + 1) else none'),
     ("IF x = 0 read as bound 2", 'Manyanlib/Ref/Sem.lean',
      'if y == x && k == 0 then some 1 else none', 'if y == x && k == 0 then some 2 else none'),
+    ("unfold_defs' names joined by a comma, not split", 'Manyanlib/Ref/Proof.lean',
+     '{" ".intercalate lemmas}', '{",".intercalate lemmas}'),
+    ("unfold_defs' names not split at the space", 'Manyanlib/Ref/Proof.lean',
+     '.splitOn \\" \\").toArray.mapM', '.splitOn \\"  \\").toArray.mapM'),
+    ("unfold_defs' names read as one component, not parsed as dotted", 'Manyanlib/Ref/Proof.lean',
+     'Lean.mkIdent n.toName', 'Lean.mkIdent (Lean.Name.mkSimple n)'),
+    ("unfold_defs' first name dropped", 'Manyanlib/Ref/Proof.lean',
+     '{" ".intercalate lemmas}', '{" ".intercalate lemmas.tail}'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
@@ -372,6 +380,10 @@ def failing():
                                                           capture_output=True, text=True).stdout for c in ('validate', 'next'))
                      for m, t in map(str.split, open('validates')))
     if proofs != open('validate-proofs.out').read(): bad.append('validate proofs')
+    # `manyan-sem prove` writes the committed file of each module of tests/prove
+    for l in sorted(pathlib.Path(root, 'tests', 'prove').glob('*.lean')):
+        t = l.with_suffix('.tla')
+        if t.exists() and subprocess.run([R, 'prove', str(t)], capture_output=True, text=True).stdout != l.read_text(): bad.append(f'prove {t.stem}'); break
     got = subprocess.run([R], stdin=open('exprs'), capture_output=True, text=True).stdout
     if got != open('exprs.out').read(): bad.append('exprs')
     got = subprocess.run([R, 'proof', '-values'], stdin=open('exprs'), capture_output=True, text=True).stdout
