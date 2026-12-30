@@ -1,10 +1,10 @@
 # Backend registries
 
 A registry is a place that lists builds of TLA⁺ model checkers, so that
-`manyan -backend-install`, and a `-backend` run that needs a build not yet
+`manyan -backend-install`, `-sync` for a project's pins
+([tlasm.md](tlasm.md#backends)), and a `-backend` run that needs a build not yet
 installed, can install them, and `-backend-list -all` can list them
-([backends.md](backends.md)). `-sync` installs packages, not backends
-([#1931](https://github.com/soasme/manyan/issues/1931)). The default
+([backends.md](backends.md)). The default
 is [soasme/tlaplus-mc-standalone](https://github.com/soasme/tlaplus-mc-standalone).
 Anyone can serve another: a GitHub repository's releases, or files on a web
 server. This page is the contract. A registry that follows it works with every

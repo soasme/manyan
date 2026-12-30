@@ -158,6 +158,84 @@ def exits_zero(m, sites):
         check("exits 0" not in out, f"{args}: {out}")
 
 
+def sync_pins(m, sites):
+    """-sync installs the pinned backends by their hashes, -locked and -frozen
+    those tlasm.lock records, and a failed one changes no file
+    (specs/sync-pinned-backends)."""
+    a = sites("s")
+    e, other = entry(a, "tlc", "1.0.0"), entry(a, "tlc", "1.0.0", extra=b"o")
+    publish(a, e)
+    d = project(m, "sync", a)
+    manifest = json.loads((d / "tlasm.json").read_text())
+    lockfile = d / "tlasm.lock"
+
+    def pin(backends):
+        (d / "tlasm.json").write_text(json.dumps(dict(manifest, **({"backends": backends} if backends else {}))))
+
+    def locked():
+        return json.loads(lockfile.read_text())
+
+    def installed():
+        return installed_from(m, "tlc")
+
+    # a lock made with no pin reads under -locked as before, saying so
+    pin({})
+    m.run("-sync", cwd=d)
+    old = lockfile.read_bytes()
+    wanted = {"version": "1.0.0", "sha256": {TARGET: e["sha256"], "other-system": "0" * 64}}
+    pin({"tlc": wanted})
+    m.run("-sync", "-locked", cwd=d, says=["does not record the pin of tlc"])
+    check(lockfile.read_bytes() == old and not installed(), "-locked without a recorded pin installed or wrote")
+
+    # a registry that serves other bytes: nothing installed, the lock as it was
+    built = (a.root / e["url"]).read_bytes()
+    (a.root / e["url"]).write_bytes(b"other bytes")
+    m.run("-sync", cwd=d, status=255)
+    check(lockfile.read_bytes() == old and not installed(), "a failed -sync changed something")
+    (a.root / e["url"]).write_bytes(built)
+
+    # -sync installs it and records every system's hash; -lock alone installs none
+    m.run("-lock", cwd=d)
+    check(locked()["backends"]["tlc"]["sha256"] == wanted["sha256"] and not installed(), locked())
+    lockfile.write_bytes(old)
+    m.run("-sync", cwd=d)
+    check(installed()[0]["sha256"] == e["sha256"], installed())
+    one = locked()["backends"]["tlc"]
+    check(one == {"version": "1.0.0", "registry": a.url, "sha256": wanted["sha256"]}, one)
+
+    # installed: nothing is asked of the registry, and no file changes
+    now, a.log[:] = lockfile.read_bytes(), []
+    for flags in ([], ["-locked"], ["-frozen"]):
+        m.run("-sync", *flags, cwd=d)
+    check(lockfile.read_bytes() == now and not a.log, a.log)
+
+    # a fresh machine, from the lock alone; the manifest's pin differing fails -locked
+    wipe(m)
+    pin({"tlc": {"version": "1.0.0", "sha256": {TARGET: other["sha256"]}}})
+    m.run("-sync", "-locked", cwd=d, status=255, says=["out of date"])
+    m.run("-sync", "-frozen", cwd=d)
+    check(installed()[0]["sha256"] == e["sha256"], installed())
+
+    # another build under the name is refused, not taken for the pinned one
+    publish(a, other)
+    m.run("-sync", cwd=d, status=255, says=["not the pin's"])
+    check(lockfile.read_bytes() == now, "a failed -sync rewrote the lock")
+    publish(a, e)
+
+    # a pin with no hash here installs nothing: said by -sync, a failure of the rest
+    wipe(m)
+    pin({"tlc": {"version": "1.0.0", "sha256": {"other-system": "0" * 64}}})
+    m.run("-sync", cwd=d, says=["has no sha256 for"])
+    check(not installed() and locked()["backends"]["tlc"]["sha256"] == {"other-system": "0" * 64}, locked())
+    for flags in (["-locked"], ["-frozen"]):
+        m.run("-sync", *flags, cwd=d, status=255, says=["has no sha256 for"])
+
+    # a pin removed leaves the lock
+    pin({})
+    m.run("-sync", cwd=d)
+    check("backends" not in locked(), locked())
+
+
 def pin_and_lock(m, sites):
     """A pin is a digest, the lock names where to look first, a registry that
     serves other bytes is passed over, and only with an override's registries."""
@@ -535,8 +613,8 @@ def main():
                            check=True, capture_output=True)
         no_https = sys.platform == "darwin" and untrusted(manyan, tmp / "probe", (cert, key))
         check(not (no_https and given), "the certificate of BACKEND_REGISTRY_CERT is not trusted")
-        for case in (static_site, exits_zero, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
-            if no_https and case not in (exits_zero, default_upstream, default_registry, trace):
+        for case in (static_site, exits_zero, sync_pins, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
+            if no_https and case not in (exits_zero, sync_pins, default_upstream, default_registry, trace):
                 print(f"skip {case.__name__}: this build trusts only the keychain's certificates")
                 continue
             base = tmp / case.__name__

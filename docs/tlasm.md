@@ -341,6 +341,19 @@ prints `tlasm: waiting for another command on this project` and waits.
   manifest. It fails if there is no lock, and on a broken lock, which it does
   not install as an empty one: tlasm removes nothing it cannot show it put there.
 
+### Backends
+
+`sync` also installs the root's pinned `backends`, each by its `sha256` for this
+system: other bytes, or another build installed under the same name and version,
+fail it. `lock` and `sync` record the pins in `tlasm.lock`, under `backends`,
+with every system's hash. `-locked` and `-frozen` install what the lock records,
+and `-locked` fails where that differs from `tlasm.json`. A lock with no
+`backends`, as one made before 0.39.0, passes both and installs none, and
+`-locked` says so. A pin with no hash for this system is never installed: `sync`
+says so and goes on, `-locked` and `-frozen` fail. A failed `sync` changes
+neither `tlasm.lock` nor `tlasm_modules/`; a build it had already installed
+stays. manyan's `-sync` needs a system with fork.
+
 A lock with no package for a name in its `requires` or `devRequires`, a
 workspace member's included, as a
 bad merge can leave, is broken: every command that reads it fails with
