@@ -72,28 +72,3 @@ for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` do
 `_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
 `OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
 the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
-
-# sem9-1882: tendermint's D_later and scoped_ok, a chunk at a time
-
-`apalache_examples_tendermint/tendermint_single_indinv_proofs.tla` (188 definitions, TLAPS-Bench 0f56adf).
-Measured with each step alone after the file's header (about 1.8 GB), lean 4.34.0, one machine of 15 GB; peak RSS:
-
-| step | before | after |
-|---|---|---|
-| `laterAt? D 19` (IndInit, 51610 characters of `repr`, 167 names after it) | 9.4 GB, 62 s | `DL_19_*`: 3.1 GB, 61 s |
-| every `D_later_i` (188) | killed at 13.5 GB in `D_later_20` (398 s) | 4.0 GB, 270 s |
-| `scoped_ok` | killed at the 11 GB cap (48 s) | `SN_*`, `scoped_ok`: 3.5 GB, 252 s with `D_nodup`, `plain_ok` |
-| `D_nodup`, `plain_ok` | 3.3, 3.0 GB | unchanged |
-
-What it was: `mentions?` is by well-founded recursion, and the kernel keeps what it unfolds for every name a body is
-checked against, so a step costs about the length of the body times the names. `laterAt?` and `scopedFast?` ran every
-name against a body in one kernel check. Now `laterAt?_of` and `scopedIn_at` (with `all_take`) take a definition's
-names a chunk at a time, each chunk a theorem of its own, where the length times the names is over `checkBudget`
-(600000, about a gigabyte); `scopedFast?` of each module `onceLedger` reaches is a theorem per module and per definition
-(`ScopedIn`, as `OnceIn`), the names it lacks written out once (`SF_k`). Smaller checks are written as they were.
-`tests/prove/ChunkBig` has a module of 108 definitions, two long enough to be chunked; `tests/ref_mutants.py` compares its
-file with what the generator writes.
-
-Not this: a whole-file compile on all four cores is killed at 13 GB in the steps after `none_54` (the baseline never got
-there), by lean's own parallel elaboration of several steps at once (`-j1 -DElab.async=false`: the file stays under 5 GB up to the steps of
-`InitInd`). `tests/ref/proofs.out` has no line for tendermint, so none moved.
