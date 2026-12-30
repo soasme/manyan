@@ -14716,8 +14716,9 @@ static Value *except_along(Value *f, Path *p, int i, Value **keys, Expr *val, Ct
     Value *key = keys[i];
     if (!is_fcn(f) && f->kind != V_LAMBDA)
         fail("Attempted to apply EXCEPT construct to the value %s.", pretty(f));
-    /* <<>>, as TLC's empty function, has no key to compare with: the key is outside its domain */
-    if (f->kind == V_TUPLE && key->kind != V_INT && f->n) fail("Attempted to access tuple at a non integral index: %s", pretty(key));
+    /* TLC fails on the tuple <<>> too, not on the empty function; with -strict
+       both are f, having no key to compare with */
+    if (f->kind == V_TUPLE && key->kind != V_INT && (f->n || !strict)) fail("Attempted to access tuple at a non integral index: %s", pretty(key));
     if (f->kind == V_FCN && f->made == MADE_RECORD && key->kind != V_STR) fail("Attempted to access record by a non-string argument: %s", pretty(key));
     if (f->kind == V_FCN && f->range && f->made != MADE_RECORD && key->kind != V_INT)   /* TLC's EXCEPT makes it a function over the interval */
         fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(key));
@@ -20612,7 +20613,9 @@ static void encode(Buf *b, Value *v) {
         return;
     }
     case V_TUPLE: case V_FCN: {
-        if (v->kind == V_FCN && v->n == 0) { put_tagged(b, 'T', 0); return; }
+        /* an empty function stays one, which TLC's EXCEPT only warns of,
+           but over an interval, a tuple to TLC; both fingerprint alike */
+        if (v->kind == V_FCN && v->n == 0) { put_tagged(b, v->range ? 'T' : 'F', 0); return; }
         put_tagged(b, v->kind == V_TUPLE ? 'T' : v->made == MADE_RECORD ? 'R' : v->range ? 'N' : 'F', v->n);
         for (int i = 0; i < v->n; i++) {
             if (v->kind == V_FCN) encode(b, v->u.fcn.keys[i]);

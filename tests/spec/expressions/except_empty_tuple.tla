@@ -4,6 +4,7 @@
 \* agrees). TLC fails on the tuple <<>> ("Attempted to access tuple at a
 \* non integral index"), though not on [i \in {} |-> 1], the same value.
 \* A non-empty tuple and a string key still fail: 1 = "a" is unknown.
+\* options: -strict
 EXTENDS Integers, TLC
 ASSUME PrintT([<<>> EXCEPT !["a"] = 1])
 ASSUME PrintT([<<>> EXCEPT !["a"].b = 1] = [i \in {} |-> 1])
