@@ -1795,7 +1795,8 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
     | none => [] }
   let O := opsOf defs (setsOf θ defs).1
   let recs := recsOf defs
-  let sets (Ss : List _root_.String) := (defs.filter fun
+  -- the operators that are sets: those a LET defines too, as letKinds has them
+  let sets (Ss : List _root_.String) := (all.filter fun
     | (x, ps@(_ :: _), d) =>
       let θ := { θ with sets := (· ∈ Ss), recs }
       (!mentions? x d || finSet? θ (opsIn ps (θ x) ++ O) [] d) && !core? θ (opsIn ps (θ x) ++ O) [] d &&
