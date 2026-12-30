@@ -145,7 +145,7 @@ static char *cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
 typedef struct { char *_Owned_by(cli_free) _Nullable s; size_t n, cap; } CliBuf;
 
 /* Frees what b holds, and leaves it empty. */
-__unsafe static void put_free(CliBuf *_Empties b) { __unsafe { cli_free(b->s); b->s = NULL, b->n = b->cap = 0; } }
+static void put_free(CliBuf *_Empties b) { cli_free(b->s); b->s = NULL, b->n = b->cap = 0; }
 
 __unsafe static void put(CliBuf *b, const char *__counted_by_or_null(n) s, size_t n) { __unsafe {
     if (n > SIZE_MAX / 2 - b->n - 1) allocated(NULL);
@@ -2494,6 +2494,7 @@ static void tl_hash(TlPackage *p, char hash[72]) { __unsafe {
     }
     strcpy(hash, "sha256:");
     tl_sha256(lines.s, lines.n, hash + 7);
+    put_free(&lines);
 }}
 
 __unsafe static void tl_read_blobs(TlPackage *p) { __unsafe {
