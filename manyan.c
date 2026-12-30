@@ -34098,13 +34098,55 @@ static int link_read(int fd, char *p, size_t n, time_t deadline) {
     return 1;
 }
 
+/* HOST:PORT's addresses, for -join and for a partition's links, until
+   look_done. The static Linux release looks names up with c-ares
+   (MANYAN_CARES): a static glibc's getaddrinfo loads the host's NSS modules,
+   and crashes on some, Fedora's among them (#1576). */
+#ifdef MANYAN_CARES
+#include <arpa/inet.h>
+#include <ares.h>
+typedef struct ares_addrinfo_node JoinAddr;
+typedef struct { struct ares_addrinfo *found; struct sockaddr_in v4; JoinAddr one; } Lookup;
+static void join_found(void *found, int status, int timeouts, struct ares_addrinfo *res) {
+    (void)timeouts;
+    if (status == ARES_SUCCESS) *(struct ares_addrinfo **)found = res;
+}
+static const JoinAddr *look_up(Lookup *l, const char *host, const char *port) {
+    l->found = NULL;
+    /* c-ares asks DNS for 127.1 and 0x7f000001, which getaddrinfo reads as
+       addresses (#1663); inet_aton takes text after a blank, getaddrinfo none */
+    l->v4 = (struct sockaddr_in){.sin_family = AF_INET, .sin_port = htons((uint16_t)atoi(port))};
+    if (!strpbrk(host, " \t\n\v\f\r") && inet_aton(host, &l->v4.sin_addr)) {
+        l->one = (JoinAddr){.ai_family = AF_INET, .ai_socktype = SOCK_STREAM, .ai_addr = (struct sockaddr *)&l->v4, .ai_addrlen = sizeof l->v4};
+        return &l->one;
+    }
+    struct ares_addrinfo_hints hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
+    struct ares_options options = {0};
+    ares_channel_t *channel;
+    if (ares_init_options(&channel, &options, ARES_OPT_EVENT_THREAD) != ARES_SUCCESS) return NULL;
+    ares_getaddrinfo(channel, host, port, &hints, join_found, &l->found);
+    ares_queue_wait_empty(channel, -1);
+    ares_destroy(channel);
+    return l->found ? l->found->nodes : NULL;
+}
+static void look_done(Lookup *l) { if (l->found) ares_freeaddrinfo(l->found); }
+#else
+typedef struct addrinfo JoinAddr;
+typedef struct { struct addrinfo *found; } Lookup;
+static const JoinAddr *look_up(Lookup *l, const char *host, const char *port) {
+    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
+    if (getaddrinfo(host, port, &hints, &l->found)) l->found = NULL;
+    return l->found;
+}
+static void look_done(Lookup *l) { if (l->found) freeaddrinfo(l->found); }
+#endif
+
 static int link_connect(const char *host, uint32_t port, time_t deadline) {
     char service[16];
     snprintf(service, sizeof service, "%u", port);
-    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *ai = NULL;
-    if (getaddrinfo(host, service, &hints, &ai)) return -1;
+    Lookup l;
     int fd = -1;
-    for (struct addrinfo *a = ai; a && fd < 0; a = a->ai_next) {
+    for (const JoinAddr *a = look_up(&l, host, service); a && fd < 0; a = a->ai_next) {
         if ((fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol)) < 0) continue;
         fcntl(fd, F_SETFL, O_NONBLOCK);
         if (connect(fd, a->ai_addr, a->ai_addrlen) && errno != EINPROGRESS) { close(fd), fd = -1; continue; }
@@ -34114,7 +34156,7 @@ static int link_connect(const char *host, uint32_t port, time_t deadline) {
         socklen_t len = sizeof err;
         if (r <= 0 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) || err) close(fd), fd = -1;
     }
-    freeaddrinfo(ai);
+    look_done(&l);
     return fd;
 }
 
@@ -34749,20 +34791,7 @@ static int dist_serve(void) {
 /* manyan -join HOST:PORT [-workers N]: N workers for the coordinator
    there, which may not be up yet. */
 static char join_dir[4096];   /* the model the coordinator sent, here */
-/* A socket to HOST:PORT, or -1. The static Linux release looks names up with
-   c-ares (MANYAN_CARES): a static glibc's getaddrinfo loads the host's NSS
-   modules, and crashes on some, Fedora's among them (#1576). */
-#ifdef MANYAN_CARES
-#include <arpa/inet.h>
-#include <ares.h>
-typedef struct ares_addrinfo_node JoinAddr;
-static void join_found(void *found, int status, int timeouts, struct ares_addrinfo *res) {
-    (void)timeouts;
-    if (status == ARES_SUCCESS) *(struct ares_addrinfo **)found = res;
-}
-#else
-typedef struct addrinfo JoinAddr;
-#endif
+/* A socket to HOST:PORT, or -1. */
 static int join_first(const JoinAddr *a) {
     for (; a; a = a->ai_next) {
         int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
@@ -34773,28 +34802,9 @@ static int join_first(const JoinAddr *a) {
     return -1;
 }
 static int join_connect(const char *host, const char *port) {
-    int fd = -1;
-#ifdef MANYAN_CARES
-    /* c-ares asks DNS for 127.1 and 0x7f000001, which getaddrinfo reads as
-       addresses (#1663); inet_aton takes text after a blank, getaddrinfo none */
-    struct sockaddr_in v4 = {.sin_family = AF_INET, .sin_port = htons((uint16_t)atoi(port))};
-    if (!strpbrk(host, " \t\n\v\f\r") && inet_aton(host, &v4.sin_addr)) {
-        JoinAddr one = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM, .ai_addr = (struct sockaddr *)&v4, .ai_addrlen = sizeof v4};
-        return join_first(&one);
-    }
-    struct ares_addrinfo *found = NULL;
-    struct ares_addrinfo_hints hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
-    struct ares_options options = {0};
-    ares_channel_t *channel;
-    if (ares_init_options(&channel, &options, ARES_OPT_EVENT_THREAD) != ARES_SUCCESS) return -1;
-    ares_getaddrinfo(channel, host, port, &hints, join_found, &found);
-    ares_queue_wait_empty(channel, -1);
-    ares_destroy(channel);
-    if (found) fd = join_first(found->nodes), ares_freeaddrinfo(found);
-#else
-    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *found = NULL;
-    if (!getaddrinfo(host, port, &hints, &found)) fd = join_first(found), freeaddrinfo(found);
-#endif
+    Lookup l;
+    int fd = join_first(look_up(&l, host, port));
+    look_done(&l);
     return fd;
 }
 
