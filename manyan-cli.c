@@ -2269,7 +2269,7 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
     return ps;
 }
 
-static TlPackages tl_locked(CliJson *lock, const char *root) {
+static TlPackages tl_locked(CliJson *_Nullable lock, const char *root) {
     TlPackages ps = {0};
     CliJson *_Nullable all = cli_json_get(lock, "packages");
     /* one badly merged or edited by hand may have no package for what it
@@ -2372,7 +2372,7 @@ __unsafe static const char *__null_terminated _Nullable tl_link_out(int fd, cons
    if it cannot be read. A link is read only if asked: one known to be a
    member's. */
 static char *_Nullable tl_read_at(int fd, const char *__null_terminated name, int follow) {
-    int in = openat(fd, name, follow ? O_RDONLY : O_RDONLY | O_NOFOLLOW);
+    int in = openat(fd, name, follow ? O_RDONLY : O_RDONLY | O_NOFOLLOW, 0);   /* no mode is read */
     FILE *f = in < 0 ? NULL : fdopen(in, "rb");
     if (!f) {
         if (in >= 0) close(in);
@@ -2389,7 +2389,9 @@ static int tl_remove_at(int fd, const char *__null_terminated name) {
 }
 
 /* Stages text for name, of its mode, which a failure removes. */
-static int tl_stage_at(int fd, const char *__null_terminated name, const char *text, size_t n) {
+__unsafe static int tl_stage_at(int fd, const char *__null_terminated name, const CliBuf *buf) {
+    const char *text = buf->s;
+    size_t n = buf->n;
     const char *__null_terminated tmp = tl_staged(name);
     tl_unlink(fd, tmp, 0);
     int out = openat(fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);
@@ -2489,27 +2491,43 @@ static void tl_end(TlMoves *m, int undo) {
 /* Whether name is what a sync writes: in the project's root, where ps and
    old are NULL, its lock or manifest; in tlasm_modules, a module or a file
    either lock lists. */
-static int tl_writes(const char *name, const TlPackages *ps, const TlPackages *old) {
+static int tl_writes(const char *name, const TlPackages *_Nullable ps, const TlPackages *_Nullable old) {
     if (!ps) return !strcmp(name, "tlasm.lock") || !strcmp(name, "tlasm.json");
-    return tl_ends(name, ".tla") || tl_listed(*ps, name) || tl_listed(*old, name);
+    return tl_ends(name, ".tla") || tl_listed(*ps, name) || (old && tl_listed(*old, name));
 }
 
 /* Removes what a sync that was killed left in the directory held at fd
    (#1664): the file it had staged for a name it writes, and what it had
    moved aside, of a process no longer running. */
-__unsafe static void tl_sweep(int fd, const TlPackages *ps, const TlPackages *old) {
+__unsafe static const char *__null_terminated tl_entry(struct dirent *e) { return e->d_name; }
+/* Where the ".tmp" last in s, of n bytes, ends, else 0. */
+__unsafe static size_t tl_after_tmp(const char *__counted_by(n) s, size_t n) {
+    size_t at = 0;
+    for (size_t i = 0; i + 4 <= n; i++) if (!memcmp(s + i, ".tmp", 4)) at = i + 4;
+    return at;
+}
+/* The process number that s, of n bytes, spells, else 0. */
+static long tl_number(const char *__counted_by(n) s, size_t n) {
+    long v = 0;
+    if (!n || s[0] < '1') return 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] < '0' || s[i] > '9' || v > (INT_MAX - 9) / 10) return 0;
+        v = v * 10 + (s[i] - '0');
+    }
+    return v;
+}
+
+__unsafe static void tl_sweep(int fd, const TlPackages *_Nullable ps, const TlPackages *_Nullable old) {
     DIR *d = tl_entries(fd);
     for (struct dirent *e; d && (e = readdir(d));) {
-        const char *name = e->d_name, *pid = NULL, *at = name;
-        int aside = ps && !strncmp(name, ".tlasm-old", 10);
-        if (aside) pid = name + 10;
-        else {
-            while ((at = strstr(at, ".tmp"))) pid = (at += 4);
-            if (!pid || !tl_writes(tl_cat("%.*s", (int)(pid - 4 - name), name), ps, old)) continue;
-        }
-        if (*pid < '1' || *pid > '9' || pid[strspn(pid, "0123456789")]) continue;
-        if (!kill((pid_t)strtol(pid, NULL, 10), 0) || errno != ESRCH) continue;
-        if (!aside) { unlinkat(fd, name, 0); continue; }
+        size_t n = strlen(e->d_name);
+        int aside = ps && !strncmp(e->d_name, ".tlasm-old", 10);
+        size_t at = aside ? 10 : tl_after_tmp(e->d_name, n);
+        if (!aside && (!at || !tl_writes(tl_cat("%.*s", (int)(at - 4), e->d_name), ps, old))) continue;
+        long pid = tl_number(e->d_name + at, n - at);
+        if (!pid || !kill((pid_t)pid, 0) || errno != ESRCH) continue;
+        const char *__null_terminated name = tl_entry(e);
+        if (!aside) { tl_unlink(fd, name, 0); continue; }
         int in = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
         DIR *kept = in < 0 ? NULL : tl_entries(in);
         for (struct dirent *f; kept && (f = readdir(kept));)
@@ -2526,9 +2544,10 @@ __unsafe static void tl_sweep(int fd, const TlPackages *ps, const TlPackages *ol
 typedef struct { const char *__null_terminated _Nullable path; CliBuf text; char *_Nullable had; size_t nhad; } TlWritten;
 
 /* A CliBuf's s holds its n bytes. */
+__unsafe static void tl_read_before(TlWritten *f) { if (f->path) f->had = cli_read_file(f->path), f->nhad = f->had ? cli_read_size : 0; }
 __unsafe static int tl_stage_text(const char *__null_terminated _Nullable path, const CliBuf *text) { return path && tl_stage(path, text->s, text->n); }
 __unsafe static void tl_save_text(const char *__null_terminated _Nullable path, const CliBuf *text) { if (path) tl_save(path, text->s, text->n); }
-__unsafe static void tl_put_back(const char *__null_terminated _Nullable path, const char *had, size_t n) { if (path) tl_save(path, had, n); }
+__unsafe static void tl_put_back(const TlWritten *f) { if (f->path) tl_save(f->path, f->had, f->nhad); }
 
 /* Whether the directory name, in the one held at fd, has anything in it. */
 static int tl_filled(int fd, const char *__null_terminated name) {
@@ -2597,7 +2616,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
             /* a file no rename can replace; one named as a module was seen to above */
             int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
             if (target && !copy) tl_unlink(fd, tl_staged(name), 0);
-            if (taken || (target && !copy ? tl_symlink(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
+            if (taken || (target && !copy ? tl_symlink(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text))) {
                 for (int n = staged.n; n--;) tl_unlink(fd, tl_staged(tl_name_at(&staged, n)), 0);
                 tl_die("cannot write %s", path);
             }
@@ -2607,7 +2626,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
         TlWritten *f = &files[i];
         if (!f->path) continue;
         f->path = tl_through(f->path);
-        f->had = cli_read_file(f->path), f->nhad = f->had ? cli_read_size : 0;
+        tl_read_before(f);
         int unread = !f->had && errno != ENOENT;   /* an undo would take it for none */
         if (!unread && tl_stage_text(f->path, &f->text)) continue;
         for (int n = staged.n; n--;) tl_unlink(fd, tl_staged(tl_name_at(&staged, n)), 0);
@@ -2658,7 +2677,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
         int error = errno;
         /* the files written before the one that failed, as they were */
         for (int i = 0; i < written - 1; i++)
-            if (files[i].path && files[i].had) tl_put_back(files[i].path, files[i].had, files[i].nhad);
+            if (files[i].path && files[i].had) tl_put_back(&files[i]);
             else if (files[i].path) remove(files[i].path);
         tl_end(&m, 1);
         for (int i = 0; i < staged.n; i++) tl_unlink(fd, tl_staged(tl_name_at(&staged, i)), 0);
@@ -2679,14 +2698,14 @@ static void tl_change(char sign, const TlPackage *p, TlPackages other) {
 
 __unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i) {
     if (i < 0 || i >= w->n) tl_die("no such workspace member");
-    return w->v[i].manifest;
+    return __unsafe_forge_bidi_indexable(const TlMember *, w->v, (size_t)w->n * sizeof *w->v)[i].manifest;
 }
 
 __unsafe static const char *__null_terminated tl_rel_of(const TlWorkspace *w, int i) {
     if (i < 0 || i >= w->n) tl_die("no such workspace member");
-    return __unsafe_forge_null_terminated(const char *, w->v[i].rel);
+    return __unsafe_forge_null_terminated(const char *, __unsafe_forge_bidi_indexable(const TlMember *, w->v, (size_t)w->n * sizeof *w->v)[i].rel);
 }
-__unsafe static void tl_pin(TlPackage *p, const char *hash) { memcpy(p->hash, hash, sizeof p->hash); }
+__unsafe static void tl_pin(TlPackage *p, const char *__counted_by(n) hash, size_t n) { memcpy(p->hash, hash, n); }
 
 /* The manifest's table of this key, empty if it has none. */
 static CliJson *tl_table(CliJson *manifest, const char *key) {
@@ -2750,6 +2769,10 @@ static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
     return 1;
 }
 
+__unsafe static int tl_same_source(const char *__null_terminated a, const char *__null_terminated b) { return !strcmp(tl_source(a), tl_source(b)); }
+/* The temporaries a run that died left at the root. */
+__unsafe static void tl_sweep_root(int at) { tl_sweep(at, NULL, NULL); }
+
 /* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
    dependencies (never if frozen, an error if locked), then, to install,
    makes tlasm_modules match it; and the manifest, if edited. */
@@ -2761,7 +2784,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     CliJson *deps = tl_table(tl_manifest_of(w, 0), "dependencies"), *dev = tl_table(tl_manifest_of(w, 0), "devDependencies");
     TlPackages old = tl_locked(lock, root);
     int at = open(*root ? root : ".", O_RDONLY | O_DIRECTORY);
-    if (at >= 0) tl_sweep(at, NULL, NULL), close(at);
+    if (at >= 0) tl_sweep_root(at), close(at);
     /* one emptied would remove every module, and no requirement says which (#1675) */
     for (int m = 0; frozen && lock && !old.n && m < 2 * w->n; m++)
         if (tl_table(tl_manifest_of(w, m / 2), m % 2 ? "devDependencies" : "dependencies")->n)
@@ -2795,14 +2818,14 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     for (int i = 0; i < ps.n; i++) {
         TlPackage *p = &ps.v[i];
         for (int k = 0; !current && k < old.n; k++)
-            if (p->tag && old.v[k].tag && !strcmp(p->tag, old.v[k].tag) && !strcmp(tl_source(p->git), tl_source(old.v[k].git)) && strcmp(p->commit, old.v[k].commit))
+            if (p->tag && old.v[k].tag && !strcmp(p->tag, old.v[k].tag) && tl_same_source(p->git, old.v[k].git) && strcmp(p->commit, old.v[k].commit))
                 tl_die("%s: tag %s of %s moved from %s to %s; to take it, delete tlasm.lock and run manyan -sync", p->name, p->tag, p->git, old.v[k].commit, p->commit);
         tl_read_blobs(p);
         char hash[72];
         tl_hash(p, hash);
         if (current && p->path && strcmp(hash, p->hash)) tl_die("%s: the files of %s do not have tlasm.lock's hash %s, but %s", p->name, p->path, p->hash, hash);
         if (current && strcmp(hash, p->hash)) tl_die("%s: the files of %s at %s do not have tlasm.lock's hash %s, but %s", p->name, p->git, p->commit, p->hash, hash);
-        tl_pin(p, hash);
+        tl_pin(p, hash, sizeof hash);
         /* one file name each, on a file system that ignores case too */
         for (int k = 0; k <= i; k++)
             for (int a = 0; a < p->nfiles; a++)
@@ -2836,7 +2859,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
                 if (p->tag) tl_set(j, "tag", tl_string(p->tag));
             }
             tl_set(j, "files", files);
-            tl_set(j, "hash", tl_string(p->hash));
+            tl_set(j, "hash", tl_string(cli_string(p->hash)));
             tl_set(packages, p->name, j);
         }
         files[0].path = lock_path, files[0].text = tl_json_text(out);
