@@ -12,6 +12,18 @@
 #endif
 
 #ifndef __SAFE_C__
+#ifndef _Empties          /* the function frees what the struct owns */
+#define _Empties
+#endif
+#ifndef _Take             /* the pointer out of an owning place, left NULL */
+#include <string.h>
+static inline void *manyan_take(void *place) {
+    void *had, *none = 0;
+    memcpy(&had, place, sizeof had), memcpy(place, &none, sizeof none);
+    return had;
+}
+#define _Take(place) manyan_take(&(place))
+#endif
 #ifndef _Owned            /* this pointer frees what it points to */
 #define _Owned
 #endif

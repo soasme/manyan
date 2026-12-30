@@ -316,13 +316,16 @@ __unsafe static void cli_own_path(char *__counted_by(cap) path, size_t cap) { __
 #endif
 
 
-static ManyanResult main_result;   /* what the executable found, for a program wrapping it: tests/result.c */
-static FILE *_Nullable result_file;   /* -result FILE */
-static const char *_Nullable result_path;
+/* What the executable found, for a program wrapping it: tests/result.c reads
+   it as the process exits, which takes no argument. */
+__unsafe static ManyanResult main_result;
+/* -result FILE, its path argv[at]. */
+typedef struct { FILE *_Owned _Nullable file; int at; } CliResult;
 
 /* The result in JSON, as the executable ends: as the npm package's result is.
    The exit status, after a check's of status. */
-__unsafe static int write_result(int status) { __unsafe {
+__unsafe static int write_result(int status, CliResult *_Empties to, const char *result_path) { __unsafe {
+    FILE *result_file = _Take(to->file);
     const ManyanResult *r = &main_result;
     CliBuf b = {0};
     put_string(&b, "{\"states\":[");
@@ -344,7 +347,6 @@ __unsafe static int write_result(int status) { __unsafe {
     if (fclose(result_file)) lost = 1;
     cli_free(b.s);
     if (lost) fprintf(stderr, "manyan: cannot write %s\n", result_path);
-    result_file = NULL, result_path = NULL;   /* a check after this one in the process has none */
     return lost && status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
 }}
 
@@ -670,8 +672,6 @@ static void cli_json_write(CliBuf *b, CliJson *_Nullable j) {
 
 static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o);
 
-static const char *__null_terminated mcp_self = "";   /* the executable, which each check runs */
-static FILE *_Nullable mcp_out;        /* the responses: standard output, which manyan's own printing leaves */
 
 static const char MCP_TOOLS[] =
     "{\"tools\":["
@@ -785,9 +785,10 @@ static void mcp_slurp(const char *__null_terminated path, CliBuf *out) {
 
 /* The answer of tool name to its arguments a, in text: 1 if it is an
    error of the tool, as arguments it cannot take, not a check's verdict. */
-static int mcp_tool(const char *__null_terminated name, CliJson *_Nullable a, CliBuf *text) {
+static int mcp_tool(const char *__null_terminated mcp_self, const char *__null_terminated name, CliJson *_Nullable a, CliBuf *text) {
     char result_path[4096], tmp_path[4096];
-    const char *set = getenv("TMPDIR"), *dir = set ? set : "/tmp";
+    const char *__null_terminated _Nullable set = cli_env("TMPDIR");
+    const char *__null_terminated dir = set ? set : "/tmp";
     snprintf(result_path, sizeof result_path, "%s/manyan-mcp-%ld.json", dir, (long)getpid());
     snprintf(tmp_path, sizeof tmp_path, "%s/manyan-mcp-%ld.out", dir, (long)getpid());
     const char *__null_terminated result = cli_string(result_path), *__null_terminated tmp = cli_string(tmp_path);
@@ -858,36 +859,38 @@ static int mcp_tool(const char *__null_terminated name, CliJson *_Nullable a, Cl
     return 0;
 }
 
-__unsafe static void mcp_send(const CliBuf *b) {
+__unsafe static void mcp_send(FILE *mcp_out, const CliBuf *b) {
     (void)fwrite(b->s, 1, b->n, mcp_out);   /* a client that left reads nothing */
     fflush(mcp_out);
 }
 
-static void mcp_reply(CliJson *_Nullable id, const char *__null_terminated _Nullable result, const char *__null_terminated _Nullable error) {
+static void mcp_reply(FILE *out, CliJson *_Nullable id, const char *__null_terminated _Nullable result, const char *__null_terminated _Nullable error) {
     CliBuf b = {0};
     put_string(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
     cli_json_write(&b, id);
     if (error) put_format(&b, ",\"error\":{\"code\":%d,\"message\":\"%s\"}}\n", *error == 'M' ? -32601 : -32600, error);
     else put_format(&b, ",\"result\":%s}\n", result ? result : "null");
-    mcp_send(&b);
+    mcp_send(out, &b);
     cli_free(b.s);
 }
 
 static int mcp_serve(const char *__null_terminated self) {
-    mcp_self = self;
     int fd = dup(1);
-    if (fd < 0 || !(mcp_out = fdopen(fd, "w")) || dup2(2, 1) < 0) return MANYAN_ERROR;   /* what manyan prints is the log's */
+    FILE *_Owned __single out = NULL;   /* the responses: standard output, which manyan's own printing leaves */
+    if (fd >= 0) out = fdopen(fd, "w");
+    if (!out) return MANYAN_ERROR;
+    if (dup2(2, 1) < 0) return fclose(out), MANYAN_ERROR;   /* what manyan prints is the log's */
     CliBuf line = {0};
     for (int c;;) {
         line.n = 0;
         while ((c = getchar()) != EOF && c != '\n') { char ch = (char)c; put_bytes(&line, &ch, 1); }
-        if (c == EOF && !line.n) return MANYAN_OK;
+        if (c == EOF && !line.n) return fclose(out), MANYAN_OK;
         put(&line, "", 1);
         const char *__null_terminated p = cli_string(line.s);
         CliJson *m = cli_json_parse(&p, 0), *id = cli_json_get(m, "id");
         const char *__null_terminated _Nullable method = cli_json_str(m, "method");
         if (!m || !method) {
-            if (m && id) mcp_reply(id, NULL, "Invalid Request");
+            if (m && id) mcp_reply(out, id, NULL, "Invalid Request");
             continue;
         }
         if (!id) continue;   /* a notification, as notifications/initialized */
@@ -898,22 +901,22 @@ static int mcp_serve(const char *__null_terminated self) {
             put_json_string(&r, version ? version : "2025-06-18");
             put_string(&r, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"manyan\",\"version\":\"" MANYAN_VERSION "\"},"
                          "\"instructions\":\"Manyan checks TLA+ specs as TLC does. Paths are the server's, relative to its directory.\"}");
-            mcp_reply(id, cli_string(r.s), NULL);
+            mcp_reply(out, id, cli_string(r.s), NULL);
             cli_free(r.s);
-        } else if (!strcmp(method, "ping")) mcp_reply(id, "{}", NULL);
-        else if (!strcmp(method, "tools/list")) mcp_reply(id, MCP_TOOLS, NULL);
+        } else if (!strcmp(method, "ping")) mcp_reply(out, id, "{}", NULL);
+        else if (!strcmp(method, "tools/list")) mcp_reply(out, id, MCP_TOOLS, NULL);
         else if (!strcmp(method, "tools/call")) {
             CliJson *params = cli_json_get(m, "params");
             CliBuf text = {0}, r = {0};
             put_string(&text, "");
             const char *__null_terminated _Nullable tool = cli_json_str(params, "name");
-            int error = mcp_tool(tool ? tool : "", cli_json_get(params, "arguments"), &text);
+            int error = mcp_tool(self, tool ? tool : "", cli_json_get(params, "arguments"), &text);
             put_string(&r, "{\"content\":[{\"type\":\"text\",\"text\":");
             put_json_string(&r, cli_string(text.s));
             put_string(&r, error ? "}],\"isError\":true}" : "}],\"isError\":false}");
-            mcp_reply(id, cli_string(r.s), NULL);
+            mcp_reply(out, id, cli_string(r.s), NULL);
             cli_free(text.s), cli_free(r.s);
-        } else mcp_reply(id, NULL, "Method not found");
+        } else mcp_reply(out, id, NULL, "Method not found");
     }
 }
 
@@ -942,10 +945,10 @@ __unsafe static void cli_add(const char *__null_terminated _Nullable *__single l
     __unsafe { __unsafe_forge_bidi_indexable(const char *__null_terminated _Nullable *, list, (size_t)(i + 1) * sizeof(char *))[i] = s; }
 }
 
-static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
+static int options_to(CliResult *to, int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
     manyan_set_vacuity(0), manyan_set_fp_width(0), manyan_set_fp_stop(0);
     __unsafe { manyan_set_validate_report(NULL); }   /* NULL: none */
-    *o = (ManyanOptions){.result = &main_result};
+    __unsafe { *o = (ManyanOptions){.result = &main_result}; }
     o->check_deadlock = 1;
     const char *__null_terminated _Nullable *__single properties = cli_strings(argc);
     const char *__null_terminated _Nullable *__single invariants = cli_strings(argc);
@@ -1034,10 +1037,11 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-userFile") == 0 && i + 1 < argc) o->user_file = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-result") == 0 && i + 1 < argc) {
             /* what the check found, in JSON, written as it ends however it ends */
-            if (result_file) fclose(result_file);
+            FILE *_Nullable old = _Take(to->file);
+            if (old) fclose(old);
             const char *__null_terminated path = cli_arg(argc, argv, ++i);
-            result_path = path;
-            if (!(result_file = fopen(path, "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", path); return MANYAN_ERROR; }
+            to->at = i;
+            if (!(to->file = fopen(path, "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", path); return MANYAN_ERROR; }
         }
         else if (cli_after(option, "-D") && strchr(option, '=')) cli_add(properties, nproperties++, cli_after(option, "-D"));
         else if (strcmp(option, "-inv") == 0 && i + 1 < argc) cli_add(invariants, ninvariants++, cli_arg(argc, argv, ++i));
@@ -1187,7 +1191,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
 
 static int run_program(char **argv, CliBuf *out, int errors);
 static char *__null_terminated tl_cat(const char *fmt, ...);
-static char *__null_terminated _Nullable tl_tmp;   /* the fetched repositories' */
+__unsafe static char *__null_terminated _Nullable tl_tmp;   /* the fetched repositories'; tl_clean reads it at exit and on a signal */
 
 __unsafe static _Noreturn void tl_die(const char *__null_terminated fmt, ...) { __unsafe {
     va_list ap;
@@ -1442,10 +1446,8 @@ static int tl_forge(const char *__null_terminated url, const char *__null_termin
     return forge;
 }
 
-static TlRepo *tl_repo(const char *__null_terminated url) {
-    static _Thread_local TlRepo *_Nullable repos;
-    static _Thread_local int n;
-    for (TlRepo *_Nullable r = repos; r; r = r->next) if (!strcmp(r->url, url)) return r;
+/* Where the repositories are fetched to, made at the first. */
+__unsafe static const char *__null_terminated tl_tmp_dir(void) {
     if (!tl_tmp) {
         const char *__null_terminated _Nullable t = cli_env("TMPDIR");
         tl_tmp = tl_cat("%s/tlasm-XXXXXX", t && *t ? t : "/tmp");
@@ -1453,9 +1455,17 @@ static TlRepo *tl_repo(const char *__null_terminated url) {
         atexit(tl_clean);
         manyan_scratch_on_signal(tl_clean);
     }
+    return tl_tmp;
+}
+
+static TlRepo *tl_repo(const char *__null_terminated url) {
+    static _Thread_local TlRepo *_Nullable repos;
+    static _Thread_local int n;
+    for (TlRepo *_Nullable r = repos; r; r = r->next) if (!strcmp(r->url, url)) return r;
+    const char *__null_terminated tmp = tl_tmp_dir();
     TlRepo *__single r;
     __unsafe { r = cli_calloc(1, sizeof *r); }   /* one of its size */
-    r->url = url, r->dir = tl_cat("%s/%d", tl_tmp, n++);
+    r->url = url, r->dir = tl_cat("%s/%d", tmp, n++);
     r->forge = tl_forge(url, &r->path);
     r->next = repos;
     repos = r;
@@ -3692,24 +3702,28 @@ static void bk_mkdirs(const char *path) {
     if (bk_mkdir(p, sizeof p) && errno != EEXIST) bk_die("cannot make %s", path);
 }
 
-static const char *__null_terminated _Nullable bk_made[4];
-static int bk_nmade;
-static void bk_sweep(void) {
+/* bk_sweep reads these at exit and on a signal: each slot is set before the count takes it in. */
+__unsafe static const char *__null_terminated _Nullable bk_made[4];
+__unsafe static int bk_nmade;
+__unsafe static void bk_sweep(void) {
     for (int i = 0; i < bk_nmade && i < 4; i++) {
         const char *__null_terminated _Nullable made = bk_made[i];
         if (made) cli_remove(made);
     }
 }
 
+__unsafe static int bk_made_count(void) { return bk_nmade; }
+__unsafe static void bk_made_add(const char *__null_terminated d) { bk_made[bk_nmade] = d, bk_nmade++; }
+__unsafe static void bk_made_drop(void) { bk_nmade--; }
+
 /* A new directory in where, removed as this process exits. */
 static const char *__null_terminated bk_scratch(const char *where) {
-    if (!bk_nmade) atexit(bk_sweep), manyan_scratch_on_signal(bk_sweep);
-    int n = bk_nmade;
+    int n = bk_made_count();
+    if (!n) atexit(bk_sweep), manyan_scratch_on_signal(bk_sweep);
     if (n < 0 || n >= 4) bk_die("too many scratch directories");
     const char *__null_terminated _Nullable d = bk_mkdtemp(tl_cat("%s/.tmp-XXXXXX", where));
     if (!d) bk_die("cannot make a directory in %s", where);
-    bk_made[n] = d;
-    bk_nmade = n + 1;
+    bk_made_add(d);
     return d;
 }
 
@@ -4516,7 +4530,7 @@ __unsafe static int bk_command(int argc, char **__counted_by(argc) argv) { __uns
             struct stat st;
             if (!stat(where, &st)) (void)chmod(where, (st.st_mode & 07777) | S_IRWXU);   /* a directory moves only if writable */
             if (rename(where, tl_cat("%s/old", gone)) || cli_remove(gone)) bk_die("cannot remove %s", where);
-            bk_nmade--;
+            bk_made_drop();
             return 0;
         }
         if (!strcmp(verb, "-pin")) return bk_pin_write(name, version), 0;
@@ -4536,6 +4550,19 @@ static int bk_command(int argc, char **argv) {
 #include <malloc.h>
 #endif
 
+static void result_drop(CliResult *_Empties r) {
+    FILE *_Nullable f = _Take(r->file);
+    if (f) fclose(f);
+}
+
+/* command_options for a caller that writes no result: -join and the library's. */
+static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
+    CliResult none = {0};
+    int status = options_to(&none, argc, argv, o);
+    result_drop(&none);
+    return status;
+}
+
 static int run(int argc, char **__counted_by(argc) argv) {
 #ifdef __GLIBC__
     /* A state's evaluation frees its chunks as the next one asks for them
@@ -4554,8 +4581,9 @@ static int run(int argc, char **__counted_by(argc) argv) {
     if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) return tlasm_command(argc, argv);
     }
     ManyanOptions o;
-    int status = command_options(argc, argv, &o);
-    if (status >= 0) return status;
+    CliResult to = {0};
+    int status = options_to(&to, argc, argv, &o);
+    if (status >= 0) return result_drop(&to), status;
 #ifdef __linux__
     /* The kernel kills what does not fit, with no counts. Not under `ulimit
        -f`: a budget counts shared memory in a file (map_counted), which that
@@ -4565,7 +4593,7 @@ static int run(int argc, char **__counted_by(argc) argv) {
 #endif
     status = manyan_check(&o);
     manyan_set_memory_default(0);   /* a process may check again (tests/again.c) */
-    if (result_file) status = write_result(status);
+    if (to.file) status = write_result(status, &to, cli_arg(argc, argv, to.at));
 #ifdef MANYAN_LEAK_CHECK
     __lsan_do_leak_check();   /* what manyan_check made and returned without is lost */
 #endif
@@ -4602,9 +4630,10 @@ int manyan_check_ir_args(const ManyanIR *ir, int argc, char **argv) {
     if (manyan_std_init()) return MANYAN_ERROR;
     ManyanOptions o;
     int status;
-    __unsafe { status = command_options(argc, argv, &o); }   /* the caller's argc strings */
-    if (status >= 0) return status;
+    CliResult to = {0};
+    __unsafe { status = options_to(&to, argc, argv, &o); }   /* the caller's argc strings */
+    if (status >= 0) return result_drop(&to), status;
     status = manyan_check_ir(ir, &o);
-    if (result_file) status = write_result(status);
+    __unsafe { if (to.file) status = write_result(status, &to, cli_arg(argc, __unsafe_forge_bidi_indexable(char **, argv, (size_t)argc * sizeof(char *)), to.at)); }
     return status;
 }
