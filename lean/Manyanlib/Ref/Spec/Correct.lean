@@ -47,6 +47,7 @@ include h
 section
 variable {w : World} (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
 include hι hw hv
+variable (hE : EnabledOk M ι θ Δ w)
 
 omit h hι hv in
 /-- The set operators', of what ref gives their arguments. -/
@@ -572,6 +573,7 @@ theorem partMem_rep {N : _root_.Nat} (n : _root_.Nat)
         rw [den_setOp (show "SUBSET" ∈ setOps by decide) l2]
         exact subset_setMemRep h hι (ihT vt et) e3⟩) ev
 
+include hE in
 theorem eval_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
       (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
@@ -783,16 +785,17 @@ theorem eval_rep {n N : _root_.Nat}
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.setExpr hx hxR cd hr hr) cb ev
+  | enabled hfl hrec ce => exact hE hfl hrec hs hr ce ev
   | letFcn hx hfc hxR hy hyk hyR cs cd hself cb =>
     rename_i x y s' e' body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.fcnLit hx hfc hxR ⟨hy, hyk, hyR, cs, cd, hself⟩ hr hr) cb ev
-  | letRecNat hf hfc hx hxR hxf cI pa pb cb =>
+  | letRecNat hf hfc hx hxR hxf cI pa pb cb hfl =>
     rename_i f x a b body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
-    exact ih σ m hs _ _ body v (.recNat ⟨hf, hfc, hx, hxR, hxf, cI, pa, pb⟩ hr hr) cb ev
+    exact ih σ m hs _ _ body v (.recNat ⟨hf, hfc, hfl, hx, hxR, hxf, cI, pa, pb⟩ hr hr) cb ev
   | record cf =>
     rename_i fs
     generalize hc : tie Oracle.exec w n = c at ih ev
@@ -1182,7 +1185,7 @@ theorem eval_rep {n N : _root_.Nat}
         show M.holds (M.not (M.eq _ _)) ↔ _
         rw [holds_not, holds_of_rep re]; cases r <;> simp
     · rw [e2] at ev; cases ev
-  | @recfcn _ _ x f s b hx hxR hf hfc cs cb =>
+  | @recfcn _ _ x f s b hx hxR hf hfc cs cb hfl =>
     simp only [Ctx.eval] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
@@ -1204,13 +1207,13 @@ theorem eval_rep {n N : _root_.Nat}
         cases eL
         cases cS with
         | set hcl _ =>
-          exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+          exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
       · rename_i hp
         cases cS with
         | set hcl _ =>
-          exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+          exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
     | _ => simp [Ctx.binder, unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ev
-  | @recfcnSet _ _ x f s b hx hxR hf hfc cs hbp cb =>
+  | @recfcnSet _ _ x f s b hx hxR hf hfc cs hbp cb hfl =>
     simp only [Ctx.eval] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
@@ -1232,11 +1235,11 @@ theorem eval_rep {n N : _root_.Nat}
           cases eL
           cases cS with
           | set hcl _ =>
-            exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+            exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
         · rename_i hp
           cases cS with
           | set hcl _ =>
-            exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+            exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
       | _ => simp [Ctx.binder, unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ev
     · unfold Ctx.binder at ev
       simp only at ev
@@ -1285,7 +1288,7 @@ theorem eval_rep {n N : _root_.Nat}
       subst hvf
       show Rep M ι v (M.fapply _ _)
       rw [den, h2]
-      exact natRec_rep h hι ihLow hs r0 (Nat.le_of_lt hN) hn.hx hn.hxR hn.hf hn.hfc hn.core rfl hn.hxf hn.pa hn.pb
+      exact natRec_rep h hι ihLow hs r0 (Nat.le_of_lt hN) hn.hx hn.hxR hn.hf hn.hfc hn.flat hn.core rfl hn.hxf hn.pa hn.pb
         (Nat.le_refl _) (ev_canon ea) ra e4
     · obtain ⟨ps, hps, h1⟩ := hJ hfO
       cases ps with
@@ -1867,6 +1870,7 @@ theorem union_setE_rep {k : _root_.Nat} {va r : Val} {A : U}
   · exact .inl (union_rep h hι rfl ⟨ga, wa, rfl⟩ e)
   · simp [strict1_union, asSet, bind, Except.bind, unknown, throw, throwThe, MonadExceptOf.throw] at e
 
+include hE in
 /-- A set expression's value, enumerated or not, stands for the set. -/
 theorem eval_set_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
@@ -1893,7 +1897,7 @@ theorem eval_set_rep {n N : _root_.Nat}
   have fS : ∀ a, SetE θ O R a → ∀ va, (tie Oracle.exec w n).ev σ ρ a = .ok va → (tie Oracle.exec w n).force va = pure va :=
     fun a ca va ea => (ihS' σ m hs ρ ρ' a va hr ca ea).force _
   cases cs with
-  | core ce => exact .inl (eval_rep h hι hw hv ihAny ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow ihSLow hN hs hr ce ev)
+  | core ce => exact .inl (eval_rep h hι hw hv hE ihAny ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow ihSLow hN hs hr ce ev)
   | @name _ _ x hxr hx hxR =>
     rcases hr.lookup hxr with ⟨-, -, hxO⟩ | ⟨v', u, h1, h2, r, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
       ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, _, hps, -⟩, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hR⟩ |
@@ -1902,7 +1906,7 @@ theorem eval_set_rep {n N : _root_.Nat}
     · exact absurd hR hxR
     · exact absurd hR hxR
     · exact absurd hR hxR
-    · exact .inl (eval_rep h hι hw hv ihAny ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow ihSLow hN hs hr (.name hxr hx hxO hxR) ev)
+    · exact .inl (eval_rep h hι hw hv hE ihAny ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow ihSLow hN hs hr (.name hxr hx hxO hxR) ev)
     · simp only [Ctx.eval, lookup_eq, hw, h1] at ev; cases ev
       rw [den, h2]; exact .inl r
     · simp only [Ctx.eval, lookup_eq, hw, h1] at ev
@@ -2411,6 +2415,7 @@ theorem eval_set_rep {n N : _root_.Nat}
               exact ihAny
           exact (staged_pinned h hw (fun N' hN' {O R} σ m hs ρ ρ' e v hr cf ev => finSet_pinned h hι hw hv n sb' hs hr hN' cf ev)
             hN hs (cd.fin hso hrc.1) ev hG hf hvs).setRep h hι
+include hE in
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
 expression that value; of a set expression, the set. By induction on
@@ -2454,18 +2459,20 @@ theorem ev_both (n : _root_.Nat) :
       rcases e1 : (tie Oracle.exec w n).eval σ ρ e with _ | v₀
       · rw [e1] at ev; cases ev
       rw [e1] at ev; cases ev
-    · exact rep_canon h (eval_rep h hι hw hv ihAny ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow ihSLow (by omega) hs hr ce e1)
-    · rcases eval_set_rep h hι hw hv ihAny ih ihS ihLow ihSLow (by omega) hs hr cs (by omega) hN sb e1 with
+    · exact rep_canon h (eval_rep h hι hw hv hE ihAny ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow ihSLow (by omega) hs hr ce e1)
+    · rcases eval_set_rep h hι hw hv hE ihAny ih ihS ihLow ihSLow (by omega) hs hr cs (by omega) hN sb e1 with
         r | ⟨⟨L, rfl⟩, hL, r, hi⟩
       · exact .inl (rep_canon h r)
       · exact .inr ⟨⟨L, by unfold Val.canon; rfl⟩, by unfold Val.canon; exact hL, by unfold Val.canon; exact r,
           by unfold Val.canon; exact hi⟩
 
+include hE in
 theorem ev_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : n ≤ N) (ce : Core θ O R e)
     (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) : Rep M ι v (M.den ρ' e m) :=
-  (ev_both h hι hw hv n).1 N O R σ m hs ρ ρ' e v hr hN ce ev
+  (ev_both h hι hw hv hE n).1 N O R σ m hs ρ ρ' e v hr hN ce ev
 
+include hE in
 /-- `UNCHANGED v` where ref answers, for `v` the subscript of `[A]_v` or
 `<<A>>_v`: of the fragment, or one of `Nat`, `Int` and `STRING`. -/
 theorem unchanged_sub {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m)
@@ -2474,31 +2481,34 @@ theorem unchanged_sub {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m
     (eb : (tie Oracle.exec w n).unchanged σ ρ v = .ok b) :
     M.eq (M.prime (M.den ρ' v) m) (M.den ρ' v m) = if b then M.TRUE else M.FALSE := by
   rcases cv with cv | ⟨x, hx, rfl⟩
-  · rw [(unchanged_rep h hι hw hs hr cv (fun _ _ hs' _ e' => ev_sound h hι hw hv hs' hr hN cv e') eb).2.2, ofVal_bool]
+  · rw [(unchanged_rep h hι hw hs hr cv (fun _ _ hs' _ e' => ev_sound h hι hw hv hE hs' hr hN cv e') eb).2.2, ofVal_bool]
   · rw [(unchanged_builtin h hι hw hv hs hr hx eb).2.2, ofVal_bool]
 
+include hE in
 /-- A set expression's value stands for the set, as `\in` asks of it at
 depths to the one it is evaluated at. -/
 theorem ev_set_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U}
     (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
     (hN : n ≤ N) (cs : SetE θ O R e) (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) : SetRep M ι w n v (M.den ρ' e m) :=
-  (ev_both h hι hw hv n).2 N n O R σ m hs ρ ρ' e v hr (Nat.le_refl _) hN
-    (fun j _ N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
+  (ev_both h hι hw hv hE n).2 N n O R σ m hs ρ ρ' e v hr (Nat.le_refl _) hN
+    (fun j _ N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv hE j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     cs ev
 
+include hE in
 /-- A function of the fragment's value stands for the function, written out or kept unevaluated. -/
 theorem ev_fcn_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U}
     (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
     (hN : n ≤ N) (cf : FcnE θ O R e) (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
     FcnValRep M ι w n v (M.den ρ' e m) :=
-  fcnE_rep h hι hw hv n (fun σ m hs ρ ρ' e v hr ce ev => ev_sound h hι hw hv hs hr hN ce ev)
-    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
+  fcnE_rep h hι hw hv n (fun σ m hs ρ ρ' e v hr ce ev => ev_sound h hι hw hv hE hs hr hN ce ev)
+    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv hE j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     (fun j hj K hK hKN sb {_ _} σ m hs ρ ρ' e v hr cs ev =>
-      (ev_both h hι hw hv j).2 N K _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
+      (ev_both h hι hw hv hE j).2 N K _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
     hN (Nat.le_refl _) hN
-    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
+    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv hE j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     hs hr cf ev
 
+include hE in
 /-- A tuple, a record or a function of set expressions' value stands for the function, written out, a
 member kept unevaluated where its set is, or kept unevaluated where its set is not enumerated. -/
 theorem ev_part_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U}
@@ -2507,10 +2517,10 @@ theorem ev_part_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m
     PartValRep M ι w n v (M.den ρ' e m) :=
   partL_rep h hι hw hv n
     (fun j hj K hK hKN sb {_ _} σ m hs ρ ρ' e v hr cs ev =>
-      (ev_both h hι hw hv j).2 N K _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
-    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
+      (ev_both h hι hw hv hE j).2 N K _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
+    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv hE j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     (Nat.le_refl _) hN
-    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
+    (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι hw hv hE j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
     hs hr cp ev
 
 omit h hι hw hv in
@@ -2537,7 +2547,7 @@ fragment at a step from `s` to `t`, or in `s` alone, states of the module's vari
 every model of TLAPS's axioms gives the expression, its definitions the
 module's, that value at the step: an action ref finds TRUE holds in
 every model, one it finds FALSE in none. -/
-theorem sem_sound {OD RD : List _root_.String} {n : _root_.Nat} (hD : DefsRep M ι θ w.defs n Δ' OD RD) {s : State}
+theorem sem_sound (hE : EnabledOk M ι θ w.defs w) {OD RD : List _root_.String} {n : _root_.Nat} (hD : DefsRep M ι θ w.defs n Δ' OD RD) {s : State}
     {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     {e : Expr} (ce : Core θ OD RD e) {v : Val}
@@ -2547,7 +2557,7 @@ theorem sem_sound {OD RD : List _root_.String} {n : _root_.Nat} (hD : DefsRep M 
       Rep M ι v (((r.lookup x).map (M.ofVal ι)).getD M.default) := fun r hr x v e => by
     have := hr _ (mem_of_lookup e)
     rw [e]; exact ⟨this.2.1, this.2.2, rfl⟩
-  exact ev_sound h hι (Δ := w.defs) rfl hv (n := n) (N := n) (σ := .mk s t false) (m := M.moment ι s (t.getD s))
+  exact ev_sound h hι (Δ := w.defs) rfl hv hE (n := n) (N := n) (σ := .mk s t false) (m := M.moment ι s (t.getD s))
     ⟨fun e => (by cases e), fun x v e => rep s hs x v (by simpa using e),
       fun _ t' et x v e => by subst et; exact rep t' (ht t' rfl) x v e⟩
     (.nil hD) (Nat.le_refl _) ce ev

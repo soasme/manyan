@@ -856,7 +856,7 @@ induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracl
 def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
   θ.flat = true → (∀ x, θ.recs x = false) → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
-    (tie Oracle.exec w n).ev σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)
+    (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)
 
 /-- Each expression of the fragment ref evaluates at a depth below `K`
 stands for its value: what a set kept unevaluated asks of its
