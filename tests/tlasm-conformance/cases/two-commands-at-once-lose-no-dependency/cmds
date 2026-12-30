@@ -1,0 +1,2 @@
+par add @REPO:a@ -- add @REPO:b@
+sh [ $par1 -ne 0 ] || [ $par2 -ne 0 ] || { grep -q '"a"' tlasm.json && grep -q '"b"' tlasm.json && test -f tlasm_modules/A.tla && test -f tlasm_modules/B.tla; }

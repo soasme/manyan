@@ -1,0 +1,3 @@
+sh mkdir tlasm_modules
+sh echo mine > tlasm_modules/A.tla
+run sync

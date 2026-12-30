@@ -1,0 +1,10 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "seqs": {
+      "git": "@REPO:seqs@",
+      "version": "^1.0.0",
+      "x-note": "kept"
+    }
+  }
+}
