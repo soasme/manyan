@@ -539,6 +539,36 @@ def entries(m, sites):
         m.run("-backend-install", "g", *reg, status=255, says=["nothing installed"])
 
 
+def as_before_safec(m, sites):
+    """What typing the registry code for safe-c (#1603) must not change: the
+    order of -backend-list -all among versions that compare equal, versions
+    whose digits run past 2^63, and a glibc asked of getconf's stdout alone."""
+    a = sites("z")
+    reg = ["-backend-registry", a.url]
+
+    def listed(*versions):
+        publish(a, *(entry(a, "g", v) for v in versions))
+        return m.run("-backend-list", "-all", *reg).split("\n")[:len(versions)]
+
+    got = listed("1.1", "1.01", "2", "1.001")
+    check(got == ["g 2", "g 1.1", "g 1.01", "g 1.001"], f"equal versions, not in the registry's order: {got}")
+    got = listed("1.001", "1.01", "2", "1.1")
+    check(got == ["g 2", "g 1.001", "g 1.01", "g 1.1"], f"equal versions, not in the registry's order: {got}")
+    big = ["9300000000000000000", "9400000000000000000", "18000000000000000000"]
+    got = listed(*big)
+    check(got == [f"g {v}" for v in reversed(big)], f"versions past 2^63: {got}")
+    if TARGET.startswith("linux"):
+        wipe(m)
+        bin = m.base / "noisy"
+        bin.mkdir()
+        (bin / "getconf").write_text('#!/bin/sh\necho "getconf: a warning" >&2\necho "glibc 2.39"\n')
+        (bin / "getconf").chmod(0o755)
+        publish(a, entry(a, "g", "1", glibc="2.39"))
+        out = m.run("-backend-install", "g", *reg, PATH=f"{bin}:{os.environ['PATH']}")
+        check(installed_from(m, "g") and "a warning" not in out, out)
+    wipe(m)
+
+
 def trace(m, sites):
     """Installs over random registries, pins and locks, each the one
     specs/backend-registry allows: Listed, Verified, FirstWins, SkipDown
@@ -661,8 +691,8 @@ def main():
                            check=True, capture_output=True)
         no_https = sys.platform == "darwin" and untrusted(manyan, tmp / "probe", (cert, key))
         check(not (no_https and given), "the certificate of BACKEND_REGISTRY_CERT is not trusted")
-        for case in (static_site, exits_zero, sync_pins, sync_0_39_lock, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
-            if no_https and case not in (exits_zero, sync_pins, sync_0_39_lock, default_upstream, default_registry, trace):
+        for case in (static_site, exits_zero, sync_pins, sync_0_39_lock, as_before_safec, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
+            if no_https and case not in (exits_zero, sync_pins, sync_0_39_lock, as_before_safec, default_upstream, default_registry, trace):
                 print(f"skip {case.__name__}: this build trusts only the keychain's certificates")
                 continue
             base = tmp / case.__name__
