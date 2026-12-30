@@ -480,7 +480,17 @@ error: B used before it is defined
 FwdInst
 error: K used before it is defined
 InstStd
-unknown: INSTANCE InstStdN in InstStd, where InstStdN's Len is a standard module's and InstStd has its own
+invariant Inv proved
+deadlock proved
+InstStdConst
+invariant Inv proved
+invariant Bad proved
+deadlock proved
+InstStdExt
+invariant Inv proved
+deadlock proved
+InstStdDeep
+unknown: INSTANCE InstStdN in InstStdDeepA, where InstStdN's Len is a standard module's and InstStdDeepA has its own
 InstEarlier
 invariant I2 proved as written
 invariant I7 proved as written

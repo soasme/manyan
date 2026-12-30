@@ -133,6 +133,9 @@ Cycle
 Fwd
 FwdInst
 InstStd
+InstStdConst
+InstStdExt
+InstStdDeep
 InstEarlier
 InstOwn
 InstVar

@@ -161,6 +161,7 @@ def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Conf
   let fm ← if cfg.modSubsts.isEmpty && cfg.modConsts.isEmpty then pure fm else
     pure (keepNamed fm (← flatten mods m) cfg)
   checkNames mods m
+  let cfg := cfg.userNames fm
   let xs := cfg.substs.map (·.1) ++ cfg.consts.map (·.1)
   let (m, cfg) := Spec.Model.overrides (replacedInInstances mods m xs (← ownInInstances mods m xs fm)) cfg
   let (m, cfg) := Spec.Model.rowsAsDefs m cfg

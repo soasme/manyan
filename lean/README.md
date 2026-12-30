@@ -223,9 +223,12 @@ instantiated module declares are not checked.
 `I!D` is `D` with the
 substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
 `I(k) == INSTANCE N WITH v <- e` with `p` for `k`. A standard
-module's operator `N` uses is `unknown` where the instancing module
-defines or declares one of that name, which `I!D` would take for it
-(`InstStd`). But an `ENABLED`,
+module's operator `N` uses is still that operator where the root module
+defines or declares one of that name (`InstStd`, `InstStdConst`,
+`InstStdExt`): the root's is read as `$user!x`, as `userOps` reads a definition of one,
+and the configuration's `x <- D` as `$user!x <- D`. It is `unknown` where an instanced
+module has such a name itself, or the configuration names it `[M] x`, or an earlier
+instance defines it. But an `ENABLED`,
 `WF_v` or `SF_v` of `N` is as Specifying Systems (§17.5.3, §17.8) has
 `I!(ENABLED A)`: `N`'s definitions expanded, each *primed* occurrence of
 `v` in `A` (under `'`, `UNCHANGED`, or `[A]_v`'s `v`) is a next value
