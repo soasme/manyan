@@ -1294,11 +1294,17 @@ or set ref keeps unevaluated (`tests/ref`):
   `INIT`, `NEXT`, `SPECIFICATION`, `INVARIANT`, `PROPERTY`, constraints) reach, through definitions, `LET`
   operators and parameters, and the mangled names of `LOCAL`, `INSTANCE` and recursive operators. A `LET`
   of an unreached definition no longer decides the kinds of a reached one (`KindsScopeOrder`). Two claims
-  that reach `LET`s of one name needing different kinds still share one guess, the first's: `KindsScopeClaims`
-  proves `A` and not `B`, and `KindsScopeReach` (one claim reaching both) is `not proved`.
-  `Expr.uniq` (`Manyanlib/Ref/Spec/Uniq.lean`) writes each `LET` under a name of its own and `den_uniq` says that
-  keeps what an expression means (`M.den ρ e.uniq = M.den ρ e`); the proof route does not use it yet, because the same
-  for ref's evaluator (`ev σ ρ e.uniq = ev σ ρ e`) is not proved (`NOTES.md`): those three lines stay `not proved`.
+  that reach `LET`s of one name needing different kinds still share one guess, the first's, but a
+  module configured by `INIT` and `NEXT` is also tried with each `LET` its own name (`Module.uniq`,
+  `Expr.uniq` in `Manyanlib/Ref/Spec/Uniq.lean`: `den_uniq` says that keeps what an expression means): where
+  that module is of the fragment, `ref model` is run on it, and `model_invariant_holds_uniq` and
+  `model_invariant_violated_uniq` (`Manyanlib/Ref/Spec/UniqModule.lean`) say of the module as written what
+  `model_invariant_holds` and `_violated` say of the renamed one, by `den_uniq` and `sem_uniq`; `KindsScopeSame`,
+  `KindsScopeReach` and `KindsScopeClaims B` are `proved`, not `proved as written`. Not carried back: nothing
+  says `ev` on the renamed module is `ev` on the module as written, so the verdict the theorems are about is the
+  renamed module's, and so are the constants' values (`w'`); neither is checked against the module as written. It
+  is for an invariant, not yet an assumption, deadlock or property, nor a `SPECIFICATION` (whose formulas
+  `toLtl` reads off the bodies); both modules must have no definition mention one after it (`laterOk?`).
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it

@@ -119,3 +119,23 @@ for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` do
 `_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
 `OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
 the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
+
+# sem8-d, evaluator half (carried back by `den_uniq`, no `ev` lemma)
+
+`KindsScopeSame`, `KindsScopeReach` and `KindsScopeClaims B` are `proved` (`tests/ref/proofs.out`). No line is printed
+because two runs agree: the line is `claim` of two theorems of `Ref/Spec/UniqModule.lean`
+(`model_invariant_holds_uniq`, `model_invariant_violated_uniq`), whose premises are checked on `Module.uniq m`
+(each definition's `LET`s named by the definition and where they stand): `mkWorld`, `mkModel`, `fragmentOf?` and
+`invOk?` of it, and `laterOk?` of both modules' definitions.
+- The step back needs no statement about `ev`. The theorems of `Decide.lean` end in `M.sem κ defs e` and the model's
+  `init`/`box`/`constraints`: `den`. `sem_uniq` (`DefsUniq` defs' defs, both `laterOk?`) says `M.sem κ defs' e = M.sem κ defs e`:
+  `scopeRec_flat` on both, then `scopeOf` by induction, each body by `den_uniq` (`UniqOf.den`; `opOf` by `funext`).
+  `substDefs`, `++` and `reorder` keep `DefsUniq`. `mkModel_nospec`: with `INIT`/`NEXT` the model's formulas are names
+  and `<<vars>>`, the same for both modules, so `modelInit`/`modelStep`/`specSys` agree.
+- Not carried back, and said in `lean/README.md`: the verdict `r` (`md'.check = .ok r`) is the renamed module's, and the
+  constants' values `Γ` are `constsOf w'.defs` of its world, not of the module as written. `ev` on `uniq e` against
+  `ev` on `e` (the lemma in "Not done" above) would give both; nothing here proves it, and no `ev` is compared.
+  Not done: assumptions, deadlock, properties (their theorems take `md.c`/`toLtl`), `SPECIFICATION` (`toLtl` of the
+  bodies' unfolding is a statement about `ev`), recursive operators (`laterOk?` fails, `scopeRec` is a knot).
+- Mutants (`tests/ref_mutants.py`): LETs named from one place for every definition (`KindsScopeClaims B` back to
+  `not proved`), and the route not run.

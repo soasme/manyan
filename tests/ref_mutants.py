@@ -18,6 +18,10 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
+     'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
+     '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',

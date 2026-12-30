@@ -4,6 +4,7 @@ import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Spec.LazyRep
 import Manyanlib.Ref.Spec.LazyFcn
 import Manyanlib.Ref.Spec.MonoAssume
+import Manyanlib.Ref.Spec.UniqModule
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -145,6 +146,40 @@ theorem lasso_of {T : Prop} {C : (trace : List State) → (j : _root_.Nat) → j
     (h : ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), T → C trace j hj) (ht : T) :
     ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C trace j hj :=
   let ⟨trace, j, hj, k⟩ := h; ⟨trace, j, hj, k ht⟩
+
+/-- Of the invariant `x` that `ref model` checks of `m` by its name, its line where the module with each
+`LET` its own name (`Module.uniq`) is of the fragment, `ref` is run on it, and the theorems of
+`UniqModule.lean` say of `m` what theirs say of it: `none` where it is not, or `m` is not
+configured by `INIT` and `NEXT`. -/
+def uniqInvariant (m : Module) (cfg : Config) (md : Ref.Model) (hmd : mkModel m cfg none = .ok md)
+    {x e} (hxe : (x, e) ∈ md.invariants) : Option _root_.String :=
+  if hs : cfg.spec = none then
+    match hw' : mkWorld m.uniq cfg with
+    | .error _ => none
+    | .ok w' =>
+      match hmd' : mkModel m.uniq cfg none with
+      | .error _ => none
+      | .ok md' =>
+        match hf : fragmentOf? m.uniq cfg w' md' with
+        | none => none
+        | some (order, S, Rs) =>
+          let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
+          let defs' := readDefs m.uniq cfg order
+          let O' := opsOf defs' S
+          if hinv : invOk? (kindsAt m.uniq cfg defs') O' Rs defs' e then
+            if hl : laterOk? (readDefs m cfg order) = true ∧ laterOk? defs' = true then
+              let hinv' : ∀ e', (x, e') ∈ md'.invariants → invOk? (kindsAt m.uniq cfg defs') O' Rs defs' e' = true :=
+                fun e' he' => by
+                  rw [(mkModel_names hmd').1 x e' he', ← (mkModel_names hmd).1 x e hxe]; exact hinv
+              some (claim (P := _ ∧ _)
+                ⟨fun r h hx => model_invariant_holds_uniq.{0} hs h3 hsub hw' hmd' hmd hord hok hspec hl.1 hl.2
+                    (r := r) h hxe hinv hx,
+                 fun d h => model_invariant_violated_uniq.{0} hs h3 hsub hw' hmd' hmd hord hok hspec hl.1 hl.2
+                    (d := d) h hinv'⟩
+                s!"invariant {x} proved")
+            else none
+          else none
+  else none
 
 /-- Why `ref model` answers nothing, where it gives `e`. -/
 def says : Err → _root_.String
@@ -302,7 +337,8 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           ⟨fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
            fun d h => model_invariant_violated_lazyF.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
-      else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
+      else (uniqInvariant m cfg md hmd hxe).getD
+        s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
       [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
       | none => "deadlock not proved: there is no next-state action"
