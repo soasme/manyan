@@ -1,0 +1,20 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<h line 5, col 10 to line 5, col 10 of module coverage_always_property>: 2
+<Init line 9, col 1 to line 9, col 4 of module coverage_always_property>: 1:1
+  line 9, col 9 to line 9, col 13 of module coverage_always_property: 1
+<Next line 10, col 1 to line 10, col 4 of module coverage_always_property>: 2:3
+  line 10, col 9 to line 10, col 24 of module coverage_always_property: 3
+<Action line 11, col 19 to line 11, col 20 of module coverage_always_property>
+  line 11, col 19 to line 11, col 20 of module coverage_always_property: 3
+<Action line 11, col 27 to line 11, col 30 of module coverage_always_property>
+  line 11, col 27 to line 11, col 30 of module coverage_always_property: 3
+<Action line 11, col 38 to line 11, col 47 of module coverage_always_property>
+  line 11, col 38 to line 11, col 47 of module coverage_always_property: 3
+<Action line 6, col 7 to line 6, col 16 of module coverage_always_property>
+  line 6, col 7 to line 6, col 16 of module coverage_always_property: 1
+End of statistics.
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0

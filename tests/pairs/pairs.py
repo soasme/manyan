@@ -35,6 +35,8 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import ref_model_spec  # noqa: E402
 import spec_runner  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 MODEL = tomllib.loads((HERE / "features.toml").read_text())
 FACTORS = list(MODEL)

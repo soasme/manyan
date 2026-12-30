@@ -6,6 +6,7 @@ printed counterexample's states against it too. With fairness, of a
 subaction of Next's, so every prefix has a fair continuation and the verdict
 is the same."""
 import os, random, re, shutil, subprocess, sys, tempfile
+import tmpdirs  # noqa: E402,F401  (#1744)
 E = os.path.abspath(sys.argv[1])   # run in a scratch directory
 def side(rng, n):
     # (init set or None, inv set or None, action relation or None)

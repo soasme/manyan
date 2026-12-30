@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 LONG = "\\A i, j \\in 1..100000 : i + j > %s"   # hours
 MODULE = """---- MODULE L ----
@@ -36,7 +37,6 @@ Next == /\\ %(next)s
         /\\ \\/ x < N /\\ x' = x + 1 /\\ y' = y
            \\/ y < N /\\ y' = y + 1 /\\ x' = x
 Inv == %(inv)s
-Alias == [x |-> x, slow |-> \\A i \\in 1..1000000 : i > 0]
 ====
 """
 GROW, WORKERS = {}, ["-workers", "2"]
@@ -160,8 +160,23 @@ def deep(engine, tmp):
 
 
 def violated(engine, tmp):
-    write(tmp, {"inv": "x < 5"}, 10, "ALIAS Alias\n")   # each state printed slowly, the last past the limit
-    p, out = run(engine, tmp, ["-timeout", "0.2"])
+    # Sleep in IOExec so the report crosses -timeout regardless of CPU load, while staying well inside the 10 s grace.
+    (Path(tmp) / "IOUtils.tla").write_text(
+        "---- MODULE IOUtils ----\n"
+        "LOCAL INSTANCE Integers\n"
+        "IOExec(command) == CHOOSE r \\in [exitValue : Int, stdout : STRING, stderr : STRING] : TRUE\n"
+        "====\n")
+    (Path(tmp) / "L.tla").write_text(
+        "---- MODULE L ----\n"
+        "EXTENDS Naturals, TLC, IOUtils\n"
+        "VARIABLES x, y\n"
+        "Init == x = 0 /\\ y = 0\n"
+        "Next == x < 10 /\\ x' = x + 1 /\\ y' = y\n"
+        "Inv == x < 5\n"
+        'Alias == [x |-> x, slow |-> IOExec(<<"sh", "-c", "sleep 0.15">>).exitValue = 0 /\\ \\A i \\in 1..100 : i > 0]\n'
+        "====\n")
+    (Path(tmp) / "L.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias\n")
+    p, out = run(engine, tmp, ["-allow-io", "-timeout", "0.5"])
     if p.returncode != 12 or "Invariant Inv is violated" not in out or "State 6: " not in out or "ran out" in out:
         return f"exit {p.returncode}: {out[-300:]!r}"
     return None

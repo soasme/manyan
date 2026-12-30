@@ -36,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from spec_runner import ROOT, cross_check, guarded, stage, workers
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 TESTS = ROOT / "tests/symbolic"
 
@@ -145,7 +146,7 @@ def run(command, path, oracle, memory):
             args += ["-strict"] if strict else []   # TLA+'s answer, as Apalache's, where TLC's differs
             args += ["-run-dir", f"{directory}/run"] if path.with_suffix(".itf.json").exists() else []
             args += ["-config", cfg, path.stem]
-        _, output, code, killed = guarded(args, directory, 600, memory, b"")
+        _, output, code, killed = guarded(args, directory, 600, memory, b"", cpu=True)
         if killed:
             return f"{killed}\n", output, None
         if oracle:

@@ -53,6 +53,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = ROOT / "tests/spec"
@@ -120,9 +121,44 @@ NO_ORACLE = {
 }
 
 
-def guarded(command, directory, timeout, memory, input=None):
+# The process groups of guarded commands still running. Each is a session of
+# its own, which a signal to the runner does not reach, so the runner kills
+# them as it goes.
+RUNNING = set()
+
+
+def kill_on(number):
+    """Has signal number kill RUNNING, then do what it did before: tmpdirs
+    removes the run's temporary files on some."""
+    before = signal.getsignal(number)
+    if before in (signal.SIG_IGN, None):
+        return
+
+    def killer(number, frame):
+        for group in list(RUNNING):
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except OSError:   # it ended meanwhile
+                pass
+        if callable(before) and before is not signal.default_int_handler:
+            before(number, frame)
+        else:
+            signal.signal(number, signal.SIG_DFL)
+            os.kill(os.getpid(), number)
+
+    signal.signal(number, killer)
+
+
+if threading.current_thread() is threading.main_thread():
+    for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGALRM"):
+        if getattr(signal, name, None):
+            kill_on(getattr(signal, name))
+
+
+def guarded(command, directory, timeout, memory, input=None, cpu=False):
     """The seconds command takes, its output and exit status, or why it was
-    killed: past timeout seconds, memory MB resident (with what it starts),
+    killed: past timeout seconds (CPU seconds when cpu is true, with a
+    wall-clock ceiling), memory MB resident (with what it starts),
     OUTPUT_LIMIT bytes of output, or with DISK_FLOOR left on the disk of
     directory, as TLC spilling states can leave. input, if given, is its
     standard input."""
@@ -132,6 +168,7 @@ def guarded(command, directory, timeout, memory, input=None):
                                    stdin=None if input is None else subprocess.PIPE, start_new_session=True)
     except OSError as error:
         return 0, f"{error}\n", "error", None
+    RUNNING.add(process.pid)
     chunks, size = [], [0]
 
     def pump():
@@ -147,15 +184,22 @@ def guarded(command, directory, timeout, memory, input=None):
             process.stdin.close()
         except BrokenPipeError:   # it ended without reading
             pass
-    killed, wait, held_kb, held_at = None, 0.01, 0, 0
+    killed, wait, held_kb, held_at, peak_cpu = None, 0.01, 0, 0, None
+    wall_limit = max(timeout * 6, 3600) if cpu else timeout
     while not finished(process, wait):
         wait = min(2 * wait, 0.25)
         over = resident(process.pid) > memory * 1024
         if over and time.perf_counter() - held_at > 1:   # held takes a while: once a second
             held_kb, held_at = held(process.pid), time.perf_counter()
+        if cpu:
+            used = cputime(process.pid)
+            if used is not None:
+                peak_cpu = used if peak_cpu is None else max(peak_cpu, used)
         if over and held_kb > memory * 1024:
             killed = f"over {memory} MB"
-        elif time.perf_counter() - start > timeout:
+        elif peak_cpu is not None and peak_cpu > timeout:
+            killed = f"over {timeout} s"
+        elif time.perf_counter() - start > (wall_limit if peak_cpu is not None else timeout):
             killed = f"over {timeout} s"
         elif size[0] > OUTPUT_LIMIT:
             killed = f"over {OUTPUT_LIMIT >> 20} MB of output"
@@ -168,6 +212,7 @@ def guarded(command, directory, timeout, memory, input=None):
                 pass
             break
     process.wait()
+    RUNNING.discard(process.pid)
     reader.join()
     return time.perf_counter() - start, b"".join(chunks).decode(errors="replace"), process.returncode, killed
 
@@ -179,6 +224,43 @@ def ps(group, field):
     except OSError:
         return []
     return [int(w) for w in out.split() if w.isdigit()]
+
+
+def cputime(group):
+    """The CPU seconds a process group has used, with children it waited for;
+    None where the system cannot say."""
+    if sys.platform.startswith("linux"):
+        try:
+            ticks = os.sysconf("SC_CLK_TCK")
+        except (AttributeError, ValueError, OSError):
+            return None
+        total, read = 0, False
+        for pid in ps(group, "pid"):
+            try:
+                fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+                total += sum(int(fields[i]) for i in (11, 12, 13, 14))
+                read = True
+            except OSError:
+                pass
+        return total / ticks if read else None
+    if sys.platform != "darwin":
+        return None
+    try:
+        out = subprocess.run(["ps", "-o", "time=", "-g", str(group)], capture_output=True, text=True).stdout
+    except OSError:
+        return None
+    total, read = 0.0, False
+    for line in out.splitlines():
+        word = line.strip()
+        if not word:
+            continue
+        days, _, rest = word.rpartition("-")
+        seconds = 0.0
+        for part in rest.split(":"):
+            seconds = seconds * 60 + float(part)
+        total += seconds + (float(days) * 86400 if days else 0.0)
+        read = True
+    return total if read else None
 
 
 def resident(group):
@@ -244,13 +326,43 @@ def finished(process, seconds):
         return False
 
 
-def workers(memory, most=8):
-    """At most most runs at once, of memory MB each, within half the machine's memory."""
+def cgroup_limit(own="/proc/self/cgroup", root="/sys/fs/cgroup"):
+    """The bytes this process's cgroup, or one above it, allows: None where
+    none says (no Linux, or no limit)."""
     try:
-        total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") >> 20
+        lines = Path(own).read_text().splitlines()
+    except OSError:
+        return None
+    limits = []
+    for _, controllers, group in (line.split(":", 2) for line in lines):
+        if not controllers:   # cgroup v2
+            top, name = Path(root), "memory.max"
+        elif "memory" in controllers.split(","):   # v1
+            top, name = Path(root) / "memory", "memory.limit_in_bytes"
+        else:
+            continue
+        at = top / group.lstrip("/")
+        for directory in [at, *at.parents]:
+            try:
+                limits.append(int((directory / name).read_text()))
+            except (OSError, ValueError):   # no such file, or "max"
+                pass
+            if directory == top:
+                break
+    return min(limits, default=None)
+
+
+def workers(memory, most=8, limit=cgroup_limit):
+    """At most most runs at once, of memory MB each, within half of what the
+    machine has, or the cgroup allows of it."""
+    try:
+        total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (AttributeError, ValueError, OSError):
         return most
-    return max(1, min(most, total // 2 // memory))
+    allowed = limit()
+    if allowed is not None:
+        total = min(total, allowed)
+    return max(1, min(most, (total >> 20) // 2 // memory))
 
 
 def dropped(text, nested=True):
@@ -426,7 +538,11 @@ def run(command, path, memory):
         # The configuration is also the engine's standard input, a pipe for
         # `-config /dev/stdin`, but for a test that gives its own.
         given = path.with_suffix(".in")
-        _, output, code, killed = guarded(place(one_worker(command, named), named) + config + [path.stem], directory, 300, memory,
+        # A test that takes long even alone says how long a loaded machine may
+        # need, in place of 300 s.
+        limit = re.search(r"^\\\* seconds: (\d+)$", path.read_text(errors="replace"), re.M)
+        _, output, code, killed = guarded(place(one_worker(command, named), named) + config + [path.stem], directory,
+                                          int(limit[1]) if limit else 300, memory,
                                           (given if given.exists() else directory / (path.stem + ".cfg")).read_bytes())
         if killed:
             output, code = f"{killed}\n", "killed"

@@ -10,6 +10,7 @@ import collections, re, subprocess, sys, tempfile
 from pathlib import Path
 
 import spec_runner
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 # Expressions whose value ref and the test disagree on, and why.
 DIFFERS = {

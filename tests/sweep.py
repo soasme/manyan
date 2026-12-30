@@ -9,6 +9,7 @@ Exits 1 if one differs."""
 import argparse, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 
 def start(engine, cfg, seconds):
