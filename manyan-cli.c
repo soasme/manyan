@@ -3615,7 +3615,7 @@ __unsafe static const char *__counted_by_or_null(n) bk_map(int fd, size_t n) {
 }
 __unsafe static void bk_unmap(const char *__counted_by_or_null(n) _Nullable data, size_t n) { munmap((void *)data, n); }
 /* l with c after its last. */
-static _Noreturn void bk_die(const char *fmt, ...);
+__unsafe static _Noreturn void bk_die(const char *fmt, ...);
 __unsafe static void bk_add(BkList *l, BkChecker c) {
     size_t size = sizeof *l->v * (size_t)(l->n + 1);
     BkChecker *v = __unsafe_forge_bidi_indexable(BkChecker *, cli_realloc(l->v, size), size);
@@ -3626,7 +3626,7 @@ __unsafe static void bk_add(BkList *l, BkChecker c) {
 #if defined(__GNUC__)
 __attribute__((format(printf, 1, 2)))
 #endif
-static _Noreturn void bk_die(const char *fmt, ...) {
+__unsafe static _Noreturn void bk_die(const char *fmt, ...) {   /* va_list has no rule in safe-c */
     va_list ap;
     va_start(ap, fmt);
     fputs("manyan: ", stderr);
@@ -3659,9 +3659,12 @@ static int bk_word(const char *s) {
 
 /* $MANYAN_HOME/backends, else under the user's data directory. */
 static const char *__null_terminated bk_dir_named(void) {
-    const char *home = getenv("MANYAN_HOME"), *xdg = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
+    /* a getenv's string is read before the next call, which may reuse it */
+    const char *home = getenv("MANYAN_HOME");
     if (home && *home) return tl_cat("%s/backends", home);
+    const char *xdg = getenv("XDG_DATA_HOME");
     if (xdg && *xdg) return tl_cat("%s/manyan/backends", xdg);
+    const char *h = getenv("HOME");
     if (h && *h) return tl_cat(
 #ifdef __APPLE__
         "%s/Library/Application Support/manyan/backends",
@@ -3715,7 +3718,7 @@ static const char *__null_terminated bk_scratch(const char *where) {
 
 static const char *__null_terminated bk_tmp(void) {
     const char *t = getenv("TMPDIR");
-    return bk_scratch(t && *t ? t : "/tmp");
+    return bk_scratch(t && *t ? cli_string(cli_strdup(t)) : "/tmp");
 }
 
 /* url's content in file; whether it was had. Only https; file:// too where the index came from one. */
@@ -3745,8 +3748,11 @@ static void bk_sha_file(const char *path, char hex[65]) {
 }
 
 static const char *__null_terminated bk_index_url(const char *_Nullable release) {
-    const char *url = getenv("MANYAN_BACKENDS_INDEX"), *releases = getenv("MANYAN_BACKENDS_RELEASES");
-    if (release) return tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
+    if (release) {
+        const char *releases = getenv("MANYAN_BACKENDS_RELEASES");
+        return tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
+    }
+    const char *url = getenv("MANYAN_BACKENDS_INDEX");
     return url && *url ? url : BK_INDEX;
 }
 
@@ -4098,7 +4104,7 @@ static const char *__null_terminated _Nullable const bk_own[] = {"-coordinator",
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
    passes nothing, as -symbolic, which Apalache always is. */
-static const struct { const char *__null_terminated flag; int arity; const char *__null_terminated to; } bk_apalache[] = {
+static const struct { const char *__null_terminated const flag; int arity; const char *__null_terminated const to; } bk_apalache[] = {
     {"-config", 1, "--config=%s"}, {"-deadlock", 0, "--no-deadlock"}, {"-length", 1, "--length=%s"}, {"-inv", 1, "--inv=%s"},
     {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
 
@@ -4238,26 +4244,36 @@ static size_t bk_keep(char *__counted_by(8192) tail, size_t n, const char *__cou
     return n;
 }
 
-static int bk_exec(const char *__null_terminated _Nullable *__counted_by(cap) argv, int cap, int scan, char tail[8192]) {
+/* Signal calls, which safe-c has no rule for. */
+__unsafe static void bk_block(sigset_t *was) {
+    sigset_t ends;
+    sigemptyset(&ends), sigaddset(&ends, SIGTERM), sigaddset(&ends, SIGHUP);
+    sigprocmask(SIG_BLOCK, &ends, was);
+}
+__unsafe static void bk_unblock(const sigset_t *was) { sigprocmask(SIG_SETMASK, was, NULL); }
+__unsafe static void bk_ignore(int number) { signal(number, SIG_IGN); }
+
+static int bk_exec(const BkArgs *a, int scan, char tail[8192]) {
+    int cap = a->cap;
+    const char *__null_terminated _Nullable *__counted_by(cap) argv = a->v;
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
     fflush(NULL);
-    sigset_t ends, was;   /* none of them between the fork and bk_child */
-    sigemptyset(&ends), sigaddset(&ends, SIGTERM), sigaddset(&ends, SIGHUP);
-    sigprocmask(SIG_BLOCK, &ends, &was);
+    sigset_t was;   /* neither SIGTERM nor SIGHUP between the fork and bk_child */
+    bk_block(&was);
     pid_t pid = fork();
     if (!pid) {
         signal(SIGINT, SIG_DFL);
         bk_default(SIGTERM), bk_default(SIGHUP);   /* ended_by is Manyan's: the child takes a signal by default */
-        sigprocmask(SIG_SETMASK, &was, NULL);
+        bk_unblock(&was);
         if (scan) dup2(fd[1], 1), close(fd[0]), close(fd[1]);
         if (cap > 0) bk_execv(argv);
-        fprintf(stderr, "manyan: cannot run %s\n", cap ? argv[0] : "");
+        fprintf(stderr, "manyan: cannot run %s\n", cap > 0 ? argv[0] : "");
         _exit(MANYAN_ERROR);
     }
-    signal(SIGINT, SIG_IGN);   /* the checker is interrupted; this goes on to clean up */
+    bk_ignore(SIGINT);   /* the checker is interrupted; this goes on to clean up */
     manyan_child_on_signal(pid);
-    sigprocmask(SIG_SETMASK, &was, NULL);
+    bk_unblock(&was);
     size_t n = 0;
     if (scan) {
         close(fd[1]);
@@ -4318,8 +4334,9 @@ static const char *__null_terminated _Nullable bk_library(const char *dir) {
     char *root = manyan_tlasm_root(dir);
     const char *__null_terminated _Nullable modules = root ? tl_cat("%stlasm_modules", cli_string(root)) : NULL;
     const char *given = getenv("JAVA_TOOL_OPTIONS");
+    if (given && strstr(given, "-DTLA-Library=")) return NULL;
     struct stat st;
-    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
+    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) ? modules : NULL;
 }
 
 /* NAME[@VERSION]: *name is left the NAME, and the VERSION is returned. */
@@ -4372,7 +4389,7 @@ __unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe 
     }
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
-    int status = bk_exec(args.v, args.cap, scan, tail);
+    int status = bk_exec(&args, scan, tail);
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
 }}
 
