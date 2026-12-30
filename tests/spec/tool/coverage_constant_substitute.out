@@ -1,0 +1,20 @@
+Finished computing initial states: 4 distinct states generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<c line 8, col 14 to line 8, col 14 of module coverage_constant_substitute>: 0
+<s line 8, col 11 to line 8, col 11 of module coverage_constant_substitute>: 0
+<Init line 10, col 1 to line 10, col 4 of module coverage_constant_substitute>: 4:4
+  line 10, col 9 to line 10, col 15 of module coverage_constant_substitute: 1
+  line 10, col 20 to line 10, col 26 of module coverage_constant_substitute: 4
+  |line 10, col 26 to line 10, col 26 of module coverage_constant_substitute: 2
+<Next line 11, col 1 to line 11, col 4 of module coverage_constant_substitute>: 0:4
+  line 11, col 9 to line 11, col 24 of module coverage_constant_substitute: 4
+<T line 9, col 1 to line 9, col 10 of module coverage_constant_substitute>
+  line 9, col 1 to line 9, col 10 of module coverage_constant_substitute: 4
+  line 9, col 1 to line 9, col 10 of module coverage_constant_substitute: 4
+  line 9, col 1 to line 9, col 10 of module coverage_constant_substitute: 4
+  line 4, col 6 to line 5, col 15 of module M: 4
+End of statistics.
+8 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0

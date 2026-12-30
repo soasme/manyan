@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 67 of module io_serialize_unwritable failed.
+Attempted to apply the operator overridden by the Java method
+public static final tlc2.value.IValue tlc2.overrides.IOUtils.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue,tlc2.value.impl.BoolValue) throws java.io.IOException,
+but it produced the following error:
+/nonexistent/o (No such file or directory)
+exit 10
