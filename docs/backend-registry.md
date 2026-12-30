@@ -1,0 +1,157 @@
+# Backend registries
+
+A registry is a place that lists builds of TLA⁺ model checkers, so that
+`manyan -backend`, `-backend-install`, `-backend-list -all` and `-sync`
+([backends.md](backends.md), [tlasm.md](tlasm.md)) can install them. The default
+is [soasme/tlaplus-mc-standalone](https://github.com/soasme/tlaplus-mc-standalone).
+Anyone can serve another: a GitHub repository's releases, or files on a web
+server. This page is the contract. A registry that follows it works with every
+client that does. `specs/backend-registry/` models the rules marked **(model)**.
+
+## What a registry serves
+
+A registry is a **base URL** ending in `/`. It serves one required file,
+`BASE` + `registry.json`, and the files that file names. Nothing else is read.
+`index.json` and `versions.json` of tlaplus-mc-standalone are older views of the
+same facts; a registry need not serve them and a client never needs them.
+
+```json
+{
+  "format": 1,
+  "latest": {"tlc": "1.8.0-pre+26dcc43"},
+  "artifacts": [
+    {
+      "checker": "tlc",
+      "version": "1.8.0-pre+26dcc43",
+      "target": "linux-x86_64",
+      "url": "tlc-1.8.0-linux-x86_64.tar.gz",
+      "sha256": "2af63bcd751553fe37f123d4508099a1e827feb572e9aa5fbccbf508e309d50a",
+      "format": "tar.gz",
+      "path": "tlc/bin/tlc",
+      "run": ["-config", "{config}", "{module}"],
+      "commit": "305edcd80f1b82528af6d5912157eabe9552e1b2"
+    }
+  ]
+}
+```
+
+| member | |
+|---|---|
+| `format` (top level) | integer, `1` today |
+| `artifacts` | the builds, a list |
+| `latest` | optional: checker id to the version a bare name gets |
+| `checker` | the checker's id, such as `tlc`, `apalache` |
+| `version` | a string, as the checker's maker writes it. Versions do not sort, and two may name the same bytes (`1.8.0` and `1.8.0-pre+26dcc43`) |
+| `target` | `linux-x86_64`, `linux-arm64`, `macos-arm64` or `macos-x86_64` |
+| `url` | where the file is. Absolute, or relative to the URL `registry.json` was read from, so a directory can be copied to another server |
+| `sha256` | 64 lowercase hexadecimal digits |
+| `format` (artifact) | `tar.gz`, or `binary` when the file is the program |
+| `path` | the program inside the archive, as a path from the archive's root; empty for `binary`. A client assumes no top directory |
+| `run` | the checker's arguments, with `{module}`, `{config}` and `{tmp}` in them |
+| `commit` | the source commit, when known |
+
+A client ignores members it does not know, at every level, and artifacts for
+another target.
+
+## Layouts
+
+Both serve `registry.json` at the base, and nothing else differs.
+
+| | base |
+|---|---|
+| GitHub release | `https://github.com/OWNER/REPO/releases/latest/download/` (the newest release), or `.../releases/download/TAG/` (one release) |
+| static site | any `https` URL ending in `/`, such as `https://example.org/registry/` |
+
+A GitHub release sends asset downloads on to another host
+(`objects.githubusercontent.com`); a client follows that, to `https` only, and
+sends no credentials there ([below](#user-and-password)). `file://` serves a
+registry for tests, and is never a default.
+
+## Format version
+
+A client reads the `format` of `registry.json` first. A number above the highest
+it knows is refused, with the registry's base, the number, and the highest the
+client reads; nothing is installed from that registry. A missing `format`, one
+that is not an integer, or one below 1 is refused too. A change that old
+clients can ignore keeps the number; one they cannot raises it.
+
+## Builds, versions, and the pin
+
+* **It only grows.** A build, once listed (`checker`, `version`, `target`,
+  `sha256`), is never changed or removed, and its `url` keeps serving the same
+  bytes as long as the registry exists. A client that cannot fetch an entry
+  says so, and tries another entry with the same `sha256`. A rebuilt version is
+  a new entry. The order of entries may change.
+* **The last entry is the one the publisher recommends.** Of the entries of
+  one `checker`, `version` and `target`, the last is taken when nothing else
+  decides.
+* **A bare name** (`-backend tlc`) gets the version in `latest`. With no `latest`
+  for it, it gets the one version the registry lists for that checker; where there
+  are several, the client refuses, lists them, and asks for `NAME@VERSION` or a pin.
+* **A pin is a digest**: the `sha256` of the file `url` serves, which is the
+  archive's own bytes, or the program's for `binary`, and not of anything
+  unpacked. A pin picks its build by that digest: an entry with that `sha256` for
+  this target, in any registry, is the build. So a pin means the same build in
+  every registry, and a registry cannot change what a pin gives. **(model:
+  `Verified`)**
+* **The lock** (`tlasm.lock`) records the base URL of the registry each pin came
+  from. A pinned install looks there first, and goes to the others, in order,
+  only when that registry has no entry with the digest or is unreachable.
+  **(model: `LockFirst`)**
+* **The bytes are the listed bytes.** An install compares the file's SHA-256
+  with the entry's, and installs nothing on a difference. **(model: `Listed`)**
+* **Archive layout** is as in [backends.md](backends.md#what-is-checked): every
+  entry inside one directory, no `..`, only files, directories and links that
+  lead inside.
+
+## Which registry
+
+`tlasm.json` names registries in order, and the first that lists the checker wins:
+
+```json
+{"tlasm": 1, "registries": ["https://example.org/registry/"]}
+```
+
+`registry` is the same with one base. With neither, the default registry. The
+environment variable `MANYAN_BACKENDS_REGISTRY` and the flag `-backend-registry
+URL` replace the project's list for one run; they take URLs with a comma
+between. For an unpinned install:
+
+* the registry is the first in the order that lists the checker. One that is
+  unreachable is not passed over: the install stops and says which, since a
+  later registry may list another build under the same name. **(model:
+  `FirstWins`)**
+* a pinned install may be served by any registry that lists the digest.
+
+## User and password
+
+For a private registry, HTTP Basic.
+
+* Credentials are never in `tlasm.json` or `tlasm.lock`. They come from the
+  environment variable `MANYAN_BACKENDS_AUTH_<NAME>` (`user:password`; `NAME` is
+  the base URL's host in upper case, with `.`, `-` and `:` as `_`), or from
+  `~/.netrc`, or from a file of the user's outside the project, with mode
+  `0600`; a more open one is refused.
+* They go to the registry's own host only, and only over `https`: not to the host
+  a redirect names, and not to a host in an artifact's `url` that is not the
+  registry's. **(model: `CredsHome`)**
+* With `http://` and credentials the command is refused, unless
+  `-backend-insecure` is given.
+* They are never printed: not in an error, not in `-v` output, not in a trace,
+  and not in a URL.
+
+## What the model does not say
+
+The model has no bytes, files or JSON. It checks the choices above: which
+registry answers, what an install may take, where a credential may go. That a
+credential is not printed, and the file format, are for tests. Mutants of each
+rule are in `specs/backend-registry/`, as configs marked
+`\* expect: NAME violated`.
+
+## Conformance
+
+`tests/backend-registry-conformance/run.sh BASE` (with the code, next to
+`tests/tlasm-conformance`) checks a registry against this page: `registry.json`
+parses and has a known `format`; each entry has its members and a `sha256` of
+64 lowercase hex; each `url` serves bytes with that digest; an archive's layout
+is safe. It passes on tlaplus-mc-standalone and on the test registry.
