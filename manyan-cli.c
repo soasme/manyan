@@ -2804,8 +2804,13 @@ static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
 /* Gives to what from holds that is none of the members a client knows, named
    in known, between spaces (F2). */
 static void tl_keep_unknown(CliJson *to, CliJson *from, const char *known) {
-    for (int i = 0; from && from->kind == 'o' && i < from->n; i++)
-        if (!strstr(known, tl_cat(" %s ", from->keys[i])) || strchr(from->keys[i], ' ')) tl_set(to, from->keys[i], from->v[i]);
+    for (int i = 0; from && from->kind == 'o' && i < from->n; i++) {
+        CliJson *key = from->keys[i];
+        if ((int)strlen(key->s) == key->n && !strchr(key->s, ' ') && strstr(known, tl_cat(" %s ", key->s))) continue;
+        to->v = cli_realloc(to->v, sizeof *to->v * (size_t)(to->n + 1));
+        to->keys = cli_realloc(to->keys, sizeof *to->keys * (size_t)(to->n + 1));
+        to->keys[to->n] = key, to->v[to->n++] = from->v[i];
+    }
 }
 
 /* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
