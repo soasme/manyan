@@ -121,9 +121,10 @@ NO_ORACLE = {
 }
 
 
-def guarded(command, directory, timeout, memory, input=None):
+def guarded(command, directory, timeout, memory, input=None, cpu=False):
     """The seconds command takes, its output and exit status, or why it was
-    killed: past timeout seconds, memory MB resident (with what it starts),
+    killed: past timeout seconds (CPU seconds when cpu is true, with a
+    wall-clock ceiling), memory MB resident (with what it starts),
     OUTPUT_LIMIT bytes of output, or with DISK_FLOOR left on the disk of
     directory, as TLC spilling states can leave. input, if given, is its
     standard input."""
@@ -148,15 +149,22 @@ def guarded(command, directory, timeout, memory, input=None):
             process.stdin.close()
         except BrokenPipeError:   # it ended without reading
             pass
-    killed, wait, held_kb, held_at = None, 0.01, 0, 0
+    killed, wait, held_kb, held_at, peak_cpu = None, 0.01, 0, 0, None
+    wall_limit = max(timeout * 6, 3600) if cpu else timeout
     while not finished(process, wait):
         wait = min(2 * wait, 0.25)
         over = resident(process.pid) > memory * 1024
         if over and time.perf_counter() - held_at > 1:   # held takes a while: once a second
             held_kb, held_at = held(process.pid), time.perf_counter()
+        if cpu:
+            used = cputime(process.pid)
+            if used is not None:
+                peak_cpu = used if peak_cpu is None else max(peak_cpu, used)
         if over and held_kb > memory * 1024:
             killed = f"over {memory} MB"
-        elif time.perf_counter() - start > timeout:
+        elif peak_cpu is not None and peak_cpu > timeout:
+            killed = f"over {timeout} s"
+        elif time.perf_counter() - start > (wall_limit if peak_cpu is not None else timeout):
             killed = f"over {timeout} s"
         elif size[0] > OUTPUT_LIMIT:
             killed = f"over {OUTPUT_LIMIT >> 20} MB of output"
@@ -180,6 +188,43 @@ def ps(group, field):
     except OSError:
         return []
     return [int(w) for w in out.split() if w.isdigit()]
+
+
+def cputime(group):
+    """The CPU seconds a process group has used, with children it waited for;
+    None where the system cannot say."""
+    if sys.platform.startswith("linux"):
+        try:
+            ticks = os.sysconf("SC_CLK_TCK")
+        except (AttributeError, ValueError, OSError):
+            return None
+        total, read = 0, False
+        for pid in ps(group, "pid"):
+            try:
+                fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+                total += sum(int(fields[i]) for i in (11, 12, 13, 14))
+                read = True
+            except OSError:
+                pass
+        return total / ticks if read else None
+    if sys.platform != "darwin":
+        return None
+    try:
+        out = subprocess.run(["ps", "-o", "time=", "-g", str(group)], capture_output=True, text=True).stdout
+    except OSError:
+        return None
+    total, read = 0.0, False
+    for line in out.splitlines():
+        word = line.strip()
+        if not word:
+            continue
+        days, _, rest = word.rpartition("-")
+        seconds = 0.0
+        for part in rest.split(":"):
+            seconds = seconds * 60 + float(part)
+        total += seconds + (float(days) * 86400 if days else 0.0)
+        read = True
+    return total if read else None
 
 
 def resident(group):
