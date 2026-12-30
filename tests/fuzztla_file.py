@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzztla  # noqa: E402
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 
 def finding(n, constructs, exits=(12, 0)):
