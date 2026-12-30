@@ -1,6 +1,5 @@
 #!/bin/sh
-# safe-c's check of manyan-cli.c, or of a stub until it is written for it (#1543):
-# safecc proves its memory safety, also as _WIN32 and __APPLE__ see it unless
+# safe-c's check of manyan-cli.c (#1603): safecc proves its memory safety, also as _WIN32 and __APPLE__ see it unless
 # hand-reviewed.txt says it cannot, and gcc and clang build it without a
 # warning, so that the annotations cost them nothing.
 #
@@ -8,13 +7,14 @@
 set -eu
 safecc=$1
 cd "$(dirname "$0")/../.."
-# manyan-cli.c is not safe-c's yet (#1603): the stub stands for it until every
-# error is gone.
-file=tests/safec/stub.c
+file=manyan-cli.c
 
 check() { "$safecc" -fsyntax-only -fsafe-c-bounds=proven -std=c11 "$@" "$file"; }
 echo "safecc $file"
 check
+# What a MANYAN_DEPS build adds: needs libcurl's and libarchive's headers.
+echo "safecc $file -DMANYAN_DEPS"
+check -DMANYAN_DEPS
 for os in _WIN32 __APPLE__; do
     if grep -q "^$os $file\$" tests/safec/hand-reviewed.txt; then
         echo "$file as $os: left to review by hand"
