@@ -9,6 +9,13 @@ safecc=$1
 cd "$(dirname "$0")/../.."
 file=manyan-cli.c
 
+# safecc believes a "safe_c legacy" header without checking it: manyan.h alone
+# may be one (#1919).
+if grep -rlE 'pragma +clang +safe_c +legacy' --include='*.h' --include='*.c' . --exclude-dir=.obj | grep -vx './manyan.h'; then
+    echo "check.sh: safe_c legacy outside manyan.h" >&2
+    exit 1
+fi
+
 # safecc stops at the errors of one stage, before the later checks: a short list
 # of errors is not all of them. Every configuration runs, and any error fails.
 failed=0
