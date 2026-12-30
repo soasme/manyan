@@ -121,7 +121,7 @@ __attribute__((unused)) static int lock(const char *text, const char *of) {
     if (!l) return 0;
     STAGE(tl_current(l, &w));
     STAGE(ps = tl_locked(l, fixture));
-    STAGE(tl_paths_current(&w, ps); tl_listed(ps, "M.tla"));
+    STAGE(tl_paths_current(&w, &ps); tl_listed(&ps, "M.tla"));
     return clean;
 }
 

@@ -2,11 +2,15 @@
 #ifndef MANYAN_DEPS_TLS_H
 #define MANYAN_DEPS_TLS_H
 
+#include "../manyan-safec.h"   /* before curl.h, for its curl defines */
 #include <curl/curl.h>
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+/* safecc checks no variadic call, and curl copies the string. */
+__unsafe static void tls_cainfo(CURL *curl, const char *path) { __unsafe { curl_easy_setopt(curl, CURLOPT_CAINFO, path); } }
 
 static void tls_trust(CURL *curl)
 {
@@ -22,7 +26,7 @@ static void tls_trust(CURL *curl)
     if (n > 0 && (size_t)n + sizeof "cacert.pem" <= sizeof bundle) {
         memcpy(bundle + n, "cacert.pem", sizeof "cacert.pem");
         if (access(bundle, R_OK) == 0)
-            curl_easy_setopt(curl, CURLOPT_CAINFO, bundle);
+            tls_cainfo(curl, bundle);
     }
 #elif defined(__APPLE__) || defined(_WIN32)
     /* Apple's SecTrust, and the Windows root store */
@@ -39,12 +43,12 @@ static void tls_trust(CURL *curl)
     };
     const char *set = getenv("SSL_CERT_FILE");
     if (set && *set) {
-        curl_easy_setopt(curl, CURLOPT_CAINFO, set);
+        tls_cainfo(curl, set);
         return;
     }
     for (size_t i = 0; i < sizeof bundles / sizeof *bundles; i++)
         if (access(bundles[i], R_OK) == 0) {
-            curl_easy_setopt(curl, CURLOPT_CAINFO, bundles[i]);
+            tls_cainfo(curl, bundles[i]);
             return;
         }
 #endif

@@ -673,8 +673,9 @@ def removed_between_checks(m):
     second.start()
     out = p.communicate(timeout=120)[0]
     if second.is_alive():   # the fix looks once
-        os.close(os.open(fifo, os.O_RDONLY | os.O_NONBLOCK))
+        fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)   # held until it has opened, however late
         second.join()
+        os.close(fd)
     check(p.returncode == 0 and "tlc 1.0.0" in out, f"an install removed between two looks: exit {p.returncode}:\n{out}")
 
 
