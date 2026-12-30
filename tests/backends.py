@@ -585,6 +585,22 @@ def versions_file(m):
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["no tlc 0.9.0", "cannot read file://"])
 
 
+def list_all(m):
+    """-backend-list -all lists every version versions.json has for this
+    system, newest first, and marks the installed ones (#1873)."""
+    m.index(archive(m.base, "tlc", "1.10.0"))
+    built = lambda *targets: [{"release": "20261201", "sha256": {t: "a" * 64 for t in targets}}]
+    versions = {"1.10.0": built(TARGET), "1.9.0": built(TARGET), "1.8.0": built(TARGET), "1.8.0-pre+26dcc43": built(TARGET, "other-os"),
+                "0.1.0": built("other-os")}
+    (m.base / "versions.json").write_text(json.dumps({"format": 1, "checkers": {"tlc": versions, "none-here": {"1.0.0": built("other-os")}}}))
+    m.run("-backend-install", "tlc")
+    out = m.run("-backend-list", "-all")
+    check(out == "tlc 1.10.0 (installed)\ntlc 1.9.0\ntlc 1.8.0\ntlc 1.8.0-pre+26dcc43\n", out)
+    (m.base / "versions.json").unlink()
+    out = m.run("-backend-list", "-all", says=["versions.json", "latest release's versions only", "tlc 1.10.0 (installed)"])
+    check("1.9.0" not in out, out)
+
+
 def net(manyan, base):
     """The real release: TLC, Apalache, tlc-rs and bbcvc-tla-rs, each on a
     good spec, a violated invariant and a deadlock, with the statuses
@@ -746,7 +762,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

@@ -35,7 +35,7 @@ error first, `manyan: running tlc 1.8.0`.
 | command | does |
 |---|---|
 | `-backend-list` | list the installed checkers |
-| `-backend-list -all` | list what the index offers for this system, and which are installed |
+| `-backend-list -all` | list every version ever released that has a build for this system, newest first within a checker, and which are installed; without `versions.json`, the latest release's, with a note |
 | `-backend-install NAME[@VERSION]` | install a checker; without a version, the index's |
 | `-backend-remove NAME[@VERSION]` | delete a version, or every version of the checker |
 | `-backend-pin NAME[@VERSION]` | write the version into the project's `tlasm.json` |
