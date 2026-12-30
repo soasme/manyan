@@ -27039,8 +27039,9 @@ static Layout *ly_atom(Value *s, const char **why) {
 }
 
 /* A filter {y \in S : P}: S, laid out by its shape, P never evaluated (specs/layout-infer). */
+static int ly_widened;   /* a filter's layout taken from its base: a value packed may not be in the set */
 static Value *ly_base(Value *s) {
-    while (s->kind == V_LAZY && s->lazy == L_FILTER) s = s->u.l.a;
+    while (s->kind == V_LAZY && s->lazy == L_FILTER) s = s->u.l.a, ly_widened = 1;
     return s;
 }
 
@@ -27100,10 +27101,11 @@ static void ly_conjunct(Expr *e, int subset) {
     handler = &here;
     if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); handler = was; layout_why[i] = "a set Manyan cannot enumerate"; return; }
     const char *why = NULL;
+    ly_widened = 0;
     Layout *l = subset ? ly_of(&(Value){.kind = V_LAZY, .lazy = L_SUBSET, .u.l.a = s}, &why) : ly_of(s, &why);
     handler = was;
     eval_restore(es);
-    if (l) layouts[i] = l, layout_why[i] = NULL, layout_from[i] = e;
+    if (l) layouts[i] = l, layout_why[i] = NULL, layout_from[i] = ly_widened ? NULL : e;   /* widened: the conjunct still checked */
     else layout_why[i] = why;
 }
 
@@ -30368,7 +30370,7 @@ static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
     LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
