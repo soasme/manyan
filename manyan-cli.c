@@ -4003,10 +4003,11 @@ __unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i) {
     if (i < 0 || i >= w->n) tl_die("no such workspace member");
     return w->v[i].manifest;
 }
-static char *bk_jars(const char *dir) {
-    char *root = manyan_tlasm_root(dir);
-    if (!root) return "";
-    char *text = tl_read_manifest(tl_cat("%stlasm.lock", root)), *manifest_text = tl_read_manifest(tl_cat("%stlasm.json", root));
+static const char *__null_terminated bk_jars(const char *dir) {
+    char *found = manyan_tlasm_root(dir);
+    if (!found) return "";
+    const char *__null_terminated root = cli_string(found);
+    const char *__null_terminated _Nullable text = tl_read_manifest(tl_cat("%stlasm.lock", root)), *__null_terminated _Nullable manifest_text = tl_read_manifest(tl_cat("%stlasm.json", root));
     if (!text || !manifest_text) return "";
     TlPackages ps = tl_locked(tl_parse(text, "tlasm.lock"), root);
     TlWorkspace w = tl_workspace(root, tl_parse(manifest_text, "tlasm.json"));
@@ -4015,19 +4016,22 @@ static char *bk_jars(const char *dir) {
         int named = 0;
         for (int m = 0; m < 2 * w.n; m++) named |= !!cli_json_get(cli_json_get(tl_manifest_of(&w, m / 2), m % 2 ? "devDependencies" : "dependencies"), ps.v[i].name);
         if (!named) continue;
-        for (int k = 0; k < ps.v[i].nfiles; k++)
-            if (tl_ends(ps.v[i].files[k], ".jar")) tl_add_name(&jars, ps.v[i].files[k]);
+        TlPackage p = ps.v[i];
+        for (int k = 0; k < p.nfiles; k++)
+            if (tl_ends(p.files[k], ".jar")) tl_add_name(&jars, p.files[k]);
     }
     if (!jars.n) return "";
-    char *modules = tl_cat("%stlasm_modules", root);
+    const char *__null_terminated modules = tl_cat("%stlasm_modules", root);
     if (!tl_installed(modules, root, ps)) bk_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
     tl_sort_names(&jars);
     CliBuf path = {0};
-    for (int i = 0; i < jars.n; i++) {
-        if (strchr(modules, ':') || strchr(tl_name(jars.v[i]), ':')) bk_die("a class path cannot hold %s/%s", modules, tl_name(jars.v[i]));
-        put_format(&path, ":%s/%s", modules, tl_name(jars.v[i]));
+    TlNames sorted = jars;   /* whose count nothing writes through a pointer */
+    for (int i = 0; i < sorted.n; i++) {
+        const char *__null_terminated name = tl_cat("%s", tl_name(sorted.v[i]));
+        if (strchr(modules, ':') || strchr(name, ':')) bk_die("a class path cannot hold %s/%s", modules, name);
+        put_format(&path, ":%s/%s", modules, name);
     }
-    return path.s;
+    return cli_string(path.s);
 }
 
 /* The project's tlasm_modules, which TLC is to search as Manyan does, or
@@ -4073,7 +4077,7 @@ __unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe 
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
-    const char *__null_terminated jars = tlc ? cli_string(bk_jars(dir)) : "", *__null_terminated _Nullable library = tlc ? bk_library(dir) : NULL;
+    const char *__null_terminated jars = tlc ? bk_jars(dir) : "", *__null_terminated _Nullable library = tlc ? bk_library(dir) : NULL;
     BkArgs args = {0};
     if (*jars || library) {
         if (library && strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
