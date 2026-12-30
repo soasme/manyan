@@ -18,12 +18,12 @@ open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
-  { name := "PtlBox", extends_ := ["TLAPS"], consts := [], vars := ["x"],
+  { name := "PtlBox", extends_ := ["Naturals", "TLAPS"], consts := [], vars := ["x"],
     arities := [], locals := [], declAt := [("x", 0)],
     instances := [],
     assumes := [],
     defs := [
-      ("Init", [], .op "=" [.name "x", .int 0]),
+      ("Init", [], .op "\\in" [.name "x", .name "Nat"]),
       ("Next", [], .op "=" [.op "'" [.name "x"], .name "x"]),
       ("Inv", [], .op "=" [.name "x", .int 0]),
       ("Spec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]], .op "[]" [.name "Inv"]]),
@@ -105,9 +105,9 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
-/-- Init == x = 0 -/
+/-- Init == x \in Nat -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "=" [.name "x", .int 0]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "\\in" [.name "x", .name "Nat"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
@@ -319,32 +319,40 @@ theorem or_lt {U : Type} (M : Model U) (c : Consts U) {p q : Expr}
   rw [den_prim2 (S_none M c _ hs)] at h
   exact holds_disj.1 h
 
-/-- = -/
+/-- \in -/
 theorem none_1 {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "=" = none := S_none M c _ (by decide +kernel)
+    (S M c).lookup "\\in" = none := S_none M c _ (by decide +kernel)
 
 /-- x -/
 theorem none_2 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "x" = none := S_none M c _ (by decide +kernel)
 
-/-- ' -/
+/-- Nat -/
 theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "Nat" = none := S_none M c _ (by decide +kernel)
+
+/-- = -/
+theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "=" = none := S_none M c _ (by decide +kernel)
+
+/-- ' -/
+theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "'" = none := S_none M c _ (by decide +kernel)
 
 /-- /\ -/
-theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_6 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "/\\" = none := S_none M c _ (by decide +kernel)
 
 /-- [] -/
-theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "[]" = none := S_none M c _ (by decide +kernel)
 
 /-- [A]_ -/
-theorem none_6 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "[A]_" = none := S_none M c _ (by decide +kernel)
 
 /-- => -/
-theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
+theorem none_9 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "=>" = none := S_none M c _ (by decide +kernel)
 
 /-- <1>1. Spec => Inv -/
@@ -362,7 +370,7 @@ macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_Stays_11, `claim_Stays_qed, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
+    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_Stays_11, `claim_Stays_qed, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `none_9, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
