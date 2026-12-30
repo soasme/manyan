@@ -132,7 +132,7 @@ theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {w : World} (hw : w.
   intro ho
   rw [lookup_eq, hw] at hl
   rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
     ⟨_, _, _, _, _, _, _, h1, -⟩
   · exact hn ho
   all_goals rw [hl] at h1; cases h1
@@ -245,7 +245,7 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
       rw [hw] at hl
       rcases hr.lookup hy with ⟨h1, h2, -⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
         ⟨_, _, _, _, -, -, -, hx⟩ | ⟨_, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, _, -, -, -, -, -, hx, -⟩ |
-        ⟨_, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+        ⟨_, _, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
       · rw [hl, h1] at hg
         simp only [tie_w] at hg
         split at hg
@@ -274,7 +274,7 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
@@ -320,7 +320,7 @@ theorem name_expr {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N
   rw [lookup_eq, hw] at hl
   rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d', ρ₁, ρ₀', h1, h2, cd, r0, -⟩ |
     ⟨_, _, _, _, -, -, -, hx⟩ | ⟨_, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, _, -, -, -, -, -, hx, -⟩ |
-    ⟨_, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+    ⟨_, _, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
   · rw [hl] at h1; cases h1
   · rw [hl] at h1; cases h1
   · rw [hl] at h1; cases h1
@@ -336,7 +336,7 @@ theorem name_op_nil {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w
   rw [lookup_eq, hw] at hl
   rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
     ⟨_, _, _, _, -, -, -, hx⟩ | ⟨_, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, _, -, -, -, -, -, hx, -⟩ |
-    ⟨_, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+    ⟨_, _, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
   all_goals first | (rw [hl] at h1; cases h1) | exact absurd hx (by assumption)
 
 omit h hι hv in
@@ -427,7 +427,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         rw [hw] at hl
         rcases hr.lookup hy with ⟨-, -, hx⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
           ⟨ps, d, ρ₀, G, h1, -, hb, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hx⟩ |
-          ⟨_, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+          ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
         · exact absurd hyO hx
         · rw [hl, h1] at hg; cases hg
         · rw [hl, h1] at hg
@@ -468,7 +468,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
           have hf := hr.op_free hl.symm
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
             (by simpa using hlen)
@@ -571,7 +571,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
           rw [hl] at hl'
           rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d', ρ₁, ρ₀', h1, h2, cd, r0, -⟩ |
             ⟨_, _, _, _, h1, -⟩ | ⟨O₀, R₀, d', ρ₁, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hx⟩ |
-            ⟨_, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+            ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
@@ -584,7 +584,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
           rw [hl] at hl'
           rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps, _, _, _, h1, -, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hx⟩ |
-            ⟨_, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+            ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
@@ -662,7 +662,7 @@ theorem den_var {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O
   cases ce with
   | name hy0 hy' _ _ =>
   rcases hr.lookup hy0 with ⟨-, h2, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
     ⟨_, _, _, _, _, _, _, h1, -⟩
   · have hb : y ≠ "BOOLEAN" := fun e => hv "BOOLEAN" (by simp) (e ▸ hy)
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hy'
@@ -747,7 +747,7 @@ theorem leaves_val {n} {s : Option State} : ∀ fuel (ρ : Env) (v : Expr) (xs :
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [hlk] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
@@ -935,7 +935,7 @@ theorem states_none (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl'] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
@@ -1493,7 +1493,7 @@ theorem states_ok (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl'] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, -⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)

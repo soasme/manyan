@@ -301,3 +301,7 @@ InstAssumeUndefEmpty
 InstAssumeDef
 InstAssumeLocal
 SpecFalseConjunct
+Fib
+FibBadZero
+FibBadFar
+FibBadGuard

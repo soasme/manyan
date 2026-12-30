@@ -1153,3 +1153,13 @@ InstAssumeLocal
 undefined: Nope, which InstAssumeLocal does not define
 SpecFalseConjunct
 property OK proved as written (tsem, spec)
+Fib
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Inv proved as written
+FibBadZero
+not proved: the definition f, of a part is not of the fragment
+FibBadFar
+not proved: the definition f, of a part is not of the fragment
+FibBadGuard
+not proved: the definition f, of a part is not of the fragment
