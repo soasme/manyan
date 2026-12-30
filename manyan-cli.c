@@ -2401,7 +2401,8 @@ __unsafe static void tl_fetch_of(TlRepo *r, const char *commit) { __unsafe { tl_
    of its modules/ directory or else its root. */
 static void tl_files(TlPackage *p, CliJson *given) {
     TlRepo *r = p->path ? NULL : tl_repo(p->git);
-    CliJson *_Nullable m = p->path ? tl_peek(p->dir) : tl_manifest(r, p->commit), *_Nullable files = cli_json_get(m, "files");
+    const char *__null_terminated _Nullable dir = p->dir;
+    CliJson *_Nullable m = r ? tl_manifest(r, p->commit) : dir ? tl_peek(dir) : NULL, *_Nullable files = cli_json_get(m, "files");
     if (!given) given = cli_json_get(m, "modules");
     if (given) {
         for (int i = 0; given->kind == 'a' && i < given->n; i++) {
