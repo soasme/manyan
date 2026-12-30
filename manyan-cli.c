@@ -1407,15 +1407,25 @@ __unsafe static void tl_clean(void) {
     if (tl_tmp) cli_remove(tl_tmp);
 }
 
+/* A copy of s, which the caller frees. */
+static char *_Owned __null_terminated tl_own(const char *__null_terminated s) {
+    char *_Owned _Nullable __null_terminated copy = strdup(s);
+    if (!copy) tl_die("out of memory");
+    return copy;
+}
+/* A string that must be there. */
+static const char *__null_terminated tl_s(const char *__null_terminated _Nullable s) {
+    if (!s) tl_die("a field is missing");
+    return s;
+}
 /* A repository: on github.com or gitlab.com (forge 1 or 2) read over https,
    its tags from its ref advertisement and a commit's files from the archive
    the host gives of it; any other, or one that fails that way, through git,
    as git is configured (credential helpers, url.insteadOf, proxies). */
 typedef struct TlRepo {
-    const char *__null_terminated url;
-    char *__null_terminated dir;
-    char *__null_terminated _Nullable tags, *__null_terminated _Nullable head, *__null_terminated _Nullable tree, *__null_terminated _Nullable had, *__null_terminated _Nullable asked;
-    const char *__null_terminated _Nullable path;
+    char *_Owned _Nullable __null_terminated url, *_Owned _Nullable __null_terminated dir;
+    char *_Owned _Nullable __null_terminated tags, *_Owned _Nullable __null_terminated head, *_Owned _Nullable __null_terminated tree, *_Owned _Nullable __null_terminated had, *_Owned _Nullable __null_terminated asked;
+    char *_Owned _Nullable __null_terminated path;
     int forge, git;
     struct TlRepo *_Nullable next;
 } TlRepo;
@@ -1448,7 +1458,7 @@ static int tl_forge(const char *__null_terminated url, const char *__null_termin
 static TlRepo *tl_repo(const char *__null_terminated url) {
     static _Thread_local TlRepo *_Nullable repos;
     static _Thread_local int n;
-    for (TlRepo *_Nullable r = repos; r; r = r->next) if (!strcmp(r->url, url)) return r;
+    for (TlRepo *_Nullable r = repos; r; r = r->next) if (!strcmp(tl_s(r->url), url)) return r;
     if (!tl_tmp) {
         const char *__null_terminated _Nullable t = cli_env("TMPDIR");
         tl_tmp = tl_cat("%s/tlasm-XXXXXX", t && *t ? t : "/tmp");
@@ -1458,8 +1468,10 @@ static TlRepo *tl_repo(const char *__null_terminated url) {
     }
     TlRepo *__single r;
     __unsafe { r = cli_calloc(1, sizeof *r); }   /* one of its size */
-    r->url = url, r->dir = tl_cat("%s/%d", tl_tmp, n++);
-    r->forge = tl_forge(url, &r->path);
+    r->url = tl_own(url), r->dir = tl_own(tl_cat("%s/%d", tl_tmp, n++));
+    const char *__null_terminated _Nullable path = NULL;
+    r->forge = tl_forge(url, &path);
+    if (path) r->path = tl_own(path);
     r->next = repos;
     repos = r;
     return r;
@@ -1468,10 +1480,10 @@ static TlRepo *tl_repo(const char *__null_terminated url) {
 /* r through git from now on. */
 static void tl_use_git(TlRepo *r) {
     if (!cli_on_path("git"))
-        tl_die("%s needs git, which is not on PATH: install git, or use an https:// source on github.com or gitlab.com", r->url);
-    if (r->forge) r->forge = 0, r->tags = NULL, r->head = NULL, r->tree = NULL, r->had = NULL;
+        tl_die("%s needs git, which is not on PATH: install git, or use an https:// source on github.com or gitlab.com", tl_s(r->url));
+    if (r->forge) r->forge = 0, free(_Take(r->tags)), free(_Take(r->head)), free(_Take(r->tree)), free(_Take(r->had));
     if (r->git) return;
-    if (TL_GIT(NULL, 0, "init", "-q", "--bare", "--", r->dir)) tl_die("git init failed");
+    if (TL_GIT(NULL, 0, "init", "-q", "--bare", "--", tl_s(r->dir))) tl_die("git init failed");
     r->git = 1;
 }
 
@@ -1504,7 +1516,7 @@ static int tl_advertised(TlRepo *r) {
     int local;
     const char *__null_terminated _Nullable token = tl_token(r), *__null_terminated _Nullable path = r->path;
     if (!path) return 0;
-    char *__null_terminated base = tl_forge_url(r, &local), *__null_terminated file = tl_cat("%s.refs", r->dir);
+    char *__null_terminated base = tl_forge_url(r, &local), *__null_terminated file = tl_cat("%s.refs", tl_s(r->dir));
     char *__null_terminated url = tl_cat("%s/%s.git/info/refs%s", base, path, local ? "" : "?service=git-upload-pack");
     if (!tl_fetch_url(url, file, local, token ? tl_cat("%s:%s", r->forge == 1 ? "x-access-token" : "oauth2", token) : NULL)) return 0;
     const char *_Nullable read = cli_read_file(file);
@@ -1541,13 +1553,13 @@ static int tl_advertised(TlRepo *r) {
         }
         int tabbed = 0;
         for (size_t i = 0; i < m; i++) tabbed |= cli_byte(text, size, name + i) == '\t';
-        if (m == 4 && cli_has(text, size, name, "HEAD")) r->head = cli_part(text, size, line, 40);
+        if (m == 4 && cli_has(text, size, name, "HEAD")) free(_Take(r->head)), r->head = tl_own(cli_part(text, size, line, 40));
         else if (m > 10 && cli_has(text, size, name, "refs/tags/") && !tabbed)
             put_format(&tags, "%s\t%s\n", cli_part(text, size, line, 40), cli_part(text, size, name, m));
         ended = 0;
     }
     if (!ended) return 0;   /* cut short */
-    r->tags = cli_ended(tags.s);   /* put ends it */
+    free(_Take(r->tags)), r->tags = tl_own(cli_ended(tags.s));   /* put ends it */
     return 1;
 }
 
@@ -1600,7 +1612,7 @@ static int tl_no_hidden(TlRepo *r, const char *__null_terminated commit, const c
     if (!path) return 0;
     int local;
     const char *__null_terminated _Nullable token = tl_token(r);
-    char *__null_terminated base = tl_forge_url(r, &local), *__null_terminated url, *__null_terminated file = tl_cat("%s.attributes", r->dir);
+    char *__null_terminated base = tl_forge_url(r, &local), *__null_terminated url, *__null_terminated file = tl_cat("%s.attributes", tl_s(r->dir));
     if (!token && r->forge == 1) url = tl_cat("%s/%s/raw/%s/%s", base, path, commit, name);
     else if (!token) url = tl_cat("%s/%s/-/raw/%s/%s", base, path, commit, name);
     else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/contents/%s?ref=%s", path, name, commit);
@@ -1609,7 +1621,8 @@ static int tl_no_hidden(TlRepo *r, const char *__null_terminated commit, const c
     int had = cli_fetch(url, file, local, token);
     cli_quiet_fetch = 0;
     if (had || !cli_missing) return 0;
-    r->asked = tl_cat("%s%s", asked ? asked : "", key);
+    char *__null_terminated more = tl_cat("%s%s", asked ? asked : "", key);
+    free(_Take(r->asked)), r->asked = tl_own(more);
     return 1;
 }
 
@@ -1637,7 +1650,7 @@ static int tl_archive(TlRepo *r, const char *__null_terminated commit) {
     if (had && !strcmp(had, commit)) return 1;
     const char *__null_terminated _Nullable path = r->path;
     if (!path || strlen(commit) != 40 || cli_span(commit, "0123456789abcdef") != 40) return 0;
-    char *__null_terminated dir = tl_cat("%s.%s", r->dir, commit), *__null_terminated file = tl_cat("%s.tar.gz", dir);
+    char *__null_terminated dir = tl_cat("%s.%s", tl_s(r->dir), commit), *__null_terminated file = tl_cat("%s.tar.gz", dir);
     struct stat st;
     if (lstat(dir, &st)) {
         int local;
@@ -1666,7 +1679,8 @@ static int tl_archive(TlRepo *r, const char *__null_terminated commit) {
     if (!bk_safe(top, "")) return 0;
     /* a package's modules are listed from modules/ or the root */
     if (tl_rewrites(top) || !tl_no_hidden_above(r, commit, top, "modules/")) return 0;
-    r->tree = top, r->had = tl_cat("%s", commit);
+    free(_Take(r->tree)), r->tree = tl_own(top);
+    free(_Take(r->had)), r->had = tl_own(commit);
     return 1;
 }
 
@@ -1678,19 +1692,19 @@ static const char *__null_terminated tl_tags(TlRepo *r) {
     if (had) return had;
     tl_use_git(r);
     CliBuf b = {0};
-    if (TL_GIT(&b, 0, "ls-remote", "--tags", "--", r->url)) tl_die("cannot read %s", r->url);
+    if (TL_GIT(&b, 0, "ls-remote", "--tags", "--", tl_s(r->url))) tl_die("cannot read %s", tl_s(r->url));
     char *__null_terminated ran = cli_ended(b.s);   /* put ends it */
-    r->tags = ran;
-    return ran;
+    free(_Take(r->tags)), r->tags = tl_own(ran);
+    return tl_s(r->tags);
 }
 
 /* The commit r's HEAD names. */
-static char *__null_terminated tl_head(TlRepo *r) {
+static const char *__null_terminated tl_head(TlRepo *r) {
     tl_tags(r);
-    if (r->forge && r->head) return r->head;
+    if (r->forge && r->head) return tl_s(r->head);
     tl_use_git(r);
     CliBuf head = {0};
-    if (TL_GIT(&head, 0, "ls-remote", "--", r->url, "HEAD") || head.n < 40) tl_die("cannot read %s", r->url);
+    if (TL_GIT(&head, 0, "ls-remote", "--", tl_s(r->url), "HEAD") || head.n < 40) tl_die("cannot read %s", tl_s(r->url));
     size_t size = head.n, n = 0;
     const char *text = cli_window(head.s, size);
     while (n < size && cli_byte(text, size, n) != '\t') n++;
@@ -1736,12 +1750,12 @@ static char *__null_terminated _Nullable tl_tag_commit(TlRepo *r, const char *__
 static void tl_fetch(TlRepo *r, const char *__null_terminated commit) {
     if (r->forge && tl_archive(r, commit)) return;
     tl_use_git(r);
-    char *__null_terminated git = tl_cat("--git-dir=%s", r->dir), *__null_terminated object = tl_cat("%s^{commit}", commit);
+    char *__null_terminated git = tl_cat("--git-dir=%s", tl_s(r->dir)), *__null_terminated object = tl_cat("%s^{commit}", commit);
     if (!TL_GIT(NULL, 1, git, "cat-file", "-e", object)) return;
-    if (TL_GIT(NULL, 1, git, "fetch", "-q", "--no-tags", "--depth=1", "--", r->url, commit) || TL_GIT(NULL, 1, git, "cat-file", "-e", object))
+    if (TL_GIT(NULL, 1, git, "fetch", "-q", "--no-tags", "--depth=1", "--", tl_s(r->url), commit) || TL_GIT(NULL, 1, git, "cat-file", "-e", object))
         /* a server that gives no commit by name: all its branches and tags */
-        TL_GIT(NULL, 0, git, "fetch", "-q", "--tags", "--", r->url, "+refs/heads/*:refs/heads/*");
-    if (TL_GIT(NULL, 1, git, "cat-file", "-e", object)) tl_die("%s has no commit %s", r->url, commit);
+        TL_GIT(NULL, 0, git, "fetch", "-q", "--tags", "--", tl_s(r->url), "+refs/heads/*:refs/heads/*");
+    if (TL_GIT(NULL, 1, git, "cat-file", "-e", object)) tl_die("%s has no commit %s", tl_s(r->url), commit);
 }
 
 /* The regular file at path under dir, through directories that are no links:
@@ -1778,7 +1792,7 @@ static int tl_blob(TlRepo *r, const char *__null_terminated commit, const char *
     if (r->forge) {
         const char *__null_terminated _Nullable tree = r->tree;
         int had = tree ? tl_tree_file(tree, path, out) : 0;
-        if (had < 0) tl_die("%s of %s is not a regular file", path, r->url);
+        if (had < 0) tl_die("%s of %s is not a regular file", path, tl_s(r->url));
         if (had) return 1;
         /* A package need not have a manifest; another file missing may be left
            out of the archive, by attributes the archive does not hold. */
@@ -1786,12 +1800,12 @@ static int tl_blob(TlRepo *r, const char *__null_terminated commit, const char *
         tl_use_git(r);
         tl_fetch(r, commit);
     }
-    char *__null_terminated git = tl_cat("--git-dir=%s", r->dir);
-    if (TL_GIT(&entry, 0, git, "--literal-pathspecs", "ls-tree", commit, "--", path)) tl_die("cannot read %s of %s", path, r->url);
+    char *__null_terminated git = tl_cat("--git-dir=%s", tl_s(r->dir));
+    if (TL_GIT(&entry, 0, git, "--literal-pathspecs", "ls-tree", commit, "--", path)) tl_die("cannot read %s of %s", path, tl_s(r->url));
     if (!entry.n) return 0;
     const char *__null_terminated line = cli_ended(entry.s);
-    if (!cli_after(line, "100644 blob ") && !cli_after(line, "100755 blob ")) tl_die("%s of %s is not a regular file", path, r->url);
-    if (TL_GIT(out, 0, git, "cat-file", "blob", tl_cat("%s:%s", commit, path))) tl_die("cannot read %s of %s", path, r->url);
+    if (!cli_after(line, "100644 blob ") && !cli_after(line, "100755 blob ")) tl_die("%s of %s is not a regular file", path, tl_s(r->url));
+    if (TL_GIT(out, 0, git, "cat-file", "blob", tl_cat("%s:%s", commit, path))) tl_die("cannot read %s of %s", path, tl_s(r->url));
     return 1;
 }
 
@@ -2308,7 +2322,7 @@ static void tl_require(TlReqs *q, CliJson *manifest, const char *key, const char
 __unsafe static CliJson *tl_manifest(TlRepo *r, const char *commit) { __unsafe {
     CliBuf b = {0};
     if (!tl_blob(r, commit, "tlasm.json", &b)) return NULL;
-    char *what = tl_cat("tlasm.json of %s", r->url);
+    char *what = tl_cat("tlasm.json of %s", tl_s(r->url));
     if (strlen(b.s) != b.n) tl_die("%s is not valid JSON", what);
     return tl_parse(b.s, what);
 }}
@@ -2450,7 +2464,7 @@ static void tl_files(TlPackage *p, CliJson *given) {
         }
         if (d) closedir(d);
     } else if (r) {
-        char *__null_terminated git = tl_cat("--git-dir=%s", r->dir);
+        char *__null_terminated git = tl_cat("--git-dir=%s", tl_s(r->dir));
         const char *__null_terminated commit;
         __unsafe { commit = __unsafe_forge_null_terminated(const char *, p->commit); }
         CliBuf b = {0};
@@ -3289,7 +3303,7 @@ static CliJson *tl_new_dependency(const char *__null_terminated url, const char 
         for (const char *__null_terminated at = tl_tags(r); tl_next_tag(&at, &t, &c);)
             if (t && tl_version(t, v) && (!found || tl_compare(v, best) > 0)) found = t, commit = c, memcpy(best, v, sizeof v);
     if (!commit) {
-        commit = tl_head(r);
+        commit = tl_cat("%s", tl_head(r));
     }
     if (found && tl_version(found, v)) {
         tl_set(d, "version", tl_string(tl_at_least(found)));
