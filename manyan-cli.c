@@ -447,11 +447,13 @@ __unsafe static CliJson *cli_json_name(const CliJson *j, int i) {
     if (i < 0 || i >= j->n) fputs("manyan: no such JSON value\n", stderr), exit(MANYAN_ERROR);
     return __unsafe_forge_bidi_indexable(CliJson *__single *, j->keys, sizeof *j->keys * (size_t)j->n)[i];
 }
-/* The index of the name that is key's first n bytes, none of them a 0; j->n
-   where j has none. */
+/* Whether name is the n bytes at key, a 0 among them or not. */
+__unsafe static int cli_json_named(const CliJson *name, const char *key, int n) { return name->n == n && !memcmp(name->s, key, (size_t)n); }
+
+/* The index of the name that is the n bytes at key; j->n where j has none. */
 static int cli_json_index(const CliJson *j, const char *key, int n) {
     int i = 0;
-    while (i < j->n && (cli_json_name(j, i)->n != n || strncmp(cli_string(cli_json_name(j, i)->s), key, (size_t)n))) i++;
+    while (i < j->n && !cli_json_named(cli_json_name(j, i), key, n)) i++;
     return i;
 }
 
