@@ -2416,37 +2416,50 @@ static void tl_files(TlPackage *p, CliJson *given) {
             tl_add_file(p, path);
         }
     } else if (p->path) {
-        const char *sub = "modules/";
-        DIR *d = opendir(tl_cat("%smodules", p->dir));
-        if (!d) sub = "", d = opendir(*p->dir ? p->dir : ".");
+        const char *__null_terminated sub = "modules/", *__null_terminated root;
+        __unsafe { root = __unsafe_forge_null_terminated(const char *, p->dir); }
+        DIR *d = opendir(tl_cat("%smodules", root));
+        if (!d) sub = "", d = opendir(*root ? root : ".");
         for (struct dirent *e; d && (e = readdir(d));) {
             const char *__null_terminated name = tl_entry(e);
             struct stat st;
-            if (tl_ends(e->d_name, ".tla") && tl_module_file(e->d_name) && !lstat(tl_cat("%s%s%s", p->dir, sub, e->d_name), &st) && S_ISREG(st.st_mode))
-                tl_add_file(p, tl_cat("%s%s", sub, e->d_name));
+            if (tl_ends(name, ".tla") && tl_module_file(name) && !lstat(tl_cat("%s%s%s", root, sub, name), &st) && S_ISREG(st.st_mode))
+                tl_add_file(p, tl_cat("%s%s", sub, name));
         }
         if (d) closedir(d);
-    } else if (r->forge && (tl_fetch(r, p->commit), r->forge)) {
-        const char *sub = "modules/";
+    } else if (r && r->forge && (tl_fetch_of(r, p->commit), r->forge)) {
+        const char *__null_terminated sub = "modules/";
+        const char *__null_terminated _Nullable tree = r->tree;
         struct stat st;
-        DIR *d = !lstat(tl_cat("%s/modules", r->tree), &st) && S_ISDIR(st.st_mode) ? opendir(tl_cat("%s/modules", r->tree)) : NULL;
-        if (!d) sub = "", d = opendir(r->tree);
-        for (struct dirent *e; d && (e = readdir(d));)
-            if (tl_ends(e->d_name, ".tla") && tl_module_file(e->d_name) && !lstat(tl_cat("%s/%s%s", r->tree, sub, e->d_name), &st) && S_ISREG(st.st_mode))
-                tl_add_file(p, tl_cat("%s%s", sub, e->d_name));
-        if (d) closedir(d);
-    } else {
-        char *git = tl_cat("--git-dir=%s", r->dir);
-        CliBuf b = {0};
-        const char *dir = "modules/";
-        if (TL_GIT(&b, 1, git, "ls-tree", "-z", tl_cat("%s:modules", p->commit))) {
-            dir = "", b.n = 0;
-            if (TL_GIT(&b, 0, git, "ls-tree", "-z", p->commit)) tl_die("cannot list %s", p->git);
+        DIR *d = tree && !lstat(tl_cat("%s/modules", tree), &st) && S_ISDIR(st.st_mode) ? opendir(tl_cat("%s/modules", tree)) : NULL;
+        if (!d && tree) sub = "", d = opendir(tree);
+        for (struct dirent *e; tree && d && (e = readdir(d));) {
+            const char *__null_terminated name = tl_entry(e);
+            if (tl_ends(name, ".tla") && tl_module_file(name) && !lstat(tl_cat("%s/%s%s", tree, sub, name), &st) && S_ISREG(st.st_mode))
+                tl_add_file(p, tl_cat("%s%s", sub, name));
         }
-        for (const char *e = b.s; e < b.s + b.n; e += strlen(e) + 1) {
-            const char *tab = strchr(e, '\t');
-            size_t n = tab ? strlen(tab + 1) : 0;
-            if (n > 4 && !strcmp(tab + n - 3, ".tla") && !strncmp(e, "100", 3) && tl_module_file(tab + 1)) tl_add_file(p, tl_cat("%s%s", dir, tab + 1));
+        if (d) closedir(d);
+    } else if (r) {
+        char *__null_terminated git = tl_cat("--git-dir=%s", r->dir);
+        const char *__null_terminated commit;
+        __unsafe { commit = __unsafe_forge_null_terminated(const char *, p->commit); }
+        CliBuf b = {0};
+        const char *__null_terminated dir = "modules/";
+        if (TL_GIT(&b, 1, git, "ls-tree", "-z", tl_cat("%s:modules", commit))) {
+            dir = "", b.n = 0;
+            if (TL_GIT(&b, 0, git, "ls-tree", "-z", commit)) tl_die("cannot list %s", p->git);
+        }
+        size_t size = b.n;
+        const char *out = cli_window(b.s, size);
+        /* "MODE TYPE OBJECT\tNAME", each ended by a 0 */
+        for (size_t at = 0, end; at < size; at = end + 1) {
+            for (end = at; end < size && cli_byte(out, size, end); end++) {}
+            size_t tab = at;
+            while (tab < end && cli_byte(out, size, tab) != '\t') tab++;
+            if (tab == end) continue;
+            char *__null_terminated name = cli_part(out, size, tab + 1, end - tab - 1);
+            size_t n = strlen(name);
+            if (n > 4 && !strcmp(cli_drop(name, n - 4), ".tla") && cli_has(out, size, at, "100") && tl_module_file(name)) tl_add_file(p, tl_cat("%s%s", dir, name));
         }
     }
     if (!p->nfiles) tl_die("%s: %s gives no module: no \"modules\", and no .tla file in modules/ or its root", p->name, p->git);
