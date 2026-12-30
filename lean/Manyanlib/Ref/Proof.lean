@@ -1523,6 +1523,71 @@ def onceL : List (_root_.Nat × _root_.String) := [{", ".intercalate (L.map fun 
 " ++ (if L.isEmpty then "theorem O_0 : OnceIn mods D (onceL.drop 0) := onceIn_drop (by decide +kernel)\n" else
     "".intercalate ((L.zipIdx.map fun (dx, k) => (k, dx)).reverse.map fun (k, dx) => node k dx)) ++
   "\ntheorem once_ok : once? mods D (mods.length + 1) m = true :=\n  once?_of_kids (L := onceL) (by decide +kernel) (by decide +kernel) O_0\n"
+/-- The kernel's cost of a check, as the length of a definition's text times the names it is
+checked against; one theorem holds this much at most (about a gigabyte). -/
+def checkBudget : Nat := 600000
+
+/-- `P` of each of `n` names `size` costs, each chunk of them a theorem `{nm}_{j}` of its own
+(`all_take`), from the name `j`: `stmt j` is its statement; `none` where one check will do. -/
+def chunkChain (nm : String) (size n : Nat) (stmt : Nat → String) : Option String :=
+  let c := max 1 (checkBudget / max 1 size)
+  if n ≤ c then none else
+  let starts := (List.range ((n + c - 1) / c)).map (· * c)
+  some (s!"theorem {nm}_{starts.length * c} : {stmt (starts.length * c)} := by decide +kernel\n" ++
+    "".intercalate (starts.reverse.map fun j => s!"theorem {nm}_{j} : {stmt j} := all_take (c := {c}) (by decide +kernel) {nm}_{j + c}\n"))
+
+/-- `D_later_i` for each definition `i` of `D`, a definition at a time, its names after it a chunk at a time
+where one check of them takes some gigabytes. -/
+def laterLean (D : List (String × List String × Expr)) : String :=
+  s!"theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide +kernel\n" ++
+  "".intercalate ((D.zipIdx.map fun ((_, _, d), i) => (i, d)).reverse.map fun (i, d) =>
+    match chunkChain s!"DL_{i}" (exprLit d).length (D.length - i - 1)
+        fun j => s!"((laterNames D {i}).drop {j}).all (laterName? D {i}) = true" with
+    | some chain => chain ++ s!"theorem D_later_{i} : laterUses? (D.drop {i}) = true :=
+  laterUses?_at (laterAt?_of (by decide +kernel) (by simpa only [List.drop_zero] using DL_{i}_0)) D_later_{i+1}\n"
+    | none => s!"theorem D_later_{i} : laterUses? (D.drop {i}) = true := laterUses?_at (by decide +kernel) D_later_{i+1}\n")
+
+/-- `scopedFast?` of `m`, from that of what it extends: of each module `once?` reaches, as `once?` has it
+(`onceLean`), its definitions one at a time, each against the names of `N` the module lacks a chunk at a time
+where one check takes some gigabytes. -/
+def scopedLean (mods : List Module) (m : Module) : String :=
+  let L := onceLedger mods (mods.length + 1) m []
+  let N := ((flatPlain mods (mods.length + 1) m).map (·.1))
+  let NS := "((flatPlain mods (mods.length + 1) m).map (·.1))"
+  let node := fun (k : Nat) (dx : Nat × String) =>
+    let (d, x) := dx
+    let defs := ((mods.find? (·.name == x)).map (·.defs)).getD []
+    let F := Spec.Model.scopedFresh N (Spec.Model.modOwn mods d x)
+    let next := if k + 1 == L.length then s!"(scopedIn_drop (by decide +kernel))" else s!"SN_{k+1}"
+    let defsOf := s!"(modDefs mods {x.quote})"
+    let cost := (defs.map fun q => (exprLit q.2.2).length).foldl (· + ·) 0 * F.length
+    let defsOk :=
+      if cost ≤ checkBudget then s!"theorem SB_{k}_0 : {defsOf}.all (scopedDef? SF_{k}) = true := by decide +kernel\n" else
+      s!"theorem SB_{k}_{defs.length} : ({defsOf}.drop {defs.length}).all (scopedDef? SF_{k}) = true := by decide +kernel\n" ++
+      "".intercalate ((defs.zipIdx.map fun (q, i) => (i, q)).reverse.map fun (i, q) =>
+        let size := (exprLit q.2.2).length
+        let at_ := s!"{defsOf}[{i}]?"
+        let one := match chunkChain s!"SC_{k}_{i}" size F.length
+            fun j => s!"(SF_{k}.drop {j}).all (fun y => ({at_}).all fun q => !mentions? y q.2.2) = true" with
+          | some chain => chain ++ s!"theorem SA_{k}_{i} : ({at_}).all (scopedDef? SF_{k}) = true :=
+  scopedDef?_of (by simpa only [List.drop_zero] using SC_{k}_{i}_0)\n"
+          | none => s!"theorem SA_{k}_{i} : ({at_}).all (scopedDef? SF_{k}) = true := by decide +kernel\n"
+        one ++ s!"theorem SB_{k}_{i} : ({defsOf}.drop {i}).all (scopedDef? SF_{k}) = true := all_at SA_{k}_{i} SB_{k}_{i+1}\n")
+    s!"def SF_{k} : List _root_.String := {strsLit F}
+
+theorem SF_{k}_eq : scopedFresh {NS} (modOwn mods {d} {x.quote}) = SF_{k} := by decide +kernel
+" ++ defsOk ++ s!"theorem SN_{k} : ScopedIn mods {NS} (scopedL.drop {k}) :=
+  scopedIn_at (n := {d - 1}) (x := {x.quote}) (by decide +kernel) SF_{k}_eq SB_{k}_0 (by decide +kernel) {next}
+"
+  s!"/-- The modules `m` extends, each with the depth `scopedFast?` reaches it at. -/
+def scopedL : List (_root_.Nat × _root_.String) := [{", ".intercalate (L.map fun (n, x) => s!"({n}, {x.quote})")}]
+
+" ++ (if L.isEmpty then s!"theorem SN_0 : ScopedIn mods {NS} (scopedL.drop 0) := scopedIn_drop (by decide +kernel)\n" else
+    "".intercalate ((L.zipIdx.map fun (dx, k) => (k, dx)).reverse.map fun (k, dx) => node k dx)) ++
+  s!"\ntheorem scoped_ok : scopedFast? mods {NS} (mods.length + 1) m = true :=
+  scopedFast?_of_kids (L := scopedL) (by decide +kernel) (by decide +kernel) SN_0
+"
+
 /-- The proof of the goal `n` from those of its facts: of an earlier theorem's
 QED (`earlier`), its `_steps`; else of `stmts`, its lemma applied to those of
 the facts it takes as hypotheses. -/
@@ -1700,7 +1765,7 @@ import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
-{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if pruned then "import Manyanlib.Ref.Spec.Prune\n" else ""}{if twinned then "import Manyanlib.Ref.Spec.TwinMod\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
+{if once || bigPlain then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if pruned then "import Manyanlib.Ref.Spec.Prune\n" else ""}{if twinned then "import Manyanlib.Ref.Spec.TwinMod\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
@@ -1820,9 +1885,7 @@ noncomputable def S \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- Each definition uses only what is defined before it, and no name twice:
 checked once, as each lemma below needs both. -/
-theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide +kernel
-{"".intercalate ((List.range D.length).reverse.map fun i =>
-  s!"theorem D_later_{i} : laterUses? (D.drop {i}) = true := laterUses?_at (by decide +kernel) D_later_{i+1}\n")}
+{laterLean D}
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
@@ -1830,8 +1893,7 @@ theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 -- each check a theorem of its own, so the kernel's cache of one is not the next's
 theorem plain_ok : plain? mods (mods.length + 1) m = true := by kdecide
 
-theorem scoped_ok : scopedFast? mods ((flatPlain mods (mods.length + 1) m).map (·.1)) (mods.length + 1) m = true := by kdecide
-" else ""}
+" ++ scopedLean mods m else ""}
 set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :

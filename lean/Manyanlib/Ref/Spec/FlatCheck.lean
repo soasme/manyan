@@ -50,6 +50,41 @@ def laterAt? (l : List (_root_.String × List _root_.String × Expr)) (i : _root
   | q :: post => (post.map (·.1)).all (fun y => !mentions? y q.2.2 || q.2.1.contains y) &&
       (!q.2.1.isEmpty || !mentions? q.1 q.2.2)
 
+/-- `P` of each of `l` from the `j`th: `c` of them, then the rest. -/
+theorem all_take {α : Type _} {P : α → Bool} {l : List α} {j c : _root_.Nat} (h : ((l.drop j).take c).all P = true)
+    (h' : (l.drop (j + c)).all P = true) : (l.drop j).all P = true := by
+  have := List.take_append_drop c (l.drop j)
+  rw [List.drop_drop] at this
+  rw [← this, List.all_append, Bool.and_eq_true]
+  exact ⟨h, h'⟩
+
+/-- `laterAt?`'s check of definition `i` against the name `y` of one after it. -/
+def laterName? (l : List (_root_.String × List _root_.String × Expr)) (i : _root_.Nat) (y : _root_.String) : Bool :=
+  ((l.drop i).head?).all fun q => !mentions? y q.2.2 || q.2.1.contains y
+
+/-- `laterAt?`'s check of definition `i` against its own name. -/
+def laterSelf? (l : List (_root_.String × List _root_.String × Expr)) (i : _root_.Nat) : Bool :=
+  ((l.drop i).head?).all fun q => !q.2.1.isEmpty || !mentions? q.1 q.2.2
+
+/-- The names of the definitions after `i`. -/
+def laterNames (l : List (_root_.String × List _root_.String × Expr)) (i : _root_.Nat) : List _root_.String :=
+  (l.drop (i + 1)).map (·.1)
+
+/-- `laterAt?` from its parts, so that the names after a definition as long as a kernel check
+can hold (`all_take`) are each a check of their own. -/
+theorem laterAt?_of {l : List (_root_.String × List _root_.String × Expr)} {i : _root_.Nat}
+    (hs : laterSelf? l i = true) (hn : (laterNames l i).all (laterName? l i) = true) : laterAt? l i = true := by
+  unfold laterSelf? at hs
+  unfold laterNames laterName? at hn
+  rw [← List.tail_drop] at hn
+  unfold laterAt?
+  cases e : l.drop i with
+  | nil => rfl
+  | cons q post =>
+    rw [e] at hs hn
+    simp only [List.tail_cons, List.head?_cons, Option.all_some] at hs hn
+    simp only [hn, hs, Bool.and_self]
+
 /-- `laterUses?` a definition at a time, each a kernel check of its own: one
 check of every pair runs out of memory past some two hundred definitions. -/
 theorem laterUses?_at {l : List (_root_.String × List _root_.String × Expr)} {i : _root_.Nat} (h : laterAt? l i = true)
@@ -136,14 +171,26 @@ theorem scoped?_sound {mods : List Module} {N : List _root_.String} : ∀ {n m},
       simp only [hf] at this
       exact this
 
+/-- The names of `N` a module with the names `own` lacks, and none where it lacks none, as a
+root module. -/
+def scopedFresh (N own : List _root_.String) : List _root_.String :=
+  if N == own then [] else N.filter (!own.contains ·)
+
+/-- Of a definition: it mentions none of the names `F`. -/
+def scopedDef? (F : List _root_.String) (q : _root_.String × List _root_.String × Expr) : Bool :=
+  F.all fun y => !mentions? y q.2.2
+
+/-- What `scopedFast?` checks of `m` alone, not of what it extends. -/
+def scopedHere? (mods : List Module) (N : List _root_.String) (n : _root_.Nat) (m : Module) : Bool :=
+  m.defs.all (scopedDef? (scopedFresh N ((flatPlain mods n m).map (·.1))))
+
 /-- `scoped?` as the kernel can run it: only the names of `N` the module
 lacks are looked for, and where it lacks none, as a root module, no body is
 read. -/
 def scopedFast? (mods : List Module) (N : List _root_.String) : _root_.Nat → Module → Bool
   | 0, _ => false
   | n + 1, m =>
-      let own := (flatPlain mods (n + 1) m).map (·.1)
-      ((if N == own then [] else N.filter (!own.contains ·)).all fun y => m.defs.all fun q => !mentions? y q.2.2) &&
+      scopedHere? mods N (n + 1) m &&
       m.extends_.all fun x => match mods.find? (·.name == x) with
         | some e => scopedFast? mods N n e
         | none => true
@@ -153,6 +200,7 @@ theorem scoped?_fast (mods : List Module) (N : List _root_.String) : ∀ n m, sc
   | n + 1, m => by
     simp only [scoped?, scopedFast?, scoped?_fast mods N n]
     congr 1
+    unfold scopedHere? scopedDef? scopedFresh
     generalize (flatPlain mods (n + 1) m).map (·.1) = own
     have e : (if N == own then [] else N.filter (!own.contains ·)) = N.filter (!own.contains ·) := by
       split
@@ -164,12 +212,12 @@ theorem scoped?_fast (mods : List Module) (N : List _root_.String) : ∀ n m, sc
     simp only [List.all_eq_true, List.mem_filter, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true',
       List.contains_eq_mem, decide_eq_false_iff_not]
     constructor
-    · intro h y ⟨hy, hn⟩ q hq
+    · intro h q hq y ⟨hy, hn⟩
       exact (h q hq y hy).resolve_right hn
     · intro h q hq y hy
       by_cases ho : y ∈ own
       · exact .inr ho
-      · exact .inl (h y ⟨hy, ho⟩ q hq)
+      · exact .inl (h q hq y ⟨hy, ho⟩)
 
 /-- Whether instance `i` of `n` renames none of `S` and makes no name of it. -/
 def untouched? (i : Instance) (n : Module) (S : List _root_.String) : Bool :=

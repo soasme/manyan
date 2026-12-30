@@ -18,6 +18,10 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("the chunks of the names after a long definition start one name late", 'Manyanlib/Ref/Proof.lean',
+     '(List.range ((n + c - 1) / c)).map (· * c)', '(List.range ((n + c - 1) / c)).map (· * c + 1)'),
+    ("a kernel check of ten times the budget", 'Manyanlib/Ref/Proof.lean',
+     'def checkBudget : Nat := 600000', 'def checkBudget : Nat := 6000000'),
     ("a LET operator that is a set not one in a module: kinds of the module's definitions alone", 'Manyanlib/Ref/Spec/Decide.lean',
      'let sets (Ss : List _root_.String) := (all.filter fun', 'let sets (Ss : List _root_.String) := (defs.filter fun'),
     ("a record's field of a function kept unevaluated read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
@@ -411,6 +415,9 @@ def failing():
     got = subprocess.run([R, 'print'], stdin=open('prints'), capture_output=True, text=True).stdout
     if got != open('prints.out').read(): bad.append('prints')
     if subprocess.run([R, 'print'] + specs, cwd=root, capture_output=True).returncode: bad.append('the specs read back')
+    # the chunks of a long definition's checks (tests/prove/ChunkBig.tla), as the generator writes them
+    got = subprocess.run([R, 'prove', 'tests/prove/ChunkBig.tla'], cwd=root, capture_output=True, text=True).stdout
+    if got != open(root / 'tests/prove/ChunkBig.lean').read(): bad.append('prove ChunkBig')
     # SANY's own cases, slower: only for a mutant nothing else catches
     if not bad and subprocess.run(['python3', 'tests/ref_sany.py', R], cwd=root, capture_output=True).returncode:
         bad.append("SANY's parse cases")
