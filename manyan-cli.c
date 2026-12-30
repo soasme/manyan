@@ -4064,13 +4064,17 @@ static void bk_check_top(const char *dir, const char *name) {
     DIR *d = opendir(dir);
     if (!d) bk_die("cannot read %s", dir);
     for (struct dirent *e; (e = readdir(d));)
-        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, name))
-            bk_die("the archive of %s has %s outside of %s/; nothing installed", name, e->d_name, name);
+    {
+        const char *__null_terminated entry = bk_entry(e);
+        if (strcmp(entry, ".") && strcmp(entry, "..") && strcmp(entry, name))
+            bk_die("the archive of %s has %s outside of %s/; nothing installed", name, entry, name);
+    }
     closedir(d);
 }
 #else
-/* Whether the archive's entries are all inside its one directory, name/. */
-static void bk_check_entries(const char *archive, const char *name) {
+/* Whether the archive's entries are all inside its one directory, name/.
+   It cuts tar's listing into lines where they lie, so safe-c takes it on trust. */
+__unsafe static void bk_check_entries(const char *archive, const char *name) {
     CliBuf b = {0};
     if (run_program((char *[]){"tar", "-tzf", (char *)archive, NULL}, &b, -1)) bk_die("cannot read the archive of %s", name);
     put(&b, "", 1);
@@ -4079,22 +4083,36 @@ static void bk_check_entries(const char *archive, const char *name) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
         int ok = !strncmp(line, name, len) && (!line[len] || line[len] == '/');
-        for (char *c = line; ok && *c; c = strchr(c, '/') ? strchr(c, '/') + 1 : c + strlen(c)) ok = strncmp(c, "../", 3) && strcmp(c, "..");
+        for (const char *__null_terminated c = cli_string(line); ok && *c;) {
+            ok = strncmp(c, "../", 3) && strcmp(c, "..");
+            const char *__null_terminated _Nullable slash = strchr(c, '/');
+            c = slash ? cli_next(slash) : "";
+        }
         if (!ok) bk_die("the archive of %s has %s outside of %s/; nothing installed", name, line, name);
     }
 }
 #endif
 
+/* Takes the last part off path. */
+__unsafe static void bk_up(char *path) {
+    char *slash = strrchr(path, '/');
+    if (slash) *slash = 0;
+    else *path = 0;
+}
+
 /* Moves at, a path under root ("" is root itself), along target, following
    the links on the way, *left of them at most; whether it stays under root.
-   What does not exist is followed by name. */
-static int bk_follow(const char *root, char at[PATH_MAX], const char *target, int *left) {
+   What does not exist is followed by name. safe-c takes it and bk_safe on
+   trust: they edit paths in place and call what it cannot check. */
+__unsafe static int bk_follow(const char *root, char at[PATH_MAX], const char *target, int *left) {
     if (*target == '/') return 0;
-    for (const char *c = target, *next; *c; c = next) {
+    for (const char *__null_terminated c = target, *__null_terminated next = target; *c; c = next) {
         size_t n = strcspn(c, "/"), was = strlen(at);
-        next = c + n + (c[n] == '/');
+        next = c;
+        for (size_t k = 0; k < n; k++) next = cli_next(next);
+        if (*next == '/') next = cli_next(next);
         if (!n || (n == 1 && *c == '.')) continue;
-        if (n == 2 && c[0] == '.' && c[1] == '.') {
+        if (n == 2 && *c == '.' && *cli_next(c) == '.') {
             if (!was) return 0;
             bk_up(at);
             continue;
@@ -4112,12 +4130,12 @@ static int bk_follow(const char *root, char at[PATH_MAX], const char *target, in
 
 /* Whether what was unpacked at dir, under root, is directories, files and
    links that lead to somewhere under root (#1037). */
-static int bk_safe(const char *root, const char *dir) {
+__unsafe static int bk_safe(const char *root, const char *dir) {
     DIR *d = opendir(*dir ? tl_cat("%s/%s", root, dir) : root);
     int ok = d != NULL;
     for (struct dirent *e; ok && (e = readdir(d));) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        char *name = *dir ? tl_cat("%s/%s", dir, e->d_name) : cli_strdup(e->d_name), *path = tl_cat("%s/%s", root, name);
+        const char *__null_terminated name = *dir ? tl_cat("%s/%s", dir, e->d_name) : tl_cat("%s", e->d_name), *__null_terminated path = tl_cat("%s/%s", root, name);
         struct stat st;
         if (lstat(path, &st)) ok = 0;
         else if (S_ISDIR(st.st_mode)) ok = bk_safe(root, name);
@@ -4135,11 +4153,14 @@ static int bk_safe(const char *root, const char *dir) {
 }
 
 /* The installed copy of c, if there is one. */
-static BkChecker *bk_have(BkChecker *c) {
+static BkChecker *_Nullable bk_have(BkChecker *c) {
     BkList have = bk_installed(c->name);
     for (int i = 0; i < have.n; i++) if (!strcmp(have.v[i].version, c->version) && !strcmp(have.v[i].sha, c->sha)) return &have.v[i];
     return NULL;
 }
+
+/* What errno e says: no other thread of the command line writes one. */
+__unsafe static const char *__null_terminated bk_error(int e) { return strerror(e); }
 
 /* c of the index, downloaded, checked and installed (or already there). */
 static BkChecker bk_install(BkList *index, BkChecker *c) {
@@ -4152,7 +4173,8 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     char *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
     bk_fetch(c->where, archive, index->local);
     bk_sha_file(archive, hex);
-    if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
+    const char *__null_terminated got = cli_string(hex);
+    if (strcmp(got, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, got, c->sha);
 #ifndef MANYAN_DEPS
     bk_check_entries(archive, c->name);   /* tar is not asked to hold to the directory */
 #endif
@@ -4170,7 +4192,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
         int e = errno;
         if ((have = bk_have(c))) return *have;   /* an install of the same made meanwhile (#320) */
-        if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
+        if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, bk_error(e));
         if (cli_remove(where)) bk_die("cannot remove %s, which is not this install", where);
     }
     return (BkChecker){c->name, c->version, index->release, c->sha, where};
@@ -4179,15 +4201,18 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
 /* The version the project pins for name, and the release that has it, if it
    names one, and its archive's SHA-256 for this system, or NULL: "backends" of the tlasm.json at or above dir (none if dir
    is NULL) maps a checker to a version, or to {"version": V, "release": R, "sha256": {TARGET: HASH}}. */
-static const char *bk_pin(const char *dir, const char *name, const char **release, const char **sha) {
-    char *root = dir ? cli_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
+static const char *__null_terminated _Nullable bk_pin(const char *_Nullable dir, const char *name, const char *__null_terminated _Nullable *release, const char *__null_terminated _Nullable *sha) {
+    char *root = dir ? cli_tlasm_root(dir) : NULL;
+    if (!root) return NULL;
+    const char *__null_terminated path = tl_cat("%stlasm.json", cli_string(root));
+    char *text = tl_read_manifest(path);
     if (!text) return NULL;
-    CliJson *m = tl_parse(text, path), *b = cli_json_get(m, "backends"), *p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
+    CliJson *__single m = tl_parse(text, path), *__single _Nullable b = cli_json_get(m, "backends"), *__single _Nullable p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
     if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
-    if (p && p->kind == 's') return p->s;
+    if (p && p->kind == 's') return cli_string(p->s);
     if (p && p->kind == 'o') {
         *release = cli_json_str(p, "release");
-        CliJson *h = cli_json_get(p, "sha256");
+        CliJson *__single _Nullable h = cli_json_get(p, "sha256");
         *sha = h && h->kind == 'o' ? cli_json_str(h, bk_target()) : NULL;
         return cli_json_str(p, "version");
     }
@@ -4195,31 +4220,50 @@ static const char *bk_pin(const char *dir, const char *name, const char **releas
     return NULL;
 }
 
-/* The release that had name's version, by the latest release's versions.json,
-   which lists every one ever released, beside its index; the one whose archive
-   for this system has sha, if given. NULL, *unread its URL, where the file
+/* How much of url there is before its last part, its '/' counted; 0 with no '/'. */
+__unsafe static int bk_up_to_name(const char *url) {
+    const char *slash = strrchr(url, '/');
+    return slash ? (int)(slash + 1 - url) : 0;
+}
+
+/* The checkers of the latest release's versions.json, which lists every
+   version ever released, beside its index: {checker: {version: [{release,
+   sha256: {target: hash}}, ...newest first]}}. NULL, *unread its URL, where it
    cannot be had. */
-static const char *bk_release_of(const char *name, const char *version, const char *sha, const char **unread) {
-    const char *index = bk_index_url(NULL), *slash = strrchr(index, '/');
-    if (!slash) return NULL;
-    char *url = tl_cat("%.*sversions.json", (int)(slash + 1 - index), index), *file = tl_cat("%s/versions.json", bk_read_dir());
-    const char *p = bk_try_fetch(url, file, !strncmp(url, "file://", 7)) ? cli_read_file(file) : NULL;
-    CliJson *j = p ? cli_json_parse(&p, 0) : NULL, *c = cli_json_get(j, "checkers");
+static CliJson *_Nullable bk_versions(const char *__null_terminated _Nullable *unread) {
+    const char *__null_terminated index = bk_index_url(NULL);
+    int before = bk_up_to_name(index);
+    if (!before) return NULL;
+    const char *__null_terminated url = tl_cat("%.*sversions.json", before, index), *__null_terminated file = tl_cat("%s/versions.json", bk_read_dir());
+    char *text = bk_try_fetch(url, file, !strncmp(url, "file://", 7)) ? cli_read_file(file) : NULL;
+    const char *__null_terminated p = text ? cli_string(text) : "";
+    CliJson *j = text ? cli_json_parse(&p, 0) : NULL, *c = cli_json_get(j, "checkers");
     if (!c || c->kind != 'o') { *unread = url; return NULL; }
+    return c;
+}
+
+/* The release that had name's version, by versions.json; the one whose archive
+   for this system has sha, if given. NULL, *unread the file's URL, where it
+   cannot be had. */
+static const char *__null_terminated _Nullable bk_release_of(const char *name, const char *version, const char *__null_terminated _Nullable sha, const char *__null_terminated _Nullable *unread) {
+    CliJson *c = bk_versions(unread);
+    if (!c) return NULL;
     CliJson *v = cli_json_get(cli_json_get(c, name), version);
     for (int i = 0; v && v->kind == 'a' && i < v->n; i++) {   /* newest first */
-        const char *r = cli_json_str(v->v[i], "release"), *h = cli_json_str(cli_json_get(v->v[i], "sha256"), bk_target());
-        if (r && bk_word(r) && h && (!sha || !strcmp(h, sha))) return cli_strdup(r);
+        CliJson *had = cli_json_at(v, i);
+        const char *__null_terminated _Nullable r = cli_json_str(had, "release"), *__null_terminated _Nullable h = cli_json_str(cli_json_get(had, "sha256"), bk_target());
+        if (r && bk_word(r) && h && (!sha || !strcmp(h, sha))) return r;
     }
     return NULL;
 }
 
 /* name's version (NULL: the latest) in release's index, or with no release in
    the latest, else in the one versions.json names; index, the one it is of. */
-static BkChecker *bk_locate(BkList *index, const char *name, const char *version, const char *release, const char *sha) {
+static BkChecker *bk_locate(BkList *index, const char *name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable release, const char *__null_terminated _Nullable sha) {
     *index = bk_index(release);
     BkChecker *c = bk_find(index, name, version);
-    const char *unread = NULL, *had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
+    const char *__null_terminated _Nullable unread = NULL;
+    const char *__null_terminated _Nullable had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
     if (had) {
         BkList old = bk_index(had);
         if ((c = bk_find(&old, name, version))) *index = old;
@@ -4228,23 +4272,29 @@ static BkChecker *bk_locate(BkList *index, const char *name, const char *version
     CliBuf has = {0};
     for (int i = 0; i < index->n; i++) put_format(&has, " %s@%s", index->v[i].name, index->v[i].version);
     BkChecker *other = bk_find(index, name, NULL);
-    bk_die("no %s%s%s for %s in release %s; it has:%s%s%s%s%s%s", name, version ? " " : "", version ? version : "", bk_target(), index->release, has.s ? has.s : "",
-           other ? "\nmanyan: to pin one: manyan -backend-pin " : "", other ? tl_cat("%s@%s", name, other->version) : "",
-           unread ? "\nmanyan: an older release may have it, but cannot read " : "", unread ? unread : "", "");
-    return NULL;
+    const char *__null_terminated space = "", *__null_terminated asked = "", *__null_terminated listed = "";
+    const char *__null_terminated pin = "", *__null_terminated one = "", *__null_terminated older = "", *__null_terminated url = "";
+    if (version) space = " ", asked = version;
+    if (has.s) listed = cli_string(has.s);
+    if (other) pin = "\nmanyan: to pin one: manyan -backend-pin ", one = tl_cat("%s@%s", name, other->version);
+    if (unread) older = "\nmanyan: an older release may have it, but cannot read ", url = unread;
+    bk_die("no %s%s%s for %s in release %s; it has:%s%s%s%s%s", name, space, asked, bk_target(), index->release ? index->release : "", listed, pin, one, older, url);
 }
 
 /* The checker NAME[@VERSION] names: the version given, else the project's pin,
    else the newest installed, else the index's; installed first if need be.
    With warn, what the pin of that version leaves unchecked is said. */
-static BkChecker bk_resolve(const char *dir, const char *name, const char *version, int warn) {
-    const char *release = NULL, *sha = NULL, *pinned = bk_pin(dir, name, &release, &sha);
+static BkChecker bk_resolve(const char *_Nullable dir, const char *name, const char *_Nullable version, int warn) {
+    const char *__null_terminated _Nullable release = NULL, *__null_terminated _Nullable sha = NULL;
+    const char *__null_terminated _Nullable pinned = bk_pin(dir, name, &release, &sha);
     if (!version) version = pinned;
     if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
     if (release && !bk_word(release)) bk_die("not a release: %s", release);
-    if (warn && pinned && version && !strcmp(pinned, version) && (!release || !sha))
-        fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version,
-                release ? "hash for " : "release", release ? bk_target() : "", name, version);
+    if (warn && pinned && version && !strcmp(pinned, version) && (!release || !sha)) {
+        const char *__null_terminated missing = "release", *__null_terminated target = "";
+        if (release) missing = "hash for ", target = bk_target();
+        fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version, missing, target, name, version);
+    }
     BkList have = bk_installed(name);
     for (int i = 0; i < have.n; i++) if (!version || !strcmp(have.v[i].version, version)) {
         if (sha && strcmp(have.v[i].sha, sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; run -backend-remove %s@%s", name, version, have.v[i].sha, sha, name, version);
@@ -4564,7 +4614,7 @@ static void bk_pin_write(const char *name, const char *version) {
     const char *dir = root ? root : "";
     BkChecker *newest = !version && index.release ? bk_find(&index, name, NULL) : NULL;
     if (newest) {
-        const char *release = NULL, *sha = NULL;
+        const char *__null_terminated _Nullable release = NULL, *__null_terminated _Nullable sha = NULL;
         bk_pin(dir, name, &release, &sha);
         version = newest->version;
         if (release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
