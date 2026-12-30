@@ -45402,7 +45402,7 @@ static int live_by_states(void) {
 }
 
 /* The states expanded from which the violations are looked for during the
-   search; MANYAN_LIVE_LEVEL changes it for the tests. */
+   search the first time; MANYAN_LIVE_LEVEL changes it for the tests. */
 static int64_t live_level(void) {
     const char *level = getenv("MANYAN_LIVE_LEVEL");
     return level && atoll(level) > 0 ? atoll(level) : 1024;
@@ -45416,13 +45416,14 @@ static void live_watch(int n) {
             stop(live_report(failed == 2));
         }
     }
-    /* The violations from 1024 states, as TLC's first progress report finds
-       one long before a slow search ends, then at each four times as many,
-       the checks costing together a third of the last. By the states and
-       not the clock, so that a model reports the same violation each time.
-       Not with -minimize, whose shortest counterexample is the whole
-       graph's. */
-    if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
+    /* The violations once at 1024 states, as TLC's first progress report
+       finds one long before a slow search ends, then from 2^20 at each four
+       times as many: a check at 4096 or 16384 costs a small model that holds
+       up to half its search again (#1963). By the states and not the clock,
+       so that a model reports the same violation each time. Not with
+       -minimize, whose shortest counterexample is the whole graph's. */
+    int64_t due = !live_checked ? live_level() : 4 * (int64_t)live_checked > 1 << 20 ? 4 * (int64_t)live_checked : 1 << 20;
+    if (ntemporal_props && !minimize && n >= due && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }
