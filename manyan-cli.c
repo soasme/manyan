@@ -2317,7 +2317,9 @@ __unsafe static const char *__null_terminated tl_entry(struct dirent *e) { retur
 /* Whether hash, of n bytes, is not p's. */
 __unsafe static int tl_other_hash(const TlPackage *p, const char *__counted_by(n) hash, size_t n) { return strncmp(hash, p->hash, n); }
 /* Whether had, of cli_read_size bytes, is b. */
-__unsafe static int tl_same_bytes(const char *had, const CliBuf *b) { return cli_read_size == b->n && !memcmp(had, b->s, b->n); }
+__unsafe static int tl_same_bytes(const char *__null_terminated had, const CliBuf *b) {
+    return cli_read_size == b->n && !memcmp(__unsafe_forge_bidi_indexable(const char *, had, cli_read_size), b->s, b->n);
+}
 
 static int tl_listed(TlPackages ps, const char *file) {
     for (int i = 0; i < ps.n; i++) for (int k = 0; k < tl_package(&ps, i)->nfiles; k++) if (!strcmp(tl_name(tl_file_of(tl_package(&ps, i), k)), file)) return 1;
@@ -2625,7 +2627,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
             const char *__null_terminated _Nullable target = tl_package(&ps, i)->path ? tl_link_to(tl_package(&ps, i), tl_file_of(tl_package(&ps, i), k)) : NULL;
             if (target && tl_is_link(fd, name, target)) continue;
             int linked = tl_symlinked(fd, name);
-            char *had = linked ? NULL : tl_read_at(fd, name, 0);
+            const char *__null_terminated _Nullable had = linked ? NULL : tl_read_at(fd, name, 0);
             int same = had && tl_same_bytes(had, text);
             int copy = target && tl_no_links(fd);
             if (same && (!target || copy)) continue;
@@ -2729,8 +2731,8 @@ __unsafe static void tl_pin(TlPackage *p, const char *__counted_by(n) hash, size
 /* The manifest's table of this key, empty if it has none. */
 static CliJson *tl_table(CliJson *manifest, const char *key) {
     CliJson *_Nullable t = cli_json_get(manifest, key);
-    CliJson *__single found = t ? t : tl_json('o');
-    return found;
+    if (t) return t;
+    return tl_json('o');
 }
 
 /* A lock's "members": what each member requires, of those that require. */
@@ -2831,7 +2833,8 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         int modules = tl_open_modules(dir);
         if (modules >= 0) tl_sweep(modules, &old, &old), close(modules);
         if (edited) tl_save_json(edited, manifest);
-        if (install) printf("tlasm: %d package%s up to date\n", old.n, old.n == 1 ? "" : "s");
+        const char *__null_terminated many = old.n == 1 ? "" : "s";
+        if (install) printf("tlasm: %d package%s up to date\n", old.n, many);
         else printf("tlasm: tlasm.lock is up to date\n");
         return;
     }
@@ -2839,8 +2842,12 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     for (int i = 0; i < ps.n; i++) {
         TlPackage *p = tl_package(&ps, i);
         for (int k = 0; !current && k < old.n; k++)
-            if (p->tag && tl_package(&old, k)->tag && !strcmp(p->tag, tl_package(&old, k)->tag) && tl_same_source(p->git, tl_package(&old, k)->git) && strcmp(p->commit, tl_package(&old, k)->commit))
-                tl_die("%s: tag %s of %s moved from %s to %s; to take it, delete tlasm.lock and run manyan -sync", p->name, p->tag, p->git, tl_package(&old, k)->commit, p->commit);
+            {
+            const TlPackage *o = tl_package(&old, k);
+            const char *__null_terminated _Nullable tag = p->tag, *__null_terminated _Nullable was = o->tag;
+            if (tag && was && !strcmp(tag, was) && tl_same_source(p->git, o->git) && strcmp(p->commit, o->commit))
+                tl_die("%s: tag %s of %s moved from %s to %s; to take it, delete tlasm.lock and run manyan -sync", p->name, tag, p->git, o->commit, p->commit);
+        }
         tl_read_blobs(p);
         char hash[72];
         tl_hash(p, hash);
@@ -2889,7 +2896,8 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     if (install) tl_install(dir, root, ps, old, current, files, 2);
     else
         for (int i = 0; i < 2; i++) if (files[i].path) tl_save_text(files[i].path, &files[i].text);
-    printf("tlasm: %s %d package%s\n", install ? "installed" : "locked", ps.n, ps.n == 1 ? "" : "s");
+    const char *__null_terminated did = install ? "installed" : "locked", *__null_terminated many = ps.n == 1 ? "" : "s";
+    printf("tlasm: %s %d package%s\n", did, ps.n, many);
     for (int i = 0; !current && i < old.n; i++) tl_change('-', tl_package(&old, i), ps);
     /* what the lock gains, or all of a current one's, as it is installed */
     for (int i = 0; i < ps.n; i++) tl_change('+', tl_package(&ps, i), current ? (TlPackages){0} : old);
