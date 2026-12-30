@@ -3749,14 +3749,18 @@ static Value *mk_fcn_from(List *keys, List *vals) {
     return f;
 }
 
-/* mk_fcn_from, remembering the order of the pairs as written. */
+/* mk_fcn_from, remembering the order of the pairs as written: each takes its
+   place in that through the sort, as looking it up after cost 15% (#1865). */
 static Value *mk_fcn_kept(List *keys, List *vals) {
-    Value *f = mk_fcn_from(keys, vals);
-    int *kept = NEWN(int, f->n), sorted = 1;
-    for (int w = 0; w < f->n; w++) {   /* where written pair w went in the sorted keys */
-        int lo = 0, hi = f->n - 1;
-        while (lo < hi) { int mid = (lo + hi) / 2; if (vcmp(f->u.fcn.keys[mid], keys->v[w]) < 0) lo = mid + 1; else hi = mid; }
-        sorted &= (kept[w] = lo) == w;
+    int n = keys->n, sorted = 1;
+    struct { Pair p; int w; } *q = alloc_raw(sizeof *q * (size_t)n);   /* cmp_pair reads the Pair */
+    for (int w = 0; w < n; w++) q[w].p.k = keys->v[w], q[w].p.v = vals->v[w], q[w].w = w;
+    if (n > 1) qsort(q, (size_t)n, sizeof *q, cmp_pair);
+    Value *f = mk_fcn(n);
+    int *kept = NEWN(int, n);
+    for (int i = 0; i < n; i++) {
+        f->u.fcn.keys[i] = q[i].p.k, f->u.fcn.vals[i] = q[i].p.v;
+        kept[q[i].w] = i, sorted &= q[i].w == i;
     }
     if (!sorted) f->u.fcn.kept = kept;
     return f;
