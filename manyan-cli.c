@@ -288,7 +288,10 @@ static char *cli_read_stream(FILE *f) {
     for (size_t got; (got = fread(chunk, 1, sizeof chunk, f)) > 0;) put(&b, chunk, got);
     int failed = ferror(f);
     fclose(f);
-    if (failed) return cli_free(b.s), NULL;   /* not what was read before it (#1674) */
+    if (failed) {   /* not what was read before it (#1674) */
+        cli_free(b.s);
+        return NULL;
+    }
     if (!b.s) put(&b, "", 0);
     cli_read_size = b.n;
     return b.s;
@@ -1966,7 +1969,7 @@ static CliBuf tl_json_text(CliJson *j) {
     return b;
 }
 
-static void tl_save_json(const char *path, CliJson *j) {
+__unsafe static void tl_save_json(const char *path, CliJson *j) {
     CliBuf b = tl_json_text(j);
     tl_save(path, b.s, b.n);
 }
