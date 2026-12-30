@@ -33,6 +33,8 @@ MUTANTS = [
      'instances := m.instances,\n           declAt := m.declAt.map fun (x, k) => (x, shift k) }\n\n/-- The modules as written'),
     ("a conjunction's parts not checked", 'Manyanlib/Ref/Check.lean',
      '| .and f g => f.boxes ++ g.boxes', '| .and _ _ => []'),
+    ("a temporal conjunct folded to FALSE taken as the initial predicate", 'Manyanlib/Ref/Check.lean',
+     'if t && g matches .ff then none else Ltl.initPart g', 'Ltl.initPart g'),
     ("an initial predicate checked at each state", 'Manyanlib/Ref/Check.lean',
      '| (p, ρ, .init), (none, t, 1) |', '| (p, ρ, .init), (_, t, _) |'),
     ("SF read as WF", 'Manyanlib/Ref/Check.lean',

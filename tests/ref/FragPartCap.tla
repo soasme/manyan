@@ -3,7 +3,7 @@
 \* (PartSetE.cap, PartSetE.minus; Cap5 and Minus5 are violated, their verdicts proved too): ref enumerates each set, and keeps those
 \* members of the first that it finds equal to a member of the second, or finds none equal to, as `=` of two of them does, a member
 \* kept unevaluated (Nat) equal to none.
-\* OutsideCapFun is a `\cap` with a set that is a `[A -> B]`, which PartMemE covers only as the whole set (FragPartFun).
+\* OutsideCapFun is a `\cap` of such a set with a `[A -> B]` that ref keeps unevaluated (PartMemE.capFun, minusFun).
 EXTENDS Naturals
 VARIABLE n
 Init == n = 1
@@ -19,6 +19,9 @@ Minus3 == <<SUBSET {n}>> \notin {<<SUBSET {n}>>} \ {<<SUBSET {n, n}>>}
 Minus4 == [i \in {1, 2} |-> SUBSET {i}] \in {<<{}, {1}>>, [j \in {2, 1} |-> SUBSET {j, j}]} \ {<<{}>>}
 Minus5 == <<SUBSET {n}>> \in {<<SUBSET {n}>>} \ {<<SUBSET {n}>>}
 OutsideCapFun == <<SUBSET {n}>> \notin {<<{}>>} \cap [{1} -> SUBSET {1, 2}]
+InsideCapFun == <<SUBSET {n}>> \in {<<SUBSET {n}>>, <<{}>>} \cap [{1} -> SUBSET (SUBSET {1, 2, 3})]
+OutsideMinusFun == <<SUBSET {n}>> \notin {<<SUBSET {n}>>, <<{}>>} \ [{1} -> SUBSET (SUBSET {1, 2, 3})]
+InsideMinusFun == n # 1 => <<SUBSET {n}>> \in {<<SUBSET {n}>>} \ [{1} -> SUBSET (SUBSET {1})]
 ASSUME <<SUBSET {1}>> \in {<<SUBSET {1, 1}>>, <<{}>>} \cap {<<SUBSET {1}>>}
 ASSUME <<SUBSET {1}>> \notin {<<SUBSET {1}>>} \ {<<SUBSET {1, 1}>>}
 ====

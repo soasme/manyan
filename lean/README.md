@@ -393,7 +393,8 @@ unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
 `model_whilePlus_of_property`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
-of a specification is of its own conjuncts (`mkModel_fairness`), so of
+of a specification is of the conjuncts of the parts TLC splits it into at `/\`
+(`mkModel_fairness`), so of
 every behavior that satisfies the specification, so defined, where
 `tsemOk?` covers the specification too (`model_property_holds_spec`).
 And where the model's initial atoms and actions have no `ENABLED` at
