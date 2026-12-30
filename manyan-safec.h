@@ -12,6 +12,12 @@
 #endif
 
 #ifndef __SAFE_C__
+#ifndef _Empties          /* frees what the struct owns */
+#define _Empties
+#endif
+#ifndef _Owned_by         /* owned, and f frees it */
+#define _Owned_by(f)
+#endif
 #ifndef _Owned            /* this pointer frees what it points to */
 #define _Owned
 #endif
