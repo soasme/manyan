@@ -93,14 +93,13 @@ __attribute__((unused)) static int manifest(const char *text) {
     }
     for (int i = 0; i < w.n; i++)
         for (int k = 0; k < 2; k++) {
-            q = (TlReqs){0};
+            tl_reqs_destroy(&q);
             STAGE(tl_require(&q, w.v[i].manifest, TABLES[k], "tlasm.json", 1, &w, i));
-            if (failed && q.n) q.n--;   /* the one it stopped at is not filled in */
             /* a version's range is read once its repository's tags are fetched */
             for (int r = 0; r < q.n; r++)
-                if (!strcmp(q.v[r].how, "version")) STAGE(tl_in_range(q.v[r].spec, (long long[3]){1, 2, 3}));
+                if (!strcmp(q.v[r]->how, "version")) STAGE(tl_in_range(q.v[r]->spec, (long long[3]){1, 2, 3}));
         }
-    STAGE(q = (TlReqs){0}; tl_require(&q, m, "dependencies", "a package", 0, &w, -1));   /* a fetched one's */
+    STAGE(tl_reqs_destroy(&q); tl_require(&q, m, "dependencies", "a package", 0, &w, -1));   /* a fetched one's */
     STAGE(CliJson *models = cli_json_get(m, "models");
           for (int i = 0; models && models->kind == 'a' && i < models->n; i++) tl_model(fixture, "", models->v[i], i));
     STAGE(tl_member_requires(&w));

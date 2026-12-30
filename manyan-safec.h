@@ -15,6 +15,9 @@
 #ifndef _Take             /* lv's pointer, which leaves lv NULL */
 #define _Take(lv) (__extension__({ __typeof__(lv) *take_p = &(lv), take_v = *take_p; *take_p = 0; take_v; }))
 #endif
+#ifndef _Static           /* points only at literals and globals */
+#define _Static
+#endif
 #ifndef _Empties          /* frees what the struct owns */
 #define _Empties
 #endif
