@@ -52,8 +52,11 @@ same facts; a registry need not serve them and a client never needs them.
 | `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node` |
 | `commit` | the source commit, when known |
 
-A client ignores members it does not know, at every level, and artifacts for
-another target. Clients that predate this section may require an archive to hold
+A client ignores members it does not know, at every level. It skips an entry
+whose `format` or `target` it does not know, or whose `target` is another system,
+and never refuses the registry for one: a registry can add a kind of entry later
+and clients built to this page go on. (A `format` of the file as a whole is
+different: [see below](#format-version).) Clients that predate this section may require an archive to hold
 `NAME/bin/NAME`; a client that follows this page does not.
 
 ## Upstream files
