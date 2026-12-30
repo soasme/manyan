@@ -18,6 +18,12 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("the root's own name an instance's module uses of a standard module not renamed", 'Manyanlib/Ref/Check.lean',
+     '  let m := m.renameOwn shadow\n', '  let m := m.renameOwn []\n'),
+    ("the instance's substitutions not renamed with the root's names", 'Manyanlib/Ref/Check.lean',
+     '(v, e.rename (userRen xs) i.params)', '(v, e)'),
+    ("a configuration's name not renamed where the root's is", 'Manyanlib/Ref/Check.lean',
+     'substs := cfg.substs.map fun (x, y) => (r x, r y) }', 'substs := cfg.substs.map fun (x, y) => (x, r y) }'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',

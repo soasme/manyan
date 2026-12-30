@@ -759,6 +759,22 @@ def checkClashes (name : String) (a b : Module) : M Unit := do
           (b.defs.any (fun (_, qs, u) => !qs.contains d && u.uses.contains d) || b.assumes.any (·.uses.contains d)) then
         unknown s!"{d}, which modules {name} extends define differently, the later using its own"
 
+/-- What renames each name of `xs` to `$user!x`, as `Expr.rename` takes it. -/
+def userRen (xs : List String) (z : String) : Option (Option (List Expr) → Expr) :=
+  if !xs.contains z then none else some fun
+    | some args => .op s!"$user!{z}" args
+    | none => .name s!"$user!{z}"
+
+/-- `k` with each name of `xs` that it defines or declares, and each use of one in it, as `$user!x`. -/
+def Module.renameOwn (k : Module) (xs : List String) : Module :=
+  let n (x : String) := if xs.contains x then s!"$user!{x}" else x
+  { k with consts := k.consts.map n, vars := k.vars.map n, arities := k.arities.map fun (x, a) => (n x, a),
+           defs := k.defs.map fun (d, ps, e) => (n d, ps, e.rename (userRen xs) ps),
+           assumes := k.assumes.map (·.rename (userRen xs)),
+           instances := k.instances.map fun i => { i with substs := i.substs.map fun (v, e) => (v, e.rename (userRen xs) i.params) },
+           locals := k.locals.map n, declAt := k.declAt.map fun (x, a) => (n x, a),
+           recursive := k.recursive.map fun (x, a) => (n x, a) }
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
@@ -770,7 +786,7 @@ modules nest: past it, a module extends or instantiates itself. Without
 `check`, it skips the static checks, which reject a module and change no
 definition (`flattenParts_unchecked`): what the kernel can compute. -/
 def flattenParts (mods : List Module) (m : Module) (over : List (String × String) := [])
-    (fuel := mods.length + 1) (check := true) : M Module :=
+    (fuel := mods.length + 1) (check := true) (root := false) : M Module :=
   match fuel with
   | 0 => undef s!"{m.name}, a module that extends or instantiates itself"
   | fuel + 1 => do
@@ -791,6 +807,22 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
       if check then checkClashes m.name out e
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
+  -- the root's own name an instance's module uses of a standard module, which the root's
+  -- would take: the root's is `$user!x` instead (as `userOps` does), nothing else reads it
+  let shadow ← if !root then pure [] else do
+    let own := (out.defs ++ m.defs).map (·.1) ++ out.consts ++ out.vars
+    let mut xs : List String := []
+    for i in m.instances do
+      let some n := find i.module | continue
+      let n := hideLocals (← flattenParts mods n over fuel check)
+      let its := n.defs.map (·.1) ++ n.consts ++ n.vars
+      for (_, ps, e) in n.defs do
+        for x in e.uses do
+          if !its.contains x && !ps.contains x && own.contains x && !over.any (·.2 == x) && !xs.contains x then
+            xs := xs ++ [x]
+    pure xs
+  let m := m.renameOwn shadow
+  out := out.renameOwn shadow
   let ext := out.defs
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
@@ -913,8 +945,8 @@ name (`withParts`), parameters named apart (`paramsApart`); no
 parameter of a recursive operator primed (`checkRecursive`). -/
 def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) : M Module := do
   let fm ← match withParts (m :: mods) with
-    | m :: mods => flattenParts mods m over
-    | [] => flattenParts mods m over
+    | m :: mods => flattenParts mods m over (root := true)
+    | [] => flattenParts mods m over (root := true)
   -- the modules `m` extends, whose definitions keep their names
   let rec ext (fuel : Nat) (k : Module) : List Module := match fuel with
     | 0 => []
@@ -928,6 +960,13 @@ name is one, a definition's too, as TLC reads it. -/
 def modelValues (defs : Env) (e : Expr) : Env :=
   (e.names.filter fun n => (defs.lookup n).isNone && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).map
     fun n => (n, .val (.model n))
+
+/-- `cfg` with each name `x` of a constant, a definition or an operator it gives that `flatten` read as
+`$user!x` of `fm` (`flattenParts`, where an instance's module uses a standard operator `x` that the root has its own of): that. -/
+def Config.userNames (cfg : Config) (fm : Module) : Config :=
+  let r (x : String) := if (fm.consts ++ fm.defs.map (·.1)).contains s!"$user!{x}" then s!"$user!{x}" else x
+  { cfg with consts := cfg.consts.map fun (x, e) => (r x, e), rows := cfg.rows.map fun (x, a, e) => (r x, a, e),
+             substs := cfg.substs.map fun (x, y) => (r x, r y) }
 
 /-- The configuration's substitutions `C <- D`, and `C <- [N] D` as one
 for `$cfg!N!C`, the name `flattenParts` gives `N`'s `C`. -/
