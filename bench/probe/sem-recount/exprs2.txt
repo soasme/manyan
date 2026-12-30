@@ -1,0 +1,67 @@
+LET Ap(F(_,_), a, b) == F(a, b) IN Ap(\cup, {1}, {2})
+LET Ap(F(_,_), a, b) == F(a, b) IN Ap(\cap, {1,2}, {2})
+LET Ap(F(_,_), a, b) == F(a, b) IN Ap(\, {1,2}, {2})
+{1} \cup {2}
+{1,2} \cap {2,3}
+{1,2} \ {2}
+<<{1} \cup {2}>>
+{x \in SUBSET {1,2} : x # {}}
+{<<a, b>> \in {1, 2} \X {3} : a = 2}
+{x \in {1,2,3} : x > 1}
+{x \in [{1} -> {2}] : TRUE}
+{x \in [a : {1}] : TRUE}
+SUBSET {1,2}
+<<SUBSET {1,2}>>
+[a |-> SUBSET {1,2}]
+SUBSET {}
+Cardinality(SUBSET {1,2})
+{1,3} \in SUBSET {1,2,3}
+UNION SUBSET {1,2}
+UNION {{1}, {2} \cup {3}}
+UNION {{x} : x \in {1,2}}
+UNION {SUBSET {1}, {{2}}}
+DOMAIN [x \in Nat |-> x]
+[x \in Nat |-> x][3]
+LET f == [x \in Nat |-> x] IN f[3]
+LET f == [x \in Nat |-> x] IN 3 \in DOMAIN f
+LET f == [x \in Nat |-> x] IN f = f
+[[x \in Nat |-> x] EXCEPT ![2] = 7][3]
+[[x \in Nat |-> x] EXCEPT ![2] = 7][2]
+LET f == [x \in Nat |-> x + 1] IN [f EXCEPT ![2] = 7][2]
+LET f == [x \in Nat |-> x] IN DOMAIN f = Nat
+[i \in Nat |-> [j \in Nat |-> i + j]][1][2]
+[i \in Nat |-> SUBSET {i}][2]
+[i \in Nat |-> {i}][2]
+[{1,2} -> {3}]
+LET F(S) == [S -> {0}] IN F({1})
+[{1} -> {2}]
+[{1,2} -> {3,4}]
+Cardinality([{1,2} -> {3,4}])
+[a : {1,2}, b : {3}]
+[a : {1}, b : {2}]
+{[a |-> 1]} = [a : {1}]
+[a : {1,2}]
+{1,2} \X {3}
+({1} \X {2}) \X {3}
+{1} \X {2} \X {3}
+{1,2} \X {3,4}
+<<1,2>> \in {1,2} \X {1,2}
+Cardinality({1,2} \X {1,2,3})
+<<{1,2} \X {3}>>
+LET F(Op(_), a) == Op(a) IN F(LAMBDA x : x + 1, 2)
+LET Ap(Op(_), a) == Op(a) IN LET G(Op(_)) == Ap(Op, 1) IN G(LAMBDA x : x)
+LET Ap(Op(_), a) == Op(a) IN Ap(LAMBDA x : x * 2, 4)
+LET Ap(Op(_), a) == Op(a) IN LET G(Op(_)) == Ap(Op, 1) IN G(LAMBDA y : y + 5)
+LET F(a, b) == a + b IN F(1, 2)
+LET G(a, _--_) == a -- 0 IN <<G(7, +), G(7, *)>>
+LET a ^+ == a + 1 IN LET F(Op(_)) == Op({{1}, {2}}) IN LET G(Op(_)) == Op(5) IN <<2^+, 2 ^+ ^+, ^+(4), G(^+), F(SUBSET), F(UNION)>>
+LET a ^+ == a + 1 IN LET G(Op(_)) == Op(5) IN G(^+)
+LET F(Op(_)) == Op({{1}, {2}}) IN F(SUBSET)
+LET F(Op(_)) == Op({{1}, {2}}) IN F(UNION)
+LET F(Op(_)) == Op({1}) IN F(SUBSET)
+LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, {1})
+LET Ap(Op(_), a) == Op(a) IN Ap(UNION, {{1}})
+LET Ap(Op(_), a) == Op(a) IN Ap(DOMAIN, <<1>>)
+Permutations({1,2})
+SortSeq(<<3,1,2>>, <)
+Fold(LAMBDA a, b : a * b, 2, 3)
