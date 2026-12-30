@@ -2051,11 +2051,11 @@ typedef struct { TlPackage *__counted_by(n) v; int n; } TlPackages;
 
 /* The i-th package, and the k-th file of one. */
 static TlPackage *tl_package(const TlPackages *ps, int i) {
-    if (i < 0 || i >= ps->n) tl_die("tlasm: no such package");
+    if (i < 0 || i >= ps->n) tl_die("no such package");
     return &ps->v[i];
 }
 static const char *__null_terminated tl_file_of(const TlPackage *p, int k) {
-    if (k < 0 || k >= p->nfiles) tl_die("tlasm: no such file");
+    if (k < 0 || k >= p->nfiles) tl_die("no such file");
     return p->files[k];
 }
 __unsafe static TlPackage *tl_add_package(TlPackages *ps, TlPackage p) {
@@ -2474,7 +2474,7 @@ static int tl_installed(const char *__null_terminated dir, const char *__null_te
 typedef struct { const char *__null_terminated name, *__null_terminated _Nullable kept; } TlMove;   /* kept NULL: name was put in place */
 typedef struct { int fd, n, made; TlMove *__counted_by(n) v; const char *__null_terminated aside; } TlMoves;
 static TlMove *tl_move(const TlMoves *m, int i) {
-    if (i < 0 || i >= m->n) tl_die("tlasm: no such file to move");
+    if (i < 0 || i >= m->n) tl_die("no such file to move");
     return &m->v[i];
 }
 
