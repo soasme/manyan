@@ -541,7 +541,7 @@ static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j
 /* The directory at or above dir ("" the current one, else ending in /) that
    has a tlasm.json, or NULL. */
 /* stat of head and tail, one after the other. */
-static int cli_stat_of(const char *head, const char *tail, struct stat *st) {
+__unsafe static int cli_stat_of(const char *head, const char *tail, struct stat *st) {
     CliBuf path = {0};
     put_format(&path, "%s%s", head, tail);
     int failed = stat(path.s, st);
@@ -2910,8 +2910,8 @@ typedef struct { const char *__null_terminated _Nullable path; CliBuf text; char
 
 /* A CliBuf's s holds its n bytes. */
 __unsafe static void tl_read_before(TlWritten *f) { if (f->path) f->had = cli_read_file(f->path), f->nhad = f->had ? cli_read_size : 0; }
-static int tl_stage_text(const char *__null_terminated _Nullable path, const CliBuf *text) { return path && tl_stage(path, text->s, text->n); }
-static void tl_save_text(const char *__null_terminated _Nullable path, const CliBuf *text) { if (path) tl_save(path, text->s, text->n); }
+__unsafe static int tl_stage_text(const char *__null_terminated _Nullable path, const CliBuf *text) { return path && tl_stage(path, text->s, text->n); }
+__unsafe static void tl_save_text(const char *__null_terminated _Nullable path, const CliBuf *text) { if (path) tl_save(path, text->s, text->n); }
 __unsafe static void tl_put_back(const TlWritten *f) { if (f->path) tl_save(f->path, f->had, f->nhad); }
 
 /* Whether the directory name, in the one held at fd, has anything in it. */
@@ -3135,7 +3135,7 @@ __unsafe static int tl_paths_current(const TlWorkspace *w, TlPackages ps) { __un
     return 1;
 }}
 
-static int tl_same_source(const char *__null_terminated a, const char *__null_terminated b) { return !strcmp(tl_source(a), tl_source(b)); }
+__unsafe static int tl_same_source(const char *__null_terminated a, const char *__null_terminated b) { return !strcmp(tl_source(a), tl_source(b)); }
 __unsafe static const char *__null_terminated tl_root(const TlWorkspace *w) { return __unsafe_forge_null_terminated(const char *, w->root); }
 /* The temporaries a run that died left at the root. */
 static void tl_sweep_root(int at) { tl_sweep(at, NULL, NULL); }
@@ -3602,12 +3602,12 @@ static int tlasm_command(int argc, char **__counted_by(argc) argv) {
 typedef struct { const char *__null_terminated name, *__null_terminated version, *__null_terminated release, *__null_terminated sha, *__null_terminated where; } BkChecker;
 typedef struct { BkChecker *__counted_by(n) v; int n; const char *__null_terminated _Nullable release; int local; CliJson *_Nullable all; } BkList;   /* all: an index's artifacts, every system's */
 
-static int bk_mkdir(const char *__counted_by(n) path, int n) { return (void)n, mkdir(path, 0777); }   /* a 0 within n */
+__unsafe static int bk_mkdir(const char *__counted_by(n) path, int n) { return (void)n, mkdir(path, 0777); }   /* a 0 within n */
 /* The directory made from template, its X's filled in, NULL if none was. */
 __unsafe static const char *__null_terminated _Nullable bk_mkdtemp(const char *__null_terminated template) {
     return mkdtemp((char *)template) ? template : NULL;
 }
-static const char *__null_terminated bk_entry(struct dirent *e) { return e->d_name; }
+__unsafe static const char *__null_terminated bk_entry(struct dirent *e) { return e->d_name; }
 /* n bytes of fd mapped to read them, NULL if it cannot be. */
 __unsafe static const char *__counted_by_or_null(n) bk_map(int fd, size_t n) {
     void *__single data = mmap(NULL, n, PROT_READ, MAP_PRIVATE, fd, 0);
