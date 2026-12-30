@@ -205,7 +205,7 @@ def jars(m):
     (p / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"Outer": outer}, "devDependencies": {"Own": own}}))
     check(m.ran("-backend", "tlc", "Spec", cwd=p)[0].endswith("tlc/bin/tlc"), "no lock, no jars")
     m.run("-sync", cwd=p)
-    check(sorted(f.name for f in (p / "tlasm_modules").iterdir()) == ["Inner.tla", "Outer.tla", "Own.tla", "a.jar", "inner.jar", "z.jar"], "-sync")
+    check(sorted(f.name for f in (p / "tlasm_modules").iterdir() if f.name != ".tlasm-installed") == ["Inner.tla", "Outer.tla", "Own.tla", "a.jar", "inner.jar", "z.jar"], "-sync")
     m.run("-backend", "tlc", "-deadlock", "Spec", cwd=p)
     java, got = m.argv()
     root = java[:-len("/jre/bin/java")]
@@ -373,6 +373,16 @@ def pin(m):
     m.run("-backend-pin", "tlc@2.0.0", cwd=proj)
     pinned = {"tlc": {"version": "2.0.0", "release": "20261223", "sha256": {TARGET: installed_sha(m, "tlc", "2.0.0")}}, "other": "9"}
     check(json.loads((proj / "tlasm.json").read_text()) == {"tlasm": 1, "name": "p", "backends": pinned}, "pin edits")
+    # it takes the project's lock, as -add does, so neither loses the other's edit (#1650)
+    import fcntl
+    fd = os.open(proj, os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    pin = subprocess.Popen([m.manyan, "-backend-pin", "tlc@2.0.0"], cwd=proj, env=m.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    said = pin.stderr.readline()
+    check("waiting for another command" in said and pin.poll() is None, f"-backend-pin of a locked project: {said}")
+    os.close(fd)
+    out, err = pin.communicate(timeout=120)
+    check(pin.returncode == 0, f"-backend-pin once unlocked: {out}{err}")
     git = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
     repo = m.base / "util"
@@ -497,6 +507,41 @@ def old_release(m):
     m.run("-backend-pin", "tlc", cwd=proj, says=["tlc 2.0.0"])
     pinned = json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
     check((pinned["version"], pinned["release"]) == ("2.0.0", "20261223"), pinned)
+
+
+def pin_bare(m):
+    """A bare -backend-pin NAME takes the latest index's version (#1682), and
+    never changes a hash the pin has (#1659)."""
+    old = archive(m.base, "tlc", "1.0.0")
+    m.index(old, release="20261201")
+    m.run("-backend-install", "tlc")
+    m.index(archive(m.base, "tlc", "2.0.0"))
+    proj = m.base / "proj"
+    proj.mkdir()
+    pinned = lambda: json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
+    m.run("-backend-pin", "tlc", cwd=proj, says=["tlc 2.0.0"])
+    check((pinned()["version"], pinned()["release"]) == ("2.0.0", "20261223"), pinned())
+    # 2.0.0 uploaded again in its release
+    again = {**archive(m.base, "tlc", "2.0.0"), "sha256": "1" * 64}
+    m.index(again)
+    m.index(again, path="releases/20261223/index.json")
+    was = (proj / "tlasm.json").read_text()
+    pin = pinned()["sha256"][TARGET]
+    m.run("-backend-pin", "tlc", cwd=proj, status=255, says=["left as it was"])
+    check((proj / "tlasm.json").read_text() == was and installed_sha(m, "tlc", "2.0.0") == pin, "installed or pinned over the pin")
+    m.run("-backend-remove", "tlc@2.0.0")
+    m.run("-backend-pin", "tlc", cwd=proj, status=255, says=["not the pin's", "nothing installed"])
+    check((proj / "tlasm.json").read_text() == was and not (m.home / f"backends/tlc/2.0.0-{TARGET}").exists(), "installed past the pin")
+    # no index: the installed archive, unless it is not the pin's
+    offline = dict(MANYAN_BACKENDS_INDEX=f"file://{m.base}/none.json", MANYAN_BACKENDS_RELEASES=f"file://{m.base}/none")
+    m.index(archive(m.base, "tlc", "2.0.0"))
+    m.run("-backend-install", "tlc")
+    (proj / "tlasm.json").write_text(was.replace(pin, "2" * 64))
+    other = (proj / "tlasm.json").read_text()
+    m.run("-backend-pin", "tlc", cwd=proj, status=255, says=["left as it was"], **offline)
+    check((proj / "tlasm.json").read_text() == other, "a hash was changed offline")
+    (proj / "tlasm.json").unlink()
+    m.run("-backend-pin", "tlc", cwd=proj, says=["tlc 2.0.0", "only " + TARGET], **offline)
 
 
 def pin_every_system(m):
@@ -701,18 +746,38 @@ def unsafe_entries(m):
     check(m.leftovers() == [], m.leftovers())
 
 
+def no_tools(m, deps):
+    """Manyan makes, reads and removes an install itself: it runs no chmod or
+    rm, and, built with its libraries (deps), no curl or tar either (#1013)."""
+    standard(m)
+    stubs, ran = m.base / "stubs", m.base / "tools.log"
+    stubs.mkdir()
+    for tool in ("chmod", "rm") + (("curl", "tar") if deps else ()):
+        (stubs / tool).write_text(f"#!/bin/sh\necho {tool} >> '{ran}'\nexit 99\n")
+        (stubs / tool).chmod(0o755)
+    m.env["PATH"] = f"{stubs}{os.pathsep}{m.env['PATH']}"
+    m.run("-backend-install", "tlc")
+    m.run("-backend-remove", "tlc")
+    check(not list((m.home / "backends").glob("tlc/*")), "tlc was not removed")
+    check(m.leftovers() == [], m.leftovers())
+    check(not ran.exists(), f"manyan ran: {ran.exists() and ran.read_text().split()}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
     ap.add_argument("--net", action="store_true")
+    ap.add_argument("--deps", action="store_true", help="MANYAN is built with CLI_DEPS=1")
     args = ap.parse_args()
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
+        (tmp / "no_tools").mkdir()
+        no_tools(Manyan(manyan, tmp / "no_tools"), args.deps)
         if args.net:
             net(manyan, tmp / "net")
     print("backends.py: passed")

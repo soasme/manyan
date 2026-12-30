@@ -118,6 +118,26 @@ jobs:
       - if: always() && runner.environment == 'self-hosted'
         run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*'
 
+  # the unpacking of a package's or a checker's archive (deps/unpack.h)
+  fuzz-unpack:
+    if: needs.changes.outputs.code == 'true'
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        with:
+          path: .obj/deps
+          key: deps-ubuntu-latest-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+      - run: make fuzz-unpack-libfuzzer FUZZ_TIME=$((MINUTES * 60))
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-unpack-crash
+          path: |
+            .obj/unpack-*
+
   suite:
     if: needs.changes.outputs.code == 'true'
     needs: changes
@@ -159,7 +179,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tla-tools
-      - run: make sanitize fuzz RUNS=$RUNS SEED=$SEED
+      - uses: actions/cache@v4
+        with:
+          path: .obj/deps
+          key: deps-ubuntu-latest-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+      - run: make sanitize sanitize-net fuzz RUNS=$RUNS SEED=$SEED
       # The workspace stays on a self-hosted runner and its disk is small: drop what this job built.
       - if: always() && runner.environment == 'self-hosted'
         run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*'
