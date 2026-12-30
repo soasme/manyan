@@ -986,9 +986,18 @@ static int int_option(const char *__null_terminated option, const char *__null_t
     return 1;
 }
 
-/* The options of the command line argv into o: -1, or the exit status of
-   one that checks nothing, as a usage error. */
-static char *__null_terminated tl_cat(const char *fmt, ...);
+__unsafe static char *__null_terminated tl_cat(const char *fmt, ...) { __unsafe {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    char *out = __unsafe_forge_bidi_indexable(char *, cli_alloc((size_t)n + 1), (size_t)n + 1);
+    va_start(ap, fmt);
+    vsnprintf(out, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    return __unsafe_forge_null_terminated(char *, out);   /* vsnprintf ends it */
+}}
+
 /* The lists command_options fills: room for n strings, all NULL, and the
    store of one. No list takes more than the arguments there are. */
 __unsafe static const char *__null_terminated _Nullable *__single cli_strings(int n) {
@@ -998,6 +1007,8 @@ __unsafe static void cli_add(const char *__null_terminated _Nullable *__single l
     __unsafe { __unsafe_forge_bidi_indexable(const char *__null_terminated _Nullable *, list, (size_t)(i + 1) * sizeof(char *))[i] = s; }
 }
 
+/* The options of the command line argv into o: -1, or the exit status of
+   one that checks nothing, as a usage error. */
 static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
     manyan_set_vacuity(0), manyan_set_fp_width(0), manyan_set_fp_stop(0);
     __unsafe { manyan_set_validate_report(NULL); }   /* NULL: none */
@@ -1282,7 +1293,6 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
 #endif
 
 static int run_program(char **argv, CliBuf *out, int errors);
-static char *__null_terminated tl_cat(const char *fmt, ...);
 static char *__null_terminated _Nullable tl_tmp;   /* the fetched repositories' */
 
 __unsafe static _Noreturn void tl_die(const char *__null_terminated fmt, ...) { __unsafe {
@@ -1305,18 +1315,6 @@ static char *__null_terminated _Nullable tl_read_manifest(const char *__null_ter
     if (strlen(whole) != cli_read_size) tl_die("%s is not valid JSON", path);
     return whole;
 }
-
-__unsafe static char *__null_terminated tl_cat(const char *fmt, ...) { __unsafe {
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(NULL, 0, fmt, ap);
-    va_end(ap);
-    char *out = __unsafe_forge_bidi_indexable(char *, cli_alloc((size_t)n + 1), (size_t)n + 1);
-    va_start(ap, fmt);
-    vsnprintf(out, (size_t)n + 1, fmt, ap);
-    va_end(ap);
-    return __unsafe_forge_null_terminated(char *, out);   /* vsnprintf ends it */
-}}
 
 /* The first of the lines of curl's config that hand a server a token. */
 static int cli_word(const char *__null_terminated s) { return *s && !strpbrk(s, "\"\\\r\n"); }
