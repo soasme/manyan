@@ -426,7 +426,7 @@ static void w_toint(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanComp
 static void w_in(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "int id = ");
     value_id(u, tr, t, arg(tr, x, 0));
-    put(t, ";\nint r = A->rank_id(T[%d], id);\nif (r < 0) A->fail();\nuint64_t *w; int64_t at;\n", tnum(u, arg(tr, x, 1)->sub));
+    put(t, ";\nint r = A->rank_id(T[%d], id);\nif (r == -3) return 0;\nif (r < 0) A->fail();\nuint64_t *w; int64_t at;\n", tnum(u, arg(tr, x, 1)->sub));
     place(u, tr, t, arg(tr, x, 1));
     put(t, "at += 1 + r;\nreturn (int)(w[at >> 6] >> (at & 63) & 1);\n");
 }

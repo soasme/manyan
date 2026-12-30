@@ -28568,6 +28568,36 @@ static int ly_rank_id(Layout *l, int id) {
     return t && id < t->n && t->rank[lid_cls[id]] != -2 ? t->rank[lid_cls[id]] : ly_rank_find(l, id);   /* lid_cls[id] <= id */
 }
 
+/* Whether v is a member of no subset of atom l's universe, as the engine
+   finds, without error: TLC compares it with each of a set's elements. */
+static int ly_in_none(Layout *l, Value *v) {
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors;
+    volatile int none = 0;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) error_reset();
+    else {
+        Value *one = mk_set(1);
+        int i = 0;
+        while (i < l->n && (one->u.set.elems[0] = l->univ->u.set.elems[i], !element_of(v, one))) i++;
+        none = i == l->n;
+    }
+    eval_restore(es);
+    handler = was, silent_errors = silent;
+    return none;
+}
+
+/* id's rank in atom l for x \in S, S of l's subsets: -3 if it is in none
+   of them, as the engine finds (FALSE); else, if it has none, below 0 (the
+   engine's), -4 once asked. */
+static int ly_rank_in(Layout *l, int id) {
+    int r = ly_rank_id(l, id);
+    if (r != -1) return r;
+    int cls = lid_cls[id];
+    return l->ids->rank[cls] = ly_in_none(l, lid_v[cls]) ? -3 : -4;
+}
+
 static __attribute__((noinline)) int ly_rank_find(Layout *l, int id) {
     LyIds *t = ly_ids_of(l);
     int cls = lid_cls[id];
@@ -29141,8 +29171,9 @@ static int ly_b(Ln *x) {
     case LN_IN: {
         int id = ly_value_id(x->a[0]);
         Layout *s = x->a[1]->l;
-        int r = ly_rank_id(s->sub[0], id);
-        if (r < 0) ly_fail();   /* not of the universe: the engine says what it is */
+        int r = ly_rank_in(s->sub[0], id);
+        if (r == -3) return 0;
+        if (r < 0) ly_fail();   /* not of the universe, an error in the engine's: it says what it is */
         LyPlace p = ly_place(x->a[1]);
         p.at += 1 + r;
         return (int)(p.w[p.at >> 6] >> (p.at & 63) & 1);
@@ -30191,7 +30222,7 @@ static int cr_assign_holds(void *s) { return ly_assign_holds(s); }
 static int cr_formula(void *s, int by_gen) { return ly_formula_by(s, by_gen); }
 static int64_t cr_dot(void *x, int id) { return ly_dot(x, id); }
 static int64_t cr_toint_rank(void *x, int k) { return ly_toint_rank(x, k); }
-static int cr_rank_id(void *l, int id) { return ly_rank_id(l, id); }
+static int cr_rank_id(void *l, int id) { return ly_rank_in(l, id); }   /* for x \\in S only */
 static int cr_rank_put(void *l, int id) { return ly_rank_put(l, id); }
 static void cr_write(void *l, uint64_t *w, int64_t at, int id) { ly_write(l, w, at, id); }
 static void cr_write_int(void *l, uint64_t *w, int64_t at, int64_t v) { ly_write_int(l, w, at, v); }
