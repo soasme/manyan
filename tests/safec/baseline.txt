@@ -218,7 +218,7 @@
 -DMANYAN_DEPS manyan-cli.c: two arguments of 'tl_require' reach the same owner and it may change one; make that parameter 'const', or pass a copy [SC0016]
 __unsafe in deps/tls.h: 2
 __unsafe in deps/unpack.h: 17
-__unsafe in manyan-cli.c: 236
+__unsafe in manyan-cli.c: 216
 default manyan-cli.c: 'TL_RESULTS' is shared by the whole program and holds a pointer; keep it in a struct that main owns and pass that [SC0046]
 default manyan-cli.c: 'all' stores a borrow, which nothing can end when its owner does; annotate the struct '_View' if it only lives in locals and parameters, declare the field '_Owned' if it frees what it points to, '_Static' if it points to a literal or a global, or keep an index [SC0011]
 default manyan-cli.c: 'aside' stores a borrow, which nothing can end when its owner does; annotate the struct '_View' if it only lives in locals and parameters, declare the field '_Owned' if it frees what it points to, '_Static' if it points to a literal or a global, or keep an index [SC0011]
