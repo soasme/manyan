@@ -65,6 +65,10 @@ ConstrainedParts
 OpenEnabled
 UnboundKept
 AssumeNamedFalse
+AssumeOp
+AssumeOpBad
+AssumeChoose
+AssumeChooseBad
 Keeps
 OverrideIn
 LetInstances

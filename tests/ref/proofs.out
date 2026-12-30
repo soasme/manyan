@@ -178,6 +178,25 @@ undefined: c, which UnboundKept does not define
 AssumeNamedFalse
 assumption 1 proved as written
 deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
+AssumeOp
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+AssumeOpBad
+assumption 1 proved as written
+assumption 2 proved as written
+AssumeChoose
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+AssumeChooseBad
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
 Keeps
 deadlock proved as written
 OverrideIn
