@@ -1,0 +1,3 @@
+Error: Error: more than one input files: Other and command_line_two_specs
+Usage: java tlc2.TLC [-help] [-option] inputfile
+exit 1

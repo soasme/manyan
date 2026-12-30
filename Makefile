@@ -17,6 +17,7 @@ SANITIZE_ENV = DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib
 # Guard Malloc gives each allocation pages of its own, never reused: the
 # solver's many small ones run past the runners' memory limits.
 SYM_ENV =
+CLI_SANITIZE_ENV = $(SANITIZE_ENV)
 else
 # Leaks are checked as manyan_check returns, not at an exit from an error;
 # AddressSanitizer's larger frames need more than 8 MB of stack for 5000
@@ -25,6 +26,7 @@ SANITIZERS = address,undefined
 SANITIZE_DEFS = -DMANYAN_LEAK_CHECK
 SANITIZE_ENV = ulimit -s 65536 && ASAN_OPTIONS=leak_check_at_exit=0
 SYM_ENV = $(SANITIZE_ENV)
+CLI_SANITIZE_ENV = ulimit -s 65536 && ASAN_OPTIONS=detect_leaks=1
 endif
 ifeq ($(shell uname),Linux)
 LDLIBS += -pthread   # in libc itself only from glibc 2.34
@@ -74,7 +76,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow test-specs test-specs-tlc tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install test-bench-gate test-ftlc bless-ftlc test-docs test-tmpdirs
+.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow test-specs test-specs-tlc tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install test-bench-gate test-ftlc bless-ftlc test-docs test-tmpdirs fuzz-unpack-libfuzzer sanitize-net sanitize-cli
 
 all: manyan
 
@@ -128,7 +130,7 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs
+test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs test-workers
 
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
@@ -140,7 +142,10 @@ test-spec: manyan
 	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
 	python3 tests/distributed_port.py ./manyan
+	python3 tests/distributed_fpstop.py ./manyan
+	python3 tests/distributed_refused.py ./manyan
 	python3 tests/partitions.py ./manyan
+	python3 tests/join_address.py ./manyan
 
 # tests/corpus: an expression a case over the standard and CommunityModules'
 # operators, with TLC's exit status and output. No Java.
@@ -162,8 +167,13 @@ $(OBJDIR)/manyan-cancel: tests/cancel.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/cancel.c $(LIB_SRC) $(LDLIBS) -o $@
 
-test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel
+$(OBJDIR)/manyan-host-signals: tests/host_signals.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/host_signals.c $(LIB_SRC) $(LDLIBS) -o $@
+
+test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel $(OBJDIR)/manyan-host-signals
 	cd tests/cancel && ../../$(OBJDIR)/manyan-cancel
+	cd tests/host_signals && ../../$(OBJDIR)/manyan-host-signals
 	python3 tests/spec_runner.py $(OBJDIR)/manyan-result --strict
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-result -workers 4 -result result.json" --strict
 
@@ -572,7 +582,7 @@ $(OBJDIR)/manyan-sanitize: $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) $(SRC) $(LDLIBS) -o $@
 
-sanitize: $(OBJDIR)/manyan-sanitize
+sanitize: $(OBJDIR)/manyan-sanitize sanitize-cli
 	$(SANITIZE_ENV) python3 tests/spec_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow: lncheck_final_large is past 1000 MB
 	$(SYM_ENV) python3 tests/symbolic_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 4000   # ASan's shadow: MC_ERC20 is past 1000 MB
 	$(SANITIZE_ENV) python3 tests/typecheck_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow
@@ -613,7 +623,7 @@ fuzz-sym: $(OBJDIR)/manyan-sanitize
 # leaks, as macOS's; its build apart from this one's.
 sanitize-linux:
 	docker run --rm -v "$(CURDIR)":/src -w /src debian:bookworm-slim sh -c \
-	  'apt-get update -qq && apt-get install -y -qq gcc make python3 >/dev/null && \
+	  'apt-get update -qq && apt-get install -y -qq gcc make python3 perl curl ca-certificates >/dev/null && \
 	   make sanitize fuzz OBJDIR=.obj/linux RUNS=$(RUNS) SEED=$(SEED)'
 
 fuzz-prove: manyan $(TLAPS)
@@ -918,6 +928,29 @@ $(DEPS)/link:
 
 deps: $(DEPS)/link
 
+# The command as releases have it, with the libraries of CLI_DEPS, sanitized:
+# tlasm's and -backend's fetching and unpacking are other code without them.
+$(OBJDIR)/manyan-sanitize-deps: $(SRC) $(HDR) $(DEPS)/link deps/tls.h deps/unpack.h
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) -DMANYAN_DEPS $(if $(filter Linux,$(shell uname)),-DMANYAN_CARES) -I$(DEPS)/include $(SRC) $$(cat $(DEPS)/link) $(LDLIBS) -o $@
+
+# Their tests with what the network has.
+sanitize-net: $(OBJDIR)/manyan-sanitize-deps
+	$(CLI_SANITIZE_ENV) python3 tests/tlasm.py $(OBJDIR)/manyan-sanitize-deps --net
+	$(CLI_SANITIZE_ENV) python3 tests/backends.py $(OBJDIR)/manyan-sanitize-deps --net
+
+# tlasm's and -backend's tests on it, with leaks checked at each exit.
+sanitize-cli: $(OBJDIR)/manyan-sanitize-deps $(COMMUNITY)
+	$(CLI_SANITIZE_ENV) python3 tests/tlasm.py $(OBJDIR)/manyan-sanitize-deps --community $(COMMUNITY)
+	$(CLI_SANITIZE_ENV) python3 tests/backends.py $(OBJDIR)/manyan-sanitize-deps
+
+# deps/unpack.h, what unpacks a package's or a checker's archive, under
+# libFuzzer with ASan, UBSan and leak checking.
+fuzz-unpack-libfuzzer: $(DEPS)/link
+	mkdir -p $(OBJDIR)/corpus-unpack
+	clang -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -I$(DEPS)/include tests/fuzz_unpack.c $$(cat $(DEPS)/link) -o $(OBJDIR)/libfuzz-unpack
+	$(OBJDIR)/libfuzz-unpack -max_total_time=$(FUZZ_TIME) -timeout=20 -rss_limit_mb=4096 -handle_xfsz=0 -close_fd_mask=1 -print_final_stats=1 -artifact_prefix=$(OBJDIR)/unpack- $(OBJDIR)/corpus-unpack tests/fuzz_unpack
+
 $(DEPS)/link_test: deps/link_test.c deps/tls.h deps/unpack.h $(DEPS)/link
 	$(CC) $(CFLAGS) $(DEPS_LDFLAGS) -I$(DEPS)/include deps/link_test.c $$(cat $(DEPS)/link) -o $@
 
@@ -952,6 +985,10 @@ test-docs:
 
 test-tmpdirs:
 	python3 tests/tmpdirs_runner.py
+
+# The runners size what they run at once by the memory there is, a cgroup's too.
+test-workers:
+	python3 tests/workers_runner.py
 
 clean:
 	rm -f manyan libmanyan.so libmanyan.dylib javascript/manyan.mjs javascript/manyan.wasm
