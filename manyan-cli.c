@@ -490,7 +490,6 @@ static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int d
     return j;
 }
 
-/* Which of the object j's keys is the n bytes of key, or j->n: a key may hold a NUL. */
 /* The i-th of j's values, and of its names, i within them. */
 __unsafe static CliJson *cli_json_at(const CliJson *j, int i) {
     if (i < 0 || i >= j->n) fputs("manyan: no such JSON value\n", stderr), exit(MANYAN_ERROR);
@@ -518,18 +517,6 @@ static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) {
     if (!j || j->kind != 'o') return NULL;
     int i = cli_json_index(j, key, (int)strlen(key));
     return i < j->n ? cli_json_at(j, i) : NULL;
-}
-
-/* The i-th of j's values, i within them. */
-__unsafe static CliJson *cli_json_at(const CliJson *j, int i) {
-    if (i < 0 || i >= j->n) fputs("manyan: no such JSON value\n", stderr), exit(MANYAN_ERROR);
-    return __unsafe_forge_bidi_indexable(CliJson *__single *, j->v, sizeof *j->v * (size_t)j->n)[i];
-}
-
-/* The key of an object's i-th value. */
-__unsafe static const char *__null_terminated cli_json_key(const CliJson *j, int i) {
-    if (j->kind != 'o' || i < 0 || i >= j->n) fputs("manyan: no such JSON key\n", stderr), exit(MANYAN_ERROR);
-    return cli_string(j->keys[i]->s);
 }
 
 static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j, const char *key) {
@@ -2549,9 +2536,6 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
 /* The i-th package, member and file of a package: counted by the struct's n. */
 __unsafe static TlPackage *__single tl_package(TlPackages ps, int i) { __unsafe {
     return __unsafe_forge_single(TlPackage *, __unsafe_forge_bidi_indexable(TlPackage *, ps.v, (size_t)(i + 1) * sizeof(TlPackage)) + i);
-}}
-__unsafe static TlMember *__single tl_member(const TlWorkspace *w, int i) { __unsafe {
-    return __unsafe_forge_single(TlMember *, __unsafe_forge_bidi_indexable(TlMember *, w->v, (size_t)(i + 1) * sizeof(TlMember)) + i);
 }}
 __unsafe static const char *__null_terminated tl_rel(const TlWorkspace *w, int i) { __unsafe {
     return __unsafe_forge_null_terminated(const char *, tl_member(w, i)->rel);
