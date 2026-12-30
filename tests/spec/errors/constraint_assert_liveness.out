@@ -1,0 +1,20 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"a"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 2
+
+State 2: <Next line 7, col 9 to line 7, col 14 of module constraint_assert_liveness>
+x = 1
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 9, column 36 to line 9, column 65 in constraint_assert_liveness
+1. Line 9, column 36 to line 9, column 39 in constraint_assert_liveness
+2. Line 7, column 9 to line 7, column 14 in constraint_assert_liveness
+3. Line 9, column 44 to line 9, column 65 in constraint_assert_liveness
+
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 14
