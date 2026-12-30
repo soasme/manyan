@@ -4,6 +4,7 @@
   unpack_test.py CMD...    CMD unpack ARCHIVE DIR: exits 0, or 1 if refused
 """
 
+import gzip
 import io
 import os
 import subprocess
@@ -107,6 +108,17 @@ def write_tar(path, entries, outside):
             tar.addfile(info, io.BytesIO(data))
 
 
+def write_cut(path, entries, outside):
+    """The tar stops before its last entry, inside a whole gzip stream."""
+    write_tar(path, entries, outside)
+    with tarfile.open(path) as tar:
+        last = tar.getmembers()[-1].offset
+    with open(path, "rb") as f:
+        data = gzip.decompress(f.read())[:last]
+    with open(path, "wb") as f:
+        f.write(gzip.compress(data))
+
+
 def write_zip(path, entries, outside):
     with zipfile.ZipFile(path, "w") as z:
         for name, _, _, data in entries:
@@ -118,6 +130,7 @@ def main(command):
     cases = [("good", GOOD, write_tar), ("good zip", GOOD[:2], write_zip),
              ("dot dot zip", BAD["dot dot"], write_zip)]
     cases += [(name, entries, write_tar) for name, entries in BAD.items()]
+    cases.append(("a tar cut between entries", [file("A.tla"), file("B.tla")], write_cut))
     for name, entries, write in cases:
         with tempfile.TemporaryDirectory() as top:
             top = os.path.realpath(top)

@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from spec_runner import guarded, stage, workers
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 PART = re.compile(r"Vacuity: (?=(No step)?)[^\n]*\n(?:[^\n]*\n)??line (\d+), col (\d+) to line (\d+), col (\d+) of module (\w+)")
 KEPT = re.compile(r"^(Model checking completed.*|Error: .*|\d+ states generated, \d+ distinct.*)$", re.M)

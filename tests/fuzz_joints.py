@@ -34,6 +34,7 @@ from pathlib import Path
 
 import fuzz
 import spec_runner
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 # Templates by type: {i} int, {b} Boolean, {s} set, {q} sequence, {f} function,
 # {r} record, {T} the type asked for, {v} a fresh bound name; {i:v} may use it.
