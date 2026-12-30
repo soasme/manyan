@@ -198,6 +198,34 @@ def pin_and_lock(m, sites):
     m.run("-backend", "tlc", "Spec", cwd=d, status=255, says=["pinned SHA-256"],
           MANYAN_BACKENDS_REGISTRY=a.url)
     wipe(m)
+    m.run("-backend-install", "tlc", cwd=d, says=["not the listed"])
+    check(installed_from(m, "tlc")[0]["sha256"] == e["sha256"], "-backend-install takes the pin's build")
+    wipe(m)
+
+
+def pin_from_cache(m, sites):
+    """A build installed from one registry is not pinned in a project of another."""
+    a, b = sites("ca", tls=True), sites("cb", tls=True)
+    ea, eb = entry(a, "tlc", "1.0.0"), entry(b, "tlc", "1.0.0", extra=b"b")
+    publish(a, ea)
+    publish(b, eb)
+    da, db = project(m, "from-a", a), project(m, "from-b", b)
+    m.run("-backend-install", "tlc", cwd=da)
+    m.run("-backend-pin", "tlc@1.0.0", cwd=db)
+    pin = json.loads((db / "tlasm.json").read_text())["backends"]["tlc"]
+    check(pin["sha256"][TARGET] == eb["sha256"] and "release" not in pin, pin)
+    check(json.loads((db / "tlasm.lock").read_text())["backends"]["tlc"]["registry"] == b.url, "the lock's registry")
+    p = subprocess.run([m.manyan, "-backend", "tlc", "Spec"], cwd=db, env=m.env, capture_output=True, text=True)
+    check(p.returncode == 0 and "pin has no" not in p.stderr, p.stderr)
+    # a project that names no registry does not pin another's build
+    d = m.base / "no-registry"
+    d.mkdir()
+    m.index(archive(m.base, "tlc", "9.0.0"))
+    m.run("-backend-pin", "tlc@1.0.0", cwd=d, status=255, says=["does not name"])
+    # asked again, A's build replaces B's
+    m.run("-backend-install", "tlc", cwd=da)
+    check([i["sha256"] for i in installed_from(m, "tlc")] == [ea["sha256"]], installed_from(m, "tlc"))
+    wipe(m)
 
 
 def credentials(m, sites):
@@ -324,6 +352,25 @@ def entries(m, sites):
         program("getconf", 'echo "glibc 2.100"\n')
         m.run("-backend", "g", "Spec", *reg, PATH=path)
         wipe(m)
+    # TLC itself as a file: our options translated, the run's module and config left to them
+    java = dict(jar, checker="tlc", run=["java", "-cp", "{file}", "tlc2.TLC", "-config", "{config}", "{module}"],
+                requires=["java"], url="tla2tools.jar")
+    (a.root / "tla2tools.jar").write_text("jar")
+    publish(a, java)
+    program("java", 'printf "%s\\n" "$0" "$@" > "$FAKE_LOG"\n')
+    m.run("-backend", "tlc", "-config", "Spec.cfg", "-workers", "2", "Spec", *reg, PATH=path)
+    _, got = m.argv()
+    check(got[0] == "-cp" and got[1].endswith("/tlc/tla2tools.jar") and got[2:7] == ["tlc2.TLC", "-config", "Spec.cfg", "-workers", "2"]
+          and got[7] == "-metadir" and got[9:] == ["Spec"], got)
+    lib = m.base / "with-modules"
+    (lib / "tlasm_modules" / "dep").mkdir(parents=True)
+    (lib / "tlasm_modules" / "dep" / "Dep.tla").write_text("---- MODULE Dep ----\n====\n")
+    (lib / "tlasm.json").write_text('{"tlasm": 1}')
+    (lib / "Spec.tla").write_text("---- MODULE Spec ----\n====\n")
+    m.run("-backend", "tlc", "Spec", *reg, PATH=path, cwd=lib)
+    _, got = m.argv()
+    check(got[0].startswith("-DTLA-Library=") and got[1] == "-cp" and got[3] == "tlc2.TLC" and "-config" not in got, got)
+    wipe(m)
     # bare names, and the file's format
     v1, v2 = entry(a, "g", "1"), entry(a, "g", "2")
     publish(a, v1, v2)
@@ -385,7 +432,7 @@ def trace(m, sites):
                 if listing[r]:
                     want = None if evil[r] else (url(r), builds[listing[r][-1]]["sha256"])
                     break
-        args = ["-backend", "tlc", "Spec"] if pin is not None else ["-backend-install", "tlc"]
+        args = ["-backend", "tlc", "Spec"] if pin is not None and step % 2 else ["-backend-install", "tlc"]
         what = f"step {step}: listing {listing}, up {up}, evil {evil}, pin {pin}, lock {lock}, order {order}"
         p = subprocess.run([m.manyan, *args], cwd=d, env=m.env, capture_output=True, text=True, timeout=120)
         got = [(i["registry"], i["sha256"]) for i in installed_from(m, "tlc")]
@@ -393,6 +440,29 @@ def trace(m, sites):
               f"{what}: wanted {want}, got {got}, exit {p.returncode}:\n{p.stdout}{p.stderr}")
         seen.add((pin is None, want is None))
     check(len(seen) == 4, f"the trace never reached {seen}")
+
+
+def default_upstream(m, sites):
+    """The default registry without "latest" asks the same of an upstream's build."""
+    if not TARGET.startswith("linux"):
+        return
+    bins = m.base / "bin"
+    bins.mkdir()
+    (bins / "getconf").write_text('#!/bin/sh\necho "glibc 2.35"\n')
+    (bins / "getconf").chmod(0o755)
+    path = f"{bins}:{os.environ['PATH']}"
+    m.index(archive(m.base, "tlc", "9.0.0"))
+    (m.base / "rs").write_text(FAKE)
+    e = {"checker": "tlc-rs", "version": "0.4.0", "target": TARGET, "url": f"file://{m.base}/rs", "format": "binary", "path": "",
+         "sha256": hashlib.sha256(FAKE.encode()).hexdigest(), "run": [], "glibc": "2.39"}
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": [e]}))
+    m.run("-backend-install", "tlc-rs@0.4.0", PATH=path, status=255, says=["tlc-rs 0.4.0 needs glibc 2.39; this system has 2.35"])
+    check(not installed_from(m, "tlc-rs"), "installed a build the system cannot run")
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": [dict(e, glibc="2.34", requires=["no-such-prog"])]}))
+    m.run("-backend-install", "tlc-rs@0.4.0", PATH=path, status=255, says=["needs no-such-prog"])
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": [dict(e, glibc="2.34")]}))
+    m.run("-backend-install", "tlc-rs@0.4.0", PATH=path)
+    wipe(m)
 
 
 def default_registry(m, sites):
@@ -422,7 +492,7 @@ def main():
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", key,
                         "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
                        check=True, capture_output=True)
-        for case in (static_site, pin_and_lock, credentials, entries, default_registry, trace):
+        for case in (static_site, pin_from_cache, default_upstream, pin_and_lock, credentials, entries, default_registry, trace):
             base = tmp / case.__name__
             base.mkdir()
             m = Manyan(manyan, base)

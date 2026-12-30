@@ -3235,10 +3235,13 @@ static int bk_listed(CliJson *a, const char *name) {
     return c && v && t && u && s && !strcmp(c, name) && !strcmp(t, bk_target()) && bk_word(v) && strlen(s) == 64 && strspn(s, "0123456789abcdef") == 64;
 }
 
+static const char *reg_cannot(CliJson *e);
+
 /* The registry's build of name's version with the SHA-256 sha; with none, the
    last of our own that is listed, else the last of an upstream's (which may lack
    licenses and what we bundle). NULL with no such build, or no registry. */
 static BkChecker *bk_registered(BkList *index, const char *name, const char *version, const char *sha) {
+    const char *why = NULL;
     int local = 0;
     CliJson *a = bk_registry(&local), *found = NULL;
     int hosted = 0;
@@ -3246,9 +3249,12 @@ static BkChecker *bk_registered(BkList *index, const char *name, const char *ver
         CliJson *e = a->v[i];
         if (!bk_listed(e, name) || strcmp(cli_json_str(e, "version"), version)) continue;
         if (sha && strcmp(cli_json_str(e, "sha256"), sha)) continue;
+        const char *cannot = reg_cannot(e);
+        if (cannot) { why = cannot; continue; }
         int ours = strcmp(bk_url_release(cli_json_str(e, "url")), "upstream") != 0;
         if (ours >= hosted) found = e, hosted = ours;
     }
+    if (!found && why) bk_die("%s", why);
     if (!found) return NULL;
     const char *url = cli_json_str(found, "url"), *release = bk_url_release(url), *format = cli_json_str(found, "format"), *path = cli_json_str(found, "path");
     if (!hosted && !(format && path && ((!strcmp(format, "binary") && !*path) || (!strcmp(format, "tar.gz") && bk_inside(path)))))
@@ -3446,6 +3452,8 @@ static const char *reg_url(const char *url) {
     return *url == '/' ? tl_cat("%s%s", reg_origin(reg_base), url) : tl_cat("%s%s", reg_base, url);
 }
 
+static const char *reg_from;   /* the registry that listed what was installed last */
+
 /* The download of entry e, installed: whether its bytes were had, the listed
    ones. */
 static int reg_try(CliJson *e, BkChecker *installed) {
@@ -3454,7 +3462,7 @@ static int reg_try(CliJson *e, BkChecker *installed) {
     const char *url = reg_url(cli_json_str(e, "url")), *sha = cli_json_str(e, "sha256");
     BkChecker c = {cli_strdup(cli_json_str(e, "checker")), cli_strdup(cli_json_str(e, "version")), "registry", cli_strdup(sha), (char *)url, e};
     BkChecker *have = bk_have(&c);
-    if (have) return *installed = *have, 1;
+    if (have) return *installed = *have, reg_from = reg_base, 1;
     if (!scratch) bk_mkdirs(bk_dir()), scratch = bk_scratch(bk_dir());
     char *file = tl_cat("%s/download%d", scratch, count++), hex[65];
     if (!bk_try_fetch(url, file, !strncmp(reg_base, "file://", 7))) return fprintf(stderr, "manyan: cannot download %s\n", url), 0;
@@ -3464,6 +3472,7 @@ static int reg_try(CliJson *e, BkChecker *installed) {
     bk_fetched = file;
     *installed = bk_install(&index, &c);
     bk_fetched = NULL;
+    reg_from = reg_base;
     return 1;
 }
 
@@ -3553,6 +3562,19 @@ static BkChecker reg_install(const RegList *l, const char *dir, const char *name
     return done;
 }
 
+/* The first registry of l that lists name's version with the SHA-256 sha for
+   this system, or NULL. */
+static const char *reg_listed(const RegList *l, const char *name, const char *version, const char *sha) {
+    for (int k = 0; k < l->n; k++) {
+        reg_use(l->v[k]);
+        CliJson *j = reg_load(), *a = cli_json_get(j, "artifacts");
+        for (int i = 0; a && i < a->n; i++)
+            if ((reg_entry(a->v[i], name, bk_target()) || reg_entry(a->v[i], name, "any"))
+                && !strcmp(cli_json_str(a->v[i], "version"), version) && !strcmp(cli_json_str(a->v[i], "sha256"), sha)) return l->v[k];
+    }
+    return NULL;
+}
+
 /* Whether the run reads registries as here: it or the project names some, or
    the default one has "latest". */
 static int reg_active(const char *dir, RegList *l) {
@@ -3632,7 +3654,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
     if (!version) version = pinned;
     if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
     if (release && !bk_word(release)) bk_die("not a release: %s", release);
-    if (warn && pinned && version && !strcmp(pinned, version) && (!release || !sha))
+    if (warn && pinned && version && !strcmp(pinned, version) && (!sha || (!release && !reg_locked(dir, name) && !reg_list(dir).n)))
         fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version,
                 release ? "hash for " : "release", release ? bk_target() : "", name, version);
     BkList have = bk_installed(name);
@@ -3937,23 +3959,35 @@ static void reg_lock_write(const char *root, CliJson *manifest, const char *name
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
     char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
-    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version, 0);   /* @VERSION, from the pin's release if it is the pin's (#318) */
+    const char *from = NULL;   /* of registries read as such, the one that lists what is pinned */
+    BkChecker c = {0};
+    RegList l;
+    if (reg_active(root ? root : "", &l)) {
+        /* an installed build is pinned only if one of these registries lists it */
+        const char *release = NULL, *sha = NULL, *pinned = bk_pin(root ? root : "", name, &release, &sha);
+        if (!version || !pinned || strcmp(pinned, version)) sha = NULL;
+        BkList have = bk_installed(name);
+        for (int i = 0; i < have.n && !c.name; i++)
+            if ((!version || !strcmp(have.v[i].version, version)) && (!sha || !strcmp(have.v[i].sha, sha))
+                && (from = reg_listed(&l, name, have.v[i].version, have.v[i].sha))) c = have.v[i];
+        if (!c.name) c = reg_install(&l, root ? root : "", name, version, sha), from = reg_from;
+        reg_base = NULL;
+    } else {
+        c = bk_resolve(version ? (root ? root : "") : NULL, name, version, 0);   /* @VERSION, from the pin's release if it is the pin's (#318) */
+        if (!strcmp(c.release, "registry"))
+            bk_die("the installed %s %s is of a registry this project does not name: name it, or run -backend-remove %s@%s", name, c.version, name, c.version);
+    }
     CliJson *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = cli_json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     CliJson *old = cli_json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
     const char *ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *orel = ov ? cli_json_str(old, "release") : NULL;
-    CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
+    CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || (!from && !strcmp(orel, c.release))) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
     /* every system's hash in the release's index, so a pin made here protects
        the others; none it has is changed */
-    const char *from = NULL;   /* the registry it was installed from */
-    {
-        const char *p = cli_read_file(tl_cat("%s/installed.json", c.where));
-        from = cli_json_str(p ? cli_json_parse(&p, 0) : NULL, "registry");
-    }
-    int upstream = !strcmp(c.release, "upstream"), local = 0, listed = !strcmp(c.release, "registry");
-    if (listed && from) {   /* for each system, the last listed of its own, else of "any" */
+    int listed = from != NULL, upstream = !listed && !strcmp(c.release, "upstream"), local = 0;
+    if (listed) {   /* for each system, the last listed of its own, else of "any" */
         static const char *const targets[] = {"linux-x86_64", "linux-arm64", "macos-arm64", "macos-x86_64"};
         reg_use(from);
         CliJson *j = reg_load(), *a = cli_json_get(j, "artifacts");
@@ -3990,7 +4024,9 @@ static void bk_pin_write(const char *name, const char *version) {
         tl_set(h, t, tl_string(sum));
     }
     tl_set(h, bk_target(), tl_string(c.sha));
-    tl_set(p, "version", tl_string(c.version)), tl_set(p, "release", tl_string(c.release)), tl_set(p, "sha256", h);
+    tl_set(p, "version", tl_string(c.version));
+    if (!listed) tl_set(p, "release", tl_string(c.release));   /* a registry's build is of no release of ours */
+    tl_set(p, "sha256", h);
     tl_set(b, name, p);
     tl_save_json(path, m);
     printf("%s: %s %s\n", path, name, c.version);
@@ -4133,7 +4169,12 @@ static int bk_command(int argc, char **argv) {
         if (!strcmp(verb, "-install")) {
             RegList l;
             BkList index;
-            BkChecker i = reg_active("", &l) ? reg_install(&l, "", name, version, NULL) : (BkChecker){0};
+            BkChecker i = {0};
+            if (reg_active("", &l)) {   /* a pinned install is of the pin's digest */
+                const char *release = NULL, *sha = NULL, *pinned = bk_pin("", name, &release, &sha), *want = version ? version : pinned;
+                if (!pinned || strcmp(pinned, want)) sha = NULL;
+                i = reg_install(&l, "", name, want, sha);
+            }
             if (!i.name) {
                 BkChecker *c = bk_locate(&index, name, version, NULL, NULL);
                 i = bk_install(&index, c);

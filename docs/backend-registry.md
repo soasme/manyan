@@ -166,7 +166,10 @@ clients can ignore keeps the number; one they cannot raises it.
 `registry` is the same with one base. With neither, the default registry. The
 environment variable `MANYAN_BACKENDS_REGISTRY` and the flag `-backend-registry
 URL` replace the project's list for one run; they take URLs with a comma
-between. For an unpinned install:
+between. A build already installed runs with no network, whichever registry it came from
+([backends.md](backends.md#which-version-runs)); `-backend-install` asks the
+registries again. A pin is made only of a build that one of them lists. For an
+unpinned install:
 
 * the registry is the first in the order that lists the checker. One that is
   unreachable is not passed over: the install stops and says which, since a
