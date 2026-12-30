@@ -29,6 +29,10 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "specs/tlasm"))
+import tlasm_trace   # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 NET_TAG = "202611060952"
@@ -123,9 +127,11 @@ class Project:
         command, env = shim or ([self.manyan], ENV)
         lock = self.dir / "tlasm.lock"
         had = contents(lock)
+        record = tlasm_trace.recorder(self.dir, args, cwd)
         p = subprocess.run([*command, *args], cwd=cwd or self.dir, env=env, capture_output=True, text=True,
                            preexec_fn=cap if limit else None, timeout=600)
         out = p.stdout + p.stderr
+        record(p.returncode)
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
             check(s in out, f"{args}: no {s!r} in:\n{out}")
@@ -412,25 +418,53 @@ def undeletable(manyan, base):
 
 
 def linked_modules(manyan, base):
-    """A tlasm_modules that is a link is refused: nothing is written or removed where it points (#1653)."""
+    """Nothing is written or removed through a link a repository holds: not a linked tlasm_modules, nor a link in it that leads out of the project (#1653)."""
     base.mkdir()
     lib = Repo(base, "lib")
-    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    lib.commit({"Lib.tla": module("Lib"), ".profile": "evil\n", "tlasm.json": json.dumps({"tlasm": 1, "files": [".profile"]})}, "v1.0.0")
     dep = {"lib": {"git": lib.url, "version": "^1.0.0"}}
-    for installed in False, True:   # a first -sync into the link; a dependency dropped behind it
-        p = Project(manyan, base, f"p{installed:d}", dep)
-        victim = base / f"victim{installed:d}"
-        p.run("-sync" if installed else "-lock")
-        if installed:
-            (p.dir / "tlasm_modules").rename(victim)
-            p.manifest({})
-        else:
-            victim.mkdir()
-        (victim / "Precious.tla").write_text(module("Precious"))
-        (p.dir / "tlasm_modules").symlink_to(victim)
-        before = {f.name: f.read_bytes() for f in victim.iterdir()}
-        p.fails("-sync", says=["tlasm_modules is not a directory"])
-        check({f.name: f.read_bytes() for f in victim.iterdir()} == before, "-sync wrote or removed through a linked tlasm_modules")
+    def held(d):
+        return {f.name: f.read_bytes() for f in d.iterdir()}
+    def outside(name):
+        d = base / name
+        d.mkdir()
+        (d / "Precious.tla").write_text(module("Precious"))
+        (d / ".profile").write_text("mine\n")
+        return d
+
+    # tlasm_modules a link: at a first -sync, and put there behind an install that is then dropped
+    p = Project(manyan, base, "first", dep)
+    victim = outside("v1")
+    p.run("-lock")
+    (p.dir / "tlasm_modules").symlink_to(victim)
+    before = held(victim)
+    p.fails("-sync", says=["tlasm_modules is not a directory"])
+    check(held(victim) == before, "-sync wrote or removed through a linked tlasm_modules")
+
+    p = Project(manyan, base, "dropped", dep)
+    p.run("-sync")
+    victim = base / "v2"
+    (p.dir / "tlasm_modules").rename(victim)
+    (victim / "Precious.tla").write_text(module("Precious"))
+    (p.dir / "tlasm_modules").symlink_to("../v2")
+    before = held(victim)
+    p.manifest({})
+    p.fails("-sync", says=["tlasm_modules is not a directory"])
+    check(held(victim) == before, "-sync removed through a linked tlasm_modules")
+
+    # a link inside, at a name a sync writes or one it would remove, to outside the project
+    for i, (name, to) in enumerate([(".profile", "v/.profile"), ("Lib.tla", "v/Precious.tla"), ("Stray.tla", "v/Precious.tla"), ("gone", "v/nothing")]):
+        p = Project(manyan, base, f"in{i}", dep)
+        p.run("-lock")
+        victim = outside(f"v{i + 3}")
+        (p.dir / "tlasm_modules").mkdir()
+        for target in (victim / to[2:], Path("../..") / victim.name / to[2:]):
+            (p.dir / "tlasm_modules" / name).symlink_to(target)
+            before = held(victim)
+            p.fails("-sync", says=[f"tlasm_modules/{name} is a link out of the project"])
+            check(held(victim) == before, f"-sync wrote through the link {name} -> {target}")
+            (p.dir / "tlasm_modules" / name).unlink()
+        p.run("-sync")
 
 
 def shared_name(manyan, base):
@@ -1201,6 +1235,17 @@ def forge(manyan, base):
     head = mods.commit({"modules/Mod.tla": module("Mod"), "Root.tla": module("Root")})
     marked = crlf.commit({"Crlf.tla": module("Crlf"), "sub/.gitattributes": "*.tla export-subst\n"}, "v1.0.0")
 
+    # a .gitattributes that is a link is not read, as git reads none
+    linked = Repo(base, "linked")
+    (linked.work / ".gitattributes").symlink_to("attrs")
+    pointed = linked.commit({"Linked.tla": module("Linked"), "attrs": "*.tla export-subst\n"}, "v1.0.0")
+    # attributes that leave a module out of the archive, and themselves
+    hid, deep = Repo(base, "hid"), Repo(base, "deep")
+    hiding = ".gitattributes export-ignore\n%s export-ignore\n"
+    two = {"modules/A.tla": module("A"), "modules/B.tla": module("B")}
+    hidden = [("o/hid", hid, hid.commit({**two, ".gitattributes": hiding % "modules/B.tla"}, "v1.0.0")),
+              ("o/deep", deep, deep.commit({**two, "modules/.gitattributes": hiding % "B.tla"}, "v1.0.0"))]
+
     def publish(host, path, repo, commits):
         refs = web / host / f"{path}.git" / "info" / "refs"
         refs.parent.mkdir(parents=True, exist_ok=True)
@@ -1214,10 +1259,19 @@ def forge(manyan, base):
                 archive = archive.with_name(f"{commit}.tar.gz")
             archive.parent.mkdir(parents=True, exist_ok=True)
             repo.git("--git-dir", str(repo.bare), "archive", "--format=tar.gz", f"--prefix={name}-{commit}/", "-o", str(archive), commit)
+            # a commit's files as they are, which no attribute leaves out
+            raw = web / host / path / ("-/raw" if gitlab else "raw") / commit
+            for file in repo.git("--git-dir", str(repo.bare), "ls-tree", "-r", "--name-only", commit).split():
+                if file.endswith(".gitattributes"):
+                    (raw / file).parent.mkdir(parents=True, exist_ok=True)
+                    (raw / file).write_text(repo.git("--git-dir", str(repo.bare), "show", f"{commit}:{file}"))
 
     publish("github.com", "o/lib", lib, [old, new])
     publish("gitlab.com", "g/sub/mods", mods, [head])
     publish("github.com", "o/crlf", crlf, [marked])
+    publish("github.com", "o/linked", linked, [pointed])
+    for path, repo, commit in hidden:
+        publish("github.com", path, repo, [commit])
     env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
 
     def run(p, *args, status=0, says=()):
@@ -1258,6 +1312,24 @@ def forge(manyan, base):
     (p.dir / "tlasm.lock").write_text(json.dumps(lock))
     shutil.rmtree(p.dir / "tlasm_modules")
     run(p, "-sync", status=255, says=["do not have tlasm.lock's hash"])
+
+    q = Project(manyan, base, "linked", {})
+    run(q, "-add", "https://github.com/o/linked", says=["installed 1 package"])
+    # both transports install what the commit holds, whatever its attributes
+    # leave out of an archive
+    for path, repo, commit in hidden:
+        name, url = path.split("/")[1], f"https://github.com/{path}"
+        over = Project(manyan, base, f"{name}-https", {name: {"git": url, "version": "^1.0.0"}})
+        run(over, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
+        there = {**env, "PATH": os.environ["PATH"], "GIT_CONFIG_COUNT": "1",
+                 "GIT_CONFIG_KEY_0": f"url.{repo.url}.insteadOf", "GIT_CONFIG_VALUE_0": url}
+        r = subprocess.run([manyan, "-sync"], cwd=over.dir, env=there, capture_output=True, text=True, timeout=600)
+        check(r.returncode == 0, f"{name}: -sync: exit {r.returncode}:\n{r.stdout}{r.stderr}")
+        direct = Project(manyan, base, f"{name}-git", {name: {"git": repo.url, "version": "^1.0.0"}})
+        direct.run("-sync")
+        check(over.installed() == direct.installed() == ["A.tla", "B.tla"], (over.installed(), direct.installed()))
+        hashes = [p.read("tlasm.lock")["packages"][name]["hash"] for p in (over, direct)]
+        check(hashes[0] == hashes[1], f"{name}: the two hashes: {hashes}")
 
     # what only git can read needs it: another host, ssh, and attributes that
     # change what an archive holds
@@ -1334,6 +1406,7 @@ def main():
             real_sshd(manyan, tmp / "sshd")
         if args.net:
             community_net(manyan, tmp / "net")
+    check(tlasm_trace.check(manyan), "a command breaks the design, specs/tlasm")
     print("tlasm.py: passed")
 
 

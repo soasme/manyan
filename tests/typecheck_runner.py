@@ -31,6 +31,7 @@ from pathlib import Path
 
 import types_standard
 from spec_runner import DISK_FLOOR, ROOT, cross_check, guarded, stage, workers
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 TESTS = ROOT / "tests/typecheck"
 
