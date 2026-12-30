@@ -57308,8 +57308,18 @@ void manyan_child_on_signal(long pid) {
 }
 
 char *manyan_tlasm_root(const char *dir) {
-    char *root = tlasm_root(dir), *copy = root ? strdup(root) : NULL;
-    xfree(root);
+    /* what reading the manifests allocates is linked as in a check, and freed
+       here: outside one, nothing else would */
+    sigjmp_buf out, *was = quit;
+    Block *mark = blocks.link.next;
+    char *volatile copy = NULL;
+    if (!sigsetjmp(out, 0)) {
+        quit = &out;
+        char *root = tlasm_root(dir);
+        copy = root ? strdup(root) : NULL;
+    }
+    while (blocks.link.next != mark) free(unlinked(blocks.link.next));
+    quit = was;
     return copy;
 }
 
