@@ -1213,6 +1213,8 @@ struct ManyanValue {
            defines by its values, as tuples <<arg, ..., value>> in order */
     } u;
 };
+/* every state holds these: none may grow unnoticed (32-bit builds differ) */
+_Static_assert(sizeof(void *) != 8 || sizeof(struct ManyanValue) == 72, "a Value is 72 bytes");
 
 static Value value_true = {.kind = V_BOOL, .u.i = 1};
 static Value value_false = {.kind = V_BOOL, .u.i = 0};
