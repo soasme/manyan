@@ -2548,10 +2548,10 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
 syntax (name := unfoldDefs) \"unfold_defs\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
-    -- the names as data: a quotation that lists them nests one level for each,
+    -- the names as one string: an array literal nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[{", ".intercalate (lemmas.map ("`" ++ ·))}].mapM fun n =>
-      `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
+    let ds ← (\"{" ".intercalate lemmas}\".splitOn \" \").toArray.mapM fun n =>
+      `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n.toName):ident)
     `(tactic| simp (config := \{ decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
 
