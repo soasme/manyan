@@ -348,6 +348,149 @@ theorem den_uniqAt {N : List _root_.String} {L : _root_.Nat} (hN : ∀ x ∈ N, 
           (fun p _ hx hl => uniqAt_shape hx hl)
         rw [List.zipIdx_map_fst] at this
         exact congrArg f this
+  | .bind b y s body, m, path, ρ, ρ', hE, hU, h => by
+    have hy : y ∈ N := hE y (by simp [Expr.written])
+    have hs : ∀ x ∈ s.written, x ∈ N := fun x hx => hE x (by simp [Expr.written, hx])
+    have hb : ∀ x ∈ body.written, x ∈ N := fun x hx => hE x (by simp [Expr.written, hx])
+    have hself : "$self" ∈ N := hS _ (by simp [specials])
+    have hU0 : UOk N L m (subPath path 0).length := hU.mono (subPath_length _ _)
+    have hU1 : UOk N L (shadow [y] m) (subPath path 1).length := (hU.mono (subPath_length _ _)).shadow [y]
+    have hSd := den_uniqAt hN hS s hs hU0 h
+    have hBd : ∀ u : U, M.den ((y, Meaning.exp fun _ => u) :: ρ) (body.uniqAt L (shadow [y] m) (subPath path 1)) =
+        M.den ((y, Meaning.exp fun _ => u) :: ρ') body := fun u =>
+      den_uniqAt hN hS body hb hU1
+        (h.push hU hN [(y, Meaning.exp fun _ => u)] (by simpa using hy) (fun z _ => rfl))
+    have hR : ∀ F u : U, M.den ((y, Meaning.exp fun _ => u) :: ("$self", Meaning.exp fun _ => F) :: ρ)
+        (body.uniqAt L (shadow [y] m) (subPath path 1)) =
+        M.den ((y, Meaning.exp fun _ => u) :: ("$self", Meaning.exp fun _ => F) :: ρ') body := fun F u =>
+      den_uniqAt hN hS body hb hU1
+        (h.push hU hN [(y, Meaning.exp fun _ => u), ("$self", Meaning.exp fun _ => F)]
+          (by intro k hk; simp at hk; rcases hk with rfl | rfl <;> assumption)
+          (fun z _ => by
+            by_cases hzy : z = y
+            · subst hzy; simp [shadow]
+            · by_cases hzs : z = "$self"
+              · subst hzs; simp [shadow, hU.special "$self" (by simp [specials])]
+              · simp [shadow, hzy, hzs]))
+    have hsel : ρ.lookup "SelectSeq" = ρ'.lookup "SelectSeq" := by
+      have := (h "SelectSeq" (hS _ (by simp [specials]))).1
+      rwa [hU.special _ (by simp [specials])] at this
+    rw [Expr.uniqAt]
+    cases b
+    case select => rw [den, den]; simp only [hSd, hBd, hsel]
+    all_goals
+      by_cases hsa : s = .name "$any"
+      · subst hsa
+        have hm : m "$any" = "$any" := hU.special _ (by simp [specials])
+        have hs'eq : (Expr.name "$any").uniqAt L m (subPath path 0) = .name "$any" := by rw [Expr.uniqAt, hm]
+        have hS0 : M.den ρ (.name "$any") = M.den ρ' (.name "$any") := by rw [← hSd, hs'eq]
+        rw [hs'eq]
+        conv => lhs; rw [den]
+        conv => rhs; rw [den]
+        simp only [hBd, hR, hS0]
+      · have hs' : s.uniqAt L m (subPath path 0) ≠ .name "$any" := fun he => by
+          obtain ⟨z, rfl, hz⟩ := uniqAt_name_of he
+          have hzN := hs z (by simp [Expr.written])
+          have hlen := hN "$any" (hS _ (by simp [specials]))
+          rcases hU.fresh z hzN with e | ⟨hl, _⟩
+          · exact hsa (by rw [hz, e])
+          · rw [← hz] at hl; omega
+        rw [den, den] <;> first | exact hsa | exact hs' | simp only [hSd, hBd, hR]
+  | .record fs, m, path, ρ, ρ', hE, hU, h => by
+    have hF : (fs.zipIdx.map fun a => (a.1.1, a.1.2.uniqAt L m (subPath path a.2))).map (M.den ρ ·.2) =
+        fs.map (M.den ρ' ·.2) := by
+      rw [List.map_map]
+      refine map_zipIdx_eq fs _ _ fun p hp => ?_
+      have hmem := List.fst_mem_of_mem_zipIdx hp
+      have := sizeOf_mem_snd hmem
+      exact den_uniqAt hN hS p.1.2 (fun x hx => hE x (by
+        simp only [Expr.written]; exact List.mem_flatMap.2 ⟨p.1, hmem, hx⟩)) (hU.mono (subPath_length _ _)) h
+    have hK : (fs.zipIdx.map fun a => (a.1.1, a.1.2.uniqAt L m (subPath path a.2))).map Prod.fst = fs.map Prod.fst := by
+      rw [List.map_map]
+      exact map_zipIdx_eq fs _ _ fun p _ => rfl
+    rw [uniqAt_record, den, den, denFields_eq, denFields_eq, hF]
+    generalize fs.zipIdx.map (fun a => (a.1.1, a.1.2.uniqAt L m (subPath path a.2))) = fs' at hK ⊢
+    have hG : ∀ l : List (_root_.String × Expr), l.map (fun (k, _) => M.str k) = (l.map Prod.fst).map M.str :=
+      fun l => by rw [List.map_map]; rfl
+    simp only [hG, hK]
+  | .recordSet fs, m, path, ρ, ρ', hE, hU, h => by
+    have hF : (fs.zipIdx.map fun a => (a.1.1, a.1.2.uniqAt L m (subPath path a.2))).map (M.den ρ ·.2) =
+        fs.map (M.den ρ' ·.2) := by
+      rw [List.map_map]
+      refine map_zipIdx_eq fs _ _ fun p hp => ?_
+      have hmem := List.fst_mem_of_mem_zipIdx hp
+      have := sizeOf_mem_snd hmem
+      exact den_uniqAt hN hS p.1.2 (fun x hx => hE x (by
+        simp only [Expr.written]; exact List.mem_flatMap.2 ⟨p.1, hmem, hx⟩)) (hU.mono (subPath_length _ _)) h
+    have hK : (fs.zipIdx.map fun a => (a.1.1, a.1.2.uniqAt L m (subPath path a.2))).map Prod.fst = fs.map Prod.fst := by
+      rw [List.map_map]
+      exact map_zipIdx_eq fs _ _ fun p _ => rfl
+    rw [uniqAt_recordSet, den, den, denFields_eq, denFields_eq, hF]
+    generalize fs.zipIdx.map (fun a => (a.1.1, a.1.2.uniqAt L m (subPath path a.2))) = fs' at hK ⊢
+    have hG : ∀ l : List (_root_.String × Expr), l.map (fun (k, _) => M.str k) = (l.map Prod.fst).map M.str :=
+      fun l => by rw [List.map_map]; rfl
+    simp only [hG, hK]
+  | .except f us, m, path, ρ, ρ', hE, hU, h => by
+    have hf := den_uniqAt hN hS f (path := subPath path 0) (fun x hx => hE x (by simp [Expr.written, hx]))
+      (hU.mono (subPath_length _ _)) h
+    have hat : "@" ∈ N := hS _ (by simp [specials])
+    have hkN : ∀ u ∈ us, ∀ k ∈ u.1, ∀ x ∈ k.written, x ∈ N := fun u hu k hk x hx => hE x (by
+      simp only [Expr.written, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨u, hu, Or.inl ⟨k, hk, hx⟩⟩)
+    have hvN : ∀ u ∈ us, ∀ x ∈ u.2.written, x ∈ N := fun u hu x hx => hE x (by
+      simp only [Expr.written, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨u, hu, Or.inr hx⟩)
+    have hUs : (us.zipIdx.map fun u =>
+        (u.1.1.zipIdx.map fun k => k.1.uniqAt L m (subPath (subPath path (u.2 + 1)) (k.2 + 1)),
+          u.1.2.uniqAt L m (subPath (subPath path (u.2 + 1)) 0))).map (fun q =>
+        (q.1.map (M.den ρ), fun old => M.den (("@", Meaning.exp fun _ => old) :: ρ) q.2)) =
+        us.map fun q => (q.1.map (M.den ρ'), fun old => M.den (("@", Meaning.exp fun _ => old) :: ρ') q.2) := by
+      rw [List.map_map]
+      refine map_zipIdx_eq us _ _ fun u hu => ?_
+      have hmem := List.fst_mem_of_mem_zipIdx hu
+      have h1 := sizeOf_mem_fst hmem
+      have h2 := sizeOf_mem_snd hmem
+      simp only [Function.comp]
+      congr 1
+      · rw [List.map_map]
+        refine map_zipIdx_eq u.1.1 _ _ fun k hk => ?_
+        have hkm := List.fst_mem_of_mem_zipIdx hk
+        have := List.sizeOf_lt_of_mem hkm
+        exact den_uniqAt hN hS k.1 (hkN u.1 hmem k.1 hkm)
+          (hU.mono (Nat.le_trans (subPath_length path _) (subPath_length _ _))) h
+      · funext old
+        exact den_uniqAt hN hS u.1.2 (hvN u.1 hmem)
+          (hU.mono (Nat.le_trans (subPath_length path _) (subPath_length _ _)))
+          (h.push hU hN [("@", Meaning.exp fun _ => old)] (by simpa using hat) (fun z _ => by
+            by_cases hz : z = "@"
+            · subst hz; simp [hU.special "@" (by simp [specials])]
+            · simp [hz]))
+    rw [uniqAt_except, den, den, denUpdates_eq, denUpdates_eq, hUs, hf]
+  | .case arms o, m, path, ρ, ρ', hE, hU, h => by
+    have hA : (arms.zipIdx.map fun a =>
+        (a.1.1.uniqAt L m (subPath (subPath path a.2) 0), a.1.2.uniqAt L m (subPath (subPath path a.2) 1))).map
+        (fun a => (M.den ρ a.1, M.den ρ a.2)) = arms.map fun a => (M.den ρ' a.1, M.den ρ' a.2) := by
+      rw [List.map_map]
+      refine map_zipIdx_eq arms _ _ fun a ha => ?_
+      have hmem := List.fst_mem_of_mem_zipIdx ha
+      have h1 := sizeOf_mem_fst hmem
+      have h2 := sizeOf_mem_snd hmem
+      simp only [Function.comp]
+      rw [den_uniqAt hN hS a.1.1 (fun x hx => hE x (by
+          simp only [Expr.written, List.mem_append, List.mem_flatMap]
+          exact Or.inl ⟨a.1, hmem, Or.inl hx⟩))
+          (hU.mono (Nat.le_trans (subPath_length path _) (subPath_length _ _))) h,
+        den_uniqAt hN hS a.1.2 (fun x hx => hE x (by
+          simp only [Expr.written, List.mem_append, List.mem_flatMap]
+          exact Or.inl ⟨a.1, hmem, Or.inr hx⟩))
+          (hU.mono (Nat.le_trans (subPath_length path _) (subPath_length _ _))) h]
+    cases o with
+    | none => rw [uniqAt_case]; simp only [Option.map_none]; rw [den, den, denArms_eq, denArms_eq, hA]
+    | some o =>
+      have ho := den_uniqAt hN hS o (path := subPath path arms.length) (fun x hx => hE x (by simp [Expr.written, hx]))
+        (hU.mono (subPath_length _ _)) h
+      rw [uniqAt_case]; simp only [Option.map_some]
+      rw [den, den, denArms_eq, denArms_eq, hA, ho]
   | _, _, _, _, _, _, _, _ => sorry
 termination_by e => sizeOf e
 decreasing_by all_goals (subst_vars; simp_wf; omega)
