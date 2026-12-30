@@ -127,7 +127,7 @@ __unsafe static void *cli_realloc(void *p, size_t n) {
     if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
     return cli_link(allocated(realloc(cli_unlink(p), sizeof(CliBlock) + n)));
 }
-__unsafe static void cli_free(void *p) { free(cli_unlink(p)); }
+__unsafe static void cli_free(void *_Nullable p) { free(cli_unlink(p)); }
 __unsafe static void cli_release(void) { __unsafe {
     while (cli_blocks.link.next != &cli_blocks) cli_free(__unsafe_forge_bidi_indexable(void *, (uintptr_t)cli_blocks.link.next + sizeof(CliBlock), 1));
 }}
@@ -142,7 +142,10 @@ __unsafe static char *cli_strndup(const char *s, size_t n) { __unsafe {
 static char *cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
 
 /* A growable byte buffer; s is its owner's to free. */
-typedef struct { char *s; size_t n, cap; } CliBuf;
+typedef struct { char *_Owned_by(cli_free) _Nullable s; size_t n, cap; } CliBuf;
+
+/* Frees what b holds, and leaves it empty. */
+__unsafe static void put_free(CliBuf *_Empties b) { __unsafe { cli_free(b->s); b->s = NULL, b->n = b->cap = 0; } }
 
 __unsafe static void put(CliBuf *b, const char *__counted_by_or_null(n) s, size_t n) { __unsafe {
     if (n > SIZE_MAX / 2 - b->n - 1) allocated(NULL);
@@ -198,8 +201,8 @@ static const char *__null_terminated cli_drop(const char *__null_terminated s, s
 }
 
 /* How many bytes at the start of s are of set, or are none of it. */
-__unsafe static size_t cli_span(const char *__null_terminated s, const char *__null_terminated set) { return strspn(s, set); }
-__unsafe static size_t cli_cspan(const char *__null_terminated s, const char *__null_terminated set) { return strcspn(s, set); }
+static size_t cli_span(const char *__null_terminated s, const char *__null_terminated set) { return strspn(s, set); }
+static size_t cli_cspan(const char *__null_terminated s, const char *__null_terminated set) { return strcspn(s, set); }
 
 /* The environment's value of name, or NULL: a string that stays. */
 __unsafe static const char *__null_terminated _Nullable cli_env(const char *__null_terminated name) {
@@ -208,10 +211,10 @@ __unsafe static const char *__null_terminated _Nullable cli_env(const char *__nu
 
 /* A string's n bytes, and a buffer's: safecc takes their count on trust. */
 __unsafe static const char *__counted_by(n) cli_view(const char *__null_terminated s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
-__unsafe static const char *__counted_by(n) cli_window(const char *__single s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
+__unsafe static const char *__counted_by(n) cli_window(const char *__single _Nullable s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s ? s : "", n); }
 
 /* A buffer a 0 ends, as put and cli_read_file leave theirs, as a string. */
-__unsafe static char *__null_terminated cli_ended(char *__single s) { return __unsafe_forge_null_terminated(char *, s); }
+__unsafe static char *__null_terminated cli_ended(char *__single _Nullable s) { return s ? __unsafe_forge_null_terminated(char *, s) : ""; }   /* none put: empty */
 
 /* Byte i of s's n, or 0 past them: what parses reads through this. */
 static char cli_byte(const char *__counted_by(n) s, size_t n, size_t i) {
@@ -350,7 +353,7 @@ __unsafe static int write_result(int status) { __unsafe {
 
 /* What safecc takes on trust of the command line and of libc: each string is
    terminated, and so is what strtok, strtoll and strtod give of one. */
-__unsafe static const char *__null_terminated cli_string(char *__single s) { return __unsafe_forge_null_terminated(const char *, s); }
+__unsafe static const char *__null_terminated cli_string(char *__single _Nullable s) { return s ? __unsafe_forge_null_terminated(const char *, s) : ""; }
 __unsafe static int cli_casecmp(const char *a, const char *b) { return strcasecmp(a, b); }
 __unsafe static const char *__null_terminated _Nullable cli_token(char *_Nullable list, const char *separators) {
     return __unsafe_forge_null_terminated(const char *, strtok(list, separators));
@@ -483,7 +486,7 @@ static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int d
             put_bytes(&b, &e, 1);
         }
         *p = cli_next(*p);
-        j->kind = 's', j->s = b.s, j->n = (int)b.n;
+        j->kind = 's', j->s = b.s ? b.s : cli_strdup(""), j->n = (int)b.n;
         return j;
     }
     const char *__null_terminated _Nullable rest = cli_after(*p, "true");
@@ -870,7 +873,7 @@ static void mcp_reply(CliJson *_Nullable id, const char *__null_terminated _Null
     if (error) put_format(&b, ",\"error\":{\"code\":%d,\"message\":\"%s\"}}\n", *error == 'M' ? -32601 : -32600, error);
     else put_format(&b, ",\"result\":%s}\n", result ? result : "null");
     mcp_send(&b);
-    cli_free(b.s);
+    put_free(&b);
 }
 
 static int mcp_serve(const char *__null_terminated self) {
@@ -1616,8 +1619,12 @@ static int tl_no_hidden_above(TlRepo *r, const char *__null_terminated commit, c
     CliBuf dir = {0};
     for (const char *__null_terminated c = path; *c; c = cli_next(c)) {
         put_format(&dir, "%c", *c);
-        if (*c == '/' && !tl_no_hidden(r, commit, top, tl_cat("%s", cli_ended(dir.s)))) return 0;
+        if (*c == '/' && !tl_no_hidden(r, commit, top, tl_cat("%s", cli_ended(dir.s)))) {
+            put_free(&dir);
+            return 0;
+        }
     }
+    put_free(&dir);
     return 1;
 }
 
@@ -1743,9 +1750,13 @@ static int tl_tree_file(const char *__null_terminated dir, const char *__null_te
     struct stat st;
     CliBuf part = {0};
     for (const char *__null_terminated c = path; *c; c = cli_next(c)) {
-        if (*c == '/' && (lstat(tl_cat("%s/%s", dir, cli_ended(part.s)), &st) || !S_ISDIR(st.st_mode))) return 0;
+        if (*c == '/' && (lstat(tl_cat("%s/%s", dir, cli_ended(part.s)), &st) || !S_ISDIR(st.st_mode))) {
+            put_free(&part);
+            return 0;
+        }
         put_format(&part, "%c", *c);
     }
+    put_free(&part);
     char *__null_terminated file = tl_cat("%s/%s", dir, path);
     char *_Nullable text = NULL;
     if (lstat(file, &st)) return 0;
