@@ -1118,7 +1118,7 @@ KindsScopeReach
 invariant A proved as written
 KindsScopeClaims
 invariant A proved as written
-invariant B not proved: F({1} \X {2}) is not of the fragment
+invariant B proved
 KindsLoc
 assumption 1 proved as written
 KindsLocInst
