@@ -91,5 +91,5 @@ theorem states_distinct {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : 
   refine nodup_stateOf hM hι (w := w) (n := n) (fun s hs => ?_) (hc ▸ hA)
   obtain ⟨k, r⟩ := (hmem s).1 hs
   obtain ⟨is, his, p, h0, hst, rfl⟩ := reach_run hin r
-  exact run_ok mo hc hwd hwv hu hi hb his h0 hst hM hι hΓw k (Nat.le_refl k)
+  exact run_ok mo hc hwd hwv hu hi hb his h0 hst hM hι (hb.enabledOk hM hι (by rw [hwv]; exact mo.hv)) hΓw k (Nat.le_refl k)
 end Manyanlib.Ref.Spec.Model

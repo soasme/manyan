@@ -20,13 +20,22 @@ unevaluated (`sets`), applied only where a set may be. -/
 structure Kinds where
   params : _root_.String → List Bool
   sets : _root_.String → Bool := fun _ => false
-  /-- The recursive operators. -/
-  recs : _root_.String → Bool := fun _ => false
+  /-- The recursive operators (`Kinds.recs`). -/
+  recursive : _root_.String → Bool := fun _ => false
   /-- The definitions `f == [x \in S |-> e]`: functions ref keeps unevaluated, named only where
   they are applied, under `DOMAIN`, `EXCEPT`ed and compared (`FcnE`). -/
   fcns : _root_.String → Bool := fun _ => false
+  /-- The module has no recursive function or operator, so no depth of evaluation matters to what a name stands for:
+  `ENABLED` is of the fragment (`Core.enabled`), as ref answers it from a search at a depth of its own. -/
+  flat : Bool := false
 
 instance : CoeFun Kinds (fun _ => _root_.String → List Bool) := ⟨Kinds.params⟩
+
+/-- The recursive operators: none where the module has none (`flat`). -/
+def Kinds.recs (θ : Kinds) (x : _root_.String) : Bool := !θ.flat && θ.recursive x
+
+theorem Kinds.recs_flat {θ : Kinds} (h : θ.flat = true) (x : _root_.String) : θ.recs x = false := by
+  simp [Kinds.recs, h]
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ : Env} {Δ' : Scope U} (h : M.Axioms)
 include h
@@ -65,6 +74,24 @@ theorem op_prime (c : Ctx) {σ ρ e} (hl : c.lookup ρ "'" = none) :
     c.op σ ρ "'" [e] = if σ.primed then undef "a primed expression primed again"
       else c.ev (.mk σ.cur σ.nxt true) ρ e := by
   unfold Ctx.op; rw [hl]; rfl
+
+omit h in
+/-- `ENABLED A` where the next state is not yet the current one: it is of the next state, once whole. -/
+theorem op_enabled_primed (c : Ctx) {σ ρ e} (hl : c.lookup ρ "ENABLED" = none) (hp : σ.primed = true) :
+    c.op σ ρ "ENABLED" [e] = c.whole σ "ENABLED primed where the next state is not complete yet" fun σ =>
+      match σ.nxt with
+      | some t => c.ev (.mk t none false) ρ (.op "ENABLED" [e])
+      | none => undef "ENABLED primed where there is no next state" := by
+  unfold Ctx.op; rw [hl]; simp only [hp, ↓reduceIte]; rfl
+
+omit h in
+/-- `ENABLED A` of the current state, of a world with no universe of states: the world's answer. -/
+theorem op_enabled_cur (c : Ctx) {σ ρ e} (hl : c.lookup ρ "ENABLED" = none) (hp : σ.primed = false)
+    (hs : c.w.states = none) :
+    c.op σ ρ "ENABLED" [e] = match c.w.enabled with
+      | some f => .bool <$> f σ.cur ρ e
+      | none => unknown "ENABLED without a universe of states" := by
+  unfold Ctx.op; rw [hl]; simp only [hp, hs, Bool.false_eq_true, ↓reduceIte]; rfl
 
 omit h in
 theorem op_eq (c : Ctx) {σ ρ o a v} (hl : c.lookup ρ o = none) (ho : o = "=" ∨ o = "#") :
@@ -412,6 +439,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       y ∉ exceptNames → y ∉ R → SetE θ O R s → Core θ O R e → ¬ Mentions "$self" e → Core θ (x :: O) (x :: R) body →
       Core θ O R (.letIn x [] (.bind .fcn y s e) body)
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
+  | enabled {O R y} : θ.flat = true → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
   | angleAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "<<A>>_" [a, v])
@@ -432,10 +460,10 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | case {O R} {arms : List (Expr × Expr)} {other : Option Expr} : (∀ a ∈ arms, Core θ O R a.1) →
       (∀ a ∈ arms, Core θ O R a.2) → (∀ o ∈ other, Core θ O R o) → Core θ O R (.case arms other)
   | recfcn {O R} {x f : _root_.String} {s b : Expr} : x ∉ reserved → x ∉ R → f ∉ reserved → θ.fcns f = false → Core θ O R s →
-      Core θ (f :: O) (f :: R) b → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
+      Core θ (f :: O) (f :: R) b → θ.flat = false → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
   | recfcnSet {O R} {x f : _root_.String} {s b : Expr} : x ∉ reserved → x ∉ R → f ∉ reserved → θ.fcns f = false → SetE θ O R s →
       (Expr.letIn f [] (.name "$self") b).byPred x = false →
-      Core θ (f :: O) (f :: R) b → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
+      Core θ (f :: O) (f :: R) b → θ.flat = false → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
   | appSelf {O R f a} : f ∈ O → f ∈ R → θ.fcns f = false → Core θ O R a → Core θ O R (.op "app" [.name f, a])
   | appFcn {O R f a} : FcnE θ O R f → Core θ O R a → Core θ O R (.op "app" [f, a])
   | eqFcn {O R o a b} : (o = "=" ∨ o = "#") → FcnE θ O R a → FcnE θ O R b → Core θ O R (.op o [a, b])
@@ -448,7 +476,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | letRecNat {O R} {f x : _root_.String} {γ : NatGuard} {a b body : Expr} : f ∉ reserved → θ.fcns f = false → x ∉ reserved →
       x ∉ R → x ≠ f →
       Core θ (f :: O) (f :: R) (natIf x γ a b) → PredOnly f x 0 a → PredOnly f x γ.bound b →
-      Core θ (f :: O) (f :: R) body → Core θ O R (.letIn f [] (natRec f x γ a b) body)
+      Core θ (f :: O) (f :: R) body → θ.flat = false → Core θ O R (.letIn f [] (natRec f x γ a b) body)
 
 /-- The functions ref may keep unevaluated, of the fragment: one `Core` gives, a definition
 `f == [x \in S |-> e]` (`θ.fcns`), or one of them `EXCEPT`ed. Where ref answers, the function is
@@ -649,6 +677,7 @@ theorem SetE.builtin {θ O R x} (hx : x ∈ ["Nat", "Int", "STRING"]) : SetE θ 
 structure NatRecOk (θ : Kinds) (O R : List _root_.String) (f x : _root_.String) (γ : NatGuard) (a b : Expr) : Prop where
   hf : f ∉ reserved
   hfc : θ.fcns f = false
+  flat : θ.flat = false
   hx : x ∉ reserved
   hxR : x ∉ R
   hxf : x ≠ f
@@ -809,7 +838,7 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
       EnvRep M ι θ Δ w N (x :: O) R ((x, .expr d ρ₀) :: ρ) ((x, .exp (M.den ρ₀' d)) :: ρ')
   | self {O R L F ρ ρ'} : EnvRep M ι θ Δ w N O R ρ ρ' →
       EnvRep M ι θ Δ w N O R (("$self", .val L) :: ρ) (("$self", .exp fun _ => F) :: ρ')
-  | fcn {O R f L F ρ₀ ρ ρ'} : f ∉ reserved → θ.fcns f = false → ρ₀.lookup "$self" = some (.val L) → L.canon = L → FcnRep M ι w N L F →
+  | fcn {O R f L F ρ₀ ρ ρ'} : f ∉ reserved → θ.fcns f = false → θ.flat = false → ρ₀.lookup "$self" = some (.val L) → L.canon = L → FcnRep M ι w N L F →
       EnvRep M ι θ Δ w N O R ρ ρ' →
       EnvRep M ι θ Δ w N (f :: O) (f :: R) ((f, .expr (.name "$self") ρ₀) :: ρ) ((f, .exp fun _ => F) :: ρ')
   | recNat {O R O₀ R₀ f x γ a b ρ₀ ρ₀' ρ ρ'} : NatRecOk θ O₀ R₀ f x γ a b → EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' →
@@ -848,10 +877,58 @@ theorem EnvRep.mono {w N N' O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ
   | op hx hps hp hpR hks hfo hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo (hG.mono hN) cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
-  | fcn hf hfc hL hc hF _ ih => exact .fcn hf hfc hL hc (hF.mono hN) ih
+  | fcn hf hfc hfl hL hc hF _ ih => exact .fcn hf hfc hfl hL hc (hF.mono hN) ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
+
+omit h in
+/-- Where no operator is recursive, an operator's meaning does not depend on the depth. -/
+theorem OpMeans.raise (hrec : ∀ x, θ.recs x = false) {N N' ps ks d OB ρ₀ ρ₀' O₀ R₀} {G : List (Arg U) → Exp U}
+    (hm : OpMeans M ι θ Δ N ps ks d OB ρ₀ ρ₀' O₀ R₀ G) : OpMeans M ι θ Δ N' ps ks d OB ρ₀ ρ₀' O₀ R₀ G :=
+  hm.imp id fun hh => by obtain ⟨y, hy, -⟩ := hh.2.1; simp [hrec] at hy
+
+omit h in
+/-- `DefsRep` to a depth holds to a greater one, where no operator is recursive. -/
+theorem DefsRep.raise (hrec : ∀ x, θ.recs x = false) {N N' : _root_.Nat} {Δ' : Scope U} {OD RD : List _root_.String}
+    (hD : DefsRep M ι θ Δ N Δ' OD RD) : DefsRep M ι θ Δ N' Δ' OD RD := by
+  rw [DefsRep.eq_1] at hD ⊢
+  refine ⟨hD.1, hD.2.1, fun x hx => ?_⟩
+  rcases hD.2.2 x hx with h0 | h0 | h0 | ⟨ps, d, G, h1, h2, hG, rest⟩ | h0 | h0 | h0 | h0
+  · exact .inl h0
+  · exact .inr (.inl h0)
+  · exact .inr (.inr (.inl h0))
+  · exact .inr (.inr (.inr (.inl ⟨ps, d, G, h1, h2, hG.imp id fun hh => absurd hh.1.1 (by simp [hrec]), rest⟩)))
+  · exact .inr (.inr (.inr (.inr (.inl h0))))
+  · exact .inr (.inr (.inr (.inr (.inr (.inl h0)))))
+  · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h0))))))
+  · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h0))))))
+
+omit h in
+/-- Where the module has no recursive function or operator (`Kinds.flat`), what names stand for does not depend on the
+depth. -/
+theorem EnvRep.raise (hflat : θ.flat = true) {w N O R} {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (N' : _root_.Nat) : EnvRep M ι θ Δ w N' O R ρ ρ' := by
+  induction hr with
+  | nil hD => exact .nil (hD.raise (θ.recs_flat hflat))
+  | val hx hR r _ ih => exact .val hx hR r ih
+  | expr hx hR cd _ _ ih0 ih => exact .expr hx hR cd ih0 ih
+  | op hx hps hp hpR hks hfo hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo (hG.raise (θ.recs_flat hflat)) cd ih0 ih
+  | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
+  | self _ ih => exact .self ih
+  | fcn _ _ hfl => exact absurd hfl (by simp [hflat])
+  | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
+  | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
+  | hide hx hO _ ih => exact .hide hx hO ih
+
+omit h in
+/-- Where ref answers `ENABLED A` of an action of the fragment, the world answers as every model does. Ref's answer
+is the search of a world with no answer of its own, at a depth of its own (`enabledAt`): not one `eval_rep`'s
+induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
+def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
+  θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+    StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
+    (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)
 
 /-- Each expression of the fragment ref evaluates at a depth below `K`
 stands for its value: what a set kept unevaluated asks of its
@@ -962,7 +1039,7 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
   | self _ ih =>
     have : (x == "$self") = false := by simp; rintro rfl; exact hx (by simp [reserved])
     simp only [List.lookup, this]; exact ih
-  | @fcn O R f L F ρ₀ ρ ρ' _ hfc hL hc hF _ ih =>
+  | @fcn O R f L F ρ₀ ρ ρ' _ hfc _ hL hc hF _ ih =>
     simp only [List.lookup]
     by_cases e : x = f
     · subst e; exact .inr (.inr (.inr (.inr (.inr (.inl ⟨L, F, ρ₀, by simp, hL, hc, by simp, hF, .head _, .head _, hfc⟩)))))
@@ -1067,7 +1144,7 @@ theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep 
   | self _ ih =>
     have : (o == "$self") = false := by simpa using hs
     simp only [List.lookup, this]; exact ih
-  | @fcn _ _ y _ _ _ _ _ hy _ _ _ _ _ ih =>
+  | @fcn _ _ y _ _ _ _ _ hy _ _ _ _ _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
   | @recNat _ _ _ _ y _ _ _ _ _ _ _ _ hn _ _ _ ih =>
@@ -1112,7 +1189,7 @@ theorem EnvRep.ops {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ 
     · exact hx
     · exact ih y hy
   | self _ ih => exact ih
-  | fcn hx _ _ _ _ _ ih =>
+  | fcn hx _ _ _ _ _ _ ih =>
     intro y hy
     rcases List.mem_cons.1 hy with rfl | hy
     · exact hx
@@ -1490,6 +1567,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
           have hq := (hk j _ hj rfl).2.2
           exact den_pred (hlam _ hm qs b rfl) hb (a.append qs (es.map .exp) (fun q hq' => (hq q hq').1) hfq hxq)
   | .prime ce | .unchanged ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
+  | .enabled _ ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
   | .boxAct ca cv | .angleAct ca cv =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
   | .boxSet ca _ | .angleSet ca _ =>
@@ -1603,7 +1681,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
       rw [List.map_congr_left fun k' hk' => den_pred (ck q hq k' hk') (hk q hq k' hk') a]
       congr 1; funext old
       rw [den_pred (cv q hq) (hv q hq) (a.cons _ h1 h2 (by decide) (by decide))]
-  | @Core.recfcn _ _ _ y g s b hy _ hg _ cs cb =>
+  | @Core.recfcn _ _ _ y g s b hy _ hg _ cs cb _ =>
     cases hp with
     | bind _ _ _ hb => cases hb with | letIn _ _ _ _ hd _ => cases hd with | name _ h => exact absurd rfl h
     | recfcn h1 h2 h3 h4 hs hb =>
@@ -1621,7 +1699,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
           (ne_of_reserved a.hx (by simp [reserved])).symm (by decide) (by decide)).cons _ h1 h2 (nr hy).1 (nr hy).2).cons
           _ h3 h4 (nr hg).1 (nr hg).2)
       rw [den, den]; simp only [hS, hB]
-  | @Core.recfcnSet _ _ _ y g s b hy _ hg _ cs _ cb =>
+  | @Core.recfcnSet _ _ _ y g s b hy _ hg _ cs _ cb _ =>
     cases hp with
     | bind _ _ _ hb => cases hb with | letIn _ _ _ _ hd _ => cases hd with | name _ h => exact absurd rfl h
     | recfcn h1 h2 h3 h4 hs hb =>
@@ -1639,7 +1717,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
           (ne_of_reserved a.hx (by simp [reserved])).symm (by decide) (by decide)).cons _ h1 h2 (nr hy).1 (nr hy).2).cons
           _ h3 h4 (nr hg).1 (nr hg).2)
       rw [den, den]; simp only [hS, hB]
-  | @Core.letRecNat _ _ _ g y γ a' b' body hg _ hy _ _ cI _ _ cb =>
+  | @Core.letRecNat _ _ _ g y γ a' b' body hg _ hy _ _ cI _ _ cb _ =>
     cases hp with
     | letIn h1 h2 _ _ hd hb =>
       unfold natRec at hd
@@ -2446,6 +2524,9 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
     | unchanged =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
+    | enabled =>
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+      simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | boxAct | boxSet =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
@@ -3055,8 +3136,9 @@ variable {n N : _root_.Nat}
     EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
   {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U}
   (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : n ≤ N) {x f : _root_.String} {b : Expr}
-  (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false) (cb : Core θ (f :: O) (f :: R) b)
-include ihLow hs hr hN hx hxR hf hfc cb
+  (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false) (hfl : θ.flat = false)
+  (cb : Core θ (f :: O) (f :: R) b)
+include ihLow hs hr hN hx hxR hf hfc hfl cb
 
 omit hι hw hv in
 /-- Where ref applies a recursive function it keeps unevaluated, it gives
@@ -3095,7 +3177,7 @@ theorem recfcn_app {S : Val} (F : U)
         simp [den, List.lookup, hsx]
       rw [hd]
       refine ihLow i (by omega) i (Nat.le_refl _) σ m hs _ _ b r₀ ?_ cb e1
-      refine .fcn hf hfc (by simp [List.lookup, hsx]) (by unfold Val.canon; rfl)
+      refine .fcn hf hfc hfl (by simp [List.lookup, hsx]) (by unfold Val.canon; rfl)
         (fun k' hk' a' A' r' ca' ra' ev' => hF k' a' A' r' ca' ra' ev' (IH k' (by omega) (by omega) a' A' r' ca' ra' ev')) ?_
       exact .val hx hxR ra (.self (hr.mono (by omega)))
 
@@ -3109,7 +3191,7 @@ theorem recfcn_rep {l : List Val} (hl : ∀ u ∈ l, Ground u ∧ M.Wf ι u) (hc
       M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ') (.letIn f [] (.name "$self") b) m)) := by
   unfold Ctx.force at ev
   dsimp only at ev
-  have app := recfcn_app h ihLow hs hr hN hx hxR hf hfc cb (S := .set l)
+  have app := recfcn_app h ihLow hs hr hN hx hxR hf hfc hfl cb (S := .set l)
   generalize hL : Val.lazy (.fcn (.set l) x (.letIn f [] (.name "$self") b) ρ σ) = L at ev app
   obtain ⟨g, eg, e⟩ := bind_ok ev
   obtain ⟨hgl, hgv⟩ := mapM_pair eg
@@ -3275,7 +3357,7 @@ theorem natRec_rep {γ : NatGuard} {a' b' : Expr} (hb : b = natIf x γ a' b') (h
       obtain ⟨em, -⟩ := app_lazy_ok ek
       have hA : M.holds (M.mem A M.Nat) := by rw [ra.2.2]; exact (memRep_nat h hι (K := j) j (Nat.le_refl _) a true ra.1 ra.2.1 em).1 rfl
       rw [fix, Fcn_apply h hA]; exact rb
-  exact hF k va A r ca ra ev (recfcn_app h ihLow hs hr hN hx hxR hf hfc cb F hF k hk va A r ca ra ev)
+  exact hF k va A r ca ra ev (recfcn_app h ihLow hs hr hN hx hxR hf hfc hfl cb F hF k hk va A r ca ra ev)
 
 end recfcn
 
@@ -3458,5 +3540,47 @@ theorem staged_call {n N : _root_.Nat}
   exact ⟨r.1, r.2.1, rfl⟩
 
 end
+
+omit h in
+/-- Where a world has no universe of states and no answer of its own, ref answers no `ENABLED` of the current state. -/
+theorem eval_enabled_cur_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none)
+    {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {n : _root_.Nat} {σ : St} (hp : σ.primed = false)
+    {A : Expr} {v : Val} (ev : (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v) : False := by
+  have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+  have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq, hw]; exact hl.1
+  generalize hc : tie Oracle.exec w n = c at hl' ev
+  have hcw : c.w = w := by rw [← hc, tie_w]
+  simp only [Ctx.eval] at ev
+  rw [op_enabled_cur c hl' hp (by rw [hcw]; exact hst), hcw, hen] at ev
+  simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
+
+omit h in
+/-- Where a world has no universe of states and no answer of its own, ref answers no `ENABLED`: `ENABLED` is vacuously
+as every model has it. -/
+theorem enabledOk_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none) :
+    EnabledOk M ι θ Δ w := by
+  intro _ n N O R σ m hs ρ ρ' A v hr ce ev
+  exfalso
+  cases hp : σ.primed
+  · exact eval_enabled_cur_blind hw hst hen hr hp ev
+  · have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq, hw]; exact hl.1
+    generalize hc : tie Oracle.exec w n = c at hl' ev
+    simp only [Ctx.eval] at ev
+    rw [op_enabled_primed c hl' hp] at ev
+    unfold Ctx.whole at ev
+    split at ev
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
+    · obtain ⟨cur, nxt, p⟩ := σ
+      cases nxt with
+      | none => simp only [St.nxt] at ev; cases ev
+      | some t =>
+        simp only [St.nxt] at ev
+        cases n with
+        | zero => simp [← hc, tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+        | succ n =>
+          subst hc
+          obtain ⟨u, eu, -⟩ := ok_map ev
+          exact eval_enabled_cur_blind hw hst hen hr rfl eu
 
 end Manyanlib.Ref.Spec.Model

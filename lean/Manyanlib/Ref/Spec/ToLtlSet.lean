@@ -71,7 +71,7 @@ theorem den_set_of_ev (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Γ : List 
     · cases hv
     · cases hp
   have r := ev_set_sound h hι (Δ := (modWorld Γ (timeless T D) vars).defs) (w := modWorld Γ (timeless T D) vars) rfl
-    mo.hv hs hr (Nat.le_refl _) cs h_ev
+    mo.hv (enabledOk_blind rfl rfl rfl) hs hr (Nat.le_refl _) cs h_ev
   have e : M.den (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) (timeless T D)) s m =
       M.ofVal ι (.set vs) := by
     rcases r with r | ⟨⟨L, hL⟩, -⟩

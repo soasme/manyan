@@ -651,6 +651,7 @@ variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (
   {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
   {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
   {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+  (hE : EnabledOk M ι θ w.defs w)
   {n : _root_.Nat}
 
 local notation "ρ0" => M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs
@@ -685,7 +686,7 @@ theorem atom_atomIn {ρ : Env} {e : Expr} (hm : marksOk? ρ e = true) (b : Behav
       · simpa using hm
     rw [atom_plain M hmk, atomIn_of_none (fun y h => absurd ⟨y, h⟩ hne)]; rfl
 
-include hM hι mo hw hwd hwv in
+include hM hι mo hw hwd hwv hE in
 /-- A part `toLtl` folds to a constant is that constant. -/
 theorem const_atom {ρ : Env} {e : Expr} {g : Bool} (hρ : valsOk? Rs ρ = true)
     (hc : core? θ (opsOf defs S) Rs e = true) (hen : plainAtom e = true)
@@ -701,11 +702,11 @@ theorem const_atom {ρ : Env} {e : Expr} {g : Bool} (hρ : valsOk? Rs ρ = true)
     have hs : StRep M ι .empty ⟨b 0, b 1, false⟩ := by
       unfold St.empty StRep
       exact ⟨fun h => absurd h (by simp), fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
-    exact fragment_holds_in hM hι mo hw hwd hwv hs
+    exact fragment_holds_in hM hι mo hw hwd hwv hE hs
       ⟨valsOk?_sound hρ, ValsOk.wf hM hι (valsOk?_sound hρ) (valsOk?_apart hρ)⟩ (core?_sound hc) ev
   · cases hg
 
-include hM hι mo hw hwd hwv in
+include hM hι mo hw hwd hwv hE in
 /-- A part not temporal, as `toLtl` writes it, holds where its atom does. -/
 theorem leaf_tden {ρ : Env} {pos : Bool} {e : Expr} (hρ : valsOk? Rs ρ = true)
     (hl : leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ e = true) (b : Behavior U) :
@@ -715,7 +716,7 @@ theorem leaf_tden {ρ : Env} {pos : Bool} {e : Expr} (hρ : valsOk? Rs ρ = true
   cases hg : constBool (tie Oracle.exec w n) ρ e with
   | some g =>
     rw [hg] at hl; simp only [Bool.and_eq_true] at hl
-    rw [const_atom hM hι mo hw hwd hwv hρ hl.1 hl.2 hg]
+    rw [const_atom hM hι mo hw hwd hwv hE hρ hl.1 hl.2 hg]
     cases g <;> cases pos <;> simp [Ltl.Sat]
   | none =>
     rw [hg] at hl
@@ -769,7 +770,7 @@ theorem valsOk?_noClosure {R : List _root_.String} {ρ : Env} (h : valsOk? R ρ 
   obtain ⟨k, d⟩ := p
   cases d <;> simp_all [Def.isClosure]
 
-include hM hι mo hw hwd hwv in
+include hM hι mo hw hwd hwv hE in
 /-- An argument `toLtl` folds to a value means that value at every moment. -/
 theorem fold_den {ρ : Env} {a : Expr} {v : Val} (hρ : valsOk? Rs ρ = true)
     (hev : (tie Oracle.exec w n).ev .empty ρ a = .ok v)
@@ -784,13 +785,13 @@ theorem fold_den {ρ : Env} {a : Expr} {v : Val} (hρ : valsOk? Rs ρ = true)
     split at hf
     · next heq =>
       have r0 : Rep M ι v (M.den (M.constScope ι (vals ρ) ++ ρ0) a ⟨fun _ => M.default, fun _ => M.default, false⟩) :=
-        fragment_rep_in hM hι mo hw hwd hwv (by
+        fragment_rep_in hM hι mo hw hwd hwv hE (by
           unfold St.empty StRep
           exact ⟨fun h => absurd h (by simp), fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩)
           hin (core?_sound hc) hev
       funext m
       have r1 : Rep M ι v' (M.den (M.constScope ι (vals ρ) ++ ρ0) a m) :=
-        fragment_rep_in hM hι mo hw hwd hwv (σ := .mk [] none true) (by
+        fragment_rep_in hM hι mo hw hwd hwv hE (σ := .mk [] none true) (by
           unfold StRep
           exact ⟨fun _ => rfl, fun _ _ h => (by simp at h), fun h => (by cases h)⟩)
           hin (core?_sound hc) ev'
@@ -896,7 +897,7 @@ theorem bindParams_exps {M : Model U} : ∀ (ps : List _root_.String) (es : List
     rw [List.length_map, h, Nat.sub_self, List.replicate_zero, List.append_nil, List.map_map]
     rfl
 
-include hM hι mo hw hwd hwv in
+include hM hι mo hw hwd hwv hE in
 /-- Arguments `toLtl` folds to values are bound to them. -/
 theorem args_den {ρ : Env} (hρ : valsOk? Rs ρ = true) {ps : List _root_.String} {args : List Expr}
     (hl : ps.length = args.length) (ha : args.all (argOk? ρ) = true)
@@ -917,7 +918,7 @@ theorem args_den {ρ : Env} (hρ : valsOk? Rs ρ = true) {ps : List _root_.Strin
       rw [List.map_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hf
       obtain ⟨v, hv⟩ : ∃ v, (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) a = .val v := by
         revert hf; cases (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) a <;> simp [foldOk?]
-      have hden := fold_den hM hι mo hw hwd hwv hρ (arg_fold hv) (hv ▸ hf.1)
+      have hden := fold_den hM hι mo hw hwd hwv hE hρ (arg_fold hv) (hv ▸ hf.1)
       rw [List.map_cons, List.map_cons, List.map_cons, List.zip_cons_cons, List.zip_cons_cons, hv, vals,
         ih (by simpa using hl) hf.2, hden]
       rfl
@@ -941,7 +942,7 @@ theorem zip_lookup_none {α} {y : _root_.String} : ∀ {ps : List _root_.String}
       simp only [List.mem_cons, e, false_or]
       exact zip_lookup_none (by simpa using hl) h
 
-include hM hι mo hw hwd hwv in
+include hM hι mo hw hwd hwv hE in
 /-- The formula `toLtl` writes of `e` (of `~e`, if not `pos`), its atoms
 read in the model as `atomIn` reads them, holds of a behavior just where
 `tden` says `e` holds (does not), where `bridgeOk?` covers it: `ρ`'s
@@ -963,7 +964,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
   · simp only [ht, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Bool.and_eq_true] at h hb
     subst h
     rw [leafAtom_vals (valsOk?_noClosure hρ), tden_quiet M (quiet_sound hMb hb.1)]
-    exact leaf_tden hM hι mo hw hwd hwv hρ hb.2 b
+    exact leaf_tden hM hι mo hw hwd hwv hE hρ hb.2 b
   simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h hb
   by_cases hd : depth > 1000
   · simp [hd] at hb
@@ -1091,7 +1092,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
     have ix : ∀ (X : Expr) p {i j}, leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ X = true →
         ((leaf (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
           (M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔ p = true)) :=
-      fun X p i j hx => leaf_tden hM hι mo hw hwd hwv hρ hx _
+      fun X p i j hx => leaf_tden hM hι mo hw hwd hwv hE hρ hx _
     have wf := wf_logic (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
       (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
     have ha : ∀ X {i j}, M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔
@@ -1114,7 +1115,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
     have ix : ∀ (X : Expr) p {i j}, leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ X = true →
         ((leaf (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
           (M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔ p = true)) :=
-      fun X p i j hx => leaf_tden hM hι mo hw hwd hwv hρ hx _
+      fun X p i j hx => leaf_tden hM hι mo hw hwd hwv hE hρ hx _
     have sf := sf_logic (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
       (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
     have ha : ∀ X {i j}, M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔
@@ -1141,7 +1142,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
       rw [hq] at hb
       have hpa : ∀ b, M.atom (M.constScope ι (vals ρ) ++ ρ0) p b ↔ q = true := by
         unfold leafOk? at hp; rw [hq] at hp; simp only [Bool.and_eq_true] at hp
-        exact const_atom hM hι mo hw hwd hwv hρ hp.1 hp.2 hq
+        exact const_atom hM hι mo hw hwd hwv hE hρ hp.1 hp.2 hq
       rw [toLtl_tden ρ pos _ depth h hb hρ hk (by
         cases q
         · exact sub rfl (.tail _ (.tail _ (.head _)))
@@ -1156,7 +1157,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
       simp only [leafAtom_vals (valsOk?_noClosure hρ)]
       have iA := toLtl_tden ρ pos a depth hA hb.1 hρ hk (sub rfl (.tail _ (.head _))) b
       have iG := toLtl_tden ρ pos g depth hG hb.2 hρ hk (sub rfl (.tail _ (.tail _ (.head _)))) b
-      have iP := fun p' => leaf_tden hM hι mo hw hwd hwv (pos := p') hρ hp b
+      have iP := fun p' => leaf_tden hM hι mo hw hwd hwv hE (pos := p') hρ hp b
       cases pos
       · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.conj_sat, Ltl.disj_sat, iA, iG, iP]
         by_cases hq : M.atom (M.constScope ι (vals ρ) ++ ρ0) p b <;> simp [hq]
@@ -1176,7 +1177,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
           obtain ⟨g, hgq⟩ := Option.isSome_iff_exists.1 (caseArm_guards ha q hq)
           have hl := hg q hq
           unfold leafOk? at hl; rw [hgq] at hl; simp only [Bool.and_eq_true] at hl
-          rw [const_atom hM hι mo hw hwd hwv hρ hl.1 hl.2 hgq, hgq]; simp
+          rw [const_atom hM hι mo hw hwd hwv hE hρ hl.1 hl.2 hgq, hgq]; simp
         rw [Model.tden]
         simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
         have hc := caseArm_sat hM ha (G := fun p => M.atom (M.constScope ι (vals ρ) ++ ρ0) p b)
@@ -1209,7 +1210,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
             (fun y hy hl hm => hmem y hy hl q hq hm) b
       have hG : ∀ (p : Bool), ∀ q ∈ arms, (leaf (tie Oracle.exec w n) ρ p q.1).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
           (M.atom (M.constScope ι (vals ρ) ++ ρ0) q.1 b ↔ p = true) :=
-        fun p q hq => leaf_tden hM hι mo hw hwd hwv hρ (hg q hq) b
+        fun p q hq => leaf_tden hM hι mo hw hwd hwv hE hρ (hg q hq) b
       -- the guards leave no value open at `b`
       have hQ : ∀ q ∈ arms, (leaf (tie Oracle.exec w n) ρ true q.1).All (AtomOkP θ (opsOf defs S) Rs vars defs) := fun q hq =>
         Ltl.All_of_atoms fun a ha => by
@@ -1254,7 +1255,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
       simp only [Bool.and_eq_true] at hb
       obtain ⟨⟨hf, hvx⟩, hb⟩ := hb
       simp only [List.isEmpty_nil, ↓reduceIte, hv] at h
-      have hden := fold_den hM hι mo hw hwd hwv hρ (foldDef_expr hv) hf
+      have hden := fold_den hM hι mo hw hwd hwv hE hρ (foldDef_expr hv) hf
       have hq' : tem (envScope ρ τw) d = false := quiet_sound hMb hq
       rw [Model.tden]
       simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil, Model.entry, hq', hden]
@@ -1277,7 +1278,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
     rw [hV] at hb
     simp only [Bool.and_eq_true, List.all_eq_true] at hb
     obtain ⟨hf, hall⟩ := hb
-    have hden := fold_den hM hι mo hw hwd hwv hρ hV hf
+    have hden := fold_den hM hι mo hw hwd hwv hE hρ hV hf
     have hp : Pairs (fun v (g : Formula) => g.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
         (M.tden ((x, .exp fun _ => M.ofVal ι v) :: (M.constScope ι (vals ρ) ++ ρ0)) ((x, none) :: envScope ρ τw)
           body b ↔ pos = true)) vs parts :=
@@ -1312,7 +1313,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
     rw [hV] at hb
     simp only [Bool.and_eq_true, List.all_eq_true] at hb
     obtain ⟨hf, hall⟩ := hb
-    have hden := fold_den hM hι mo hw hwd hwv hρ hV hf
+    have hden := fold_den hM hι mo hw hwd hwv hE hρ hV hf
     have hp : Pairs (fun v (g : Formula) => g.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
         (M.tden ((x, .exp fun _ => M.ofVal ι v) :: (M.constScope ι (vals ρ) ++ ρ0)) ((x, none) :: envScope ρ τw)
           body b ↔ pos = true)) vs parts :=
@@ -1414,7 +1415,7 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
             simp only [argOk?, Option.isSome_iff_exists] at hoka
             obtain ⟨d, hd⟩ := hoka
             exact vals_lookup (M := M) (ι := ι) (r := ρ0) hρ hd
-          rw [tden_entry M htem hlk ⟨fun e => (mo.hr _ hm).1 (by rw [e]; simp [reserved]), fun e => (mo.hr _ hm).1 (by rw [e]; simp [reserved])⟩ b, hta, args_den hM hι mo hw hwd hwv hρ hlen ha hf, hts]
+          rw [tden_entry M htem hlk ⟨fun e => (mo.hr _ hm).1 (by rw [e]; simp [reserved]), fun e => (mo.hr _ hm).1 (by rw [e]; simp [reserved])⟩ b, hta, args_den hM hι mo hw hwd hwv hE hρ hlen ha hf, hts]
           have hen : envScope (ps.zip (args.map (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ)))
               (sc o) = ps.map ((·, none)) ++ sc o := by
             unfold envScope; rw [zip_none (by simp [hlen])]
@@ -2283,6 +2284,7 @@ variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (
   {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
   {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
   {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+  (hE : EnabledOk M ι θ w.defs w)
   {n : _root_.Nat} {T Mb : _root_.String → Bool}
 
 local notation "ρ0" => M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs
@@ -2412,7 +2414,7 @@ theorem caseEnv_pairs {ρ : Env} {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
     | nil => exact .nil
     | cons q l ih => exact .cons ⟨wrapEnv_nil 63 q.1, rfl⟩ ih
 
-include hM hι mo hw hwd hwv in
+include hM hι mo hw hwd hwv hE in
 /-- The formula `toLtl` writes of a formula `clOk?` covers, of an environment of closures, holds of a behavior just where
 `tden` says the formula does. -/
 theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ0 defs T Mb ρ σ τ) (pos : Bool) (e : Expr)
@@ -2663,7 +2665,7 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
     have hG' : ∀ (p : Bool), ∀ q' ∈ arms', (leaf (tie Oracle.exec w n) [] p q'.1).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
         (M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q'.1 b ↔ p = true) := fun p q' hq' => by
       obtain ⟨q, hq, hr, -⟩ := pairs_mem_right hpw q' hq'
-      exact leaf_tden hM hι mo hw hwd hwv (ρ := []) (by simp [valsOk?]) (hfacts q hq q' hr).1 b
+      exact leaf_tden hM hι mo hw hwd hwv hE (ρ := []) (by simp [valsOk?]) (hfacts q hq q' hr).1 b
     have hpR : Pairs (fun q q' => q'.2 = q.2 ∧ (M.atom (M.constScope ι (vals ([] : Env)) ++ ρ0) q'.1 b ↔ M.atom σ q.1 b)) arms arms' :=
       pairs_mono hpw fun q hq q' hr => ⟨hr.2, (hfacts q hq q' hr.1).2.2.symm⟩
     have hQ : ∀ q' ∈ arms', (leaf (tie Oracle.exec w n) [] true q'.1).All (AtomOkP θ (opsOf defs S) Rs vars defs) :=
@@ -3321,6 +3323,7 @@ variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (
   {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
   {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
   {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+  (hE : EnabledOk M ι θ w.defs w)
   {n : _root_.Nat}
 
 /-- Whether the bridge covers a module's formula `e`, read as `toLtl`
@@ -3332,7 +3335,7 @@ def tsemOk? (c : Ctx) (θ : Kinds) (O Rs : List _root_.String) (defs : List (_ro
     clOk? c defs (fun y => (worldKinds θ.recs defs).1.contains y)
       (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) θ O Rs [] pos e)
 
-include hM hι mo hw hwd hwv in
+include hM hι mo hw hwd hwv hE in
 /-- The formula `toLtl` writes of a module's formula `e` (of `~e`, if not
 `pos`), its atoms read as `atomIn` reads them, holds of a behavior just
 where `tsem` says `e` holds (does not), where `tsemOk?` covers it.
@@ -3357,9 +3360,9 @@ theorem toLtl_tsem {pos : Bool} {e : Expr} {f : Formula} {Z : Calm} (h : toLtl (
   simp only [tsemOk?, Bool.and_eq_true] at hb
   obtain ⟨hW, hT⟩ := tscopeOf_wscope M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) mo hb.1
   rcases Bool.or_eq_true_iff.1 hb.2 with hb2 | hb2
-  · have := toLtl_tden hM hι mo hw hwd hwv [] pos e 0 h hb2 (by simp [valsOk?]) hW (fun y hy _ _ => hT y hy) b
+  · have := toLtl_tden hM hι mo hw hwd hwv hE [] pos e 0 h hb2 (by simp [valsOk?]) hW (fun y hy _ _ => hT y hy) b
     simpa [envScope, vals, Model.constScope, Model.tsem] using this
-  · have := toLtl_tden_cl hM hι mo hw hwd hwv [] (ClEnv.nil hW) pos e 0 h hb2 (fun y hy _ _ => hT y hy) b
+  · have := toLtl_tden_cl hM hι mo hw hwd hwv hE [] (ClEnv.nil hW) pos e 0 h hb2 (fun y hy _ _ => hT y hy) b
     simpa [Model.tsem] using this
 
 end Tsem
@@ -3438,7 +3441,7 @@ theorem model_property_holds_tsem {θ : Kinds} {m : Module} {cfg : Config} (h3 :
     (hn ha V M hM ι hι b hb0 hbs).2 ((foldl_and_sat _ _).2 ⟨?_, hfair⟩)⟩
   have hcalm := (hn ha V M hM ι hι b hb0 hbs).1
   rw [hc] at hf hb hcalm
-  exact (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv hf hb b hcalm).2 (by simpa using ht)
+  exact (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hf hb b hcalm).2 (by simpa using ht)
 
 /-- Where `ref model` reports a property holds, of a configuration with a
 `SPECIFICATION` and as `model_property_holds_tsem` asks, and `tsemOk?`
@@ -3476,7 +3479,7 @@ theorem model_property_holds_spec {θ : Kinds} {m : Module} {cfg : Config} (h3 :
   refine ⟨e, f, Z, hxe, hf, fun ha hb hS V M hM ι hι b hb0 hbs hsb => hn ha hb V M hM ι hι b hb0 hbs fun g hg => ?_⟩
   have hF' := hF
   rw [hc] at hF' hS
-  have hFs := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv hF' hS b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hsb)
+  have hFs := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hF' hS b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hsb)
   obtain ⟨p, hp, G, hG, hgG⟩ := hmem g hg
   exact conjuncts_sat G (tlcParts_sat [] (.name s) 0 hps hF hFs p hp G hG) g hgG
 
@@ -3518,7 +3521,7 @@ theorem model_property_violated_tsem {θ : Kinds} {m : Module} {cfg : Config} (h
   rw [foldl_and_sat] at hsat
   refine ⟨h0, hs, hsat.2, fun ht => ?_⟩
   rw [hc] at hf hb hcalm
-  have := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv hf hb _ hcalm).1 hsat.1
+  have := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hf hb _ hcalm).1 hsat.1
   simp only [Bool.false_eq_true, iff_false] at this
   exact this ht
 
@@ -3551,12 +3554,12 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
       M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) (.name s) b ∧
       ¬ M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model_init (modOk?_sound hok) hc hwd hv hcon hacon
-    hst hen hd''.symm hv''.symm hi hb h hx
+    hst hen hd''.symm hv''.symm rfl hen₁ hi hb h hx
   obtain ⟨parts, hparts, hinit, hbox, hfair⟩ := mkModel_spec hmd hs
   obtain ⟨ps, hps, hpok⟩ := specParts_ok hparts
   obtain ⟨F, hF, hconv⟩ := tlcParts_conv.{u} [] (.name s) 0 hps fun p hp => (hpok p hp).imp fun _ h => h.1
@@ -3566,7 +3569,7 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
   rw [foldl_and_sat] at hsat
   rw [hc] at hf he hF hS hcalm
   have bridge := fun {pos e f Z} (h : toLtl (tie Oracle.exec w' n) [] pos e 0 Z = .ok f) hb b hZ =>
-    toLtl_tsem (pos := pos) (e := e) hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv h hb b hZ
+    toLtl_tsem (pos := pos) (e := e) hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) h hb b hZ
   simp only [initPlain?, Bool.and_eq_true, List.all_eq_true] at hpl
   -- an atom of the initial predicate or an action reads as `sem` does
   have plain : ∀ {e' : Expr}, marksFree e' = true → ∀ μ,

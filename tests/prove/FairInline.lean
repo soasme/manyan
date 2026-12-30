@@ -648,7 +648,7 @@ the module without its temporal definitions: `modOk?` checks them. -/
 def fragKinds : Kinds :=
   { params := fun x => (([("Finish", [false])] : List (_root_.String × List Bool)).lookup x).getD []
     sets := fun x => ([] : List _root_.String).contains x
-    recs := fun x => ([] : List _root_.String).contains x }
+    recursive := fun x => ([] : List _root_.String).contains x }
 
 set_option maxRecDepth 8192 in
 /-- Cup, of the formula `toLtl` writes of it in a context of the module's

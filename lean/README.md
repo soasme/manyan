@@ -521,7 +521,7 @@ strong fairness (`Weak`, `Strong`), fairness for each of a set
 shows (`Flip`), each form TLC enumerates (`Gen`), a condition TLC cannot
 enumerate, which manyan-sem decides once the state is whole (`Ungen`,
 `Guarded`, and `Undecided` for `IF` and `CASE`), an initial predicate that reads a variable before giving it
-(`Order`), `(ENABLED A)'` (`PrimedEnabled`), state and action
+(`Order`), `(ENABLED A)'` (`PrimedEnabled`, `PrimedEnabledRec`), state and action
 constraints (`Constrained`, `ConstrainedProps`, `ConstrainedFair`), stuttering forever (`Stutter`), a function
 applied outside its domain (`Partial`), an operator of a module not
 extended (`NoExt`), and traces with a wrong initial state, step, loop or
@@ -1183,6 +1183,16 @@ model allows a step from each state of each behavior, its states those
 `A` of the fragment, is TLAPS's: some next state, of any values, `A`
 allows, in every model.
 
+`Core.enabled`: `ENABLED A` of an action of the fragment, as a conjunct of the next-state action or
+anywhere an expression of the fragment is, `(ENABLED A)'` too (`PrimedEnabled`, `Primed`), where the
+module has no recursive function or operator (`Kinds.flat`, `flatOf`). `ref` answers it from a search in
+another world, `w₀`, with no answer of its own, at a depth of its own (`enabledAt`), which `eval_rep`'s
+induction on depth does not reach: `eval_rep` asks the world for it (`EnabledOk`, the answer is what `den`
+has `ENABLED A` mean), and `enabledOk_blind` (a world with no universe and no answer: vacuous) and
+`enabledOk_oracle` (`w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `w₀.Blind w`: `enabled_rep` of `w₀`,
+whose `EnvRep` is raised to the search's depth, `EnvRep.raise`) give it. Each theorem about a world
+the search runs in has it (`BoxOk.enabledOk`, `mkModel_enabledOk`).
+
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
 `I!(ENABLED A)` (§17.8): some next state, of any values, `T` allows from
@@ -1226,18 +1236,11 @@ Not proved there yet:
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` in an invariant (`atomIn` reads
   only a property's atoms).
-- `(ENABLED A)'` as a conjunct of the next-state action (`PrimedEnabled`, deadlock
-  2): `manyan-sem proof` says "ENABLED A in the next-state action is not of the fragment".
-  `specOk?` requires the box's head (the action `Gen` enumerates next states from) and
-  `md.next` to be `Core`, which has no `ENABLED` (it is an `AtomE` constructor only), so
-  `ENABLED` would have to join `Core`, read at the primed state, with `Gen`'s enumeration
-  and the correspondence with `den` proved for it: a change to the fragment, not a case of
-  `BoxOk.atoms`.
-  `ENABLED` in the next-state action stays open (row 33b parked): `ENABLED`'s oracle unfolds a
-  recursive operator past the stage a recursive body is proved at, and `Core` cannot see whether
-  `ENABLED`'s argument reaches a recursive operator. A checked reach flag would need a soundness
-  theorem, an R-weakening lemma across `Core`, `SetE`, `FcnE` and `PartE`. The lemmas of 33a
-  (`enabled_oracle_rep`, `Spec/EnabledRep.lean`) are in place for whoever picks it up.
+- `ENABLED` in the next-state action of a module with a recursive operator or function
+  (`recprimed/RecActionArg`, `PrimedEnabledRec`): `Core.enabled` needs `Kinds.flat`, which
+  `flatOf` sets only of a module that has an `ENABLED` and no recursion. A recursive function's
+  body is proved at a depth below the one `ENABLED`'s search runs at, so what `ENABLED A` reads of
+  a name is only as the depth `EnvRep.raise` can give it where the module has none.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,

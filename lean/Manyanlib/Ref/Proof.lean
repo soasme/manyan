@@ -2113,7 +2113,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let θ := Spec.Model.kindsOf D'
   let θ : Spec.Model.Kinds := { θ with
     params := fun x => if D'.any (·.1 == x) then θ.params x else []
-    sets := fun x => D'.any (·.1 == x) && θ.sets x, recs := fun x => D'.any (·.1 == x) && θ.recs x }
+    sets := fun x => D'.any (·.1 == x) && θ.sets x, recursive := fun x => D'.any (·.1 == x) && θ.recursive x }
   let (fS, fRs) := Spec.Model.setsOf θ D'
   let fragOk := bridged && Spec.Model.laterUses? D' && D'.all (fun q => T.all fun y => !mentions? y q.2.2)
   -- values to try the constants at: each a set or a number
@@ -2137,7 +2137,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let θLit := s!"\{ params := fun x => (([{", ".intercalate ((D'.filter fun q => !(θ.params q.1).isEmpty).map fun q =>
       s!"({q.1.quote}, {(θ.params q.1).toString})")}] : List (_root_.String × List Bool)).lookup x).getD []\n    " ++
     s!"sets := fun x => ({names θ.sets} : List _root_.String).contains x\n    " ++
-    s!"recs := fun x => ({names θ.recs} : List _root_.String).contains x }"
+    s!"recursive := fun x => ({names θ.recursive} : List _root_.String).contains x }"
   let mut fragment := false
   let mut world := false
   let mut claims := ""
