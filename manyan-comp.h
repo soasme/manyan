@@ -110,6 +110,8 @@ struct ManyanCompNode {
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
 
 ManyanCompUnit *_Owned _Nullable manyan_comp_unit(int nvars, const int64_t *__counted_by(nvars) var_bits);   /* each variable's packed bits */
+size_t manyan_comp_unit_size(const ManyanCompUnit *u);   /* the bytes of C written, which cc's time follows */
+void manyan_comp_unit_free(ManyanCompUnit *_Owned _Nullable u);   /* one not built */
 /* Writes the code of the action of the n nodes, the root first, as the
    function name(void), returning 1; 0, writing nothing, out of memory. A
    statement it does not write is the checker's, through the api's gen. */

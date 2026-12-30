@@ -26168,8 +26168,10 @@ static int jit_building(void);
    on meanwhile. A short check builds nothing. Only the search builds:
    with workers, as it hands them a level, which they then take forked
    again. */
+static int ly_inferring, layout_lowering;
+
 static void jit_expanding(long idx) {
-    if (in_worker || (jit_builds > 12 && !jit_building())) return;
+    if (in_worker || (jit_after < 0 && (ly_inferring || layout_lowering)) || (jit_builds > 12 && !jit_building())) return;   /* by time, not where -comp's packed search runs or is yet to start */
     if (jit_after >= 0) {
         long at = jit_after;
         for (int i = 0; i < jit_builds; i++) at = at ? at * 4 : 1;
@@ -27635,6 +27637,19 @@ static int *ly_woff;   /* each variable's first word in a state's */
 static uint64_t *ly_storing;   /* the words ly_store packs in */
 static size_t ly_capstore;
 
+/* v's words in w, cleared: 0 if it does not pack, whatever error that raises. */
+static int ly_pack_quiet(Layout *l, Value *v, uint64_t *w) {
+    int64_t at = 0;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors, ok;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); ok = 0; }
+    else ok = ly_pack(l, v, w, &at);
+    handler = was, silent_errors = silent;
+    return ok;
+}
+
 static int ly_store(Buf *b, int i, Value *v) {
     Layout *l = layouts[i];
     if (!l) return 0;
@@ -27648,14 +27663,7 @@ static int ly_store(Buf *b, int i, Value *v) {
     if (ly_capstore < nw) ly_capstore = nw, ly_storing = xrealloc(ly_storing, nw * sizeof *ly_storing);
     uint64_t *w = ly_storing;
     memset(w, 0, nw * sizeof *w);
-    int64_t at = 0;
-    EvalState es = eval_save();
-    sigjmp_buf here, *was = handler;
-    int silent = silent_errors, ok;
-    handler = &here, silent_errors = 1;
-    if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); ok = 0; }
-    else ok = ly_pack(l, v, w, &at);
-    handler = was, silent_errors = silent;
+    int ok = ly_pack_quiet(l, v, w);
     if (ok) {
         put_tagged(b, 'P', i);
         buf_add(b, (const char *)w, bytes);
@@ -27769,7 +27777,7 @@ static Value *ly_unpacked_kept(const char **p) {
 /* MANYAN_LAYOUT=lower: an action whose every part lowers runs on the
    state's packed words and writes its successors' (docs/layout.md). */
 static int layout_lowering;
-static int ly_inferring;   /* -comp: a variable's layout to be inferred, once the search has run a while */
+static int ly_inferring;   /* -comp: the layouts to be inferred and the actions lowered, once the search has run a while */
 static clock_t ly_infer_from;
 static unsigned ly_infer_tick;
 
@@ -30318,7 +30326,8 @@ static void ly_gen(Ln *s, LyK *k) {
 
 static int ly_lowered(int a) { return layout_lowering && ly_acts && ly_acts[a]; }
 
-/* State idx's words: 0 if a value of it is not packed. */
+/* State idx's words, packed now if it was stored before the layouts were
+   (-comp's, as the check has run 0.2 s): 0 if a value of it does not pack. */
 static int ly_load(StateId idx) {
     if (ly_loaded == idx) return 1;
     if (!ly_woff) {
@@ -30338,11 +30347,14 @@ static int ly_load(StateId idx) {
     memset(ly_cw, 0, sizeof(uint64_t) * (size_t)ly_words);
     memset(ly_chashed, 0, (size_t)nvars);
     memset(ly_csummed, 0, (size_t)nvars);
-    const char *p = store.s + state_off(idx);
+    const char *p = store.s + state_off(idx), *q;
     for (int i = 0; i < nvars; i++) {
-        if (*p != 'P') return 0;
-        const char *q = p + 1;
-        if (get_int(&q) != i) return 0;
+        if (*p != 'P' || (q = p + 1, get_int(&q) != i)) {
+            Value **st = decode_state(idx);
+            memset(ly_cw, 0, sizeof(uint64_t) * (size_t)ly_words);
+            for (int j = 0; j < nvars; j++) if (!ly_pack_quiet(layouts[j], st[j], ly_cur[j])) return 0;
+            break;
+        }
         size_t bytes = (size_t)(layouts[i]->bits + 7) / 8;
         memcpy(ly_cur[i], q, bytes);
         p = q + bytes;
@@ -30666,8 +30678,10 @@ static int ly_compare_emit(void) {
 /* Action a from state idx, lowered: its successors emitted, 1; 0 if the
    engine is to generate it. */
 static int ly_compiled;
-static void ly_compile(void);
+static void ly_comp_write(void), ly_compile(void);
 static void ly_comp_load(int wait);
+static ManyanCompUnit *ly_unit;   /* the C written, for cc */
+static clock_t ly_unit_due;   /* when the check has run twice as long as cc would take */
 static ManyanCompBuild *ly_build;   /* -comp's, until cc is done */
 static unsigned ly_build_tick;
 static clock_t ly_comp_from;   /* when the first state was expanded, plus 1 */
@@ -30696,7 +30710,7 @@ static void ly_infer_due(void) {
     ly_inferring = 0;
     int each = layout_infer_late();
     for (int i = 0; i < nvars && each; i++) if (nsymmetry && ly_mixes(layouts[i])) layout_why[i] = "under SYMMETRY, a function of values of two kinds", each = 0;
-    if (each) layout_store = layout_lowering = ly_lower_each();
+    if (each) layout_store = layout_lowering = ly_lower_each(), ly_comp_from = ly_infer_from;   /* the build's time counted from the check's start */
     if (getenv("MANYAN_LAYOUT_STATS"))
         for (int i = 0; i < nvars; i++) {
             Buf b = {0};
@@ -30713,10 +30727,12 @@ static int ly_expand(StateId idx, int a) {
     }
     LyAct *la = ly_acts[a];
     if (!la || !ly_load(idx)) return 0;
-    if (comp_on && !ly_compiled) {   /* as -jit's: once the check has run 0.2 s, so that a short one builds nothing */
+    if (comp_on && !ly_compiled) {   /* written once the check has run 0.2 s, built once twice as long as cc would take, as the JIT's */
         if (!ly_comp_from) ly_comp_from = clock() + 1;
-        if (ly_comp_wait || (!(++ly_build_tick & 1023) && clock() - ly_comp_from >= CLOCKS_PER_SEC / 5)) ly_compile(), ly_comp_load(ly_comp_wait);
-    } else if (ly_build && !(++ly_build_tick & 1023)) ly_comp_load(0);
+        if (ly_comp_wait) ly_comp_write(), ly_compile(), ly_comp_load(1);
+        else if (!(++ly_build_tick & 1023) && clock() - ly_comp_from >= CLOCKS_PER_SEC / 5) ly_comp_write();
+    } else if (ly_unit && !(++ly_build_tick & 1023) && clock() >= ly_unit_due) ly_compile();
+    else if (ly_build && !(++ly_build_tick & 1023)) ly_comp_load(0);
     if (la->first && !layout_comparing) {   /* false as its rank was found before: no successor, as gen finds */
         Ln *f = la->first, *at = f->a[0]->a[0];
         int64_t off = at->k;
@@ -30867,11 +30883,13 @@ static char *ly_build_made, *ly_build_imade;
 static int ly_build_ninv;
 
 static void ly_comp_abandon(void) {
+    if (ly_unit) manyan_comp_unit_free(ly_unit), ly_unit = NULL, xfree(ly_build_made), xfree(ly_build_imade);
     if (ly_build) manyan_comp_abandon(ly_build), ly_build = NULL, xfree(ly_build_t), xfree(ly_build_made), xfree(ly_build_imade);
 }
 
-/* The lowered actions as C, given to cc in the background. */
-static void ly_compile(void) {
+/* The lowered actions as C, for cc, which takes about 1/16 s and 8 us a
+   byte of it. */
+static void ly_comp_write(void) {
     ly_compiled = 1;
     int64_t *bits = xcalloc((size_t)nvars + 1, sizeof *bits);
     for (int i = 0; i < nvars; i++) bits[i] = layouts[i]->bits;
@@ -30900,17 +30918,25 @@ static void ly_compile(void) {
         for (int j = 0; j < n; j++) xfree(c[j].a), xfree(c[j].dom);
         xfree(c);
     }
+    ly_unit = u, ly_build_made = made, ly_build_imade = imade, ly_build_ninv = ninv;
+    ly_unit_due = ly_comp_from + 2 * (CLOCKS_PER_SEC / 16 + (clock_t)(manyan_comp_unit_size(u) * CLOCKS_PER_SEC / 125000));
+}
+
+/* The C written, given to cc in the background. */
+static void ly_compile(void) {
+    if (!ly_unit) return;
     ManyanCompTable nodes = {0};
-    ly_build = manyan_comp_build_unit(u, &nodes);
+    ly_build = manyan_comp_build_unit(ly_unit, &nodes);
+    ly_unit = NULL;
     void **t = xcalloc(nodes.n + 1, sizeof *t);
     for (size_t i = 0; i < nodes.n; i++) t[i] = (void *)nodes.t[i];
     free(nodes.t);
     if (!ly_build) {
         fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
-        xfree(t), xfree(made), xfree(imade);
+        xfree(t), xfree(ly_build_made), xfree(ly_build_imade);
         return;
     }
-    ly_build_t = t, ly_build_made = made, ly_build_imade = imade, ly_build_ninv = ninv;
+    ly_build_t = t;
 #if FORKS
     catch_ends();   /* which stops it with the check */
 #endif
@@ -30969,7 +30995,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);
@@ -57521,7 +57547,9 @@ static int check_model(const ManyanOptions *o) {
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL && !(nsymmetry && ly_mixes(layouts[i]));
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
-        if (!ly_set && !layout_lowering) layout_store = 0, ly_inferring = !checkpoint_minutes && !recover_from;   /* -comp: values packed only for the code, once each variable has a layout; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
+        /* -comp: values packed only for the code, as the check has run 0.2 s, each variable's layout given or inferred by then, so that a short check is the engine's; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
+        int late = !checkpoint_minutes && !recover_from;
+        if (!ly_set && (!layout_lowering || late)) layout_store = layout_lowering = 0, ly_inferring = late;
     }
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);

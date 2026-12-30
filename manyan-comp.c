@@ -192,6 +192,14 @@ ManyanCompUnit *_Owned _Nullable manyan_comp_unit(int nvars, const int64_t *__co
     return u;
 }
 
+size_t manyan_comp_unit_size(const ManyanCompUnit *u) { return u->code.n + u->protos.n + u->keys.n; }
+
+void manyan_comp_unit_free(ManyanCompUnit *_Owned _Nullable u) {
+    if (!u) return;
+    free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
+    free(u);
+}
+
 static Var *var(ManyanCompUnit *u, int64_t v) {
     if (!u->vars || v < 0 || v >= u->nvars) abort();
     return &u->vars[v];
@@ -837,8 +845,7 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned 
     free(_Take(t->t));
     t->n = (size_t)n;
     t->t = table;
-    free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
-    free(u);
+    manyan_comp_unit_free(u);
     ManyanCompBuild *_Owned _Nullable b = build(&c);
     free(_Take(c.s));
     return b;
