@@ -222,8 +222,15 @@ def pin_from_cache(m, sites):
     d.mkdir()
     m.index(archive(m.base, "tlc", "9.0.0"))
     m.run("-backend-pin", "tlc@1.0.0", cwd=d, status=255, says=["does not name"])
-    # asked again, A's build replaces B's
+    # asked again, A's build replaces B's; a run pinned to B's does not use it
     m.run("-backend-install", "tlc", cwd=da)
+    m.run("-backend", "tlc", "Spec", cwd=db, status=255, says=["not the pin's"])
+    # a pin that cannot record its registry names the commands that do
+    dn = project(m, "no-lock", a)
+    manifest = json.loads((dn / "tlasm.json").read_text())
+    (dn / "tlasm.json").write_text(json.dumps(dict(manifest, dependencies={"dep": {"path": "dep"}})))
+    m.run("-backend-pin", "tlc@1.0.0", cwd=dn, says=["`manyan -lock`", "`manyan -backend-pin tlc@1.0.0`"])
+    check(not (dn / "tlasm.lock").exists(), "a pin made a lock of no packages")
     check([i["sha256"] for i in installed_from(m, "tlc")] == [ea["sha256"]], installed_from(m, "tlc"))
     wipe(m)
 

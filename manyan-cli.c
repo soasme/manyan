@@ -3934,7 +3934,7 @@ static int bk_run(int argc, char **argv) {
 /* tlasm.lock's "backends": where each pin came from, looked at first by a
    pinned install. A project with dependencies and no lock yet gets none, which
    -sync -frozen would take for a lock of no packages. */
-static void reg_lock_write(const char *root, CliJson *manifest, const char *name, const char *registry, CliJson *sha) {
+static void reg_lock_write(const char *root, CliJson *manifest, const char *name, const char *version, const char *registry, CliJson *sha) {
     char *path = tl_cat("%stlasm.lock", root), *text = tl_read_manifest(path);
     CliJson *lock = text ? tl_parse(text, path) : NULL;
     if (!registry) return;
@@ -3943,7 +3943,7 @@ static void reg_lock_write(const char *root, CliJson *manifest, const char *name
         for (int i = 0; i < 3; i++) {
             CliJson *d = cli_json_get(manifest, keys[i]);
             if (d && d->n) {
-                fprintf(stderr, "manyan: the registry is not recorded: run manyan -lock, then pin again\n");
+                fprintf(stderr, "manyan: the registry is not recorded: run `manyan -lock`, then `manyan -backend-pin %s@%s`\n", name, version);
                 return;
             }
         }
@@ -4030,7 +4030,7 @@ static void bk_pin_write(const char *name, const char *version) {
     tl_set(b, name, p);
     tl_save_json(path, m);
     printf("%s: %s %s\n", path, name, c.version);
-    reg_lock_write(root ? root : "", m, name, from ? from : bk_beside(""), h);
+    reg_lock_write(root ? root : "", m, name, c.version, from ? from : bk_beside(""), h);
 }
 
 /* Versions newest first: runs of digits as numbers, and a version before
