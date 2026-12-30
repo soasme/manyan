@@ -138,6 +138,8 @@ test-spec: manyan
 	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
 	python3 tests/distributed_port.py ./manyan
+	python3 tests/distributed_fpstop.py ./manyan
+	python3 tests/distributed_refused.py ./manyan
 	python3 tests/partitions.py ./manyan
 
 # tests/corpus: an expression a case over the standard and CommunityModules'
@@ -160,8 +162,13 @@ $(OBJDIR)/manyan-cancel: tests/cancel.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/cancel.c $(LIB_SRC) $(LDLIBS) -o $@
 
-test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel
+$(OBJDIR)/manyan-host-signals: tests/host_signals.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/host_signals.c $(LIB_SRC) $(LDLIBS) -o $@
+
+test-result: $(OBJDIR)/manyan-result $(OBJDIR)/manyan-cancel $(OBJDIR)/manyan-host-signals
 	cd tests/cancel && ../../$(OBJDIR)/manyan-cancel
+	cd tests/host_signals && ../../$(OBJDIR)/manyan-host-signals
 	python3 tests/spec_runner.py $(OBJDIR)/manyan-result --strict
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-result -workers 4 -result result.json" --strict
 
