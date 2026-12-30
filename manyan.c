@@ -27533,6 +27533,7 @@ static Value *ly_unpacked_kept(const char **p) {
 /* MANYAN_LAYOUT=lower: an action whose every part lowers runs on the
    state's packed words and writes its successors' (docs/layout.md). */
 static int layout_lowering;
+static int layout_unasked;   /* -comp's own: given up where no action lowers */
 
 /* Ids: the values lowered code handles, interned once and for good, each
    as it is written (an encoding), with the class of the value it is: two
@@ -30048,7 +30049,11 @@ static void expanding_values(void);
 static int ly_expand(StateId idx, int a) {
     if (!ly_acts) {
         ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
-        for (int i = 0; i < nactions; i++) ly_acts[i] = ly_lower_action(&actions[i]);
+        int any = 0;
+        for (int i = 0; i < nactions; i++) any |= !!(ly_acts[i] = ly_lower_action(&actions[i]));
+        /* -comp, and no action for the code: a state is stored as without it,
+           which costs less than packing it; those packed already unpack */
+        if (!any && layout_unasked) layout_lowering = layout_store = 0;
     }
     LyAct *la = ly_acts[a];
     if (!la || !ly_load(idx)) return 0;
@@ -30298,7 +30303,7 @@ static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
     LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_unasked); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
@@ -56764,6 +56769,7 @@ static int check_model(const ManyanOptions *o) {
         int all = 1;
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
         layout_lowering = strcmp(ly, "store") && all;
+        layout_unasked = !ly_set;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
         if (!ly_set && !layout_lowering) layout_store = 0;   /* -comp: values packed only for the code, which a model that does not lower has none of */
     }
@@ -56780,7 +56786,7 @@ static int check_model(const ManyanOptions *o) {
         fprintf(stderr, "manyan: warning: with %s, the coordinator checks the model alone\n", o->symbolic ? "-symbolic" : "-simulate"), dist_port = NULL;
     status = o->symbolic ? symbolic() : o->simulate ? simulate(o) : search();
     if (layout_checking) layout_check_report();
-    if (layout_lowering && getenv("MANYAN_LAYOUT_STATS")) layout_lower_report();
+    if ((layout_lowering || layout_unasked) && getenv("MANYAN_LAYOUT_STATS")) layout_lower_report();
     handler = NULL;
     if (dump_file) dump_close();
     stop_workers();
