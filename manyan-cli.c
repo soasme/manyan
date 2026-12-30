@@ -1943,16 +1943,12 @@ static void tl_set(CliJson *j, const char *__null_terminated _Nullable key, CliJ
     cli_append(j, key ? tl_string(key) : NULL, v);
 }
 
-__unsafe static void tl_unset(CliJson *j, const char *__null_terminated key) { __unsafe {
-    int i = cli_json_index(j, key, (int)strlen(key));
-    if (i == j->n) return;
-    j->n--;
-    for (; i < j->n; i++) {
-        CliJson **v = __unsafe_forge_bidi_indexable(CliJson **, j->v, (size_t)(j->n + 1) * sizeof(CliJson *));
-        CliJson **keys = __unsafe_forge_bidi_indexable(CliJson **, j->keys, (size_t)(j->n + 1) * sizeof(CliJson *));
-        v[i] = v[i + 1], keys[i] = keys[i + 1];
-    }
-}}
+/* The object j without key. */
+static CliJson *tl_without(const CliJson *j, const char *__null_terminated key) {
+    CliJson *__single out = tl_json('o');
+    for (int i = 0; i < j->n; i++) if (strcmp(cli_json_key(j, i), key)) tl_set(out, cli_json_key(j, i), cli_json_at(j, i));
+    return out;
+}
 
 /* Whether a and b are the same JSON, in any order of keys. */
 static int tl_same(CliJson *a, CliJson *b) {
@@ -3483,10 +3479,9 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
 #if FORKS
         backends = bk_sync(root, locked || frozen ? was : pins, was, install, locked || frozen);
 #endif
-        if (stale) {
+        if (stale && lock) {
             if (backends) tl_set(lock, "backends", backends);
-            else tl_unset(lock, "backends");
-            tl_save_json(lock_path, lock);
+            tl_save_json(lock_path, backends ? lock : tl_without(lock, "backends"));
         }
         int modules = tl_open_modules(dir);
         if (modules >= 0) tl_sweep(modules, &old, &old), close(modules);
@@ -3562,10 +3557,9 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     if (install) tl_install(dir, root, &ps, &old, current, files, 2);
     else
         for (int i = 0; i < 2; i++) if (files[i].path) tl_save_text(files[i].path, &files[i].text);
-    if (current && stale) {
+    if (current && stale && lock) {
         if (backends) tl_set(lock, "backends", backends);
-        else tl_unset(lock, "backends");
-        tl_save_json(lock_path, lock);
+        tl_save_json(lock_path, backends ? lock : tl_without(lock, "backends"));
     }
     const char *__null_terminated did = "locked", *__null_terminated many = "";
     if (install) did = "installed";
