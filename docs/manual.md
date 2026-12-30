@@ -1193,7 +1193,11 @@ Not supported, by decision, each for the reason given:
   the search ends; with `-lncheck final` only a finite counterexample stops
   it). A violation the first check finds is not reported there
   but at 8192 states, so that an invariant or a deadlock failing before is
-  reported instead, as TLC reports it where no progress report has come. A violation is looked for during the search only where every
+  reported instead, as TLC reports it where no progress report has come. The 8192 is
+  measured (racknerd, `-workers 1`): of the arena's 99 models with a
+  `PROPERTY`, TLC is still running at its first check, 3 s in, on 41, and has
+  expanded by then 273 states at the tenth percentile, 2694 at the median and
+  10863 at the ninetieth; 8192 covers 4 in 5 of them. A violation is looked for during the search only where every
   property and fairness condition depends on the states alone: with one that
   reads `TLCGet` or `TLCSet`, draws a random value or prints, Manyan checks
   them once the search ends, as a state not yet expanded has no
