@@ -326,6 +326,8 @@ MUTANTS = [
      'pure ((← show_ p).shut, ← show_ a)', 'pure ((← show_ p).s, ← show_ a)'),
     ("a parameter named as a definition not named apart", 'Manyanlib/Ref/Check.lean',
      'if clash.isEmpty then (x, ps, e) else', 'if true then (x, ps, e) else'),
+    ("a definition of an operator of the language renamed, not its uses", 'Manyanlib/Check.lean',
+     '(if xs.contains x then new x else x, ps, r ps e)', '(if xs.contains x then new x else x, ps, e)'),
     ("STRING not of constant level", 'Manyanlib/Ref/Sem.lean',
      '!c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x', '!c.w.vars.contains x && ["Nat", "Int", "BOOLEAN"].contains x'),
 ]
