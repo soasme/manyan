@@ -528,6 +528,24 @@ def unknown_fields(manyan, base):
     p.run("-add", lib.url)
     got = json.loads((p.dir / "tlasm.json").read_bytes().decode())
     check({k: got[k] for k in extra} == extra, f"the manifest's unknown fields: {got}")
+    # a key and a value keep a NUL and a lone surrogate, written as read (#1656)
+    odd = {"a\0b": "\ud800", "c\udc00": 1}
+    (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, **odd, "dependencies": {}}))
+    p.run("-add", lib.url)
+    got = json.loads((p.dir / "tlasm.json").read_bytes().decode())
+    check({k: got.get(k) for k in odd} == odd, f"keys and values: {got}")
+    # bytes that are not UTF-8 are written back as they are, none lost: what
+    # only begins like a surrogate, and a high and a low one side by side
+    for raw in (b"\xed\xa4A", b"\xed\xa0\x80\xed\xb0\x80", b"\xed\xa4"):
+        (p.dir / "tlasm.json").write_bytes(b'{"tlasm": 1, "note": "' + raw + b'", "dependencies": {}}')
+        p.run("-add", lib.url)
+        check(b'"' + raw + b'"' in (p.dir / "tlasm.json").read_bytes(), f"{raw} became {(p.dir / 'tlasm.json').read_bytes()}")
+    # a NUL byte ends no file: what follows it is refused too (#1657)
+    for name in ("tlasm.json", "tlasm.lock"):
+        had = (p.dir / name).read_bytes()
+        (p.dir / name).write_bytes(had + b"\0NOT JSON")
+        p.fails("-sync", says=["is not valid JSON"])
+        (p.dir / name).write_bytes(had)
 
 
 def models(manyan, base):
@@ -1229,7 +1247,9 @@ def forge(manyan, base):
     tools.mkdir()
     for tool in ("curl", "tar", "gzip", "rm"):   # all a Manyan built without the libraries runs
         os.symlink(shutil.which(tool), tools / tool)
-    lib, mods, crlf = Repo(base, "lib"), Repo(base, "mods"), Repo(base, "crlf")
+    lib, mods, crlf, link = Repo(base, "lib"), Repo(base, "mods"), Repo(base, "crlf"), Repo(base, "link")
+    os.symlink("/dev/zero", link.work / ".gitattributes")   # read, it would never end (#1658)
+    outward = link.commit({"Link.tla": module("Link")}, "v1.0.0")
     old = lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
     new = lib.commit({"Lib.tla": module("Lib", "New == 1")}, "v1.1.0", annotated=True)
     head = mods.commit({"modules/Mod.tla": module("Mod"), "Root.tla": module("Root")})
@@ -1272,6 +1292,7 @@ def forge(manyan, base):
     publish("github.com", "o/linked", linked, [pointed])
     for path, repo, commit in hidden:
         publish("github.com", path, repo, [commit])
+    publish("github.com", "o/link", link, [outward])
     env = {**ENV, "MANYAN_TLASM_FORGE": f"file://{web}", "PATH": str(tools)}
 
     def run(p, *args, status=0, says=()):
@@ -1331,9 +1352,9 @@ def forge(manyan, base):
         hashes = [p.read("tlasm.lock")["packages"][name]["hash"] for p in (over, direct)]
         check(hashes[0] == hashes[1], f"{name}: the two hashes: {hashes}")
 
-    # what only git can read needs it: another host, ssh, and attributes that
-    # change what an archive holds
-    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none"]):
+    # what only git can read needs it: another host, ssh, attributes that
+    # change what an archive holds, and a link out of one
+    for i, url in enumerate(["https://example.org/o/lib.git", "git@github.com:o/lib.git", "https://github.com/o/crlf", "https://github.com/o/none", "https://github.com/o/link"]):
         q = Project(manyan, base, f"q{i}", {"lib" if "crlf" not in url else "crlf": {"git": url, "version": "^1.0.0"}})
         run(q, "-sync", status=255, says=[f"{url} needs git, which is not on PATH"])
 

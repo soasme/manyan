@@ -21,7 +21,7 @@ STEPS = []
 
 def load(path):
     try:
-        value = json.loads(path.read_bytes())
+        value = json.loads(path.read_bytes().decode("utf-8", "surrogateescape"))   # bytes manyan keeps (#1656)
     except (OSError, ValueError):
         return None
     return value if isinstance(value, dict) else None

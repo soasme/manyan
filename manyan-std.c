@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -280,7 +281,7 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     size_t len[2] = {0, 0};
     struct pollfd fds[2] = {{out[0], POLLIN, 0}, {err[0], POLLIN, 0}};
     for (int open = 2; open;) {
-        poll(fds, 2, -1);
+        if (poll(fds, 2, -1) < 0) continue;   /* a signal: the revents are the last ones */
         for (int i = 0; i < 2; i++) {
             if (fds[i].fd < 0 || !fds[i].revents) continue;
             char chunk[4096];
@@ -524,10 +525,22 @@ static ManyanValue *io_serialize(ManyanCall *call, ManyanValue **a) {
     Bytes b = {0};
     put_value(call, &b, a[0]);
     int zip = manyan_is_true(a[2]);
-    FILE *f = zip ? popen(gzip_command(path, 1), "w") : fopen(path, "wb");
+    /* Opened first also for gzip: what cannot be written is told as such, not
+       by the shell. */
+    FILE *f = fopen(path, "wb");
+    if (zip && f) fclose(f), f = popen(gzip_command(path, 1), "w");
+#ifdef SIGPIPE
+    void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);   /* a gzip that stopped fails a write, as a full disk */
+#endif
     int ok = f && fwrite(b.s, 1, b.n, f) == b.n, err = errno;
-    if (f && (zip ? pclose(f) != 0 : fclose(f) != 0) && ok) ok = 0, err = errno;
-    if (!ok) manyan_throw(call, "java.io.FileNotFoundException: %s (%s)", path, strerror(err));
+    if (f) {
+        int status = zip ? pclose(f) : fclose(f);
+        if (status && ok) ok = 0, err = zip && status != -1 ? EIO : errno;   /* gzip's failure sets no errno */
+    }
+#ifdef SIGPIPE
+    signal(SIGPIPE, pipe_was);
+#endif
+    if (!ok) manyan_throw(call, "%s (%s)", path, strerror(err));
     return manyan_bool(1);
 }
 
@@ -645,7 +658,7 @@ static ManyanValue *io_deserialize(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path);
     int zip = manyan_is_true(a[1]);
     FILE *f = zip ? popen(gzip_command(path, 0), "r") : fopen(path, "rb");
-    if (!f) manyan_throw(call, "java.io.FileNotFoundException: %s (%s)", path, strerror(errno));
+    if (!f) manyan_throw(call, "%s (%s)", path, strerror(errno));
     Bytes b = {0};
     for (int c; (c = getc(f)) != EOF;) put_u8(&b, (unsigned)c);
     if (zip ? pclose(f) != 0 : fclose(f) != 0) manyan_throw(call, "java.io.IOException: %s cannot be read", path);
@@ -821,11 +834,24 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
     size_t n;
     const char *text = manyan_string_value(payload, &n), *path = manyan_string_value(file, NULL);
     int fd = open(path, flags, 0644);
-    int written = fd >= 0 && write(fd, text, n) == (ssize_t)n, err = errno;
+    int err = fd < 0 ? errno : 0;
+    /* A write cut short says why at the next. */
+    for (size_t at = 0; !err && at < n; ) {
+        ssize_t took = write(fd, text + at, n - at);
+        if (took > 0) at += (size_t)took;
+        else err = took < 0 ? errno : ENOSPC;
+    }
     if (fd >= 0) close(fd);
-    if (written) return exec_record(0, "Finish writing to the file with success!", 40, "");
+    if (!err) return exec_record(0, "Finish writing to the file with success!", 40, "");
+    /* TLC's: Java's exception, which names the file where it cannot open it */
+    const char *is = err == ENOENT ? "NoSuchFileException" : err == EACCES || err == EPERM ? "AccessDeniedException"
+                   : err == EEXIST ? "FileAlreadyExistsException" : "FileSystemException";
     char message[4096];
-    snprintf(message, sizeof message, "Serialize error writing to the file: %s: %s", path, strerror(err));
+    if (fd >= 0)
+        snprintf(message, sizeof message, "Serialize error writing to the file: java.io.IOException: %s", strerror(err));
+    else
+        snprintf(message, sizeof message, "Serialize error writing to the file: java.nio.file.%s: %s%s%s", is, path,
+                 strcmp(is, "FileSystemException") ? "" : ": ", strcmp(is, "FileSystemException") ? "" : strerror(err));
     return exec_record(1, "", 0, message);
 }
 
@@ -1851,6 +1877,18 @@ static long position(ManyanValue *set, ManyanValue *v) {
     return -1;
 }
 
+/* Whether v is in set, by the comparisons TLC's search makes, which an error
+   names: v with the upper of two middle elements. */
+static int member_as_tlc(ManyanValue *set, ManyanValue *v) {
+    for (size_t lo = 0, hi = manyan_size(set); lo < hi;) {
+        size_t m = lo + (hi - lo) / 2;
+        int c = manyan_compare(v, manyan_element(set, m));
+        if (!c) return 1;
+        if (c > 0) lo = m + 1; else hi = m;
+    }
+    return 0;
+}
+
 static size_t root(size_t *parent, size_t i) {
     while (parent[i] != i) i = parent[i] = parent[parent[i]];
     return i;
@@ -1925,8 +1963,8 @@ static ManyanValue *connected(ManyanCall *call, ManyanValue **a, int undirected)
     ManyanValue *nodes, *edges;
     const char *kind = undirected ? "undirected graph" : "graph";
     to_nodes(call, "AreConnectedIn", "third", kind, a[2], &nodes, &edges);
+    if (!member_as_tlc(nodes, a[0]) || !member_as_tlc(nodes, a[1])) return manyan_bool(0);
     long m = position(nodes, a[0]), n = position(nodes, a[1]);
-    if (m < 0 || n < 0) return manyan_bool(0);
     if (m == n) return manyan_bool(1);
     edges = graph_edges(call, "AreConnectedIn", "third", kind, a[2]);
     Arcs arcs = arcs_of(nodes, edges, 0, undirected);
