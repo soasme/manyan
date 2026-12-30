@@ -31220,13 +31220,17 @@ static void cov_assigns(Expr *e, int depth) {
     }
 }
 
+/* Whether TLC reads the substitute x once a state in a property: a variable's
+   name or an operator's application. */
+static int cov_cached_subst(Expr *x) { return x->kind == K_DECL || x->kind == K_CALL; }
+
 static void cov_walk(Expr *e, Cov *up, int kept) {
     if (!e || ncov > COV_MOST) return;
     Cov *n = up;
     if (!cov_out(e)) {
         n = cov_add(up, e);
         Expr *x = e->kind == K_EQ || e->kind == K_IN ? e->args[0] : NULL;
-        n->primed = n->root->rel == 'N' && ((x && e->assigns) || (kept == 1 && cov_var(e)) || kept == 2);
+        n->primed = (x && e->assigns) || (n->root->rel == 'N' && ((kept == 1 && cov_var(e)) || kept == 2));
         n->unchanged = e->kind == K_UNCHANGED;
         n->kept = kept && cov_var(e);
     }
@@ -31247,7 +31251,7 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
                 cov_walk(x, n, 0);
                 /* a compound substitute is kept by its value; a name is evaluated here at each use */
                 if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
-                if (x->kind == K_DECL && n->last != before && n->root->rel == 'P') n->last->cached = 1;
+                if (cov_cached_subst(x) && n->last != before && n->root->rel == 'P') n->last->cached = 1;
             }
         /* fall through */
     case K_CALL: {
@@ -31320,7 +31324,7 @@ static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name) {
                     Expr *x = pred->defs[i]->subst_expr[j];
                     Cov *before = r->last;
                     cov_walk(x, r, 0);
-                    if (rel == 'P' && x->kind == K_DECL && r->last != before) r->last->cached = 1;
+                    if (rel == 'P' && cov_cached_subst(x) && r->last != before) r->last->cached = 1;
                 }
         if (!r->def && rel != 'P') r->def = pred->def, r->name = pred->def->name;
         pred = pred->def->body;
@@ -31478,6 +31482,11 @@ static int ncov_args;
 
 static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     Def *d = e->def->replacement ? e->def->replacement : e->def;
+    if (e->kind == K_PARAMCALL && d->kind == D_PARAM) {   /* an operator passed in: its own parameters */
+        Env *op = env_find(c.env, d);
+        if (!op || !op->v || op->v->kind != V_OPER) return;
+        d = op->v->u.op.def;
+    }
     if (d->kind != D_OP || d->native) return;
     int first = ncov_args;
     for (int i = 0; i < e->n && i < d->nparams && ncov_args < (int)(sizeof cov_args / sizeof *cov_args); i++) {
@@ -31529,7 +31538,7 @@ static void cov_fcnset(Cov *n, Expr *e, Value *v) {
 /* A LET definition's value, as TLC's, at a reference e made from n: of a
    LET of an action, the definition's evaluated each time, there; of
    another, evaluated once where the LET is. Returns 0 if neither. */
-static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
+static int cov_let(Expr *e, Ctx c, Cov *at, Cov *n, Value **v) {
     Env *b = env_find(c.env, e->def);
     if (!b || !b->e || e->def->kind == D_FCN) return 0;   /* a function: made of its bounds, not its body */
     for (int i = 0; i < ncov_lets; i++) {
@@ -31541,6 +31550,7 @@ static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
         }
     }
     Cov *let = cov_find(at, b->e);
+    if (!let && n) let = cov_find(n, b->e);   /* of a LET split apart into actions: under the reference */
     cov_at = let && let->up ? let->up : at;
     *v = force(b);
     return 1;
@@ -31585,7 +31595,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
     int held = ncov_args;
     switch (e->kind) {
     case K_CALL:
-        if (e->def->local == 2 && !e->n && cov_let(e, c, at, &v)) {
+        if (e->def->local == 2 && !e->n && cov_let(e, c, at, n, &v)) {
             cov_at = at;
             return v;
         }
@@ -31707,7 +31717,8 @@ static int cov_rest(Cov *leaf, Cont *k) {
     cov_at = at;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
+    /* ENABLED counts none: only what is evaluated under it */
+    if (!gen_init && gen_emit != enabled_emit && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
