@@ -15564,8 +15564,16 @@ static __attribute__((noinline)) Value *ev_apply(Expr *e, Ctx c) {
     return f ? fcn_apply(f, key, e) : fcndef_apply(e->args[0]->def, dom, key, c);
 }
 
+/* A lazy function a field is selected from, which TLC makes whole first. */
+static __attribute__((cold, noinline)) Value *lambda_record(Value *f) {
+    Value *g = realize_lambda(f);
+    if (g->kind == V_LAMBDA) fail("Attempted to compute the number of elements in the overridden value %s.", pretty(g->u.l.a));   /* infinite */
+    return g;
+}
+
 static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     Value *r = eval(e->args[0], c);
+    if (r->kind == V_LAMBDA) r = lambda_record(r);
     if (!is_fcn(r)) fail_at(e, "Attempted to select field \"%s\" from a non-record value %s", S(e->op), pretty(r));
     Value *field = mk_str(e->op);
     if (r->made == MADE_RECORD) {
