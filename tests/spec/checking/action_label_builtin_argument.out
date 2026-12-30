@@ -1,0 +1,12 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Dark is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+lamp = <<>>
+
+State 2: <Drive(<Java Method: public static tlc2.value.impl.Value tlc2.module.Sequences.Concat(tlc2.value.impl.Value,tlc2.value.impl.Value)>) line 5, col 19 to line 5, col 57 of module action_label_builtin_argument>
+lamp = <<1, 2>>
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12

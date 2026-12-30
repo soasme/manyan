@@ -1447,8 +1447,8 @@ def options_differ(engine, tlc):
         for o in sorted(set(re.findall(r"^\s+(-\w+)", usage, re.M))):
             if f"`{o}`" in left_out:
                 continue
-            refused = subprocess.run(engine + [o, "1", "1", "1"], cwd=directory, capture_output=True, text=True).stderr
-            if f"unknown option {o}\n" in refused:
+            refused = subprocess.run(engine + [o, "1", "1", "1"], cwd=directory, capture_output=True, text=True).stdout
+            if f"Error: unrecognized option: {o}\n" in refused:
                 found.append(f"{o}: TLC takes it; the engine does not, and the manual's Limitations do not say why")
                 continue
             if not re.search(rf"\[{o} \w+\]", usage):   # an option of one argument

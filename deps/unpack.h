@@ -147,6 +147,30 @@ static const char *unpack_place(struct archive_entry *e, const char *root)
     return NULL;
 }
 
+/* Whether the tar in file, decompressed, ends as a tar does, in two blocks
+ * of zeros. libarchive reads one cut between entries as a whole one. */
+static int unpack_ended(const char *file)
+{
+    struct archive *in = archive_read_new();
+    struct archive_entry *e;
+    char buf[65536];
+    uint64_t total = 0, zeros = 0;
+    la_ssize_t n = -1;
+    archive_read_support_format_raw(in);
+    archive_read_support_filter_gzip(in);
+    if (archive_read_open_filename(in, file, sizeof buf) == ARCHIVE_OK &&
+        archive_read_next_header(in, &e) == ARCHIVE_OK)
+        while ((n = archive_read_data(in, buf, sizeof buf)) > 0) {
+            total += (uint64_t)n;
+            la_ssize_t last = n;
+            while (last > 0 && !buf[last - 1])
+                last--;
+            zeros = last ? (uint64_t)(n - last) : zeros + (uint64_t)n;
+        }
+    archive_read_free(in);
+    return n == 0 && total % 512 == 0 && zeros >= 1024;
+}
+
 /* 0, or 1 with the reason in error. dir must exist. What was unpacked before
  * the refused entry stays: unpack into a directory of its own. */
 static int unpack(const char *file, const char *dir, char *error, size_t size)
@@ -206,6 +230,8 @@ static int unpack(const char *file, const char *dir, char *error, size_t size)
         if (!why && archive_write_finish_entry(out) != ARCHIVE_OK)
             why = archive_error_string(out);
     }
+    if (!why && (archive_format(in) & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_TAR && !unpack_ended(file))
+        why = "a tar with no end: it is cut short";
     for (size_t i = 0; !why && i < nlinks; i++)
         if (!unpack_stays(root, links[i]))
             why = "a symlink leaves the directory";
