@@ -1091,3 +1091,40 @@ SetArgsBad
 assumption 1 proved as written
 assumption 2 proved as written
 assumption 3 proved as written
+HigherOrder2
+invariant Inv proved as written
+deadlock proved as written
+HigherOrder2Bad
+invariant Inv proved as written
+deadlock proved as written
+LambdaLet
+invariant Inv proved as written
+deadlock proved as written
+LambdaLetBad
+invariant Inv proved as written
+deadlock proved as written
+FcnLazyArg
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 5 not proved: [i \in Nat |-> i + 1] is not of the fragment
+FcnLazyArgBad
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyEq
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyEqBad
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyEqOpen
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyRcd
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 6 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyRcdBad
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
