@@ -223,9 +223,12 @@ instantiated module declares are not checked.
 `I!D` is `D` with the
 substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
 `I(k) == INSTANCE N WITH v <- e` with `p` for `k`. A standard
-module's operator `N` uses is `unknown` where the instancing module
-defines or declares one of that name, which `I!D` would take for it
-(`InstStd`). But an `ENABLED`,
+module's operator `N` uses is still that operator where the root module
+defines or declares one of that name (`InstStd`, `InstStdConst`,
+`InstStdExt`): the root's is read as `$user!x`, as `userOps` reads a definition of one,
+and the configuration's `x <- D` as `$user!x <- D`. It is `unknown` where an instanced
+module has such a name itself, or the configuration names it `[M] x`, or an earlier
+instance defines it. But an `ENABLED`,
 `WF_v` or `SF_v` of `N` is as Specifying Systems (§17.5.3, §17.8) has
 `I!(ENABLED A)`: `N`'s definitions expanded, each *primed* occurrence of
 `v` in `A` (under `'`, `UNCHANGED`, or `[A]_v`'s `v`) is a next value
@@ -387,7 +390,8 @@ model, `F` and `G` read by `tden`, where `whileOk?` covers them;
 `tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`). Where that gives no
 answer (another form, a `CONSTRAINT`, an `F` no state satisfies), an
 unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
-`model_whilePlus_of_property`), and is unknown otherwise.
+`model_whilePlus_of_property`; a `CASE` of temporal formulas in `G`, its guards found to leave no value
+open at each step the search reaches, `tests/ref/ArrowCase`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
 of a specification is of the conjuncts of the parts TLC splits it into at `/\`
@@ -1258,8 +1262,9 @@ or set ref keeps unevaluated (`tests/ref`):
   and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
   `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
-  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == ...`,
-  `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values), and
+  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == IF n = 0 ...`, or by strong recursion,
+  `fib[n \in Nat] == IF n < 2 THEN n ELSE fib[n - 1] + fib[n - 2]`: `f` applied only at `n - j`, `1 <= j <= c`, below
+  `IF n < c`; `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values, `natRecK_fix`), and
   `model_assume_lazy` is `model_assume_holds` for it (`assumeReport`'s second branch, a plain `proved`, not `as
   written`: the module as written is not read). `model_invariant_lazy` is `model_invariant_holds` for an invariant
   `invL?` accepts (`lazyE?` of it, or of the body of a name for it), the same conclusion, differing only in that premise;

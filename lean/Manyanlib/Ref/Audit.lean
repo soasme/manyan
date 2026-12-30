@@ -229,7 +229,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.canon_sound Spec.Model.ev_sound Spec.Model.sem_sound
 #assert_axioms Spec.Model.recfcn_rep Spec.Model.recfcn_app Spec.Model.app_agree Spec.Model.isFinite_rep
 #assert_axioms Spec.Model.selectOf_seq Spec.Model.select_rep Spec.Model.preludeScope_select
-#assert_axioms Spec.Model.natRec_fix Spec.Model.den_pred Spec.Model.natRec_rep Spec.Model.natRec_eval
+-- A recursive function over `Nat` by strong recursion, `IF x < c THEN a ELSE b` with `f` applied at `x - j`, `1 <= j <= c`
+-- (`fib`); `IF x = 0` is `c = 1` (`natRec_fix`).
+#assert_axioms Spec.Model.natRecK_fix Spec.Model.natRec_fix Spec.Model.den_pred Spec.Model.natRec_rep Spec.Model.natRec_eval
 -- Of a set expression (`SetE`: `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, `\cup`, `\cap`, `\`), what ref gives,
 -- enumerated or kept unevaluated, stands for the set (`Manyanlib/Ref/Spec/Lazy.lean`, `Manyanlib/Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.memRep_filter Spec.Model.ev_set_sound Spec.Model.subseteq_memRep Spec.Model.cup_setRep Spec.Model.cap_setRep Spec.Model.setminus_setRep Spec.Model.subset_setRep Spec.Model.seq_setRep Spec.Model.funSet_setRep Spec.Model.product_setRep Spec.Model.recordSet_setRep
@@ -429,7 +431,7 @@ namespace Manyanlib.Ref
 -- `F -+-> G` of any `F`, constraints too: where `ref model` says `G` holds (`While.propertyHolds`), every
 -- behavior of the specification, fair, in every model satisfies it, `F` read as `tsem` reads it where it is
 -- not of the fragment too; `While.solve` answers so where `While.check` has no answer.
-#assert_axioms While.propertyHolds_true Spec.Model.model_whilePlus_of_property
+#assert_axioms While.propertyHolds_true Spec.Model.property_tsem_model Spec.Model.model_whilePlus_of_property
 #assert_axioms Spec.Model.scopeOf_post Spec.Model.scopeOf_withOp
 -- A function ref keeps unevaluated, `[x \in S |-> e]` over a set not enumerated, stands for the function in every model, applied,
 -- under `DOMAIN`, `EXCEPT`ed and `=` (`Manyanlib/Ref/Spec/FcnLazy.lean`).

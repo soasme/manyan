@@ -133,6 +133,9 @@ Cycle
 Fwd
 FwdInst
 InstStd
+InstStdConst
+InstStdExt
+InstStdDeep
 InstEarlier
 InstOwn
 InstVar
@@ -210,6 +213,7 @@ ClashDecl
 ActionTemporal
 ActionStutter
 OpenArrow
+ArrowCase
 OpenUnfair
 OpenCycle
 Spliced
@@ -302,3 +306,7 @@ InstAssumeUndefEmpty
 InstAssumeDef
 InstAssumeLocal
 SpecFalseConjunct
+Fib
+FibBadZero
+FibBadFar
+FibBadGuard

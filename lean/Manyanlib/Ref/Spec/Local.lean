@@ -105,14 +105,15 @@ theorem den_op_congr3 {ρ ρ' : Scope U} {o : _root_.String} {x y z : Expr} (a :
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> assumption
 
 omit M in
-/-- `f` only as `f[x - 1]`, and that only where `k`; neither `f` nor `x`
+/-- `f` only as `f[x - j]`, `1 <= j <= k` (`k = 0`: not at all); neither `f` nor `x`
 bound again, and `$self` only a recursive function's. -/
-inductive PredOnly (f x : _root_.String) : Bool → Expr → Prop
+inductive PredOnly (f x : _root_.String) : _root_.Nat → Expr → Prop
   | bool {k} (b : Bool) : PredOnly f x k (.bool b)
   | int {k} (n : _root_.Int) : PredOnly f x k (.int n)
   | str {k} (s : _root_.String) : PredOnly f x k (.str s)
   | name {k y} : y ≠ f → y ≠ "$self" → PredOnly f x k (.name y)
-  | pred : PredOnly f x true (.op "app" [.name f, .op "-" [.name x, .int 1]])
+  | pred {k j : _root_.Nat} : 1 ≤ j → j ≤ k →
+      PredOnly f x k (.op "app" [.name f, .op "-" [.name x, .int (j : _root_.Int)]])
   | op {k o} {args : List Expr} : o ≠ f → o ≠ "$self" → (∀ a ∈ args, PredOnly f x k a) → PredOnly f x k (.op o args)
   | bind {k b y s body} : y ≠ f → y ≠ x → PredOnly f x k s → PredOnly f x k body → PredOnly f x k (.bind b y s body)
   | recfcn {k y g s body} : y ≠ f → y ≠ x → g ≠ f → g ≠ x → PredOnly f x k s → PredOnly f x k body →

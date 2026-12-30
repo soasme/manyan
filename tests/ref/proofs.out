@@ -70,7 +70,7 @@ deadlock proved
 Primed
 not proved: Next in the next-state action is not of the fragment
 Forms
-invariant Inv not proved: h is not of the fragment
+invariant Inv proved as written
 invariant Small proved as written
 scope/Trailing
 invariant Two proved as written
@@ -480,7 +480,17 @@ error: B used before it is defined
 FwdInst
 error: K used before it is defined
 InstStd
-unknown: INSTANCE InstStdN in InstStd, where InstStdN's Len is a standard module's and InstStd has its own
+invariant Inv proved
+deadlock proved
+InstStdConst
+invariant Inv proved
+invariant Bad proved
+deadlock proved
+InstStdExt
+invariant Inv proved
+deadlock proved
+InstStdDeep
+unknown: INSTANCE InstStdN in InstStdDeepA, where InstStdN's Len is a standard module's and InstStdDeepA has its own
 InstEarlier
 invariant I2 proved as written
 invariant I7 proved as written
@@ -732,6 +742,11 @@ property Longer proved (tsem)
 property Live proved (tsem)
 property NoValF not proved: the temporal operator -+->
 property NoValG not proved: the temporal operator -+->
+ArrowCase
+deadlock proved as written
+property Total proved (tsem)
+property Arms proved (tsem)
+property Gap not proved: the temporal operator -+->
 OpenUnfair
 deadlock proved as written
 property P proved (tsem)
@@ -1162,3 +1177,13 @@ InstAssumeLocal
 undefined: Nope, which InstAssumeLocal does not define
 SpecFalseConjunct
 property OK proved as written (tsem, spec)
+Fib
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Inv proved as written
+FibBadZero
+not proved: the definition f, of a part is not of the fragment
+FibBadFar
+not proved: the definition f, of a part is not of the fragment
+FibBadGuard
+not proved: the definition f, of a part is not of the fragment
