@@ -74,7 +74,7 @@ Install(o, r, d) ==
   /\ inst = 0 /\ up[r] /\ d \in list[r]
   /\ IF pin # 0 /\ PinByDigest
        THEN /\ d = pin
-            /\ LockFirst => (r = lock \/ ~(up[lock] /\ pin \in list[lock]))
+            /\ LockFirst => (r = lock \/ ~(up[lock] /\ pin \in list[lock] /\ Served(lock, pin) = pin))
        ELSE /\ d = Newest(r)
             /\ IF SkipDown THEN r = PickUp(o) ELSE Reaches(o, r)
   /\ (CheckListed => Served(r, d) = d)
@@ -114,7 +114,7 @@ PinStable == [][pin # 0 => pin' = pin]_vars
 \* An unpinned install takes the first registry in order that lists the checker, up or not.
 FirstWins == [][\A o \in Orders, r \in Regs, d \in Digests :
                   (Install(o, r, d) /\ pin = 0) => r = Pick(o)]_vars
-\* A pinned install uses the registry the lock names, when it can serve the pin.
+\* A pinned install uses the registry the lock names, when it can serve the pin's bytes.
 LockUsed == [][\A o \in Orders, r \in Regs, d \in Digests :
-                (Install(o, r, d) /\ pin # 0 /\ up[lock] /\ pin \in list[lock]) => r = lock]_vars
+                (Install(o, r, d) /\ pin # 0 /\ up[lock] /\ pin \in list[lock] /\ Served(lock, pin) = pin) => r = lock]_vars
 ====
