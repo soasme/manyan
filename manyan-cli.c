@@ -3493,7 +3493,7 @@ __unsafe static int tl_test(const TlWorkspace *w, int cur) { __unsafe {
    [-locked | -frozen], in the current directory's project. */
 
 #if FORKS
-static void cli_git_environment(void) {
+__unsafe static void cli_git_environment(void) {
     /* no transport that runs a command, and no repository of the caller's, as
        in a git hook */
     setenv("GIT_ALLOW_PROTOCOL", "file:https:ssh", 1);
