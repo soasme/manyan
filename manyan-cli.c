@@ -3481,7 +3481,9 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
 #endif
         if (stale && lock) {
             if (backends) tl_set(lock, "backends", backends);
-            tl_save_json(lock_path, backends ? lock : tl_without(lock, "backends"));
+            CliJson *__single written = lock;
+            if (!backends) written = tl_without(lock, "backends");
+            tl_save_json(lock_path, written);
         }
         int modules = tl_open_modules(dir);
         if (modules >= 0) tl_sweep(modules, &old, &old), close(modules);
@@ -3559,7 +3561,9 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         for (int i = 0; i < 2; i++) if (files[i].path) tl_save_text(files[i].path, &files[i].text);
     if (current && stale && lock) {
         if (backends) tl_set(lock, "backends", backends);
-        tl_save_json(lock_path, backends ? lock : tl_without(lock, "backends"));
+        CliJson *__single written = lock;
+            if (!backends) written = tl_without(lock, "backends");
+            tl_save_json(lock_path, written);
     }
     const char *__null_terminated did = "locked", *__null_terminated many = "";
     if (install) did = "installed";
