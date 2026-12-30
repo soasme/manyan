@@ -68,14 +68,14 @@ class Site:
 
 
 def entry(site, name, version, extra=b"", **fields):
-    """name's fake in site's directory, and its entry, the URL relative."""
-    e = archive(site.root, name, version, extra=extra)
-    e.update(url=f"{name}-{version}-{TARGET}.tar.gz", format="tar.gz", path=f"{name}/bin/{name}",
-             run=["-config", "{config}", "{module}"])
-    if extra:   # a build of its own name
-        other = e["url"].replace(".tar.gz", f"-{len(extra)}{extra[:1].decode()}.tar.gz")
-        (site.root / e["url"]).rename(site.root / other)
-        e["url"] = other
+    """name's fake in site's directory, and its entry, the URL relative; another
+    build (extra) in a file of its own."""
+    made = Path(tempfile.mkdtemp(dir=site.root))
+    e = archive(made, name, version, extra=extra)
+    file = f"{name}-{version}-{TARGET}" + (f"-{len(extra)}{extra[:1].decode()}" if extra else "") + ".tar.gz"
+    (made / f"{name}-{version}-{TARGET}.tar.gz").rename(site.root / file)
+    made.rmdir()
+    e.update(url=file, format="tar.gz", path=f"{name}/bin/{name}", run=["-config", "{config}", "{module}"])
     e.update(fields)
     return e
 
