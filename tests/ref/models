@@ -280,3 +280,7 @@ KindsLoc
 KindsLocInst
 SetArgs
 SetArgsBad
+InstAssumeUndef
+InstAssumeUndefEmpty
+InstAssumeDef
+InstAssumeLocal
