@@ -12,6 +12,7 @@ import argparse, json, os, re, signal, subprocess, sys, tempfile, time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 LABELS = ("fuzztla", "bug")
 # Tests of FuzzTLA's Manyan findings that fail, each with its issue.
