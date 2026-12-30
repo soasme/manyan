@@ -2399,6 +2399,12 @@ static char *_Nullable tl_read_at(int fd, const char *__null_terminated name, in
     return cli_read_stream(f);
 }
 
+/* What the file name holds, a string that may have NULs in it. */
+__unsafe static const char *__null_terminated _Nullable tl_had_at(int fd, const char *__null_terminated name) {
+    char *had = tl_read_at(fd, name, 0);
+    return had ? __unsafe_forge_null_terminated(const char *, had) : NULL;
+}
+
 /* Removes name, a file, a link or an empty directory; 0 on success. */
 static int tl_remove_at(int fd, const char *__null_terminated name) {
     struct stat st;
@@ -2627,7 +2633,7 @@ static void tl_install(const char *__null_terminated dir, const char *__null_ter
             const char *__null_terminated _Nullable target = tl_package(&ps, i)->path ? tl_link_to(tl_package(&ps, i), tl_file_of(tl_package(&ps, i), k)) : NULL;
             if (target && tl_is_link(fd, name, target)) continue;
             int linked = tl_symlinked(fd, name);
-            const char *__null_terminated _Nullable had = linked ? NULL : tl_read_at(fd, name, 0);
+            const char *__null_terminated _Nullable had = linked ? NULL : tl_had_at(fd, name);
             int same = had && tl_same_bytes(had, text);
             int copy = target && tl_no_links(fd);
             if (same && (!target || copy)) continue;
