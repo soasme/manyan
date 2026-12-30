@@ -65,6 +65,10 @@ ConstrainedParts
 OpenEnabled
 UnboundKept
 AssumeNamedFalse
+AssumeOp
+AssumeOpBad
+AssumeChoose
+AssumeChooseBad
 Keeps
 OverrideIn
 LetInstances
@@ -284,3 +288,14 @@ HigherOrder2
 HigherOrder2Bad
 LambdaLet
 LambdaLetBad
+FcnLazyArg
+FcnLazyArgBad
+FcnLazyEq
+FcnLazyEqBad
+FcnLazyEqOpen
+FcnLazyRcd
+FcnLazyRcdBad
+InstAssumeUndef
+InstAssumeUndefEmpty
+InstAssumeDef
+InstAssumeLocal
