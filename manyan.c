@@ -26137,8 +26137,7 @@ static int fast_emit(int a) {
 
    Part of manyan.c, which includes it after the generator. */
 
-static int jit_on;            /* -jit */
-static int comp_on;           /* -comp: the lowered actions and the JIT's code built before they run */
+static int jit_on;            /* -jit: the lowered actions, and the JIT's code for the rest */
 static long jit_after = -1;   /* MANYAN_JIT_AFTER, 0 in the tests: the expansions before the first build, which is then made whatever it costs */
 static int jit_builds;        /* of this check */
 static clock_t jit_last;      /* the CPU time at the last build */
@@ -26171,7 +26170,7 @@ static int jit_building(void);
 static int ly_inferring, layout_lowering;
 
 static void jit_expanding(long idx) {
-    if (in_worker || (jit_after < 0 && (ly_inferring || layout_lowering)) || (jit_builds > 12 && !jit_building())) return;   /* by time, not where -comp's packed search runs or is yet to start */
+    if (in_worker || (jit_after < 0 && (ly_inferring || layout_lowering)) || (jit_builds > 12 && !jit_building())) return;   /* by time, not where the packed search runs or is yet to start */
     if (jit_after >= 0) {
         long at = jit_after;
         for (int i = 0; i < jit_builds; i++) at = at ? at * 4 : 1;
@@ -27678,7 +27677,7 @@ static Buf ly_unpacking;
    a recovery, which infers none, does not have. */
 static Layout *ly_stored(int64_t var) {
     if (layouts && layouts[var]) return layouts[var];
-    fprintf(stderr, "manyan: the checkpoint holds states packed by layouts -comp inferred, which a recovery does not know; check it again from the start\n");
+    fprintf(stderr, "manyan: the checkpoint holds states packed by layouts -jit inferred, which a recovery does not know; check it again from the start\n");
     stop(MANYAN_ERROR);
 }
 
@@ -27777,7 +27776,7 @@ static Value *ly_unpacked_kept(const char **p) {
 /* MANYAN_LAYOUT=lower: an action whose every part lowers runs on the
    state's packed words and writes its successors' (docs/layout.md). */
 static int layout_lowering;
-static int ly_inferring;   /* -comp: the layouts to be inferred and the actions lowered, once the search has run a while */
+static int ly_inferring;   /* -jit: the layouts to be inferred and the actions lowered, once the search has run a while */
 static clock_t ly_infer_from;
 static unsigned ly_infer_tick;
 
@@ -30339,7 +30338,7 @@ static void ly_gen(Ln *s, LyK *k) {
 static int ly_lowered(int a) { return layout_lowering && ly_acts && ly_acts[a]; }
 
 /* State idx's words, packed now if it was stored before the layouts were
-   (-comp's, as the check has run 0.2 s): 0 if a value of it does not pack. */
+   (-jit's, as the check has run 0.2 s): 0 if a value of it does not pack. */
 static int ly_load(StateId idx) {
     if (ly_loaded == idx) return 1;
     if (!ly_woff) {
@@ -30694,7 +30693,7 @@ static void ly_comp_write(void), ly_compile(void);
 static void ly_comp_load(int wait);
 static ManyanCompUnit *ly_unit;   /* the C written, for cc */
 static clock_t ly_unit_due;   /* when the check has run twice as long as cc would take */
-static ManyanCompBuild *ly_build;   /* -comp's, until cc is done */
+static ManyanCompBuild *ly_build;   /* -jit's, until cc is done */
 static unsigned ly_build_tick;
 static clock_t ly_comp_from;   /* when the first state was expanded, plus 1 */
 static int ly_comp_wait;   /* MANYAN_COMP_WAIT: built at the first state, and waited for, as the tests check it */
@@ -30739,7 +30738,7 @@ static int ly_expand(StateId idx, int a) {
     }
     LyAct *la = ly_acts[a];
     if (!la || !ly_load(idx)) return 0;
-    if (comp_on && !ly_compiled) {   /* written once the check has run 0.2 s, built once twice as long as cc would take, as the JIT's */
+    if (jit_on && !ly_compiled) {   /* written once the check has run 0.2 s, built once twice as long as cc would take, as the JIT's */
         if (!ly_comp_from) ly_comp_from = clock() + 1;
         if (ly_comp_wait) ly_comp_write(), ly_compile(), ly_comp_load(1);
         else if (!(++ly_build_tick & 1023) && clock() - ly_comp_from >= CLOCKS_PER_SEC / 5) ly_comp_write();
@@ -30889,7 +30888,7 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
     return at;
 }
 
-/* The build -comp started, and what it is to load. */
+/* The build -jit started, and what it is to load. */
 static void **ly_build_t;
 static char *ly_build_made, *ly_build_imade;
 static int ly_build_ninv;
@@ -30944,7 +30943,7 @@ static void ly_compile(void) {
     for (size_t i = 0; i < nodes.n; i++) t[i] = (void *)nodes.t[i];
     free(nodes.t);
     if (!ly_build) {
-        fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
+        fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
         xfree(t), xfree(ly_build_made), xfree(ly_build_imade);
         return;
     }
@@ -30964,7 +30963,7 @@ static void ly_comp_load(int wait) {
     ly_build = NULL;
     void (*init)(const ManyanCompApi *, void *const *) = h ? (void (*)(const ManyanCompApi *, void *const *))manyan_comp_symbol(h, "comp_init") : NULL;
     if (!init) {
-        fprintf(stderr, "manyan: -comp: the generated code was not built or loaded; checking without it\n");
+        fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
         xfree(ly_build_t), xfree(ly_build_made), xfree(ly_build_imade);
         return;
     }
@@ -57548,8 +57547,8 @@ static int check_model(const ManyanOptions *o) {
     if (o->workers > 1 && o->simulate) one_process("-simulate");
     const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
     ly_asked = ly_set != NULL;
-    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0 && !o->dump)
-        ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
+    if (!ly && jit_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0 && !o->dump)
+        ly = "lower";   /* -jit: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
     const char *cw = getenv("MANYAN_COMP_WAIT");
     ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
@@ -57560,7 +57559,7 @@ static int check_model(const ManyanOptions *o) {
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL && !(nsymmetry && ly_mixes(layouts[i]));
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
-        /* -comp: values packed only for the code, as the check has run 0.2 s, each variable's layout given or inferred by then, so that a short check is the engine's; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
+        /* -jit: values packed only for the code, as the check has run 0.2 s, each variable's layout given or inferred by then, so that a short check is the engine's; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
         int late = !checkpoint_minutes && !recover_from;
         if (!ly_set && (!layout_lowering || late)) layout_store = layout_lowering = 0, ly_inferring = late;
     }
@@ -58101,10 +58100,7 @@ void manyan_set_jit(long after) {
     jit_on = 1;
     if (after >= 0) jit_after = after;
 }
-void manyan_set_comp(void) {
-    comp_on = 1;
-    manyan_set_jit(-1);   /* what does not lower, as -jit */
-}
+void manyan_set_comp(void) { manyan_set_jit(-1); }
 void manyan_set_coordinator(const char *port, int argc, char **argv) { dist_port = port, dist_argc = argc, dist_argv = argv; }
 int manyan_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *)) { return dist_join(argc, argv, options); }
 

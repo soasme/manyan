@@ -1,9 +1,10 @@
-# -comp
+# -jit
 
-`manyan -comp` compiles a check as it runs and checks with the compiled
+`manyan -jit` compiles a check as it runs and checks with the compiled
 code. Its report is the same as without it: every state count, verdict,
 trace, exit code and printed value. It is opt-in, and pre-1.0: what it
-compiles, and how, changes from release to release.
+compiles, and how, changes from release to release. `-comp`, its old
+name, is the same and will go.
 
 ## What it does now
 
@@ -11,15 +12,18 @@ compiles, and how, changes from release to release.
   search keeps packed states and runs the lowered actions and invariants on
   their words, as `MANYAN_LAYOUT=lower` does. A state or action the
   lowered code cannot take is the engine's, which reports what it reports
-  without `-comp`.
+  without `-jit`. Each action lowers, or none does: a model of which one
+  does not runs as the engine with the JIT below.
 - The lowered actions are written as C, which cc builds in the background
   once the check has run 0.2 s (a short check builds nothing); each action
   runs as its code once it is loaded, and before that as its tree. A part
   the code does not write itself is the tree's, by a call back.
-- What does not lower is the JIT's ([manual.md](manual.md), `-jit`).
+- What does not lower is the JIT's: once the check has run about twice as
+  long as compiling would take, it compiles the checks, guards and actions
+  of the engine's trees, the check going on meanwhile, in the workers too.
 - One worker only for the packed search; with `-workers`, `-simulate`,
   `-coordinator`, `-partitions` or a temporal property (whose check would
-  unpack each state again) the check runs as without `-comp`.
+  unpack each state again) the packed search is off, and the JIT runs alone.
 
 manyan-comp.c builds the generated C with the system's C compiler (`cc`, or
 `MANYAN_JIT_CC`) and loads it; manyan-comp.h is its interface. Without a
@@ -28,11 +32,12 @@ WebAssembly), it warns and checks as without it.
 
 ## Testing
 
-`make test-comp` runs the conformance suite with `-comp`, which must report
-what the suite expects without it, with `MANYAN_COMP_WAIT=1`: the code is
-built at the first state and waited for, so that a short test runs it
-(and `MANYAN_JIT_AFTER=0`, the JIT's). `MANYAN_LAYOUT=compare` with
-`-comp` checks each lowered action's successors against the engine's. Goal and progress:
+`make test-jit` runs the conformance suite with `-jit`, which must report
+what the suite expects without it: with `MANYAN_JIT_AFTER=0`, the JIT's
+code built at once, and again with `MANYAN_COMP_WAIT=1` as well, the
+lowered code built at the first state and waited for, so that a short test
+runs it. `tests/lowered.py` fails a test that says its actions lower if
+one is given up. `MANYAN_LAYOUT=compare` with `-jit` checks each lowered action's successors against the engine's. Goal and progress:
 [#1645](https://github.com/soasme/manyan/issues/1645).
 
 ## Next: the whole step as code
@@ -65,5 +70,5 @@ the seen-set or the queue, so a worker of the parallel search
 its own `found`, which claims the state in the shared table.
 
 The generated C is safe-c checkable from this step on: the state's words
-and the tables come in one struct of counted arrays, and `make test-comp`
+and the tables come in one struct of counted arrays, and `make test-jit`
 runs safecc on the code made for PaxosCommit and a few arena models.

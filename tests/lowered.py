@@ -1,11 +1,11 @@
-"""The tests in tests/spec whose actions -comp must run as compiled code to the end.
+"""The tests in tests/spec whose actions -jit must run as compiled code to the end.
 
 usage: lowered.py ENGINE
 
 A test with a line `\\* lowered: none given up` is checked with ENGINE (as
-"./manyan -comp"), its build waited for, and MANYAN_LAYOUT_STATS: each
+"./manyan -jit"), its build waited for, and MANYAN_LAYOUT_STATS: each
 action it reports must be compiled, and none given up, the engine then
-expanding it again. A change that makes -comp give up passes the spec
+expanding it again. A change that makes -jit give up passes the spec
 tests, whose reports are the engine's either way; it fails here. Exit 1 if
 one does.
 """

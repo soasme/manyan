@@ -911,9 +911,8 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(cli_arg(argc, argv, i + 1), "nomonolith");
         else if (!strcmp(option, "-noGenerateSpecTE") || !cli_casecmp(option, "-noTE")) o->no_te_spec = 1;
-        else if (!strcmp(option, "-jit") || !strcmp(option, "-comp")) {   /* -comp: -jit for what does not lower */
+        else if (!strcmp(option, "-jit") || !strcmp(option, "-comp")) {   /* -comp: -jit's old name, until it goes */
             const char *_Nullable after = getenv("MANYAN_JIT_AFTER");
-            if (option[1] == 'c') manyan_set_comp();
             manyan_set_jit(after ? strtol(after, NULL, 10) : -1);
         }
         else if (!strcmp(option, "-noGenerateSpecTEBin") || !cli_casecmp(option, "-noTEBin")) o->no_te_json = 1;

@@ -1,6 +1,6 @@
 /* manyan-comp: Manyan's compiler. The checker gives it C it generated for
-   a spec (-comp, -jit); it builds the C with the system's C compiler into
-   a library, in the background, and loads it. See docs/comp.md. */
+   a spec (-jit); it builds the C with the system's C compiler into
+   a library, in the background, and loads it. See docs/jit.md. */
 #ifndef MANYAN_COMP_H
 #define MANYAN_COMP_H
 

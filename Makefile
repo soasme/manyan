@@ -416,11 +416,11 @@ test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY
 # The suite with -jit, each check compiled as it starts: the same reports.
 test-jit: manyan
 	MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict
+	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict --memory 3000
+	python3 tests/lowered.py "./manyan -jit"
 
-# The suite with -comp: the same reports.
-test-comp: manyan
-	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -comp" --strict --memory 3000
-	python3 tests/lowered.py "./manyan -comp"
+# -jit's suite by its old name, until -comp goes.
+test-comp: test-jit
 
 # Lowered code against the engine, step for step, on random models.
 fuzz-lower: manyan
