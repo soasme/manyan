@@ -1072,3 +1072,15 @@ SetArgsBad
 assumption 1 proved as written
 assumption 2 proved as written
 assumption 3 proved as written
+HigherOrder2
+invariant Inv proved as written
+deadlock proved as written
+HigherOrder2Bad
+invariant Inv proved as written
+deadlock proved as written
+LambdaLet
+invariant Inv proved as written
+deadlock proved as written
+LambdaLetBad
+invariant Inv proved as written
+deadlock proved as written

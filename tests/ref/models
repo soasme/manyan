@@ -280,3 +280,7 @@ KindsLoc
 KindsLocInst
 SetArgs
 SetArgsBad
+HigherOrder2
+HigherOrder2Bad
+LambdaLet
+LambdaLetBad
