@@ -48,7 +48,12 @@ static long processors(void) {
 #endif
 #ifdef __FTLC__
 /* FTLC's own library has no renameat: the renameat2 system call, 316 on
-   x86-64, the one place FTLC builds manyan. */
+   x86-64, the one place FTLC builds manyan. Nor mkdirat, call 258. */
+static int mkdirat(int at, const char *path, int mode) {
+    long r = __builtin_syscall(258, at, path, mode);
+    if (r < 0) errno = (int)-r;
+    return r < 0 ? -1 : 0;
+}
 static int renameat(int from, const char *a, int to, const char *b) {
     long r = __builtin_syscall(316, from, a, to, b, 0);
     if (r < 0) errno = (int)-r;
@@ -62,6 +67,9 @@ static int flock(int fd, int op) {
 }
 #elif !defined(_WIN32)
 /* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
+#ifdef __SAFE_C__
+#include "manyan-libc.h"
+#else
 extern int renameat(int, const char *, int, const char *);
 /* Nor BSD's, in <sys/file.h>. */
 extern int flock(int, int);
@@ -69,6 +77,7 @@ extern int flock(int, int);
 #ifndef LOCK_EX
 #define LOCK_EX 2
 #define LOCK_NB 4
+#endif
 #endif
 #ifdef MANYAN_LEAK_CHECK
 #include <sanitizer/lsan_interface.h>
@@ -1254,12 +1263,16 @@ static int cli_unpack(const char *archive, const char *dir) {
 #else
     /* tar reads one cut between entries as a whole one: a tar ends in two blocks of zeros */
     CliBuf plain = {0}, none = {0};
-    if (run_program((char *[]){"gzip", "-dc", (char *)archive, NULL}, &plain, -1)) return 0;
-    size_t last = plain.n;
-    while (last && !plain.s[last - 1]) last--;
-    if (plain.n % 512 || plain.n - last < 1024) {
-        fprintf(stderr, "manyan: %s: a tar with no end: it is cut short\n", archive);
-        return 0;
+    __unsafe {
+        if (run_program((char *[]){"gzip", "-dc", (char *)archive, NULL}, &plain, -1)) return 0;
+        size_t last = plain.n;
+        const char *__bidi_indexable tail = __unsafe_forge_bidi_indexable(const char *, plain.s, plain.n);
+        while (last && !tail[last - 1]) last--;
+        if (plain.n % 512 || plain.n - last < 1024) {
+            fprintf(stderr, "manyan: %s: a tar with no end: it is cut short\n", archive);
+            return 0;
+        }
+        return !run_program((char *[]){"tar", "-xzf", (char *)archive, "-C", (char *)dir, NULL}, &none, -1);
     }
     return !run_program((char *[]){"tar", "-xzf", (char *)archive, "-C", (char *)dir, NULL}, &none, -1);
 #endif
@@ -1813,10 +1826,15 @@ static void tl_save(const char *path, const char *text, size_t n) {
     }
 }
 
-static void tl_save_json(const char *path, CliJson *j) {
+static CliBuf tl_json_text(CliJson *j) {
     CliBuf b = {0};
     tl_write(&b, j, 0);
     put_string(&b, "\n");
+    return b;
+}
+
+__unsafe static void tl_save_json(const char *path, CliJson *j) {
+    CliBuf b = tl_json_text(j);
     tl_save(path, b.s, b.n);
 }
 
@@ -2249,6 +2267,26 @@ static void tl_read_blobs(TlPackage *p) {
         if (!tl_blob(r, p->commit, p->files[i], &p->text[i])) tl_die("%s: %s is not in %s at %s", p->name, p->files[i], p->git, p->commit);
 }
 
+/* The tag of pin's commit whose version every range of the requirements from
+   the i-th, of pin's name, takes; or NULL. The lowest version, as of a range;
+   of two tags of it, the one with a v, then the first in byte order. The tags
+   are read as their reader gives them, untyped. */
+__unsafe static const char *__null_terminated _Nullable tl_pinned_tag(const TlReqs *q, int i, const TlReq *pin) { __unsafe {
+    const char *__null_terminated at = tl_tags(tl_repo(pin->git));
+    char *__single t, *__single commit, *__single _Nullable found = NULL;
+    long long v[3], best[3];
+    while (tl_next_tag(&at, &t, &commit)) {
+        if (strcmp(commit, pin->commit) || !tl_version(t, v)) continue;
+        int in = 1;
+        for (int k = i; k < q->n; k++) if (!strcmp(tl_req(q, k)->name, pin->name) && !strcmp(tl_req(q, k)->how, "version")) in &= tl_in_range(tl_req(q, k)->spec, v);
+        if (!in) continue;
+        int c = found ? tl_compare(v, best) : -1;
+        if (!c && !(c = (*found == 'v') - (*t == 'v'))) c = strcmp(t, found);
+        if (c < 0) found = t, memcpy(best, v, sizeof v);
+    }
+    return found ? __unsafe_forge_null_terminated(const char *, found) : NULL;
+}}
+
 /* The packages the manifest's dependencies take (docs/tlasm.md, Resolution). */
 static TlPackages tl_resolve(const TlWorkspace *w) {
     TlReqs q = {0};
@@ -2366,15 +2404,6 @@ static int tl_recased(TlPackages ps, const char *file) {
     if (tl_listed(ps, file)) return 0;
     for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcasecmp(tl_name(ps.v[i].files[k]), file)) return 1;
     return 0;
-}
-
-/* The next .tla file of d. */
-static const char *tl_next_module(DIR *d) {
-    for (struct dirent *e; d && (e = readdir(d));) {
-        size_t n = strlen(e->d_name);
-        if (n > 4 && !strcmp(e->d_name + n - 4, ".tla")) return e->d_name;
-    }
-    return NULL;
 }
 
 /* What the link tlasm_modules/NAME of a member's file is to be. */
@@ -2529,8 +2558,8 @@ static CliJson *tl_record(int fd, const char *dir) {
 /* The PROOF of what name is now, or NULL for what is no file or link. */
 static char *tl_proof(int fd, const char *name) {
     struct stat st;
-    char got[PATH_MAX], hex[65], *text;
-    if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW)) return NULL;
+    char hex[65];
+    if (tl_lstat_at(fd, name, &st)) return NULL;
     if (S_ISLNK(st.st_mode)) {
         ssize_t n = readlinkat(fd, name, got, sizeof got - 1);
         return n < 0 ? NULL : (got[n] = 0, tl_cat("link:%s", got));
@@ -2643,10 +2672,11 @@ static void tl_adopt(const char *dir, TlPackages ps) {
 }
 
 /* Makes tlasm_modules hold ps's files. A file the lock already pinned that had
-   other contents is told. All the new files are written before one replaces an
-   old: a failed write changes none; nor does a directory named as one of them.
-   A file of no package goes only if tl_strays shows tlasm installed it. */
-static void tl_install(const char *dir, const char *root, TlPackages ps, TlPackages old, int current) {
+   other contents is told. A file of no package goes only if tl_strays shows
+   tlasm installed it. All the new files, and the nfiles of files, are written
+   before one replaces an old, and what is replaced or removed is kept until
+   every change is made: an error leaves all as it was (#1654). */
+static void tl_install(const char *__null_terminated dir, const char *__null_terminated root, const TlPackages *ps, const TlPackages *old, int current, TlWritten *__counted_by(nfiles) files, int nfiles) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
     /* what is written and removed is the project's: never another
        directory's, through a link a repository holds (#1653) */
@@ -2826,7 +2856,9 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
     if (locked && !current) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
     /* -frozen is of the members as they are: a copy of one may be behind */
-    if (current && (!install || (tl_installed(dir, root, old) && (!frozen || tl_paths_current(w, old))))) {
+    if (current && (!install || (tl_installed(dir, root, &old) && (!frozen || tl_paths_current(w, &old))))) {
+        int modules = tl_open_modules(dir);
+        if (modules >= 0) tl_sweep(modules, &old, &old), close(modules);
         if (edited) tl_save_json(edited, manifest);
         if (install) {
             tl_adopt(dir, old);
@@ -2883,7 +2915,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
             tl_set(j, "hash", tl_string(p->hash));
             tl_set(packages, p->name, j);
         }
-        tl_save_json(lock_path, out);
+        files[0].path = lock_path, files[0].text = tl_json_text(out);
     }
     if (edited) tl_save_json(edited, manifest);
     printf("tlasm: %s %d package%s\n", install ? "installed" : "locked", ps.n, ps.n == 1 ? "" : "s");
@@ -3121,7 +3153,10 @@ static void tl_lock_project(const char *root) {
         while ((r = flock(fd, LOCK_EX)) && errno == EINTR) {}
         if (!r) return;
     }
-    fprintf(stderr, "tlasm: cannot lock the project, so run no other command on it at once: %s\n", strerror(errno));
+    int why = errno;
+    fprintf(stderr, "tlasm: cannot lock the project, so run no other command on it at once: ");
+    errno = why;
+    perror(NULL);
 }
 #endif
 
