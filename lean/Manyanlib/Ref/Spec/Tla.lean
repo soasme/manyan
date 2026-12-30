@@ -637,6 +637,33 @@ elab "tla_rigid" : tactic => withMainContext do
         simp (config := { failIfUnchanged := false }) only [hf] at *)))
     catch _ => pure ()
 
+open Lean Meta Elab Tactic in
+/-- `tla_str_ne h`: of the strings the goal and the context name, each two that differ as `M.str a ≠ M.str b`,
+so that `grind` has them without an instance of `str_inj` for each equation it meets. -/
+elab "tla_str_ne " h:term : tactic => withMainContext do
+  let mut lits : Array Lean.Expr := #[]
+  let mut todo : List Lean.Expr := [← instantiateMVars (← getMainTarget)]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do todo := (← instantiateMVars d.type) :: todo
+  let mut seen : Std.HashSet Lean.Expr := {}
+  while !todo.isEmpty do
+    let e := todo.head!
+    todo := todo.tail!
+    if seen.contains e then continue
+    seen := seen.insert e
+    if e.isAppOf ``Model.str && e.getAppNumArgs == 3 && e.appArg! matches Lean.Expr.lit (.strVal _) && !e.hasLooseBVars then
+      lits := lits.push e
+    else match e with
+      | .app f a => todo := f :: a :: todo
+      | .lam _ t b _ | .forallE _ t b _ => todo := t :: b :: todo
+      | .mdata _ b => todo := b :: todo
+      | _ => pure ()
+  for i in [0:lits.size] do
+    for j in [i+1:lits.size] do
+      let a ← Term.exprToSyntax lits[i]!
+      let b ← Term.exprToSyntax lits[j]!
+      evalTactic (← `(tactic| have : $a ≠ $b := fun e => absurd (str_inj $h e) (by decide)))
+
 /-- `tla_grind h`: `grind` with the facts of the model's functions, sets, records and sequences. -/
 syntax "tla_grind " term : tactic
 
@@ -651,7 +678,8 @@ syntax "tla_lo " term : tactic
 -- (`bench/probe/tb-grind/README.md`) when the toolchain changes.
 macro_rules
   | `(tactic| tla_grind $h) => `(tactic| tla_bounded 100000 (
-    grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+    try tla_str_ne $h
+    grind (splits := 64) (instances := 377) [holds_mem_intvl' $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, ofInt_mem_Nat $h, addint_ofInt $h, subint_ofInt $h,
@@ -1073,6 +1101,6 @@ macro_rules
       -- `tla_close` again runs out of memory on a goal that does not close.
       | tla_bounded 200000 (
           simp only [Spec.cond_eq] at *
-          grind (splits := 8) [str_inj $h, ofInt_inj $h, update_apply $h])))
+          grind (splits := 8) (instances := 377) [str_inj $h, ofInt_inj $h, update_apply $h])))
 
 end Manyanlib.Ref.Spec
