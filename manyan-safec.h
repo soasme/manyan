@@ -12,11 +12,17 @@
 #ifndef __counted_by      /* points to n elements */
 #define __counted_by(n)
 #endif
+#ifndef __counted_by_or_null   /* NULL, or n elements */
+#define __counted_by_or_null(n)
+#endif
 #ifndef __unsafe          /* a block or function safecc takes on trust */
 #define __unsafe
 #endif
 #ifndef __bounds_proven   /* every index of this function is proven in bounds */
 #define __bounds_proven
+#endif
+#ifndef __bidi_indexable  /* points within known bounds */
+#define __bidi_indexable
 #endif
 #ifndef __single          /* points to one */
 #define __single
@@ -26,6 +32,12 @@
 #endif
 #ifndef __unsafe_forge_null_terminated   /* a string safecc takes on trust */
 #define __unsafe_forge_null_terminated(T, p) ((T)(p))
+#endif
+#ifndef __unsafe_forge_single   /* one, which safecc takes on trust */
+#define __unsafe_forge_single(T, p) ((T)(p))
+#endif
+#ifndef __unsafe_forge_bidi_indexable   /* n bytes safecc takes on trust */
+#define __unsafe_forge_bidi_indexable(T, p, n) ((T)(p))
 #endif
 #ifdef __clang__          /* _Nullable, may be NULL, is Clang's own */
 #pragma clang diagnostic ignored "-Wnullability-extension"
