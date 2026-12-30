@@ -27952,8 +27952,19 @@ static _Noreturn void ly_fail_at(int line) { ly_fail_line = line; siglongjmp(*ly
 #define ly_fail() ly_fail_at(__LINE__)
 
 /* A name lowered code binds: a bound slot's, or a parameter's, with its
-   argument (e in c and env), which may be an action. */
-typedef struct LyEnv { Def *d; Ln *n; struct LyEnv *next; Expr *e; Ctx c; struct LyEnv *env; int let; } LyEnv;
+   argument (e in c and env), which may be an action; many if the body
+   names the parameter more than once. */
+typedef struct LyEnv { Def *d; Ln *n; struct LyEnv *next; Expr *e; Ctx c; struct LyEnv *env; int let, many; } LyEnv;
+
+/* How often e names p, counted in ly_uses. */
+static int ly_uses;
+static int ly_count_uses(Expr *e, Def *p) {
+    if (!e) return 0;
+    if (e->def == p) ly_uses++;
+    leibniz_any(e, p, ly_count_uses);
+    return 0;
+}
+static int ly_many(Expr *body, Def *p) { ly_uses = 0; ly_count_uses(body, p); return ly_uses > 1; }
 
 /* LET e's definitions bound, as let_env binds them, each seeing them all. */
 static LyEnv *ly_let(Expr *e, Ctx c, LyEnv *env) {
@@ -27978,12 +27989,12 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env);
 static Ln *ly_let_call(Def *d, Expr *e, Ctx c, LyEnv *env, Ln *(*how)(Expr *, Ctx, LyEnv *)) {
     LyEnv *p = env;
     while (p && !(p->let && p->d == d)) p = p->next;
-    if (!p || d->recursive || d->nparams != e->n || !d->body) ly_fail();
+    if (!p || d->recursive || d->nparams != e->n || !d->body || ly_unrolls++ >= LY_UNROLLS) ly_fail();   /* lowered at each call: nested LETs that name the one inside twice are the engine's */
     LyEnv *inner = p->env;
     for (int i = 0; i < e->n; i++) {
         if (d->params[i]->arity) ly_fail();
         LyEnv *q = xcalloc(1, sizeof *q);
-        *q = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0};
+        *q = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0, ly_many(d->body, d->params[i])};
         inner = q;
     }
     return how(d->body, p->c, inner);
@@ -29788,15 +29799,16 @@ static Ln *ly_stmt(Expr *e, Ctx c, LyEnv *env) {
         LyEnv *inner = NULL;   /* its body sees only its parameters */
         for (int i = 0; i < e->n; i++) {
             LyEnv *p = xcalloc(1, sizeof *p);
-            *p = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0};
+            *p = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0, ly_many(d->body, d->params[i])};
             inner = p;
         }
         return ly_stmt(d->body, (Ctx){NULL, c.inst}, inner);
     }
     case K_BOUND: {
         for (LyEnv *p = env; p; p = p->next)
-            if (p->d == e->def) {   /* an argument bound to a value is a guard; mk_arg's thunk, generated */
+            if (p->d == e->def) {   /* an argument bound to a value is a guard; mk_arg's thunk, generated, unless named before as a value, which forced it: the engine's */
                 if (!p->e) goto guard;
+                if (p->many) ly_fail();
                 return ly_stmt(p->e, p->c, p->env);
             }
         Env *b = env_find(c.env, e->def);
@@ -30989,7 +31001,7 @@ static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
     LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(ly_inferring); LZ(ly_infer_from); LZ(ly_infer_tick); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_free_at); LZ(ly_widened);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(ly_inferring); LZ(ly_infer_from); LZ(ly_infer_tick); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_uses); LZ(ly_free_at); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
@@ -57535,8 +57547,8 @@ static int check_model(const ManyanOptions *o) {
     if (o->workers > 1 && o->simulate) one_process("-simulate");
     const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
     ly_asked = ly_set != NULL;
-    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0)
-        ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage) */
+    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0 && !o->dump)
+        ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
     const char *cw = getenv("MANYAN_COMP_WAIT");
     ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
