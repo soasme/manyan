@@ -347,7 +347,10 @@ prints `tlasm: waiting for another command on this project` and waits.
 system: other bytes, or another build installed under the same name and version,
 fail it. `lock` and `sync` record the pins in `tlasm.lock`, under `backends`,
 with every system's hash. `-locked` and `-frozen` install what the lock records,
-and `-locked` fails where that differs from `tlasm.json`. A lock with no
+and `-locked` fails where that differs from `tlasm.json`. An entry
+0.39.0's `-backend-pin` wrote, with no `version`, is its pin's where the hashes
+are the same, and a pin such a lock has no entry of is read as in a lock with no
+`backends`. A lock with no
 `backends`, as one made before 0.39.0, passes both and installs none, and
 `-locked` says so. A pin with no hash for this system is never installed: `sync`
 says so and goes on, `-locked` and `-frozen` fail. A failed `sync` changes
