@@ -1138,3 +1138,5 @@ InstAssumeDef
 assumption 1 proved as written
 InstAssumeLocal
 undefined: Nope, which InstAssumeLocal does not define
+SpecFalseConjunct
+property OK proved as written (tsem, spec)
