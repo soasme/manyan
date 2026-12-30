@@ -1,0 +1,1 @@
+#1727: a record that cannot be written is a warning, and the command succeeds (docs/tlasm-format.md F17)
