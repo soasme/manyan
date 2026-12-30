@@ -238,7 +238,7 @@ static const char *__null_terminated _Nullable cli_after(const char *__null_term
     return s;
 }
 
-static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) {
+__unsafe static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) { __unsafe {
     static const char plain[] = "\b\t\n\f\r\"\\", letter[] = "btnfr\"\\";
     put_string(b, "\"");
     for (size_t i = 0; i < n; i++) {
@@ -259,9 +259,9 @@ static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) {
         else put(b, &s[i], 1);
     }
     put_string(b, "\"");
-}
+}}
 
-static void put_json_string(CliBuf *b, const char *s) { put_json_bytes(b, s, strlen(s)); }
+static void put_json_string(CliBuf *b, const char *s) { __unsafe { size_t n = strlen(s); put_json_bytes(b, __unsafe_forge_bidi_indexable(const char *, s, n), n); } }   /* a string holds its strlen */
 
 static void put_value(CliBuf *b, ManyanValue *v) {
     char *json = manyan_value_json(v);
@@ -500,7 +500,7 @@ __unsafe static CliJson *cli_json_name(const CliJson *j, int i) {
     return __unsafe_forge_bidi_indexable(CliJson *__single *, j->keys, sizeof *j->keys * (size_t)j->n)[i];
 }
 /* Whether name is the n bytes at key, a 0 among them or not. */
-__unsafe static int cli_json_named(const CliJson *name, const char *key, int n) { return name->n == n && !memcmp(name->s, key, (size_t)n); }
+__unsafe static int cli_json_named(const CliJson *name, const char *key, int n) { __unsafe { return name->n == n && !memcmp(name->s, key, (size_t)n); } }
 
 /* The index of the name that is the n bytes at key; j->n where j has none. */
 static int cli_json_index(const CliJson *j, const char *key, int n) {
@@ -597,7 +597,7 @@ static int cli_tl_glob(const char *pattern, const char *rel) {
 /* Whether a pattern of list matches the directory rel. */
 static int cli_tl_matches(CliJson *list, const char *rel) {
     for (int i = 0; list && list->kind == 'a' && i < list->n; i++) {
-        CliJson *one = cli_json_at(list, i);
+        CliJson *__single one = cli_json_at(list, i);
         if (one->kind == 's' && cli_tl_glob(cli_string(one->s), rel)) return 1;
     }
     return 0;
@@ -618,7 +618,7 @@ static const char *__null_terminated _Nullable cli_below(const char *__null_term
 /* The directory of the workspace that lists the project at root, else root:
    the first "workspace" above it, as peek reads manifests, is the only one
    asked. */
-static char *cli_tlasm_workspace(const char *root, CliJson *(*peek)(const char *dir)) {
+static char *cli_tlasm_workspace(const char *root, CliJson *_Nullable (*peek)(const char *dir)) {
     char real_path[PATH_MAX], top_path[PATH_MAX], below_path[PATH_MAX] = "";
     if (!cli_real(root, real_path)) return cli_strdup(root);
     const char *__null_terminated real = cli_string(real_path);
@@ -702,7 +702,7 @@ __unsafe static void bk_push(BkArgs *a, const char *__null_terminated s) {
 static void mcp_argv(BkArgs *argv, CliJson *_Nullable a, const char *__null_terminated spec) {
     CliJson *args = cli_json_get(a, "args");
     for (int i = 0; args && args->kind == 'a' && i < args->n; i++) {
-        CliJson *v = cli_json_at(args, i);
+        CliJson *__single v = cli_json_at(args, i);
         if (v->kind == 's') bk_push(argv, cli_string(v->s));
     }
     const char *__null_terminated _Nullable config = cli_json_str(a, "config");
@@ -1266,7 +1266,7 @@ __unsafe static int cli_fetch(const char *__null_terminated url, const char *__n
 #else
 /* curl's command line, and its config of the token: unchecked calls of libc
    and of run_program, on terminated strings. */
-__unsafe static int cli_fetch(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) {
+__unsafe static int cli_fetch(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) { __unsafe {
     char *argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, "-w", "%{http_code}"};
     int n = 13;
     char *config = NULL;
@@ -1284,7 +1284,7 @@ __unsafe static int cli_fetch(const char *__null_terminated url, const char *__n
     put(&none, "", 0);
     cli_missing = status == 37 || (status == 22 && !strcmp(none.s, "404"));   /* curl's: no file, an HTTP error */
     return !status;
-}
+}}
 #endif
 
 /* The .tar.gz at archive unpacked in the empty directory dir; whether it
@@ -1924,19 +1924,19 @@ static int tl_stage(const char *__null_terminated path, const char *text, size_t
 }
 
 /* A symlinked path (a manifest shared by projects) is written through. */
-static void tl_save(const char *path, const char *text, size_t n) {
+__unsafe static void tl_save(const char *path, const char *text, size_t n) { __unsafe {
     struct stat st;
     char real[PATH_MAX];
     if (!lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real)) path = real;
     if (!tl_stage(path, text, n) || rename(tl_staged(path), path)) tl_die("cannot write %s", path);
-}
+}}
 
-static void tl_save_json(const char *path, CliJson *j) {
+__unsafe static void tl_save_json(const char *path, CliJson *j) { __unsafe {
     CliBuf b = {0};
     tl_write(&b, j, 0);
     put_string(&b, "\n");
     tl_save(path, b.s, b.n);
-}
+}}
 
 /* A module path's file name, or NULL if the path is not one. */
 /* The last component of path, relative to a package's root with no empty,
@@ -2052,10 +2052,10 @@ typedef struct { const char *rel; CliJson *manifest; } TlMember;
 typedef struct { const char *root; int workspace; TlMember *__counted_by(n) v; int n; } TlWorkspace;
 
 /* The manifest of the directory dir, or NULL. */
-static CliJson *_Nullable tl_peek(const char *dir) {
+__unsafe static CliJson *_Nullable tl_peek(const char *dir) { __unsafe {
     char *path = tl_cat("%stlasm.json", dir), *text = tl_read_manifest(path);
     return text ? tl_parse(cli_string(text), path) : NULL;
-}
+}}
 
 /* The directory of member rel, as a prefix of a path. */
 static const char *tl_dir(const TlWorkspace *w, const char *rel) { return *rel ? tl_cat("%s%s/", w->root, rel) : w->root; }
@@ -2172,7 +2172,7 @@ static TlWorkspace tl_workspace(const char *root, CliJson *manifest) {
 }
 
 /* The member at the directory path, or -1. */
-static int tl_member_at(const TlWorkspace *w, const char *path) {
+__unsafe static int tl_member_at(const TlWorkspace *w, const char *path) { __unsafe {
     char real[PATH_MAX], other[PATH_MAX];
     if (!realpath(*path ? path : ".", real)) return -1;
     for (int i = 0; i < w->n; i++) {
@@ -2180,7 +2180,7 @@ static int tl_member_at(const TlWorkspace *w, const char *path) {
         if (realpath(*dir ? dir : ".", other) && !strcmp(real, other)) return i;
     }
     return -1;
-}
+}}
 
 typedef struct {
     int member;                                   /* 1 + the member a "path" names, or 0 */
@@ -2198,13 +2198,13 @@ __unsafe static void tl_add_req(TlReqs *q, TlReq r) {
     q->v = v, q->n++;
 }
 
-static void tl_check_name(const char *name, const char *by) {
+__unsafe static void tl_check_name(const char *name, const char *by) { __unsafe {
     if (!isalnum((unsigned char)*name) || name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")])
         tl_die("%s requires a package of a bad name: %s", by, name);
-}
+}}
 
 /* The requirement of {"path": ...}, of the member from (-1: a package's). */
-static TlReq tl_path_dependency(const TlWorkspace *w, int from, const char *name, CliJson *d, const char *by) {
+__unsafe static TlReq tl_path_dependency(const TlWorkspace *w, int from, const char *name, CliJson *d, const char *by) { __unsafe {
     tl_check_name(name, by);
     const char *path = cli_json_str(d, "path");
     if (from < 0) tl_die("%s: %s: a package from git cannot take one by path", by, name);
@@ -2225,10 +2225,10 @@ static TlReq tl_path_dependency(const TlWorkspace *w, int from, const char *name
     }
     char *source = tl_cat("path:%s", rel);
     return (TlReq){.member = i + 1, .name = name, .by = by, .git = source, .how = "path", .spec = rel, .files = cli_json_get(d, "modules"), .commit = source};
-}
+}}
 
 /* The requirement of dependency name, checked. */
-static TlReq tl_dependency(const char *name, CliJson *d, const char *by, int local) {
+__unsafe static TlReq tl_dependency(const char *name, CliJson *d, const char *by, int local) { __unsafe {
     TlReq r = {.name = name, .by = by, .git = cli_json_str(d, "git"), .files = cli_json_get(d, "modules")};
     tl_check_name(name, by);
     const char *how[] = {"version", "tag", "commit"};
@@ -2241,7 +2241,7 @@ static TlReq tl_dependency(const char *name, CliJson *d, const char *by, int loc
     if (!strcmp(r.how, "commit") && ((len != 40 && len != 64) || strspn(r.spec, "0123456789abcdef") != len))
         tl_die("%s: %s: not a commit's full name: %s", by, name, r.spec);
     return r;
-}
+}}
 
 /* The requirements of manifest's table of this key. */
 static void tl_require(TlReqs *q, CliJson *manifest, const char *key, const char *by, int local, const TlWorkspace *w, int from) {
@@ -2255,16 +2255,16 @@ static void tl_require(TlReqs *q, CliJson *manifest, const char *key, const char
 }
 
 /* The manifest at commit, or NULL. */
-static CliJson *tl_manifest(TlRepo *r, const char *commit) {
+__unsafe static CliJson *tl_manifest(TlRepo *r, const char *commit) { __unsafe {
     CliBuf b = {0};
     if (!tl_blob(r, commit, "tlasm.json", &b)) return NULL;
     char *what = tl_cat("tlasm.json of %s", r->url);
     if (strlen(b.s) != b.n) tl_die("%s is not valid JSON", what);
     return tl_parse(b.s, what);
-}
+}}
 
 /* q's commit: a range's lowest version tag, a tag's or itself. */
-static void tl_take(TlReq *q) {
+__unsafe static void tl_take(TlReq *q) { __unsafe {
     if (q->member) return;   /* the working tree's */
     TlRepo *r = tl_repo(q->git);
     if (!strcmp(q->how, "commit")) q->commit = cli_strdup(q->spec);
@@ -2284,7 +2284,7 @@ static void tl_take(TlReq *q) {
         }
         if (!q->tag) tl_die("%s: no version tag of %s satisfies %s", q->name, q->git, q->spec);
     }
-}
+}}
 
 /* path, dir and version: a member's, taken by path: from the root ("." the
    root), as a prefix, and as its manifest says. */
@@ -2303,7 +2303,7 @@ __unsafe static TlPackage *tl_add_package(TlPackages *ps, TlPackage p) {
 /* The text of p's k-th file, which tl_read_blobs made room for. */
 __unsafe static CliBuf *tl_text(const TlPackage *p, int k) {
     if (!p->text || k < 0 || k >= p->nfiles) tl_die("%s: no such file", p->name);
-    return &p->text[k];
+    __unsafe { return __unsafe_forge_single(CliBuf *, __unsafe_forge_bidi_indexable(CliBuf *, p->text, (size_t)(k + 1) * sizeof(CliBuf)) + k); }
 }
 
 static void tl_conflict(const TlReqs *q, const char *name) {
@@ -2317,15 +2317,15 @@ static void tl_conflict(const TlReqs *q, const char *name) {
 }
 
 /* The name tlasm_modules holds a package's file under, the path checked. */
-static const char *tl_name(const char *path) {
+__unsafe static const char *tl_name(const char *path) { __unsafe {
     const char *slash = strrchr(path, '/');
     return slash ? slash + 1 : path;
-}
+}}
 
-static int tl_ends(const char *s, const char *end) {
+__unsafe static int tl_ends(const char *s, const char *end) { __unsafe {
     size_t n = strlen(s), k = strlen(end);
     return n > k && !strcmp(s + n - k, end);
-}
+}}
 
 __unsafe static int tl_by_name(const void *a, const void *b) {
     return strcmp(tl_name(*(char *const *)a), tl_name(*(char *const *)b));
@@ -2403,7 +2403,7 @@ static void tl_files(TlPackage *p, CliJson *given) {
 }
 
 /* The standard's hash of p's files' text. */
-static void tl_hash(TlPackage *p, char hash[72]) {
+__unsafe static void tl_hash(TlPackage *p, char hash[72]) { __unsafe {
     CliBuf lines = {0};
     put_string(&lines, "");
     for (int i = 0; i < p->nfiles; i++) {
@@ -2413,9 +2413,9 @@ static void tl_hash(TlPackage *p, char hash[72]) {
     }
     strcpy(hash, "sha256:");
     tl_sha256(lines.s, lines.n, hash + 7);
-}
+}}
 
-static void tl_read_blobs(TlPackage *p) {
+__unsafe static void tl_read_blobs(TlPackage *p) { __unsafe {
     p->text = cli_calloc((size_t)p->nfiles, sizeof *p->text);
     if (p->path) {
         for (int i = 0; i < p->nfiles; i++) {
@@ -2429,7 +2429,7 @@ static void tl_read_blobs(TlPackage *p) {
     TlRepo *r = tl_repo(p->git);
     for (int i = 0; i < p->nfiles; i++)
         if (!tl_blob(r, p->commit, p->files[i], tl_text(p, i))) tl_die("%s: %s is not in %s at %s", p->name, p->files[i], p->git, p->commit);
-}
+}}
 
 /* The packages the manifest's dependencies take (docs/tlasm.md, Resolution). */
 static TlPackages tl_resolve(const TlWorkspace *w) {
@@ -2499,7 +2499,7 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
     return ps;
 }
 
-static TlPackages tl_locked(CliJson *lock, const char *root) {
+__unsafe static TlPackages tl_locked(CliJson *lock, const char *root) { __unsafe {
     TlPackages ps = {0};
     CliJson *_Nullable all = cli_json_get(lock, "packages");
     /* one badly merged or edited by hand may have no package for what it
@@ -2531,7 +2531,7 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
         strcpy(p->hash, hash);
     }
     return ps;
-}
+}}
 
 /* The i-th package, member and file of a package: counted by the struct's n. */
 __unsafe static TlPackage *__single tl_package(TlPackages ps, int i) { __unsafe {
@@ -2785,13 +2785,13 @@ static CliJson *tl_member_requires(const TlWorkspace *w) {
 }
 
 /* Whether lock is of the manifests' dependencies and devDependencies. */
-static int tl_current(CliJson *lock, const TlWorkspace *w) {
+__unsafe static int tl_current(CliJson *lock, const TlWorkspace *w) { __unsafe {
     CliJson *version = cli_json_get(lock, "tlasm");
     return version && version->num == (w->workspace ? 2 : 1) &&
            tl_same(cli_json_get(lock, "requires"), tl_table(w->v[0].manifest, "dependencies")) &&
            tl_same(tl_table(lock, "devRequires"), tl_table(w->v[0].manifest, "devDependencies")) &&
            tl_same(tl_table(lock, "members"), tl_member_requires(w));
-}
+}}
 
 /* The "modules" the first requirement of name that has one gives. */
 static CliJson *_Nullable tl_given(const TlWorkspace *w, const char *name) {
@@ -2804,7 +2804,7 @@ static CliJson *_Nullable tl_given(const TlWorkspace *w, const char *name) {
 }
 
 /* Whether the lock's members are as their directories now are. */
-static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
+__unsafe static int tl_paths_current(const TlWorkspace *w, TlPackages ps) { __unsafe {
     for (int i = 0; i < ps.n; i++) {
         TlPackage *p = tl_package(ps, i);
         if (!p->path) continue;
@@ -2827,7 +2827,7 @@ static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
         __unsafe { if (strcmp(hash, p->hash)) return 0; }   /* both end */
     }
     return 1;
-}
+}}
 
 /* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
    dependencies (never if frozen, an error if locked), then, to install,
@@ -3659,12 +3659,12 @@ static const char *__null_terminated _Nullable bk_pin(const char *_Nullable dir,
     const char *__null_terminated path = tl_cat("%stlasm.json", cli_string(root));
     char *text = tl_read_manifest(path);
     if (!text) return NULL;
-    CliJson *m = tl_parse(cli_string(text), path), *b = cli_json_get(m, "backends"), *p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
+    CliJson *__single m = tl_parse(cli_string(text), path), *__single _Nullable b = cli_json_get(m, "backends"), *__single _Nullable p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
     if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     if (p && p->kind == 's') return cli_string(p->s);
     if (p && p->kind == 'o') {
         *release = cli_json_str(p, "release");
-        CliJson *h = cli_json_get(p, "sha256");
+        CliJson *__single _Nullable h = cli_json_get(p, "sha256");
         *sha = h && h->kind == 'o' ? cli_json_str(h, bk_target()) : NULL;
         return cli_json_str(p, "version");
     }
@@ -3770,7 +3770,7 @@ __unsafe static const char *__null_terminated bk_replace(const char *t, const ch
 __unsafe static int bk_only(const char *s, const char *set) { return strspn(s, set) == strlen(s); }
 /* The i-th of run's arguments, "" for one that is not a string. */
 static const char *__null_terminated bk_run_arg(const CliJson *run, int i) {
-    CliJson *v = cli_json_at(run, i);
+    CliJson *__single v = cli_json_at(run, i);
     return v->kind == 's' ? cli_string(v->s) : "";
 }
 
@@ -3778,7 +3778,7 @@ static const char *__null_terminated bk_run_arg(const CliJson *run, int i) {
    mean to it, and what follows a -- as written. A flag it has no counterpart for ends the run here, exit 255.
    family: 1 takes TLC's command line, 2 is Apalache's, 0 has only what its
    checker.json says, and -config. The last argument is the module. */
-static BkArgs bk_translate(const char *__null_terminated name, int family, CliJson *_Nullable run, int argc, char **__counted_by(argc) argv, const char *__null_terminated tmp, int *scan) {
+__unsafe static BkArgs bk_translate(const char *__null_terminated name, int family, CliJson *_Nullable run, int argc, char **__counted_by(argc) argv, const char *__null_terminated tmp, int *scan) { __unsafe {
     BkArgs a = {0};
     const char *__null_terminated _Nullable config = NULL, *__null_terminated _Nullable metadir = NULL;
     const char *__null_terminated spec = cli_arg(argc, argv, argc - 1);
@@ -3855,7 +3855,7 @@ static BkArgs bk_translate(const char *__null_terminated name, int family, CliJs
         }
     }
     return a;
-}
+}}
 
 /* The status Manyan reports for the checker's: those it has, and as TLC's
    where the checker is TLC's; any other is 255. */
@@ -4005,7 +4005,7 @@ __unsafe static CliJson *_Nullable bk_checker_json(const char *path) {
     return p ? cli_json_parse(&p, 0) : NULL;
 }
 
-static int bk_run(int argc, char **__counted_by(argc) argv) {
+__unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe {
     if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
     const char *__null_terminated name = cli_arg(argc, argv, 2), *__null_terminated _Nullable version = bk_split(&name);
     if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", cli_arg(argc, argv, 2));
@@ -4039,7 +4039,7 @@ static int bk_run(int argc, char **__counted_by(argc) argv) {
     char tail[8192] = "";
     int status = bk_exec(args.v, args.cap, scan, tail);
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
-}
+}}
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
@@ -4058,14 +4058,14 @@ static void bk_pin_write(const char *name, const char *version) {
         if (release && index.release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
     } else if (!version) dir = NULL;
     BkChecker c = bk_resolve(dir, name, version, 0);
-    CliJson *m = text ? tl_parse(cli_string(text), path) : tl_parse("{\"tlasm\": 1}", path), *b = cli_json_get(m, "backends");
+    CliJson *__single m = text ? tl_parse(cli_string(text), path) : tl_parse("{\"tlasm\": 1}", path), *__single _Nullable b = cli_json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
-    CliJson *old = cli_json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
+    CliJson *__single _Nullable old = cli_json_get(b, name), *__single p = tl_json('o'), *__single h = tl_json('o');
     const char *__null_terminated _Nullable ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *__null_terminated _Nullable orel = ov ? cli_json_str(old, "release") : NULL;
-    CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
+    CliJson *__single _Nullable oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) {   /* other systems' */
-        CliJson *hash = cli_json_at(oh, i);
+        CliJson *__single hash = cli_json_at(oh, i);
         if (hash->kind == 's') tl_set(h, cli_json_key(oh, i), hash);
     }
     const char *__null_terminated _Nullable kept = cli_json_str(h, bk_target());   /* also of an install the pin was not asked about (#1659) */
@@ -4091,7 +4091,7 @@ static void bk_pin_write(const char *name, const char *version) {
     printf("%s: %s %s\n", path, name, c.version);
 }
 
-static int bk_command(int argc, char **__counted_by(argc) argv) {
+__unsafe static int bk_command(int argc, char **__counted_by(argc) argv) { __unsafe {
     const char *__null_terminated _Nullable verb = cli_after(cli_arg(argc, argv, 1), "-backend");
     if (!verb || !*verb) return bk_run(argc, argv);
     const char *__null_terminated _Nullable name = argc > 2 ? cli_arg(argc, argv, 2) : NULL;
@@ -4134,7 +4134,7 @@ static int bk_command(int argc, char **__counted_by(argc) argv) {
     }
     fprintf(stderr, "usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install NAME[@VERSION] | -backend-remove NAME[@VERSION] | -backend-pin NAME[@VERSION]\n");
     return MANYAN_ERROR;
-}
+}}
 #else
 static int bk_command(int argc, char **argv) {
     (void)argc, (void)argv;
