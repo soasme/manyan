@@ -431,9 +431,19 @@ static int cli_json_hex4(const char *__null_terminated s) {
     return u;
 }
 
+__unsafe static CliJson *cli_json_new(void) { return cli_calloc(1, sizeof(CliJson)); }
+/* v after j's last value, under the name key, NULL in an array. */
+__unsafe static void cli_json_push(CliJson *j, CliJson *_Nullable key, CliJson *v) {
+    size_t size = sizeof *j->v * (size_t)(j->n + 1);   /* a name's is the same */
+    CliJson *__single *values = __unsafe_forge_bidi_indexable(CliJson *__single *, cli_realloc(j->v, size), size);
+    CliJson *__single *keys = __unsafe_forge_bidi_indexable(CliJson *__single *, cli_realloc(j->keys, size), size);
+    values[j->n] = v, keys[j->n] = key;
+    j->v = values, j->keys = keys, j->n++;
+}
+
 static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int depth) {
     *p = cli_skip(*p, " \t\r\n");
-    CliJson *__single j = cli_calloc(1, sizeof *j);
+    CliJson *__single j = cli_json_new();
     char c = **p;
     if (depth > 64) return NULL;
     if (c == '{' || c == '[') {
@@ -441,7 +451,7 @@ static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int d
         for (*p = cli_next(*p);;) {
             *p = cli_skip(*p, " \t\r\n,");
             if (**p == (c == '{' ? '}' : ']')) { *p = cli_next(*p); return j; }
-            CliJson *_Nullable key = NULL;
+            CliJson *__single _Nullable key = NULL;
             if (c == '{') {
                 if (!(key = cli_json_parse(p, depth + 1)) || key->kind != 's') return NULL;
                 *p = cli_skip(*p, " \t\r\n");
@@ -450,10 +460,7 @@ static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int d
             }
             CliJson *v = cli_json_parse(p, depth + 1);
             if (!v) return NULL;
-            j->v = cli_realloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
-            j->keys = cli_realloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-            j->keys[j->n] = key;
-            j->v[j->n++] = v;
+            cli_json_push(j, key, v);
         }
     }
     if (c == '"') {
@@ -482,7 +489,7 @@ static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int d
                     else if (n == 2) out[0] = (char)(0xc0 | u >> 6), out[1] = (char)(0x80 | (u & 0x3f));
                     else if (n == 3) out[0] = (char)(0xe0 | u >> 12), out[1] = (char)(0x80 | (u >> 6 & 0x3f)), out[2] = (char)(0x80 | (u & 0x3f));
                     else out[0] = (char)(0xf0 | u >> 18), out[1] = (char)(0x80 | (u >> 12 & 0x3f)), out[2] = (char)(0x80 | (u >> 6 & 0x3f)), out[3] = (char)(0x80 | (u & 0x3f));
-                    put(&b, out, (size_t)n);
+                    put_bytes(&b, out, (size_t)n);
                     continue;
                 }
                 for (const char *__null_terminated at = "b\bf\fn\nr\rt\t"; *at; at = cli_next(cli_next(at)))
@@ -491,7 +498,7 @@ static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int d
                         break;
                     }
             }
-            put(&b, &e, 1);
+            put_bytes(&b, &e, 1);
         }
         *p = cli_next(*p);
         j->kind = 's', j->s = b.s, j->n = (int)b.n;
@@ -515,17 +522,33 @@ static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int d
     return j;
 }
 
-/* Which of the object j's keys is the n bytes of key, or j->n: a key may hold a NUL. */
+/* The i-th of j's values, and of its names, i within them. */
+__unsafe static CliJson *cli_json_at(const CliJson *j, int i) {
+    if (i < 0 || i >= j->n) fputs("manyan: no such JSON value\n", stderr), exit(MANYAN_ERROR);
+    return __unsafe_forge_bidi_indexable(CliJson *__single *, j->v, sizeof *j->v * (size_t)j->n)[i];
+}
+__unsafe static CliJson *cli_json_name(const CliJson *j, int i) {
+    if (i < 0 || i >= j->n) fputs("manyan: no such JSON value\n", stderr), exit(MANYAN_ERROR);
+    return __unsafe_forge_bidi_indexable(CliJson *__single *, j->keys, sizeof *j->keys * (size_t)j->n)[i];
+}
+/* Whether name is the n bytes at key, a 0 among them or not. */
+static int cli_json_named(const CliJson *name, const char *key, int n) { __unsafe { return name->n == n && !memcmp(name->s, __unsafe_forge_bidi_indexable(const char *, key, n), (size_t)n); } }
+
+/* The index of the name that is the n bytes at key; j->n where j has none. */
 static int cli_json_index(const CliJson *j, const char *key, int n) {
     int i = 0;
-    while (i < j->n && (j->keys[i]->n != n || memcmp(j->keys[i]->s, key, (size_t)n))) i++;
+    while (i < j->n && !cli_json_named(cli_json_name(j, i), key, n)) i++;
     return i;
 }
 
-static CliJson *cli_json_get(CliJson *j, const char *key) {
+static const char *__null_terminated cli_json_key(const CliJson *j, int i) { return cli_string(cli_json_name(j, i)->s); }
+/* j, a string, as JSON: its n bytes, a 0 among them or not. */
+__unsafe static void cli_json_write_string(CliBuf *b, const CliJson *j) { put_json_bytes(b, j->s, (size_t)j->n); }
+
+static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) {
     if (!j || j->kind != 'o') return NULL;
     int i = cli_json_index(j, key, (int)strlen(key));
-    return i < j->n ? j->v[i] : NULL;
+    return i < j->n ? cli_json_at(j, i) : NULL;
 }
 
 static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j, const char *key) {
@@ -535,19 +558,33 @@ static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j
 
 /* The directory at or above dir ("" the current one, else ending in /) that
    has a tlasm.json, or NULL. */
-static char *cli_tlasm_nearest(const char *dir) {
-    for (char *p = cli_strdup(dir);;) {
+/* stat of head and tail, one after the other. */
+__unsafe static int cli_stat_of(const char *head, const char *tail, struct stat *st) {
+    CliBuf path = {0};
+    put_format(&path, "%s%s", head, tail);
+    int failed = stat(path.s, st);
+    cli_free(path.s);
+    return failed;
+}
+/* The directory above dir, which is "" or ends with '/'. */
+__unsafe static char *cli_parent(const char *dir) {
+    CliBuf parent = {0};
+    put_format(&parent, "%s../", dir);
+    return parent.s;
+}
+
+static char *_Nullable cli_tlasm_nearest(const char *dir) {
+    for (char *__single p = cli_strdup(dir);;) {
         struct stat here, up;
-        char *file = cli_alloc(strlen(p) + 16);
-        sprintf(file, "%stlasm.json", p);
-        int found = !stat(file, &here);
-        sprintf(file, "%s.", p);
-        int top = stat(file, &here) || (sprintf(file, "%s..", p), stat(file, &up)) || (here.st_dev == up.st_dev && here.st_ino == up.st_ino);
-        cli_free(file);
+        const char *__null_terminated at = cli_string(p);
+        int found = !cli_stat_of(at, "tlasm.json", &here);
+        int top = cli_stat_of(at, ".", &here) || cli_stat_of(at, "..", &up) || (here.st_dev == up.st_dev && here.st_ino == up.st_ino);
         if (found) return p;
-        if (top) return cli_free(p), NULL;   /* the file system's root is its own parent */
-        char *parent = cli_alloc(strlen(p) + 4);
-        sprintf(parent, "%s../", p);
+        if (top) {   /* the file system's root is its own parent */
+            cli_free(p);
+            return NULL;
+        }
+        char *__single parent = cli_parent(at);
         cli_free(p);
         p = parent;
     }
@@ -569,51 +606,68 @@ static char *cli_tl_realpath(const char *path, char *real) {
    to the component's last * alone, which takes one more character: the time
    is the product of the lengths at most, however many * there are. */
 static int cli_tl_glob(const char *pattern, const char *rel) {
-    const char *begin = rel, *star = NULL, *taken = NULL;   /* star: what follows the last *; taken: where it takes to */
+    const char *__null_terminated star = "", *__null_terminated taken = "";   /* what follows the last *, and where it takes to */
+    int starred = 0, begins = 1;   /* whether a * can take more, and rel begins a component */
     for (;;) {
         if (*pattern == '*') {
-            if (*rel == '.' && (rel == begin || rel[-1] == '/')) return 0;
-            star = ++pattern, taken = rel;
+            if (*rel == '.' && begins) return 0;
+            pattern = cli_next(pattern);
+            star = pattern, taken = rel, starred = 1;
         } else if (*pattern == *rel) {
             if (!*rel) return 1;
-            if (*rel == '/') star = NULL;   /* no * before it takes more */
-            pattern++, rel++;
+            if (*rel == '/') starred = 0;   /* no * before it takes more */
+            begins = *rel == '/';
+            pattern = cli_next(pattern), rel = cli_next(rel);
         } else {
-            if (!star || !*taken || *taken == '/') return 0;
-            pattern = star, rel = ++taken;
+            if (!starred || !*taken || *taken == '/') return 0;
+            taken = cli_next(taken);   /* past a byte that is no '/' */
+            pattern = star, rel = taken, begins = 0;
         }
     }
 }
 
 /* Whether a pattern of list matches the directory rel. */
 static int cli_tl_matches(CliJson *list, const char *rel) {
-    for (int i = 0; list && list->kind == 'a' && i < list->n; i++)
-        if (list->v[i]->kind == 's' && cli_tl_glob(list->v[i]->s, rel)) return 1;
+    for (int i = 0; list && list->kind == 'a' && i < list->n; i++) {
+        CliJson *__single one = cli_json_at(list, i);
+        if (one->kind == 's' && cli_tl_glob(cli_string(one->s), rel)) return 1;
+    }
     return 0;
+}
+
+/* The absolute path of path, "" the current directory, in real; whether it
+   has one. */
+__unsafe static int cli_real(const char *path, char real[PATH_MAX]) { return cli_tl_realpath(*path ? path : ".", real) != NULL; }
+/* What of the path real is below the directory top, or NULL. */
+static const char *__null_terminated _Nullable cli_below(const char *__null_terminated real, const char *__null_terminated top) {
+    for (; *top; top = cli_next(top), real = cli_next(real)) {
+        if (*top == '/' && !*cli_next(top)) break;   /* the file system's root */
+        if (*real != *top) return NULL;
+    }
+    return *real == '/' ? cli_next(real) : NULL;
 }
 
 /* The directory of the workspace that lists the project at root, else root:
    the first "workspace" above it, as peek reads manifests, is the only one
    asked. */
-static char *cli_tlasm_workspace(const char *root, CliJson *(*peek)(const char *dir)) {
-    char real[PATH_MAX], top[PATH_MAX];
-    if (!cli_tl_realpath(*root ? root : ".", real)) return cli_strdup(root);
-    char below[PATH_MAX] = "";
-    for (char *p = cli_strdup(root);;) {
-        if (!cli_tl_realpath(*p ? p : ".", top) || !strcmp(top, below)) break;   /* the file system's root is its own parent */
-        CliJson *ws = cli_json_get(peek(p), "workspace");
+static char *cli_tlasm_workspace(const char *root, CliJson *_Nullable (*peek)(const char *dir)) {
+    char real_path[PATH_MAX], top_path[PATH_MAX], below_path[PATH_MAX] = "";
+    if (!cli_real(root, real_path)) return cli_strdup(root);
+    const char *__null_terminated real = cli_string(real_path);
+    for (char *__single p = cli_strdup(root);;) {
+        const char *__null_terminated at = cli_string(p);
+        if (!cli_real(at, top_path)) break;
+        const char *__null_terminated top = cli_string(top_path);
+        if (!strcmp(top, cli_string(below_path))) break;   /* the file system's root is its own parent */
+        CliJson *ws = cli_json_get(peek(at), "workspace");
         if (ws) {
-            size_t n = strlen(top);
             if (!strcmp(top, real)) return p;
-            if (n && top[n - 1] == '/') n--;   /* the file system's root */
-            if (!strncmp(real, top, n) && real[n] == '/' && cli_tl_matches(cli_json_get(ws, "members"), real + n + 1) &&
-                !cli_tl_matches(cli_json_get(ws, "exclude"), real + n + 1)) return p;
+            const char *__null_terminated _Nullable rel = cli_below(real, top);
+            if (rel && cli_tl_matches(cli_json_get(ws, "members"), rel) && !cli_tl_matches(cli_json_get(ws, "exclude"), rel)) return p;
             break;
         }
-        strcpy(below, top);
-        char *up = cli_alloc(strlen(p) + 4);
-        sprintf(up, "%s../", p);
-        p = up;
+        snprintf(below_path, sizeof below_path, "%s", top);
+        p = cli_parent(at);
     }
     return cli_strdup(root);
 }
@@ -621,13 +675,13 @@ static char *cli_tlasm_workspace(const char *root, CliJson *(*peek)(const char *
 static void cli_json_write(CliBuf *b, CliJson *_Nullable j) {
     if (!j || !j->kind) { put_string(b, "null"); return; }
     if (j->kind == 't' || j->kind == 'f') { put_string(b, j->kind == 't' ? "true" : "false"); return; }
-    if (j->kind == 'n') { j->s ? put_string(b, j->s) : put_format(b, "%.17g", j->num); return; }
-    if (j->kind == 's') { put_json_bytes(b, j->s, (size_t)j->n); return; }
+    if (j->kind == 'n') { j->s ? put_string(b, cli_string(j->s)) : put_format(b, "%.17g", j->num); return; }
+    if (j->kind == 's') { cli_json_write_string(b, j); return; }
     put_string(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         if (i) put_string(b, ",");
-        if (j->kind == 'o') cli_json_write(b, j->keys[i]), put_string(b, ":");
-        cli_json_write(b, j->v[i]);
+        if (j->kind == 'o') cli_json_write(b, cli_json_name(j, i)), put_string(b, ":");
+        cli_json_write(b, cli_json_at(j, i));
     }
     put_string(b, j->kind == 'o' ? "}" : "]");
 }
@@ -3725,30 +3779,54 @@ static void tl_lock_project(const char *root) {
 }
 #endif
 
-static int tlasm_command(int argc, char **argv) {
 #if FORKS
-    int add = !strcmp(argv[1], "-add"), removing = !strcmp(argv[1], "-remove"), sync = !strcmp(argv[1], "-sync");
-    int test = !strcmp(argv[1], "-test"), to_dev = add && argc == 4 && !strcmp(argv[2], "-dev");
+__unsafe static void cli_git_environment(void) {
+    /* no transport that runs a command, and no repository of the caller's, as
+       in a git hook */
+    setenv("GIT_ALLOW_PROTOCOL", "file:https:ssh", 1);
+    unsetenv("GIT_DIR"), unsetenv("GIT_WORK_TREE"), unsetenv("GIT_INDEX_FILE"), unsetenv("GIT_OBJECT_DIRECTORY");
+}
+/* The @ past url's host, which starts a tag, or NULL. */
+static const char *__null_terminated _Nullable cli_tag_at(const char *__null_terminated url) {
+    const char *__null_terminated _Nullable scheme = strstr(url, "://");
+    const char *__null_terminated _Nullable path = scheme ? strchr(cli_next(cli_next(cli_next(scheme))), '/') : strchr(url, ':');
+    return path ? strchr(path, '@') : NULL;
+}
+__unsafe static CliJson *cli_manifest_of(const TlWorkspace *w, int i) { return __unsafe_forge_bidi_indexable(TlMember *, w->v, sizeof *w->v * (size_t)w->n)[i].manifest; }
+/* Takes j's member k out, k within it. */
+__unsafe static void cli_json_remove(CliJson *j, int k) {
+    size_t after = sizeof *j->v * (size_t)(j->n - k - 1);
+    CliJson *__single *values = __unsafe_forge_bidi_indexable(CliJson *__single *, j->v, sizeof *j->v * (size_t)j->n);
+    CliJson *__single *keys = __unsafe_forge_bidi_indexable(CliJson *__single *, j->keys, sizeof *j->keys * (size_t)j->n);
+    memmove(values + k, values + k + 1, after);
+    memmove(keys + k, keys + k + 1, after);
+    j->n--;
+}
+#endif
+
+static int tlasm_command(int argc, char **__counted_by(argc) argv) {
+    const char *__null_terminated verb = cli_arg(argc, argv, 1);
+#if FORKS
+    int add = !strcmp(verb, "-add"), removing = !strcmp(verb, "-remove"), sync = !strcmp(verb, "-sync");
+    int test = !strcmp(verb, "-test"), to_dev = add && argc == 4 && !strcmp(cli_arg(argc, argv, 2), "-dev");
     int flag = !add && !removing && !test && argc == 3;
-    int locked = flag && !strcmp(argv[2], "-locked"), frozen = flag && sync && !strcmp(argv[2], "-frozen");
+    int locked = flag && !strcmp(cli_arg(argc, argv, 2), "-locked"), frozen = flag && sync && !strcmp(cli_arg(argc, argv, 2), "-frozen");
     if (argc != 2 + (add || removing) + (locked || frozen) + to_dev) {
         fprintf(stderr, "usage: manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n");
         return MANYAN_ERROR;
     }
-    /* for git: no transport that runs a command, and no repository of the
-       caller's, as in a git hook */
-    setenv("GIT_ALLOW_PROTOCOL", "file:https:ssh", 1);
-    unsetenv("GIT_DIR"), unsetenv("GIT_WORK_TREE"), unsetenv("GIT_INDEX_FILE"), unsetenv("GIT_OBJECT_DIRECTORY");
-    char *here = cli_tlasm_nearest("");
-    if (!here && !add) tl_die("no tlasm.json here or above");
-    if (!here) here = "";
-    char *root = cli_tlasm_workspace(here, tl_peek), *path = tl_cat("%stlasm.json", here);
+    cli_git_environment();
+    char *found = cli_tlasm_nearest("");
+    if (!found && !add) tl_die("no tlasm.json here or above");
+    const char *__null_terminated here = found ? cli_string(found) : "";
+    const char *__null_terminated root = cli_string(cli_tlasm_workspace(here, tl_peek)), *__null_terminated path = tl_cat("%stlasm.json", here);
     if (!test) tl_lock_project(root);
-    CliJson *top = tl_peek(root);
-    TlWorkspace w = tl_workspace(root, top ? top : tl_parse("{\"tlasm\": 1}", path));
+    CliJson *__single _Nullable top = tl_peek(root);
+    if (!top) top = tl_parse("{\"tlasm\": 1}", path);
+    TlWorkspace w = tl_workspace(root, top);
     int cur = tl_member_at(&w, here);
     if (cur < 0) tl_die("%s: not a member of the workspace above it", path);
-    CliJson *manifest = w.v[cur].manifest;
+    CliJson *manifest = cli_manifest_of(&w, cur);
     CliJson *deps = cli_json_get(manifest, "dependencies");
     if (!deps) deps = tl_json('o'), tl_set(manifest, "dependencies", deps);
     if (deps->kind != 'o') tl_die("%s: \"dependencies\" is not an object", path);
@@ -3756,17 +3834,20 @@ static int tlasm_command(int argc, char **argv) {
     if (to_dev && !dev) dev = tl_json('o'), tl_set(manifest, "devDependencies", dev);
     if (dev && dev->kind != 'o') tl_die("%s: \"devDependencies\" is not an object", path);
     if (add) {
-        CliJson *table = to_dev ? dev : deps;
+        CliJson *table = to_dev && dev ? dev : deps;
         /* an @ past the URL's host starts the tag */
-        char *url = cli_strdup(argv[2 + to_dev]), *colon = strstr(url, "://");
-        colon = colon ? strchr(colon + 3, '/') : strchr(url, ':');
-        char *at = colon ? strchr(colon, '@') : NULL;
-        const char *name, *given = argv[2 + to_dev];
+        const char *__null_terminated given = cli_arg(argc, argv, 2 + to_dev);
+        const char *__null_terminated name = "";
         /* a directory, written as one, is a member to take by path */
         int dir = *given == '/' || !strcmp(given, ".") || !strcmp(given, "..") || !strncmp(given, "./", 2) || !strncmp(given, "../", 3);
-        if (at && !dir) *at++ = 0;
-        CliJson *d = dir ? tl_new_path_dependency(&w, cur, given, &name) : tl_new_dependency(url, at, &name), *files = cli_json_get(cli_json_get(table, name), "modules");
-        if (dir && cli_json_get(manifest, "tlasm")->num != 2) {
+        const char *__null_terminated _Nullable at = dir ? NULL : cli_tag_at(given);
+        size_t length = 0;   /* the URL's, before the tag */
+        for (const char *__null_terminated q = given; *q && q != at; q = cli_next(q)) length++;
+        char *url = cli_strndup(given, length);
+        if (at) at = cli_next(at);
+        CliJson *__single d = dir ? tl_new_path_dependency(&w, cur, given, &name) : tl_new_dependency(cli_string(url), at, &name), *__single _Nullable files = cli_json_get(cli_json_get(table, name), "modules");
+        CliJson *version = cli_json_get(manifest, "tlasm");
+        if (dir && version && version->num != 2) {
             CliJson *two = tl_json('n');
             two->num = 2;
             tl_set(manifest, "tlasm", two);
@@ -3775,21 +3856,20 @@ static int tlasm_command(int argc, char **argv) {
         tl_set(table, name, d);
     } else if (removing) {
         CliJson *table = deps;
-        int name_length = (int)strlen(argv[2]), k = cli_json_index(table, argv[2], name_length);
-        if (k == table->n && dev) table = dev, k = cli_json_index(table, argv[2], name_length);
-        if (k == table->n) tl_die("%s: no dependency %s", path, argv[2]);
-        table->n--;
-        memmove(table->v + k, table->v + k + 1, sizeof *table->v * (size_t)(table->n - k));
-        memmove(table->keys + k, table->keys + k + 1, sizeof *table->keys * (size_t)(table->n - k));
+        const char *__null_terminated gone = cli_arg(argc, argv, 2);
+        int name_length = (int)strlen(gone), k = cli_json_index(table, gone, name_length);
+        if (k == table->n && dev) table = dev, k = cli_json_index(table, gone, name_length);
+        if (k == table->n) tl_die("%s: no dependency %s", path, gone);
+        cli_json_remove(table, k);
     }
     for (int i = 0; dev && i < dev->n; i++)
-        if (cli_json_get(deps, dev->keys[i]->s)) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]->s);
+        if (cli_json_get(deps, cli_json_key(dev, i))) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, cli_json_key(dev, i));
     if (test) return tl_test(&w, cur);
-    tl_sync(&w, add || removing ? path : NULL, manifest, strcmp(argv[1], "-lock") != 0, locked, frozen);
+    tl_sync(&w, add || removing ? path : NULL, manifest, strcmp(verb, "-lock") != 0, locked, frozen);
     return 0;
 #else
     (void)argc;
-    fprintf(stderr, "manyan: %s needs a system with fork, which this build's has not\n", argv[1]);
+    fprintf(stderr, "manyan: %s needs a system with fork, which this build's has not\n", verb);
     return MANYAN_ERROR;
 #endif
 }
