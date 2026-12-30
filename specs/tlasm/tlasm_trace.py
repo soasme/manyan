@@ -21,7 +21,7 @@ STEPS = []
 
 def load(path):
     try:
-        value = json.loads(path.read_bytes())
+        value = json.loads(path.read_bytes().decode("utf-8", "surrogateescape"))   # bytes manyan keeps (#1656)
     except (OSError, ValueError):
         return None
     return value if isinstance(value, dict) else None
@@ -65,7 +65,7 @@ def installed(there, packages):
             lines = "".join(f"{hashlib.sha256((there / n).read_bytes()).hexdigest()}  {n}\n" for n in names)
             if "sha256:" + hashlib.sha256(lines.encode()).hexdigest() == want:
                 found |= dict.fromkeys(names, want)
-    every = {p.name for p in there.iterdir() if p.is_symlink() or not p.is_dir()} if there.is_dir() else set()
+    every = {p.name for p in there.iterdir() if (p.is_symlink() or not p.is_dir()) and p.name != ".tlasm-installed"} if there.is_dir() else set()
     return {(n, found.get(n, "wrong")) for n in every}
 
 
@@ -91,17 +91,31 @@ def project(root, contents=False):
             locks, packages = [({("unreadable", "tlasm.lock")}, set())], []
     there = root / "tlasm_modules"
     files = installed(there, packages)
+    proven = recorded(there)
     if contents:
         files = {(n, hashlib.sha256((there / n).read_bytes()).hexdigest() if (there / n).is_file() else "") for n, _ in files}
-    return asks, locks, files
+    return asks, locks, files, proven
+
+
+def recorded(there):
+    """The files of tlasm_modules/ that are now as .tlasm-installed has them."""
+    record = load(there / ".tlasm-installed") or {}
+    def proof(f):
+        if f.is_symlink():
+            return "link:" + os.readlink(f)
+        return hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None
+    return {n for n, proofs in record.get("files", {}).items() if proof(there / n) in proofs}
 
 
 def own(before, after):
-    """before and after with the files of tlasm_modules/ that are tlasm's:
-    what either lock lists; another file is the user's.  Another file is the user's."""
+    """before and after with the files of tlasm_modules/ that are tlasm's: what the new lock
+    lists, what either lock lists with its hash, and what the record has as it is; another file,
+    or one edited since, is the user's."""
     listed = {n for p in (before, after) for _, files in p[1] for n, _ in files}
-    return [(asks, locks, {f for f in there if f[0] in listed})
-            for asks, locks, there in (before, after)]
+    new = {n for _, files in after[1] for n, _ in files}
+    proven = before[3] | after[3]
+    return [(asks, locks, {f for f in there if f[0] in new or f[0] in proven or f[0] in listed and f[1] != "wrong"})
+            for asks, locks, there, _ in (before, after)]
 
 
 def recorder(root, args, cwd):
