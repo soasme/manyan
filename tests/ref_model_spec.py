@@ -18,6 +18,7 @@ import collections, pathlib, re, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 import spec_runner
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 # Tests whose verdict ref disagrees with, and why.
 DIFFERS = {
