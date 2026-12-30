@@ -865,7 +865,7 @@ assumption 1 proved as written
 invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 module_override_constraint
 invariant C2 proved as written
 deadlock proved as written
@@ -944,6 +944,7 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 FragPart
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1062,6 +1063,7 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 Bad
 invariant Bad proved
 invariant Good proved
