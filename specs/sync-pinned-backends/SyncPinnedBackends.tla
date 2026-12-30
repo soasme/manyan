@@ -7,14 +7,15 @@
 (* system and refuses other bytes, or another build installed under the   *)
 (* name. -sync writes the lock from the manifest where the two differ,    *)
 (* -locked fails there instead, and -frozen installs the lock as it is. A *)
-(* lock with no "backends" reads as before: -locked and -frozen install   *)
-(* packages only, and -locked warns that the pinned checker is not        *)
-(* recorded, to be run through -sync.                                     *)
-(* A pin with no hash for this system installs nothing: never an          *)
-(* unverified build. The warning names the checker, its version and the   *)
-(* system; where the lock records that pin, -locked exits non-zero, and   *)
-(* -sync and -frozen warn and go on. (A lock with no "backends" passes    *)
-(* -locked whatever the pin.)                                             *)
+(* Two rules, the first that applies deciding:                            *)
+(*  1. A lock with no "backends" reads as before, whatever tlasm.json     *)
+(*     pins: -locked and -frozen pass it and install packages only, and   *)
+(*     -locked warns in one line naming the pinned checker, to be         *)
+(*     recorded by -sync.                                                 *)
+(*  2. A pin with no hash for this system installs nothing: never an      *)
+(*     unverified build. The message names the checker, its version and   *)
+(*     the system. -locked and -frozen (at least as strict) exit          *)
+(*     non-zero; -sync warns and goes on with the rest.                   *)
 (* A failed or killed sync leaves the lock and tlasm_modules/ as they     *)
 (* were.                                                                  *)
 (*                                                                         *)
@@ -34,7 +35,7 @@ CONSTANTS Verify,       \* "bytes": a download is checked against the pinned has
           Old,          \* a lock with no "backends" under -locked: read as "today", or "refused"
           Keep,         \* the lock keeps "every" system's hash, or "this" one's
           Order,        \* a pinned install asks the lock's registry "first", or "last"
-          Missing,      \* -locked, a recorded pin with no hash here: "fail", or "skip"
+          Missing,      \* -locked and -frozen, a recorded pin with no hash here: "fail", or "skip"
           Say           \* the warnings are printed, "loud", or not, "quiet"
 
 Regs == {1, 2}
@@ -88,8 +89,8 @@ Target(mode) == IF mode = "plain" THEN (IF pinned THEN pin[1] ELSE None)
                 ELSE IF lock.key THEN lock.hash[1] ELSE None
 
 Refused(mode) ==
-  CASE mode = "locked" -> \/ ~(IF lock.key THEN Current ELSE lock.deps = deps)
-                          \/ Missing = "fail" /\ lock.key /\ lock.hash[1] = None
+  CASE mode # "plain" /\ Missing = "fail" /\ lock.key /\ lock.hash[1] = None -> TRUE
+    [] mode = "locked" -> \/ ~(IF lock.key THEN Current ELSE lock.deps = deps)
                           \/ Old = "refused" /\ pinned /\ ~lock.key
     [] mode = "frozen" -> lock.deps = 0
     [] OTHER -> FALSE
@@ -181,10 +182,9 @@ OldLock == last.mode = "locked" /\ ~last.before[1].key /\ last.before[1].deps = 
 \* A pin that installs nothing here, or that the lock does not record, is said.
 Loud == Ok =>
   /\ last.mode = "plain" /\ pinned /\ pin[1] = None => last.warn = "nohash"
-  /\ last.mode = "frozen" /\ lock.key /\ lock.hash[1] = None => last.warn = "nohash"
   /\ last.mode = "locked" /\ ~lock.key /\ pinned => last.warn = "unrecorded"
-\* -locked does not pass a recorded pin that installs nothing here.
-LockedHash == last.mode = "locked" /\ last.before[1].key /\ last.before[1].hash[1] = None => ~last.ok
+\* -locked and -frozen do not pass a recorded pin that installs nothing here.
+LockedHash == last.mode \in {"locked", "frozen"} /\ last.before[1].key /\ last.before[1].hash[1] = None => ~last.ok
 
 \* The lock has every system's hash: a lock made here serves the other system.
 Portable == Ok /\ last.mode = "plain" /\ lock.key => lock.hash = pin
