@@ -4058,42 +4058,44 @@ static const char *__null_terminated bk_scratch(const char *where) {
 }
 
 static const char *__null_terminated bk_tmp(void) {
-    const char *t = getenv("TMPDIR");
-    return bk_scratch(t && *t ? cli_string(cli_strdup(t)) : "/tmp");
+    const char *__null_terminated _Nullable t = cli_env("TMPDIR");
+    return bk_scratch(t && *t ? t : "/tmp");
 }
 
 /* The registry being read, its credentials ("user:password" or NULL), and
    whether -backend-insecure was given. */
-static const char *reg_base, *reg_auth;
+static _Thread_local const char *__null_terminated _Nullable reg_base, *__null_terminated _Nullable reg_auth;
 static int reg_insecure;
 
 /* "scheme://host[:port]" of url; a URL with a user in it is refused, unsaid. */
-static char *reg_origin(const char *url) {
-    const char *at = strstr(url, "://");
+static const char *__null_terminated reg_origin(const char *__null_terminated url) {
+    const char *__null_terminated _Nullable at = strstr(url, "://");
     if (!at) bk_die("a registry's URLs are absolute");
-    const char *host = at + 3, *end = host + strcspn(host, "/?#");
-    if (memchr(host, '@', (size_t)(end - host))) bk_die("a URL holds a user name: give credentials as docs/backend-registry.md says, not in a URL");
-    return cli_strndup(url, (size_t)(end - url));
+    const char *__null_terminated host = cli_drop(at, 3);
+    size_t end = cli_cspan(host, "/?#");
+    if (cli_cspan(host, "@") < end) bk_die("a URL holds a user name: give credentials as docs/backend-registry.md says, not in a URL");
+    return cli_ended(cli_strndup(url, strlen(url) - strlen(host) + end));
 }
 
 /* url's content in file; whether it was had. Only https; file:// too where the
    index came from one. Of a registry: http:// too, without credentials, and
    its credentials to its own scheme, host and port only. */
-static int bk_try_fetch(const char *url, const char *file, int local) {
-    if (!reg_base) {
+static int bk_try_fetch(const char *__null_terminated url, const char *__null_terminated file, int local) {
+    const char *__null_terminated _Nullable base = reg_base;
+    if (!base) {
         if (strncmp(url, "https://", 8) && !(local && !strncmp(url, "file://", 7))) bk_die("%s is not an https:// URL", url);
         return cli_fetch(url, file, local, NULL);
     }
     int http = !strncmp(url, "http://", 7);
     if (strncmp(url, "https://", 8) && !http && !(local && !strncmp(url, "file://", 7))) bk_die("%s is not an https:// URL", url);
-    const char *auth = reg_auth && !strcmp(reg_origin(url), reg_origin(reg_base)) ? reg_auth : NULL;
-    cli_no_netrc = 1, cli_http_ok = !strncmp(reg_base, "http://", 7);
+    const char *__null_terminated _Nullable auth = reg_auth && !strcmp(reg_origin(url), reg_origin(base)) ? reg_auth : NULL;
+    cli_no_netrc = 1, cli_http_ok = !strncmp(base, "http://", 7);
     int had = cli_fetch(url, file, local, auth);
     cli_no_netrc = cli_http_ok = 0;
     return had;
 }
 
-static void bk_fetch(const char *url, const char *file, int local) {
+static void bk_fetch(const char *__null_terminated url, const char *__null_terminated file, int local) {
     if (!bk_try_fetch(url, file, local)) bk_die("cannot download %s", url);
 }
 
@@ -4114,8 +4116,8 @@ static void bk_sha_file(const char *path, char hex[65]) {
 }
 
 static const char *__null_terminated bk_releases(void) {
-    char *releases = getenv("MANYAN_BACKENDS_RELEASES");
-    return releases && *releases ? cli_string(releases) : BK_RELEASES;
+    const char *__null_terminated _Nullable releases = cli_env("MANYAN_BACKENDS_RELEASES");
+    return releases && *releases ? releases : BK_RELEASES;
 }
 
 static const char *__null_terminated bk_index_url(const char *_Nullable release) {
@@ -4190,11 +4192,14 @@ static const char *__null_terminated bk_where(const char *name, const char *vers
 static void bk_sort(BkList *l) {
     for (int i = 1; i < l->n; i++)
         for (int k = i; k > 0 && k < l->n; k--) {
-            BkChecker x = l->v[k - 1], y = l->v[k];
+            int n = l->n;
+            BkChecker *__counted_by(n) v = l->v;
+            if (k >= n) break;
+            BkChecker x = v[k - 1], y = v[k];
             long long a[3], b[3];
             tl_version(x.release, a), tl_version(y.release, b);
-            if (tl_compare(a, b) >= 0 || k >= l->n) break;
-            l->v[k - 1] = y, l->v[k] = x;
+            if (tl_compare(a, b) >= 0) break;
+            v[k - 1] = y, v[k] = x;
         }
 }
 
@@ -4331,15 +4336,21 @@ static BkChecker *_Nullable bk_have(BkChecker *c) {
     return NULL;
 }
 
-/* The last component of url's path, safe as a file's name. */
-static const char *tl_url_name(const char *url) {
-    const char *end = url + strcspn(url, "?#"), *name = end;
-    while (name > url && name[-1] != '/') name--;
-    char *s = cli_strndup(name, (size_t)(end - name));
-    return bk_word(s) ? s : "file";
+/* e's string at key, "" where it has none: of an entry checked to have it. */
+static const char *__null_terminated cli_field(CliJson *_Nullable e, const char *__null_terminated key) {
+    const char *__null_terminated _Nullable v = cli_json_str(e, key);
+    return v ? v : "";
 }
 
-static const char *bk_fetched;   /* the download bk_install is given, had and checked already */
+/* The last component of url's path, safe as a file's name. */
+static const char *__null_terminated tl_url_name(const char *__null_terminated url) {
+    size_t n = cli_cspan(url, "?#"), start = 0, i = 0;
+    for (const char *__null_terminated p = url; i < n; p = cli_next(p), i++) if (*p == '/') start = i + 1;
+    const char *__null_terminated name = cli_ended(cli_strndup(cli_drop(url, start), n - start));
+    return bk_word(name) ? name : "file";
+}
+
+static _Thread_local const char *__null_terminated _Nullable bk_fetched;   /* the download bk_install is given, had and checked already */
 
 /* What errno e says: no other thread of the command line writes one. */
 __unsafe static const char *__null_terminated bk_error(int e) { return strerror(e); }
@@ -4358,7 +4369,8 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_sha_file(archive, hex);
     const char *__null_terminated got = cli_string(hex);
     if (strcmp(got, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, got, c->sha);
-    char *x = tl_cat("%s/x", tmp), *program = NULL;
+    const char *__null_terminated x = tl_cat("%s/x", tmp);
+    const char *__null_terminated _Nullable program = NULL;
     bk_mkdirs(x);
     if (!c->up) {
 #ifndef MANYAN_DEPS
@@ -4368,19 +4380,20 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
 #ifdef MANYAN_DEPS
         bk_check_top(x, c->name);
 #endif
-        char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
+        const char *__null_terminated exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
         if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
     } else {   /* an upstream's file, the program its registry entry names */
-        char *top = tl_cat("%s/%s", x, c->name);
+        const char *__null_terminated top = tl_cat("%s/%s", x, c->name);
         bk_mkdirs(top);
-        const char *format = cli_json_str(c->up, "format"), *path = cli_json_str(c->up, "path");
+        const char *__null_terminated format = cli_field(c->up, "format"), *__null_terminated path = cli_field(c->up, "path");
         int binary = !strcmp(format, "binary"), single = !strcmp(format, "file");
         /* our own layout stays where it was, for the jre/ and lib/ beside bin/ */
         int own = !binary && !single && !strcmp(path, tl_cat("%s/bin/%s", c->name, c->name));
         if (own) top = x;
-        const char *stored = single ? tl_url_name(c->where) : "program";
-        program = own ? cli_strdup(path) : tl_cat("%s/%s", c->name, binary || single ? stored : path);
-        char *exe = tl_cat("%s/%s", x, program);
+        const char *__null_terminated stored = single ? tl_url_name(c->where) : "program";
+        const char *__null_terminated made = own ? path : tl_cat("%s/%s", c->name, binary || single ? stored : path);
+        program = made;
+        const char *__null_terminated exe = tl_cat("%s/%s", x, made);
         if (binary || single) {
             if (rename(archive, exe)) bk_die("cannot move %s", archive);
         } else {
@@ -4397,17 +4410,20 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     put_format(&marker, "{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"", c->name, c->version, bk_target(), index->release, c->sha);
     if (c->up) {   /* an upstream ships no checker.json: what a run needs, kept here */
         CliJson *run = cli_json_get(c->up, "run");
-        put_string(&marker, ", \"program\": "), put_json_string(&marker, program);
-        put_string(&marker, ", \"format\": "), put_json_string(&marker, cli_json_str(c->up, "format"));
+        put_string(&marker, ", \"program\": "), put_json_string(&marker, program ? program : "");
+        put_string(&marker, ", \"format\": "), put_json_string(&marker, cli_field(c->up, "format"));
         if (reg_base) put_string(&marker, ", \"registry\": "), put_json_string(&marker, reg_base);
         put_string(&marker, ", \"run\": [");
-        for (int i = 0; run && run->kind == 'a' && i < run->n; i++)
-            if (run->v[i]->kind == 's') put_string(&marker, i ? ", " : ""), put_json_string(&marker, run->v[i]->s);
+        for (int i = 0; run && run->kind == 'a' && i < run->n; i++) {
+            if (cli_json_at(run, i)->kind != 's') continue;
+            if (i) put_string(&marker, ", ");
+            put_json_string(&marker, tl_string_at(run, i));
+        }
         put_string(&marker, "]");
     }
     if (c->exits_zero) put_string(&marker, ", \"violation_exit_code\": 0");
     put_string(&marker, "}\n");
-    tl_save(tl_cat("%s/installed.json", x), marker.s, marker.n);
+    tl_save_text(tl_cat("%s/installed.json", x), &marker);
     bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
     for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
         int e = errno;
@@ -4448,151 +4464,177 @@ static const char *__null_terminated _Nullable bk_pin(const char *_Nullable dir,
     return version;
 }
 
+/* How much of url there is before its last part, its '/' counted; 0 with no '/'. */
+__unsafe static int bk_up_to_name(const char *url) {
+    const char *slash = strrchr(url, '/');
+    return slash ? (int)(slash + 1 - url) : 0;
+}
+
 /* The URL of the file named beside the latest index, or NULL. */
-static char *bk_beside(const char *file) {
-    const char *index = bk_index_url(NULL), *slash = strrchr(index, '/');
-    return slash ? tl_cat("%.*s%s", (int)(slash + 1 - index), index, file) : NULL;
+static const char *__null_terminated _Nullable bk_beside(const char *__null_terminated file) {
+    const char *__null_terminated index = bk_index_url(NULL);
+    int before = bk_up_to_name(index);
+    return before ? tl_cat("%.*s%s", before, index, file) : NULL;
 }
 
 static int bk_latest_published;   /* the one bk_registry read has "latest" */
 
 /* The builds of the latest release's registry.json, which lists every build of
    every checker (#1756), or NULL where it cannot be had. */
-static CliJson *bk_registry(int *local) {
-    char *url = bk_beside("registry.json"), *file = tl_cat("%s/registry.json", bk_read_dir());
+static CliJson *_Nullable bk_registry(int *local) {
+    const char *__null_terminated _Nullable url = bk_beside("registry.json");
+    const char *__null_terminated file = tl_cat("%s/registry.json", bk_read_dir());
     if (!url) return NULL;
     *local = !strncmp(url, "file://", 7);
     cli_quiet_fetch = 1;   /* a mirror with none: versions.json and the indexes do */
-    const char *p = bk_try_fetch(url, file, *local) ? cli_read_file(file) : NULL;
+    char *_Nullable text = bk_try_fetch(url, file, *local) ? cli_read_file(file) : NULL;
     cli_quiet_fetch = 0;
-    CliJson *j = p ? cli_json_parse(&p, 0) : NULL, *a = cli_json_get(j, "artifacts");
+    const char *__null_terminated p = text ? cli_string(text) : "";
+    CliJson *_Nullable j = text ? cli_json_parse(&p, 0) : NULL;
+    CliJson *__single _Nullable a = cli_json_get(j, "artifacts");
     bk_latest_published = cli_json_get(j, "latest") != NULL;
-    return a && a->kind == 'a' ? a : NULL;
+    if (!a || a->kind != 'a') return NULL;
+    return a;
 }
 
 /* The release of ours that url is an asset of; "upstream" for another's file. */
-static const char *bk_url_release(const char *url) {
-    const char *base = bk_releases();
-    size_t n = strlen(base);
-    if (strncmp(url, base, n) || url[n] != '/') return "upstream";
-    const char *tag = url + n + 1, *end = strchr(tag, '/');
-    const char *release = end ? cli_strndup(tag, (size_t)(end - tag)) : "";
+static const char *__null_terminated bk_url_release(const char *__null_terminated url) {
+    const char *__null_terminated _Nullable rest = cli_after(url, bk_releases());
+    if (!rest || *rest != '/') return "upstream";
+    const char *__null_terminated tag = cli_next(rest);
+    const char *__null_terminated _Nullable end = strchr(tag, '/');
+    const char *__null_terminated release = end ? cli_ended(cli_strndup(tag, strlen(tag) - strlen(end))) : "";
     return bk_word(release) ? release : "upstream";
 }
 
 /* A path that stays under where it is taken from. */
-static int bk_inside(const char *path) {
+static int bk_inside(const char *__null_terminated path) {
     if (!*path || *path == '/') return 0;
-    for (const char *c = path; c; c = strchr(c, '/') ? strchr(c, '/') + 1 : NULL)
-        if (!strncmp(c, "..", 2) && (!c[2] || c[2] == '/')) return 0;
+    for (const char *__null_terminated _Nullable c = path; c;) {
+        if (!strncmp(c, "..", 2) && (!*cli_drop(c, 2) || *cli_drop(c, 2) == '/')) return 0;
+        const char *__null_terminated _Nullable slash = strchr(c, '/');
+        c = slash ? cli_next(slash) : NULL;
+    }
     return 1;
 }
 
 /* Whether a is a registry's build of name for this system, well formed. */
-static int bk_listed(CliJson *a, const char *name) {
-    const char *f = cli_json_str(a, "format");
+static int bk_listed(CliJson *a, const char *__null_terminated name) {
+    const char *__null_terminated _Nullable f = cli_json_str(a, "format");
     if (f && strcmp(f, "tar.gz") && strcmp(f, "binary")) return 0;   /* a kind the default registry without "latest" cannot install */
-    const char *c = cli_json_str(a, "checker"), *v = cli_json_str(a, "version"), *t = cli_json_str(a, "target"), *u = cli_json_str(a, "url"), *s = cli_json_str(a, "sha256");
-    return c && v && t && u && s && !strcmp(c, name) && !strcmp(t, bk_target()) && bk_word(v) && strlen(s) == 64 && strspn(s, "0123456789abcdef") == 64;
+    const char *__null_terminated _Nullable c = cli_json_str(a, "checker"), *__null_terminated _Nullable v = cli_json_str(a, "version"), *__null_terminated _Nullable t = cli_json_str(a, "target"), *__null_terminated _Nullable u = cli_json_str(a, "url"), *__null_terminated _Nullable sum = cli_json_str(a, "sha256");
+    return c && v && t && u && sum && !strcmp(c, name) && !strcmp(t, bk_target()) && bk_word(v) && strlen(sum) == 64 && cli_span(sum, "0123456789abcdef") == 64;
 }
 
-static const char *reg_cannot(CliJson *e);
+static const char *__null_terminated _Nullable reg_cannot(CliJson *e);
 
 /* The registry's build of name's version with the SHA-256 sha; with none, the
    last of our own that is listed, else the last of an upstream's (which may lack
    licenses and what we bundle). NULL with no such build, or no registry. */
-static BkChecker *bk_registered(BkList *index, const char *name, const char *version, const char *sha) {
-    const char *why = NULL;
+static BkChecker *_Nullable bk_registered(BkList *index, const char *__null_terminated name, const char *__null_terminated version, const char *__null_terminated _Nullable sha) {
+    const char *__null_terminated _Nullable why = NULL;
     int local = 0;
-    CliJson *a = bk_registry(&local), *found = NULL;
+    CliJson *_Nullable a = bk_registry(&local);
+    CliJson *__single _Nullable found = NULL;
     int hosted = 0;
     for (int i = 0; a && i < a->n; i++) {
-        CliJson *e = a->v[i];
-        if (!bk_listed(e, name) || strcmp(cli_json_str(e, "version"), version)) continue;
-        if (sha && strcmp(cli_json_str(e, "sha256"), sha)) continue;
-        const char *cannot = reg_cannot(e);
+        CliJson *__single e = cli_json_at(a, i);
+        if (!bk_listed(e, name) || strcmp(cli_field(e, "version"), version)) continue;
+        if (sha && strcmp(cli_field(e, "sha256"), sha)) continue;
+        const char *__null_terminated _Nullable cannot = reg_cannot(e);
         if (cannot) { why = cannot; continue; }
-        int ours = strcmp(bk_url_release(cli_json_str(e, "url")), "upstream") != 0;
+        int ours = strcmp(bk_url_release(cli_field(e, "url")), "upstream") != 0;
         if (ours >= hosted) found = e, hosted = ours;
     }
     if (!found && why) bk_die("%s", why);
     if (!found) return NULL;
-    const char *url = cli_json_str(found, "url"), *release = bk_url_release(url), *format = cli_json_str(found, "format"), *path = cli_json_str(found, "path");
+    const char *__null_terminated url = cli_field(found, "url"), *__null_terminated release = bk_url_release(url), *__null_terminated _Nullable format = cli_json_str(found, "format"), *__null_terminated _Nullable path = cli_json_str(found, "path");
     if (!hosted && !(format && path && ((!strcmp(format, "binary") && !*path) || (!strcmp(format, "tar.gz") && bk_inside(path)))))
         bk_die("the registry's %s %s has a format or path this manyan cannot install", name, version);
-    *index = (BkList){cli_realloc(NULL, sizeof *index->v), 1, cli_strdup(release), local, NULL};
-    index->v[0] = (BkChecker){cli_strdup(name), cli_strdup(version), index->release, cli_strdup(cli_json_str(found, "sha256")), cli_strdup(url), hosted ? NULL : found, bk_exits_zero(found)};
-    return &index->v[0];
+    *index = (BkList){0};
+    index->release = release, index->local = local;
+    bk_add(index, (BkChecker){name, version, release, cli_field(found, "sha256"), url, hosted ? NULL : found, bk_exits_zero(found)});
+    if (index->n > 0) return &index->v[0];
+    return NULL;
 }
 
 /* ---- registries (docs/backend-registry.md, specs/backend-registry) ----
    Read here: the registries a project or a run names, and any registry whose
    registry.json has "latest". The default one without it is read as before,
    above and below. */
-typedef struct { char **v; int n; } RegList;   /* base URLs, in the order they are asked */
+typedef struct { CliJson *__single _Nullable v; } RegList;   /* an array of base URLs, in the order they are asked */
 
-static const char *reg_flag;   /* -backend-registry's */
+static _Thread_local const char *__null_terminated _Nullable reg_flag;   /* -backend-registry's */
 
-static void reg_add(RegList *l, const char *base, size_t n) {
-    char *b = cli_strndup(base, n);
+static void reg_add(RegList *l, const char *__null_terminated b) {
     if (strncmp(b, "https://", 8) && strncmp(b, "http://", 7) && strncmp(b, "file://", 7)) bk_die("a registry is an https:// base URL, not %s", strchr(b, '@') ? "that" : b);
     reg_origin(b);
-    if (b[strlen(b) - 1] != '/') bk_die("a registry's base URL ends in /, which %s does not", b);
-    l->v = cli_realloc(l->v, sizeof *l->v * (size_t)(l->n + 1));
-    l->v[l->n++] = b;
+    if (*cli_drop(b, strlen(b) - 1) != '/') bk_die("a registry's base URL ends in /, which %s does not", b);
+    CliJson *__single list = l->v ? l->v : tl_json('a');
+    l->v = list;
+    tl_set(list, NULL, tl_string(b));
 }
 
-static void reg_add_commas(RegList *l, const char *s) {
-    for (const char *p = s; *p; p += strcspn(p, ","), p += *p == ',') reg_add(l, p, strcspn(p, ","));
+static void reg_add_commas(RegList *l, const char *__null_terminated list) {
+    for (const char *__null_terminated p = list; *p;) {
+        size_t n = cli_cspan(p, ",");
+        reg_add(l, cli_ended(cli_strndup(p, n)));
+        p = cli_drop(p, n);
+        if (*p == ',') p = cli_next(p);
+    }
 }
 
 /* The registries the run is to ask: -backend-registry's, else
    MANYAN_BACKENDS_REGISTRY's, else those of the tlasm.json at or above dir.
    Empty: the default one. */
-static RegList reg_list(const char *dir) {
+static RegList reg_list(const char *_Nullable dir) {
     RegList l = {0};
-    const char *env = getenv("MANYAN_BACKENDS_REGISTRY");
+    const char *__null_terminated _Nullable env = cli_env("MANYAN_BACKENDS_REGISTRY");
     if (reg_flag) reg_add_commas(&l, reg_flag);
     else if (env && *env) reg_add_commas(&l, env);
     if (reg_flag || (env && *env)) return l;
-    char *root = manyan_tlasm_root(dir), *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
+    char *root = cli_tlasm_root(dir ? dir : "");
+    if (!root) return l;
+    const char *__null_terminated path = tl_cat("%stlasm.json", cli_string(root));
+    char *text = tl_read_manifest(path);
     if (!text) return l;
-    CliJson *m = tl_parse(text, path), *one = cli_json_get(m, "registry"), *all = cli_json_get(m, "registries");
+    CliJson *__single m = tl_parse(text, path), *__single _Nullable one = cli_json_get(m, "registry"), *__single _Nullable all = cli_json_get(m, "registries");
     if (one && all) tl_die("%s: it has both \"registry\" and \"registries\"", path);
     if (one) {
         if (one->kind != 's') tl_die("%s: \"registry\" is not a URL", path);
-        reg_add(&l, one->s, strlen(one->s));
+        reg_add(&l, cli_string(one->s));
     }
     if (all && all->kind != 'a') tl_die("%s: \"registries\" is not a list", path);
     for (int i = 0; all && i < all->n; i++) {
-        if (all->v[i]->kind != 's') tl_die("%s: \"registries\" holds a non-URL", path);
-        reg_add(&l, all->v[i]->s, strlen(all->v[i]->s));
+        if (cli_json_at(all, i)->kind != 's') tl_die("%s: \"registries\" holds a non-URL", path);
+        reg_add(&l, tl_string_at(all, i));
     }
     return l;
 }
 
 /* The next word of *p, or NULL. */
-static char *reg_word(const char **p) {
-    *p += strspn(*p, " \t\r\n");
-    size_t n = strcspn(*p, " \t\r\n");
+static const char *__null_terminated _Nullable reg_word(const char *__null_terminated *p) {
+    *p = cli_skip(*p, " \t\r\n");
+    size_t n = cli_cspan(*p, " \t\r\n");
     if (!n) return NULL;
-    char *w = cli_strndup(*p, n);
-    *p += n;
+    const char *__null_terminated w = cli_ended(cli_strndup(*p, n));
+    *p = cli_drop(*p, n);
     return w;
 }
 
 /* host's "login:password" in the netrc text, or NULL. */
-static char *reg_netrc(const char *text, const char *host) {
-    const char *login = NULL, *password = NULL;
+static const char *__null_terminated _Nullable reg_netrc(const char *__null_terminated _Nullable text, const char *__null_terminated host) {
+    const char *__null_terminated _Nullable login = NULL, *__null_terminated _Nullable password = NULL;
+    const char *__null_terminated rest = text ? text : "";
     int here = 0;
-    for (char *w; text && (w = reg_word(&text));) {
+    for (const char *__null_terminated _Nullable w; (w = reg_word(&rest));) {
         if (!strcmp(w, "machine") || !strcmp(w, "default")) {
             if (here && login && password) break;
-            char *m = *w == 'm' ? reg_word(&text) : NULL;
-            here = *w == 'd' || (m && !strcasecmp(m, host));
+            const char *__null_terminated _Nullable m = *w == 'm' ? reg_word(&rest) : NULL;
+            here = *w == 'd' || (m && !cli_casecmp(m, host));
             login = password = NULL;
         } else if (!strcmp(w, "login") || !strcmp(w, "password") || !strcmp(w, "account")) {
-            char *v = reg_word(&text);
+            const char *__null_terminated _Nullable v = reg_word(&rest);
             if (here && *w == 'l') login = v;
             if (here && *w == 'p') password = v;
         } else if (!strcmp(w, "macdef")) break;
@@ -4603,23 +4645,36 @@ static char *reg_netrc(const char *text, const char *host) {
 /* The user and password for the registry at base, or NULL: from
    MANYAN_BACKENDS_AUTH_<HOST>, ~/.netrc or the user's manyan/backends-auth.
    Never printed. */
-static const char *reg_credentials(const char *base) {
+static const char *__null_terminated _Nullable reg_credentials(const char *__null_terminated base) {
     if (!strncmp(base, "file://", 7)) return NULL;
-    const char *host = strstr(base, "://") + 3;
-    char *hostport = cli_strndup(host, strcspn(host, "/?#")), *name = cli_strdup(hostport);
-    for (char *c = name; *c; c++) *c = strchr(".-:", *c) ? '_' : (char)toupper((unsigned char)*c);
-    const char *auth = getenv(tl_cat("MANYAN_BACKENDS_AUTH_%s", name));
+    const char *__null_terminated _Nullable at = strstr(base, "://");
+    if (!at) return NULL;
+    const char *__null_terminated host = cli_drop(at, 3);
+    const char *__null_terminated hostport = cli_ended(cli_strndup(host, cli_cspan(host, "/?#")));
+    CliBuf upper = {0};
+    put(&upper, "", 0);
+    for (const char *__null_terminated c = hostport; *c; c = cli_next(c)) {
+        char one = strchr(".-:", *c) ? '_' : (char)toupper((unsigned char)*c);
+        put(&upper, &one, 1);
+    }
+    const char *__null_terminated name = cli_ended(upper.s);
+    const char *__null_terminated _Nullable auth = cli_env(tl_cat("MANYAN_BACKENDS_AUTH_%s", name));
     if (auth && *auth) {
         if (!strchr(auth, ':')) bk_die("MANYAN_BACKENDS_AUTH_%s is not user:password", name);
     } else {
-        const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
-        char *machine = cli_strndup(hostport, strcspn(hostport, ":"));
-        auth = home && *home ? reg_netrc(cli_read_file(tl_cat("%s/.netrc", home)), machine) : NULL;
-        char *file = xdg && *xdg ? tl_cat("%s/manyan/backends-auth", xdg) : home && *home ? tl_cat("%s/.config/manyan/backends-auth", home) : NULL;
+        const char *__null_terminated _Nullable home = cli_env("HOME"), *__null_terminated _Nullable xdg = cli_env("XDG_CONFIG_HOME");
+        const char *__null_terminated machine = cli_ended(cli_strndup(hostport, cli_cspan(hostport, ":")));
+        auth = NULL;
+        if (home && *home) {
+            char *text = cli_read_file(tl_cat("%s/.netrc", home));
+            auth = reg_netrc(text ? cli_string(text) : NULL, machine);
+        }
+        const char *__null_terminated _Nullable file = xdg && *xdg ? tl_cat("%s/manyan/backends-auth", xdg) : home && *home ? tl_cat("%s/.config/manyan/backends-auth", home) : NULL;
         struct stat st;
         if (!auth && file && !stat(file, &st)) {
             if (st.st_mode & 077) bk_die("%s can be read by others than you: run chmod 600 on it", file);
-            auth = reg_netrc(cli_read_file(file), machine);
+            char *text = cli_read_file(file);
+            auth = reg_netrc(text ? cli_string(text) : NULL, machine);
         }
     }
     if (auth && !*auth) auth = NULL;
@@ -4628,67 +4683,72 @@ static const char *reg_credentials(const char *base) {
     return auth;
 }
 
-static void reg_use(const char *base) {
+static void reg_use(const char *__null_terminated base) {
     reg_base = NULL;
     reg_auth = reg_credentials(base);
     reg_base = base;
 }
 
 /* The registry.json of the registry in use; NULL if it cannot be had. */
-static CliJson *reg_load(void) {
-    static int count;
-    char *url = tl_cat("%sregistry.json", reg_base), *file = tl_cat("%s/registry%d.json", bk_read_dir(), count++);
-    const char *p = bk_try_fetch(url, file, !strncmp(reg_base, "file://", 7)) ? cli_read_file(file) : NULL;
-    if (!p) return NULL;
-    CliJson *j = cli_json_parse(&p, 0), *format = cli_json_get(j, "format"), *a = cli_json_get(j, "artifacts");
-    if (!j || !a || a->kind != 'a') bk_die("%sregistry.json is not a registry", reg_base);
+static CliJson *_Nullable reg_load(void) {
+    static _Thread_local int count;
+    const char *__null_terminated base = reg_base ? reg_base : "";
+    const char *__null_terminated url = tl_cat("%sregistry.json", base), *__null_terminated file = tl_cat("%s/registry%d.json", bk_read_dir(), count++);
+    char *text = bk_try_fetch(url, file, !strncmp(base, "file://", 7)) ? cli_read_file(file) : NULL;
+    if (!text) return NULL;
+    const char *__null_terminated p = cli_string(text);
+    CliJson *_Nullable j = cli_json_parse(&p, 0), *_Nullable format = cli_json_get(j, "format"), *_Nullable a = cli_json_get(j, "artifacts");
+    if (!j || !a || a->kind != 'a') bk_die("%sregistry.json is not a registry", base);
     if (!format || format->kind != 'n' || format->num < 1 || format->num != (double)(long long)format->num)
-        bk_die("%sregistry.json has no whole \"format\" of 1 or more; nothing installed from %s", reg_base, reg_base);
-    if (format->num > 1) bk_die("the registry %s has format %s, and this manyan reads 1; nothing installed from it", reg_base, format->s);
+        bk_die("%sregistry.json has no whole \"format\" of 1 or more; nothing installed from %s", base, base);
+    if (format->num > 1) bk_die("the registry %s has format %s, and this manyan reads 1; nothing installed from it", base, cli_string(format->s));
     return j;
 }
 
 #ifdef __linux__
 /* The system's glibc, "2.39", or NULL where the C library is another. Asked of
    the system: a static manyan would report the glibc it was built with. */
-static const char *reg_glibc(void) {
-    static const char *version;
-    static int asked;
+static const char *__null_terminated _Nullable reg_glibc(void) {
+    static _Thread_local const char *__null_terminated _Nullable version;
+    static _Thread_local int asked;
     if (asked++) return version;
+    BkArgs args = {0};
+    bk_push(&args, "getconf"), bk_push(&args, "GNU_LIBC_VERSION");
     CliBuf out = {0};
-    if (run_program((char *[]){"getconf", "GNU_LIBC_VERSION", NULL}, &out, 0)) return NULL;
+    if (mcp_run(&args, &out)) return NULL;
     put(&out, "", 1);
-    if (strncmp(out.s, "glibc ", 6)) return NULL;
-    return version = cli_strndup(out.s + 6, strcspn(out.s + 6, " \r\n"));
+    const char *__null_terminated _Nullable v = cli_after(cli_ended(out.s), "glibc ");
+    if (!v) return NULL;
+    return version = cli_ended(cli_strndup(v, cli_cspan(v, " \r\n")));
 }
 
 /* Whether dotted version a is lower than b, part by part as numbers. */
-static int reg_older(const char *a, const char *b) {
+static int reg_older(const char *__null_terminated a, const char *__null_terminated b) {
     for (;;) {
-        char *x, *y;
-        long i = strtol(a, &x, 10), k = strtol(b, &y, 10);
+        long long i, k;
+        const char *__null_terminated x = cli_integer(a, &i), *__null_terminated y = cli_integer(b, &k);
         if (i != k) return i < k;
         if (*x != '.' && *y != '.') return 0;
-        a = *x == '.' ? x + 1 : "0", b = *y == '.' ? y + 1 : "0";
+        a = *x == '.' ? cli_next(x) : "0", b = *y == '.' ? cli_next(y) : "0";
     }
 }
 #endif
 
 /* Why this system cannot run the entry, or NULL: its glibc, or a program it
    requires that is not on the PATH. Asked before anything is downloaded. */
-static const char *reg_cannot(CliJson *e) {
-    const char *name = cli_json_str(e, "checker"), *version = cli_json_str(e, "version");
+static const char *__null_terminated _Nullable reg_cannot(CliJson *e) {
+    const char *__null_terminated name = cli_field(e, "checker"), *__null_terminated version = cli_field(e, "version");
 #ifdef __linux__
-    const char *need = cli_json_str(e, "glibc");
+    const char *__null_terminated _Nullable need = cli_json_str(e, "glibc");
     if (need) {
-        const char *has = reg_glibc();
+        const char *__null_terminated _Nullable has = reg_glibc();
         if (!has) return tl_cat("%s %s needs glibc %s; this system's C library is not glibc", name, version, need);
         if (reg_older(has, need)) return tl_cat("%s %s needs glibc %s; this system has %s", name, version, need, has);
     }
 #endif
-    CliJson *requires = cli_json_get(e, "requires");
+    CliJson *_Nullable requires = cli_json_get(e, "requires");
     for (int i = 0; requires && requires->kind == 'a' && i < requires->n; i++) {
-        const char *program = requires->v[i]->kind == 's' ? requires->v[i]->s : "";
+        const char *__null_terminated program = cli_json_at(requires, i)->kind == 's' ? tl_string_at(requires, i) : "";
         if (!bk_word(program) || !cli_on_path(program)) return tl_cat("%s %s needs %s, which is not on the PATH", name, version, program);
     }
     return NULL;
@@ -4696,40 +4756,44 @@ static const char *reg_cannot(CliJson *e) {
 
 /* Whether e is an entry of name this client knows, for target: others are
    skipped, never refused (#1927). */
-static int reg_entry(CliJson *e, const char *name, const char *target) {
-    const char *c = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *t = cli_json_str(e, "target"), *u = cli_json_str(e, "url"),
-               *s = cli_json_str(e, "sha256"), *f = cli_json_str(e, "format"), *path = cli_json_str(e, "path");
-    if (!c || !v || !t || !u || !s || !f || strcmp(c, name) || strcmp(t, target) || !bk_word(v)) return 0;
-    if (strlen(s) != 64 || strspn(s, "0123456789abcdef") != 64) return 0;
+static int reg_entry(CliJson *e, const char *__null_terminated name, const char *__null_terminated target) {
+    const char *__null_terminated _Nullable c = cli_json_str(e, "checker"), *__null_terminated _Nullable v = cli_json_str(e, "version"), *__null_terminated _Nullable t = cli_json_str(e, "target"), *__null_terminated _Nullable u = cli_json_str(e, "url"),
+      *__null_terminated _Nullable sum = cli_json_str(e, "sha256"), *__null_terminated _Nullable f = cli_json_str(e, "format"), *__null_terminated _Nullable path = cli_json_str(e, "path");
+    if (!c || !v || !t || !u || !sum || !f || strcmp(c, name) || strcmp(t, target) || !bk_word(v)) return 0;
+    if (strlen(sum) != 64 || cli_span(sum, "0123456789abcdef") != 64) return 0;
     if (!strcmp(f, "tar.gz")) return path && bk_inside(path);
     if (path && *path) return 0;
-    CliJson *run = cli_json_get(e, "run");
+    CliJson *_Nullable run = cli_json_get(e, "run");
     return !strcmp(f, "binary") || (!strcmp(f, "file") && run && run->kind == 'a' && run->n);
 }
 
 /* The entry's URL, of the registry's where it is relative. */
-static const char *reg_url(const char *url) {
+static const char *__null_terminated reg_url(const char *__null_terminated url) {
     if (strstr(url, "://")) return url;
-    return *url == '/' ? tl_cat("%s%s", reg_origin(reg_base), url) : tl_cat("%s%s", reg_base, url);
+    const char *__null_terminated base = reg_base ? reg_base : "";
+    return *url == '/' ? tl_cat("%s%s", reg_origin(base), url) : tl_cat("%s%s", base, url);
 }
 
-static const char *reg_from;   /* the registry that listed what was installed last */
+static _Thread_local const char *__null_terminated _Nullable reg_from;   /* the registry that listed what was installed last */
 
 /* The download of entry e, installed: whether its bytes were had, the listed
    ones. */
 static int reg_try(CliJson *e, BkChecker *installed) {
-    static const char *__null_terminated _Nullable scratch;
-    static int count;
-    const char *url = reg_url(cli_json_str(e, "url")), *sha = cli_json_str(e, "sha256");
-    BkChecker c = {cli_strdup(cli_json_str(e, "checker")), cli_strdup(cli_json_str(e, "version")), "registry", cli_strdup(sha), (char *)url, e, bk_exits_zero(e)};
-    BkChecker *have = bk_have(&c);
+    static _Thread_local const char *__null_terminated _Nullable scratch;
+    static _Thread_local int count;
+    const char *__null_terminated url = reg_url(cli_field(e, "url")), *__null_terminated sha = cli_field(e, "sha256"), *__null_terminated base = reg_base ? reg_base : "";
+    BkChecker c = {cli_field(e, "checker"), cli_field(e, "version"), "registry", sha, url, e, bk_exits_zero(e)};
+    BkChecker *_Nullable have = bk_have(&c);
     if (have) return *installed = *have, reg_from = reg_base, 1;
     if (!scratch) bk_mkdirs(bk_dir()), scratch = bk_scratch(bk_dir());
-    char *file = tl_cat("%s/download%d", scratch, count++), hex[65];
-    if (!bk_try_fetch(url, file, !strncmp(reg_base, "file://", 7))) return fprintf(stderr, "manyan: cannot download %s\n", url), 0;
+    const char *__null_terminated file = tl_cat("%s/download%d", scratch, count++);
+    char hex[65];
+    if (!bk_try_fetch(url, file, !strncmp(base, "file://", 7))) return fprintf(stderr, "manyan: cannot download %s\n", url), 0;
     bk_sha_file(file, hex);
-    if (strcmp(hex, sha)) return fprintf(stderr, "manyan: %s has SHA-256 %s, not the listed %s\n", url, hex, sha), 0;
-    BkList index = {NULL, 0, "registry", !strncmp(reg_base, "file://", 7), NULL};
+    const char *__null_terminated got = cli_string(hex);
+    if (strcmp(got, sha)) return fprintf(stderr, "manyan: %s has SHA-256 %s, not the listed %s\n", url, got, sha), 0;
+    BkList index = {0};
+    index.release = "registry", index.local = !strncmp(base, "file://", 7);
     bk_fetched = file;
     *installed = bk_install(&index, &c);
     bk_fetched = NULL;
@@ -4740,81 +4804,87 @@ static int reg_try(CliJson *e, BkChecker *installed) {
 /* The entries of j this system can run of name (version and sha where given),
    the best first: its own target before "any", the version before another of
    the same bytes, the last listed before those above. *why, what kept one out. */
-static CliJson *reg_candidates(CliJson *j, const char *name, const char *version, const char *sha, const char **why) {
-    CliJson *a = cli_json_get(j, "artifacts"), *out = tl_json('a');
+static CliJson *reg_candidates(CliJson *j, const char *__null_terminated name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable sha, const char *__null_terminated _Nullable *why) {
+    CliJson *_Nullable a = cli_json_get(j, "artifacts");
+    CliJson *__single out = tl_json('a');
     for (int any = 0; any < 2; any++)
         for (int other = 0; other < (sha && version ? 2 : 1); other++)
-            for (int i = a->n - 1; i >= 0; i--) {
-                CliJson *e = a->v[i];
+            for (int i = a ? a->n - 1 : -1; a && i >= 0; i--) {
+                CliJson *__single e = cli_json_at(a, i);
                 if (!reg_entry(e, name, any ? "any" : bk_target())) continue;
-                if (sha && strcmp(cli_json_str(e, "sha256"), sha)) continue;
-                if (version && (strcmp(cli_json_str(e, "version"), version) == 0) == other) continue;   /* with a sha, another name of the bytes comes second */
-                const char *cannot = reg_cannot(e);
+                if (sha && strcmp(cli_field(e, "sha256"), sha)) continue;
+                if (version && (strcmp(cli_field(e, "version"), version) == 0) == other) continue;   /* with a sha, another name of the bytes comes second */
+                const char *__null_terminated _Nullable cannot = reg_cannot(e);
                 if (cannot) *why = cannot;
                 else tl_set(out, NULL, e);
             }
     return out;
 }
 
-static int reg_lists(CliJson *j, const char *name) {
-    CliJson *a = cli_json_get(j, "artifacts");
-    for (int i = 0; i < a->n; i++) if (reg_entry(a->v[i], name, bk_target()) || reg_entry(a->v[i], name, "any")) return 1;
+static int reg_lists(CliJson *j, const char *__null_terminated name) {
+    CliJson *_Nullable a = cli_json_get(j, "artifacts");
+    for (int i = 0; a && i < a->n; i++) if (reg_entry(cli_json_at(a, i), name, bk_target()) || reg_entry(cli_json_at(a, i), name, "any")) return 1;
     return 0;
 }
 
 /* The version a bare name gets of j: "latest"'s, else the only one listed;
    NULL where name is not listed. */
-static const char *reg_latest(CliJson *j, const char *name) {
-    CliJson *a = cli_json_get(j, "artifacts");
-    const char *latest = cli_json_str(cli_json_get(j, "latest"), name), *only = NULL;
+static const char *__null_terminated _Nullable reg_latest(CliJson *j, const char *__null_terminated name) {
+    CliJson *_Nullable a = cli_json_get(j, "artifacts");
+    const char *__null_terminated _Nullable latest = cli_json_str(cli_json_get(j, "latest"), name), *__null_terminated _Nullable only = NULL;
     CliBuf has = {0};
     int several = 0;
-    for (int i = 0; i < a->n; i++) {
-        if (!reg_entry(a->v[i], name, bk_target()) && !reg_entry(a->v[i], name, "any")) continue;
-        const char *v = cli_json_str(a->v[i], "version");
+    for (int i = 0; a && i < a->n; i++) {
+        CliJson *__single e = cli_json_at(a, i);
+        if (!reg_entry(e, name, bk_target()) && !reg_entry(e, name, "any")) continue;
+        const char *__null_terminated v = cli_field(e, "version");
         if (only && strcmp(only, v)) several = 1;
         only = v;
         put_format(&has, " %s@%s", name, v);
     }
     if (!only) return NULL;
     if (latest) return latest;
-    if (several) bk_die("%s lists several versions of %s and no \"latest\": say which, as %s@VERSION, or pin one; it has:%s", reg_base, name, name, has.s);
+    if (several) bk_die("%s lists several versions of %s and no \"latest\": say which, as %s@VERSION, or pin one; it has:%s", reg_base ? reg_base : "", name, name, cli_ended(has.s));
     return only;
 }
 
 /* The registry the lock of the project at dir has for name, or NULL. */
-static const char *reg_locked(const char *dir, const char *name) {
-    char *root = dir ? manyan_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.lock", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
+static const char *__null_terminated _Nullable reg_locked(const char *_Nullable dir, const char *__null_terminated name) {
+    char *root = dir ? cli_tlasm_root(dir) : NULL;
+    if (!root) return NULL;
+    const char *__null_terminated path = tl_cat("%stlasm.lock", cli_string(root));
+    char *text = tl_read_manifest(path);
     return text ? cli_json_str(cli_json_get(cli_json_get(tl_parse(text, path), "backends"), name), "registry") : NULL;
 }
 
 /* name installed from the registries of l: with a pin's sha, any that has and
    serves those bytes, the lock's first; else the first in order that lists the
    checker, and one that cannot be read ends it. */
-static BkChecker reg_install(const RegList *l, const char *dir, const char *name, const char *version, const char *sha) {
+static BkChecker reg_install(const RegList *l, const char *_Nullable dir, const char *__null_terminated name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable sha) {
     BkChecker done = {0};
-    const char *why = NULL, *locked = sha ? reg_locked(dir, name) : NULL;
-    int first = -1;
-    for (int i = 0; locked && i < l->n; i++) if (!strcmp(l->v[i], locked)) first = i;
-    for (int k = first < 0 ? 0 : -1; k < l->n; k++) {
+    const char *__null_terminated _Nullable why = NULL, *__null_terminated _Nullable locked = sha ? reg_locked(dir, name) : NULL;
+    int first = -1, n = l->v ? l->v->n : 0;
+    for (int i = 0; locked && l->v && i < n; i++) if (!strcmp(tl_string_at(l->v, i), locked)) first = i;
+    for (int k = first < 0 ? 0 : -1; l->v && k < n; k++) {
         if (k >= 0 && k == first) continue;
-        const char *base = l->v[k < 0 ? first : k];
+        const char *__null_terminated base = tl_string_at(l->v, k < 0 ? first : k);
         reg_use(base);
-        CliJson *j = reg_load();
+        CliJson *_Nullable j = reg_load();
         if (!j) {
             if (!sha) bk_die("cannot read the registry %s; nothing installed, as a later one may list another build of %s", base, name);
             fprintf(stderr, "manyan: cannot read the registry %s\n", base);
             continue;
         }
-        const char *want = version ? version : sha || !reg_lists(j, name) ? NULL : reg_latest(j, name);
+        const char *__null_terminated _Nullable want = version ? version : sha || !reg_lists(j, name) ? NULL : reg_latest(j, name);
         if (!sha && !reg_lists(j, name)) continue;
-        CliJson *c = reg_candidates(j, name, want, sha, &why);
+        CliJson *__single c = reg_candidates(j, name, want, sha, &why);
         for (int i = 0; i < c->n; i++)
-            if ((sha || !strcmp(cli_json_str(c->v[i], "sha256"), cli_json_str(c->v[0], "sha256"))) && reg_try(c->v[i], &done)) return done;
+            if ((sha || !strcmp(cli_field(cli_json_at(c, i), "sha256"), cli_field(cli_json_at(c, 0), "sha256"))) && reg_try(cli_json_at(c, i), &done)) return done;
         if (!sha) {
+            const char *__null_terminated asked = want ? want : "";
             if (why) bk_die("%s", why);
-            if (c->n) bk_die("cannot install %s %s from %s", name, want, base);
-            bk_die("%s has no %s %s for %s", base, name, want, bk_target());
+            if (c->n) bk_die("cannot install %s %s from %s", name, asked, base);
+            bk_die("%s has no %s %s for %s", base, name, asked, bk_target());
         }
     }
     if (why) bk_die("%s", why);
@@ -4825,36 +4895,34 @@ static BkChecker reg_install(const RegList *l, const char *dir, const char *name
 
 /* The first registry of l that lists name's version with the SHA-256 sha for
    this system, or NULL. */
-static const char *reg_listed(const RegList *l, const char *name, const char *version, const char *sha) {
-    for (int k = 0; k < l->n; k++) {
-        reg_use(l->v[k]);
-        CliJson *j = reg_load(), *a = cli_json_get(j, "artifacts");
-        for (int i = 0; a && i < a->n; i++)
-            if ((reg_entry(a->v[i], name, bk_target()) || reg_entry(a->v[i], name, "any"))
-                && !strcmp(cli_json_str(a->v[i], "version"), version) && !strcmp(cli_json_str(a->v[i], "sha256"), sha)) return l->v[k];
+static const char *__null_terminated _Nullable reg_listed(const RegList *l, const char *__null_terminated name, const char *__null_terminated version, const char *__null_terminated sha) {
+    for (int k = 0; l->v && k < l->v->n; k++) {
+        const char *__null_terminated base = tl_string_at(l->v, k);
+        reg_use(base);
+        CliJson *_Nullable j = reg_load(), *_Nullable a = cli_json_get(j, "artifacts");
+        for (int i = 0; a && i < a->n; i++) {
+            CliJson *__single e = cli_json_at(a, i);
+            if ((reg_entry(e, name, bk_target()) || reg_entry(e, name, "any"))
+                && !strcmp(cli_field(e, "version"), version) && !strcmp(cli_field(e, "sha256"), sha)) return base;
+        }
     }
     return NULL;
 }
 
 /* Whether the run reads registries as here: it or the project names some, or
    the default one has "latest". */
-static int reg_active(const char *dir, RegList *l) {
+static int reg_active(const char *_Nullable dir, RegList *l) {
     *l = reg_list(dir ? dir : "");
-    if (l->n) return 1;
-    char *base = bk_beside("");
+    if (l->v) return 1;
+    const char *__null_terminated _Nullable base = bk_beside("");
     if (!base) return 0;
     int local = 0;
-    CliJson *a = bk_registry(&local);
+    CliJson *_Nullable a = bk_registry(&local);
     if (!a || !bk_latest_published) return 0;
-    reg_add(l, base, strlen(base));
+    reg_add(l, base);
     return 1;
 }
 
-/* How much of url there is before its last part, its '/' counted; 0 with no '/'. */
-__unsafe static int bk_up_to_name(const char *url) {
-    const char *slash = strrchr(url, '/');
-    return slash ? (int)(slash + 1 - url) : 0;
-}
 
 /* The checkers of the latest release's versions.json, which lists every
    version ever released, beside its index: {checker: {version: [{release,
@@ -4891,16 +4959,16 @@ static const char *__null_terminated _Nullable bk_release_of(const char *name, c
    the latest; else, or where the hash there is not sha, the registry's build,
    else in the release versions.json names; index, the one it is of. A pin of an
    upstream's build names no release: "upstream". */
-static BkChecker *bk_locate(BkList *index, const char *name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable release, const char *__null_terminated _Nullable sha) {
+static BkChecker *bk_locate(BkList *index, const char *__null_terminated name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable release, const char *__null_terminated _Nullable sha) {
     int upstream = release && !strcmp(release, "upstream");
     BkList other_list = {0};
-    BkChecker *c = NULL, *built = upstream && version ? bk_registered(&other_list, name, version, sha) : NULL;
-    if (built) return *index = other_list, &index->v[0];
+    BkChecker *__single _Nullable c = NULL, *__single _Nullable built = upstream && version ? bk_registered(&other_list, name, version, sha) : NULL;
+    if (built) return *index = other_list, built;
     /* with a hash, the registry does where the release's index cannot be had */
     *index = bk_index_if(upstream ? NULL : release, !sha);
     if (!upstream) c = bk_find(index, name, version);
     if (version && !upstream && (sha ? !c || strcmp(c->sha, sha) : !c && !release))
-        if (bk_registered(&other_list, name, version, sha)) return *index = other_list, &index->v[0];
+        if ((built = bk_registered(&other_list, name, version, sha))) return *index = other_list, built;
     if (!index->release) *index = bk_index(upstream ? NULL : release);   /* say what cannot be had */
     const char *__null_terminated _Nullable unread = NULL;
     const char *__null_terminated _Nullable had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
@@ -4923,7 +4991,7 @@ static BkChecker *bk_locate(BkList *index, const char *name, const char *__null_
 
 /* name's version, or any with no version, with the hash and release of its pin
    where it has them: the one installed, else installed first. */
-static BkChecker bk_obtain(const char *_Nullable dir, const char *name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable release, const char *__null_terminated _Nullable sha) {
+static BkChecker bk_obtain(const char *_Nullable dir, const char *__null_terminated name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable release, const char *__null_terminated _Nullable sha) {
     BkList have = bk_installed(name);
     for (int i = 0; i < have.n; i++) if (!version || !strcmp(have.v[i].version, version)) {
         if (sha && strcmp(have.v[i].sha, sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; run -backend-remove %s@%s", name, version, have.v[i].sha, sha, name, version);
@@ -4940,13 +5008,13 @@ static BkChecker bk_obtain(const char *_Nullable dir, const char *name, const ch
 /* The checker NAME[@VERSION] names: the version given, else the project's pin,
    else the newest installed, else the index's; installed first if need be.
    With warn, what the pin of that version leaves unchecked is said. */
-static BkChecker bk_resolve(const char *_Nullable dir, const char *name, const char *_Nullable version, int warn) {
+static BkChecker bk_resolve(const char *_Nullable dir, const char *__null_terminated name, const char *__null_terminated _Nullable version, int warn) {
     const char *__null_terminated _Nullable release = NULL, *__null_terminated _Nullable sha = NULL;
     const char *__null_terminated _Nullable pinned = bk_pin(dir, name, &release, &sha);
     if (!version) version = pinned;
     if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
     if (release && !bk_word(release)) bk_die("not a release: %s", release);
-    if (warn && pinned && version && !strcmp(pinned, version) && (!sha || (!release && !reg_locked(dir, name) && !reg_list(dir).n)))
+    if (warn && pinned && version && !strcmp(pinned, version) && (!sha || (!release && !reg_locked(dir, name) && !reg_list(dir).v)))
     {
         const char *__null_terminated missing = "release", *__null_terminated target = "";
         if (release) missing = "hash for ", target = bk_target();
@@ -5220,16 +5288,14 @@ __unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe 
     if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", cli_arg(argc, argv, 2));
     const char *__null_terminated spec = cli_arg(argc, argv, argc - 1), *__null_terminated dir = bk_dir_of(spec);
     BkChecker c = bk_resolve(dir, name, version, 1);
-    char *text = cli_read_file(tl_cat("%s/installed.json", c.where));
-    const char *p = text;
-    CliJson *meta = text ? cli_json_parse(&p, 0) : NULL;
-    const char *program = cli_json_str(meta, "program");   /* an upstream's build */
+    CliJson *_Nullable meta = bk_checker_json(tl_cat("%s/installed.json", c.where));
+    const char *__null_terminated _Nullable program = cli_json_str(meta, "program");   /* an upstream's build */
     if (!program) meta = bk_checker_json(tl_cat("%s/%s/checker.json", c.where, name));
     CliJson *run = cli_json_get(meta, "run");
     int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
     const char *__null_terminated tmp = bk_tmp();
     int scan = 0;
-    const char *format = cli_json_str(meta, "format");
+    const char *__null_terminated _Nullable format = cli_json_str(meta, "format");
     int single = format && !strcmp(format, "file");
     const char *__null_terminated exe = program ? tl_cat("%s/%s", c.where, program) : tl_cat("%s/%s/bin/%s", c.where, name, name);
     /* TLC's own script gives it its jar alone and no property: with a
@@ -5241,18 +5307,19 @@ __unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe 
        config and tmp is left to the translation */
     CliJson *command = tl_json('a');
     for (int i = 0; single && run && i < run->n; i++) {
-        const char *w = run->v[i]->kind == 's' ? run->v[i]->s : "", *at = strstr(w, "{file}");
+        const char *__null_terminated w = cli_json_at(run, i)->kind == 's' ? tl_string_at(run, i) : "";
+        const char *__null_terminated _Nullable at = strstr(w, "{file}");
         if (family && (strstr(w, "{module}") || strstr(w, "{config}") || strstr(w, "{tmp}"))) {
-            if (*w == '{' && command->n && *command->v[command->n - 1]->s == '-') command->n--;   /* its flag */
+            if (*w == '{' && command->n && *tl_string_at(command, command->n - 1) == '-') command->n--;   /* its flag */
             continue;
         }
-        tl_set(command, NULL, tl_string(at ? tl_cat("%.*s%s%s%s", (int)(at - w), w, exe, jars, at + 6) : w));
+        tl_set(command, NULL, tl_string(at ? tl_cat("%.*s%s%s%s", (int)(strlen(w) - strlen(at)), w, exe, jars, cli_drop(at, 6)) : w));
     }
     BkArgs a = bk_translate(name, family, single && !family ? command : !single && run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
     BkArgs args = {0};
     if (single) {
         for (int i = 0; family && i < command->n; i++) {
-            bk_push(&args, cli_string(command->v[i]->s));
+            bk_push(&args, tl_string_at(command, i));
             if (!i && library) bk_push(&args, tl_cat("-DTLA-Library=%s", library));
         }
     } else if (*jars || library) {
@@ -5387,7 +5454,7 @@ static CliJson *_Nullable bk_sync(const char *__null_terminated root, CliJson *_
 /* tlasm.lock's "backends": where each pin came from, looked at first by a
    pinned install. A project with dependencies and no lock yet gets none, which
    -sync -frozen would take for a lock of no packages. */
-static void reg_lock_write(const char *root, CliJson *manifest, const char *name, const char *version, const char *registry, CliJson *pin) {
+static void reg_lock_write(const char *__null_terminated root, CliJson *manifest, const char *__null_terminated name, const char *__null_terminated version, const char *__null_terminated _Nullable registry, CliJson *pin) {
     char *path = tl_cat("%stlasm.lock", root), *text = tl_read_manifest(path);
     CliJson *lock = text ? tl_parse(text, path) : NULL;
     if (!registry) return;
@@ -5414,7 +5481,7 @@ static void reg_lock_write(const char *root, CliJson *manifest, const char *name
 }
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
-static void bk_pin_write(const char *name, const char *version) {
+static void bk_pin_write(const char *__null_terminated name, const char *__null_terminated _Nullable version) {
     char *found = cli_tlasm_root("");
     const char *__null_terminated root = found ? cli_string(found) : "", *__null_terminated path = tl_cat("%stlasm.json", root);
 #if FORKS
@@ -5433,7 +5500,7 @@ static void bk_pin_write(const char *name, const char *version) {
         BkList have = {0};
         if (version) have = bk_installed(name);
         for (int i = 0; i < have.n && !c.name; i++)
-            if (!strcmp(have.v[i].version, version) && (!sha || !strcmp(have.v[i].sha, sha))
+            if (version && !strcmp(have.v[i].version, version) && (!sha || !strcmp(have.v[i].sha, sha))
                 && (from = reg_listed(&l, name, have.v[i].version, have.v[i].sha))) c = have.v[i];
         if (!c.name) c = reg_install(&l, root ? root : "", name, version, sha), from = reg_from;
         reg_base = NULL;
@@ -5473,29 +5540,29 @@ static void bk_pin_write(const char *name, const char *version) {
        the others; none it has is changed */
     int listed = from != NULL, upstream = !listed && !strcmp(c.release, "upstream"), local = 0;
     if (listed) {   /* for each system, the last listed of its own, else of "any" */
-        static const char *const targets[] = {"linux-x86_64", "linux-arm64", "macos-arm64", "macos-x86_64"};
+        static const char *__null_terminated const targets[] = {"linux-x86_64", "linux-arm64", "macos-arm64", "macos-x86_64"};
         reg_use(from);
-        CliJson *j = reg_load(), *a = cli_json_get(j, "artifacts");
+        CliJson *_Nullable j = reg_load(), *_Nullable a = cli_json_get(j, "artifacts");
         if (!a) fprintf(stderr, "manyan: cannot read the registry %s: only %s's hash is pinned\n", from, bk_target());
         for (int k = 0; a && k < 4; k++)
             for (int any = 0; any < 2 && !cli_json_get(h, targets[k]); any++)
                 for (int i = a->n - 1; i >= 0; i--)
-                    if (reg_entry(a->v[i], name, any ? "any" : targets[k]) && !strcmp(cli_json_str(a->v[i], "version"), c.version)) {
-                        tl_set(h, targets[k], tl_string(cli_json_str(a->v[i], "sha256")));
+                    if (reg_entry(cli_json_at(a, i), name, any ? "any" : targets[k]) && !strcmp(cli_field(cli_json_at(a, i), "version"), c.version)) {
+                        tl_set(h, targets[k], tl_string(cli_field(cli_json_at(a, i), "sha256")));
                         break;
                     }
         reg_base = NULL;
     }
-    CliJson *builds = upstream ? bk_registry(&local) : NULL;
+    CliJson *_Nullable builds = upstream ? bk_registry(&local) : NULL;
     if (upstream && !builds) fprintf(stderr, "manyan: cannot read registry.json: only %s's hash is pinned\n", bk_target());
     CliJson *fresh = tl_json('o');
     for (int i = 0; builds && i < builds->n; i++) {   /* the last listed of each */
-        CliJson *e = builds->v[i];
-        const char *n = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *t = cli_json_str(e, "target"), *u = cli_json_str(e, "url"), *sum = cli_json_str(e, "sha256");
+        CliJson *__single e = cli_json_at(builds, i);
+        const char *__null_terminated _Nullable n = cli_json_str(e, "checker"), *__null_terminated _Nullable v = cli_json_str(e, "version"), *__null_terminated _Nullable t = cli_json_str(e, "target"), *__null_terminated _Nullable u = cli_json_str(e, "url"), *__null_terminated _Nullable sum = cli_json_str(e, "sha256");
         if (n && v && t && u && sum && !strcmp(n, name) && !strcmp(v, c.version) && bk_word(t) && !strcmp(bk_url_release(u), "upstream")
-            && strlen(sum) == 64 && strspn(sum, "0123456789abcdef") == 64) tl_set(fresh, t, tl_string(sum));
+            && strlen(sum) == 64 && cli_span(sum, "0123456789abcdef") == 64) tl_set(fresh, t, tl_string(sum));
     }
-    for (int i = 0; i < fresh->n; i++) if (!cli_json_get(h, fresh->keys[i]->s)) tl_set(h, fresh->keys[i]->s, fresh->v[i]);
+    for (int i = 0; i < fresh->n; i++) if (!cli_json_get(h, cli_json_key(fresh, i))) tl_set(h, cli_json_key(fresh, i), cli_json_at(fresh, i));
     if (upstream || listed) index = (BkList){0};
     else if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
     if (!upstream && !listed && !index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
@@ -5516,24 +5583,18 @@ static void bk_pin_write(const char *name, const char *version) {
     tl_set(b, name, p);
     tl_save_json(path, m);
     printf("%s: %s %s\n", path, name, c.version);
-    const char *__null_terminated _Nullable beside = from;
-    if (!beside) {
-        char *_Nullable latest = bk_beside("");
-        if (latest) beside = cli_string(latest);
-    }
+    const char *__null_terminated _Nullable beside = from ? from : bk_beside("");
     reg_lock_write(root ? root : "", m, name, c.version, beside, p);
 }
 
 /* Versions newest first: runs of digits as numbers, and a version before
    those that add a "-..." to it, as 1.8.0 before 1.8.0-pre. */
-static int bk_newer(const void *x, const void *y) {
-    const char *a = *(const char *const *)x, *b = *(const char *const *)y;
+static int bk_newer(const char *__null_terminated a, const char *__null_terminated b) {
     while (*a && *b) {
         if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b)) {
-            char *after_a, *after_b;
-            unsigned long long m = strtoull(a, &after_a, 10), n = strtoull(b, &after_b, 10);
+            long long m, n;
+            a = cli_integer(a, &m), b = cli_integer(b, &n);
             if (m != n) return m < n ? 1 : -1;
-            a = after_a, b = after_b;
         } else if (*a != *b) return (unsigned char)*a < (unsigned char)*b ? 1 : -1;
         else a++, b++;
     }
@@ -5542,52 +5603,65 @@ static int bk_newer(const void *x, const void *y) {
     return 0;
 }
 
-static void bk_print_offered(const char *name, const char *version, const BkList *have) {
+static void bk_print_offered(const char *__null_terminated name, const char *__null_terminated version, const BkList *have) {
     int installed = 0;
     for (int j = 0; j < have->n; j++) installed |= !strcmp(have->v[j].version, version);
-    printf("%s %s%s\n", name, version, installed ? " (installed)" : "");
+    const char *__null_terminated mark = "";
+    if (installed) mark = " (installed)";
+    printf("%s %s%s\n", name, version, mark);
 }
 
-static int bk_by_name(const void *x, const void *y) { return strcmp(*(const char *const *)x, *(const char *const *)y); }
+/* list, an array of strings, in order: of versions, newest first; else by name. */
+static void bk_order(CliJson *list, int versions) {
+    for (int i = 0; i < list->n; i++)
+        for (int k = i + 1; k < list->n; k++) {
+            CliJson *__single a = cli_json_at(list, i), *__single b = cli_json_at(list, k);
+            const char *__null_terminated x = cli_string(a->s), *__null_terminated y = cli_string(b->s);
+            if ((versions ? bk_newer(x, y) : strcmp(x, y)) > 0) cli_put_item(list, i, b), cli_put_item(list, k, a);
+        }
+}
 
-static void bk_offer(const char ***list, int *n, const char *s) {
-    for (int i = 0; i < *n; i++) if (!strcmp((*list)[i], s)) return;
-    *list = cli_realloc(*list, sizeof **list * (size_t)(*n + 1));
-    (*list)[(*n)++] = s;
+static void bk_offer(CliJson *list, const char *__null_terminated s) {
+    for (int i = 0; i < list->n; i++) if (!strcmp(tl_string_at(list, i), s)) return;
+    tl_set(list, NULL, tl_string(s));
 }
 
 /* The registry's versions with a build for this system; whether it was read. */
 static void bk_list_builds(CliJson *a) {
-    int n = 0;
-    const char **names = NULL;
+    CliJson *__single names = tl_json('a');
     for (int i = 0; i < a->n; i++) {
-        const char *c = cli_json_str(a->v[i], "checker");
-        if (c && bk_word(c) && (reg_base ? cli_json_str(a->v[i], "version") != NULL : bk_listed(a->v[i], c))) bk_offer(&names, &n, c);
+        CliJson *__single e = cli_json_at(a, i);
+        const char *__null_terminated _Nullable c = cli_json_str(e, "checker");
+        if (c && bk_word(c) && (reg_base ? cli_json_str(e, "version") != NULL : bk_listed(e, c))) bk_offer(names, c);
     }
-    if (n > 1) qsort(names, (size_t)n, sizeof *names, bk_by_name);
-    for (int k = 0; k < n; k++) {
-        const char **versions = NULL;
-        int m = 0;
-        for (int i = 0; i < a->n; i++)
-            if (reg_base ? !strcmp(cli_json_str(a->v[i], "checker"), names[k]) : bk_listed(a->v[i], names[k])) bk_offer(&versions, &m, cli_json_str(a->v[i], "version"));
-        if (m > 1) qsort(versions, (size_t)m, sizeof *versions, bk_newer);
-        BkList have = bk_installed(names[k]);
-        for (int i = 0; i < m; i++) bk_print_offered(names[k], versions[i], &have);
+    bk_order(names, 0);
+    for (int k = 0; k < names->n; k++) {
+        const char *__null_terminated name = tl_string_at(names, k);
+        CliJson *__single versions = tl_json('a');
+        for (int i = 0; i < a->n; i++) {
+            CliJson *__single e = cli_json_at(a, i);
+            if (reg_base ? !strcmp(cli_field(e, "checker"), name) : bk_listed(e, name)) bk_offer(versions, cli_field(e, "version"));
+        }
+        bk_order(versions, 1);
+        BkList have = bk_installed(name);
+        for (int i = 0; i < versions->n; i++) bk_print_offered(name, tl_string_at(versions, i), &have);
     }
 }
 
 /* The versions the registries of l list with a build for this system. */
 static void reg_list_all(const RegList *l) {
-    CliJson *all = tl_json('a');
-    for (int k = 0; k < l->n; k++) {
-        reg_use(l->v[k]);
-        CliJson *j = reg_load(), *a = cli_json_get(j, "artifacts");
-        if (!j) fprintf(stderr, "manyan: cannot read the registry %s\n", l->v[k]);
+    CliJson *__single all = tl_json('a');
+    for (int k = 0; l->v && k < l->v->n; k++) {
+        const char *__null_terminated base = tl_string_at(l->v, k);
+        reg_use(base);
+        CliJson *_Nullable j = reg_load(), *_Nullable a = cli_json_get(j, "artifacts");
+        if (!j) fprintf(stderr, "manyan: cannot read the registry %s\n", base);
         for (int i = 0; a && i < a->n; i++) {
-            const char *c = cli_json_str(a->v[i], "checker");
+            CliJson *__single e = cli_json_at(a, i);
+            const char *__null_terminated _Nullable c = cli_json_str(e, "checker");
             if (!c || !bk_word(c)) continue;
-            if (reg_entry(a->v[i], c, bk_target())) tl_set(all, NULL, a->v[i]);
-            else if (reg_entry(a->v[i], c, "any")) tl_set(a->v[i], "target", tl_string(bk_target())), tl_set(all, NULL, a->v[i]);
+            if (reg_entry(e, c, bk_target())) tl_set(all, NULL, e);
+            else if (reg_entry(e, c, "any")) tl_set(e, "target", tl_string(bk_target())), tl_set(all, NULL, e);
         }
     }
     bk_list_builds(all);
@@ -5599,37 +5673,35 @@ static void bk_list_all(void) {
     RegList l;
     if (reg_active("", &l)) { reg_list_all(&l); return; }
     int local = 0;
-    CliJson *a = bk_registry(&local);
+    CliJson *_Nullable a = bk_registry(&local);
     if (a) { bk_list_builds(a); return; }
-    const char *unread = NULL;
-    CliJson *c = bk_versions(&unread);
+    const char *__null_terminated _Nullable unread = NULL;
+    CliJson *_Nullable c = bk_versions(&unread);
     if (!c) {
-        fprintf(stderr, "manyan: cannot read %s: listing the latest release's versions only\n", unread);
-        BkList l = bk_index(NULL);
-        for (int i = 0; i < l.n; i++) {
-            BkList have = bk_installed(l.v[i].name);
-            bk_print_offered(l.v[i].name, l.v[i].version, &have);
+        fprintf(stderr, "manyan: cannot read %s: listing the latest release's versions only\n", unread ? unread : "");
+        BkList latest = bk_index(NULL);
+        for (int i = 0; i < latest.n; i++) {
+            BkList have = bk_installed(latest.v[i].name);
+            bk_print_offered(latest.v[i].name, latest.v[i].version, &have);
         }
         return;
     }
     for (int i = 0; i < c->n; i++) {
-        const char *name = c->keys[i]->s;
-        CliJson *versions = c->v[i];
+        const char *__null_terminated name = cli_json_key(c, i);
+        CliJson *__single versions = cli_json_at(c, i);
         if (!bk_word(name) || versions->kind != 'o') continue;
-        const char **here = NULL;
-        int n = 0;
+        CliJson *__single here = tl_json('a');
         for (int k = 0; k < versions->n; k++) {
-            CliJson *builds = versions->v[k];
+            CliJson *__single builds = cli_json_at(versions, k);
             int built = 0;
             for (int b = 0; builds->kind == 'a' && b < builds->n; b++)
-                built |= cli_json_str(cli_json_get(builds->v[b], "sha256"), bk_target()) != NULL;
-            if (!built || !bk_word(versions->keys[k]->s)) continue;
-            here = cli_realloc(here, sizeof *here * (size_t)(n + 1));
-            here[n++] = versions->keys[k]->s;
+                built |= cli_json_str(cli_json_get(cli_json_at(builds, b), "sha256"), bk_target()) != NULL;
+            const char *__null_terminated version = cli_json_key(versions, k);
+            if (built && bk_word(version)) tl_set(here, NULL, tl_string(version));
         }
-        if (n > 1) qsort(here, (size_t)n, sizeof *here, bk_newer);
+        bk_order(here, 1);
         BkList have = bk_installed(name);
-        for (int k = 0; k < n; k++) bk_print_offered(name, here[k], &have);
+        for (int k = 0; k < here->n; k++) bk_print_offered(name, tl_string_at(here, k), &have);
     }
 }
 
@@ -5642,10 +5714,12 @@ __unsafe static int bk_command(int argc, char **__counted_by(argc) argv) { __uns
         if (!rest && !strcmp(argv[i], "-backend-insecure")) reg_insecure = 1;
         else if (!rest && !strcmp(argv[i], "-backend-registry")) {
             if (++i == argc) bk_die("-backend-registry takes a URL");
-            reg_flag = argv[i];
+            reg_flag = cli_string(argv[i]);
         } else argv[kept++] = argv[i];
     }
-    argv[kept] = NULL, argc = kept;
+    if (kept < argc) argv[kept] = NULL;
+    char **same = argv;
+    argc = kept, argv = same;
     const char *__null_terminated _Nullable verb = cli_after(cli_arg(argc, argv, 1), "-backend");
     if (!verb || !*verb) return bk_run(argc, argv);
     const char *__null_terminated _Nullable name = argc > 2 ? cli_arg(argc, argv, 2) : NULL;
@@ -5662,8 +5736,8 @@ __unsafe static int bk_command(int argc, char **__counted_by(argc) argv) { __uns
             BkList index;
             BkChecker i = {0};
             if (reg_active("", &l)) {   /* a pinned install is of the pin's digest */
-                const char *release = NULL, *sha = NULL, *pinned = bk_pin("", name, &release, &sha), *want = version ? version : pinned;
-                if (!pinned || strcmp(pinned, want)) sha = NULL;
+                const char *__null_terminated _Nullable release = NULL, *__null_terminated _Nullable sha = NULL, *__null_terminated _Nullable pinned = bk_pin("", name, &release, &sha), *__null_terminated _Nullable want = version ? version : pinned;
+                if (!pinned || !want || strcmp(pinned, want)) sha = NULL;
                 i = reg_install(&l, "", name, want, sha);
             }
             if (!i.name) {
