@@ -48,9 +48,14 @@ def run(command, tla, cfg):
 
 def verdict(report):
     """What a hunt's engines must agree on: the violation and the counts, not the trace,
-    which a liveness check may pick differently."""
-    return [line for line in report.splitlines()
-            if re.match(r"Error: (Invariant|Temporal|Action)|\d+ states generated|The depth|exit ", line)]
+    which a liveness check may pick differently. A liveness violation has no counts to
+    agree on: TLC checks liveness on the part of the graph it has made at that moment,
+    so how far it had got when it found the violation depends on the machine's speed."""
+    lines = [line for line in report.splitlines()
+             if re.match(r"Error: (Invariant|Temporal|Action)|\d+ states generated|The depth|exit ", line)]
+    if any(line.startswith("Error: Temporal") for line in lines):
+        lines = [line for line in lines if not re.match(r"\d+ states generated|The depth", line)]
+    return lines
 
 
 def check(engine, tlc, tla, cfg):
@@ -66,7 +71,7 @@ def check(engine, tlc, tla, cfg):
     if tlc:
         theirs = run(spec_runner.oracle_command(tlc), tla, cfg)
         if (verdict(theirs) != verdict(mine)) if found else (theirs != mine):
-            return False, mine + "TLC prints a different report\n"
+            return False, mine + "TLC prints a different report:\n" + "\n".join(verdict(theirs)) + "\n"
     return True, mine
 
 
