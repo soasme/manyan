@@ -222,6 +222,12 @@ static FILE *_Nullable result_file;   /* -result FILE */
 static const char *_Nullable result_path;
 static char *_Nullable result_tmp;   /* written, then renamed to result_path; NULL: result_path is no file to replace, written in place */
 
+#ifdef _WIN32
+#define RESULT_NEW "wb"
+#else
+#define RESULT_NEW "wbx"   /* a new file, never through a link another made */
+#endif
+
 /* The file -result FILE names, before the check: an earlier run's is
    removed, so that one killed leaves none. 0 where it cannot be written. */
 static int result_open(const char *__null_terminated path) {
@@ -237,7 +243,8 @@ static int result_open(const char *__null_terminated path) {
     size_t n = strlen(path) + 32;
     result_tmp = cli_alloc(n);
     snprintf(result_tmp, n, "%s.tmp%ld", path, (long)getpid());
-    FILE *f = fopen(result_tmp, "wb");
+    remove(result_tmp);
+    FILE *f = fopen(result_tmp, RESULT_NEW);
     if (!f) return 0;
     fclose(f), remove(result_tmp);
     if (!gone) remove(path);
@@ -247,17 +254,17 @@ static int result_open(const char *__null_terminated path) {
 #if !defined _WIN32 && !defined __EMSCRIPTEN__
 /* With -result, a signal that ends the check writes it first. */
 static volatile sig_atomic_t ending;   /* that signal */
-static pid_t checking;
+static pid_t checking_pid;
 
 static void stop_to_write(int sig) {
-    if (getpid() != checking) return;   /* a worker: the search ends it */
+    if (getpid() != checking_pid) return;   /* a worker: the search ends it */
     if (sig == SIGALRM) signal(ending, SIG_DFL), raise(ending);   /* the check did not stop */
     else if (!ending) ending = sig, alarm(10), manyan_interrupt();
 }
 
 static void catch_to_write(void) {
     int sigs[] = {SIGINT, SIGTERM, SIGHUP};
-    checking = getpid();
+    checking_pid = getpid();
     signal(SIGALRM, stop_to_write);
     for (int i = 0; i < 3; i++) {
         struct sigaction was;
@@ -289,7 +296,7 @@ static int write_result(int status) {
         if (counts[i] < 0) put_format(&b, ",\"%s\":null", names[i]);
         else put_format(&b, ",\"%s\":%" PRId64, names[i], counts[i]);
     put_string(&b, "}\n");
-    if (result_tmp) result_file = fopen(result_tmp, "wb");
+    if (result_tmp) result_file = fopen(result_tmp, RESULT_NEW);
     if (!result_file) {
         cli_free(b.s);
         fprintf(stderr, "manyan: cannot write %s\n", result_path);
