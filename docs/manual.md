@@ -11,7 +11,7 @@ Annotation Standard](standards/types.md); this manual covers how to run it.
 
 ```sh
 make            # builds ./manyan from manyan-cli.c, manyan.c and manyan-std.c; needs a C11 compiler
-make install    # installs the C library, not the command: lib/libmanyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
+make install    # installs bin/manyan, lib/libmanyan and include/manyan.h, manyan-std.h under PREFIX (/usr/local)
 ```
 
 `make` builds Manyan instrumented, runs the conformance suite with it, and
@@ -118,7 +118,7 @@ those given, read and written in memory).
 | `-invlevel N` | report the first behavior of N states, as TLC's: the invariant `TLCGet("level") < N` |
 | `-postCondition M!Op` | also check `Op` of module `M` once the search is done, before the configuration's `POSTCONDITION`s; as TLC, the spec extends `M` |
 | `-dumpTrace json FILE` | write the counterexample to FILE in TLC's JSON: its states, the actions between them and the variables, as `CounterExample` of TLCExt gives them |
-| `-dumpTrace tla FILE` | write the counterexample to FILE as a module named after it, defining `CounterExample` as TLCExt gives it, as TLC does; each format may be given once, and they are written in the order given, after the `-postCondition`s and before the configuration's `POSTCONDITION`s (TLC takes the command line's in its order). TLC needs CommunityModules for it, and fails to parse a spec whose own module of one of their names (a shorter `Functions` or `SequencesExt` beside it) lacks what its trace modules use; Manyan needs neither |
+| `-dumpTrace tla FILE` | write the counterexample to FILE as a module named after it, defining `CounterExample` as TLCExt gives it, as TLC does; of a format given again the last FILE is written, once for each time, as TLC does; they are written in the order first given, after the `-postCondition`s and before the configuration's `POSTCONDITION`s (TLC takes the command line's in its order). TLC needs CommunityModules for it, and fails to parse a spec whose own module of one of their names (a shorter `Functions` or `SequencesExt` beside it) lacks what its trace modules use; Manyan needs neither |
 | `-result FILE` | Manyan's own: write what the check found to FILE in JSON, however the run ends; the output is TLC's still (see [Library](#library)) |
 | `-noGenerateSpecTE`, `-noTE` | write no trace spec: as TLC, without it model checking and simulation write one at an error but with `-continue` or on a module whose file is named `_TTrace`; it also shows in the order of `CounterExample`'s fields, which TLC's trace spec sets up |
 | `-generateSpecTE` | write the trace spec at an error, `-continue` or not; its trace is then every behavior printed in turn |
@@ -700,7 +700,9 @@ again is undone first, so each expansion counts once. An invariant that
 sets a register is checked, once for each new state, by the worker that
 claims it, as TLC's: which workers have the register, and a count's split
 between them, are the scheduling's, and a postcondition reads worker 0's
-alone, as TLC does. Under `-strict`, `SYMMETRY`, a view, `-coverage` or `-coordinator`, and
+alone, as TLC does. Under `SYMMETRY` or a view, where several workers may
+check states taken for one, the first keeps what the invariant sets and
+the others' is undone. Under `-strict`, `-coverage` or `-coordinator`, and
 where the action set that register for the same state, Manyan checks the
 invariant itself, so worker 0 has what it set; for a stable answer, that a
 flag set on any state reads `TRUE` or a count is whole, use `-strict` (or
@@ -975,7 +977,25 @@ make test-fmt          # tests/fmt with -fmt (layout and idempotence)
 make test-fmt-oracle   # also validates formatted modules with SANY
 make test-tla          # tests/tla: the TLA⁺ models of the search, the evaluator and its caches, and SYMMETRY, in Manyan and TLC, with the same reports
 make test-tla-slow     # also the MCSlow* models: minutes each
+make test-ftlc         # tests/spec with 1 and with 4 workers on a build by FTLC, which also analyses the code (Linux on x86-64; downloads it)
 ```
+
+`make test-ftlc` builds Manyan with [FTLC](https://ftlc.sh), a second
+compiler, at a pinned release checked by its SHA-256, into `.obj/manyan-ftlc`.
+FTLC builds its plugins into itself, so this first builds it from the
+release's source with each plugin of `FTLC_PLUGINS`. The first is
+[KRAMPUS](https://github.com/chadbrewbaker/krampus), pinned to a commit,
+which warns of memory trouble in the C source: unbounded copies, `alloca`,
+recursion, large structs passed by value and results nobody looks at, such as
+`fclose`'s. It does not see a call inside a macro, and its SMT proofs cover
+assembly files only, which Manyan has none of. The warnings go to
+`.obj/ftlc-report.txt`. To add a plugin, add it to `FTLC_PLUGINS` and the
+file that turns it on to `FTLC_SWITCHES`, with a rule that fetches it under
+FTLC's `plugins/`.
+
+A warning that `tests/ftlc_baseline.txt` does not accept fails `make
+test-ftlc`. Fix it, or accept it: `make bless-ftlc` adds it under `# REASON?`,
+for you to give the reason.
 
 `tests/lint/sany` is ported from SANY's own tests in tlaplus/tlaplus by
 `tests/sany_port.py`: its syntax corpus, its semantic corpora, the
@@ -1164,16 +1184,24 @@ Not supported, by decision, each for the reason given:
   `-join`](#workers-on-other-machines) replace with Manyan's own.
 - the checks of temporal properties during the search on a state space
   without end: TLC makes them at its progress reports, by the clock, the
-  first a few seconds in; Manyan by the states, once 2^20 are expanded and
-  at each four times as many (an evaluation error in a property from 2^16,
-  each time they double; a property's `PrintT` prints at each of those),
-  so the two stop at other states, with other counts and traces (with
-  `-minimize`, Manyan checks only once the search ends; with `-lncheck
-  final` only a finite counterexample stops it). A violation is looked for
-  during the search only where every property and fairness condition
-  depends on the states alone: with one that reads `TLCGet` or `TLCSet`,
-  draws a random value or prints, Manyan checks them once the search ends,
-  as a state not yet expanded has no `TLCGet("queue")` to give. A check that
+  first a few seconds in; Manyan by the states, at the first level of the
+  search by which 1024 are expanded and at each four times as many (an
+  evaluation error in a property from 2^16, each time they double; a
+  property's `PrintT` prints at each of those), so the
+  two stop at other states, with other counts and traces, but a model gives
+  Manyan the same ones each time (with `-minimize`, Manyan checks only once
+  the search ends; with `-lncheck final` only a finite counterexample stops
+  it). A violation is looked for during the search only where every
+  property and fairness condition depends on the states alone: with one that
+  reads `TLCGet` or `TLCSet`, draws a random value or prints, Manyan checks
+  them once the search ends, as a state not yet expanded has no
+  `TLCGet("queue")` to give. A model that violates a liveness property, and
+  an invariant in a state the search would expand later, is reported for the
+  property, as TLC does where a progress report comes first. The first
+  periodic liveness check runs at 1024 states; TLC's runs after about 3 s.
+  When a spec has both a deadlock and a liveness violation, the first error
+  reported can differ from TLC on short runs; `-lncheck final` reports the
+  same as TLC. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:

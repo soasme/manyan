@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 N = 100000
 # name: variables' definitions, and the configuration's further lines

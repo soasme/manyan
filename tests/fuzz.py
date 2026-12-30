@@ -167,6 +167,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import spec_runner  # noqa: E402
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 MEMORY = 3000   # MB, for TLC too
 STATUSES = {0, 1, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 255}
