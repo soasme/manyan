@@ -156,6 +156,20 @@ def pin_and_lock(m, sites):
     b.log.clear()
     m.run("-backend", "tlc", "Spec", cwd=d)
     check(not b.log, "the lock's registry was not asked first")
+    # an older release (MANYAN_OLD) reads a lock with "backends" as any other,
+    # written by a pin or beside a package's
+    old = os.environ.get("MANYAN_OLD")
+
+    def older(*args):
+        if not old:
+            return
+        p = subprocess.run([old, *args], cwd=d, env=m.env, capture_output=True, text=True, timeout=120)
+        check(p.returncode == 0, f"the older release refused {args}:\n{p.stdout}{p.stderr}")
+        print(f"     older release, {' '.join(args)}: {p.stdout.strip()}")
+
+    older("-sync", "-frozen")
+    older("-sync")
+    check(json.loads((d / "tlasm.lock").read_text()) == lock, "the older release rewrote a current lock")
     # -lock and -sync keep the key
     (d / "dep").mkdir()
     (d / "dep" / "Dep.tla").write_text("---- MODULE Dep ----\n====\n")
@@ -165,6 +179,8 @@ def pin_and_lock(m, sites):
     for verb in ("-lock", "-sync"):
         m.run(verb, cwd=d)
         check(json.loads((d / "tlasm.lock").read_text())["backends"] == lock["backends"], f"{verb} dropped backends")
+    older("-sync", "-frozen")
+    older("-sync")
     # the lock's registry serving other bytes: the next one has the pin's
     wipe(m)
     (a.root / e["url"]).write_bytes(b"other")
