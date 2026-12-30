@@ -1,0 +1,369 @@
+"""Registries a project names (docs/backend-registry.md), and the rules of
+specs/backend-registry on the code: fake checkers served by local https and
+http servers, whose logs say what was asked of them and with which password.
+
+usage: backend_registry.py MANYAN
+"""
+import base64
+import hashlib
+import http.server
+import json
+import os
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+from backends import FAKE, TARGET, Manyan, archive, check
+import tmpdirs  # noqa: E402,F401  (#1744)
+
+PASSWORD = "s3cret-Zq9"
+AUTH = "Basic " + base64.b64encode(f"ann:{PASSWORD}".encode()).decode()
+
+
+class Site:
+    """A directory served at host; log: each request's path and Authorization."""
+
+    def __init__(self, root, host, cert=None, auth=False, redirect=None):
+        root.mkdir(parents=True, exist_ok=True)
+        self.root, self.log, self.auth, self.redirect = root, [], auth, redirect
+        site = self
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *a, **kw):
+                super().__init__(*a, directory=str(site.root), **kw)
+
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                site.log.append((self.path, self.headers.get("Authorization")))
+                if site.auth and self.headers.get("Authorization") != AUTH:
+                    self.send_response(401)
+                    self.send_header("WWW-Authenticate", 'Basic realm="r"')
+                    self.end_headers()
+                elif site.redirect and not self.path.endswith("registry.json"):
+                    self.send_response(302)
+                    self.send_header("Location", site.redirect.url + self.path.lstrip("/"))
+                    self.end_headers()
+                else:
+                    super().do_GET()
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        if cert:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(*cert)
+            self.server.socket = ctx.wrap_socket(self.server.socket, server_side=True)
+        self.port = self.server.server_address[1]
+        self.url = f"{'https' if cert else 'http'}://{host}:{self.port}/"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def env(self):
+        """The variable that gives this registry's password."""
+        host = self.url.split("//")[1].rstrip("/")
+        return "MANYAN_BACKENDS_AUTH_" + "".join("_" if c in ".-:" else c.upper() for c in host)
+
+
+def entry(site, name, version, extra=b"", **fields):
+    """name's fake in site's directory, and its entry, the URL relative."""
+    e = archive(site.root, name, version, extra=extra)
+    e.update(url=f"{name}-{version}-{TARGET}.tar.gz", format="tar.gz", path=f"{name}/bin/{name}",
+             run=["-config", "{config}", "{module}"])
+    if extra:   # a build of its own name
+        other = e["url"].replace(".tar.gz", f"-{len(extra)}{extra[:1].decode()}.tar.gz")
+        (site.root / e["url"]).rename(site.root / other)
+        e["url"] = other
+    e.update(fields)
+    return e
+
+
+def publish(site, *entries, **top):
+    (site.root / "registry.json").write_text(json.dumps({"format": 1, "artifacts": list(entries), **top}))
+
+
+def project(m, name, *registries):
+    d = m.base / name
+    d.mkdir()
+    (d / "tlasm.json").write_text(json.dumps({"tlasm": 1, "registries": [r.url for r in registries]}))
+    (d / "Spec.tla").write_text("---- MODULE Spec ----\n====\n")
+    return d
+
+
+def wipe(m):
+    shutil.rmtree(m.home / "backends", ignore_errors=True)
+
+
+def secret_free(m, out):
+    check(PASSWORD not in out and AUTH.split()[1] not in out, "the password was printed:\n" + out)
+    for p in m.base.rglob("*"):
+        if p.name in ("tlasm.json", "tlasm.lock", "installed.json"):
+            check(PASSWORD not in p.read_text(), f"the password is in {p}")
+
+
+def installed_from(m, name):
+    return [json.loads(p.read_text()) for p in m.home.glob(f"backends/{name}/*/installed.json")]
+
+
+def static_site(m, sites):
+    """A static site: the first registry that lists the checker wins, one that
+    cannot be read stops an unpinned install, and the listed bytes are had."""
+    a, b = sites("a", tls=True), sites("b", tls=True)
+    publish(a, entry(a, "tlc", "1.0.0"))
+    publish(b, entry(b, "tlc", "1.0.0", extra=b"b"), entry(b, "tlc-rs", "0.4.0"))
+    d = project(m, "static", a, b)
+    path, _ = m.ran("-backend", "tlc", "Spec", cwd=d)
+    check(path.endswith("tlc/bin/tlc") and installed_from(m, "tlc")[0]["registry"] == a.url, path)
+    check(not b.log, "the second registry was asked for what the first lists")
+    m.run("-backend", "tlc-rs", "Spec", cwd=d)
+    wipe(m)
+    d2 = project(m, "down", sites("down", tls=True, down=True), b)
+    m.run("-backend", "tlc", "Spec", cwd=d2, status=255, says=["cannot read the registry", "nothing installed"])
+    check(not installed_from(m, "tlc"), "installed past an unreachable registry")
+    # other bytes than listed
+    evil = sites("evil", tls=True)
+    e = entry(evil, "tlc", "1.0.0")
+    publish(evil, dict(e, sha256="0" * 64))
+    m.run("-backend-install", "tlc", "-backend-registry", evil.url, cwd=d, status=255, says=["not the listed"])
+    check(not installed_from(m, "tlc"), "installed bytes that were not listed")
+    # the flag replaces the environment's, which replaces the project's
+    m.run("-backend-install", "tlc", cwd=d, MANYAN_BACKENDS_REGISTRY=b.url)
+    check(installed_from(m, "tlc")[0]["registry"] == b.url, "the environment's")
+    wipe(m)
+    m.run("-backend-install", "tlc", "-backend-registry", a.url, cwd=d, MANYAN_BACKENDS_REGISTRY=b.url)
+    check(installed_from(m, "tlc")[0]["registry"] == a.url, "the flag's")
+    wipe(m)
+
+
+def pin_and_lock(m, sites):
+    """A pin is a digest, the lock names where to look first, a registry that
+    serves other bytes is passed over, and only with an override's registries."""
+    a, b = sites("la", tls=True), sites("lb", tls=True)
+    e = entry(a, "tlc", "1.0.0")
+    shutil.copy(a.root / e["url"], b.root / e["url"])
+    publish(a, e)
+    publish(b, e)
+    d = project(m, "lock", a)
+    m.run("-backend-pin", "tlc@1.0.0", cwd=d)
+    lock = json.loads((d / "tlasm.lock").read_text())
+    check(lock["backends"]["tlc"]["registry"] == a.url and lock["packages"] == {}, lock)
+    check(lock["backends"]["tlc"]["sha256"][TARGET] == e["sha256"], lock)
+    (d / "tlasm.json").write_text(json.dumps(dict(json.loads((d / "tlasm.json").read_text()), registries=[b.url, a.url])))
+    wipe(m)
+    b.log.clear()
+    m.run("-backend", "tlc", "Spec", cwd=d)
+    check(not b.log, "the lock's registry was not asked first")
+    # -lock and -sync keep the key
+    (d / "dep").mkdir()
+    (d / "dep" / "Dep.tla").write_text("---- MODULE Dep ----\n====\n")
+    (d / "dep" / "tlasm.json").write_text('{"tlasm": 1, "name": "dep", "modules": ["Dep.tla"]}')
+    manifest = json.loads((d / "tlasm.json").read_text())
+    (d / "tlasm.json").write_text(json.dumps(dict(manifest, workspace=["dep"], dependencies={"dep": {"workspace": True}})))
+    for verb in ("-lock", "-sync"):
+        m.run(verb, cwd=d)
+        check(json.loads((d / "tlasm.lock").read_text())["backends"] == lock["backends"], f"{verb} dropped backends")
+    # the lock's registry serving other bytes: the next one has the pin's
+    wipe(m)
+    (a.root / e["url"]).write_bytes(b"other")
+    m.run("-backend", "tlc", "Spec", cwd=d, says=["not the listed"])
+    check(installed_from(m, "tlc")[0]["registry"] == b.url, "passed over")
+    # an override is all there is: the lock's registry is not used around it
+    wipe(m)
+    m.run("-backend-install", "tlc", "-backend-registry", a.url, cwd=d, status=255)
+    # a later listing does not change what the pin gives
+    publish(b, e, entry(b, "tlc", "1.0.0", extra=b"new"))
+    wipe(m)
+    m.run("-backend", "tlc", "Spec", cwd=d, says=["not the listed"])
+    check(installed_from(m, "tlc")[0]["sha256"] == e["sha256"], "the pin's build")
+    wipe(m)
+    m.run("-backend", "tlc", "Spec", cwd=d, status=255, says=["pinned SHA-256"],
+          MANYAN_BACKENDS_REGISTRY=a.url)
+    wipe(m)
+
+
+def credentials(m, sites):
+    """A password goes to the registry's own host over https, never to one a
+    redirect or an entry's URL names, and is never printed."""
+    cdn = sites("cdn", tls=True, host="localhost")
+    gh = sites("gh", tls=True, auth=True, redirect=cdn)
+    e = entry(gh, "tlc", "1.0.0")
+    shutil.copy(gh.root / e["url"], cdn.root / e["url"])
+    publish(gh, e)
+    d = project(m, "private", gh)
+    out = m.run("-backend-install", "tlc", cwd=d, status=255, says=["cannot read the registry"])
+    home = m.base / "userhome"
+    home.mkdir()
+    (home / ".netrc").write_text(f"machine localhost login ann password {PASSWORD}\n")
+    out = m.run("-backend-install", "tlc", cwd=d, HOME=str(home), status=255)
+    check(all(auth is None for _, auth in gh.log), "another host's netrc entry went to the registry")
+    out = m.run("-backend-install", "tlc", cwd=d, HOME=str(home), **{gh.env(): f"ann:{PASSWORD}"})
+    check(gh.log[-1][1] == AUTH, "the registry did not get the password")
+    check(cdn.log and all(auth is None for _, auth in cdn.log), f"a redirect took the password: {cdn.log}")
+    secret_free(m, out)
+    wipe(m)
+    out = m.run("-backend-install", "tlc", cwd=d, status=255, **{gh.env(): f"ann:wrong-{PASSWORD}"})
+    secret_free(m, out)
+    # an entry's URL on another host
+    publish(gh, dict(e, url=cdn.url + e["url"]))
+    cdn.log.clear()
+    m.run("-backend-install", "tlc", cwd=d, **{gh.env(): f"ann:{PASSWORD}"})
+    check(cdn.log and all(auth is None for _, auth in cdn.log), f"an entry's URL took the password: {cdn.log}")
+    wipe(m)
+    # ~/.netrc, then the user's own file, which others may not read
+    publish(gh, e)
+    (home / ".netrc").write_text(f"machine 127.0.0.1\nlogin ann\npassword {PASSWORD}\n")
+    m.run("-backend-install", "tlc", cwd=d, HOME=str(home))
+    wipe(m)
+    (home / ".netrc").unlink()
+    auth = home / ".config" / "manyan" / "backends-auth"
+    auth.parent.mkdir(parents=True)
+    auth.write_text(f"machine 127.0.0.1 login ann password {PASSWORD}\n")
+    auth.chmod(0o644)
+    env = {"HOME": str(home), "XDG_CONFIG_HOME": ""}
+    out = m.run("-backend-install", "tlc", cwd=d, status=255, says=[str(auth), "chmod 600"], **env)
+    secret_free(m, out)
+    auth.chmod(0o600)
+    m.run("-backend-install", "tlc", cwd=d, **env)
+    wipe(m)
+    # http: nothing secret without the flag, and fine with no password
+    plain = sites("plain", auth=True)
+    publish(plain, entry(plain, "tlc", "1.0.0"))
+    d = project(m, "http", plain)
+    out = m.run("-backend-install", "tlc", cwd=d, status=255, says=["https://"], **{plain.env(): f"ann:{PASSWORD}"})
+    check(not plain.log, "asked over http with a password at hand")
+    secret_free(m, out)
+    m.run("-backend-install", "tlc", "-backend-insecure", cwd=d, **{plain.env(): f"ann:{PASSWORD}"})
+    wipe(m)
+    plain.auth = False
+    m.run("-backend-install", "tlc", cwd=d)
+    wipe(m)
+    out = m.run("-backend-install", "tlc", "-backend-registry", f"https://ann:{PASSWORD}@127.0.0.1:1/", status=255)
+    secret_free(m, out)
+
+
+def entries(m, sites):
+    """The formats, what an entry requires, and what is skipped (#1927)."""
+    a = sites("fmt", tls=True)
+    bins = m.base / "bin"
+    bins.mkdir()
+
+    def program(name, text):
+        (bins / name).write_text("#!/bin/sh\n" + text)
+        (bins / name).chmod(0o755)
+
+    path = f"{bins}:{os.environ['PATH']}"
+    (a.root / "one").write_text(FAKE)
+    one = {"checker": "one", "version": "1", "target": TARGET, "url": "one", "format": "binary", "path": "",
+           "sha256": hashlib.sha256(FAKE.encode()).hexdigest(), "run": ["{module}"]}
+    (a.root / "tool.jar").write_text("jar")
+    jar = {"checker": "jarred", "version": "1", "target": "any", "url": "tool.jar", "format": "file", "path": "",
+           "sha256": hashlib.sha256(b"jar").hexdigest(), "requires": ["fakejava"],
+           "run": ["fakejava", "-cp", "{file}", "Main", "-config", "{config}", "{module}"]}
+    foreign = entry(a, "tlc", "1.0.0", path="top/tlc", checker="odd")
+    import tarfile
+    import io
+    with tarfile.open(a.root / "odd.tar.gz", "w:gz") as t:
+        for member, data in (("top/tlc", FAKE.encode()), ("LICENSE", b"l")):
+            info = tarfile.TarInfo(member)
+            info.size, info.mode = len(data), 0o755
+            t.addfile(info, io.BytesIO(data))
+    foreign.update(url="odd.tar.gz", sha256=hashlib.sha256((a.root / "odd.tar.gz").read_bytes()).hexdigest())
+    good = entry(a, "g", "1")
+    publish(a, one, jar, foreign, good, dict(good, format="zip"), dict(good, target="plan9-mips"),
+            dict(good, checker="only-zip", format="zip"))
+    reg = ["-backend-registry", a.url]
+    m.run("-backend", "one", "Spec", *reg)
+    m.run("-backend", "odd", "Spec", *reg)
+    m.run("-backend", "g", "Spec", *reg)
+    m.run("-backend-install", "only-zip", *reg, status=255, says=["no registry lists only-zip"])
+    a.log.clear()
+    m.run("-backend", "jarred", "Spec", *reg, status=255, says=["jarred 1 needs fakejava, which is not on the PATH"])
+    check([p for p, _ in a.log] == ["/registry.json"], f"downloaded before the check: {a.log}")
+    program("fakejava", 'printf "%s\\n" "$0" "$@" > "$FAKE_LOG"\n')
+    (m.base / "Spec.cfg").write_text("")
+    m.run("-backend", "jarred", "Spec", *reg, PATH=path)
+    _, got = m.argv()
+    check(got[0] == "-cp" and got[1].endswith("/jarred/tool.jar") and got[2:] == ["Main", "-config", "Spec.cfg", "Spec"], got)
+    wipe(m)
+    if TARGET.startswith("linux"):
+        program("getconf", 'echo "glibc 2.35"\n')
+        new = entry(a, "g", "1", extra=b"new", glibc="2.39")
+        publish(a, good, new)
+        m.run("-backend", "g", "Spec", *reg, PATH=path)
+        check(installed_from(m, "g")[0]["sha256"] == good["sha256"], "the build this glibc runs")
+        wipe(m)
+        publish(a, new)
+        a.log.clear()
+        m.run("-backend", "g", "Spec", *reg, PATH=path, status=255, says=["g 1 needs glibc 2.39; this system has 2.35"])
+        check([p for p, _ in a.log] == ["/registry.json"] and not installed_from(m, "g"), a.log)
+        program("getconf", "exit 1\n")
+        m.run("-backend", "g", "Spec", *reg, PATH=path, status=255, says=["is not glibc"])
+        program("getconf", 'echo "glibc 2.100"\n')
+        m.run("-backend", "g", "Spec", *reg, PATH=path)
+        wipe(m)
+    # bare names, and the file's format
+    v1, v2 = entry(a, "g", "1"), entry(a, "g", "2")
+    publish(a, v1, v2)
+    m.run("-backend", "g", "Spec", *reg, status=255, says=["several versions", "g@1", "g@2"])
+    publish(a, v1, v2, latest={"g": "1"})
+    m.run("-backend", "g", "Spec", *reg)
+    check(installed_from(m, "g")[0]["version"] == "1", "latest's")
+    wipe(m)
+    out = m.run("-backend-list", "-all", *reg)
+    check(out.split("\n")[:2] == ["g 2", "g 1"], out)
+    for bad in (2, 0, 1.5, "1", None):
+        (a.root / "registry.json").write_text(json.dumps({"format": bad, "artifacts": [v1]}))
+        m.run("-backend-install", "g", *reg, status=255, says=["nothing installed"])
+
+
+def default_registry(m, sites):
+    """The default registry: with no "latest" as before (the index's build,
+    then ours); with it, as the contract: the last listed."""
+    first, last = archive(m.base, "tlc", "1.0.0"), archive(m.base, "tlc", "1.0.0", extra=b"later")
+    shutil.copy(m.base / f"tlc-1.0.0-{TARGET}.tar.gz", m.base / "last.tar.gz")
+    last.update(url=f"file://{m.base}/last.tar.gz")
+    first = archive(m.base, "tlc", "1.0.0")
+    m.index(first)
+    listed = [dict(e, format="tar.gz", path="tlc/bin/tlc", run=[]) for e in (first, last)]
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": listed}))
+    m.run("-backend-install", "tlc")
+    check(installed_from(m, "tlc")[0]["sha256"] == first["sha256"], "without latest: the index's build")
+    wipe(m)
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "latest": {"tlc": "1.0.0"}, "artifacts": listed}))
+    m.run("-backend-install", "tlc")
+    check(installed_from(m, "tlc")[0]["sha256"] == last["sha256"], "with latest: the last listed")
+    wipe(m)
+
+
+def main():
+    manyan = str(Path(sys.argv[1]).resolve())
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        cert, key = tmp / "cert.pem", tmp / "key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", key,
+                        "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
+                       check=True, capture_output=True)
+        for case in (static_site, pin_and_lock, credentials, entries, default_registry):
+            base = tmp / case.__name__
+            base.mkdir()
+            m = Manyan(manyan, base)
+            m.env.update(CURL_CA_BUNDLE=str(cert), SSL_CERT_FILE=str(cert), HOME=str(base), NO_PROXY="*", no_proxy="*")
+            m.env.pop("MANYAN_BACKENDS_REGISTRY", None)
+
+            def sites(name, tls=False, host="127.0.0.1", auth=False, redirect=None, down=False):
+                s = Site(base / "sites" / name, host, (cert, key) if tls else None, auth, redirect)
+                if down:
+                    s.server.shutdown()
+                    s.server.server_close()
+                return s
+
+            case(m, sites)
+            check(not m.leftovers(), f"{case.__name__} left {m.leftovers()}")
+            print(f"ok   {case.__name__}")
+    print("backend_registry.py: passed")
+
+
+if __name__ == "__main__":
+    main()

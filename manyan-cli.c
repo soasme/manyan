@@ -3478,7 +3478,7 @@ static CliJson *reg_candidates(CliJson *j, const char *name, const char *version
                 CliJson *e = a->v[i];
                 if (!reg_entry(e, name, any ? "any" : bk_target())) continue;
                 if (sha && strcmp(cli_json_str(e, "sha256"), sha)) continue;
-                if (version && !strcmp(cli_json_str(e, "version"), version) == other) continue;   /* with a sha, another name of the bytes comes second */
+                if (version && (strcmp(cli_json_str(e, "version"), version) == 0) == other) continue;   /* with a sha, another name of the bytes comes second */
                 const char *cannot = reg_cannot(e);
                 if (cannot) *why = cannot;
                 else tl_set(out, NULL, e);
