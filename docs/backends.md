@@ -124,6 +124,9 @@ project, and makes one if there is none, as `-add` does:
 }
 ```
 
+A bare `-backend-pin NAME` takes the version of the latest index, whatever is
+installed or pinned; where the index cannot be read, the newest installed one.
+
 `-backend-pin` installs the checker if it is not installed, and writes the
 release it was installed from and the SHA-256 of its archive for every system
 that release's index lists, so a pin made on a Mac protects a Linux CI runner.
