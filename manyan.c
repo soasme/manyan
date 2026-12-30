@@ -13573,6 +13573,9 @@ static Value *mk_lambda(Value *dom, Expr *e, Def *d, Ctx c) {
 
 static Expr *fcndef_bind(Def *d, Value *dom, Value *a, Ctx *c, Expr *where);
 static int bind_arg(Bound *bs, int nb, Value *dom, Value *a, Expr *body, Env **env, int *argno);
+/* The next argument bind_arg binds is an element of the domain just
+   enumerated. */
+static int known_member;
 static _Noreturn void lambda_outside(Value *f, Value *a, int why, int argno, Expr *where);
 
 static Value *lambda_body(Value *f, Value *a);
@@ -13688,6 +13691,8 @@ static int interval_domain(Value *dom, Bound *bs, int nb) {
     return dom->kind == V_INTERVAL && nb == 1 && bs[0].n == 1 && !bs[0].tuple;
 }
 
+static int bounds_reducible(Value *dom, int total);
+
 /* The function a lazy one is, which it becomes in place where the arenas
    allow; one over an infinite domain stays as it is. */
 static __attribute__((cold)) Value *realize_lambda(Value *f) {
@@ -13697,14 +13702,19 @@ static __attribute__((cold)) Value *realize_lambda(Value *f) {
     Value *g = mk_fcn(dom->n);
     memcpy(g->u.fcn.keys, dom->u.set.elems, sizeof(Value *) * (size_t)dom->n);
     Def *d = f->u.l.binder;
-    int params = d ? bounds_total(d->bounds, d->nb) > 1 : bounds_total(f->u.l.expr->bounds, f->u.l.expr->nb) > 1;
-    int *at = params ? params_order(g->u.fcn.keys, dom->n) : NULL;
+    int total = d ? bounds_total(d->bounds, d->nb) : bounds_total(f->u.l.expr->bounds, f->u.l.expr->nb);
+    int *at = total > 1 ? params_order(g->u.fcn.keys, dom->n) : NULL;
+    /* a filter in the domain is evaluated by enumerate alone, as by TLC: an
+       element of it is not asked again whether it is one */
+    int trust = !bounds_reducible(f->u.l.a, total);
     int keep = keep_lazy;
     keep_lazy = f->keep;
     for (int j = 0; j < dom->n; j++) {
         int i = at ? at[j] : j;
+        known_member = trust;
         g->u.fcn.vals[i] = lambda_apply(f, dom->u.set.elems[i]);
     }
+    known_member = 0;
     keep_lazy = keep;
     g->made = MADE_LAMBDA;
     g->range = interval_domain(f->u.l.a, d ? d->bounds : f->u.l.expr->bounds, d ? d->nb : f->u.l.expr->nb);
@@ -18825,6 +18835,8 @@ static void print_filter(Buf *b, Value *s) {
    the only one, -1: the whole argument). */
 static int bind_arg(Bound *bs, int nb, Value *dom, Value *a, Expr *body, Env **env, int *argno) {
     int total = bounds_total(bs, nb), k = 0;
+    int trusted = known_member;
+    known_member = 0;
     *argno = total == 1 ? 0 : -1;
     Value **parts = &a;
     if (total > 1) {
@@ -18836,7 +18848,7 @@ static int bind_arg(Bound *bs, int nb, Value *dom, Value *a, Expr *body, Env **e
         for (int j = 0; j < (b->tuple ? 1 : b->n); j++, k++) {
             Value *part = parts[k], *set = total == 1 ? dom : dom->u.l.names[total + k];
             if (total > 1) *argno = k + 1;
-            if (!(total == 1 && b->set && b->set->kind == X_SETENUM ? member_as_held(part, b->set, set, NULL) : set_member(part, set))) return b->tuple && total > 1 ? 3 : 1;
+            if (!trusted && !(total == 1 && b->set && b->set->kind == X_SETENUM ? member_as_held(part, b->set, set, NULL) : set_member(part, set))) return b->tuple && total > 1 ? 3 : 1;
             if (!b->tuple) { *env = mk_binding(b->defs[j], part, *env); continue; }
             int fit = tlc_tuple_fits(part, b->n);
             if (fit < 0 || (!fit && tuple_names_used(b, body))) return 2;
@@ -24734,7 +24746,7 @@ static void fcn_reads(FastFcn *r) {
    it, or reports what it does. A function definition's, or [x \in S |-> e]
    made where no name was bound. Not without a state: its code reads one. */
 static Value *lambda_fast(Value *f, Value *a) {
-    if (coverage >= 0 || tracking || keep_lazy || !cur_state) return NULL;
+    if (coverage >= 0 || tracking || keep_lazy || !cur_state || known_member) return NULL;
     Def *d = f->u.l.binder;
     Expr *e = f->u.l.expr;
     FastFcn *r = d ? (d->local == 2 ? NULL : fast_fcn(&d->fast_fcn, d->bounds, d->nb, d->body, f->u.l.inst))
