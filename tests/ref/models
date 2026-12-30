@@ -295,6 +295,10 @@ FcnLazyEqBad
 FcnLazyEqOpen
 FcnLazyRcd
 FcnLazyRcdBad
+InstAssumeUndef
+InstAssumeUndefEmpty
+InstAssumeDef
+InstAssumeLocal
 Fib
 FibBadZero
 FibBadFar
