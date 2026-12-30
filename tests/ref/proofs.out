@@ -1072,3 +1072,7 @@ SetArgsBad
 assumption 1 proved as written
 assumption 2 proved as written
 assumption 3 proved as written
+SpecFalseFair
+property P proved as written (tsem, spec)
+SpecTrueFair
+property P proved as written (tsem, spec)

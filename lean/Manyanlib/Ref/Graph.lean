@@ -1025,6 +1025,189 @@ theorem tlcParts_sat {σ : Type _} {I : Expr × Env → σ → σ → Bool → P
 termination_by (1001 - d, sizeOf e)
 decreasing_by all_goals subst he; first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; simp; omega)
 
+theorem mapM_ok_intro {α β ε} {f : α → Except ε β} : ∀ {l : List α}, (∀ a ∈ l, ∃ b, f a = .ok b) →
+    ∃ r, l.mapM f = .ok r
+  | [], _ => ⟨[], rfl⟩
+  | a :: l, h => by
+    obtain ⟨b, hb⟩ := h a (.head _)
+    obtain ⟨r, hr⟩ := mapM_ok_intro fun x hx => h x (.tail _ hx)
+    exact ⟨b :: r, by simp [List.mapM_cons, hb, hr, bind, Except.bind, pure, Except.pure]⟩
+
+theorem foldl_conj_sat_of {α σ} {I : α → σ → σ → Bool → Prop} {b : Nat → σ} :
+    ∀ (l : List (Ltl α)) (f : Ltl α), f.Sat I b → (∀ q ∈ l, q.Sat I b) → (l.foldl .conj f).Sat I b
+  | [], _, hf, _ => hf
+  | q :: l, f, hf, h => foldl_conj_sat_of l _ ((Ltl.conj_sat f q).2 ⟨hf, h q (.head _)⟩) fun x hx => h x (.tail _ hx)
+
+/-- The converse of `tlcParts_sat`: where each part TLC checks (`tlcParts`) has a formula
+`toLtl` writes and it holds of a behavior, the formula of the whole does, and `toLtl` writes it. -/
+theorem tlcParts_toLtl {σ : Type _} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ} {c : Ctx}
+    (ρ : Env) (e : Expr) (d : Nat) {ps} (hp : tlcParts c ρ e d = .ok ps)
+    (hok : ∀ q ∈ ps, ∃ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g) :
+    ∃ f, toLtl c ρ true e d = .ok f ∧
+      ((∀ q ∈ ps, ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b) → f.Sat I b) := by
+  have whole : ps = [(e, ρ, d)] → ∃ f, toLtl c ρ true e d = .ok f ∧
+      ((∀ q ∈ ps, ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b) → f.Sat I b) := by
+    intro h; subst h
+    obtain ⟨g, hg⟩ := hok _ (.head _)
+    exact ⟨g, hg, fun hs => hs _ (.head _) g hg⟩
+  unfold tlcParts at hp
+  by_cases ht : temporal c ρ 64 e = false
+  · simp only [ht, Bool.not_false, ite_true, pure, Except.pure, Except.ok.injEq] at hp
+    exact whole hp.symm
+  simp only [Bool.not_eq_false] at ht
+  by_cases hd : d > 1000
+  · simp [ht, hd, unknown, throw, throwThe, MonadExceptOf.throw] at hp
+  simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false] at hp
+  generalize he : e = e0 at hp whole
+  split at hp
+  all_goals first
+    | (simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm)
+    | skip
+  · -- a /\ b
+    rename_i a b'
+    rw [toLtl.eq_def]; rw [he] at ht
+    simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+    cases ha : tlcParts c ρ a d <;> simp only [ha, bind, Except.bind, reduceCtorEq] at hp
+    cases hb : tlcParts c ρ b' d <;> simp only [hb, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at hp
+    subst hp
+    obtain ⟨fa, hfa, sa⟩ := tlcParts_toLtl ρ a d ha (fun q hq => hok q (List.mem_append_left _ hq))
+    obtain ⟨fb, hfb, sb⟩ := tlcParts_toLtl ρ b' d hb (fun q hq => hok q (List.mem_append_right _ hq))
+    exact ⟨_, by simp [hfa, hfb, bind, Except.bind, pure, Except.pure], fun hs => (Ltl.conj_sat _ _).2
+      ⟨sa fun q hq => hs q (List.mem_append_left _ hq), sb fun q hq => hs q (List.mem_append_right _ hq)⟩⟩
+  · -- LET
+    rw [toLtl.eq_def]; rw [he] at ht
+    simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+    exact tlcParts_toLtl _ _ d hp hok
+  · -- \A x \in s : b
+    rename_i x s b'
+    rw [toLtl.eq_def]; rw [he] at ht
+    simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+    cases hv : c.ev .empty ρ s <;> simp only [hv, bind, Except.bind, reduceCtorEq] at hp ⊢
+    rename_i v0
+    cases hs' : asSet v0 <;> simp only [hs', reduceCtorEq] at hp ⊢
+    rename_i vs
+    cases hr : vs.mapM (fun v => tlcParts c ((x, .val v) :: ρ) b' d) <;>
+      simp only [hr, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at hp
+    rename_i R
+    subst hp
+    obtain ⟨eR, gR⟩ := mapM_ok_get hr
+    have hi : ∀ v ∈ vs, ∃ L, toLtl c ((x, .val v) :: ρ) true b' d = .ok L ∧
+        ((∀ q ∈ R.flatten, ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b) → L.Sat I b) := by
+      intro v hv'
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hv'
+      obtain ⟨L, hL, sL⟩ := tlcParts_toLtl _ b' d (gR i (by omega))
+        fun q hq => hok q (List.mem_flatten.2 ⟨_, List.getElem_mem (by omega), hq⟩)
+      exact ⟨L, hL, fun hs => sL fun q hq => hs q (List.mem_flatten.2 ⟨_, List.getElem_mem (by omega), hq⟩)⟩
+    obtain ⟨L, hL⟩ := mapM_ok_intro fun v hv' => (hi v hv').imp fun _ h => h.1
+    refine ⟨L.foldl .conj .tt, by simp [hL, pure, Except.pure], fun hs => foldl_conj_sat_of L .tt trivial fun q hq => ?_⟩
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hq
+    obtain ⟨eL, gL⟩ := mapM_ok_get hL
+    obtain ⟨L', hL', hs''⟩ := hi vs[j] (List.getElem_mem (by omega))
+    have := gL j (by omega)
+    rw [hL'] at this; cases this; exact hs'' hs
+  · -- a name
+    rename_i x
+    split at hp
+    all_goals first
+      | (simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm)
+      | skip
+    all_goals
+      rename_i hx
+      rw [toLtl.eq_def]; rw [he] at ht
+      simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+      simp only [hx]
+      exact tlcParts_toLtl _ _ _ hp hok
+  · -- an operator
+    rename_i f args
+    split at hp
+    all_goals first
+      | (simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm)
+      | skip
+    rename_i hx
+    split at hp
+    · simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm
+    rename_i hx hl
+    rw [toLtl.eq_def]; rw [he] at ht
+    simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+    simp only [hx, hl]
+    exact tlcParts_toLtl _ _ _ hp hok
+termination_by (1001 - d, sizeOf e)
+decreasing_by all_goals subst he; first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; simp; omega)
+
+/-- Where `toLtl` writes a formula of each part TLC checks (`tlcParts`), it writes one of the whole. -/
+theorem tlcParts_ok {c : Ctx} (ρ : Env) (e : Expr) (d : Nat) {ps} (hp : tlcParts c ρ e d = .ok ps)
+    (hok : ∀ q ∈ ps, ∃ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g) : ∃ f, toLtl c ρ true e d = .ok f := by
+  obtain ⟨f, hf, -⟩ := tlcParts_toLtl (I := fun _ _ _ _ => True) (b := fun _ => ()) ρ e d hp hok
+  exact ⟨f, hf⟩
+
+/-- Where each part TLC checks (`tlcParts`) of a property has a formula `toLtl` writes and it holds
+of a behavior, the formula `toLtl` writes of the property does. -/
+theorem tlcParts_sat_rev {σ : Type _} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ} {c : Ctx}
+    (ρ : Env) (e : Expr) (d : Nat) {ps f} (hp : tlcParts c ρ e d = .ok ps)
+    (hok : ∀ q ∈ ps, ∃ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g) (hf : toLtl c ρ true e d = .ok f)
+    (hs : ∀ q ∈ ps, ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b) : f.Sat I b := by
+  obtain ⟨f', hf', h⟩ := tlcParts_toLtl (I := I) (b := b) ρ e d hp hok
+  rw [hf] at hf'; cases hf'; exact h hs
+
+/-- The conjuncts of a specification, as `mkModel` reads them: of the formula `toLtl` writes of each
+part TLC splits it into (`tlcParts`), each with whether its part is temporal. -/
+theorem specConjuncts_spec {c : Ctx} {s : String} {gs} (h : specConjuncts c s = .ok gs) :
+    ∃ ps, tlcParts c [] (.name s) = .ok ps ∧ (∀ q ∈ ps, ∃ F, toLtl c q.2.1 true q.1 q.2.2 = .ok F) ∧
+      ∀ x, x ∈ gs ↔ ∃ q ∈ ps, ∃ F, toLtl c q.2.1 true q.1 q.2.2 = .ok F ∧ x.1 ∈ F.conjuncts ∧
+        x.2 = temporal c q.2.1 64 q.1 := by
+  unfold specConjuncts at h
+  cases hp : tlcParts c [] (.name s) with
+  | error => simp [hp, bind, Except.bind] at h
+  | ok ps =>
+    simp only [hp, bind, Except.bind] at h
+    cases hm : ps.mapM (partConjuncts c) with
+    | error => simp [hm] at h
+    | ok r =>
+      simp only [hm, pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      obtain ⟨hlen, hr⟩ := mapM_ok_get hm
+      have hpc : ∀ q l, partConjuncts c q = .ok l → ∃ F, toLtl c q.2.1 true q.1 q.2.2 = .ok F ∧
+          l = F.conjuncts.map (·, temporal c q.2.1 64 q.1) := by
+        intro q l h
+        unfold partConjuncts at h
+        cases hF : toLtl c q.2.1 true q.1 q.2.2 <;> simp [hF, bind, Except.bind, pure, Except.pure] at h
+        exact ⟨_, rfl, h.symm⟩
+      refine ⟨ps, rfl, fun q hq => ?_, fun x => ?_⟩
+      · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hq
+        obtain ⟨F, hF, -⟩ := hpc _ _ (hr i hi)
+        exact ⟨F, hF⟩
+      · constructor
+        · intro hx
+          obtain ⟨l, hl, hxl⟩ := List.mem_flatten.1 hx
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hl
+          have hj' : j < ps.length := hlen ▸ hj
+          obtain ⟨F, hF, hl'⟩ := hpc _ _ (hr j hj')
+          rw [hl'] at hxl
+          obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hxl
+          exact ⟨ps[j], List.getElem_mem hj', F, hF, hg, rfl⟩
+        · rintro ⟨q, hq, F, hF, hg, ht⟩
+          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hq
+          obtain ⟨F', hF', hl'⟩ := hpc _ _ (hr i hi)
+          rw [hF] at hF'; cases hF'
+          refine List.mem_flatten.2 ⟨r[i]'(hlen ▸ hi), List.getElem_mem _, ?_⟩
+          rw [hl']
+          exact List.mem_map.2 ⟨x.1, hg, by rw [← ht]⟩
+
+/-- Of a `SPECIFICATION`, the model's initial atoms, actions and fairness are the conjuncts
+`specConjuncts` gives, in the model's context, which is the evaluator's. -/
+theorem mkModel_spec_arm {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s) :
+    (∃ w, md.c = world .exec w) ∧ ∃ gs, specConjuncts md.c s = .ok gs ∧
+      md.init = gs.filterMap (fun (g, t) => if Ltl.fair g t then none else Ltl.initPart g) ∧
+      md.box = gs.filterMap (fun (g, _) => Ltl.boxPart g) ∧
+      md.fairness = (gs.filter fun (g, t) => Ltl.fair g t).map (·.1) := by
+  unfold mkModel at h
+  simp only [bind, Except.bind, hs, pure, Except.pure] at h
+  repeat (split at h <;> try contradiction)
+  all_goals (try revert h; split <;> intro h <;> try contradiction)
+  all_goals
+    cases h
+    exact ⟨⟨_, rfl⟩, _, ‹specConjuncts _ _ = _›, rfl, rfl, rfl⟩
+
 /-- The parts of a formula a behavior satisfies hold where TLC checks
 them, on it: at its first state, at each, or on each step. So a part
 false there is a violation. -/

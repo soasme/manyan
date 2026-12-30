@@ -170,6 +170,9 @@ namespace Manyanlib.Ref
 -- A property reported violated: a state or step TLC checks as it finds it violates it, or a lasso `validate`
 -- accepts.
 #assert_axioms tlcParts_sat Ltl.boxes_sat boxViolates_true Model.violatedIn_true Model.check_violated
+-- A specification split as TLC splits it (`tlcParts`): the formula of its parts and of the whole agree, and the model's
+-- initial atoms, actions and fairness are the conjuncts of its parts'.
+#assert_axioms tlcParts_toLtl tlcParts_sat_rev specConjuncts_spec mkModel_spec_arm mkModel_fairness
 -- Sets kept unevaluated and their twins (`Manyanlib/Ref/Lazy.lean`, `Manyanlib/Ref/Twin.lean`, `Manyanlib/Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good Frag.good Frag.twins

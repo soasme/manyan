@@ -86,19 +86,20 @@ theorem conjuncts_sat {σ} {I : Expr × Env → σ → σ → Bool → Prop} {b 
   | .eventually _, h, x, hx => by
     simp only [Ltl.conjuncts, List.mem_singleton] at hx; exact hx ▸ h
 
-/-- The fairness of the model of a specification is of the conjuncts of
-the formula `toLtl` writes of it, in the model's context, which is the
+/-- The fairness of the model of a specification is of the conjuncts of the formulas `toLtl`
+writes of the parts TLC splits it into (`tlcParts`), in the model's context, which is the
 evaluator's. -/
 theorem mkModel_fairness {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s) :
     (∃ w, md.c = world .exec w) ∧
-      ∃ F, toLtl md.c [] true (.name s) = .ok F ∧ ∀ g ∈ md.fairness, g ∈ F.conjuncts := by
-  unfold mkModel at h
-  simp only [bind, Except.bind, hs, pure, Except.pure] at h
-  repeat (split at h <;> try contradiction)
-  all_goals (try revert h; split <;> intro h <;> try contradiction)
-  all_goals
-    cases h
-    exact ⟨⟨_, rfl⟩, _, ‹toLtl _ _ _ _ _ = _›, fun g hg => (List.mem_filter.1 hg).1⟩
+      ∃ ps, tlcParts md.c [] (.name s) = .ok ps ∧
+        ∀ g ∈ md.fairness, ∃ q ∈ ps, ∃ F, toLtl md.c q.2.1 true q.1 q.2.2 = .ok F ∧ g ∈ F.conjuncts := by
+  obtain ⟨hc, gs, hgs, -, -, hf⟩ := mkModel_spec_arm h hs
+  obtain ⟨ps, hps, -, hmem⟩ := specConjuncts_spec hgs
+  refine ⟨hc, ps, hps, fun g hg => ?_⟩
+  rw [hf] at hg
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hg
+  obtain ⟨q, hq, F, hF, hx1, -⟩ := (hmem x).1 (List.mem_filter.1 hx).1
+  exact ⟨q, hq, F, hF, hx1⟩
 
 
 /-! ## What `CASE` of guards that change is, as formulas -/

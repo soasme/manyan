@@ -280,3 +280,5 @@ KindsLoc
 KindsLocInst
 SetArgs
 SetArgsBad
+SpecFalseFair
+SpecTrueFair

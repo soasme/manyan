@@ -2201,6 +2201,21 @@ def tlcParts (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat := 0) : M (List (Expr 
 termination_by (1001 - depth, sizeOf e)
 decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; simp; omega)
 
+/-- A conjunct of a specification that is a fairness condition: not of its first state or of
+each step, or `FALSE` of a temporal part (TLC splits at `/\` first, `processConfigSpec`, so
+`\E i \in {} : WF_v(A)` is a temporal conjunct, not the initial predicate `FALSE`). -/
+def Ltl.fair (g : Formula) (temporal : Bool) : Bool :=
+  (temporal && g matches .ff) || ((Ltl.initPart g).isNone && (Ltl.boxPart g).isNone)
+
+/-- The conjuncts of the formula `toLtl` writes of a part of a specification, each with whether
+the part is temporal. -/
+def partConjuncts (c : Ctx) (q : Expr × Env × Nat) : M (List (Formula × Bool)) := do
+  pure ((← toLtl c q.2.1 true q.1 q.2.2).conjuncts.map (·, temporal c q.2.1 64 q.1))
+
+/-- The conjuncts of a specification, as TLC splits it (`tlcParts`). -/
+def specConjuncts (c : Ctx) (s : String) : M (List (Formula × Bool)) := do
+  pure (← (← tlcParts c [] (.name s)).mapM (partConjuncts c)).flatten
+
 /-- The model a module, its configuration and a universe give: with no
 universe, one whose behaviors can be checked but not searched. -/
 def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
@@ -2216,15 +2231,10 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
     | some s, _, _ => do
-      -- split as TLC does (`processConfigSpec`), then read each part: a temporal part
-      -- folded to FALSE is a fairness conjunct, as TLC has it, not the initial predicate
-      let parts ← (← tlcParts c [] (.name s)).flatMapM fun (e, ρ, d) => do
-        let t := temporal c ρ 64 e
-        pure ((← toLtl c ρ true e d).conjuncts.map (·, t))
-      let init := parts.filterMap fun (g, t) => if t && g matches .ff then none else Ltl.initPart g
-      let fairness := parts.filter fun (g, t) => (t && g matches .ff) || ((Ltl.initPart g).isNone && (Ltl.boxPart g).isNone)
-      let parts := parts.map (·.1)
-      let box := parts.filterMap Ltl.boxPart
+      let parts ← specConjuncts c s
+      let init := parts.filterMap fun (g, t) => if Ltl.fair g t then none else Ltl.initPart g
+      let fairness := (parts.filter fun (g, t) => Ltl.fair g t).map (·.1)
+      let box := parts.filterMap fun (g, _) => Ltl.boxPart g
       let nexts := box.filterMap fun (e, ρ) => match e with | .op "[A]_" [a, v] => some (a, v, ρ) | _ => none
       -- [A]_v /\ [B]_v is [A /\ B]_v (Specifying Systems 8.2): its steps are the
       -- next-state action's, which deadlock reads
@@ -2235,7 +2245,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
           if rest.all fun (_, v', ρ') => v'.same v && ρ'.isEmpty && ρ.isEmpty then
             some (rest.foldl (fun e (b, _, _) => Expr.op "/\\" [e, b]) a, ρ)
           else some (.op "a next-state action of [][A]_v /\\ [][B]_w, two subscripts" [], ρ)
-      pure (init, box, next, fairness.map (·.1))
+      pure (init, box, next, fairness)
     | none, some i, some n =>
       pure ([Ltl.atom (.name i, []) true], [(Expr.op "[A]_" [.name n, vars], ([] : Env))], some (Expr.name n, ([] : Env)), [])
     | _, _, _ => undef "a configuration without SPECIFICATION or INIT and NEXT"
