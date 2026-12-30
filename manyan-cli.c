@@ -2119,18 +2119,22 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
         char *tag = s->tag;
         for (int k = i; pin && k < q.n; k++)   /* of the tags that pin the commit, one whatever the order */
             if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "tag") && (!tag || strcmp(q.v[k].tag, tag) < 0)) tag = q.v[k].tag;
-        if (pin && top) {   /* a version tag of the pinned commit that satisfies every range */
-            char *t, *commit;
-            const char *at = tl_tags(tl_repo(pin->git)), *named = tag;
-            tag = NULL;
-            while (!tag && tl_next_tag(&at, &t, &commit)) {
-                long long v[3];
-                if (strcmp(commit, pin->commit) || !tl_version(t, v) || (named && strcmp(named, t))) continue;
+        if (pin && top) {   /* the pinned commit has a version tag that satisfies every range */
+            char *t, *commit, *found = NULL;
+            const char *at = tl_tags(tl_repo(pin->git));
+            long long v[3], best[3];
+            while (tl_next_tag(&at, &t, &commit)) {
+                if (strcmp(commit, pin->commit) || !tl_version(t, v)) continue;
                 int in = 1;
                 for (int k = i; k < q.n; k++) if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "version")) in &= tl_in_range(q.v[k].spec, v);
-                if (in) tag = t;
+                if (!in) continue;
+                int c = found ? tl_compare(v, best) : -1;
+                /* the lowest version, as of a range; of two tags of it, the one with a v, then the first in byte order */
+                if (!c && !(c = (*found == 'v') - (*t == 'v'))) c = strcmp(t, found);
+                if (c < 0) found = t, memcpy(best, v, sizeof v);
             }
-            if (!tag) tl_conflict(&q, name);
+            if (!found) tl_conflict(&q, name);
+            if (!tag) tag = found;   /* a tag required stays the lock's */
         } else
             for (int k = i; top && k < q.n; k++)
                 if (!strcmp(q.v[k].name, name) && !tl_in_range(q.v[k].spec, top->version)) tl_conflict(&q, name);

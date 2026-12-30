@@ -441,6 +441,34 @@ def at_once(manyan, base):
     check(command.returncode == 0, f"-sync once unlocked: {out}{err}")
 
 
+def tag_and_range(manyan, base):
+    """A tag required by any name, and a range the commit's version tag
+    satisfies (F9): the lock keeps the tag required."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"L.tla": module("L")}, "v1.0.0")
+    lib.git("tag", "rc1")
+    lib.git("push", "-q", str(lib.bare), "rc1")
+    user = Repo(base, "user")
+    user.commit({"U.tla": module("U")}, "v1.0.0", deps={"lib": {"git": lib.url, "version": "^1.0.0"}})
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "tag": "rc1"}, "user": {"git": user.url, "version": "^1.0.0"}})
+    p.run("-lock")
+    check(p.read("tlasm.lock")["packages"]["lib"]["tag"] == "rc1", p.read("tlasm.lock"))
+    # of two tags of the version, the v one, though the other lists first (#1812)
+    lib.git("tag", "1.0.0")
+    lib.git("push", "-q", str(lib.bare), "1.0.0")
+    p.manifest({"lib": {"git": lib.url, "commit": lib.git("rev-parse", "HEAD")}, "user": {"git": user.url, "version": "^1.0.0"}})
+    p.run("-lock")
+    check(p.read("tlasm.lock")["packages"]["lib"]["tag"] == "v1.0.0", p.read("tlasm.lock"))
+
+    # the commit of the tag required carries no version the range takes
+    lib.commit({"L.tla": module("L", "X == 1")}, "v2.0.0")
+    old = Repo(base, "old")
+    old.commit({"O.tla": module("O")}, "v1.0.0", deps={"lib": {"git": lib.url, "version": "^2.0.0"}})
+    p.manifest({"lib": {"git": lib.url, "tag": "rc1"}, "old": {"git": old.url, "version": "^1.0.0"}})
+    p.fails("-lock", says=["conflicting requirements for lib"])
+
+
 def undeletable(manyan, base):
     """A module file that cannot be removed fails the command, which changes nothing."""
     base.mkdir()
@@ -1621,7 +1649,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, recased, at_once, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, recased, at_once, unreadable, tag_and_range, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
