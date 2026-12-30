@@ -859,7 +859,7 @@ assumption 1 proved as written
 invariant First proved as written
 invariant Second proved as written
 invariant Member proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 FragRecApp
 assumption 1 proved as written
 invariant Field proved as written
@@ -988,7 +988,7 @@ invariant ApartMember proved as written
 invariant ApartInt proved as written
 invariant Equal proved as written
 invariant OutsideBody proved
-invariant OutsideApart not proved: [j \in Nat |-> j] is not of the fragment
+invariant OutsideApart proved
 FragPartCup
 assumption 1 proved as written
 assumption 2 proved as written
