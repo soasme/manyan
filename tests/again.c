@@ -75,6 +75,7 @@ int main(int argc, char **argv) {
     snprintf(copy, sizeof copy, "rm -rf %s", dir);
     if (system(copy) || !freopen(input, "r", stdin)) return MANYAN_ERROR;
     remove(input);
+    cli_release();   /* as the first command's end does */
     reset_check();
     int bad = 0;
     for (int i = 0; i < n; i++)

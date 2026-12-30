@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 # The functions that put the globals back to their start.
 RESETS = ("reset_check", "layout_reset", "free_check", "dist_stop", "jit_abandon")

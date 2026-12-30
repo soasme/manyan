@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 MODEL = """---- MODULE R ----
 EXTENDS Naturals, Sequences, TLC
@@ -85,6 +86,7 @@ CASES = [  # the config, the options checkpointing, the checkpoint killed after,
     ("big", EVERY + ["-strict", "-metadir", "meta", "-workers", "2"], 10, ["-strict", "-metadir", "meta"]),
     ("deadlock", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),   # no report before the end, however slow
     ("leads", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),
+    ("counted", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),   # _POSSIBLE names a module by the time
     ("holds", ["-checkpoint", "0.002"], 3, []),   # past the checks of liveness at 2^16 states and 2^17
     ("fails", ["-checkpoint", "0.002", "-workers", "4"], 1, []),   # liveness checked during the search (#554) fails it before a second
     ("invariant", EVERY + COORD, 40, COORD),
@@ -313,6 +315,9 @@ def main():
         print(f"recover: {len(CASES) - len(cases)} cases with -coordinator or a checkpoint not written left out: this build cannot fork")
     passed = 0
     for config, checkpointing, last, recovering in cases:
+        # "fails" and "leads" checkpoint before a check of liveness fails them:
+        # not one from the first 1024 states (#1307).
+        os.environ["MANYAN_LIVE_LEVEL"] = "1048576" if config in ("fails", "leads") else ""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS[config])
@@ -322,6 +327,7 @@ def main():
                     p = subprocess.run(command, cwd=tmp, capture_output=True, text=True)
                     err[:] = [f"exit {p.returncode}", *p.stderr.splitlines()[-3:]]
                     out = re.sub(r"(?m)^Progress\(.*\n", "", p.stdout)   # each minute, as under the sanitizers
+                    out = re.sub(r"(_Possible\w*?_)\d+", r"\1N", out)
                     return re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", "TIME", re.sub(r"_TTrace_\d+", "_TTrace_N", out))
             extra = [] if config == "invariant" else ["-deadlock"]
             want = [l for l in check(extra + recovering).splitlines() if not l.startswith("Finished computing initial")]

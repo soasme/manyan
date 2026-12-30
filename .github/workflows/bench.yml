@@ -4,7 +4,9 @@
 # its artifact, ready to commit. A program whose output differs from TLC's
 # fails the run. The release before, built here too, is timed in turn with
 # this one: a runner's speed is in both, so only that table says whether
-# Manyan got slower (#774).
+# Manyan got slower (#774): a program much slower than the release before's
+# fails the run too, if it is again when measured again (#1768), but one
+# allow_slower names.
 name: bench
 
 on:
@@ -12,6 +14,9 @@ on:
     inputs:
       base:
         description: The tag to compare with (default the newest before this commit)
+        required: false
+      allow_slower:
+        description: bench/ programs, comma-separated, whose slowdown is meant (say why in the PR)
         required: false
 
 permissions:
@@ -31,11 +36,12 @@ jobs:
       - name: Build the release before, and bench
         env:
           BASE: ${{ inputs.base }}
+          ALLOW_SLOWER: ${{ inputs.allow_slower }}
         run: |
           base=${BASE:-$(git tag --list 'v[0-9]*' --sort=-v:refname --no-contains HEAD | head -n 1)}
           git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
           make -C "$RUNNER_TEMP/base" manyan
-          make bench BENCH_BASE="$RUNNER_TEMP/base/manyan" BENCH_BASE_NAME="$base"
+          make bench BENCH_BASE="$RUNNER_TEMP/base/manyan" BENCH_BASE_NAME="$base" BENCH_ALLOW_SLOWER="$ALLOW_SLOWER"
       - if: always()
         run: cat docs/benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - if: always()

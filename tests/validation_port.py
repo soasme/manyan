@@ -36,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from spec_runner import ROOT, guarded, workers
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 OPTIONS = "-lncheck final -messagesAsErrors 4800,4801,1000,2142,2141,2139,2140,2400,2402,2403,2143,2144,2156"
 # Each process writes the edges it took to $MANYAN_COV/PID.cov, a bit each.

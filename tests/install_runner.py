@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""make install puts only the library and its headers in place, the library
-links no network or archive code, and a program builds against it."""
+"""make install puts the command, the library and its headers in place, the
+library links no network or archive code, and a program builds against it."""
 import os
 import platform
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ROOT = Path(__file__).resolve().parent.parent
 MAC = platform.system() == "Darwin"
@@ -39,15 +40,17 @@ def loaded(library):
 def main():
     with tempfile.TemporaryDirectory() as scratch:
         prefix = Path(scratch) / "prefix"
-        subprocess.run(["make", "-s", "install", f"PREFIX={prefix}"], cwd=ROOT, check=True)
+        subprocess.run(["make", "-s", "install", "PGO_TOOLS=", f"PREFIX={prefix}"], cwd=ROOT, check=True)
         installed = sorted(str(path.relative_to(prefix)) for path in prefix.rglob("*") if path.is_file())
-        expected = sorted(["include/manyan-std.h", "include/manyan.h", "lib/libmanyan.a", f"lib/{SHARED}"])
+        expected = sorted(["bin/manyan", "include/manyan-std.h", "include/manyan.h", "lib/libmanyan.a", f"lib/{SHARED}"])
         assert installed == expected, f"installed {installed}"
         extra = [name for name in loaded(prefix / "lib" / SHARED) if not Path(name).name.startswith(SYSTEM)]
         assert not extra, f"{SHARED} loads {extra}"
         (Path(scratch) / "use.c").write_text(PROGRAM)
         (Path(scratch) / "One.tla").write_text(SPEC)
         (Path(scratch) / "One.cfg").write_text("INIT Init\nNEXT Next\n")
+        ran = subprocess.run([prefix / "bin" / "manyan", "One"], cwd=scratch, capture_output=True, text=True)
+        assert ran.returncode == 0 and "No error has been found" in ran.stdout, f"command: {ran.returncode} {ran.stdout}{ran.stderr}"
         compiler = os.environ.get("CC", "cc")
         for name, library in (("static", [prefix / "lib" / "libmanyan.a"]), ("shared", [f"-L{prefix / 'lib'}", "-lmanyan"])):
             subprocess.run([compiler, "-std=c11", f"-I{prefix / 'include'}", "use.c", *library, "-lm", "-pthread", "-o", name],

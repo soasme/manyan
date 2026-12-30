@@ -28,6 +28,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 MODES = [[], ["-strict"], ["-jit"], ["-workers", "4"]]
 
