@@ -119,8 +119,10 @@ Pin(v) == /\ Listed(v) # {}
              IN pin' = <<v, h>>
           /\ UNCHANGED <<reg, inst, proc, ran, refused>>
 
-\* A pin by hand: a version alone, with no hash.
-HandPin(v) == /\ pin' = <<v, 0>> /\ UNCHANGED <<reg, inst, proc, ran, refused>>
+\* A pin by hand, or from another machine or day: a version alone, with no hash,
+\* or with the hash of any build listed for it.
+HandPin(v) == /\ \E h \in {0} \cup Listed(v) : pin' = <<v, h>>
+              /\ UNCHANGED <<reg, inst, proc, ran, refused>>
 
 Next == \/ Publish
         \/ \E p \in Procs, v \in Versions : Choose(p, v)
