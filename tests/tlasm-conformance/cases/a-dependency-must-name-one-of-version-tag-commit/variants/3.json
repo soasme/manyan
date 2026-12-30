@@ -1,0 +1,8 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "p": {
+      "version": "^1.0.0"
+    }
+  }
+}

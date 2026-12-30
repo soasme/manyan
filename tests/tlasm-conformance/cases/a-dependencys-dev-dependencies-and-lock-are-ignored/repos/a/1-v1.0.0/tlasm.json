@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "devDependencies": {
+    "zz": {
+      "git": "https://example.org/zz",
+      "tag": "t"
+    }
+  }
+}

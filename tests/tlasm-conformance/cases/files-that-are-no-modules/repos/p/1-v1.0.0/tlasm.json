@@ -1,0 +1,5 @@
+{
+  "tlasm": 1,
+  "modules": ["A.tla"],
+  "files": ["lib/over.jar"]
+}

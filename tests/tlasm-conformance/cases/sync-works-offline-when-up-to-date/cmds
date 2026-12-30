@@ -1,0 +1,4 @@
+run sync
+sh rm -rf $REPOS
+run sync
+run sync -locked
