@@ -18,6 +18,21 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("the chunks of the names after a long definition start one name late", 'Manyanlib/Ref/Proof.lean',
+     '(List.range ((n + c - 1) / c)).map (· * c)', '(List.range ((n + c - 1) / c)).map (· * c + 1)'),
+    ("a kernel check of ten times the budget", 'Manyanlib/Ref/Proof.lean',
+     'def checkBudget : Nat := 600000', 'def checkBudget : Nat := 6000000'),
+    ("a LET operator that is a set not one in a module: kinds of the module's definitions alone", 'Manyanlib/Ref/Spec/Decide.lean',
+     'let sets (Ss : List _root_.String) := (all.filter fun', 'let sets (Ss : List _root_.String) := (defs.filter fun'),
+    ("a record's field of a function kept unevaluated read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a',
+      '  obtain ⟨cfs, ca⟩ := ht'],
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a && d == 0',
+      '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
+    ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
+     'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
+     '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
     ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
      'y == x && 1 ≤ k && k ≤ c', 'y == x && 0 ≤ k && k ≤ c'),
     ("a recursive function over Nat applied further back than its guard's bound", 'Manyanlib/Ref/Sem.lean',
@@ -42,6 +57,12 @@ MUTANTS = [
      'substs := cfg.substs.map fun (x, y) => (r x, r y) }', 'substs := cfg.substs.map fun (x, y) => (x, r y) }'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
+    ("ENABLED of an action in the fragment where an operator is recursive", 'Manyanlib/Ref/Spec/Decide.lean',
+     "defs.all fun q => !recsOf defs q.1 && (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true",
+     "defs.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true"),
+    ("ENABLED of an action in the fragment where a function is recursive", 'Manyanlib/Ref/Spec/Decide.lean',
+     "defs.all fun q => !recsOf defs q.1 && (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true",
+     "defs.all fun q => !recsOf defs q.1"),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
      '{ m with defs := m.defs.filter keep, instances', '{ m with defs := m.defs, instances'),
     ("an instance after a dropped definition not moved up", 'Manyanlib/Ref/Check.lean',
@@ -75,8 +96,8 @@ MUTANTS = [
     ("sets of the same size taken to differ", 'Manyanlib/Ref/Sem.lean',
      'if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true',
      'if !(x.all Val.ground && y.all Val.ground) then pure true'),
-    ("operators that apply each other taken as of constant level", 'Manyanlib/Ref/Sem.lean',
-     'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d && !cyclic? c.w.defs o', 'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d'),
+    ("a call of an operator whose body names a recursive one taken as of constant level", 'Manyanlib/Ref/Sem.lean',
+     ' d &&\n        !(namesIn d).any (loops? c.w.defs)', ' d'),
     ("a recursive function's pattern parts bound outside its own name", 'Manyanlib/Ref/Parse.lean',
      'let (x, s, e) := product .recfcn bs body; .bind .recfcn x s (.letIn f [] (.name "$self") e)',
      'over .recfcn (.letIn f [] (.name "$self") body)'),
@@ -417,6 +438,9 @@ def failing():
     got = subprocess.run([R, 'print'], stdin=open('prints'), capture_output=True, text=True).stdout
     if got != open('prints.out').read(): bad.append('prints')
     if subprocess.run([R, 'print'] + specs, cwd=root, capture_output=True).returncode: bad.append('the specs read back')
+    # the chunks of a long definition's checks (tests/prove/ChunkBig.tla), as the generator writes them
+    got = subprocess.run([R, 'prove', 'tests/prove/ChunkBig.tla'], cwd=root, capture_output=True, text=True).stdout
+    if got != open(root / 'tests/prove/ChunkBig.lean').read(): bad.append('prove ChunkBig')
     # SANY's own cases, slower: only for a mutant nothing else catches
     if not bad and subprocess.run(['python3', 'tests/ref_sany.py', R], cwd=root, capture_output=True).returncode:
         bad.append("SANY's parse cases")

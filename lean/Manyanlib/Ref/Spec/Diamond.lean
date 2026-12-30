@@ -102,6 +102,52 @@ theorem onceIn_at {mods : List Module} {D : List (_root_.String × List _root_.S
     exact once?_of_kids (by simp only [onceHere?, Bool.and_eq_true]; exact ⟨⟨hA, hB⟩, hC⟩) hK h'
   · exact h' p hp e hf
 
+/-- `scopedFast?` holds of every module `mods` has under a name, at a depth, of `L`. -/
+def ScopedIn (mods : List Module) (N : List _root_.String) (L : List (_root_.Nat × _root_.String)) : Prop :=
+  ∀ p ∈ L, ∀ e, mods.find? (·.name == p.2) = some e → scopedFast? mods N p.1 e = true
+
+theorem scopedFast?_of_kids {mods : List Module} {N : List _root_.String} {L : List (_root_.Nat × _root_.String)}
+    {n : _root_.Nat} {m : Module} (hh : scopedHere? mods N (n + 1) m = true) (hk : onceKids? mods L n m = true)
+    (hL : ScopedIn mods N L) : scopedFast? mods N (n + 1) m = true := by
+  simp only [scopedFast?, onceKids?, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at hk ⊢
+  refine ⟨hh, fun x hx => ?_⟩
+  split
+  · next e hf =>
+    rcases hk x hx with h | h
+    · simp [hf] at h
+    · exact hL _ h e hf
+  · rfl
+
+theorem scopedIn_drop {mods : List Module} {N : List _root_.String} {L : List (_root_.Nat × _root_.String)}
+    {k : _root_.Nat} (h : L.length ≤ k) : ScopedIn mods N (L.drop k) := by
+  rw [List.drop_of_length_le h]
+  intro p hp; cases hp
+
+/-- `scopedFast?` of the module named `x`, at place `i` of `L`, a check of each definition at a time
+(`scopedDef?` of each, against the names `F` it lacks): one check of every definition of a module takes
+some gigabytes. -/
+theorem scopedIn_at {mods : List Module} {N F : List _root_.String} {L : List (_root_.Nat × _root_.String)}
+    {i n : _root_.Nat} {x : _root_.String} (hi : L[i]? = some (n + 1, x))
+    (hF : scopedFresh N (modOwn mods (n + 1) x) = F) (hD : (modDefs mods x).all (scopedDef? F) = true)
+    (hK : onceKidsOf? mods (L.drop (i + 1)) n x = true) (h' : ScopedIn mods N (L.drop (i + 1))) :
+    ScopedIn mods N (L.drop i) := by
+  have hlt := (List.getElem?_eq_some_iff.1 hi).1
+  rw [List.drop_eq_getElem_cons hlt, (List.getElem?_eq_some_iff.1 hi).2]
+  intro p hp e hf
+  rcases List.mem_cons.1 hp with rfl | hp
+  · simp only [modDefs, modOwn, onceKidsOf?, hf, Option.map_some, Option.getD_some] at hF hD hK
+    exact scopedFast?_of_kids (by simp only [scopedHere?, hF]; exact hD) hK h'
+  · exact h' p hp e hf
+
+/-- `scopedDef?` of the `i`th definition, from `F`'s names a chunk at a time. -/
+theorem scopedDef?_of {F : List _root_.String} {l : List (_root_.String × List _root_.String × Expr)} {i : _root_.Nat}
+    (h : F.all (fun y => (l[i]?).all fun q => !mentions? y q.2.2) = true) : (l[i]?).all (scopedDef? F) = true := by
+  cases hq : l[i]? with
+  | none => rfl
+  | some q =>
+    rw [hq] at h
+    simpa only [Option.all_some, scopedDef?] using h
+
 omit M in
 theorem lookup_of_mem_names {α} {y : _root_.String} :
     ∀ {l : List (_root_.String × α)}, y ∈ l.map (·.1) → ∃ v, l.lookup y = some v

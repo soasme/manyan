@@ -37,6 +37,14 @@ theorem stateOk_lookup {ι : _root_.String → U} {s : State} (hs : StateOk M ι
   have := hs _ (mem_of_lookup e)
   rw [e]; exact ⟨this.2.1, this.2.2, rfl⟩
 
+/-- A state's values, each standing for what a model's `c` gives its variable: what a moment's current values must be, of a
+step from the state, for ref's answers to be the moment's. -/
+def CurRep (M : Model U) (ι : _root_.String → U) (c : _root_.String → U) (s : State) : Prop :=
+  ∀ x v, s.lookup x = some v → Rep M ι v (c x)
+
+theorem StateOk.curRep {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) :
+    CurRep M ι (M.moment ι s s).cur s := fun _ _ e => stateOk_lookup hs e
+
 theorem stateOk_none {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) {x} (hx : x ∉ vars) :
     s.lookup x = none := by
   rcases e : s.lookup x with _ | v
@@ -144,63 +152,63 @@ theorem envRep_vals {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U}
 values bound, at a moment its state stands for, every model gives it. -/
 theorem fragment_rep_in (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2){w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {ρ : Env} (hρ : ValsIn M ι Rs ρ)
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
     Rep M ι v (semIn M ι (M.constScope ι Γ) defs ρ e m) := by
   subst hwv
-  exact ev_sound h hι (w := w) rfl mo.hv (N := n) hs
-    (envRep_vals (.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) ce ev
+  exact ev_sound h hι (w := w) rfl mo.hv hE (N := n) hs
+    (envRep_vals (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) ce ev
 
 /-- What ref gives a set expression of the fragment, with values bound,
 at a moment, stands for the set every model gives it. -/
 theorem fragment_set_rep_in (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2){w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {ρ : Env} (hρ : ValsIn M ι Rs ρ)
     {e : Expr} (cs : SetE θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
     SetRep M ι w n v (semIn M ι (M.constScope ι Γ) defs ρ e m) := by
   subst hwv
-  exact ev_set_sound h hι (w := w) rfl mo.hv (N := n) hs
-    (envRep_vals (.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) cs ev
+  exact ev_set_sound h hι (w := w) rfl mo.hv hE (N := n) hs
+    (envRep_vals (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) cs ev
 
 /-- Where ref finds an expression of the fragment TRUE or FALSE, with
 values bound, at a moment, every model does. -/
 theorem fragment_holds_in (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2){w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {ρ : Env} (hρ : ValsIn M ι Rs ρ)
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {b : Bool}
     (ev : ((tie Oracle.exec w n).ev σ ρ e >>= asBool) = .ok b) :
     M.holds (semIn M ι (M.constScope ι Γ) defs ρ e m) ↔ b = true := by
   obtain ⟨v, ev, eb⟩ := bind_ok ev
   cases asBool_ok eb
-  exact holds_of_rep (fragment_rep_in h hι mo hw hwd hwv hs hρ ce ev)
+  exact holds_of_rep (fragment_rep_in h hι mo hw hwd hwv hE hs hρ ce ev)
 
 /-- What ref gives an expression of the fragment in the module, at a
 moment its state stands for, every model gives it. -/
 theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2){w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_sound h hι (w := w) rfl mo.hv (N := n) hs (.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) (Nat.le_refl _) ce ev
+  exact ev_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) (Nat.le_refl _) ce ev
 
 /-- Where ref finds an expression of the fragment TRUE or FALSE at a
 moment, every model does. -/
 theorem fragment_holds (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2){w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {b : Bool}
     (ev : ((tie Oracle.exec w n).ev σ [] e >>= asBool) = .ok b) :
     M.holds (M.sem (M.constScope ι Γ) defs e m) ↔ b = true := by
   obtain ⟨v, ev, eb⟩ := bind_ok ev
   cases asBool_ok eb
-  exact holds_of_rep (fragment_rep h hι mo hw hwd hwv hs ce ev)
+  exact holds_of_rep (fragment_rep h hι mo hw hwd hwv hE hs ce ev)
 
 end
 

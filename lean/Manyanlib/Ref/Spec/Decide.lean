@@ -220,7 +220,7 @@ theorem firstOrder?_sound {θ : Kinds} {o : _root_.String} (h : firstOrder? θ o
 def opArgOk? (θ : Kinds) (R : List _root_.String) : Expr → Bool
   | .lambda ps _ => !ps.isEmpty && ps.all fun p => !decide (p ∈ reserved) && !decide (p ∈ R)
   | .name g => !decide (g ∈ reserved) && !decide (g ∈ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"]) &&
-      !decide (g ∈ R) && !θ.sets g && !θ.recs g
+      !decide (g ∈ R) && !θ.sets g
   | _ => false
 
 theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
@@ -232,7 +232,7 @@ theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
     exact ⟨h.1, h.2⟩
   | name g =>
     simp only [opArgOk?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-    exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
+    exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
   | _ => simp [opArgOk?] at h
 
 /-- Whether each argument passed as an operator is one, where `o` takes one. -/
@@ -275,7 +275,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       args.attach.all fun ⟨a, _⟩ =>
       if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else setE? θ O R a) ||
     match args with
-    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) ||
+    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) || (o == "ENABLED" && θ.flat && core? θ O R a) ||
         ((o == "Cardinality" || o == "IsFiniteSet" || o == "PrintT") && setE? θ O R a)
     | [a, b] => ((o == "\\in" || o == "\\notin") && core? θ O R a && setE? θ O R b) ||
         (o == "\\subseteq" && setE? θ O R a && setE? θ O R b) ||
@@ -296,7 +296,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     match b with
     | .recfcn =>
       match body with
-      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) && !θ.fcns f &&
+      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !θ.flat &&
           (core? θ O R s || (setE? θ O R s && !(Expr.letIn f [] (.name "$self") b').byPred y)) &&
           core? θ (f :: O) (f :: R) b'
       | _ => false
@@ -313,7 +313,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       | .bind .fcn y s' e' => !decide (x ∈ R) && θ.fcns x && !decide (y ∈ reserved) && !decide (y ∈ exceptNames) &&
           !decide (y ∈ R) && setE? θ O R s' && core? θ O R e' && !mentions? "$self" e' && core? θ (x :: O) (x :: R) body
       | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
-        nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !θ.fcns g && !decide (y ∈ reserved) && !decide (y ∈ R) &&
+        nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !θ.fcns g && !θ.flat && !decide (y ∈ reserved) && !decide (y ∈ R) &&
           y != x && core? θ (x :: O) (x :: R) i && core? θ (x :: O) (x :: R) body && natBody? x y i
       | _ => false
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
@@ -699,9 +699,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         · split at h
           · rename_i a
             simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-            rcases h with ⟨ho | ho, ha⟩ | ⟨ho, ha⟩
+            rcases h with (⟨ho | ho, ha⟩ | ⟨⟨ho, hfl⟩, ha⟩) | ⟨ho, ha⟩
             · subst ho; exact .prime (ihc O R a (by simp at hn; omega) ha)
             · subst ho; exact .unchanged (ihc O R a (by simp at hn; omega) ha)
+            · subst ho; exact .enabled hfl (ihc O R a (by simp at hn; omega) ha)
             · exact .preSet (by rcases ho with (h | h) | h <;> simp [h]) (ihs O R a (by simp at hn; omega) ha)
           · rename_i a b
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
@@ -752,11 +753,11 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           · rename_i f ps z b'
             simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
               decide_eq_false_iff_not] at h
-            obtain ⟨⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hfc⟩, hcs⟩, hcb⟩ := h
+            obtain ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hfc⟩, hfl⟩, hcs⟩, hcb⟩ := h
             rcases Bool.or_eq_true_iff.1 hcs with hcs | hcs
-            · exact .recfcn hy hyR hf hfc (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb)
+            · exact .recfcn hy hyR hf hfc (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb) hfl
             · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcs
-              exact .recfcnSet hy hyR hf hfc (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb)
+              exact .recfcnSet hy hyR hf hfc (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb) hfl
           · cases h
         · simp only [Bool.and_eq_true] at h
           exact .select hy hyR (ihc O R s hs h.1) (ihc O R body hb h.2)
@@ -801,10 +802,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · rename_i y nat g qs self i
               simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
                 decide_eq_false_iff_not, bne_iff_ne, ne_eq] at h
-              obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hfc⟩, hy⟩, hyR⟩, hyx⟩, hci⟩, hcb⟩, h⟩ := h
+              obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hfc⟩, hfl⟩, hy⟩, hyR⟩, hyx⟩, hci⟩, hcb⟩, h⟩ := h
               have hi : sizeOf i < n := by simp at hd ⊢; omega
               obtain ⟨γ, a, b, rfl, pa, pb⟩ := natBody?_sound h
-              exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y γ a b) hi hci) pa pb (ihc _ _ body hb hcb) :
+              exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y γ a b) hi hci) pa pb (ihc _ _ body hb hcb) hfl :
                 Core θ O R (.letIn g [] (natRec g y γ a b) body))
             · cases h
         · rename_i hps
@@ -1159,7 +1160,7 @@ theorem laterOk?_sound : ∀ {defs : List (_root_.String × List _root_.String �
 /-- Whether `d` is `f[y \in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`) as `NatRecOk` asks. -/
 def natRecOk? (θ : Kinds) (O R : List _root_.String) (f : _root_.String) : Expr → Bool
   | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
-    nat == "Nat" && g == f && qs.isEmpty && self == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !decide (y ∈ reserved) &&
+    nat == "Nat" && g == f && qs.isEmpty && self == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !θ.flat && !decide (y ∈ reserved) &&
       !decide (y ∈ R) && y != f && core? θ (f :: O) (f :: R) i && natBody? f y i
   | _ => false
 
@@ -1170,10 +1171,10 @@ theorem natRecOk?_sound {O R : List _root_.String} {f : _root_.String} {d : Expr
   · rename_i y nat g qs self i
     simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true', decide_eq_false_iff_not,
       bne_iff_ne, ne_eq] at h
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hg⟩, hq⟩, hs⟩, hf⟩, hfc⟩, hy⟩, hyR⟩, hyf⟩, hci⟩, h⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hg⟩, hq⟩, hs⟩, hf⟩, hfc⟩, hfl⟩, hy⟩, hyR⟩, hyf⟩, hci⟩, h⟩ := h
     subst hn hg hq hs
     obtain ⟨γ, a, b, rfl, pa, pb⟩ := natBody?_sound h
-    exact ⟨y, γ, a, b, rfl, hf, hfc, hy, hyR, hyf, core?_sound hci, pa, pb⟩
+    exact ⟨y, γ, a, b, rfl, hf, hfc, hfl, hy, hyR, hyf, core?_sound hci, pa, pb⟩
   · cases h
 
 /-- Whether a value has nothing kept unevaluated and is written its one way. -/
@@ -1428,20 +1429,38 @@ theorem constsOf_eq (Γ : List (_root_.String × Val)) (defs : List (_root_.Stri
   | nil => rfl
   | cons p Γ ih => simp only [List.map_cons, List.filterMap_cons]; rw [ih]
 
+/-- The world `mkWorld` makes has no universe of states and no `ENABLED` answer. -/
+theorem mkWorld_blind {m : Module} {cfg : Config} {w : World} (h : mkWorld m cfg = .ok w) :
+    w.states = none ∧ w.enabled = none := by
+  unfold mkWorld at h
+  obtain ⟨consts, -, h⟩ := bind_ok h
+  obtain ⟨substs, -, h⟩ := bind_ok h
+  cases h
+  exact ⟨rfl, rfl⟩
+
 /-- `mkModel` evaluates in the world `mkWorld` makes, with what ENABLED
 enumerates added, and, of no universe, has none. -/
 theorem mkModel_ctx {m : Module} {cfg : Config} {md : Ref.Model} (h : mkModel m cfg none = .ok md) :
     ∃ w w' : World, mkWorld m cfg = .ok w ∧ md.c = tie Oracle.exec w' fuel ∧ w'.defs = w.defs ∧
       w'.vars = w.vars ∧ md.univ = none ∧ w'.states = none ∧
-      w'.enabled = some (enabledAt (tie Oracle.exec { w with states := none } fuel)) := by
+      w'.enabled = some (enabledAt (tie Oracle.exec { w with states := none } fuel)) ∧ w.enabled = none := by
   unfold mkModel at h
   obtain ⟨w, hw, h⟩ := bind_ok h
   obtain ⟨states, -, h⟩ := bind_ok h
   simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
   split at h
-  · obtain ⟨_, -, h⟩ := bind_ok h; cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, -, h⟩ := bind_ok h; cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl, (mkWorld_blind hw).2⟩
+  · cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl, (mkWorld_blind hw).2⟩
   · exfalso; revert h; simp [undef, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
+/-- The world `mkModel` evaluates in answers `ENABLED` as every model does (`EnabledOk`). -/
+theorem mkModel_enabledOk {m : Module} {cfg : Config} {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {w' : World} {n : _root_.Nat} (hc : md.c = tie Oracle.exec w' n) {V : Type _} {M : Model V} (hM : M.Axioms)
+    {ι : _root_.String → V} (hι : M.Fresh ι) {θ : Kinds}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w'.vars) : EnabledOk M ι θ w'.defs w' := by
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  exact enabledOk_oracle hM hι (w₀ := { w₁ with states := none }) ⟨hd''.symm, hv''.symm, rfl, hen₁⟩ hv hst hen
 
 /-- The world `mkWorld` gives, of a configuration that gives constants
 values and substitutes for constants or definitions `C <- D` only
@@ -1516,11 +1535,11 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h3 : cfg.rows = []
       ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
-  obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb h
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hi hb h
     fun e he => invOk?_sound (hinv e he)
   exact ⟨e, hxe, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
@@ -1550,11 +1569,11 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
-  exact fun V M hM ι hι => invariant_holds (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb h hxe
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  exact fun V M hM ι hι => invariant_holds (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hk hak hi hb h hxe
     (invOk?_sound hinv) hx V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
 universe u in
@@ -1578,10 +1597,10 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
         ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨a, ha, k, p, hp⟩ := deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h
   exact ⟨a, ha, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
@@ -1607,11 +1626,11 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
         M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.1 ⟨b k, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
-  exact fun V M hM ι hι => deadlock_free (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  exact fun V M hM ι hι => deadlock_free (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hk hak hi hb
     (nextOk?_sound hnext) hdl h hd hna V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
 universe u in
@@ -1643,12 +1662,12 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h3 : cfg.rows = 
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨e, f, Z, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
-    hd''.symm hv''.symm hi hb h hx
+    hd''.symm hv''.symm rfl hen₁ hi hb h hx
   exact ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
@@ -1684,12 +1703,12 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
-    hd''.symm hv''.symm hi hb h hx
+    hd''.symm hv''.symm rfl hen₁ hi hb h hx
   exact ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
@@ -1795,14 +1814,15 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
     | none => [] }
   let O := opsOf defs (setsOf θ defs).1
   let recs := recsOf defs
-  let sets (Ss : List _root_.String) := (defs.filter fun
+  -- the operators that are sets: those a LET defines too, as letKinds has them
+  let sets (Ss : List _root_.String) := (all.filter fun
     | (x, ps@(_ :: _), d) =>
-      let θ := { θ with sets := (· ∈ Ss), recs }
+      let θ := { θ with sets := (· ∈ Ss), recursive := recs }
       (!mentions? x d || finSet? θ (opsIn ps (θ x) ++ O) [] d) && !core? θ (opsIn ps (θ x) ++ O) [] d &&
         setE? θ (opsIn ps (θ x) ++ O) [] d
     | _ => false).map (·.1)
   let Ss := fixpoint sets (defs.length + 1) []
-  let θ := { θ with sets := (· ∈ Ss), recs }
+  let θ := { θ with sets := (· ∈ Ss), recursive := recs }
   -- the definitions `f == [x \in S |-> e]` that ref keeps unevaluated: of the sets and functions `θ` has without them
   let (S, Rs) := setsOf θ defs
   let O := opsOf defs S
@@ -1814,6 +1834,12 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
   { θ with fcns := fun x => (defs.any fun q => q.1 == x && q.2.1.isEmpty && !core? θ O Rs q.2.2 && fcnLit? θ O Rs q.2.2) ||
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
+
+/-- Whether a module has an `ENABLED` and no recursive function or operator: `ENABLED` is then of the fragment
+(`Core.enabled`, `Kinds.flat`). -/
+def flatOf (defs : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  (defs.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
+  defs.all fun q => !recsOf defs q.1 && (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
 
 /-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
 (`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
@@ -1830,7 +1856,7 @@ def letKinds (e : Expr) : Kinds :=
     | _ => false)
   { kindsOfGen false (((subs e).filterMap fun
       | .letIn y ps d _ => some (y, ps, d)
-      | _ => none) ++ [("$main", [], e)]) with recs := fun _ => false, fcns := fcns }
+      | _ => none) ++ [("$main", [], e)]) with recursive := fun _ => false, fcns := fcns }
 
 universe u in
 /-- Where `ref model` finds an assumption of a module TRUE or FALSE, of
@@ -1853,7 +1879,8 @@ theorem model_assume_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   intro V M hM ι hι
   have hΓw := (modOk?_sound hok).wf hM hι
   obtain ⟨hv, hwd⟩ := mkWorld_defs h3 hsub hw hord
-  exact (fragment_holds hM hι (modOk?_sound hok) hΓw hwd hv (stRep_state (vars := m.vars) fun _ h => by cases h)
+  exact (fragment_holds hM hι (modOk?_sound hok) hΓw hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2)
+    (stRep_state (vars := m.vars) fun _ h => by cases h)
     (core?_sound ha) ev)
 
 universe u in
@@ -1876,12 +1903,12 @@ theorem model_trace_behaves {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∃ s0, trace.head? = some s0 ∧ (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init s0 ∧
         ∀ i (hi : i + 1 < trace.length), (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[i] trace[i + 1] := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   intro V M hM ι hι
-  exact trace_behaves (modOk?_sound hok) hc hwd hv hi hb hM hι ((modOk?_sound hok).wf hM hι) htr h
+  exact trace_behaves (modOk?_sound hok) hc hwd hv hi hb hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) ((modOk?_sound hok).wf hM hι) htr h
 
 universe u in
 /-- Where `ref trace` says state `k` of a trace is the first not of a
@@ -1906,12 +1933,12 @@ theorem model_trace_wrong {m : Module} {cfg : Config} (h3 : cfg.rows = [])
           (∀ i (hi : i + 2 < k), (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[i] trace[i + 1]) ∧
           ¬ (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[k - 2] trace[k - 1]) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   intro V M hM ι hι
-  exact trace_wrong (modOk?_sound hok) hc hwd hv hi hb hM hι ((modOk?_sound hok).wf hM hι) htr h
+  exact trace_wrong (modOk?_sound hok) hc hwd hv hi hb hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) ((modOk?_sound hok).wf hM hι) htr h
 
 universe u in
 /-- Where `ref trace` says state `k` of a trace is the first an
@@ -1936,12 +1963,12 @@ theorem model_trace_invariant {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       ∀ i (hi : i < trace.length), (∀ k, r = some k → i + 1 ≤ k) →
         (M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι trace[i] trace[i])) ↔ r ≠ some (i + 1)) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   intro V M hM ι hι
-  exact first_violation (modOk?_sound hok) hc hwd hv hst hen hd''.symm hv''.symm hM hι ((modOk?_sound hok).wf hM hι)
+  exact first_violation (modOk?_sound hok) hc hwd hv hst hen hd''.symm hv''.symm rfl hen₁ hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) ((modOk?_sound hok).wf hM hι)
     htr (invOk?_sound hinv) h
 
 universe u in
@@ -1967,12 +1994,12 @@ theorem model_trace_lasso {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (lasso trace j hj 0) ∧
       ((∀ i, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (lasso trace j hj i) (lasso trace j hj (i + 1))) ↔ b = true) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   intro V M hM ι hι
-  exact trace_lasso (modOk?_sound hok) hc hwd hv hi hb hM hι ((modOk?_sound hok).wf hM hι) htr h hj hl
+  exact trace_lasso (modOk?_sound hok) hc hwd hv hi hb hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) ((modOk?_sound hok).wf hM hι) htr h hj hl
 
 universe u in
 /-- Where `ref trace` finds whether a formula holds of a trace's lasso
@@ -1997,10 +2024,11 @@ theorem model_trace_sat {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (f.Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 (M.moment ι s t)) ↔ pos = true)
         (lasso trace j hj) ↔ b = true) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   intro V M hM ι hι
-  exact trace_sat (modOk?_sound hok) hc hwd hv hst hen hd''.symm hv''.symm hM hι ((modOk?_sound hok).wf hM hι)
+  exact trace_sat (modOk?_sound hok) hc hwd hv hst hen hd''.symm hv''.symm rfl hen₁ hM hι (enabledOk_oracle hM hι (w₀ := { w₁ with states := none })
+      ⟨hd''.symm, hv''.symm, rfl, hen₁⟩ (by rw [hv]; exact (modOk?_sound hok).hv) hst hen) ((modOk?_sound hok).wf hM hι)
     htr hj (hf.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) h
 
 /-- Whether the next-state action `A` (of `[A]_v`) is of `Core`, evaluated
@@ -2061,16 +2089,16 @@ theorem model_validate_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         ∀ i ≤ k, ∃ e, trace[i]? = some e ∧
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨init, out, hin, hiff⟩ := Model.followed_iff h
   intro k hk' V M hM ι hι
   obtain ⟨s, f⟩ := (hiff k).1 hk'
   have hev' : ∀ e ∈ trace, ∀ q ∈ e, (q.2.ground && q.2.canon.code == q.2.code && q.2.apart) = true :=
     fun e he q hq => (eventsOk?_sound hev e he q hq).2
-  obtain ⟨p, -, rest⟩ := follows_model (modOk?_sound hok) hc hwd hv hu hi hb (actOk?_sound hact) hev' hin hM hι
+  obtain ⟨p, -, rest⟩ := follows_model (modOk?_sound hok) hc hwd hv hu hi hb (actOk?_sound hact) hev' hin hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv))
     ((modOk?_sound hok).wf hM hι) f
   exact ⟨p, rest⟩
 
@@ -2102,13 +2130,13 @@ theorem model_validate_none {m : Module} {cfg : Config} (h3 : cfg.rows = [])
           ∃ a, md.next = some (a, []) ∧ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a ⟨x i, x (i + 1), false⟩)) →
         (∀ i ≤ k, ∀ e, trace[i]? = some e → ∀ q ∈ e, x i q.1 = M.ofVal ι q.2) → k < c := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   intro V M hM ι hι k hkt x hx0 hxs hfit
-  exact follows_complete (modOk?_sound hok) hc hwd hv hu hi hb (actOk?_sound hact) hst hen hd''.symm hv''.symm
-    hk hak (eventsOk?_sound hev) h hM hι ((modOk?_sound hok).wf hM hι) hkt hx0 hxs hfit
+  exact follows_complete (modOk?_sound hok) hc hwd hv hu hi hb (actOk?_sound hact) hst hen hd''.symm hv''.symm rfl hen₁
+    hk hak (eventsOk?_sound hev) h hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) ((modOk?_sound hok).wf hM hι) hkt hx0 hxs hfit
 
 universe u in
 /-- Each state `ref next` gives after a trace, of such a module and
@@ -2137,10 +2165,10 @@ theorem model_next_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         ∀ i < trace.length, ∀ e, trace[i]? = some e →
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨init, out, hin, hiff⟩ := Model.reachedNext_iff h
   intro t ht V M hM ι hι
   have hev' : ∀ e ∈ trace ++ [[]], ∀ q ∈ e, (q.2.ground && q.2.canon.code == q.2.code && q.2.apart) = true := by
@@ -2149,7 +2177,7 @@ theorem model_next_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     · exact (eventsOk?_sound hev e he q hq).2
     · simp only [List.mem_singleton] at he; subst he; cases hq
   obtain ⟨p, hpk, ok, h0, hst, hfit⟩ := follows_model (modOk?_sound hok) hc hwd hv hu hi hb (actOk?_sound hact) hev'
-    hin hM hι ((modOk?_sound hok).wf hM hι) ((hiff t).1 ht)
+    hin hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) ((modOk?_sound hok).wf hM hι) ((hiff t).1 ht)
   refine ⟨p, hpk, ok, h0, hst, fun i hi' e he q hq => ?_⟩
   obtain ⟨e', he', hq'⟩ := hfit i (by omega)
   rw [List.getElem?_append_left hi', he] at he'
@@ -2183,10 +2211,10 @@ theorem model_next_all {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (∀ i < trace.length, ∀ e, trace[i]? = some e → ∀ q ∈ e, x i q.1 = M.ofVal ι q.2) →
         ∃ t ∈ ts, x trace.length = fun y => ((t.lookup y).map (M.ofVal ι)).getD M.default := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨init, out, first, hin, hfirst, hiff, hnext⟩ := Model.reachedNext_next h
   intro V M hM ι hι x hx0 hxs hfit
   have hev' : ∀ e ∈ trace ++ [[]], ∀ q ∈ e, q.1 ∈ m.vars ∧
@@ -2204,7 +2232,7 @@ theorem model_next_all {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       rw [List.getElem?_append_right (Nat.le_refl _)] at he
       simp at he; subst he; cases hq
   obtain ⟨t, f, -, hx⟩ := follows_reach (modOk?_sound hok) hc hwd hv hu hi hb (actOk?_sound hact) hst hen hd''.symm
-    hv''.symm hk hak hev' hin hfirst hnext hM hι ((modOk?_sound hok).wf hM hι)
+    hv''.symm rfl hen₁ hk hak hev' hin hfirst hnext hM hι (hb.enabledOk hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) ((modOk?_sound hok).wf hM hι)
     (by simp) hx0 hxs hfit'
   exact ⟨t, (hiff t).2 f, hx⟩
 
@@ -2222,7 +2250,7 @@ theorem model_value {θ : Kinds} {e : Expr} (hc : core? θ [] [] e = true) {v : 
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have r : Rep M ι v (M.sem [] [] e m) := fragment_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl hs (core?_sound hc) ev
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (core?_sound hc) ev
   exact ⟨r.2.1, r.2.2⟩
 
 universe u in
@@ -2240,9 +2268,9 @@ theorem model_same {θ : Kinds} {e₁ e₂ : Expr} (hc₁ : core? θ [] [] e₁ 
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have ra : Rep M ι a (M.sem [] [] e₁ m) := fragment_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl hs (core?_sound hc₁) ea
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (core?_sound hc₁) ea
   have rb : Rep M ι b (M.sem [] [] e₂ m) := fragment_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl hs (core?_sound hc₂) eb
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (core?_sound hc₂) eb
   rw [ra.2.2, rb.2.2]
   exact eq_sound hM hι {} _ ra.1 rb.1 ra.2.1 rb.2.1 h
 
@@ -2266,7 +2294,7 @@ def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _roo
   { kindsOf (reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
       cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
       m.assumes.map fun a => ("$assume", [], a)) with
-    recs := recsOf defs }
+    recursive := recsOf defs, flat := flatOf defs }
 
 /-- The order, sets and opaque definitions the `model_` theorems above
 take, where the module (flattened, as `ref model` reads it) and the

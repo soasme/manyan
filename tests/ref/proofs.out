@@ -68,7 +68,8 @@ Table
 invariant Inv proved
 deadlock proved
 Primed
-not proved: Next in the next-state action is not of the fragment
+invariant Ok proved as written
+deadlock proved as written
 Forms
 invariant Inv proved as written
 invariant Small proved as written
@@ -118,6 +119,8 @@ property P proved as written (tsem, spec)
 Order
 deadlock not proved: manyan-sem model says unknown: the variable z in a state that does not give it
 PrimedEnabled
+deadlock proved as written
+PrimedEnabledRec
 not proved: ENABLED A in the next-state action is not of the fragment
 Undecided
 invariant Inv proved as written
@@ -253,7 +256,7 @@ LetRecursive
 assumption 1 proved
 assumption 2 proved
 assumption 3 proved
-assumption 4 not proved: Op(v) is not of the fragment
+assumption 4 proved
 assumption 5 proved
 CfgNames
 assumption 1 proved
@@ -320,7 +323,7 @@ invariant E not proved: I!E is not of the fragment
 invariant EU not proved: I!EU is not of the fragment
 invariant EA not proved: I!EA is not of the fragment
 invariant Nested not proved: K!E2 is not of the fragment
-invariant Try not proved: I!Try(F) is not of the fragment
+invariant Try proved
 invariant Direct proved
 invariant Outer proved
 invariant EP not proved: I!EP is not of the fragment
@@ -330,12 +333,12 @@ property Fair proved (tsem, spec)
 BookInstance
 invariant BookG not proved: I!G(x, FALSE) is not of the fragment
 invariant BookC not proved: I!C is not of the fragment
-invariant BookBA not proved: ENABLED d is not of the fragment
-invariant Weird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
+invariant BookBA proved
+invariant Weird proved
 invariant Arg not proved: I!K(x) is not of the fragment
 invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
-invariant Unprimed not proved: I!Q(LAMBDA y : y' = TRUE) is not of the fragment
-invariant Both not proved: I!Try(LAMBDA y : y' = TRUE /\ y' = FALSE) is not of the fragment
+invariant Unprimed proved
+invariant Both proved
 invariant FromModule not proved: I!H9 is not of the fragment
 invariant Lambda not proved: I!H3 is not of the fragment
 invariant Named not proved: I!H4 is not of the fragment
@@ -344,12 +347,12 @@ invariant LetIn not proved: I!L2 is not of the fragment
 deadlock proved
 property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
 property AlwaysBookC not proved: I!C is not of the fragment
-property AlwaysBookBA not proved: ENABLED d is not of the fragment
-property AlwaysWeird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
+property AlwaysBookBA proved (tsem)
+property AlwaysWeird proved (tsem)
 property AlwaysArg not proved: I!K(x) is not of the fragment
 property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
-property AlwaysUnprimed not proved: I!Q(LAMBDA y : y' = TRUE) is not of the fragment
-property AlwaysBoth not proved: I!Try(LAMBDA y : y' = TRUE /\ y' = FALSE) is not of the fragment
+property AlwaysUnprimed proved (tsem)
+property AlwaysBoth proved (tsem)
 property AlwaysFromModule not proved: I!H9 is not of the fragment
 property AlwaysLambda not proved: I!H3 is not of the fragment
 property AlwaysNamed not proved: I!H4 is not of the fragment
@@ -816,6 +819,8 @@ deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
+OpArgRecursive
+assumption 1 proved as written
 ActCdot
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
 InstEnabledAtom
@@ -882,7 +887,7 @@ assumption 1 proved as written
 invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 module_override_constraint
 invariant C2 proved as written
 deadlock proved as written
@@ -961,6 +966,7 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 FragPart
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1062,6 +1068,15 @@ invariant Product proved as written
 invariant Apart proved as written
 invariant Same proved as written
 invariant Wrong proved as written
+FragSetOps
+invariant Subset proved as written
+invariant FunSet proved as written
+invariant RecordSet proved as written
+invariant Product proved as written
+invariant ProductArg proved as written
+invariant IdProduct proved as written
+invariant IdRecord proved as written
+invariant Wrong proved as written
 CfgRows
 invariant Inv proved
 invariant Bad proved
@@ -1092,20 +1107,21 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 Bad
 invariant Bad proved
 invariant Good proved
 KindsScope
 invariant A proved as written
 KindsScopeSame
-invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+invariant A proved as written
 KindsScopeOrder
 invariant A proved as written
 KindsScopeReach
-invariant A not proved: LET F(a) == a IN n = 1 is not of the fragment
+invariant A proved as written
 KindsScopeClaims
 invariant A proved as written
-invariant B not proved: F({1} \X {2}) is not of the fragment
+invariant B proved
 KindsLoc
 assumption 1 proved as written
 KindsLocInst

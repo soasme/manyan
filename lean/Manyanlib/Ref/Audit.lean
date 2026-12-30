@@ -18,7 +18,6 @@ import Manyanlib.Ref.Spec.JoinExample
 -- imported by the files of `manyan-sem prove`; not by Proof.lean, whose importers index a `trace[..]`
 import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Blind
-import Manyanlib.Ref.Spec.EnabledRep
 import Manyanlib.Ref.Sound
 import Manyanlib.Ref.Choice
 import Manyanlib.Ref.Canon
@@ -68,6 +67,8 @@ import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.PartLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
+import Manyanlib.Ref.Spec.Uniq
+import Manyanlib.Ref.Spec.UniqModule
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.TemporalRun
@@ -268,9 +269,9 @@ namespace Manyanlib.Ref
 -- Taking `ENABLED`'s oracle away only removes answers: where `sem` answers in a world with no universe and no `enabled`,
 -- it answers alike in any world alike but for them; so what a world's names stand for (`EnvRep`) its oracle-free
 -- `w₀`'s do (`Manyanlib/Ref/Blind.lean`). And `w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `ENABLED A` of the
--- fragment in an environment as `EnvRep` has it, is what `den` has it mean (`Manyanlib/Ref/Spec/EnabledRep.lean`).
+-- fragment in an environment as `EnvRep` has it, is what `den` has it mean (`Manyanlib/Ref/Spec/Complete.lean`, `EnabledOk`).
 #assert_axioms sem_blind sem_blind_ok app_blind_ok Spec.Model.EnvRep.blind
-#assert_axioms Spec.Model.enabled_rep Spec.Model.enabled_oracle_rep
+#assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind Spec.Model.EnvRep.raise
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
@@ -336,6 +337,13 @@ namespace Manyanlib.Ref
 -- Definitions taken in any order where each mentions only those before it mean the same; renaming names to
 -- names that mean the same keeps what an expression means.
 #assert_axioms Spec.Model.sem_reorder Spec.Model.den_rename
+-- Each `LET` written under a name of its own (`Expr.uniq`) means what it meant, in any scope.
+#assert_axioms Spec.Model.den_uniq
+-- What `manyan-sem` proves of the module with each `LET` its own name holds of the module as written: of an
+-- invariant that holds (`model_invariant_holds_uniq`) and of one it reports violated
+-- (`model_invariant_violated_uniq`), where the module is configured by `INIT` and `NEXT`, no definition mentions
+-- one after it (`sem_uniq`), and the constants are the renamed module's world's.
+#assert_axioms Spec.Model.sem_uniq Spec.Model.model_invariant_holds_uniq Spec.Model.model_invariant_violated_uniq
 #assert_axioms Spec.Model.flatten_instances Spec.Model.instance_step
 #assert_axioms Spec.Model.flatOk?_sound Spec.Model.nestOk?_sound
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_once

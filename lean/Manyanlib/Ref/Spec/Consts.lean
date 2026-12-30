@@ -142,7 +142,7 @@ theorem worldVal?_sound (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fres
     {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
 {w : World}
-    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars) {n : _root_.Nat}
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w) {n : _root_.Nat}
     {d : Expr} {v : Val} (h : worldVal? θ (opsOf defs S) Rs w n d = some v) (m : Moment U) :
     M.den (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) d m = M.ofVal ι v := by
   unfold worldVal? at h
@@ -155,7 +155,7 @@ theorem worldVal?_sound (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fres
         cases h
         have rep : ∀ (σ : St) (m : Moment U) (v : Val), StRep M ι σ m → (tie Oracle.exec w n).ev σ [] d = .ok v →
             Rep M ι v (M.sem (M.constScope ι Γ) defs d m) := fun σ m v hs ev =>
-          fragment_rep hM hι mo hw hwd hwv hs (core?_sound hc) ev
+          fragment_rep hM hι mo hw hwd hwv hE hs (core?_sound hc) ev
         have hs0 : ∀ m : Moment U, m.primed = false → StRep M ι .empty m := fun m hm => by
           unfold St.empty StRep
           exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h),
