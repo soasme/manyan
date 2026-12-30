@@ -13962,27 +13962,47 @@ static int in_instanced(Inst *in) {
     return in != NULL;
 }
 
+static unsigned long effects;
+static unsigned long register_reads;   /* those of the effects that read an integer register */
+static unsigned long host_calls;       /* of a host's natives not MANYAN_PURE, and PickSuccessor's */
+/* What has shown: the effects but the register reads, and what a host did. */
+static unsigned long acts(void) { return effects - register_reads + host_calls; }
+
 /* The value of a binding whose evaluation prints or has an effect, as often
    as TLC evaluates it (#843): each time it is read in a primed expression;
    else kept while the variables assigned when it was computed have the
-   values they had. A LET's name in Init or an action walked it never
-   keeps. */
+   values they had. A LET's name in Init or an action walked TLC never
+   keeps, but to evaluate it again shows nothing where it did nothing but
+   read registers and nothing has since (#1697): a print made once by a
+   register it sets is such. */
 static Value *force_impure(Env *b) {
     Ctx c = {b->ctx_env, b->ctx_inst};
     int keeps = !b->unbound && !shifted;
-    if (keeps && b->v && b->stateful == ACTED) {
+    /* kept while its evaluation shows nothing: not in Init, whose lazy values
+       lazies_made does not count, in simulation, which TLCDefer acts in
+       unseen, or where evaluations are counted */
+    int quiet = b->unbound && !shifted && !b->perm && !gen_init && !simulating && !tracking && coverage < 0;
+    if ((keeps || quiet) && b->v && b->stateful == ACTED) {
         Value **was = b->state;
         int same = 1;
         for (int i = 0; i < nvars && same; i++)
             same = (!was[i] || (cur_state && cur_state[i] && veq(was[i], cur_state[i]))) &&
                 (!was[nvars + i] || (next_state && next_state[i] && veq(was[nvars + i], next_state[i])));
-        if (same) { read_state(); return b->v; }
+        if (same && (keeps || (uintptr_t)was[2 * nvars] == acts() + 1)) {
+            if (quiet) effects++, register_reads++;   /* what is around it still reads them */
+            read_state();
+            return b->v;
+        }
     }
     Arena *saved = keeping(b->perm);
+    unsigned long acted = acts(), lazies = lazies_made;
     Value *v = eval(b->e, c);
-    if (keeps && b->perm == (arena == &perm_arena)) {
+    /* a lazy value made anew would evaluate its own again */
+    if (quiet) quiet = acted == acts() && lazies == lazies_made;
+    if ((keeps || quiet) && b->perm == (arena == &perm_arena)) {
         held_by(b);
-        Value **was = NEWN(Value *, 2 * nvars);
+        Value **was = NEWN(Value *, 2 * nvars + 1);
+        was[2 * nvars] = quiet ? (Value *)(uintptr_t)(acted + 1) : NULL;
         for (int i = 0; i < nvars; i++) was[i] = cur_state ? cur_state[i] : NULL, was[nvars + i] = next_state ? next_state[i] : NULL;
         b->v = v, b->stateful = ACTED, b->state = was;
     }
@@ -16373,6 +16393,7 @@ static Value *native_left(Def *d, Expr **args, int n, Ctx c, Env *env, Inst *ins
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c) {
     if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth, java_applying[java_depth] = 0;
     java_depth++;
+    if (d->api && !d->api_pure) host_calls++;
     Value *v = d->api ? api_call(d, call, args, c) : d->native(call, args, c);
     java_depth--;
     return v;
@@ -17307,6 +17328,7 @@ NATIVE(n_tlcget) {
     effects++;
     if (cur_state) read_state();   /* its level, or its action */
     Value *k = a ? a[0] : eval(call->args[0], c);
+    if (k->kind == V_INT) register_reads++;
     if (k->kind == V_STR) {
         const char *key = S(k->u.i);
         int *p = prop(key);
@@ -18068,6 +18090,7 @@ NATIVE(n_tlcgetordefault) {
     UNUSED;
     effects++;
     Value *v = (a[0]->kind == V_INT && a[0]->u.i >= 0) || (a[0]->kind == V_STR && !strncmp(S(a[0]->u.i), "s:", 2)) ? register_get(a[0]) : NULL;
+    if (a[0]->kind == V_INT) register_reads++;
     return v ? v : a[1];
 }
 
@@ -30523,6 +30546,7 @@ static int picked_seen(uint64_t fp) {
     return 0;
 }
 NATIVE(n_picksuccessor) {
+    host_calls++;
     if (partitions) {   /* it marks states the partitions keep */
         fputs("manyan: -partitions cannot check a model that calls PickSuccessor\n", stderr);
         stop(MANYAN_ERROR);
@@ -56341,7 +56365,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
+    Z(eval_tracking); Z(effects); Z(register_reads); Z(host_calls); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
