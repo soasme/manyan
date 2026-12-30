@@ -332,6 +332,64 @@ theorem PartMemRep.funSet {a b : Val} {A B : U} (ra : Rep M ι a A) (rb : SetMem
 
 end
 
+section
+variable (h : M.Axioms) (hι : M.Fresh ι)
+include h hι
+
+/-- `\in Seq(B)` of a function ref has written out: its keys are `1..n`, and the value at each is in `B`,
+as `\in` answers of `B` of a value standing for a set. -/
+theorem PartMemRep.seq {b : Val} {B : U} (rb : SetMemRep M ι w K b B) :
+    PartMemRep M ι w (K + 1) (.lazy (.seq b)) (M.Seq B) := fun n hn f r F pf e => by
+  cases n with
+  | zero => exact (tie_mem_zero e).elim
+  | succ k =>
+    rw [tie_mem_succ] at e
+    unfold Ctx.member at e
+    obtain ⟨g, rfl, wf, gk, hF, hd, hv⟩ := id pf
+    have hdom : M.DOMAIN F = M.DOMAIN (M.ofVal ι (.fcn g)) := by rw [ofVal_fcn, DOMAIN_Fcn h, hd]
+    have hforce : (tie Oracle.exec w k).force (.fcn g) = pure (.fcn g) := rfl
+    simp only [hforce, pure, Except.pure, bind, Except.bind] at e
+    rcases hs : (Val.fcn g).seq? with _ | l
+    · rw [hs] at e
+      unfold Ctx.notFcn at e
+      dsimp only at e
+      split at e
+      · rename_i hall
+        cases e
+        simp only [Bool.false_eq_true, false_iff]
+        rw [holds_mem_Seq h]
+        rintro ⟨n, hf⟩
+        refine fcn_not_seq h wf (fun p hp => ?_) hs (n := n) (by rw [← hdom]; exact ((holds_mem_FuncSet h).1 hf).2.1)
+        have := List.all_eq_true.1 hall p hp
+        revert this; obtain ⟨k, v⟩ := p; cases k <;> simp
+      · exact absurd e apart_not_ok
+    · rw [hs] at e
+      have hdl := seq_dom (ι := ι) h hs
+      have hel : ∀ i (hi : i < l.length), SetRep M ι w k l[i] (M.fapply F (M.ofInt (i + 1))) := fun i hi => by
+        have := (hv _ (seq_get hs hi)).mono (Nat.le_succ k)
+        simpa using this
+      have key : (r = true ↔ ∀ i (hi : i < l.length), M.holds (M.mem (M.fapply F (M.ofInt (i + 1))) B)) := by
+        cases r
+        · obtain ⟨m, hm, em⟩ := allOf_false e
+          obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
+          obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
+          simp only [Bool.false_eq_true, false_iff]
+          exact fun hl => by simpa using (rb k (by omega) _ false _ (hel i hi) em).2 (hl i hi)
+        · simp only [true_iff]
+          intro i hi
+          exact (rb k (by omega) _ true _ (hel i hi) (allOf_true e _ (List.mem_map_of_mem (List.getElem_mem hi)))).1 rfl
+      rw [key, holds_mem_Seq h]
+      constructor
+      · intro hl
+        refine ⟨l.length, (holds_mem_FuncSet h).2 ⟨hF, by rw [hdom, hdl], fun x hx => ?_⟩⟩
+        obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
+        exact hl i hi
+      · rintro ⟨n, hf⟩ i hi
+        obtain ⟨-, hd', hS⟩ := (holds_mem_FuncSet h).1 hf
+        apply hS
+        rw [← hd', hdom, hdl, holds_mem_seqDom h]; exact ⟨i, hi, rfl⟩
+
+end
 
 section
 variable (h : M.Axioms) (hι : M.Fresh ι)
@@ -431,6 +489,21 @@ theorem funSet_partRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a
   rcases funSet_shape e with ⟨l, rfl, hl⟩ | rfl
   · exact .inl ⟨l, rfl, PartsRep.of_rep h rr.rep_of_set hl⟩
   · exact .inr ⟨rfl, PartMemRep.funSet h hι ra (rm hb)⟩
+
+/-- `Seq(B)` of ref's: the set of the empty sequence, which ref enumerates, or kept unevaluated, where `\in` of
+a function ref has written out answers as every model has it (`PartMemRep.seq`). -/
+theorem seq_partRep {k : _root_.Nat} {b r : Val} {B : U} (rb : SetRep M ι w K b B)
+    (rm : b.isSet = true → SetMemRep M ι w K b B) (e : (tie Oracle.exec w k).strict "Seq" [b] = .ok r) :
+    (∃ out, r = .set out ∧ PartsRep M ι w (K + 1) out (M.Seq B)) ∨
+      (r = .lazy (.seq b) ∧ PartMemRep M ι w (K + 1) r (M.Seq B)) := by
+  have rr := seq_setRep h hι rb e
+  rw [strict_Seq] at e
+  split at e
+  · cases e
+    exact .inl ⟨_, rfl, PartsRep.of_rep h rr.rep_of_set (by simp [Ref.tuple])⟩
+  · split at e
+    · rename_i hi; cases e; exact .inr ⟨rfl, PartMemRep.seq h hι (rm (by simpa using hi))⟩
+    · exact absurd e unknown_not_ok
 
 /-- A set `Rep` has, `\in` of a value standing for a set. -/
 theorem SetMemRep.of_repSet {b : Val} {B : U} (rb : Rep M ι b B) (hs : b.isSet = true) : SetMemRep M ι w K b B := by

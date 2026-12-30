@@ -3380,18 +3380,20 @@ theorem sat_of_conjuncts {σ} {I : Expr × Env → σ → σ → Bool → Prop} 
   | .atom .., h | .ff, h | .or .., h | .always _, h | .eventually _, h => h _ (by simp [Ltl.conjuncts])
 
 /-- Of a `SPECIFICATION`, the model's initial atoms, actions and fairness
-are the conjuncts of the formula `toLtl` writes of it. -/
+are the conjuncts of the parts `specParts` reads; a temporal part folded to `FALSE` is fairness. -/
 theorem mkModel_spec {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s) :
-    ∃ F, toLtl md.c [] true (.name s) = .ok F ∧ md.init = F.conjuncts.filterMap Ltl.initPart ∧
-      md.box = F.conjuncts.filterMap Ltl.boxPart ∧
-      md.fairness = F.conjuncts.filter fun p => (Ltl.initPart p).isNone && (Ltl.boxPart p).isNone := by
+    ∃ parts, specParts md.c s = .ok parts ∧
+      md.init = parts.filterMap (fun (g, t) => if t && g matches .ff then none else Ltl.initPart g) ∧
+      md.box = (parts.map (·.1)).filterMap Ltl.boxPart ∧
+      md.fairness = (parts.filter fun (g, t) =>
+        (t && g matches .ff) || ((Ltl.initPart g).isNone && (Ltl.boxPart g).isNone)).map (·.1) := by
   unfold mkModel at h
   simp only [bind, Except.bind, hs, pure, Except.pure] at h
   repeat (split at h <;> try contradiction)
   all_goals (try revert h; split <;> intro h <;> try contradiction)
   all_goals
     cases h
-    exact ⟨_, ‹toLtl _ _ _ _ _ = _›, rfl, rfl, rfl⟩
+    exact ⟨_, ‹specParts _ _ = _›, rfl, rfl, rfl⟩
 
 /-- An atom of the initial predicate or an action is no `ENABLED` of an action an instance marks:
 `atomIn` reads it as `sem` does. -/
@@ -3469,11 +3471,17 @@ theorem model_property_holds_spec {θ : Kinds} {m : Module} {cfg : Config} (h3 :
       M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
   obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_tsem h3 hsub hw hmd hord hok hspec h hx
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨-, F, hF, hmem⟩ := mkModel_fairness hmd hs
+  obtain ⟨-, ps, hps, hmem⟩ := mkModel_fairness hmd hs
+  obtain ⟨parts, hparts, -⟩ := mkModel_spec hmd hs
+  obtain ⟨ps', hps', hpok⟩ := specParts_ok hparts
+  obtain rfl : ps' = ps := Except.ok.inj (hps'.symm.trans hps)
+  obtain ⟨F, hF, -⟩ := tlcParts_conv.{0} [] (.name s) 0 hps fun p hp => (hpok p hp).imp fun _ h => h.1
   refine ⟨e, f, Z, hxe, hf, fun ha hb hS V M hM ι hι b hb0 hbs hsb => hn ha hb V M hM ι hι b hb0 hbs fun g hg => ?_⟩
-  rw [hc] at hF hS
-  have hFs := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hF hS b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hsb)
-  exact conjuncts_sat F hFs g (hmem g hg)
+  have hF' := hF
+  rw [hc] at hF' hS
+  have hFs := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hF' hS b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hsb)
+  obtain ⟨p, hp, G, hG, hgG⟩ := hmem g hg
+  exact conjuncts_sat G (tlcParts_sat [] (.name s) 0 hps hF hFs p hp G hG) g hgG
 
 /-- Where `ref model` reports a property violated, of such a
 configuration with no constraints, and the checkers find the module,
@@ -3552,7 +3560,9 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
   have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model_init (modOk?_sound hok) hc hwd hv hcon hacon
     hst hen hd''.symm hv''.symm rfl hen₁ hi hb h hx
-  obtain ⟨F, hF, hinit, hbox, hfair⟩ := mkModel_spec hmd hs
+  obtain ⟨parts, hparts, hinit, hbox, hfair⟩ := mkModel_spec hmd hs
+  obtain ⟨ps, hps, hpok⟩ := specParts_ok hparts
+  obtain ⟨F, hF, hconv⟩ := tlcParts_conv.{u} [] (.name s) 0 hps fun p hp => (hpok p hp).imp fun _ h => h.1
   refine ⟨e, f, hxe, trace, j, hj, hf, fun ha he hS hpl V M hM ι hι => ?_⟩
   obtain ⟨h0, h0', hsteps, hcalm, hsat⟩ := hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)
@@ -3567,10 +3577,17 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
     rw [atomIn_of_none fun y hy => by subst hy; simpa [marksFree] using h', semIn_nil]
   have hprop := (bridge hf he _ hcalm).1 hsat.1
   simp only [Bool.false_eq_true, iff_false] at hprop
-  refine ⟨h0, hsteps, ((bridge hF hS _ (CalmIn.never _ _ _ _ _ _ _)).1 (sat_of_conjuncts F fun g hg => ?_)).mpr rfl, hprop⟩
+  refine ⟨h0, hsteps, ((bridge hF hS _ (CalmIn.never _ _ _ _ _ _ _)).1
+    (hconv fun p hp G hG => sat_of_conjuncts G fun g hg => ?_)).mpr rfl, hprop⟩
+  obtain ⟨F', hF', hcomp⟩ := hpok p hp
+  obtain rfl : F' = G := Except.ok.inj (hF'.symm.trans hG)
+  have hmem := hcomp g hg
+  by_cases hff : temporal md.c p.2.1 64 p.1 = true ∧ g = .ff
+  · exact hsat.2 g (by rw [hfair]; exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hmem, by simp [hff]⟩, rfl⟩)
   cases hip : Ltl.initPart g with
   | some a =>
-    have hm : a ∈ md.init := by rw [hinit]; exact List.mem_filterMap.2 ⟨g, hg, hip⟩
+    have hm : a ∈ md.init := by
+      rw [hinit]; exact List.mem_filterMap.2 ⟨_, hmem, by revert hff hip; cases g <;> simp [Ltl.initPart] <;> exact fun h1 h2 => ⟨h1, h2⟩⟩
     obtain ⟨e', pos, rfl, -⟩ := hi a hm
     have hpe := hpl.1 _ hm
     simp only at hpe
@@ -3592,7 +3609,8 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
   | none =>
     cases hbp : Ltl.boxPart g with
     | some a =>
-      have hm : a ∈ md.box := by rw [hbox]; exact List.mem_filterMap.2 ⟨g, hg, hbp⟩
+      have hm : a ∈ md.box := by
+        rw [hbox]; exact List.mem_filterMap.2 ⟨g, List.mem_map.2 ⟨_, hmem, rfl⟩, hbp⟩
       obtain ⟨ha2, -⟩ := hb.atoms a hm
       obtain ⟨e', ρ'⟩ := a
       simp only at ha2; subst ha2
@@ -3609,7 +3627,8 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
         | _ => simp [Ltl.boxPart] at hbp
       | _ => simp [Ltl.boxPart] at hbp
     | none =>
-      exact hsat.2 g (by rw [hfair]; exact List.mem_filter.2 ⟨hg, by simp [hip, hbp]⟩)
+      exact hsat.2 g (by
+        rw [hfair]; exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hmem, by simp [hip, hbp]⟩, rfl⟩)
 
 end Model
 

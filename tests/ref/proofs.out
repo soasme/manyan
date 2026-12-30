@@ -83,7 +83,8 @@ scope/Deep
 invariant Three proved as written
 deadlock proved as written
 localstd/LocalStd
-not proved: the override of IsFiniteSet is not of the fragment
+invariant Inv not proved: CS is not of the fragment
+deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 recprimed/RecFrame
 undefined: argument 1 of the recursive operator Frame is primed, which SANY rejects
 recprimed/RecCall
@@ -125,7 +126,8 @@ Undecided
 invariant Inv proved as written
 deadlock proved as written
 OpConst
-not proved: the override of -. is not of the fragment
+invariant Inv proved
+deadlock proved
 Preamble
 deadlock proved as written
 LetInstance
@@ -783,13 +785,13 @@ assumption 7 proved as written
 InstLocal
 invariant Inv proved as written
 InstLocalHidden
-assumption 1 not proved: I!Helper(1) is not of the fragment
+undefined: I!Helper, which InstLocalLib does not define
 InstLocalNest
 assumption 1 proved as written
 assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
-assumption 1 not proved: I!Helper(1) is not of the fragment
+undefined: I!Helper, which InstLocalNestLib does not define
 ExtOwnInst
 invariant Inv proved as written
 deadlock proved as written
@@ -862,7 +864,7 @@ assumption 1 proved as written
 invariant First proved as written
 invariant Second proved as written
 invariant Member proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 FragRecApp
 assumption 1 proved as written
 invariant Field proved as written
@@ -991,7 +993,7 @@ invariant ApartMember proved as written
 invariant ApartInt proved as written
 invariant Equal proved as written
 invariant OutsideBody proved
-invariant OutsideApart not proved: [j \in Nat |-> j] is not of the fragment
+invariant OutsideApart proved
 FragPartCup
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1019,7 +1021,7 @@ invariant Fun6 proved as written
 invariant Fun7 proved as written
 invariant Fun8 proved as written
 invariant Fun9 proved as written
-invariant OutsideSeq not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideSeq proved as written
 invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
 FragPartCap
 assumption 1 proved as written
@@ -1131,3 +1133,13 @@ assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 6 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyRcdBad
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+InstAssumeUndef
+undefined: K!Nope, which InstAssumeUndefK does not define
+InstAssumeUndefEmpty
+undefined: K!Nope, which InstAssumeUndefE does not define
+InstAssumeDef
+assumption 1 proved as written
+InstAssumeLocal
+undefined: Nope, which InstAssumeLocal does not define
+SpecFalseConjunct
+property OK proved as written (tsem, spec)

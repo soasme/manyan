@@ -541,9 +541,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.SetMemRep.nat Spec.Model.SetMemRep.int Spec.Model.SetMemRep.of_rep Spec.Model.SetMemRep.of_memRep
 #assert_axioms Spec.Model.PartMemRep.of_parts Spec.Model.funSet_partRep Spec.Model.subset_setMemRep Spec.Model.PartRep.app
 
--- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` (`PartMemE.funCore`, `PartMemE.funSubset`), and in a
+-- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` or `Seq(B)` (`PartMemE.funCore`, `PartMemE.funSubset`,
+-- `PartMemE.seqCore`, `PartMemE.seqSubset`), and in a
 -- `\cap` or `\` of sets `{p1, ..., pn}` of them (`PartSetE.cap`, `PartSetE.minus`).
-#assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_rep Spec.Model.const_den_partMem
+#assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_seq Spec.Model.PartMemRep.seq Spec.Model.seq_partRep Spec.Model.partMem_rep Spec.Model.const_den_partMem
 
 -- A finite set written out where a value is needed: one `Rep` lemma per operator (`\cup`, `\cap`, `\`, `SUBSET`,
 -- `[A -> B]`, `\X`, a record set), and the value of a set expression, a tuple, record or function of set expressions,

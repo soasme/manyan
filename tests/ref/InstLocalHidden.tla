@@ -1,6 +1,6 @@
 ---- MODULE InstLocalHidden ----
 \* The LOCAL Helper of InstLocalLib is not seen through an instance of it:
-\* not proved.
+\* SANY refuses it.
 EXTENDS Naturals
 VARIABLE v
 I(a) == INSTANCE InstLocalLib WITH d <- a
