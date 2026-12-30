@@ -72,3 +72,26 @@ for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` do
 `_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
 `OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
 the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
+
+## Row 40: `-+->` with a `CASE` on the right, a vacuous left side, atoms with no value
+
+- `(Init /\ [][Next]_x) -+-> (CASE x = 0 -> []TRUE [] OTHER -> []TRUE)` was out of the proofs because
+  `Report.lean`'s `F -+-> G` route (`viaG`, `model_whilePlus_of_property`) read `G` with `toLtl`'s default `Calm.never`,
+  which refuses a `CASE` whose guards are not constants; a plain property reads it with `Calm.assumed` and the search's
+  `Graph.settledAt` (`property_holds_model`). `property_tsem_model` (`Spec/OpenRun.lean`) now does that for `-+->`:
+  `G` holds of every behavior, each `CASE` guard settled at each step of the run, and `model_whilePlus_of_property` and
+  `model_tWhile_of_property` take its formula with `Calm.assumed` (`toLtl_mono`). `tests/ref/ArrowCase`: `Total`, `Arms`
+  proved, `Gap` (no `OTHER`, the value is open at `x = 1`) unknown and not proved. No trusted file changed.
+- `OpenArrow`'s `Vac` (`No -+-> x = 5`, `No == x = 0 /\ x = 1`) is not done. `F` has no behavior, so `F -+-> G` holds in
+  every model (§16.2.4: `F` is true of the empty prefix iff some behavior satisfies it), yet `While.check` needs `G`'s
+  initial atoms at the initial states for that prefix (`Closed.initial`). Missing: `While` must know `F` is
+  unsatisfiable, i.e. a lemma `¬ ∃ b, M.tsem κ defs f b` in every model of `Model.Axioms` for an `F` whose initial atom
+  is false at no state at all (here `x = 0 /\ x = 1`: `numeral_inj`, `holds_eq`, `holds_conj`, and the scope lookups
+  that make `x` a free name); ref can only evaluate an atom at its own reachable states, which cannot say it. It is the
+  known gap "an `F` no state satisfies" of `lean/README.md`.
+- `OpenArrow`'s `NoValF` and `NoValG` cannot be proved: they hold in some models and fail in others. `Partly` is
+  `[](x < 2 \/ <<>>[1] = x)`; `<<>>[1]` is a value the axioms leave open, so at `x = 2` `Partly` is true in a model where
+  it is `2` and false where it is not (`ZFModel.modelAt j`, `j := 2` against `j := TRUE`). Then `NoValF`'s `F` is true of the
+  behavior `0,1,2,0..` in the first (and `G` fails at `2 -> 0`: violated) and false at every prefix through `x = 2`
+  in the second (holds); `NoValG`'s `G` is true or false of the prefix `0,1,2` likewise. `unknown` is the only answer
+  right in every model, so these lines stay "not proved"; only their reason, "the temporal operator -+->", is not the reason.

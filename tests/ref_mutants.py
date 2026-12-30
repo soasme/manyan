@@ -328,6 +328,8 @@ MUTANTS = [
      'if clash.isEmpty then (x, ps, e) else', 'if true then (x, ps, e) else'),
     ("STRING not of constant level", 'Manyanlib/Ref/Sem.lean',
      '!c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x', '!c.w.vars.contains x && ["Nat", "Int", "BOOLEAN"].contains x'),
+    ("-+-> of a property: the CASE of its right side read as if its guards leave no value open at each step", 'Manyanlib/Ref/Check.lean',
+     '| .error _ => toLtl md.c [] false e 0 (Graph.settledAt md.c g)', '| .error _ => toLtl md.c [] false e 0 Calm.assumed'),
 ]
 
 def failing():
