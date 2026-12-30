@@ -470,6 +470,8 @@ inductive PartMemE (θ : Kinds) : List _root_.String → List _root_.String → 
   | sets {O R S} : PartSetE θ O R S → PartMemE θ O R S
   | funCore {O R a b} : Core θ O R a → Core θ O R b → PartMemE θ O R (.op "->" [a, b])
   | funSubset {O R a t} : Core θ O R a → SetE θ O R t → PartMemE θ O R (.op "->" [a, .op "SUBSET" [t]])
+  | seqCore {O R b} : Core θ O R b → PartMemE θ O R (.op "Seq" [b])
+  | seqSubset {O R t} : SetE θ O R t → PartMemE θ O R (.op "Seq" [.op "SUBSET" [t]])
 
 /-- The set expressions ref may keep unevaluated, of leaves `Core`: `Nat`,
 `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, and
@@ -1790,6 +1792,9 @@ theorem den_pred_partMem {O R : List _root_.String} {e : Expr} (cs : PartMemE θ
   | .funSubset ca ct =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a)
       (fun h' => den_pred_op1 a h' (fun h'' => den_pred_set ct h'' a) ct.not_lambda) ca.not_lambda nofun
+  | .seqCore cb => exact den_pred_op1 a hp (fun h' => den_pred cb h' a) cb.not_lambda
+  | .seqSubset ct =>
+    exact den_pred_op1 a hp (fun h' => den_pred_op1 a h' (fun h'' => den_pred_set ct h'' a) ct.not_lambda) nofun
 end
 
 omit h in
@@ -2526,6 +2531,20 @@ theorem const_den_partMem {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr
       rcases hd with rfl | rfl
       · exact const_den n' hr ca hd'' m₁ m₂
       · exact const_den_set n' hr (.subset ct) hd'' m₁ m₂
+  | seqCore cb =>
+    cases n with
+    | zero => simp [Ctx.constLevel] at hk
+    | succ n' =>
+      refine const_set_args hw hr (show "Seq" ∈ setOps by decide) hk fun d hd hd'' => ?_
+      simp only [List.mem_singleton] at hd
+      subst hd; exact const_den n' hr cb hd'' m₁ m₂
+  | seqSubset ct =>
+    cases n with
+    | zero => simp [Ctx.constLevel] at hk
+    | succ n' =>
+      refine const_set_args hw hr (show "Seq" ∈ setOps by decide) hk fun d hd hd'' => ?_
+      simp only [List.mem_singleton] at hd
+      subst hd; exact const_den_set n' hr (.subset ct) hd'' m₁ m₂
 termination_by (n, 5)
 
 /-- So does a set expression. -/

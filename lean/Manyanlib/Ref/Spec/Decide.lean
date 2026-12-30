@@ -432,9 +432,10 @@ decreasing_by
     | (apply Prod.Lex.left; omega)
     | (apply Prod.Lex.left; simp at *; omega)
 
-/-- Whether `e` is of `PartMemE θ O R`: a set of `partSet?`, or `[A -> B]` of a `core?` set `A` and an `elemSet?` `B`. -/
+/-- Whether `e` is of `PartMemE θ O R`: a set of `partSet?`, `[A -> B]` of a `core?` set `A` and an `elemSet?` `B`, or `Seq(B)` of one. -/
 def partMem? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .op "->" [a, b] => core? θ O R a && elemSet? θ O R b
+  | .op "Seq" [b] => elemSet? θ O R b
   | e => partSet? θ O R e
 termination_by e => (sizeOf e, 6)
 decreasing_by
@@ -520,6 +521,21 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         .sets (hps n O R e hn (Nat.le_refl _) h')
       cases e with
       | op o args =>
+        have hel : ∀ b, sizeOf b < n → elemSet? θ O R b = true →
+            Core θ O R b ∨ ∃ t, b = .op "SUBSET" [t] ∧ SetE θ O R t := fun b hb hb' => by
+          unfold elemSet? at hb'
+          simp only [Bool.or_eq_true] at hb'
+          rcases hb' with hb' | hb'
+          · exact .inl (ihc O R b hb hb')
+          · cases b with
+            | op o' bs =>
+              by_cases ho2 : o' = "SUBSET"
+              · subst ho2
+                match bs, hb' with
+                | [t], hb' => exact .inr ⟨t, rfl, ihs O R t (by simp at hb; omega) hb'⟩
+                | [], hb' | _ :: _ :: _, hb' => simp at hb'
+              · simp [ho2] at hb'
+            | _ => simp at hb'
         by_cases ho : o = "->"
         · subst ho
           match args, h with
@@ -527,22 +543,20 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             rw [partMem?] at h
             simp only [Bool.and_eq_true] at h
             have ca := ihc O R a (by simp at hn; omega) h.1
-            have hb := h.2
-            unfold elemSet? at hb
-            simp only [Bool.or_eq_true] at hb
-            rcases hb with hb | hb
-            · exact .funCore ca (ihc O R b (by simp at hn; omega) hb)
-            · cases b with
-              | op o' bs =>
-                by_cases ho2 : o' = "SUBSET"
-                · subst ho2
-                  match bs, hb with
-                  | [t], hb => exact .funSubset ca (ihs O R t (by simp at hn; omega) hb)
-                  | [], hb | _ :: _ :: _, hb => simp at hb
-                · simp [ho2] at hb
-              | _ => simp at hb
+            rcases hel b (by simp at hn; omega) h.2 with cb | ⟨t, rfl, ct⟩
+            · exact .funCore ca cb
+            · exact .funSubset ca ct
           | [], h | [_], h | _ :: _ :: _ :: _, h => exact viaSets (by simpa [partMem?] using h)
-        · exact viaSets (by simpa [partMem?, ho] using h)
+        · by_cases hq : o = "Seq"
+          · subst hq
+            match args, h with
+            | [b], h =>
+              rw [partMem?] at h
+              rcases hel b (by simp at hn; omega) h with cb | ⟨t, rfl, ct⟩
+              · exact .seqCore cb
+              · exact .seqSubset ct
+            | [], h | _ :: _ :: _, h => exact viaSets (by simpa [partMem?] using h)
+          · exact viaSets (by simpa [partMem?, ho, hq] using h)
       | _ => exact viaSets (by simpa [partMem?] using h)
     have hc : ∀ O R (e : Expr), sizeOf e < n + 1 → core? θ O R e = true → Core θ O R e := by
       intro O R e hn h
