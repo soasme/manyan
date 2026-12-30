@@ -465,16 +465,13 @@ theorem recfcn_app' {S : Val} (F : U)
       exact .val hx hxR ra (.self (hr.mono (by omega)))
 
 omit hw hv in
-/-- `f[x \in Nat] == IF x = 0 THEN a ELSE b`, `f` applied in `a` nowhere
-and in `b` only at `x - 1`: where ref applies the function it keeps
-unevaluated, it gives what the function `CHOOSE` picks gives, as that
-function satisfies the definition (`natRec_fix`, `den_pred`). -/
-theorem natRec_rep' {a' b' : Expr} (hb : b = natIf x a' b') (hxf : x ≠ f) (pa : PredOnly f x false a')
-    (pb : PredOnly f x true b') :
-    (∃ G, M.den ρ' (natRec f x a' b') m = M.Fcn M.Nat G) ∧
+/-- `natRec_rep`, of a function ref keeps unevaluated at any level. -/
+theorem natRec_rep' {γ : NatGuard} {a' b' : Expr} (hb : b = natIf x γ a' b') (hxf : x ≠ f) (pa : PredOnly f x 0 a')
+    (pb : PredOnly f x γ.bound b') :
+    (∃ G, M.den ρ' (natRec f x γ a' b') m = M.Fcn M.Nat G) ∧
     ∀ {k : _root_.Nat}, k ≤ n → ∀ {va r : Val} {A : U}, Rep M ι va A →
       (tie Oracle.exec w k).app (.lazy (.fcn (.lazy .nat) x (.letIn f [] (.name "$self") b) ρ σ)) va = .ok r →
-      Rep M ι r (M.fapply (M.den ρ' (natRec f x a' b') m) A) := by
+      Rep M ι r (M.fapply (M.den ρ' (natRec f x γ a' b') m) A) := by
   subst hb
   have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
   have hfI : "IF" ∉ f :: O := by
@@ -486,8 +483,8 @@ theorem natRec_rep' {a' b' : Expr} (hb : b = natIf x a' b') (hxf : x ≠ f) (pa 
   let sc : U → U → Scope U := fun F u =>
     (f, .exp fun _ => F) :: (x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ'
   let G : U → U → U := fun F u =>
-    M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ') (.letIn f [] (.name "$self") (natIf x a' b')) m
-  have hG : ∀ F u, G F u = M.den (sc F u) (natIf x a' b') m := fun F u => by
+    M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ') (.letIn f [] (.name "$self") (natIf x γ a' b')) m
+  have hG : ∀ F u, G F u = M.den (sc F u) (natIf x γ a' b') m := fun F u => by
     simp only [G, sc]; rw [den]; simp [den, List.lookup, hsx]
   have hxf' : (x == f) = false := by simp [hxf]
   have lo : ∀ F u o, o ∈ coreOps → (sc F u).lookup o = none := fun F u o ho => by
@@ -495,49 +492,76 @@ theorem natRec_rep' {a' b' : Expr} (hb : b = natIf x a' b') (hxf : x ≠ f) (pa 
     have h2 : (o == x) = false := by simp; rintro rfl; exact hx (reserved_of_core ho)
     have h3 : (o == "$self") = false := by simpa using core_ne_self ho
     simp only [sc, List.lookup, h1, h2, h3]; exact (hr.lookup_core ho).2
-  have hIF : ∀ F u, M.den (sc F u) (natIf x a' b') m =
-      M.cond (M.eq u (M.ofInt 0)) (M.den (sc F u) a' m) (M.den (sc F u) b' m) := fun F u => by
+  -- the guard at `u`, and what it says of `u = numeral n`
+  let gd : U → U := fun u => match γ with
+    | .zero => M.eq u (M.ofInt 0)
+    | .lt c => M.less u (M.ofInt (c : _root_.Int))
+  have hIF : ∀ F u, M.den (sc F u) (natIf x γ a' b') m =
+      M.cond (gd u) (M.den (sc F u) a' m) (M.den (sc F u) b' m) := fun F u => by
+    have hx' : M.den (sc F u) (.name x) m = u := by simp [sc, den, List.lookup, hxf']
     unfold natIf
     rw [den_coreOp (by decide) (lo F u "IF" (by decide))]
     simp only [List.map_cons, List.map_nil]
-    rw [den_coreOp (by decide) (lo F u "=" (by decide))]
-    simp only [List.map_cons, List.map_nil]
-    have hx' : M.den (sc F u) (.name x) m = u := by simp [sc, den, List.lookup, hxf']
-    rw [hx']; rfl
-  have agree : ∀ (kk : Bool) (F₀ F₁ u : U), (kk = true → ∃ j : _root_.Nat, u = M.numeral (j + 1) ∧
-      M.fapply F₀ (M.numeral j) = M.fapply F₁ (M.numeral j)) → PredAgree M kk f x (sc F₀ u) (sc F₁ u) := by
+    cases γ with
+    | zero =>
+      simp only [NatGuard.expr]
+      rw [den_coreOp (by decide) (lo F u "=" (by decide))]
+      simp only [List.map_cons, List.map_nil]
+      rw [hx']; rfl
+    | lt c =>
+      simp only [NatGuard.expr]
+      rw [den_coreOp (by decide) (lo F u "<" (by decide))]
+      simp only [List.map_cons, List.map_nil]
+      rw [hx']; rfl
+  have hgd : ∀ n : _root_.Nat, M.holds (gd (M.numeral n)) ↔ n < γ.bound := fun n => by
+    cases γ with
+    | zero =>
+      show M.holds (M.eq (M.numeral n) (M.ofInt 0)) ↔ n < 1
+      rw [holds_eq]
+      constructor
+      · intro e; have := numeral_inj h (m := 0) e; omega
+      · intro e; have : n = 0 := by omega
+        subst this; rfl
+    | lt c =>
+      show M.holds (M.less (M.numeral n) (M.ofInt (c : _root_.Int))) ↔ n < c
+      rw [show M.numeral n = M.ofInt (n : _root_.Int) from rfl, holds_less_ofInt h]; omega
+  have agree : ∀ (kk : _root_.Nat) (F₀ F₁ u : U), (1 ≤ kk → ∃ n : _root_.Nat, u = M.numeral n ∧ kk ≤ n ∧
+      ∀ j, 1 ≤ j → j ≤ kk → M.fapply F₀ (M.numeral (n - j)) = M.fapply F₁ (M.numeral (n - j))) →
+      PredAgree M kk f x (sc F₀ u) (sc F₁ u) := by
     intro kk F₀ F₁ u hk'
     refine ⟨hf, hx, fun y h1 h2 => ?_, lo _ _ _ (by decide), lo _ _ _ (by decide),
       F₀, F₁, by simp [sc, List.lookup], by simp [sc, List.lookup], fun e => ?_⟩
     · have e1 : (y == f) = false := by simp [h1]
       have e2 : (y == "$self") = false := by simp [h2]
       simp only [sc, List.lookup, e1, e2]
-    · obtain ⟨j, rfl, hj⟩ := hk' e
-      refine ⟨hxf, M.numeral (j + 1), by simp [sc, List.lookup, hxf'], ?_⟩
-      rw [show M.numeral (j + 1) = M.ofInt ((j : _root_.Int) + 1) from rfl, subint_ofInt h,
-        show (j : _root_.Int) + 1 - 1 = j by omega]; exact hj
-  have h0 : ∀ F₀ F₁, G F₀ (M.numeral 0) = G F₁ (M.numeral 0) := fun F₀ F₁ => by
-    have h00 : M.holds (M.eq (M.numeral 0) (M.ofInt 0)) := holds_eq.2 rfl
-    rw [hG, hG, hIF, hIF, cond_pos h00, cond_pos h00]
-    exact congrFun (den_pred ca' pa (agree false F₀ F₁ _ nofun)) m
-  have hsucc : ∀ F₀ F₁ (j : _root_.Nat), M.fapply F₀ (M.numeral j) = M.fapply F₁ (M.numeral j) →
-      G F₀ (M.numeral (j + 1)) = G F₁ (M.numeral (j + 1)) := fun F₀ F₁ j hj => by
-    have hne : ¬ M.holds (M.eq (M.numeral (j + 1)) (M.ofInt 0)) := fun e =>
-      Nat.succ_ne_zero j (numeral_inj h (m := 0) (holds_eq.1 e))
-    rw [hG, hG, hIF, hIF, cond_neg hne, cond_neg hne]
-    exact congrFun (den_pred cb' pb (agree true F₀ F₁ _ fun _ => ⟨j, rfl, hj⟩)) m
+    · obtain ⟨n, rfl, hkn, hj⟩ := hk' e
+      refine ⟨hxf, M.numeral n, by simp [sc, List.lookup, hxf'], fun j hj1 hjk => ?_⟩
+      rw [show M.numeral n = M.ofInt (n : _root_.Int) from rfl, subint_ofInt h,
+        show (n : _root_.Int) - j = ((n - j : _root_.Nat) : _root_.Int) by omega]
+      exact hj j hj1 hjk
+  have hGk : ∀ F₀ F₁ (n : _root_.Nat), (∀ j, 1 ≤ j → j ≤ γ.bound → j ≤ n →
+      M.fapply F₀ (M.numeral (n - j)) = M.fapply F₁ (M.numeral (n - j))) →
+      G F₀ (M.numeral n) = G F₁ (M.numeral n) := fun F₀ F₁ n hj => by
+    rw [hG, hG, hIF, hIF]
+    by_cases hn : n < γ.bound
+    · rw [cond_pos ((hgd n).2 hn), cond_pos ((hgd n).2 hn)]
+      exact congrFun (den_pred ca' pa (agree 0 F₀ F₁ _ fun e => absurd e (by omega))) m
+    · have hne : ¬ M.holds (gd (M.numeral n)) := fun e => hn ((hgd n).1 e)
+      rw [cond_neg hne, cond_neg hne]
+      exact congrFun (den_pred cb' pb (agree γ.bound F₀ F₁ _ fun _ =>
+        ⟨n, rfl, by omega, fun j hj1 hjk => hj j hj1 hjk (by omega)⟩)) m
   have fix : M.Choice (fun F => M.eq F (M.Fcn M.Nat (G F))) =
-      M.Fcn M.Nat (G (M.Choice fun F => M.eq F (M.Fcn M.Nat (G F)))) := natRec_fix h G h0 hsucc
+      M.Fcn M.Nat (G (M.Choice fun F => M.eq F (M.Fcn M.Nat (G F)))) := natRecK_fix h γ.bound G hGk
   have hNat : M.den ρ' (.name "Nat") m = M.Nat := by
     rw [den, (hr.lookup_op (show "Nat" ∈ reserved by simp [reserved]) (by decide) (by decide)).2]; rfl
-  have hD : M.den ρ' (natRec f x a' b') m = M.Choice fun F => M.eq F (M.Fcn M.Nat (G F)) := by
+  have hD : M.den ρ' (natRec f x γ a' b') m = M.Choice fun F => M.eq F (M.Fcn M.Nat (G F)) := by
     unfold natRec; rw [den]; simp only [hNat]; rfl
   refine ⟨⟨G (M.Choice fun F => M.eq F (M.Fcn M.Nat (G F))), by rw [hD]; exact fix⟩, ?_⟩
   intro k hk va r A ra ev
   rw [hD]
   generalize M.Choice (fun F => M.eq F (M.Fcn M.Nat (G F))) = F at fix
   have hF : ∀ k a A r, Rep M ι a A →
-      (tie Oracle.exec w k).app (.lazy (.fcn (.lazy .nat) x (.letIn f [] (.name "$self") (natIf x a' b')) ρ σ)) a = .ok r →
+      (tie Oracle.exec w k).app (.lazy (.fcn (.lazy .nat) x (.letIn f [] (.name "$self") (natIf x γ a' b')) ρ σ)) a = .ok r →
       Rep M ι r (G F A) → Rep M ι r (M.fapply F A) := fun k a A r ra ek rb => by
     match k, ek with
     | 0, ek => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ek
@@ -553,8 +577,8 @@ end
 /-- A recursive function over `Nat`, named, is a function kept unevaluated whose values are written out. -/
 theorem natRec_lrep (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
     {N K n d : _root_.Nat} {O R : List _root_.String} {Δ' : Scope U} (hr : EnvRep M ι θ Δ w N O R [] Δ')
-    {f y : _root_.String} {a b : Expr} (nr : NatRecOk θ O R f y a b) (hyk : y ∉ exceptNames)
-    (hl : Δ.lookup f = some (.expr (natRec f y a b) [])) (hl' : Δ'.lookup f = some (.exp (M.den Δ' (natRec f y a b))))
+    {f y : _root_.String} {γ : NatGuard} {a b : Expr} (nr : NatRecOk θ O R f y γ a b) (hyk : y ∉ exceptNames)
+    (hl : Δ.lookup f = some (.expr (natRec f y γ a b) [])) (hl' : Δ'.lookup f = some (.exp (M.den Δ' (natRec f y γ a b))))
     {σ : St} {m : Moment U} (hs : StRep M ι σ m) (hnK : n ≤ K) (hKN : K ≤ N) {v : Val}
     (ev : (tie Oracle.exec w n).ev σ [] (.name f) = .ok v) :
     LRep M ι w K (d + 1) v (M.den Δ' (.name f) m) := by
@@ -564,8 +588,8 @@ theorem natRec_lrep (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOL
   simp only [List.lookup, Option.orElse_eq_orElse, Option.orElse, hl] at e5
   obtain ⟨i, v₁, rfl, e6, rfl⟩ := ev_eval e5
   rw [natRec_eval hw hv hr e6]
-  have hc : (Val.lazy (Lazy.fcn (Val.lazy Lazy.nat) y (.letIn f [] (.name "$self") (natIf y a b)) [] σ)).canon =
-      .lazy (Lazy.fcn (Val.lazy Lazy.nat) y (.letIn f [] (.name "$self") (natIf y a b)) [] σ) := by
+  have hc : (Val.lazy (Lazy.fcn (Val.lazy Lazy.nat) y (.letIn f [] (.name "$self") (natIf y γ a b)) [] σ)).canon =
+      .lazy (Lazy.fcn (Val.lazy Lazy.nat) y (.letIn f [] (.name "$self") (natIf y γ a b)) [] σ) := by
     unfold Val.canon; rfl
   rw [hc, hc]
   obtain ⟨⟨G, hG⟩, hrep⟩ := natRec_rep' h hι (n := K) (N := N)
@@ -573,8 +597,8 @@ theorem natRec_lrep (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOL
     hs hr hKN nr.hx nr.hxR nr.hf nr.hfc nr.core (a' := a) (b' := b) rfl nr.hxf nr.pa nr.pb
   rw [den, hl']
   refine .lazyFcn (d := d) ?_ .nat y _ [] σ nr.hx hyk ?_ ?_
-  · show M.holds (M.isAFcn (M.den Δ' (natRec f y a b) m)); rw [hG]; exact h.fcnIsAFcn _ _
-  · show SetRep M ι w K (.lazy .nat) (M.DOMAIN (M.den Δ' (natRec f y a b) m))
+  · show M.holds (M.isAFcn (M.den Δ' (natRec f y γ a b) m)); rw [hG]; exact h.fcnIsAFcn _ _
+  · show SetRep M ι w K (.lazy .nat) (M.DOMAIN (M.den Δ' (natRec f y γ a b) m))
     rw [hG, DOMAIN_Fcn h]
     exact setRep_lazy rfl (memRep_nat h hι) fun _ => infinite_Nat h
   · intro k hk a A r ra ea
@@ -600,13 +624,13 @@ def natRecL? (θ : Kinds) (O R : List _root_.String) (f : _root_.String) (d : Ex
     | _ => false
 
 theorem natRecL?_sound {θ : Kinds} {O R : List _root_.String} {f : _root_.String} {d : Expr} (h : natRecL? θ O R f d = true) :
-    f ∈ O ∧ f ∈ R ∧ ∃ y a b, d = natRec f y a b ∧ NatRecOk θ O R f y a b ∧ y ∉ exceptNames := by
+    f ∈ O ∧ f ∈ R ∧ ∃ y γ a b, d = natRec f y γ a b ∧ NatRecOk θ O R f y γ a b ∧ y ∉ exceptNames := by
   unfold natRecL? at h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hn, hO⟩, hR⟩, hy⟩ := h
-  obtain ⟨y, a, b, rfl, nr⟩ := natRecOk?_sound hn
+  obtain ⟨y, γ, a, b, rfl, nr⟩ := natRecOk?_sound hn
   simp only [natRec, Bool.not_eq_true', decide_eq_false_iff_not] at hy
-  exact ⟨hO, hR, y, a, b, rfl, nr, hy⟩
+  exact ⟨hO, hR, y, γ, a, b, rfl, nr, hy⟩
 
 /-- Whether each definition of `Ls` is one of `core?` (written out, whatever the depth), or, at a depth of at least `1`,
 of `fcnE?` (a function written out or kept unevaluated, its values written out) or a recursive function over `Nat`
@@ -654,8 +678,8 @@ theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
     simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at hq'
     obtain ⟨⟨hqn, rfl⟩, hnr⟩ := hq'
     subst hqn
-    obtain ⟨hO, hR, y, a, b, rfl, nr, hyk⟩ := natRecL?_sound hnr
-    have hlk : w.defs.lookup p.1 = some (.expr (natRec p.1 y a b) []) := by
+    obtain ⟨hO, hR, y, γ, a, b, rfl, nr, hyk⟩ := natRecL?_sound hnr
+    have hlk : w.defs.lookup p.1 = some (.expr (natRec p.1 y γ a b) []) := by
       rw [hwd]; exact (mo.lookup_def (M := M) hq (M.constScope ι Γ ++ M.preludeScope)).1
     have hD := (mo.defsRep hw (N := K)).congr fun x => (hwd x).symm
     have hr := EnvRep.nil (w := w) hD

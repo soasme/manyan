@@ -695,9 +695,9 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 obtain ⟨⟨⟨⟨⟨hifo, heqo⟩, hyy⟩, hz⟩, pa⟩, pb⟩ := h
                 subst hifo heqo hz
                 subst y'
-                have hi : sizeOf (natIf y a b) < n := by unfold natIf; simp at hd ⊢; omega
-                exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y a b) hi hci) (predOnly?_sound pa)
-                  (predOnly?_sound pb) (ihc _ _ body hb hcb) : Core θ O R (.letIn g [] (natRec g y a b) body))
+                have hi : sizeOf (natIf y γ a b) < n := by unfold natIf; simp at hd ⊢; omega
+                exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y γ a b) hi hci) (predOnly?_sound pa)
+                  (predOnly?_sound pb) (ihc _ _ body hb hcb) : Core θ O R (.letIn g [] (natRec g y γ a b) body))
               · cases h
             · cases h
         · rename_i hps
@@ -1061,7 +1061,7 @@ def natRecOk? (θ : Kinds) (O R : List _root_.String) (f : _root_.String) : Expr
   | _ => false
 
 theorem natRecOk?_sound {O R : List _root_.String} {f : _root_.String} {d : Expr} (h : natRecOk? θ O R f d = true) :
-    ∃ y a b, d = natRec f y a b ∧ NatRecOk θ O R f y a b := by
+    ∃ y γ a b, d = natRec f y γ a b ∧ NatRecOk θ O R f y γ a b := by
   unfold natRecOk? at h
   split at h
   · rename_i y nat g qs self i
