@@ -47,7 +47,7 @@ def check(cond, what):
         sys.exit(f"backends.py: FAILED: {what}")
 
 
-def archive(base, name, version, evil=False):
+def archive(base, name, version, evil=False, extra=b""):
     """name's fake as a .tar.gz at base, and its index entry."""
     path = base / f"{name}-{version}-{TARGET}.tar.gz"
     with tarfile.open(path, "w:gz") as t:
@@ -62,6 +62,8 @@ def archive(base, name, version, evil=False):
         add(f"{name}/checker.json", json.dumps({"checker": name, "version": version, **({"run": run} if run else {})}).encode())
         if evil:
             add(f"{name}/../escape", b"x")
+        if extra:
+            add(f"{name}/rebuild", extra)
     return {"checker": name, "version": version, "target": TARGET, "url": f"file://{path}",
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
@@ -448,6 +450,31 @@ def pin_hash(m):
     check(json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]["sha256"] == {"other-os": "3" * 64, TARGET: installed_sha(m, "tlc", "1.0.0")}, "other systems' hashes kept")
 
 
+def rebuilt_release(m):
+    """A pin installs its recorded release's archive after the latest release
+    serves other bytes under the same name and version (#1875)."""
+    (m.base / "b").mkdir()
+    first = archive(m.base, "tlc", "1.0.0")
+    second = archive(m.base / "b", "tlc", "1.0.0", extra=b"rebuilt")
+    check(first["sha256"] != second["sha256"], "the two builds have one hash")
+    m.index(first, release="20261201", path="releases/20261201/index.json")
+    m.index(second, release="20261223", path="releases/20261223/index.json")
+    m.index(second, release="20261223")
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    pin = {"tlc": {"version": "1.0.0", "release": "20261201", "sha256": {TARGET: first["sha256"]}}}
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": pin}))
+    m.run("-backend", "tlc", "Spec", cwd=proj, says=["installing tlc 1.0.0", "running tlc 1.0.0"])
+    check(installed_sha(m, "tlc", "1.0.0") == first["sha256"], "not the pinned release's archive")
+    check(json.loads((proj / "tlasm.json").read_text())["backends"] == pin, "the pin was rewritten")
+    # with no pin, the latest release's
+    m.run("-backend-remove", "tlc")
+    (proj / "tlasm.json").unlink()
+    m.run("-backend", "tlc", "Spec", cwd=proj, says=["installing tlc 1.0.0"])
+    check(installed_sha(m, "tlc", "1.0.0") == second["sha256"], "not the latest release's archive")
+
+
 def old_release(m):
     """A pin names the release that has its version, which the latest no longer does."""
     m.index(archive(m.base, "tlc", "1.0.0"))
@@ -729,7 +756,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
