@@ -284,3 +284,10 @@ HigherOrder2
 HigherOrder2Bad
 LambdaLet
 LambdaLetBad
+FcnLazyArg
+FcnLazyArgBad
+FcnLazyEq
+FcnLazyEqBad
+FcnLazyEqOpen
+FcnLazyRcd
+FcnLazyRcdBad
