@@ -2075,7 +2075,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let θLit := s!"\{ params := fun x => (([{", ".intercalate ((D'.filter fun q => !(θ.params q.1).isEmpty).map fun q =>
       s!"({q.1.quote}, {(θ.params q.1).toString})")}] : List (_root_.String × List Bool)).lookup x).getD []\n    " ++
     s!"sets := fun x => ({names θ.sets} : List _root_.String).contains x\n    " ++
-    s!"recs := fun x => ({names θ.recs} : List _root_.String).contains x }"
+    s!"recursive := fun x => ({names θ.recursive} : List _root_.String).contains x }"
   let mut fragment := false
   let mut world := false
   let mut claims := ""
