@@ -1,6 +1,13 @@
 /* manyan: a TLA+ model checker. See docs/manual.md. */
 #ifndef MANYAN_H
 #define MANYAN_H
+/* safecc believes this header's declarations and checks none of them (#1919):
+   safe-c cannot annotate its pointers to pointers and borrowed strings without
+   changing the API. Declarations only: nothing executable may be added while
+   this is here. */
+#ifdef __SAFE_C__
+#pragma clang safe_c legacy
+#endif
 
 #include <stddef.h>
 #include <stdint.h>
