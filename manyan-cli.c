@@ -3465,17 +3465,19 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     /* the root's pins: -locked and -frozen install what the lock records, and
        a pin it has no entry of, as one made before it recorded them, is not
        installed and reads as before */
-    CliJson *pins = cli_json_get(w->v[0].manifest, "backends"), *was = cli_json_get(lock, "backends"), *backends = was;
+    CliJson *_Nullable pins = cli_json_get(tl_manifest_of(w, 0), "backends"), *_Nullable was = cli_json_get(lock, "backends"), *_Nullable backends = was;
     int stale = 0;
 #if FORKS
     was = backends = bk_old_lock(pins, was);
     CliJson *all = cli_json_get(lock, "backends");
     int old_lock = all && was != all;   /* with entries of 0.39.0's, which may lack a pin */
-    stale = !frozen && !bk_recorded(locked && (!was || old_lock) ? bk_pins_of(pins, was) : pins, was);
+    CliJson *_Nullable asked = pins;
+    if (locked && (!was || old_lock)) asked = bk_pins_of(pins, was);
+    stale = !frozen && !bk_recorded(asked, was);
 #endif
     if (locked && (!current || stale)) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
     for (int i = 0; locked && pins && pins->kind == 'o' && i < pins->n; i++)
-        if (!cli_json_get(was, pins->keys[i]->s)) fprintf(stderr, "manyan: tlasm.lock does not record the pin of %s; run `manyan -sync` to record it\n", pins->keys[i]->s);
+        if (!cli_json_get(was, cli_json_key(pins, i))) fprintf(stderr, "manyan: tlasm.lock does not record the pin of %s; run `manyan -sync` to record it\n", cli_json_key(pins, i));
     /* -frozen is of the members as they are: a copy of one may be behind */
     if (current && (!install || (tl_installed(dir, root, &old) && (!frozen || tl_paths_current(w, &old))))) {
 #if FORKS
@@ -4432,7 +4434,7 @@ static const char *__null_terminated _Nullable bk_pin_read(CliJson *p, const cha
     if (p->kind == 's') return cli_string(p->s);
     if (p->kind != 'o') tl_die("%s: backends.%s is neither a version nor an object", path, name);
     *release = cli_json_str(p, "release");
-    CliJson *h = cli_json_get(p, "sha256");
+    CliJson *__single _Nullable h = cli_json_get(p, "sha256");
     *hashes = h && h->kind == 'o' ? h : NULL;
     return cli_json_str(p, "version");
 }
@@ -5409,8 +5411,10 @@ static void reg_lock_write(const char *root, CliJson *manifest, const char *name
     CliJson *b = cli_json_get(lock, "backends"), *one = tl_json('o');
     if (!b || b->kind != 'o') b = tl_json('o'), tl_set(lock, "backends", b);
     tl_set(one, "version", tl_string(version));
-    if (cli_json_get(pin, "release")) tl_set(one, "release", cli_json_get(pin, "release"));
-    tl_set(one, "registry", tl_string(registry)), tl_set(one, "sha256", cli_json_get(pin, "sha256"));
+    CliJson *__single _Nullable release = cli_json_get(pin, "release"), *__single _Nullable sums = cli_json_get(pin, "sha256");
+    if (release) tl_set(one, "release", release);
+    tl_set(one, "registry", tl_string(registry));
+    if (sums) tl_set(one, "sha256", sums);
     tl_set(b, name, one);
     tl_save_json(path, lock);
 }
@@ -5518,7 +5522,12 @@ static void bk_pin_write(const char *name, const char *version) {
     tl_set(b, name, p);
     tl_save_json(path, m);
     printf("%s: %s %s\n", path, name, c.version);
-    reg_lock_write(root ? root : "", m, name, c.version, from ? from : bk_beside(""), p);
+    const char *__null_terminated _Nullable beside = from;
+    if (!beside) {
+        char *_Nullable latest = bk_beside("");
+        if (latest) beside = cli_string(latest);
+    }
+    reg_lock_write(root ? root : "", m, name, c.version, beside, p);
 }
 
 /* Versions newest first: runs of digits as numbers, and a version before
