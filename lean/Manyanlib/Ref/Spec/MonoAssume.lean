@@ -17,21 +17,6 @@ open Manyanlib.Ref
 theorem not_mentions_of {x : _root_.String} {e : Expr} (h : (!mentions? x e) = true) : ¬ Mentions x e :=
   fun hm => by simp [mentions?_complete hm] at h
 
-/-- Whether `e` is of `Pos x av`. -/
-def pos? (x : _root_.String) (av : List _root_.String) : Expr → Bool
-  | .op o [a, b] => !mentions? x (.op o [a, b]) ||
-      (if o == "/\\" || o == "\\/" then pos? x av a && pos? x av b
-       else if o == "\\in" then
-         match b with
-         | .op x' args => x' == x && !mentions? x a && args.all fun c => !mentions? x c
-         | _ => false
-       else false)
-  | .bind .ex y s b => !mentions? x (.bind .ex y s b) ||
-      (!decide (y ∈ posOps) && !decide (y ∈ av) && y != x && !mentions? x s && pos? x av b)
-  | e => !mentions? x e
-termination_by e => sizeOf e
-decreasing_by all_goals (simp_wf; omega)
-
 theorem pos?_sound {x : _root_.String} {av : List _root_.String} : ∀ {e : Expr}, pos? x av e = true → Pos x av e
   | .op o [a, b], h => by
     unfold pos? at h
@@ -72,12 +57,6 @@ theorem pos?_sound {x : _root_.String} {av : List _root_.String} : ∀ {e : Expr
   | .bind .recfcn .., h | .bind .select .., h => .free (not_mentions_of (by simpa [pos?] using h))
 termination_by e => sizeOf e
 decreasing_by all_goals (simp_wf; omega)
-
-/-- Whether `Unf x Q z y ps S p` holds. -/
-def unf? (x Q z y : _root_.String) (ps : List _root_.String) (S p : Expr) : Bool :=
-  !decide (x ∈ posOps) && !decide (x ∈ ps) && ps.all (fun q => !decide (q ∈ posOps)) && !decide (y ∈ posOps) &&
-  y != x && !mentions? y S && !mentions? x S && pos? x [Q, z] p && !decide (Q ∈ posOps) && y != Q &&
-  !decide (Q ∈ ps) && z != Q && z != x && !mentions? Q S && !mentions? Q p && !mentions? z p
 
 theorem unf?_sound {x Q z y : _root_.String} {ps : List _root_.String} {S p : Expr}
     (h : unf? x Q z y ps S p = true) : Unf x Q z y ps S p := by

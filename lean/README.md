@@ -1137,9 +1137,17 @@ all the model's: where none is, the action is FALSE, so FALSE at each
 expansion and fixed so (`states_none`). Open: of
 `R(n) == {x \in Nat : x = n \/ x \in R(n + 1)}`, no finite expansion
 fixes `R(0)`, yet TLC and `manyan-sem model` find `3 \in R(0)`, and the guide
-leaves its precise definition unpublished. Until that is settled, `manyan-sem
-model` keeps TLC's answer and `manyan-sem proof` does not prove it
-(`tests/ref/RecursiveUnfixed`). Definitions may apply each other
+leaves its precise definition unpublished. A fixed point exists there (the
+least one: `Mono.exists`), so `R` means one in every model, and `manyan-sem`
+keeps TLC's answer (`tests/ref/RecursiveUnfixed`). Of a recursive operator
+that uses itself, or one that comes back to it, in a set or function formed
+from the elements of `Nat` or another set it may keep unevaluated, and is not
+such a set `{y \in S : p}` that only grows by itself (`unf?`), no fixed point
+is shown: of `R(n) == {x \in Nat : x = n \/ ~(x \in R(n + 1))}`, a non-number
+`v` with `v + 1 = v` leaves `R(v)` without a solution, and no answer holds in
+every model. `flatten` answers `unknown: RECURSIVE R, whose fixed point is not
+shown to exist` (`unfixed?`, `Manyanlib/Ref/Unfixed.lean`;
+`tests/ref/RecursiveUnfixedNot`, `NotVia`, `Guarded`, `Mutual`, `Fcn`). Definitions may apply each other
 (`RECURSIVE` declaring more than one): `Den.lean` cuts a module's
 definitions and instances into runs, each as short as it can be with no
 unit mentioning a definition of a later run (`runsBy`); a run none of

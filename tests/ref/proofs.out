@@ -1079,7 +1079,7 @@ InstRec
 invariant Inv proved as written
 invariant Ok proved as written
 RecursiveUnfixedNot
-assumption 1 not proved: R(n + 1) is not of the fragment
+unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedMany
 assumption 1 proved
 assumption 2 proved
@@ -1178,3 +1178,17 @@ FibBadFar
 not proved: the definition f, of a part is not of the fragment
 FibBadGuard
 not proved: the definition f, of a part is not of the fragment
+RecursiveUnfixedNotVia
+unknown: RECURSIVE R, whose fixed point is not shown to exist
+RecursiveUnfixedGuarded
+unknown: RECURSIVE R, whose fixed point is not shown to exist
+RecursiveUnfixedKept
+assumption 1 proved
+assumption 2 not proved: R(n + 1) is not of the fragment
+RecursiveUnfixedMutual
+unknown: RECURSIVE R, whose fixed point is not shown to exist
+RecursiveUnfixedFcn
+unknown: RECURSIVE F, whose fixed point is not shown to exist
+RecursiveFiniteDomain
+assumption 1 proved as written
+assumption 2 proved as written

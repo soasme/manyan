@@ -309,3 +309,9 @@ Fib
 FibBadZero
 FibBadFar
 FibBadGuard
+RecursiveUnfixedNotVia
+RecursiveUnfixedGuarded
+RecursiveUnfixedKept
+RecursiveUnfixedMutual
+RecursiveUnfixedFcn
+RecursiveFiniteDomain
