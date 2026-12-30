@@ -5593,18 +5593,20 @@ static void bk_pin_write(const char *__null_terminated name, const char *__null_
 
 /* Versions newest first: runs of digits as numbers, and a version before
    those that add a "-..." to it, as 1.8.0 before 1.8.0-pre. */
-/* v with the digit c after it, ULLONG_MAX where that is past it, as strtoull. */
-static unsigned long long bk_digit(unsigned long long v, char c) {
-    unsigned long long d = (unsigned long long)(c - '0');
-    return v > (ULLONG_MAX - d) / 10 ? ULLONG_MAX : v * 10 + d;
-}
-
 static int bk_newer(const char *__null_terminated a, const char *__null_terminated b) {
     while (*a && *b) {
         if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b)) {
-            unsigned long long m = 0, n = 0;
-            for (; isdigit((unsigned char)*a); a++) m = bk_digit(m, *a);
-            for (; isdigit((unsigned char)*b); b++) n = bk_digit(n, *b);
+            unsigned long long m = 0, n = 0;   /* ULLONG_MAX past it, as strtoull */
+            for (; *a; a++) {
+                if (*a < '0' || *a > '9') break;
+                unsigned long long d = (unsigned long long)(*a - '0');
+                m = m > (ULLONG_MAX - d) / 10 ? ULLONG_MAX : m * 10 + d;
+            }
+            for (; *b; b++) {
+                if (*b < '0' || *b > '9') break;
+                unsigned long long d = (unsigned long long)(*b - '0');
+                n = n > (ULLONG_MAX - d) / 10 ? ULLONG_MAX : n * 10 + d;
+            }
             if (m != n) return m < n ? 1 : -1;
         } else if (*a != *b) return (unsigned char)*a < (unsigned char)*b ? 1 : -1;
         else a++, b++;
@@ -5622,43 +5624,41 @@ static void bk_print_offered(const char *__null_terminated name, const char *__n
     printf("%s %s%s\n", name, version, mark);
 }
 
-/* list, an array of strings, in order: of versions, newest first; else by name. */
-static void bk_order(CliJson *list, int versions) {
-    /* each moved back past those it goes before alone, so that equal ones keep
-       their order, as the C libraries' qsort keeps a short list's */
+/* Newest first; equal versions keep the order listed, as a libc's qsort does
+   for a list this short, though no standard says that it must. */
+static void bk_newest_first(TlNames *list) {
     for (int i = 1; i < list->n; i++)
-        for (int k = i; k > 0; k--) {
-            CliJson *__single a = cli_json_at(list, k - 1), *__single b = cli_json_at(list, k);
-            const char *__null_terminated x = cli_string(a->s), *__null_terminated y = cli_string(b->s);
-            if ((versions ? bk_newer(x, y) : strcmp(x, y)) <= 0) break;
-            cli_put_item(list, k - 1, b), cli_put_item(list, k, a);
+        for (int k = i; k > 0 && bk_newer(tl_name_at(list, k - 1), tl_name_at(list, k)) > 0; k--) {
+            if (k >= list->n) break;   /* never: for safecc's proof */
+            const char *__null_terminated later = list->v[k - 1];
+            list->v[k - 1] = list->v[k], list->v[k] = later;
         }
 }
 
-static void bk_offer(CliJson *list, const char *__null_terminated s) {
-    for (int i = 0; i < list->n; i++) if (!strcmp(tl_string_at(list, i), s)) return;
-    tl_set(list, NULL, tl_string(s));
+static void bk_offer(TlNames *list, const char *__null_terminated s) {
+    for (int i = 0; i < list->n; i++) if (!strcmp(tl_name_at(list, i), s)) return;
+    tl_add_name(list, s);
 }
 
 /* The registry's versions with a build for this system; whether it was read. */
 static void bk_list_builds(CliJson *a) {
-    CliJson *__single names = tl_json('a');
+    TlNames names = {0};
     for (int i = 0; i < a->n; i++) {
         CliJson *__single e = cli_json_at(a, i);
         const char *__null_terminated _Nullable c = cli_json_str(e, "checker");
-        if (c && bk_word(c) && (reg_base ? cli_json_str(e, "version") != NULL : bk_listed(e, c))) bk_offer(names, c);
+        if (c && bk_word(c) && (reg_base ? cli_json_str(e, "version") != NULL : bk_listed(e, c))) bk_offer(&names, c);
     }
-    bk_order(names, 0);
-    for (int k = 0; k < names->n; k++) {
-        const char *__null_terminated name = tl_string_at(names, k);
-        CliJson *__single versions = tl_json('a');
+    tl_sort_names(&names);   /* checker names have no '/' */
+    for (int k = 0; k < names.n; k++) {
+        const char *__null_terminated name = tl_name_at(&names, k);
+        TlNames versions = {0};
         for (int i = 0; i < a->n; i++) {
             CliJson *__single e = cli_json_at(a, i);
-            if (reg_base ? !strcmp(cli_field(e, "checker"), name) : bk_listed(e, name)) bk_offer(versions, cli_field(e, "version"));
+            if (reg_base ? !strcmp(cli_field(e, "checker"), name) : bk_listed(e, name)) bk_offer(&versions, cli_field(e, "version"));
         }
-        bk_order(versions, 1);
+        bk_newest_first(&versions);
         BkList have = bk_installed(name);
-        for (int i = 0; i < versions->n; i++) bk_print_offered(name, tl_string_at(versions, i), &have);
+        for (int i = 0; i < versions.n; i++) bk_print_offered(name, tl_name_at(&versions, i), &have);
     }
 }
 
@@ -5704,18 +5704,18 @@ static void bk_list_all(void) {
         const char *__null_terminated name = cli_json_key(c, i);
         CliJson *__single versions = cli_json_at(c, i);
         if (!bk_word(name) || versions->kind != 'o') continue;
-        CliJson *__single here = tl_json('a');
+        TlNames here = {0};
         for (int k = 0; k < versions->n; k++) {
             CliJson *__single builds = cli_json_at(versions, k);
             int built = 0;
             for (int b = 0; builds->kind == 'a' && b < builds->n; b++)
                 built |= cli_json_str(cli_json_get(cli_json_at(builds, b), "sha256"), bk_target()) != NULL;
             const char *__null_terminated version = cli_json_key(versions, k);
-            if (built && bk_word(version)) tl_set(here, NULL, tl_string(version));
+            if (built && bk_word(version)) tl_add_name(&here, version);
         }
-        bk_order(here, 1);
+        bk_newest_first(&here);
         BkList have = bk_installed(name);
-        for (int k = 0; k < here->n; k++) bk_print_offered(name, tl_string_at(here, k), &have);
+        for (int k = 0; k < here.n; k++) bk_print_offered(name, tl_name_at(&here, k), &have);
     }
 }
 
