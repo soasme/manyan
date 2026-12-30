@@ -45401,11 +45401,14 @@ static int live_by_states(void) {
     return !(f & (SCAN_IMPURE | SCAN_PRINTS));
 }
 
-/* The states expanded from which the violations are looked for during the
-   search the first time; MANYAN_LIVE_LEVEL changes it for the tests. */
-static int64_t live_level(void) {
+/* The states expanded at which the violations are next looked for during the
+   search: 1024, then from 2^20 at each four times as many. MANYAN_LIVE_LEVEL,
+   for the tests, is the first instead, then each four times as many. */
+static int64_t live_due(void) {
     const char *level = getenv("MANYAN_LIVE_LEVEL");
-    return level && atoll(level) > 0 ? atoll(level) : 1024;
+    int64_t set = level ? atoll(level) : 0, next = 4 * (int64_t)live_checked;
+    if (!live_checked) return set > 0 ? set : 1024;
+    return set > 0 || next > 1 << 20 ? next : 1 << 20;
 }
 
 static void live_watch(int n) {
@@ -45417,13 +45420,12 @@ static void live_watch(int n) {
         }
     }
     /* The violations once at 1024 states, as TLC's first progress report
-       finds one long before a slow search ends, then from 2^20 at each four
-       times as many: a check at 4096 or 16384 costs a small model that holds
-       up to half its search again (#1963). By the states and not the clock,
-       so that a model reports the same violation each time. Not with
-       -minimize, whose shortest counterexample is the whole graph's. */
-    int64_t due = !live_checked ? live_level() : 4 * (int64_t)live_checked > 1 << 20 ? 4 * (int64_t)live_checked : 1 << 20;
-    if (ntemporal_props && !minimize && n >= due && live_by_states()) {
+       finds one long before a slow search ends, then from 2^20: a check at
+       4096 or 16384 costs a small model that holds up to half its search
+       again (#1963). By the states and not the clock, so that a model reports
+       the same violation each time. Not with -minimize, whose shortest
+       counterexample is the whole graph's. */
+    if (ntemporal_props && !minimize && n >= live_due() && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }

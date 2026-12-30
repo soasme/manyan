@@ -64,8 +64,7 @@ BNext == /\\ y < 200 /\\ w < 200
 \\* checkpoint within it: else the next level has more states
 DNext == w < 40 /\\ w' = w + 1 /\\ x' = x % 1000 /\\ y' = TLCGet("distinct") /\\ UNCHANGED z
 \\* a violation the checks of liveness during the search, from 1024 states
-\\* (here from 30000, MANYAN_LIVE_LEVEL), find at the one made where one not stopped
-\\* makes it (#1473)
+\\* (MANYAN_LIVE_LEVEL), find at the one made where one not stopped makes it (#1473)
 PInit == x \\in 0..999 /\\ y = 0 /\\ w = 0 /\\ z = {}
 PNext == y < 50 /\\ ~(x = 0 /\\ y = 26) /\\ y' = y + 1 /\\ UNCHANGED <<x, w, z>>
 PSpec == PInit /\\ [][PNext]_vars /\\ WF_vars(PNext)
@@ -326,7 +325,7 @@ def main():
     for config, checkpointing, last, recovering in cases:
         # "fails" and "leads" checkpoint before a check of liveness fails them:
         # not one from the first 1024 states (#1307), as "prefix" does.
-        os.environ["MANYAN_LIVE_LEVEL"] = "1048576" if config in ("fails", "leads") else "30000" if config == "prefix" else ""
+        os.environ["MANYAN_LIVE_LEVEL"] = "1048576" if config in ("fails", "leads") else "1024" if config == "prefix" else ""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS[config])
