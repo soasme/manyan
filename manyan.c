@@ -27006,7 +27006,9 @@ typedef struct Layout {
        word pair_hash mixes as a function's value), or of each key. */
     uint64_t *eh, *xh;     /* LY_ATOM */
     uint64_t *kh;          /* LY_FCN, LY_REC: each slot's key's, in packed order */
-    uint64_t *ph;          /* LY_FCN of an atom: what slot j of rank r adds to its sum, at j * atoms + r */
+    uint64_t *ph;          /* every slot an atom: what slot j of rank r adds to its sum, at poff[j] + r */
+    int *poff;
+    char noph;             /* a slot not an atom, or too many: no ph */
     struct LyIds *ids;     /* LY_ATOM: its ranks' ids and its ids' ranks, once lowered code runs */
     int *kslot, nkslot;    /* LY_FCN: the slot of each id class + 1, -1 none, 0 not yet known */
     int irange;            /* LY_ATOM: 1 if its universe is the integers ilo.., 2 not, 0 not known */
@@ -27374,6 +27376,37 @@ static uint64_t ly_bits_sum(Layout *l, const uint64_t *w, const uint64_t *minus,
     return sum;
 }
 
+static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x);
+static Layout *ly_slot(Layout *l, int j) { return l->kind == LY_REC ? l->sub[l->perm[j]] : l->sub[0]; }
+
+/* What the first n slots of function, record or sequence l add to its
+   hash, its keys' hashes made: by a table of each slot's pairs if each is
+   an atom (a rank packed is of the universe), else slot by slot. */
+static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t n) {
+    uint64_t sum = 0;
+    if (!l->ph && !l->noph) {
+        int64_t total = 0;
+        for (int j = 0; j < l->n && !l->noph; j++) l->noph = ly_slot(l, j)->kind != LY_ATOM || (total += ly_slot(l, j)->n) > 1 << 16;
+        if (!l->noph) {
+            l->poff = xmalloc(sizeof(int) * (size_t)(l->n + 1)), l->ph = xmalloc(sizeof(uint64_t) * (size_t)(total + 1));
+            for (int j = 0, off = 0; j < l->n; off += ly_slot(l, j)->n, j++) {
+                Layout *e = ly_slot(l, j);
+                ly_atom_hashes(e);
+                l->poff[j] = off;
+                for (int r = 0; r < e->n; r++) l->ph[off + r] = wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, e->xh[r] ^ 0x589965cc75374cc3ULL);
+            }
+        }
+    }
+    for (int j = 0; j < n; j++) {
+        Layout *e = ly_slot(l, j);
+        if (l->ph) { sum += l->ph[l->poff[j] + ly_get(w, at, e->bits)]; continue; }
+        uint64_t y;
+        ly_hash(e, w, at, &y);
+        sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
+    }
+    return sum;
+}
+
 static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
     uint64_t sum = 0, h;
     switch (l->kind) {
@@ -27395,11 +27428,7 @@ static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) 
             l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
             for (int j = 0; j < l->n; j++) l->kh[j] = elem_hash(mk_int(j + 1));
         }
-        for (int64_t j = 0; j < len; j++) {
-            uint64_t y;
-            ly_hash(l->sub[0], w, at, &y);
-            sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
-        }
+        sum = ly_slots_sum(l, w, at, len);
         *at = end;
         return *x = fmix(sum ^ (0x06 | (uint64_t)len << 8));
     }
@@ -27409,23 +27438,7 @@ static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) 
             l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
             for (int j = 0; j < l->n; j++) l->kh[j] = elem_hash(l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]]);
         }
-        Layout *e = l->sub[0];
-        if (l->kind == LY_FCN && e->kind == LY_ATOM && (int64_t)l->n * e->n <= 1 << 16) {   /* by a table of each slot's pairs */
-            if (!l->ph) {
-                ly_atom_hashes(e);
-                l->ph = xmalloc(sizeof(uint64_t) * (size_t)l->n * (size_t)e->n + 1);
-                for (int j = 0; j < l->n; j++)
-                    for (int r = 0; r < e->n; r++) l->ph[(size_t)j * (size_t)e->n + (size_t)r] = wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, e->xh[r] ^ 0x589965cc75374cc3ULL);
-            }
-            for (int j = 0; j < l->n; j++) {
-                sum += l->ph[(size_t)j * (size_t)e->n + ly_get(w, at, e->bits)];   /* a rank packed is of the universe */
-            }
-        } else
-            for (int j = 0; j < l->n; j++) {
-                uint64_t y;
-                ly_hash(l->kind == LY_FCN ? l->sub[0] : l->sub[l->perm[j]], w, at, &y);
-                sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
-            }
+        sum = ly_slots_sum(l, w, at, l->n);
         h = fmix(sum ^ (0x06 | (uint64_t)l->n << 8));
         return *x = h;
     }
@@ -28446,6 +28459,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         return ly_apply(a, ly_val(ly_lower(e->args[1], c, env)));
     case X_DOT:
         a = ly_lower(e->args[0], c, env);
+        if (a->t == LT_P && a->l->kind == LY_ATOM) a = ly_val(a);   /* a record of an atom's universe: its value's field */
         if (a->t == LT_P) {
             if (a->l->kind != LY_REC || !a->l->perm) ly_fail();
             int64_t off = 2;
@@ -29384,6 +29398,11 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
                     v->a[1 + k] = ly_val(ly_lower(y->args[1]->args[k], c, env));
                     if (v->a[1 + k]->t == LT_P) ly_fail();
                 }
+            } else if (y->kind == K_CALL && !y->def->replacement && ly_at->l->kind == LY_SEQ && y->args[0]->kind == X_AT
+                       && ((y->def->native == n_append && y->n == 2) || (y->def->native == n_tail && y->n == 1))) {
+                v = ln_new(y->n == 2 ? LN_APPEND : LN_TAIL, LT_P, y->n);   /* Append(@, e), Tail(@): in place */
+                v->l = ly_at->l;
+                if (y->n == 2 && (v->a[1] = ly_val(ly_lower(y->args[1], c, env)))->t == LT_P) ly_fail();
             } else {
                 v = ly_val(ly_lower(y, c, env));
                 if (v->t == LT_P) ly_fail();
@@ -29780,26 +29799,32 @@ static int ly_value_id(Ln *x) {
     return x->t == LT_ID ? (int)v : x->t == LT_B ? ly_bool_id((int)v) : ly_int_id(v);
 }
 
+/* Append(q, e) or Tail(q), v, of the sequence l at w, from at: its
+   length and a cell written, or its cells moved one down. */
+static void ly_seq_step(Layout *l, Ln *v, uint64_t *w, int64_t at) {
+    int lb = ly_width(l->n + 1);
+    int64_t i = at, len = (int64_t)ly_get(w, &i, lb), eb = l->sub[0]->bits, cells = at + lb;
+    if (v->op == LN_APPEND) {
+        if (len == l->n) ly_fail();   /* longer than its cells: the engine's */
+        ly_write_value(l->sub[0], w, cells + len * eb, v->a[1]), len++;
+    } else {
+        if (!len) ly_fail();   /* Tail(<<>>): the engine's error */
+        for (int64_t j = 1; j < len; j++) ly_copy(w, cells + (j - 1) * eb, w, cells + j * eb, eb);
+        len--;
+    }
+    ly_clear(w, at, lb), i = at, ly_put(w, &i, lb, (uint64_t)len);
+}
+
 /* Writes the value x' = e gives x, of s, at w. */
 static void ly_assign_to(Ln *s, uint64_t *w) {
     Layout *l = layouts[s->k];
     Ln *r = s->a[0];
     size_t n = (size_t)(l->bits + 63) / 64;
-    if (r->op == LN_APPEND || r->op == LN_TAIL) {   /* x's words, then its length and a cell, or its cells one down */
+    if (r->op == LN_APPEND || r->op == LN_TAIL) {   /* x's words, then the step */
         LyPlace p = ly_place(r->a[0]);
         if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
         else memcpy(w, p.w, sizeof(uint64_t) * n);
-        int lb = ly_width(l->n + 1);
-        int64_t at = 0, len = (int64_t)ly_get(w, &at, lb), eb = l->sub[0]->bits;
-        if (r->op == LN_APPEND) {
-            if (len == l->n) ly_fail();   /* longer than its cells: the engine's */
-            ly_write_value(l->sub[0], w, lb + len * eb, r->a[1]), len++;
-        } else {
-            if (!len) ly_fail();   /* Tail(<<>>): the engine's error */
-            for (int64_t j = 1; j < len; j++) ly_copy(w, lb + (j - 1) * eb, w, lb + j * eb, eb);
-            len--;
-        }
-        ly_clear(w, 0, lb), at = 0, ly_put(w, &at, lb, (uint64_t)len);
+        ly_seq_step(l, r, w, 0);
         return;
     }
     if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
@@ -29818,7 +29843,8 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
                         int64_t b = t.at + 1 + rank;
                         t.w[b >> 6] |= (uint64_t)1 << (b & 63);
                     }
-                } else ly_write_value(r->a[i]->l, t.w, t.at, v);
+                } else if (v->op == LN_APPEND || v->op == LN_TAIL) ly_seq_step(v->l, v, t.w, t.at);
+                else ly_write_value(r->a[i]->l, t.w, t.at, v);
             }
         else if (r->op == LN_WITH) {
             if (w[0] & 1) ly_fail();   /* an interval: the engine's */

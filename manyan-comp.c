@@ -531,7 +531,9 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
     Text b = {0};
     put(&u->protos, "static void a%d(uint64_t *d);\n", fn);
     put(&b, "static void a%d(uint64_t *d) {\n", fn);
-    if (r->op == LN_APPEND || r->op == LN_TAIL) put(&b, "A->assign_to(T[%d], d);\n", tnum(u, s->ln));   /* the checker's, in place */
+    int step = r->op == LN_APPEND || r->op == LN_TAIL;   /* a sequence's Append or Tail: the checker's, in place */
+    for (int i = 1; r->op == LN_EXCEPT && i < r->n; i += 2) step |= arg(tr, r, i + 1)->op == LN_APPEND || arg(tr, r, i + 1)->op == LN_TAIL;
+    if (step) put(&b, "A->assign_to(T[%d], d);\n", tnum(u, s->ln));
     else if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
         put(&b, "uint64_t *w; int64_t at;\n");
         if (r->op == LN_EXCEPT || r->op == LN_WITH) place(u, tr, &b, arg(tr, r, 0));
