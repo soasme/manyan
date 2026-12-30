@@ -23239,6 +23239,43 @@ static int reported_trace(StateId s1, Value **s2, int action) {
     return failed;
 }
 
+/* A MANYAN_LAZY native's argument i; or NULL where it fails with an error
+   whose Java class is known, *error then what Java's toString says of it, for
+   a method that catches any exception. Another error is raised: TLC's class
+   for it is not recorded. */
+Value *manyan_try_arg(ManyanCall *call, int i, const char **error) {
+    if (call->args) return manyan_arg(call, i);
+    if (in_worker) worker_cannot();
+    EvalState s = eval_save();
+    ErrorState saved = error_save();
+    sigjmp_buf here;
+    handler = &here;
+    java_depth = 0;
+    silent_errors = 0;
+    if (!sigsetjmp(here, 0)) {
+        Value *v = manyan_arg(call, i);
+        eval_restore(s);
+        xfree(saved.msg.s);
+        return v;
+    }
+    const char *cls = eval_exception() && !error_java ? "tlc2.tool.EvalException" : NULL;
+    if (!cls) {
+        eval_restore(s);
+        xfree(saved.msg.s);
+        raise_error();
+    }
+    Buf held = {0};
+    buf_printf(&held, "%s: ", cls);
+    exception_text(&held, error_whole());
+    char *text = NEWN(char, held.n + 1);
+    memcpy(text, held.s, held.n + 1);
+    xfree(held.s);
+    eval_restore(s);
+    error_restore(&saved);
+    *error = text;
+    return NULL;
+}
+
 /* TLC's report of an error evaluating a step from state s1, to s2 by
    action: an error of its own evaluator as an unexpected exception, one
    of a standard module's operators plainly. */

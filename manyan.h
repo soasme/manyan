@@ -335,6 +335,9 @@ void *manyan_alloc(size_t);   /* zeroed memory that lives as values do: freed by
    the native's, as manyan_throw. */
 ManyanValue *manyan_format(ManyanCall *, const char *fmt, size_t n, const char *const *args);
 ManyanValue *manyan_arg(ManyanCall *, int i);       /* a MANYAN_LAZY native's argument i, evaluated */
+/* Or NULL where it fails, *error then as Java names the exception; an error
+   whose Java class Manyan does not record is raised. */
+ManyanValue *manyan_try_arg(ManyanCall *, int i, const char **error);
 /* A native whose value is not a function of its arguments, or that changes
    anything, such as a file, calls this as it is called: Manyan then keeps
    nothing it computed with it, and computes it again where TLC would. */

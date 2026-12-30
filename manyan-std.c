@@ -664,6 +664,14 @@ static ManyanValue *not_string(const char *op, ManyanValue *v) {
     return exec_record(1, "", 0, message);
 }
 
+/* And of an argument that fails to evaluate. */
+static ManyanValue *bad_argument(const char *op, const char *error) {
+    size_t n = strlen(error) + 100;
+    char *message = manyan_alloc(n);
+    snprintf(message, n, "%s error invalid parameters: %s", op, error);
+    return exec_record(1, "", 0, message);
+}
+
 /* And of options without a charset. */
 static ManyanValue *no_charset(const char *op, ManyanValue *opts) {
     const char *record = manyan_print(opts);
@@ -720,7 +728,9 @@ static ManyanValue *deserialize(ManyanCall *call, ManyanValue **a) {
     (void)a;
     ManyanValue *opts = manyan_arg(call, 1), *format = manyan_field(opts, "format");
     if (!format || manyan_kind(format) != MANYAN_STRING || strcmp(manyan_string_value(format, NULL), "TXT")) return NULL;
-    ManyanValue *file = manyan_arg(call, 0), *charset = manyan_field(opts, "charset");
+    const char *error = NULL;
+    ManyanValue *file = manyan_try_arg(call, 0, &error), *charset = manyan_field(opts, "charset");
+    if (!file) return bad_argument("Deserialize", error);
     if (manyan_kind(file) != MANYAN_STRING) return not_string("Deserialize", file);
     if (!charset) return no_charset("Deserialize", opts);
     if (manyan_kind(charset) != MANYAN_STRING) return not_string("Deserialize", charset);
@@ -792,7 +802,9 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
     (void)a;
     ManyanValue *opts = manyan_arg(call, 2), *format = manyan_field(opts, "format");
     if (!format || manyan_kind(format) != MANYAN_STRING || strcmp(manyan_string_value(format, NULL), "TXT")) return NULL;
-    ManyanValue *payload = manyan_arg(call, 0), *file = manyan_arg(call, 1);
+    const char *error = NULL;
+    ManyanValue *payload = manyan_try_arg(call, 0, &error), *file = payload ? manyan_try_arg(call, 1, &error) : NULL;
+    if (!file) return bad_argument("Serialize", error);
     manyan_io(call, path_of(file));
     ManyanValue *options = manyan_field(opts, "openOptions"), *charset = manyan_field(opts, "charset");
     if (manyan_kind(payload) != MANYAN_STRING) return not_string("Serialize", payload);
