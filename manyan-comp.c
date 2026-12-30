@@ -540,6 +540,7 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
         else place(u, tr, &b, r);
         put(&b, "if (at) { for (int j = 0; j < %lld; j++) d[j] = 0; COPY(d, 0, w, at, %lld); }\nelse for (int j = 0; j < %lld; j++) d[j] = w[j];\n",
             nw, (long long)s->bits, nw);
+        if (r->op == LN_EXCEPT && r->k) put(&b, "d[0] = (d[0] & ~(uint64_t)3) | %lld;\n", (long long)(r->k - 1));   /* [x \in D |-> e]: its tag */
         if (r->op == LN_EXCEPT)
             for (int i = 1; i < r->n; i += 2) {
                 const ManyanCompNode *v = arg(tr, r, i + 1);

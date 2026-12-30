@@ -1,0 +1,24 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Apart is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+g = <<TRUE, FALSE, FALSE, FALSE>>
+
+State 2: <Next line 13, col 9 to line 13, col 56 of module lower_fcn_slots>
+g = <<FALSE, TRUE, FALSE, FALSE>>
+
+State 3: <Next line 13, col 9 to line 13, col 56 of module lower_fcn_slots>
+g = <<TRUE, FALSE, TRUE, FALSE>>
+
+State 4: <Next line 13, col 9 to line 13, col 56 of module lower_fcn_slots>
+g = <<FALSE, FALSE, FALSE, TRUE>>
+
+State 5: <Next line 13, col 9 to line 13, col 56 of module lower_fcn_slots>
+g = <<FALSE, FALSE, TRUE, FALSE>>
+
+State 6: <Next line 13, col 9 to line 13, col 56 of module lower_fcn_slots>
+g = <<FALSE, TRUE, FALSE, TRUE>>
+
+6 states generated, 6 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 6.
+exit 12

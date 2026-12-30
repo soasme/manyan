@@ -27809,6 +27809,9 @@ static LyEnv *ly_let(Expr *e, Ctx c, LyEnv *env) {
 
 /* A call of a LET's definition d with args: its body, its parameters bound
    to them lowered, in the LET's scope; lowered by how. */
+static int ly_unrolled;   /* how deep lowering is in bodies of definitions it unrolls */
+static Ln *ly_if(Ln *g, Ln *a, Ln *b);
+static Ln *ly_fcndef_at(Expr *e, Ctx c, LyEnv *env);
 static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env);
 static Ln *ly_let_call(Def *d, Expr *e, Ctx c, LyEnv *env, Ln *(*how)(Expr *, Ctx, LyEnv *)) {
     LyEnv *p = env;
@@ -27876,9 +27879,12 @@ static int ly_free_let(Expr *e, Ctx c, LyEnv *env, LyEnv **in) {
     return 1;
 }
 
+static Def *ly_free_at[66];   /* ly_free's: at each depth, the function definition it is in */
+
 static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     if (!e) return 1;
     if (depth > 64) return 0;
+    ly_free_at[depth] = NULL;
     switch (e->kind) {
     case K_DECL:
         if (ly_free_vars && e->def->kind == D_VAR && e->def->var_index >= 0 && layouts[e->def->var_index] && !ly_priming && !c.inst) {   /* the state's: an input */
@@ -27916,6 +27922,12 @@ static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
         Ctx at = c;
         LyEnv *within = env;
         if (d->replacement) d = d->replacement, at = (Ctx){NULL, NULL}, within = NULL;   /* the configuration's, of the root module */
+        if (d->kind == D_FCN && !d->replacement && !d->local && !e->n && d->nb == 1 && d->body) {   /* a function definition: its body's, and its domain's */
+            for (int i = 0; i < depth; i++) if (ly_free_at[i] == d) return 0;   /* a recursive one: the engine's */
+            ly_free_at[depth] = d;
+            if (!ly_free(d->bounds[0].set, at, within, in, depth + 1) || !ly_free(d->body, at, within, in, depth + 1)) return 0;
+            break;
+        }
         if (d->replacement || d->kind != D_OP || d->local || (d->native && impure_native(d))) return 0;
         if (!d->native && (d->recursive || !d->body || !ly_free(d->body, at, within, in, depth + 1))) return 0;
         break;
@@ -28017,8 +28029,9 @@ static Ln *ly_known(Expr *e, Ctx c, LyEnv *env) {
     if (expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS) || !ly_free(e, c, env, &in, 0)) return NULL;
     for (LyEnv *q = in; q; q = q->next) if (q->n->op != LN_CONST || q->d->kind == D_VAR) return NULL;
     sigjmp_buf here, *was = ly_fail_to;
+    volatile int unrolled = ly_unrolled;
     ly_fail_to = &here;
-    if (sigsetjmp(here, 0)) { ly_fail_to = was; return NULL; }   /* an error: lowered as it was */
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_unrolled = unrolled; return NULL; }   /* an error: lowered as it was */
     Ln *x = ly_generic(e, c, env);
     ly_fail_to = was;
     return x->op == LN_CONST ? x : NULL;
@@ -28109,8 +28122,10 @@ static Ln **ly_shared;
 static int ly_nshared, ly_sharing;
 static unsigned ly_stamp;   /* the successor the checks run on */
 
+static Def *ly_fcndef(Expr *f, Ctx *c, LyEnv **env);
+static int ly_unrollable(Expr **args, int n, Ctx c, LyEnv *env);
 static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
-    if (d->kind != D_OP || d->native || d->recursive || d->nparams != n || !d->body) return ly_generic(e, c, env);
+    if (d->kind != D_OP || d->native || d->nparams != n || !d->body || (d->recursive && !ly_unrollable(args, n, c, env))) return ly_generic(e, c, env);
     if (ly_sharing && !ly_priming && !n && !c.inst && d->local != 2) {
         for (int i = 0; i < ly_nshared; i++) if (ly_shared_defs[i] == d) return ly_shared[i];
         Ln *x = ly_lower(d->body, c, env);
@@ -28128,10 +28143,27 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
     LyEnv *inner = env;
     for (int i = 0; i < n; i++) {
         LyEnv *p = xcalloc(1, sizeof *p);
-        *p = (LyEnv){d->params[i], ly_lower(args[i], c, env), inner, args[i], c, env, 0};
+        Ln *k = d->recursive ? ly_known(args[i], c, env) : NULL;   /* a known argument: its value, which each level's tests fold */
+        *p = (LyEnv){d->params[i], k ? k : ly_lower(args[i], c, env), inner, args[i], c, env, 0};
         inner = p;
     }
-    return ly_lower(d->body, c, inner);
+    if (!d->recursive) return ly_lower(d->body, c, inner);
+    ly_unrolled++;   /* its arguments known: each level's tests fold (specs/rec-unfold) */
+    Ln *x = ly_lower(d->body, c, inner);
+    ly_unrolled--;
+    return x;
+}
+
+/* A recursive call's arguments, which it is unrolled at: each known, or
+   the name of a definition (its function's applications are unrolled). */
+static int ly_unrollable(Expr **args, int n, Ctx c, LyEnv *env) {
+    if (ly_unrolled > 64) return 0;
+    for (int i = 0; i < n; i++) {
+        Ctx at = c;
+        LyEnv *in = env;
+        if (!ly_fcndef(args[i], &at, &in) && !ly_known(args[i], c, env)) return 0;
+    }
+    return 1;
 }
 
 /* e, a call of d: its body lowered; if that fails, the engine's body over
@@ -28139,10 +28171,10 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
 static Ln *ly_call_or_engine(Def *d, Expr *e, Ctx c, LyEnv *env) {
     sigjmp_buf here, *was = ly_fail_to;
     Ln *at = ly_at;
-    volatile int body = 0, priming = ly_priming;
+    volatile int body = 0, priming = ly_priming, unrolled = ly_unrolled;
     ly_fail_to = &here;
     if (sigsetjmp(here, 0)) {
-        ly_at = at, ly_priming = priming;
+        ly_at = at, ly_priming = priming, ly_unrolled = unrolled;
         if (body++ || d->kind != D_OP || d->native || d->recursive || d->nparams != e->n || !d->body || !e->n) { ly_fail_to = was; return ly_generic(e, c, env); }
         LyEnv *inner = env;
         for (int i = 0; i < e->n; i++) {
@@ -28450,6 +28482,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         return x;
     case X_APPLY:
         if (e->n != 2) return ly_generic(e, c, env);
+        if ((x = ly_fcndef_at(e, c, env))) return x;
         a = ly_lower(e->args[0], c, env);
         if (a->t != LT_P) return ly_generic(e, c, env);
         if (a->l->kind == LY_SEQ) {
@@ -28561,12 +28594,18 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
     }
     case X_IF:
         if ((a = ly_known(e->args[0], c, env)) && a->t == LT_B) return ly_lower(e->args[a->k ? 1 : 2], c, env);   /* the other never runs */
-        x = ln_new(LN_IF, LT_B, 3);
-        x->a[0] = ly_lower_b(e->args[0], c, env);
-        x->a[1] = ly_val(ly_lower(e->args[1], c, env)), x->a[2] = ly_val(ly_lower(e->args[2], c, env));
-        if (x->a[1]->t != x->a[2]->t) x->a[1] = ly_int(x->a[1]), x->a[2] = ly_int(x->a[2]);
-        x->t = x->a[1]->t;
-        return x;
+        return ly_if(ly_lower_b(e->args[0], c, env), ly_val(ly_lower(e->args[1], c, env)), ly_val(ly_lower(e->args[2], c, env)));
+    case X_CASE:   /* the first arm whose guard is true, as gen's: IF g1 THEN e1 ELSE IF ... ELSE OTHER's */
+        x = e->args[e->n - 2] ? NULL : ly_val(ly_lower(e->args[e->n - 1], c, env));
+        for (int i = e->n - (x ? 4 : 2); i >= 0; i -= 2) {
+            if ((a = ly_known(e->args[i], c, env)) && a->t == LT_B) {
+                if (a->k) x = ly_val(ly_lower(e->args[i + 1], c, env));
+                continue;
+            }
+            if (!x) return ly_generic(e, c, env);   /* no arm true: the engine's error */
+            x = ly_if(ly_lower_b(e->args[i], c, env), ly_val(ly_lower(e->args[i + 1], c, env)), x);
+        }
+        return x ? x : ly_generic(e, c, env);
     case X_LET:
         return ly_lower(e->args[0], c, ly_let(e, c, env));
     case K_CALL: {
@@ -28595,6 +28634,58 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
     default:
         return ly_generic(e, c, env);
     }
+}
+
+static Ln *ly_if(Ln *g, Ln *a, Ln *b) {
+    Ln *x = ln_new(LN_IF, LT_B, 3);
+    x->a[0] = g, x->a[1] = a, x->a[2] = b;
+    if (a->t != b->t) x->a[1] = ly_int(a), x->a[2] = ly_int(b);
+    x->t = x->a[1]->t;
+    return x;
+}
+
+/* The function definition f names, f its name or a parameter bound to
+   it (in *c and *env then); NULL where it names none. */
+static Def *ly_fcndef(Expr *f, Ctx *c, LyEnv **env) {
+    while (f->kind == K_BOUND) {
+        LyEnv *p = *env;
+        while (p && p->d != f->def) p = p->next;
+        if (!p || !p->e) return NULL;
+        f = p->e, *c = p->c, *env = p->env;
+    }
+    return f->kind == K_CALL && !f->n && !f->def->replacement && f->def->kind == D_FCN ? f->def : NULL;
+}
+
+/* f[k], f a function definition (or a parameter bound to one) and k known:
+   f's body, its bound names k's, where k is in f's domain; NULL otherwise. */
+static Ln *ly_fcndef_at(Expr *e, Ctx c, LyEnv *env) {
+    Ctx fc = c;
+    LyEnv *fenv = env;   /* where f was written: its body's scope */
+    Def *d = ly_fcndef(e->args[0], &fc, &fenv);
+    if (!d || d->nb != 1 || !d->body || ly_unrolled > 64) return NULL;
+    Ln *k = ly_known(e->args[1], c, env), *dom = ly_known(d->bounds[0].set, fc, fenv);
+    if (!k || !dom || dom->t != LT_ID) return NULL;
+    Value *v = k->t == LT_ID ? lid_v[k->k] : k->t == LT_B ? BOOLV(k->k) : mk_int(k->k);
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors;
+    volatile int in = 0;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset();
+    else in = set_member(v, lid_v[dom->k]);
+    handler = was, silent_errors = silent;
+    Bound *b = &d->bounds[0];
+    if (!in || (b->tuple && (v->kind != V_TUPLE || v->n != b->n))) return NULL;   /* not in its domain, or an error: the engine's */
+    LyEnv *inner = fenv;
+    for (int i = 0; i < b->n; i++) {
+        LyEnv *q = xcalloc(1, sizeof *q);
+        *q = (LyEnv){.d = b->defs[i], .n = ln_value(b->tuple ? v->u.fcn.vals[i] : v), .next = inner};
+        inner = q;
+    }
+    ly_unrolled++;
+    Ln *x = ly_lower(d->body, fc, inner);
+    ly_unrolled--;
+    return x;
 }
 
 /* ---- running lowered code */
@@ -29377,6 +29468,35 @@ static Ln *ly_path(Path *p, Layout *l, Ctx c, LyEnv *env, int var) {
 }
 
 /* What var' = e gives var. */
+/* x' = [p \in D |-> e], D x's domain, in its order: each slot written, p
+   its key; NULL where it is not, or its slots do not lower. */
+static Ln *ly_fcn_slots(Expr *e, Ctx c, LyEnv *env, int var) {
+    Layout *l = layouts[var];
+    if (e->nb != 1 || e->bounds[0].n != 1 || e->bounds[0].tuple || l->n > 256 || !l->n) return NULL;
+    Ln *dom = ly_known(e->bounds[0].set, c, env);
+    Value *d = dom && dom->t == LT_ID && is_set(lid_v[dom->k]) ? enumerate(lid_v[dom->k]) : NULL;
+    if (!d || d->n != l->n) return NULL;
+    for (int j = 0; j < l->n; j++) if (!veq(d->u.set.elems[j], l->univ->u.set.elems[j])) return NULL;
+    sigjmp_buf here, *was = ly_fail_to;
+    volatile int unrolled = ly_unrolled;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_unrolled = unrolled; return NULL; }
+    Ln *x = ln_new(LN_EXCEPT, LT_P, 1 + 2 * l->n), *base = ln_new(LN_VAR, LT_P, 0);
+    base->k = var, base->l = l;
+    x->a[0] = base, x->l = l;
+    x->k = 1 + (interval_domain(lid_v[dom->k], e->bounds, 1) ? 1 : 2);   /* its tag, as fcn_in_full's ("TNFR"), plus 1 */
+    for (int j = 0; j < l->n; j++) {
+        Ln *t = ln_new(LN_TARGET, LT_P, 0);
+        t->k = var, t->l = l;
+        LyEnv *b = xcalloc(1, sizeof *b);
+        *b = (LyEnv){.d = e->bounds[0].defs[0], .n = ln_value(d->u.set.elems[j]), .next = env};
+        x->a[1 + 2 * j] = ly_apply(t, b->n);
+        if ((x->a[2 + 2 * j] = ly_val(ly_lower(e->args[0], c, b)))->t == LT_P) ly_fail();
+    }
+    ly_fail_to = was;
+    return x;
+}
+
 static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     Layout *l = layouts[var];
     if (e->kind == K_CALL && !e->def->replacement && l->kind == LY_SEQ && ((e->def->native == n_append && e->n == 2) || (e->def->native == n_tail && e->n == 1))) {
@@ -29420,6 +29540,8 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
         }
         return x;
     }
+    Ln *slots = e->kind == X_FCN && l->kind == LY_FCN ? ly_fcn_slots(e, c, env, var) : NULL;
+    if (slots) return slots;
     if (e->kind == K_CUP && l->kind == LY_SUBSET) {
         Ln *base = ly_lower(e->args[0], c, env);
         Expr *add = e->args[1];
@@ -29557,7 +29679,7 @@ static LyAct *ly_lower_action(Action *a) {
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     LyAct *volatile r = NULL;
-    ly_nslots = 0, ly_at = NULL, ly_priming = 0;
+    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_unrolled = 0;
     ly_why = xrealloc(ly_why, sizeof(int) * (size_t)nactions * 2);
     ly_why[a - actions] = 0;
     ly_fail_kind = -1;
@@ -29839,6 +29961,7 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
         LyPlace p = ly_place(r->op == LN_EXCEPT || r->op == LN_WITH ? r->a[0] : r);
         if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
         else memcpy(w, p.w, sizeof(uint64_t) * n);   /* a variable's words, whole, the bits past it clear */
+        if (r->op == LN_EXCEPT && r->k) w[0] = (w[0] & ~(uint64_t)3) | (uint64_t)(r->k - 1);   /* [x \in D |-> e]: its tag */
         if (r->op == LN_EXCEPT)
             for (int i = 1; i < r->n; i += 2) {
                 LyPlace t = ly_place(r->a[i]);
@@ -30114,7 +30237,7 @@ static __attribute__((noinline)) int ly_invariants_lower_now(void) {
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     int i = 0;
-    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_fail_kind = -1, ly_sharing = 1;
+    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_fail_kind = -1, ly_sharing = 1, ly_unrolled = 0;
     if (sigsetjmp(here, 0)) ly_inv_why[0] = i, ly_inv_why[1] = ly_fail_line, ly_inv_why[2] = ly_fail_kind;
     else
         for (; i < nconstraints + ninvariants + naction_props; i++) {
@@ -30503,7 +30626,7 @@ static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
     LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_widened);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_free_at); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
