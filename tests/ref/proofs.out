@@ -70,7 +70,7 @@ deadlock proved
 Primed
 not proved: Next in the next-state action is not of the fragment
 Forms
-invariant Inv not proved: h is not of the fragment
+invariant Inv proved as written
 invariant Small proved as written
 scope/Trailing
 invariant Two proved as written
