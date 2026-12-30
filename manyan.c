@@ -31511,6 +31511,7 @@ static int init_emit(void) {
         violation = check_initial(st);
         return violation != 0;
     }
+    if (ly_inferring && !ly_comp_wait) ly_infer_due();   /* an Init of many states: those after 0.2 s stored packed, not packed again as each is expanded */
     StateId idx = add_state(st, fp, -1, -1, 1);
     keep_made(idx, st);
     if (dump_file) dump_node(idx, st, NULL);
