@@ -359,7 +359,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.worldVal?_sound Spec.Model.scopeOf_substConsts
 #assert_axioms Spec.Model.scopeOf_overConsts Spec.Model.scopeOf_writtenConsts
 #assert_axioms Spec.Model.scopeOf_ops Spec.Model.written_ops_in Spec.Model.flatOk?_at Spec.Model.den_lets
-#assert_axioms Spec.Model.opOf_fixed Spec.Model.solution_fixed
+#assert_axioms Spec.Model.opOf_fixed Spec.Model.knotFn_fixed Spec.Model.solution_fixed
+#assert_axioms Spec.Model.unf?_sound
 #assert_axioms Spec.Model.written_invariant_holds Spec.Model.written_invariant_violated
 #assert_axioms Spec.Model.written_deadlock_reached Spec.Model.written_deadlock_free
 #assert_axioms Spec.Model.written_property_holds_model
