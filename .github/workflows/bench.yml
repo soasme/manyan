@@ -41,7 +41,7 @@ jobs:
         run: |
           base=${BASE:-$(git tag --list 'v[0-9]*' --sort=-v:refname --no-contains HEAD | head -n 1)}
           git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
-          sudo apt-get install -y -qq valgrind
+          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind
           # both without PGO first, whose profile would move the instruction counts
           for dir in . "$RUNNER_TEMP/base"; do
             make -C "$dir" manyan PGO_TOOLS=
