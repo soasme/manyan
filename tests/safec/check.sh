@@ -9,20 +9,25 @@ safecc=$1
 cd "$(dirname "$0")/../.."
 file=manyan-cli.c
 
-check() { "$safecc" -fsyntax-only -fsafe-c-bounds=proven -std=c11 "$@" "$file"; }
-echo "safecc $file"
+# safecc stops at the errors of one stage, before the later checks: a short list
+# of errors is not all of them. Every configuration runs, and any error fails.
+failed=0
+check() {
+    echo "safecc $file $*"
+    "$safecc" -fsyntax-only -fsafe-c-bounds=proven -std=c11 -ferror-limit=0 "$@" "$file" || failed=1
+}
 check
 # What a MANYAN_DEPS build adds: needs libcurl's and libarchive's headers.
-echo "safecc $file -DMANYAN_DEPS"
 check -DMANYAN_DEPS
 for os in _WIN32 __APPLE__; do
     if grep -q "^$os $file\$" tests/safec/hand-reviewed.txt; then
         echo "$file as $os: left to review by hand"
     else
-        echo "safecc $file -D$os"
         check "-D$os"
     fi
 done
+
+[ "$failed" = 0 ] || { echo "check.sh: safecc failed" >&2; exit 1; }
 
 object=$(mktemp)
 trap 'rm -f "$object"' EXIT
