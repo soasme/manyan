@@ -58,6 +58,14 @@ a wrong reference passes wrong checkers.
   `make mutants-sem`, `make fuzz-sem`, `make fuzz-model`) gate pushes as
   Manyan's tests do.
 
+## Design before build
+
+* A new feature gets its design spec before its implementation:
+  `specs/FEATURE/Module.tla`, with configs whose invariants are the
+  feature's user-visible guarantees, and a row in `specs/README.md`. It
+  lands first; the implementation PR links it.
+* `make test-specs` and `make test-specs-tlc` must pass (CI: `specs.yml`).
+
 ## Specular analysis
 
 [Specular](https://github.com/specular-org/Specular) models the search
@@ -109,7 +117,8 @@ reaches: workers, `-coordinator`/`-join`, `-metadir`, checkpoints,
 * Before tagging and pushing a release, re-measure `docs/benchmark.md` at the
   release commit on CI (`gh workflow run bench.yml --ref <release branch>`,
   which runs `make bench`) and commit the report it gives.
-  Stop at any bench issue (a regression against the last report, a wrong or
+  Stop at any bench issue (a regression against the release before, which the
+  report times on the same machine, a wrong or
   failing program, an engine that cannot be measured) and report it instead
   of tagging.
 * Bump SCHEDULED_REF and FUZZTLA_REV in .github/workflows/fuzztla.yml.

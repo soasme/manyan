@@ -1,6 +1,5 @@
 "Serialize error writing to the file: java.nio.file.NoSuchFileException: /nonexistent/o"
 "Serialize error writing to the file: java.nio.file.FileAlreadyExistsException: ex"
-"Serialize error writing to the file: java.nio.file.FileSystemException: dir: Is a directory"
 "Serialize error writing to the file: java.nio.file.NoSuchFileException: none"
 Finished computing initial states: 0 distinct states generated.
 Model checking completed. No error has been found.

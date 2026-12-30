@@ -103,6 +103,10 @@ def trace(out):
     return len(re.findall(r"^State \d+:", out, re.M))
 
 
+def estimates(out):
+    return re.findall(r"^  (?:calculated|based on).*", out, re.M)
+
+
 def held(err):
     return [int(x) for x in re.findall(r"partition \d+ of \d+ held (\d+) states", err)]
 
@@ -111,9 +115,12 @@ with tempfile.TemporaryDirectory() as d:
     model(d, "Full", "a + b + c < 1000")
     status, out = alone(d, "Full")
     check(status == 0 and "32768 distinct" in out, out)
+    check(len(estimates(out)) == 2, out)   # the closest two fingerprints too (#1661)
     for n in (1, 2, 3, 4):
         s, o, e = partitioned(d, "Full", n)
         check(s == 0 and counts(o) == counts(out), f"{n} partitions: {s}\n{o}{e}")
+        # the closest two are in different partitions for some n, which are no ranges of fp
+        check(estimates(o) == estimates(out), f"{n} partitions: {estimates(o)}, not {estimates(out)}")
         check(sum(held(e)) == 32768 and len(held(e)) == n and "coordinator held 1 states" in e, e)
         check(n == 1 or max(held(e)) < 32768 // n * 2, f"uneven: {held(e)}")
     s, o, e = partitioned(d, "Full", 3, joins=[["-workers", "3"]])
@@ -123,6 +130,12 @@ with tempfile.TemporaryDirectory() as d:
     check(s == 123 and "partition 1 of 1 is full" in e and "No error" not in o, f"full: {s}\n{o}{e}")
     s, o, e = partitioned(d, "Full", 4, "-fpmem", "262144")
     check(s == 0 and counts(o) == counts(out), f"four in budget: {s}\n{o}{e}")
+    # stopped by -timeout: the partitions' states are counted, as of the last level (#1670)
+    model(d, "Big", "TRUE", top=200)
+    s, o, e = partitioned(d, "Big", 2, "-timeout", "3")
+    found = re.search(r"(\d+) distinct states found, (\d+) states left on queue", o)
+    check(s != 0 and "ran out of time" in o and found, f"-timeout: {s}\n{o}{e}")
+    check(int(found[1]) > 1000 and int(found[2]) < int(found[1]), f"-timeout counts {found[0]}")
     # errors: the plain run's status and trace length, the same each run
     wrong = {
         "Invariant": dict(inv="a + b + c < 25"),

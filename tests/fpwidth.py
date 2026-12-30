@@ -57,6 +57,18 @@ def main():
                 for more in [], ["-metadir", "m", "-fpmem", "262144"]:
                     got = run(cut, d, name, "-fpwidth", width, *more)
                     check(got == N + 1, f"{name}, cut, -fpwidth {width} {more}: {got} states")
+        # each further bit halves the estimate of a collision (#1662): TLC has
+        # no -fpwidth, so this is its formula over 2^width
+        Path(d, "Grid.tla").write_text("---- MODULE Grid ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n"
+                                      "Next == \\/ x < 99 /\\ x' = x + 1 /\\ y' = y\n        \\/ y < 99 /\\ y' = y + 1 /\\ x' = x\n====\n")
+        Path(d, "Grid.cfg").write_text("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
+        for width in 64, 96, 128:
+            out = subprocess.run([manyan, "-fpwidth", str(width), "Grid"], cwd=d, capture_output=True, text=True).stdout
+            generated, distinct = map(int, re.search(r"^(\d+) states generated, (\d+) distinct", out, re.M).groups())
+            said = float(re.search(r"calculated \(optimistic\):  val = (\S+)", out)[1])
+            want = distinct * (generated - distinct) / 2.0 ** width
+            check(abs(said - want) <= want * 0.06, f"-fpwidth {width}: {said}, not {want:.2g}")
+            check("based on the actual" not in out, out)   # too small to show, as at 64 bits
         got = run(cut, d, "Live", "-fpwidth", "128")
         check(got == N + 1, f"Live, cut, -fpwidth 128: {got} states")
         for bad in "65", "x":
