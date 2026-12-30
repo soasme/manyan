@@ -115,31 +115,31 @@ __unsafe static CliBlock *_Nullable cli_unlink(void *p) { __unsafe {
     return b;
 }}
 
-__unsafe static void *cli_alloc(size_t n) {
+__unsafe static void *_Owned cli_alloc(size_t n) {
     if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
     return cli_link(allocated(malloc(sizeof(CliBlock) + n)));
 }
-__unsafe static void *cli_calloc(size_t n, size_t size) {
+__unsafe static void *_Owned cli_calloc(size_t n, size_t size) {
     if (size && n > SIZE_MAX / size) allocated(NULL);
     return memset(cli_alloc(n * size), 0, n * size);
 }
-__unsafe static void *cli_realloc(void *p, size_t n) {
+__unsafe static void *_Owned cli_realloc(void *_Owned _Nullable p, size_t n) {
     if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
     return cli_link(allocated(realloc(cli_unlink(p), sizeof(CliBlock) + n)));
 }
-__unsafe static void cli_free(void *p) { free(cli_unlink(p)); }
+__unsafe static void cli_free(void *_Owned _Nullable p) { free(cli_unlink(p)); }
 __unsafe static void cli_release(void) { __unsafe {
     while (cli_blocks.link.next != &cli_blocks) cli_free(__unsafe_forge_bidi_indexable(void *, (uintptr_t)cli_blocks.link.next + sizeof(CliBlock), 1));
 }}
 
-__unsafe static char *cli_strndup(const char *s, size_t n) { __unsafe {
+__unsafe static char *_Owned cli_strndup(const char *s, size_t n) { __unsafe {
     size_t length = strnlen(s, n);
     char *p = __unsafe_forge_bidi_indexable(char *, cli_alloc(length + 1), length + 1);
     memcpy(p, __unsafe_forge_bidi_indexable(const char *, s, length), length);
     p[length] = 0;
     return p;
 }}
-static char *cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
+static char *_Owned cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
 
 /* A growable byte buffer; s is its owner's to free. */
 typedef struct { char *s; size_t n, cap; } CliBuf;
