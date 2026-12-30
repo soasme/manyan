@@ -174,24 +174,6 @@ theorem flatMapM_ok {α β} {f : α → M (List β)} : ∀ {l : List α} {r}, l.
         · obtain ⟨r', hr', hsub⟩ := flatMapM_ok hl x hx
           exact ⟨r', hr', fun y hy => List.mem_append_right _ (hsub y hy)⟩
 
-theorem flatMapM_mem {α β} {f : α → M (List β)} : ∀ {l : List α} {r}, l.flatMapM f = .ok r →
-    ∀ y ∈ r, ∃ x ∈ l, ∃ r', f x = .ok r' ∧ y ∈ r'
-  | [], r, h, y, hy => by
-    rw [show ([] : List α).flatMapM f = .ok [] from rfl] at h; cases h; cases hy
-  | a :: l, r, h, y, hy => by
-    rw [List.flatMapM_cons] at h
-    cases ha : f a with
-    | error => rw [ha] at h; cases h
-    | ok ra =>
-      cases hl : l.flatMapM f with
-      | error => rw [ha, hl] at h; cases h
-      | ok rl =>
-        rw [ha, hl] at h; cases h
-        rcases List.mem_append.1 hy with hy | hy
-        · exact ⟨a, .head _, ra, ha, hy⟩
-        · obtain ⟨x, hx, r', h1, h2⟩ := flatMapM_mem hl y hy
-          exact ⟨x, .tail _ hx, r', h1, h2⟩
-
 theorem strictAll_false {q : Val → M Bool} : ∀ {l : List Val},
     strictAll (l.map q) = .ok false → ∃ v ∈ l, q v = .ok false
   | [], h => by simp [strictAll, bind, Except.bind, pure, Except.pure] at h

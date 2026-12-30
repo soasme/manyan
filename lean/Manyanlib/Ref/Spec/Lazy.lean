@@ -903,6 +903,16 @@ unevaluated, as `\in` answers of it, and infinite where ref says so. -/
 def SetRep (M : Model U) (ι : _root_.String → U) (w : World) (K : _root_.Nat) (v : Val) (S : U) : Prop :=
   Rep M ι v S ∨ ((∃ L, v = .lazy L) ∧ v.isSet ∧ MemRep M ι w K v S ∧ ∀ L, v = .lazy L → L.infinite → M.Infinite S)
 
+omit h in
+/-- A value standing for a set that has nothing kept unevaluated is as every model has it. -/
+theorem SetRep.rep_of_ground {v : Val} {S : U} (r : SetRep M ι w K v S) (g : Ground v) : Rep M ι v S :=
+  r.resolve_right fun ⟨⟨_, e⟩, _⟩ => by subst e; cases g
+
+omit h in
+/-- A value standing for a set that `ground` finds none kept unevaluated in is `Ground`. -/
+theorem SetRep.ground_of_ground {v : Val} {S : U} (r : SetRep M ι w K v S) (g : v.ground = true) : Ground v :=
+  r.elim (·.1) fun ⟨⟨L, e⟩, _⟩ => by subst e; simp [Val.ground] at g
+
 theorem SetRep.memRep (hι : M.Fresh ι) {v : Val} {S : U} (r : SetRep M ι w K v S) : MemRep M ι w K v S :=
   r.elim (memRep_of_rep h hι) (·.2.2.1)
 
@@ -1642,6 +1652,30 @@ each value for one of them, and each of them stood for by one. -/
 def SetsRep (M : Model U) (ι : _root_.String → U) (w : World) (K : _root_.Nat) (vs : List Val) (X : U) : Prop :=
   (∀ v ∈ vs, ∃ Y, M.holds (M.mem Y X) ∧ SetRep M ι w K v Y) ∧ ∀ Y, M.holds (M.mem Y X) → ∃ v ∈ vs, SetRep M ι w K v Y
 
+/-- A set of values standing for sets, none kept unevaluated, is the set of their sets. -/
+theorem SetsRep.rep_of_ground {out : List Val} {X : U}
+    (rs : SetsRep M ι w K out X) (g : Ground (.set out)) : Rep M ι (.set out) X := by
+  cases g with
+  | set gu =>
+  have rep : ∀ u ∈ out, ∃ Y, M.holds (M.mem Y X) ∧ Rep M ι u Y := fun u hu => by
+    obtain ⟨Y, hY, r⟩ := rs.1 u hu
+    exact ⟨Y, hY, r.rep_of_ground (gu u hu)⟩
+  refine ⟨.set gu, wf_set.2 fun u hu => ?_, ?_⟩
+  · obtain ⟨Y, -, r⟩ := rep u hu
+    exact r.2.1
+  · rw [ofVal_set]
+    refine ext h fun z => ?_
+    rw [holds_mem_enum h]
+    constructor
+    · intro hz
+      obtain ⟨u, hu, r⟩ := rs.2 z hz
+      exact List.mem_map.2 ⟨u, hu, ((r.rep_of_ground (gu u hu)).2.2).symm⟩
+    · intro hz
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hz
+      obtain ⟨Y, hY, r⟩ := rep u hu
+      rw [← r.2.2]
+      exact hY
+
 theorem memRep_union (hι : M.Fresh ι) {vs : List Val} {X : U} (r : SetsRep M ι w K vs X) :
     MemRep M ι w (K + 1) (.lazy (.union vs)) (M.UNION X) := fun n hn z t gz wz e => by
   cases n with
@@ -1805,6 +1839,80 @@ theorem eq_setRep (hι : M.Fresh ι) {k : _root_.Nat} {a b : Val} {A B : U} {r :
   · obtain ⟨⟨L, rfl⟩, hs, -⟩ := ra
     obtain ⟨⟨L', rfl⟩, hs', -⟩ := rb
     exact absurd e (equal_lazy_lazy hs hs')
+
+/-- `\in` of a value standing for a set, in a set of values standing for sets (`SetsRep`), where ref answers, is as
+every model has it: `=` finds the value equal to one of them just when the sets are one (`eq_setRep`). -/
+theorem SetsRep.mem (hι : M.Fresh ι) {n : _root_.Nat} {u : Val} {Y X : U} {out : List Val} {b : Bool}
+    (ru : SetRep M ι w K u Y) (rs : SetsRep M ι w K out X) (e : (tie Oracle.exec w n).mem u (.set out) = .ok b) :
+    Rep M ι (.bool b) (M.mem Y X) := by
+  cases n with
+  | zero => exact (tie_mem_zero e).elim
+  | succ k =>
+    rw [tie_mem_succ] at e
+    unfold Ctx.member at e
+    cases b
+    · refine rep_of_holds (isBool_mem h) ⟨fun hm => ?_, fun hf => by cases hf⟩
+      obtain ⟨v, hv, rv⟩ := rs.2 Y hm
+      have ev := anyOf_false e _ (List.mem_map_of_mem (f := (tie Oracle.exec w k).eq u) hv)
+      exact (holds_of_rep (eq_setRep h hι ru rv ev)).1 (holds_eq.2 rfl)
+    · refine rep_of_holds (isBool_mem h) ⟨fun _ => rfl, fun _ => ?_⟩
+      obtain ⟨m, hm, em⟩ := anyOf_true e
+      obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm
+      obtain ⟨Y', hY, rv⟩ := rs.1 v hv
+      have hq := holds_eq.1 ((holds_of_rep (eq_setRep h hι ru rv em)).2 rfl)
+      exact hq ▸ hY
+
+/-- `=` of two enumerated sets of values standing for sets, where ref answers, is as every model has it: the
+sets of sets are one. Where a member is kept unevaluated, `=` asks `\in` of each member of one in the other; where
+none is, `eq_rep` has it. -/
+theorem SetsRep.eq (hι : M.Fresh ι) {n : _root_.Nat} {o₁ o₂ : List Val} {X₁ X₂ : U} {r : Bool}
+    (r₁ : SetsRep M ι w K o₁ X₁) (r₂ : SetsRep M ι w K o₂ X₂)
+    (e : (tie Oracle.exec w n).eq (.set o₁) (.set o₂) = .ok r) : Rep M ι (.bool r) (M.eq X₁ X₂) := by
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+  | succ j =>
+  have e0 := e
+  change (tie Oracle.exec w j).equal (.set o₁) (.set o₂) = .ok r at e
+  by_cases hg : (o₁.all Val.ground && o₂.all Val.ground) = true
+  · have rep : ∀ {o X}, SetsRep M ι w K o X → o.all Val.ground = true → Rep M ι (.set o) X := fun {o X} rs g => by
+      refine SetsRep.rep_of_ground h rs (.set fun u hu => ?_)
+      obtain ⟨Y, -, ru⟩ := rs.1 u hu
+      exact SetRep.ground_of_ground ru (List.all_eq_true.1 g u hu)
+    simp only [Bool.and_eq_true] at hg
+    exact eq_rep h hι (rep r₁ hg.1) (rep r₂ hg.2) e0
+  · rw [Ctx.equal_set] at e
+    simp only [Bool.not_eq_true] at hg
+    simp only [hg, Bool.not_false, Bool.or_true, ↓reduceIte] at e
+    cases r
+    · obtain ⟨m, hm, em⟩ := allOf_false e
+      refine rep_of_holds isBool_eq ⟨fun hq => ?_, fun hf => by cases hf⟩
+      simp only [List.mem_cons, List.mem_append, List.mem_map] at hm
+      rcases hm with (rfl | ⟨u, hu, rfl⟩) | ⟨v, hv, rfl⟩
+      · cases em
+      · obtain ⟨Y, hY, ru⟩ := r₁.1 u hu
+        have := holds_of_rep (SetsRep.mem h hι ru r₂ em)
+        rw [← holds_eq.1 hq] at this
+        exact absurd (this.1 hY) (by simp)
+      · obtain ⟨Y, hY, rv⟩ := r₂.1 v hv
+        have := holds_of_rep (SetsRep.mem h hι rv r₁ em)
+        rw [holds_eq.1 hq] at this
+        exact absurd (this.1 hY) (by simp)
+    · have hall := allOf_true e
+      refine rep_of_holds isBool_eq ⟨fun _ => rfl, fun _ => holds_eq.2 (ext h fun z => ⟨fun hz => ?_, fun hz => ?_⟩)⟩
+      · obtain ⟨u, hu, ru⟩ := r₁.2 z hz
+        exact (holds_of_rep (SetsRep.mem h hι ru r₂ (hall _ (by simp only [List.mem_cons, List.mem_append, List.mem_map]; exact .inl (.inr ⟨u, hu, rfl⟩))))).2 rfl
+      · obtain ⟨v, hv, rv⟩ := r₂.2 z hz
+        exact (holds_of_rep (SetsRep.mem h hι rv r₁ (hall _ (by simp only [List.mem_cons, List.mem_append, List.mem_map]; exact .inr ⟨v, hv, rfl⟩)))).2 rfl
+
+/-- `=` of two enumerated sets of sets, each member standing for one, where ref answers: TRUE just when they
+are one. -/
+theorem setsRep_eq (hι : M.Fresh ι) {n : _root_.Nat} {o₁ o₂ : List Val} {X₁ X₂ : U} {b : Bool}
+    (r₁ : SetsRep M ι w K o₁ X₁) (r₂ : SetsRep M ι w K o₂ X₂)
+    (e : (tie Oracle.exec w n).strict2 "=" (.set o₁) (.set o₂) = .ok (.bool b)) : b = true ↔ X₁ = X₂ := by
+  rw [strict2_eq] at e
+  obtain ⟨r, er, hr⟩ := bool_map_ok e
+  obtain rfl := Val.bool.inj hr
+  exact (holds_of_rep (SetsRep.eq h hι r₁ r₂ er)).symm.trans holds_eq
 
 /-- So of a domain kept unevaluated: `=` finds a function's domain apart
 from it, or `\A` over it leaves it open. -/
