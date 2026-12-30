@@ -4569,7 +4569,7 @@ static void bk_list_all(void) {
         return;
     }
     for (int i = 0; i < c->n; i++) {
-        const char *name = c->keys[i];
+        const char *name = c->keys[i]->s;
         CliJson *versions = c->v[i];
         if (!bk_word(name) || versions->kind != 'o') continue;
         const char **here = NULL;
@@ -4579,9 +4579,9 @@ static void bk_list_all(void) {
             int built = 0;
             for (int b = 0; builds->kind == 'a' && b < builds->n; b++)
                 built |= cli_json_str(cli_json_get(builds->v[b], "sha256"), bk_target()) != NULL;
-            if (!built || !bk_word(versions->keys[k])) continue;
+            if (!built || !bk_word(versions->keys[k]->s)) continue;
             here = cli_realloc(here, sizeof *here * (size_t)(n + 1));
-            here[n++] = versions->keys[k];
+            here[n++] = versions->keys[k]->s;
         }
         if (n > 1) qsort(here, (size_t)n, sizeof *here, bk_newer);
         BkList have = bk_installed(name);
