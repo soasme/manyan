@@ -1192,14 +1192,14 @@ Not supported, by decision, each for the reason given:
   Manyan the same ones each time (with `-minimize`, Manyan checks only once
   the search ends; with `-lncheck final` only a finite counterexample stops
   it). A violation the first check finds is not reported there
-  but at 4096 states, so that an invariant or a deadlock failing before is
+  but at 8192 states, so that an invariant or a deadlock failing before is
   reported instead, as TLC reports it where no progress report has come. A violation is looked for during the search only where every
   property and fairness condition depends on the states alone: with one that
   reads `TLCGet` or `TLCSet`, draws a random value or prints, Manyan checks
   them once the search ends, as a state not yet expanded has no
   `TLCGet("queue")` to give. A model that violates a liveness property, and
   an invariant or a deadlock in a state the search would expand only after the
-  report (past 4096 states, where the property breaks among the first 1024),
+  report (past 8192 states, where the property breaks among the first 1024),
   is reported for the property, where TLC ending before its first progress
   report reports the other; `-lncheck final` reports the same as TLC. A check that
   never ends otherwise, as one with `-continue` reporting a

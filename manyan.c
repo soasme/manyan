@@ -45409,13 +45409,14 @@ static int64_t live_level_set(void) {   /* MANYAN_LIVE_LEVEL's, or 0 */
 }
 
 /* The states expanded at which the violations are next looked for during the
-   search: 1024, then from 2^20 at each four times as many, or at 4096 where
+   search: 1024, then from 2^20 at each four times as many, or at 8192 where
    the first check held one. MANYAN_LIVE_LEVEL, for the tests, is the first
    instead, then each four times as many, and none is held. */
 static int64_t live_due(void) {
     int64_t set = live_level_set(), next = 4 * (int64_t)live_checked;
     if (!live_checked) return set > 0 ? set : 1024;
-    return set > 0 || live_held || next > 1 << 20 ? next : 1 << 20;
+    if (live_held) return 8192;
+    return set > 0 || next > 1 << 20 ? next : 1 << 20;
 }
 
 static void live_watch(int n) {
@@ -45430,8 +45431,10 @@ static void live_watch(int n) {
        finds one long before a slow search ends, then from 2^20: a check at
        4096 or 16384 costs a small model that holds up to half its search
        again (#1963). TLC's workers check the invariants as they go and its
-       first report comes after 3 s, so a violation found at 1024 is held, and
-       reported at 4096 if no invariant or deadlock fails before (#1989). By
+       first check of the properties comes after 3 s, so a violation found at
+       1024 is held, and reported at 8192 if no invariant or deadlock fails
+       before (#1989): in 4 of 5 of the arena's models with a PROPERTY that
+       TLC runs for 3 s, it has expanded at most that many by then. By
        the states and not the clock, so that a model reports the same
        violation each time. Not with -minimize, whose shortest counterexample
        is the whole graph's. */

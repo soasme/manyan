@@ -1,7 +1,7 @@
 ---- MODULE violation_before_invariant ----
 \* A liveness property and an invariant are both violated: the behaviour
 \* that breaks the property is among the first 1024 states, the invariant's
-\* state past the 4096 where Manyan reports what it found there (#1307,
+\* state past the 8192 where Manyan reports what it found there (#1307,
 \* #1989), as TLC does where a progress report comes first.
 \* semantics: TLC checks liveness by the clock, and ends this small search before its first check: it reports the invariant
 EXTENDS Naturals

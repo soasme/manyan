@@ -1,7 +1,7 @@
 ---- MODULE violation_early_fast_paxos ----
 \* tlaplus/Examples' SimplifiedFastPaxos (59fd4c8, MIT) with a property it
 \* violates, on fewer replicas: successors are slow to compute (#1307). Its
-\* 1563 states end before the 4096 where a violation the check at 1024 found
+\* 1563 states end before the 8192 where a violation the check at 1024 found
 \* is reported (#1989), so it is reported once the search ends.
 EXTENDS FastPaxos
 ScoutP == FastTypeOK ~> ~FastTypeOK

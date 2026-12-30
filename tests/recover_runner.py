@@ -69,10 +69,10 @@ PInit == x \\in 0..999 /\\ y = 0 /\\ w = 0 /\\ z = {}
 PNext == y < 50 /\\ ~(x = 0 /\\ y = 26) /\\ y' = y + 1 /\\ UNCHANGED <<x, w, z>>
 PSpec == PInit /\\ [][PNext]_vars /\\ WF_vars(PNext)
 Reaches == <>(y = 50)
-\\* a violation the first check holds, reported at 4096 states: recovered between
+\\* a violation the first check holds, reported at 8192 states: recovered between
 \\* the two, too (#1989)
-HInit == x \\in 1..100 /\\ y = 0 /\\ w = 0 /\\ z = {}
-HNext == y < 100 /\\ ~(x = 1 /\\ y = 5) /\\ y' = y + 1 /\\ UNCHANGED <<x, w, z>>
+HInit == x \\in 1..300 /\\ y = 0 /\\ w = 0 /\\ z = {}
+HNext == y < 100 /\\ ~(x = 1 /\\ y = 1) /\\ y' = y + 1 /\\ UNCHANGED <<x, w, z>>
 HSpec == HInit /\\ [][HNext]_vars /\\ WF_vars(HNext)
 HReaches == <>(y = 100)
 ====
@@ -98,7 +98,7 @@ CASES = [  # the config, the options checkpointing, the checkpoint killed after,
     ("invariant", EVERY + ["-gzip"], "gzip", []),   # or one gzip stops compressing
     ("counted", EVERY, 40, []),
     ("prefix", EVERY, 60, []),   # past the checks of liveness at 2000 and 8000 states
-    ("held", EVERY, 20, []),   # past the check at 1024 states, before the one at 4096
+    ("held", EVERY, 7, []),   # past the check at 1024 states, before the one at 8192
     ("big", EVERY + ["-strict", "-metadir", "meta", "-workers", "2"], 10, ["-strict", "-metadir", "meta"]),
     ("deadlock", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),   # no report before the end, however slow
     ("leads", EVERY + ["-coverage", "999"], 40, ["-coverage", "999"]),
