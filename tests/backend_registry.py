@@ -9,6 +9,7 @@ import hashlib
 import http.server
 import json
 import os
+import random
 import shutil
 import ssl
 import subprocess
@@ -274,6 +275,10 @@ def entries(m, sites):
     publish(a, one, jar, foreign, good, dict(good, format="zip"), dict(good, target="plan9-mips"),
             dict(good, checker="only-zip", format="zip"))
     reg = ["-backend-registry", a.url]
+    checker = Path(__file__).parent / "backend-registry-conformance" / "run.sh"
+    conforms = lambda: subprocess.run([checker, a.url], env=m.env, capture_output=True, text=True, timeout=300)
+    p = conforms()
+    check(p.returncode == 0, "the test registry does not conform:\n" + p.stdout + p.stderr)
     m.run("-backend", "one", "Spec", *reg)
     m.run("-backend", "odd", "Spec", *reg)
     m.run("-backend", "g", "Spec", *reg)
@@ -318,6 +323,62 @@ def entries(m, sites):
         m.run("-backend-install", "g", *reg, status=255, says=["nothing installed"])
 
 
+def trace(m, sites):
+    """Installs over random registries, pins and locks, each the one
+    specs/backend-registry allows: Listed, Verified, FirstWins, SkipDown
+    never, LockFirst."""
+    rng = random.Random(1898)
+    regs = [sites("t1"), sites("t2")]
+    builds = [entry(regs[0], "tlc", "1.0.0", extra=b) for b in (b"one", b"two")]
+    files = [(regs[0].root / e["url"]).read_bytes() for e in builds]
+    d = project(m, "trace", *regs)
+    closed = "http://127.0.0.1:1/"
+    seen = set()
+    for step in range(60):
+        listing = [sorted(rng.sample([0, 1], rng.choice([0, 1, 1, 2]))) for _ in regs]
+        up = [rng.random() < 0.8 for _ in regs]
+        evil = [rng.random() < 0.2 for _ in regs]
+        pin = rng.choice([None, 0, 1])
+        lock = rng.choice([None, 0, 1])
+        order = rng.choice([(0, 1), (1, 0)])
+        for r, site in enumerate(regs):
+            for b, e in enumerate(builds):
+                (site.root / e["url"]).write_bytes(b"other" if evil[r] else files[b])
+            publish(site, *[builds[b] for b in listing[r]])
+        url = lambda r: regs[r].url if up[r] else closed
+        manifest = {"tlasm": 1, "registries": [url(r) for r in order]}
+        if pin is not None:
+            manifest["backends"] = {"tlc": {"version": "1.0.0", "sha256": {TARGET: builds[pin]["sha256"]}}}
+        (d / "tlasm.json").write_text(json.dumps(manifest))
+        (d / "tlasm.lock").unlink(missing_ok=True)
+        if lock is not None:
+            (d / "tlasm.lock").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"registry": url(lock)}}}))
+        wipe(m)
+        # what the spec's Install allows: the registry and the build, or none
+        want = None
+        if pin is not None:
+            first = [lock] if lock is not None else []
+            for r in first + [r for r in order if r != lock]:
+                if up[r] and pin in listing[r] and not evil[r]:
+                    want = url(r), builds[pin]["sha256"]
+                    break
+        else:
+            for r in order:
+                if not up[r]:
+                    break
+                if listing[r]:
+                    want = None if evil[r] else (url(r), builds[listing[r][-1]]["sha256"])
+                    break
+        args = ["-backend", "tlc", "Spec"] if pin is not None else ["-backend-install", "tlc"]
+        what = f"step {step}: listing {listing}, up {up}, evil {evil}, pin {pin}, lock {lock}, order {order}"
+        p = subprocess.run([m.manyan, *args], cwd=d, env=m.env, capture_output=True, text=True, timeout=120)
+        got = [(i["registry"], i["sha256"]) for i in installed_from(m, "tlc")]
+        check(got == ([want] if want else []) and p.returncode == (0 if want else 255),
+              f"{what}: wanted {want}, got {got}, exit {p.returncode}:\n{p.stdout}{p.stderr}")
+        seen.add((pin is None, want is None))
+    check(len(seen) == 4, f"the trace never reached {seen}")
+
+
 def default_registry(m, sites):
     """The default registry: with no "latest" as before (the index's build,
     then ours); with it, as the contract: the last listed."""
@@ -345,7 +406,7 @@ def main():
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", key,
                         "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
                        check=True, capture_output=True)
-        for case in (static_site, pin_and_lock, credentials, entries, default_registry):
+        for case in (static_site, pin_and_lock, credentials, entries, default_registry, trace):
             base = tmp / case.__name__
             base.mkdir()
             m = Manyan(manyan, base)
