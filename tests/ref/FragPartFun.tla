@@ -3,7 +3,7 @@
 \* `A` is a set ref enumerates and `B` a set of sets, which ref enumerates (SUBSET {1, 2}, and then so is `[A -> B]`, or not, where it
 \* has more functions than ref enumerates), or keeps unevaluated (SUBSET (1..17)); `\in` of a member kept unevaluated (Nat) is `=` of
 \* it with a member of `B`, FALSE. Fun5 is violated, its verdict proved too.
-\* OutsideSeq is a set ref keeps unevaluated that is no `[A -> B]`, OutsideDomain a `[A -> B]` of an `A` it keeps unevaluated.
+\* OutsideSeq is `\in Seq(B)` of a set `B` of sets (PartMemE.seqSubset), OutsideDomain a `[A -> B]` of an `A` it keeps unevaluated.
 EXTENDS Naturals, Sequences
 VARIABLE n
 Init == n = 1

@@ -1016,7 +1016,7 @@ invariant Fun6 proved as written
 invariant Fun7 proved as written
 invariant Fun8 proved as written
 invariant Fun9 proved as written
-invariant OutsideSeq not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideSeq proved as written
 invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
 FragPartCap
 assumption 1 proved as written

@@ -497,6 +497,29 @@ theorem partSet_rep {N : _root_.Nat} (n : _root_.Nat)
 termination_by n
 
 omit hv in
+/-- `Seq(B)` of a set `B` of sets, where ref gives a value of it at depth `n + 1`: what `\in` answers of a function
+ref has written out, standing for a function whose values may be kept unevaluated. -/
+theorem partMem_seq {n N : _root_.Nat} {O R} {σ : St} {m : Moment U} {ρ : Env} {ρ' : Scope U} {b : Expr} {v : Val}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    (hB : ∀ vb, (tie Oracle.exec w n).ev σ ρ b = .ok vb → SetRep M ι w n vb (M.den ρ' b m) ∧
+      (vb.isSet = true → SetMemRep M ι w n vb (M.den ρ' b m)))
+    (ev : (tie Oracle.exec w (n + 1)).ev σ ρ (.op "Seq" [b]) = .ok v) :
+    (∀ c : Ctx, c.force v = pure v) ∧ PartMemRep M ι w (n + 1) v (M.den ρ' (.op "Seq" [b]) m) := by
+  change Val.canon <$> (tie Oracle.exec w n).eval σ ρ (.op "Seq" [b]) = .ok v at ev
+  rcases e1 : (tie Oracle.exec w n).eval σ ρ (.op "Seq" [b]) with _ | v₀
+  · rw [e1] at ev; cases ev
+  rw [e1] at ev; cases ev
+  obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "Seq" ∈ setOps by decide) e1 fun d hd vd ed => by
+    simp only [List.mem_singleton] at hd; subst hd; exact (hB vd ed).1.force _
+  obtain ⟨vb, eb, rfl⟩ := mapM_one e2
+  rw [den_setOp (show "Seq" ∈ setOps by decide) l2]
+  obtain ⟨rb, rm⟩ := hB vb eb
+  rcases seq_partRep h hι rb rm e3 with ⟨out, rfl, rs⟩ | ⟨rfl, rm'⟩
+  · obtain ⟨out', hc, rs'⟩ := PartsRep.canon h rs
+    rw [hc]; exact ⟨fun c => rfl, PartMemRep.of_parts h hι rs'⟩
+  · rw [canon_lazy]; exact ⟨fun c => rfl, rm'⟩
+
+omit hv in
 /-- `[A -> B]` of an enumerated `A` and a set `B` of sets, where ref gives a value of it at depth `n + 1`: what
 `\in` answers of a function ref has written out, standing for a function whose values may be kept unevaluated. -/
 theorem partMem_fun {n N : _root_.Nat} {O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U}
@@ -557,6 +580,25 @@ theorem partMem_rep {N : _root_.Nat} (n : _root_.Nat)
       ⟨.inl (ihC b vb cb eb), fun hs => SetMemRep.of_repSet h hι (ihC b vb cb eb) hs⟩) ev
   | @funSubset _ _ a t ca ct =>
     exact partMem_fun h hι hw hs hr (fun va ea => ihC a va ca ea) (fun vb eb =>
+      ⟨ihB _ vb (.subset ct) eb, fun _ => by
+        obtain ⟨j, hj⟩ := succ_of eb
+        subst hj
+        change Val.canon <$> (tie Oracle.exec w j).eval σ ρ (.op "SUBSET" [t]) = .ok vb at eb
+        rcases e1 : (tie Oracle.exec w j).eval σ ρ (.op "SUBSET" [t]) with _ | v₀
+        · rw [e1] at eb; cases eb
+        rw [e1] at eb; cases eb
+        have ihT : ∀ vt, (tie Oracle.exec w j).ev σ ρ t = .ok vt → SetRep M ι w j vt (M.den ρ' t m) := fun vt et =>
+          ihSLow j (by omega) j (Nat.le_refl _) (by omega) (sb.mono (by omega)) σ m hs ρ ρ' t vt hr ct et
+        obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "SUBSET" ∈ setOps by decide) e1 fun d hd vd ed => by
+          simp only [List.mem_singleton] at hd; subst hd; exact (ihT vd ed).force _
+        obtain ⟨vt, et, rfl⟩ := mapM_one e2
+        rw [den_setOp (show "SUBSET" ∈ setOps by decide) l2]
+        exact subset_setMemRep h hι (ihT vt et) e3⟩) ev
+  | @seqCore _ _ b cb =>
+    exact partMem_seq h hι hw hr (fun vb eb =>
+      ⟨.inl (ihC b vb cb eb), fun hs => SetMemRep.of_repSet h hι (ihC b vb cb eb) hs⟩) ev
+  | @seqSubset _ _ t ct =>
+    exact partMem_seq h hι hw hr (fun vb eb =>
       ⟨ihB _ vb (.subset ct) eb, fun _ => by
         obtain ⟨j, hj⟩ := succ_of eb
         subst hj
