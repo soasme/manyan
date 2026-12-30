@@ -249,17 +249,13 @@ theorem selectOf_seq {s : U} {l : List U} (hL : M.Len s = M.ofInt l.length)
       exact next i (by omega) _ (ih (by omega))
   rw [key _ (Nat.le_refl _), List.take_length]
 
-/-- A value at each natural, the next by `G` of a function with this one. -/
-noncomputable def natVals (M : Model U) (G : U → U → U) : _root_.Nat → U
-  | 0 => G M.emptyset (M.numeral 0)
-  | j + 1 => G (M.Fcn M.Nat fun _ => natVals M G j) (M.numeral (j + 1))
-
 attribute [local instance] Classical.propDecidable in
-/-- `f[n \in Nat] == G(f, n)`, `G` at `0` not of `f` and at `n + 1` of `f`
-only by `f[n]`: the function `CHOOSE` picks satisfies it. -/
-theorem natRec_fix (G : U → U → U) (h0 : ∀ f f', G f (M.numeral 0) = G f' (M.numeral 0))
-    (hs : ∀ f f' j, M.fapply f (M.numeral j) = M.fapply f' (M.numeral j) →
-      G f (M.numeral (j + 1)) = G f' (M.numeral (j + 1))) :
+/-- `f[n \in Nat] == G(f, n)`, `G` at `n` of `f` only by `f[n - j]`, `1 <= j <= c` (so at `n < c` not of `f`
+at all): the function `CHOOSE` picks satisfies it (strong recursion on `n`). -/
+theorem natRecK_fix (c : _root_.Nat) (G : U → U → U)
+    (hG : ∀ f f' n, (∀ j, 1 ≤ j → j ≤ c → j ≤ n →
+      M.fapply f (M.numeral (n - j)) = M.fapply f' (M.numeral (n - j))) →
+      G f (M.numeral n) = G f' (M.numeral n)) :
     let F := M.Choice fun f => M.eq f (M.Fcn M.Nat (G f))
     F = M.Fcn M.Nat (G F) := by
   intro F
@@ -268,16 +264,34 @@ theorem natRec_fix (G : U → U → U) (h0 : ∀ f f', G f (M.numeral 0) = G f' 
     have hn : ∃ i, M.numeral j = M.numeral i := ⟨j, rfl⟩
     simp only [idx, hn, dite_true]
     exact (numeral_inj h (Classical.choose_spec hn)).symm
-  let g := M.Fcn M.Nat fun n => M.natVals G (idx n)
+  -- the value at `n`, from those below it
+  let vals : _root_.Nat → U := WellFounded.fix (C := fun _ => U) Nat.lt_wfRel.wf fun n ih =>
+    G (M.Fcn M.Nat fun m => if hm : idx m < n then ih (idx m) hm else M.emptyset) (M.numeral n)
+  let g := M.Fcn M.Nat fun n => vals (idx n)
+  have key : ∀ n, G g (M.numeral n) = vals n := fun n => by
+    have e : vals n = G (M.Fcn M.Nat fun m => if hm : idx m < n then vals (idx m) else M.emptyset) (M.numeral n) :=
+      WellFounded.fix_eq _ _ n
+    rw [e]
+    refine hG _ _ n fun j hj1 hjc hjn => ?_
+    have hlt : n - j < n := by omega
+    rw [Fcn_apply h (numeral_mem_Nat h _), Fcn_apply h (numeral_mem_Nat h _), hidx, dif_pos hlt]
   have hg : M.holds (M.eq g (M.Fcn M.Nat (G g))) := by
     refine holds_eq.2 (Fcn_congr h fun n hn => ?_)
     obtain ⟨j, rfl⟩ := Nat_numeral h hn
-    rw [hidx]
-    cases j with
-    | zero => exact h0 _ _
-    | succ i =>
-      refine hs _ _ i ?_
-      rw [Fcn_apply h (numeral_mem_Nat h i), Fcn_apply h (numeral_mem_Nat h i), hidx]
+    rw [hidx, key]
   exact holds_eq.1 (M.chooseI (fun f => M.eq f (M.Fcn M.Nat (G f))) _ hg)
+
+attribute [local instance] Classical.propDecidable in
+/-- `f[n \in Nat] == G(f, n)`, `G` at `0` not of `f` and at `n + 1` of `f`
+only by `f[n]`: the case `c = 1` of `natRecK_fix`. -/
+theorem natRec_fix (G : U → U → U) (h0 : ∀ f f', G f (M.numeral 0) = G f' (M.numeral 0))
+    (hs : ∀ f f' j, M.fapply f (M.numeral j) = M.fapply f' (M.numeral j) →
+      G f (M.numeral (j + 1)) = G f' (M.numeral (j + 1))) :
+    let F := M.Choice fun f => M.eq f (M.Fcn M.Nat (G f))
+    F = M.Fcn M.Nat (G F) :=
+  natRecK_fix h 1 G fun f f' n hj => by
+    cases n with
+    | zero => exact h0 f f'
+    | succ j => exact hs f f' j (by simpa using hj 1 (Nat.le_refl _) (Nat.le_refl _) (Nat.succ_pos _))
 
 end Manyanlib.Ref.Spec.Model
