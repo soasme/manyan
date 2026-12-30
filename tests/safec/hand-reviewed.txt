@@ -1,6 +1,7 @@
 # The files safecc cannot check with an OS's macro defined on Linux, which are
 # reviewed by hand there: a line "MACRO FILE" each (check.sh).
 #
-# __APPLE__: safe-c's safec.h then expects Apple's libc to say how much its
-# functions access, which glibc's headers do not: no call of malloc is checked.
+# manyan-cli.c includes windows.h there and mach-o/dyld.h here, which Linux
+# has not.
+_WIN32 manyan-cli.c
 __APPLE__ manyan-cli.c
