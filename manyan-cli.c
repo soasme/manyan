@@ -54,9 +54,21 @@ static int renameat(int from, const char *a, int to, const char *b) {
     if (r < 0) errno = (int)-r;
     return r < 0 ? -1 : 0;
 }
+/* Nor flock: its system call, 73. */
+static int flock(int fd, int op) {
+    long r = __builtin_syscall(73, fd, op);
+    if (r < 0) errno = (int)-r;
+    return r < 0 ? -1 : 0;
+}
 #elif !defined(_WIN32)
 /* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
 extern int renameat(int, const char *, int, const char *);
+/* Nor BSD's, in <sys/file.h>. */
+extern int flock(int, int);
+#endif
+#ifndef LOCK_EX
+#define LOCK_EX 2
+#define LOCK_NB 4
 #endif
 #ifdef MANYAN_LEAK_CHECK
 #include <sanitizer/lsan_interface.h>
@@ -2915,6 +2927,23 @@ static int tl_test(const TlWorkspace *w, int cur) {
 /* manyan -add URL[@TAG] or a member's DIR, -remove NAME, -lock [-locked] and -sync
    [-locked | -frozen], in the current directory's project. */
 
+#if FORKS
+/* One command at a time edits a project (#1650): a lock of its directory,
+   which adds no file to it and ends with the process. A command that finds
+   it held waits. Where a directory takes no lock, as over NFS, it goes on. */
+static void tl_lock_project(const char *root) {
+    int fd = open(*root ? root : ".", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0 && !flock(fd, LOCK_EX | LOCK_NB)) return;
+    if (fd >= 0 && errno == EWOULDBLOCK) {
+        fprintf(stderr, "tlasm: waiting for another command on this project\n");
+        int r;
+        while ((r = flock(fd, LOCK_EX)) && errno == EINTR) {}
+        if (!r) return;
+    }
+    fprintf(stderr, "tlasm: cannot lock the project, so run no other command on it at once: %s\n", strerror(errno));
+}
+#endif
+
 static int tlasm_command(int argc, char **argv) {
 #if FORKS
     int add = !strcmp(argv[1], "-add"), removing = !strcmp(argv[1], "-remove"), sync = !strcmp(argv[1], "-sync");
@@ -2933,6 +2962,7 @@ static int tlasm_command(int argc, char **argv) {
     if (!here && !add) tl_die("no tlasm.json here or above");
     if (!here) here = "";
     char *root = cli_tlasm_workspace(here, tl_peek), *path = tl_cat("%stlasm.json", here);
+    if (!test) tl_lock_project(root);
     CliJson *top = tl_peek(root);
     TlWorkspace w = tl_workspace(root, top ? top : tl_parse("{\"tlasm\": 1}", path));
     int cur = tl_member_at(&w, here);
@@ -3619,7 +3649,11 @@ static int bk_run(int argc, char **argv) {
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
-    char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
+    char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : "");
+#if FORKS
+    tl_lock_project(root ? root : "");   /* as -add, which writes it too */
+#endif
+    char *text = tl_read_manifest(path);
     BkList index = bk_index_if(NULL, 0);
     /* @VERSION, from the pin's release if it is the pin's (#318); a bare name,
        the latest release's version (#1682), with no index the installed one. */
