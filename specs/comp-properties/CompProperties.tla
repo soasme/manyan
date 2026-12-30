@@ -33,9 +33,11 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC
 CONSTANTS Which,       \* the graph, 1 to 3
           Out,         \* states whose value is outside the layout
           Alias,       \* an out-of-layout state is kept as the word it wraps to (a rank)
-          SortByKey,   \* the packed search takes the successors in the order of their words
+          SortByKey,   \* the packed search takes the successors of an action in the order of their words
           MergeActs,   \* the packed graph keeps no action on an edge
           DropStutter, \* the packed graph has no edge for stuttering
+          InferAt,     \* the states found while the first InferAt nodes expand are stored by the engine, later ones packed
+          SplitForm,   \* a node is told by how it is stored, so a state stored one way and found again the other is two
           Fails,       \* states whose packed expansion gives up part way: the engine redoes them
           KeepPartial  \* the successors the packed expansion made before it gave up are kept
 
@@ -64,20 +66,24 @@ RECURSIVE ActPairs(_, _, _)
 ActPairs(a, u, q) == IF q = <<>> THEN <<>> ELSE <<<<a, Head(q)>>>> \o ActPairs(a, u, Tail(q))
 RECURSIVE AllPairs(_, _)
 AllPairs(a, u) == IF a > NA THEN <<>> ELSE ActPairs(a, u, Succ(a, u)) \o AllPairs(a + 1, u)
-Pairs(e, u) == IF e = "p" /\ SortByKey THEN Sort(AllPairs(1, u), e) ELSE AllPairs(1, u)
+RECURSIVE ByAct(_, _, _)
+ByAct(a, u, e) == IF a > NA THEN <<>> ELSE Sort(ActPairs(a, u, Succ(a, u)), e) \o ByAct(a + 1, u, e)
+Pairs(e, u) == IF e = "p" /\ SortByKey THEN ByAct(1, u, e) ELSE AllPairs(1, u)
 
 VARIABLES gD, gP     \* each search's graph: [nodes: words, edges: <<from, action, to>>, gen, qi]
 vars == <<gD, gP>>
 
-IndexOf(ns, k) == CHOOSE i \in 1..Len(ns) : ns[i] = k
-Has(ns, k) == \E i \in 1..Len(ns) : ns[i] = k
+\* The node of a state: told by its value, as the engine's fingerprint does, or (SplitForm) by how it is stored.
+Match(e, a, b) == IF e = "p" /\ SplitForm THEN a = b ELSE UnpE(e, a) = UnpE(e, b)
+IndexOf(e, ns, k) == CHOOSE i \in 1..Len(ns) : Match(e, ns[i], k)
+Has(e, ns, k) == \E i \in 1..Len(ns) : Match(e, ns[i], k)
 
 AddEdge(e, g, p) ==
-  LET k == KeyE(e, p[2])
-      new == ~Has(g.nodes, k)
+  LET k == IF e = "p" /\ g.qi <= InferAt /\ p[2] \notin Out THEN 100 + p[2] ELSE KeyE(e, p[2])
+      new == ~Has(e, g.nodes, k)
       ns == IF new THEN Append(g.nodes, k) ELSE g.nodes
       lab == IF e = "p" /\ MergeActs THEN 1 ELSE p[1]
-  IN [g EXCEPT !.nodes = ns, !.edges = Append(@, <<g.qi, lab, IndexOf(ns, k)>>), !.gen = @ + 1]
+  IN [g EXCEPT !.nodes = ns, !.edges = Append(@, <<g.qi, lab, IndexOf(e, ns, k)>>), !.gen = @ + 1]
 RECURSIVE AddAll(_, _, _)
 AddAll(e, g, q) == IF q = <<>> THEN g ELSE AddAll(e, AddEdge(e, g, Head(q)), Tail(q))
 Expand(e, g) ==
