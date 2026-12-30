@@ -1205,7 +1205,11 @@ Not supported, by decision, each for the reason given:
   an invariant or a deadlock in a state the search would expand only after the
   report (past 8192 states, where the property breaks among the first 1024),
   is reported for the property, where TLC ending before its first progress
-  report reports the other; `-lncheck final` reports the same as TLC. A check that
+  report reports the other; `-lncheck final` reports the same as TLC. No flag
+  gives the early report of 0.38.3, on the check that finds it;
+  `MANYAN_LIVE_LEVEL=1024` in the environment does, each later check then
+  coming four times as far (4096, 16384 and on), which can cost a model that
+  holds up to half its search again. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:
