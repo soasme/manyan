@@ -110,6 +110,10 @@ endif
 ifneq ($(filter CYGWIN% MINGW%,$(shell uname)),)
 PGO_TOOLS =
 endif
+# The training run is tried once more when it fails: one failed in a scratch
+# copy, and the same build passed when run again (#1935). One that fails twice
+# stops the build.
+PGO_TRAIN = LLVM_PROFILE_FILE=$(PGO)/%m.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > $(PGO)/train.log
 
 # The library, libmanyan, and the manyan command over it.
 LIB_SRC = manyan.c manyan-std.c
@@ -122,7 +126,8 @@ ifeq ($(PGO_TOOLS),)
 else
 	rm -rf $(PGO) && mkdir -p $(PGO)
 	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_GEN) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $(PGO)/manyan
-	LLVM_PROFILE_FILE=$(PGO)/%m.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > /dev/null
+	$(PGO_TRAIN) || { echo "manyan: the PGO training run failed with status $$?; it printed:" >&2; \
+	  tail -n 20 $(PGO)/train.log >&2; echo "manyan: running it once more (#1935)" >&2; $(PGO_TRAIN) || { tail -n 20 $(PGO)/train.log >&2; false; }; }
 	$(PGO_MERGE)
 	$(CC) $(CFLAGS) $(CLI_CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(CLI_LIBS) $(LDLIBS) -o $@
 endif
