@@ -18,6 +18,11 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a record's field of a function kept unevaluated read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a',
+      '  obtain ⟨cfs, ca⟩ := ht'],
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a && d == 0',
+      '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
