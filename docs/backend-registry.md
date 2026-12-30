@@ -29,6 +29,7 @@ same facts; a registry need not serve them and a client never needs them.
       "format": "tar.gz",
       "path": "tlc/bin/tlc",
       "run": ["-config", "{config}", "{module}"],
+      "requires": [],
       "commit": "305edcd80f1b82528af6d5912157eabe9552e1b2"
     }
   ]
@@ -45,13 +46,39 @@ same facts; a registry need not serve them and a client never needs them.
 | `target` | `linux-x86_64`, `linux-arm64`, `macos-arm64` or `macos-x86_64` |
 | `url` | where the file is. Absolute, or relative to the URL `registry.json` was read from, so a directory can be copied to another server |
 | `sha256` | 64 lowercase hexadecimal digits |
-| `format` (artifact) | `tar.gz`, or `binary` when the file is the program |
-| `path` | the program inside the archive, as a path from the archive's root; empty for `binary`. A client assumes no top directory |
-| `run` | the checker's arguments, with `{module}`, `{config}` and `{tmp}` in them |
+| `format` (artifact) | `tar.gz`; `binary`, when the file is the program; or `file`, when it is a file the program needs, such as a `.jar` ([below](#upstream-files)) |
+| `path` | the program inside the archive, as a path from the archive's root; empty for `binary` and `file`. A client assumes no top directory |
+| `run` | the checker's arguments, with `{module}`, `{config}`, `{tmp}` and, for `file`, `{file}` in them. For `file` it is the whole command, program first |
+| `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node` |
 | `commit` | the source commit, when known |
 
 A client ignores members it does not know, at every level, and artifacts for
-another target.
+another target. Clients that predate this section may require an archive to hold
+`NAME/bin/NAME`; a client that follows this page does not.
+
+## Upstream files
+
+An entry may point straight at a file the checker's own project publishes: an
+absolute `url` and its `sha256`, nothing copied. For an archive that is `tar.gz`
+or `binary`. For a file that is no program, such as TLC's `tla2tools.jar`, the
+`format` is `file`: the client stores it as downloaded, under its own name, and
+`run` is the whole command, with `{file}` for the stored path:
+
+```json
+{"checker": "tlc", "version": "1.8.0", "target": "any", "format": "file",
+ "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar",
+ "sha256": "…", "path": "", "requires": ["java"],
+ "run": ["java", "-cp", "{file}", "tlc2.TLC", "-config", "{config}", "{module}"]}
+```
+
+`target` may be `any` for a file that runs wherever its `requires` do; a
+client takes an entry of its own target before one of `any`.
+
+`requires` names programs the registry does not provide. A client looks for each
+on the `PATH` before it downloads, and if one is missing refuses with the
+checker, the program, and nothing installed: `tlc 1.8.0 needs java, which is not
+on the PATH`. The registry's own archives that carry their runtime, as TLC's and
+Apalache's of tlaplus-mc-standalone do, list nothing.
 
 ## Layouts
 
