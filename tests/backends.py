@@ -620,6 +620,31 @@ def list_all(m):
     check("1.9.0" not in out, out)
 
 
+def other_systems(m):
+    """A version with builds for other systems only says which (#1986), by the
+    index, versions.json, registry.json or a named registry, and installs nothing."""
+    theirs = archive(m.base, "tlc", "1.0.0")
+    mine = archive(m.base, "tlc", "2.0.0")
+    builds = [{**theirs, "target": t} for t in ("other-b", "other-a")]
+    says = [f"tlc 1.0.0 is not available for {TARGET}; it is available for other-a, other-b\n"]
+    m.index(mine, *builds)
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says)
+    m.index(mine)
+    listed = {"release": "20261201", "sha256": {b["target"]: b["sha256"] for b in builds}}
+    (m.base / "versions.json").write_text(json.dumps({"format": 1, "checkers": {"tlc": {"1.0.0": [listed]}}}))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says)
+    (m.base / "versions.json").unlink()
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": builds}))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says)
+    (m.base / "reg").mkdir()
+    named = [{**b, "format": "tar.gz", "path": "tlc/bin/tlc", "run": ["{module}"]} for b in builds]
+    (m.base / "reg/registry.json").write_text(json.dumps({"format": 1, "artifacts": named}))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says, MANYAN_BACKENDS_REGISTRY=f"file://{m.base}/reg/")
+    check(not (m.home / "backends/tlc").exists(), "something was installed")
+    # a version nobody has is still said as before
+    m.run("-backend-install", "tlc@0.1.0", status=255, says=["0.1.0"])
+
+
 def registry(m):
     """registry.json lists every build (#1756): a version the latest index lacks
     is taken from it, a build of our own before an upstream's listed later; a
@@ -862,7 +887,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, exits_zero, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
