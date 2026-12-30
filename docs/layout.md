@@ -46,9 +46,11 @@ bitset's words for a subset) has no layout.
 
 A check runs on layouts only when every variable has one, every action of
 Next and every invariant lowers to code on them, and the check needs
-nothing the packed search does not do (temporal properties, symmetry,
-VIEW, constraints, simulation and `-workers` stay with the engine at
-first). Otherwise the check runs as now. There is no mixed mode: half
+nothing the packed search does not do (temporal properties, VIEW,
+constraints, simulation and `-workers` stay with the engine at first).
+Otherwise the check runs as now. Under `SYMMETRY` a state's fingerprint is
+the least of its permutations', each hashed from the words by tables of
+the permuted values (`specs/comp-symmetry`), as the engine's of the values. There is no mixed mode: half
 packed, half boxed would pay to convert at every boundary.
 
 The search is the engine's breadth-first search with the state a

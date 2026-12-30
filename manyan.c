@@ -21781,6 +21781,13 @@ static uint64_t tlc_state_fp(Value **st, int64_t level) {
    them, as its hash says, with the odds a fingerprint has. */
 #define PERM_KEPT 4096
 static uint64_t *perm_hashes_kept;
+
+/* The row of variable i's value whose hash is same: its kept hashes, if
+   row[0] is same. */
+static uint64_t *perm_kept(uint64_t same, int i) {
+    if (!perm_hashes_kept) perm_hashes_kept = xcalloc(PERM_KEPT * (size_t)(nsymmetry + 1), sizeof(uint64_t));
+    return perm_hashes_kept + (fmix(same ^ (uint64_t)i) & (PERM_KEPT - 1)) * (size_t)(nsymmetry + 1);
+}
 static uint64_t *fp_fps, *fp_vh;
 static Value **fp_last;
 static unsigned *fp_last_resets;
@@ -21830,7 +21837,6 @@ static uint64_t own_fingerprint(Value **st, int64_t level) {
        its hashes under the permutations, h[p] the same for all if unmoved,
        are kept. */
     if (!fp_fps) {
-        perm_hashes_kept = xcalloc(PERM_KEPT * (size_t)(nsymmetry + 1), sizeof(uint64_t));
         fp_fps = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry);
         fp_vh = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry * (size_t)nvars);
         fp_last = xcalloc((size_t)nvars, sizeof(Value *));
@@ -21841,7 +21847,7 @@ static uint64_t own_fingerprint(Value **st, int64_t level) {
         uint64_t *h = fp_vh + (size_t)i * (size_t)nsymmetry;
         if (st[i] != fp_last[i] || fp_last_resets[i] != scratch_resets) {
             uint64_t same = elem_hash(st[i]);
-            uint64_t *kept = perm_hashes_kept + (fmix(same ^ (uint64_t)i) & (PERM_KEPT - 1)) * (size_t)(nsymmetry + 1);
+            uint64_t *kept = perm_kept(same, i);
             if (kept[0] == same && same) memcpy(h, kept + 1, sizeof(uint64_t) * (size_t)nsymmetry);
             else {
                 if (!permuted_hashes(st[i], h, 0, 0)) for (int p = 0; p < nsymmetry; p++) h[p] = same;
@@ -30345,9 +30351,144 @@ static int ly_load(StateId idx) {
     return 1;
 }
 
+/* Under SYMMETRY (specs/comp-symmetry), each variable's layout once for
+   each permutation p: its tables those of the values p maps the
+   universe's and the keys' to, so that ly_hash of a value's words is that
+   of the value permuted (permuted_hashes), no word moved. */
+static Layout **ly_syml;
+
+static Layout *ly_permuted(Layout *l, int p) {
+    Layout *c = xmalloc(sizeof *c);
+    *c = *l;
+    uint64_t *h = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry);
+    c->ph = NULL, c->poff = NULL, c->noph = 0, c->kh = NULL;
+    switch (l->kind) {
+    case LY_ATOM:
+        ly_atom_hashes(l);
+        c->eh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1)), c->xh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+        for (int r = 0; r < l->n; r++) {
+            Value *v = l->univ->u.set.elems[r];
+            c->eh[r] = permuted_hashes(v, h, 0, 0) ? h[p] : l->eh[r];
+            c->xh[r] = permuted_hashes(v, h, 1, 0) ? h[p] : l->xh[r];
+        }
+        break;
+    case LY_FCN: case LY_REC:
+        c->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+        for (int j = 0; j < l->n; j++) {
+            Value *k = l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]];
+            c->kh[j] = permuted_hashes(k, h, 0, 0) ? h[p] : elem_hash(k);
+        }
+        /* fall through */
+    default:
+        c->sub = xmalloc(sizeof *c->sub * (size_t)(l->kind == LY_REC ? l->n : 1));
+        for (int i = 0; i < (l->kind == LY_REC ? l->n : 1); i++) c->sub[i] = ly_permuted(l->sub[i], p);
+    }
+    xfree(h);
+    return c;
+}
+
+/* Whether a value l holds may have a function's or tuple's values of two
+   kinds, which fingerprint then compares its permutations of (mixed_range):
+   the engine's, for TLC's error. */
+static int ly_mixes(Layout *l) {
+    switch (l->kind) {
+    case LY_ATOM:
+        for (int r = 0; r < l->n; r++) if (mixed_range(l->univ->u.set.elems[r])) return 1;
+        return 0;
+    case LY_FCN: case LY_SEQ: {
+        Layout *e = l->sub[0];
+        if (e->kind == LY_ATOM) {
+            int kind = -1;
+            for (int r = 0; r < e->n; r++) {
+                Value *x = e->univ->u.set.elems[r];
+                if (x->kind == V_MODEL) continue;
+                int k = x->kind == V_INTERVAL || x->kind == V_LAZY ? V_SET : x->kind == V_FCN || x->kind == V_LAMBDA ? V_TUPLE : x->kind;
+                if (kind >= 0 && k != kind) return 1;
+                kind = k;
+            }
+        }
+        return ly_mixes(e);
+    }
+    case LY_REC:
+        for (int i = 0; i < l->n; i++) if (ly_mixes(l->sub[i])) return 1;
+        return 0;
+    default: return ly_mixes(l->sub[0]);
+    }
+}
+
+/* Whether the packed search may look a successor up before anything is
+   evaluated of it: as seen_first, and under SYMMETRY where there is no
+   constraint, which TLC evaluates of the state found, not of its class. */
+static int ly_seen_first(void) {
+    return seen_first() || (nsymmetry && !nconstraints && !naction_constraints && !view_expr && coverage < 0 && !tracking);
+}
+
+/* Successor j's fingerprint under SYMMETRY: the least of its
+   permutations', as own_fingerprint's, whose kept hashes it shares. A
+   variable the step left as it was has the state's, ly_csym. */
+static uint64_t *ly_sfps, *ly_csym;
+
+/* The hashes h[p] of the value words v of variable i hold, permuted by
+   each p: an atom's rank, or a function's slots' when each is an atom
+   (ph, made as its hash was), read once. */
+static void ly_sym_hashes(int i, const uint64_t *v, uint64_t *h) {
+    size_t n = (size_t)nsymmetry;
+    Layout *l = layouts[i], **pl = ly_syml + (size_t)i * n;
+    int64_t at = 0, len = l->n, r[LY_SLOTS_MAX];
+    uint64_t x;
+    if (l->kind == LY_ATOM) {
+        uint64_t k = ly_get(v, &at, l->bits);
+        for (size_t p = 0; p < n; p++) h[p] = pl[p]->eh[k];
+        return;
+    }
+    if (l->ph && l->n <= LY_SLOTS_MAX && l->kind != LY_SUBSET) {
+        if (l->kind == LY_SEQ) len = (int64_t)ly_get(v, &at, ly_width(l->n + 1));
+        else at = 2;
+        for (int64_t j = 0; j < len; j++) r[j] = (int64_t)ly_get(v, &at, ly_slot(l, (int)j)->bits);
+        for (size_t p = 0; p < n; p++) {
+            Layout *q = pl[p];
+            uint64_t sum = 0;
+            if (!q->ph) { at = 0, h[p] = ly_hash(q, v, &at, &x); continue; }
+            for (int64_t j = 0; j < len; j++) sum += q->ph[q->poff[j] + r[j]];
+            h[p] = fmix(sum ^ (0x06 | (uint64_t)len << 8));
+        }
+        return;
+    }
+    for (size_t p = 0; p < n; p++) at = 0, h[p] = ly_hash(pl[p], v, &at, &x);
+}
+
+static uint64_t ly_fp_sym(const uint64_t *w) {
+    size_t n = (size_t)nsymmetry;
+    if (!ly_syml) {
+        ly_syml = xmalloc(sizeof *ly_syml * (size_t)nvars * n), ly_sfps = xmalloc(sizeof(uint64_t) * n);
+        ly_csym = xmalloc(sizeof(uint64_t) * (size_t)nvars * n);
+        for (int i = 0; i < nvars; i++)
+            for (size_t p = 0; p < n; p++) ly_syml[(size_t)i * n + p] = ly_permuted(layouts[i], (int)p);
+    }
+    memset(ly_sfps, 0, sizeof(uint64_t) * n);
+    for (int i = 0; i < nvars; i++) {
+        const uint64_t *v = w + ly_woff[i], *h;
+        uint64_t *c = ly_csym + (size_t)i * n;
+        int cur = !memcmp(v, ly_cur[i], sizeof(uint64_t) * (size_t)((layouts[i]->bits + 63) / 64));
+        if (cur && ly_chashed[i]) h = c;
+        else {
+            int64_t at = 0;
+            uint64_t x, same = ly_hash(layouts[i], v, &at, &x), *kept = perm_kept(same, i);
+            if (kept[0] != same || !same) ly_sym_hashes(i, v, kept + 1), kept[0] = same;
+            h = kept + 1;
+            if (cur) memcpy(c, h, sizeof(uint64_t) * n), ly_chash[i] = same, ly_chashed[i] = 1;
+        }
+        for (size_t p = 0; p < n; p++) ly_sfps[p] = fmix(ly_sfps[p] + h[p]);
+    }
+    uint64_t best = ly_sfps[0];
+    for (size_t p = 1; p < n; p++) if (ly_sfps[p] < best) best = ly_sfps[p];
+    return cut_fp(best);
+}
+
 /* Successor j's fingerprint, as fingerprint finds it of its values. */
 static uint64_t ly_fp(int j) {
     const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
+    if (nsymmetry) return ly_fp_sym(w);
     uint64_t h = 0, x;
     for (int i = 0; i < nvars; i++) {
         Layout *l = layouts[i];
@@ -30540,16 +30681,18 @@ static void ly_infer_due(void) {
     if (!ly_infer_from) ly_infer_from = clock() + 1;
     if (!ly_comp_wait && ((++ly_infer_tick & 255) || clock() - ly_infer_from < CLOCKS_PER_SEC / 5)) return;
     ly_inferring = 0;
-    if (!layout_infer_late()) return;
-    ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);   /* lowered now: each must be, or the engine is the faster */
-    int each = 1;
-    for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
-    layout_store = layout_lowering = each;
+    int each = layout_infer_late();
+    for (int i = 0; i < nvars && each; i++) if (nsymmetry && ly_mixes(layouts[i])) layout_why[i] = "under SYMMETRY, a function of values of two kinds", each = 0;
+    if (each) {
+        ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);   /* lowered now: each must be, or the engine is the faster */
+        for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
+        layout_store = layout_lowering = each;
+    }
     if (getenv("MANYAN_LAYOUT_STATS"))
         for (int i = 0; i < nvars; i++) {
             Buf b = {0};
             if (layouts[i]) ly_print(layouts[i], &b);
-            fprintf(stderr, "layout %s, inferred from %lld states: %s%s\n", S(vars[i]->name), (long long)(nstates - gone_states), layouts[i] ? b.s : "none, ", layouts[i] ? "" : layout_why[i]);
+            fprintf(stderr, "layout %s, inferred from %lld states: %s%s%s\n", S(vars[i]->name), (long long)(nstates - gone_states), layouts[i] ? b.s : "none", layout_why[i] ? ", " : "", layout_why[i] ? layout_why[i] : "");
             xfree(b.s);
         }
 }
@@ -30606,7 +30749,7 @@ static int ly_expand(StateId idx, int a) {
     /* A successor found before is, to next_emit, only counted, with its
        edge for the temporal properties, unless a step or a property is
        to be written or checked of it. */
-    int counted = seen_first() && !dump_file && gen_emit == next_emit && (!naction_props || ly_invariants_lower());
+    int counted = ly_seen_first() && !dump_file && gen_emit == next_emit && (!naction_props || ly_invariants_lower());
     int added = counted && !naction_constraints && !npicked_explored && !layout_checking && ly_invariants_lower();
     int checks = nconstraints + ninvariants;
     Value **st = NEWN(Value *, nvars);
@@ -30638,7 +30781,7 @@ static int ly_expand(StateId idx, int a) {
         expanding_values();
         ly_values(j, st);
         memcpy(succ, st, sizeof(Value *) * (size_t)nvars);
-        emit_fp = fp, emit_fp_known = seen_first();
+        emit_fp = fp, emit_fp_known = ly_seen_first();
         ly_emit_words = ly_out + (size_t)j * (size_t)ly_words, ly_emit_vals = st;
         int stop = gen_emit();
         emit_fp_known = 0, ly_emit_words = NULL, ly_emit_vals = NULL;
@@ -30816,7 +30959,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_inv_code); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);
@@ -33201,7 +33344,7 @@ static int expand_one(StateId idx) {
     expanded = idx + 1;
     cur_level = expanding_depth = state_depth(idx);
     if (ly_inferring) ly_infer_due();
-    int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
+    int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && gen_emit == next_emit;
     int packed = lowering && !dump_file && !dump_text && !layout_comparing;   /* each action lowered: the state's words alone */
     for (int a = 0; a < nactions && packed; a++) packed = ly_lowered(a);
     cur_state = memo_state = expanding_state = NULL;
@@ -57355,8 +57498,8 @@ static int check_model(const ManyanOptions *o) {
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
     if (o->workers > 1 && o->simulate) one_process("-simulate");
     const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
-    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !nsymmetry && !view_expr && coverage < 0)
-        ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a symmetry, a view, -coverage) */
+    if (!ly && comp_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0)
+        ly = "lower";   /* -comp: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage) */
     const char *cw = getenv("MANYAN_COMP_WAIT");
     ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
@@ -57364,7 +57507,7 @@ static int check_model(const ManyanOptions *o) {
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
         layout_infer(strcmp(ly, "lower") || !ly_set), layout_store = 1;   /* lowering, only if each variable has one, or -comp's inferred */
         int all = 1;
-        for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
+        for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL && !(nsymmetry && ly_mixes(layouts[i]));
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
         if (!ly_set && !layout_lowering) layout_store = 0, ly_inferring = !checkpoint_minutes && !recover_from;   /* -comp: values packed only for the code, once each variable has a layout; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */

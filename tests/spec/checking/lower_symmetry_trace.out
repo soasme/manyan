@@ -1,0 +1,36 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Calm is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ f = (p1 :> "none" @@ p2 :> "none" @@ p3 :> "none")
+/\ s = {}
+/\ x = "none"
+
+State 2: <Join line 12, col 26 to line 12, col 62 of module lower_symmetry_trace>
+/\ f = (p1 :> "none" @@ p2 :> "none" @@ p3 :> "none")
+/\ s = {p1}
+/\ x = "none"
+
+State 3: <Join line 12, col 26 to line 12, col 62 of module lower_symmetry_trace>
+/\ f = (p1 :> "none" @@ p2 :> "none" @@ p3 :> "none")
+/\ s = {p1, p2}
+/\ x = "none"
+
+State 4: <Join line 12, col 26 to line 12, col 62 of module lower_symmetry_trace>
+/\ f = (p1 :> "none" @@ p2 :> "none" @@ p3 :> "none")
+/\ s = {p1, p2, p3}
+/\ x = "none"
+
+State 5: <Vote line 14, col 9 to line 14, col 80 of module lower_symmetry_trace>
+/\ f = (p1 :> p1 @@ p2 :> "none" @@ p3 :> "none")
+/\ s = {p1, p2, p3}
+/\ x = "none"
+
+State 6: <Elect line 15, col 10 to line 16, col 69 of module lower_symmetry_trace>
+/\ f = (p1 :> p1 @@ p2 :> "none" @@ p3 :> "none")
+/\ s = {p1, p2, p3}
+/\ x = p1
+
+129 states generated, 32 distinct states found, 17 states left on queue.
+The depth of the complete state graph search is 6.
+exit 12
