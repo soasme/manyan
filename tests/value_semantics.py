@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 MODELS = Path(__file__).parent / "lint/sany/test-model"
 DECIDED = {

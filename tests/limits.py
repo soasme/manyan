@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 LONG = "\\A i, j \\in 1..100000 : i + j > %s"   # hours
 MODULE = """---- MODULE L ----
