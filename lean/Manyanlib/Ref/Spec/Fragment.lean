@@ -70,6 +70,24 @@ theorem op_prime (c : Ctx) {σ ρ e} (hl : c.lookup ρ "'" = none) :
   unfold Ctx.op; rw [hl]; rfl
 
 omit h in
+/-- `ENABLED A` where the next state is not yet the current one: it is of the next state, once whole. -/
+theorem op_enabled_primed (c : Ctx) {σ ρ e} (hl : c.lookup ρ "ENABLED" = none) (hp : σ.primed = true) :
+    c.op σ ρ "ENABLED" [e] = c.whole σ "ENABLED primed where the next state is not complete yet" fun σ =>
+      match σ.nxt with
+      | some t => c.ev (.mk t none false) ρ (.op "ENABLED" [e])
+      | none => undef "ENABLED primed where there is no next state" := by
+  unfold Ctx.op; rw [hl]; simp only [hp, ↓reduceIte]; rfl
+
+omit h in
+/-- `ENABLED A` of the current state, of a world with no universe of states: the world's answer. -/
+theorem op_enabled_cur (c : Ctx) {σ ρ e} (hl : c.lookup ρ "ENABLED" = none) (hp : σ.primed = false)
+    (hs : c.w.states = none) :
+    c.op σ ρ "ENABLED" [e] = match c.w.enabled with
+      | some f => .bool <$> f σ.cur ρ e
+      | none => unknown "ENABLED without a universe of states" := by
+  unfold Ctx.op; rw [hl]; simp only [hp, hs, Bool.false_eq_true, ↓reduceIte]; rfl
+
+omit h in
 theorem op_eq (c : Ctx) {σ ρ o a v} (hl : c.lookup ρ o = none) (ho : o = "=" ∨ o = "#") :
     c.op σ ρ o [a, v] = if a.same v then pure (.bool (o == "=")) else predicate o <|
       bothOpen (operand o (c.ev σ ρ a)) (operand o (c.ev σ ρ v)) (fun x y => do c.strict o (← [x, y].mapM c.force)) := by
@@ -3310,5 +3328,47 @@ theorem staged_call {n N : _root_.Nat}
   exact ⟨r.1, r.2.1, rfl⟩
 
 end
+
+omit h in
+/-- Where a world has no universe of states and no answer of its own, ref answers no `ENABLED` of the current state. -/
+theorem eval_enabled_cur_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none)
+    {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {n : _root_.Nat} {σ : St} (hp : σ.primed = false)
+    {A : Expr} {v : Val} (ev : (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v) : False := by
+  have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+  have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq, hw]; exact hl.1
+  generalize hc : tie Oracle.exec w n = c at hl' ev
+  have hcw : c.w = w := by rw [← hc, tie_w]
+  simp only [Ctx.eval] at ev
+  rw [op_enabled_cur c hl' hp (by rw [hcw]; exact hst), hcw, hen] at ev
+  simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
+
+omit h in
+/-- Where a world has no universe of states and no answer of its own, ref answers no `ENABLED`: `ENABLED` is vacuously
+as every model has it. -/
+theorem enabledOk_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none) :
+    EnabledOk M ι θ Δ w := by
+  intro _ _ n N O R σ m hs ρ ρ' A v hr ce ev
+  exfalso
+  cases hp : σ.primed
+  · exact eval_enabled_cur_blind hw hst hen hr hp ev
+  · have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq, hw]; exact hl.1
+    generalize hc : tie Oracle.exec w n = c at hl' ev
+    simp only [Ctx.eval] at ev
+    rw [op_enabled_primed c hl' hp] at ev
+    unfold Ctx.whole at ev
+    split at ev
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
+    · obtain ⟨cur, nxt, p⟩ := σ
+      cases nxt with
+      | none => simp only [St.nxt] at ev; cases ev
+      | some t =>
+        simp only [St.nxt] at ev
+        cases n with
+        | zero => simp [← hc, tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+        | succ n =>
+          subst hc
+          obtain ⟨u, eu, -⟩ := ok_map ev
+          exact eval_enabled_cur_blind hw hst hen hr rfl eu
 
 end Manyanlib.Ref.Spec.Model
