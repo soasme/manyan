@@ -7,6 +7,10 @@ standard. Any tool may implement it. Manyan is one client.
 There is no registry. A package is a git repository, and its versions are
 its tags.
 
+The format a client must read and write, as numbered requirements that
+`tests/tlasm-conformance` checks, is
+[tlasm-format.md](tlasm-format.md).
+
 The intended design of manyan's commands, through crashes, failures and
 commands run at once, is in [specs/tlasm](../specs/tlasm/Tlasm.tla). manyan
 does not keep all of it yet: see
