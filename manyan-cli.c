@@ -4895,7 +4895,7 @@ static const char *__null_terminated _Nullable bk_release_of(const char *name, c
    the latest; else, or where the hash there is not sha, the registry's build,
    else in the release versions.json names; index, the one it is of. A pin of an
    upstream's build names no release: "upstream". */
-static BkChecker *bk_locate(BkList *index, const char *name, const char *version, const char *release, const char *sha) {
+static BkChecker *bk_locate(BkList *index, const char *name, const char *__null_terminated _Nullable version, const char *__null_terminated _Nullable release, const char *__null_terminated _Nullable sha) {
     int upstream = release && !strcmp(release, "upstream");
     BkList other_list = {0};
     BkChecker *c = NULL, *built = upstream && version ? bk_registered(&other_list, name, version, sha) : NULL;
@@ -4906,7 +4906,8 @@ static BkChecker *bk_locate(BkList *index, const char *name, const char *version
     if (version && !upstream && (sha ? !c || strcmp(c->sha, sha) : !c && !release))
         if (bk_registered(&other_list, name, version, sha)) return *index = other_list, &index->v[0];
     if (!index->release) *index = bk_index(upstream ? NULL : release);   /* say what cannot be had */
-    const char *unread = NULL, *had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
+    const char *__null_terminated _Nullable unread = NULL;
+    const char *__null_terminated _Nullable had = !c && version && !release ? bk_release_of(name, version, sha, &unread) : NULL;
     if (had) {
         BkList old = bk_index(had);
         if ((c = bk_find(&old, name, version))) *index = old;
@@ -5083,7 +5084,7 @@ static int bk_status(const char *__null_terminated name, int family, int status,
 /* argv run, its output going on as it comes; with scan, its last lines are
    kept for the caller, in tail. The exit status, minus the signal for a signal. */
 __unsafe static void bk_execv(const char *__null_terminated _Nullable const *argv) {
-    execv(argv[0], (void *)argv);   /* execv changes none */
+    execvp(argv[0], (void *)argv);   /* a "file" entry's command names its program, as java; execvp changes none */
 }
 
 /* The default for signal, unless it is ignored. */
@@ -5272,6 +5273,7 @@ __unsafe static int bk_run(int argc, char **__counted_by(argc) argv) { __unsafe 
         const char *__null_terminated _Nullable word = a.v[i];
         if (word) bk_push(&args, word);
     }
+    bk_warn_exit(&c);
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
     int status = bk_exec(&args, scan, tail);
