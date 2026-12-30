@@ -1,0 +1,22 @@
+Finished computing initial states: 2 distinct states generated.
+Error: Invariant Small is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ r = [n |-> 0, s |-> {}]
+/\ x = 0
+
+State 2: <Up line 11, col 7 to line 11, col 64 of module lower_infer>
+/\ r = [n |-> 1, s |-> {0}]
+/\ x = 1
+
+State 3: <Up line 11, col 7 to line 11, col 64 of module lower_infer>
+/\ r = [n |-> 2, s |-> {0, 1}]
+/\ x = 2
+
+State 4: <Up line 11, col 7 to line 11, col 64 of module lower_infer>
+/\ r = [n |-> 3, s |-> {0, 1, 2}]
+/\ x = 3
+
+10 states generated, 9 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 4.
+exit 12

@@ -27159,6 +27159,134 @@ static void layout_infer(int all) {
     for (int i = 0; i < ninvariants; i++) ly_walk(invariants[i].expr, 0);
 }
 
+/* -comp: the layout of a variable no invariant gives one, from the values
+   the search has reached (specs/layout-infer). A value outside the set
+   inferred does not pack, and the engine stores and expands its state. */
+typedef struct LyShape {
+    int seen, kind;        /* LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ; -1: of kinds no layout holds */
+    List v;                /* LY_ATOM: the values seen */
+    Value *first;          /* LY_FCN, LY_REC: the first, whose keys each one has */
+    int n, same;           /* LY_SEQ: the longest, and 1 + the length while each has it */
+    struct LyShape *sub;   /* LY_FCN, LY_SUBSET, LY_SEQ: its values' or elements'; LY_REC: one per field */
+} LyShape;
+
+static void ly_see(LyShape *s, Value *v) {
+    int kind = v->kind <= V_MODEL ? LY_ATOM : v->kind == V_SET || v->kind == V_INTERVAL ? LY_SUBSET
+             : v->kind == V_TUPLE ? LY_SEQ : v->kind != V_FCN ? -1 : s->seen ? s->kind : v->made == MADE_RECORD ? LY_REC : LY_FCN;
+    if (s->kind < 0) return;
+    if (!s->seen) {
+        s->seen = 1, s->kind = kind;
+        if (kind == LY_FCN || kind == LY_REC) s->first = v, s->sub = xcalloc(kind == LY_REC ? (size_t)v->n + 1 : 1, sizeof *s->sub);
+        if (kind == LY_SUBSET || kind == LY_SEQ) s->sub = xcalloc(1, sizeof *s->sub), s->same = v->kind == V_TUPLE ? v->n + 1 : 0;
+    }
+    if (kind != s->kind) { s->kind = -1; return; }
+    switch (kind) {
+    case LY_ATOM:
+        list_add(&s->v, v);
+        if (s->v.n == 4 * LY_ATOM_MAX) {   /* only the distinct kept */
+            Value *r = mk_set(s->v.n);
+            memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
+            s->v.n = set_normalize(r)->n;
+            memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)s->v.n);
+            if (s->v.n > LY_ATOM_MAX) s->kind = -1;
+        }
+        return;
+    case LY_SUBSET: {
+        Value *e = enumerate(v);
+        for (int i = 0; i < e->n; i++) ly_see(s->sub, e->u.set.elems[i]);
+        return;
+    }
+    case LY_SEQ:
+        if (v->n > s->n) s->n = v->n;
+        if (s->same != v->n + 1) s->same = 0;
+        for (int i = 0; i < v->n; i++) ly_see(s->sub, v->u.fcn.vals[i]);
+        return;
+    default:
+        if (v->n != s->first->n) { s->kind = -1; return; }
+        for (int i = 0; i < v->n; i++) {
+            if (!veq(v->u.fcn.keys[i], s->first->u.fcn.keys[i])) { s->kind = -1; return; }
+            ly_see(&s->sub[kind == LY_REC ? i : 0], v->u.fcn.vals[i]);
+        }
+    }
+}
+
+/* The set a shape's values are of, or NULL. */
+static Value *ly_shape_set(LyShape *s, const char **why) {
+    if (s->kind < 0) { *why = "values of kinds no layout holds"; return NULL; }
+    Value *r = NULL, *e;
+    if (!s->seen) return mk_set(0);
+    switch (s->kind) {
+    case LY_ATOM:
+        r = mk_set(s->v.n);
+        memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
+        return set_normalize(r);
+    case LY_SUBSET:
+        if (!(e = ly_shape_set(s->sub, why))) return NULL;
+        r = mk_lazy(L_SUBSET), r->u.l.a = e;
+        return r;
+    case LY_SEQ:
+        if (!(e = ly_shape_set(s->sub, why))) return NULL;
+        if (s->same) r = mk_lazy(L_FCNSET), r->u.l.a = mk_interval(1, s->n), r->u.l.b = e;
+        else if (s->n > LY_SEQ_CAP) { *why = "a sequence too long"; return NULL; }
+        else r = mk_lazy(L_SEQ), r->u.l.a = e;
+        return r;
+    case LY_FCN:
+        if (!(e = ly_shape_set(s->sub, why))) return NULL;
+        r = mk_lazy(L_FCNSET), r->u.l.a = mk_set(s->first->n), r->u.l.b = e;
+        memcpy(r->u.l.a->u.set.elems, s->first->u.fcn.keys, sizeof(Value *) * (size_t)s->first->n);
+        return r;
+    default:
+        r = mk_lazy(L_RCDSET), r->n = s->first->n, r->u.l.names = NEWN(Value *, 2 * r->n);
+        for (int i = 0; i < r->n; i++) {
+            r->u.l.names[i] = s->first->u.fcn.keys[i];
+            if (!(r->u.l.names[r->n + i] = ly_shape_set(&s->sub[i], why))) return NULL;
+        }
+        return r;
+    }
+}
+
+static void ly_shape_free(LyShape *s) {
+    int n = s->kind == LY_REC ? s->first->n : 1;
+    for (int i = 0; s->sub && i < n; i++) ly_shape_free(&s->sub[i]);
+    xfree(s->sub);
+}
+
+/* Each variable without a layout given one from up to 4096 of the states
+   found, in the permanent arena; 1 if each then has one. */
+#define LY_SAMPLES 4096
+static int layout_infer_late(void) {
+    LyShape *sh = xcalloc((size_t)nvars + 1, sizeof *sh);
+    StateId from = gone_states, step = (nstates - from) / LY_SAMPLES + 1;
+    for (StateId idx = from; idx < nstates; idx += step) {
+        Value **st = decode_state(idx);
+        for (int i = 0; i < nvars; i++) if (!layouts[i]) ly_see(&sh[i], st[i]);
+    }
+    int each = 1;
+    for (int i = 0; i < nvars; i++) {
+        if (layouts[i]) continue;
+        const char *why = NULL;
+        Arena *was = arena;
+        EvalState es = eval_save();
+        sigjmp_buf here, *wh = handler;
+        handler = &here;
+        Value *u, *k;
+        if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); why = "a set Manyan cannot enumerate"; }
+        else if ((u = ly_shape_set(&sh[i], &why)) && (arena = &perm_arena, k = kept_for_good(u)) != u) layouts[i] = ly_of(k, &why);
+        arena = was, handler = wh;
+        layout_why[i] = layouts[i] ? NULL : why;
+        each &= layouts[i] != NULL;
+    }
+    for (int i = 0; i < nvars; i++) ly_shape_free(&sh[i]);
+    xfree(sh);
+    if (each) {   /* the last state packed, which gives each function and record the keys a value's are matched with */
+        Value **st = decode_state(nstates - 1);
+        Buf b = {0};
+        for (int i = 0; i < nvars; i++) ly_store(&b, i, st[i]);
+        xfree(b.s);
+    }
+    return each;
+}
+
 /* MANYAN_LAYOUT=print: each variable's layout, and how many have one. */
 static void layout_report(void) {
     layout_infer(1);
@@ -27626,6 +27754,9 @@ static Value *ly_unpacked_kept(const char **p) {
 /* MANYAN_LAYOUT=lower: an action whose every part lowers runs on the
    state's packed words and writes its successors' (docs/layout.md). */
 static int layout_lowering;
+static int ly_inferring;   /* -comp: a variable's layout to be inferred, once the search has run a while */
+static clock_t ly_infer_from;
+static unsigned ly_infer_tick;
 
 /* Ids: the values lowered code handles, interned once and for good, each
    as it is written (an encoding), with the class of the value it is: two
@@ -29607,6 +29738,7 @@ static Ln *ly_stmt(Expr *e, Ctx c, LyEnv *env) {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n) goto guard;
         if (d->local == 2) return ly_let_call(d, e, c, env, ly_stmt);
+        if (d->recursive) ly_fail();   /* its body an action at each level, branching as gen's: the engine's */
         if (e->n == 0 && constant_def(d) && !d->uncached) goto guard;   /* TLC computes it as a constant */
         for (int i = 0; i < e->n; i++) if (d->params[i]->arity) ly_fail();
         LyEnv *inner = NULL;   /* its body sees only its parameters */
@@ -30372,6 +30504,26 @@ static void expanding_values(void);
 
 static int ly_dirty;   /* ly_expand left by a jump out of the last: ly_assigned not cleared on its way back */
 
+/* -comp's layouts inferred once the search has run 0.2 s, as its build
+   waits, or at the first state expanded if the build is waited for. */
+static void ly_infer_due(void) {
+    if (!ly_infer_from) ly_infer_from = clock() + 1;
+    if (!ly_comp_wait && ((++ly_infer_tick & 255) || clock() - ly_infer_from < CLOCKS_PER_SEC / 5)) return;
+    ly_inferring = 0;
+    if (!layout_infer_late()) return;
+    ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);   /* lowered now: each must be, or the engine is the faster */
+    int each = 1;
+    for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
+    layout_store = layout_lowering = each;
+    if (getenv("MANYAN_LAYOUT_STATS"))
+        for (int i = 0; i < nvars; i++) {
+            Buf b = {0};
+            if (layouts[i]) ly_print(layouts[i], &b);
+            fprintf(stderr, "layout %s, inferred from %lld states: %s%s\n", S(vars[i]->name), (long long)(nstates - gone_states), layouts[i] ? b.s : "none, ", layouts[i] ? "" : layout_why[i]);
+            xfree(b.s);
+        }
+}
+
 static int ly_expand(StateId idx, int a) {
     if (!ly_acts) {
         ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
@@ -30628,7 +30780,7 @@ static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
     LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_free_at); LZ(ly_widened);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(ly_inferring); LZ(ly_infer_from); LZ(ly_infer_tick); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_free_at); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
@@ -33018,6 +33170,7 @@ static int expand_one(StateId idx) {
     expanding = idx;
     expanded = idx + 1;
     cur_level = expanding_depth = state_depth(idx);
+    if (ly_inferring) ly_infer_due();
     int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
     int packed = lowering && !dump_file && !dump_text && !layout_comparing;   /* each action lowered: the state's words alone */
     for (int a = 0; a < nactions && packed; a++) packed = ly_lowered(a);
@@ -57179,12 +57332,12 @@ static int check_model(const ManyanOptions *o) {
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
     if (ly && !strcmp(ly, "check")) layout_infer(1), layout_checking = 1;
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
-        layout_infer(strcmp(ly, "lower")), layout_store = 1;   /* lowering, only if each variable has one */
+        layout_infer(strcmp(ly, "lower") || !ly_set), layout_store = 1;   /* lowering, only if each variable has one, or -comp's inferred */
         int all = 1;
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
-        if (!ly_set && !layout_lowering) layout_store = 0;   /* -comp: values packed only for the code, which a model that does not lower has none of */
+        if (!ly_set && !layout_lowering) layout_store = 0, ly_inferring = 1;   /* -comp: values packed only for the code, once each variable has a layout */
     }
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
