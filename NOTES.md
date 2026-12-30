@@ -1,3 +1,19 @@
+# sem7-b fcn-lazy-container: where it stands
+
+Done (2 commits on sem7-b): `operand?` reads depth 2 (FragPartLazy OutsideApart proved, proofs.out:972);
+`tupleAt?` + `lazyE_tuple_rep` + `app_keyed_lrep` (LazyRep.lean): `<<f1, ..>>[a]` of `lazyB?` elements (FragTupleApp Outside,
+proofs.out:843; probe `<<[i \in Nat |-> i]>>[1][n] = n` proved). No LRep constructor was needed.
+
+Left, do first next run:
+1. Record: `[a |-> [i \in Nat |-> i]].a[n] = n` (setforms.txt:70). Same shape as `lazyE_tuple_rep`: a `recordAt?` for
+   `.op "app" [.record fs, a]` with `fs.all (lazyB? .. d ∘ Prod.snd)`, proof copied from Correct.lean `recApp` (L2255-2300:
+   `mapM_keyed`, `mkFcn_nodup`, `record_fapply`) with `app_keyed_lrep` in place of `app_keyed_setRep`. Golden: FragRecApp Outside (proofs.out ~849).
+2. LET: `LET F == [i \in Nat |-> [j \in Nat |-> i + j]] IN F[n][1] = n + 1`. `lazyE_rep` fixes the env to `[]` and
+   reads names only through `Ls`; a `.letIn x [] d body` case needs `lazyE_rep` generalised over `ρ` (as `lazyB_rep` is),
+   with `x` bound to `Def.expr d ρ` in `EnvRep` and the body's uses of `x` read at the depth `d`'s `lazyB?` gives
+   (a `Ls`-like list for LET names). That changes every `lazyE_rep` recursive call and `hD`; not started.
+3. exprs2.txt:32 is a value expression, check `manyan-sem proof -values` once 1 and 2 land.
+
 # tb-ptl: what is left (issue #1216)
 
 ## (b) `[]P => P` in a `BY PTL` step: not done, and not doable as asked
