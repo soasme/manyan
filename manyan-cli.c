@@ -90,86 +90,168 @@ typedef union CliBlock {
 } CliBlock;
 static CliBlock cli_blocks = {.link = {&cli_blocks, &cli_blocks}};
 
-static void *cli_link(CliBlock *b) {
+/* The list of blocks reads each one's header before the memory it gave out,
+   which Safe C's bounds cannot describe: the allocator is taken on trust. */
+__unsafe static void *cli_link(CliBlock *b) { __unsafe {
     b->link.prev = &cli_blocks, b->link.next = cli_blocks.link.next;
     cli_blocks.link.next->link.prev = b, cli_blocks.link.next = b;
-    return b + 1;
-}
+    return __unsafe_forge_bidi_indexable(char *, b, sizeof *b + 1) + sizeof *b;
+}}
 
 /* Takes p's block off the list; NULL for NULL. */
-static CliBlock *cli_unlink(void *p) {
+__unsafe static CliBlock *_Nullable cli_unlink(void *p) { __unsafe {
     if (!p) return NULL;
-    CliBlock *b = (CliBlock *)p - 1;
+    CliBlock *b = __unsafe_forge_bidi_indexable(CliBlock *, (uintptr_t)p - sizeof(CliBlock), sizeof(CliBlock));
     b->link.prev->link.next = b->link.next, b->link.next->link.prev = b->link.prev;
     return b;
-}
+}}
 
-static void *cli_alloc(size_t n) {
+__unsafe static void *cli_alloc(size_t n) {
     if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
     return cli_link(allocated(malloc(sizeof(CliBlock) + n)));
 }
-static void *cli_calloc(size_t n, size_t size) {
+__unsafe static void *cli_calloc(size_t n, size_t size) {
     if (size && n > SIZE_MAX / size) allocated(NULL);
     return memset(cli_alloc(n * size), 0, n * size);
 }
-static void *cli_realloc(void *p, size_t n) {
+__unsafe static void *cli_realloc(void *p, size_t n) {
     if (n > SIZE_MAX - sizeof(CliBlock)) allocated(NULL);
     return cli_link(allocated(realloc(cli_unlink(p), sizeof(CliBlock) + n)));
 }
-static void cli_free(void *p) { free(cli_unlink(p)); }
-static void cli_release(void) {
-    while (cli_blocks.link.next != &cli_blocks) cli_free(cli_blocks.link.next + 1);
-}
+__unsafe static void cli_free(void *p) { free(cli_unlink(p)); }
+__unsafe static void cli_release(void) { __unsafe {
+    while (cli_blocks.link.next != &cli_blocks) cli_free(__unsafe_forge_bidi_indexable(void *, (uintptr_t)cli_blocks.link.next + sizeof(CliBlock), 1));
+}}
 
-static char *cli_strndup(const char *s, size_t n) {
+__unsafe static char *cli_strndup(const char *s, size_t n) { __unsafe {
     size_t length = strnlen(s, n);
-    char *p = cli_alloc(length + 1);
-    memcpy(p, s, length);
+    char *p = __unsafe_forge_bidi_indexable(char *, cli_alloc(length + 1), length + 1);
+    memcpy(p, __unsafe_forge_bidi_indexable(const char *, s, length), length);
     p[length] = 0;
     return p;
-}
+}}
 static char *cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
 
 /* A growable byte buffer; s is its owner's to free. */
 typedef struct { char *s; size_t n, cap; } CliBuf;
 
-static void put(CliBuf *b, const char *s, size_t n) {
+__unsafe static void put(CliBuf *b, const char *__counted_by_or_null(n) s, size_t n) { __unsafe {
     if (n > SIZE_MAX / 2 - b->n - 1) allocated(NULL);
     if (b->n + n + 1 > b->cap) {
         b->cap = (b->n + n + 1) * 2;
         b->s = cli_realloc(b->s, b->cap);
     }
-    if (n) memcpy(&b->s[b->n], s, n);   /* s may be NULL, as an empty output */
+    char *to = __unsafe_forge_bidi_indexable(char *, b->s, b->cap);
+    if (n) memcpy(&to[b->n], s, n);   /* s may be NULL, as an empty output */
     b->n += n;
-    b->s[b->n] = 0;
-}
+    to[b->n] = 0;
+}}
 
-static void put_string(CliBuf *b, const char *s) { put(b, s, strlen(s)); }
+static void put_string(CliBuf *b, const char *s) { __unsafe { size_t n = strlen(s); put(b, __unsafe_forge_bidi_indexable(const char *, s, n), n); } }   /* a string holds its strlen */
 
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))
 #endif
-static void put_format(CliBuf *b, const char *fmt, ...) {
+__unsafe static void put_format(CliBuf *b, const char *__null_terminated fmt, ...) { __unsafe {
     va_list ap, again;
     va_start(ap, fmt);
     va_copy(again, ap);
     int n = vsnprintf(NULL, 0, fmt, ap);
     va_end(ap);
     if (n > 0) {
-        char *text = cli_alloc((size_t)n + 1);
+        char *text = __unsafe_forge_bidi_indexable(char *, cli_alloc((size_t)n + 1), (size_t)n + 1);
         vsnprintf(text, (size_t)n + 1, fmt, again);
         put(b, text, (size_t)n);
         cli_free(text);
     }
     va_end(again);
+}}
+
+/* s past its first byte, unless that is the end. */
+static const char *__null_terminated cli_next(const char *__null_terminated s) {
+    if (*s) s++;
+    return s;
 }
 
-static void put_json_bytes(CliBuf *b, const char *s, size_t n) {
+/* s past the bytes of it that are of set. */
+static const char *__null_terminated cli_skip(const char *__null_terminated s, const char *__null_terminated set) {
+    while (*s && strchr(set, *s)) s++;
+    return s;
+}
+
+/* s past k bytes, but never past its end. */
+static const char *__null_terminated cli_drop(const char *__null_terminated s, size_t k) {
+    for (; k && *s; k--) s++;
+    return s;
+}
+
+/* How many bytes at the start of s are of set, or are none of it. */
+__unsafe static size_t cli_span(const char *__null_terminated s, const char *__null_terminated set) { return strspn(s, set); }
+__unsafe static size_t cli_cspan(const char *__null_terminated s, const char *__null_terminated set) { return strcspn(s, set); }
+
+/* The environment's value of name, or NULL: a string that stays. */
+__unsafe static const char *__null_terminated _Nullable cli_env(const char *__null_terminated name) {
+    return __unsafe_forge_null_terminated(const char *, getenv(name));
+}
+
+/* A string's n bytes, and a buffer's: safecc takes their count on trust. */
+__unsafe static const char *__counted_by(n) cli_view(const char *__null_terminated s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
+__unsafe static const char *__counted_by(n) cli_window(const char *__single s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
+
+/* A buffer a 0 ends, as put and cli_read_file leave theirs, as a string. */
+__unsafe static char *__null_terminated cli_ended(char *__single s) { return __unsafe_forge_null_terminated(char *, s); }
+
+/* Byte i of s's n, or 0 past them: what parses reads through this. */
+static char cli_byte(const char *__counted_by(n) s, size_t n, size_t i) {
+    if (i < n) return s[i];
+    return 0;
+}
+
+/* Whether the bytes of s from i on start with prefix. */
+static int cli_has(const char *__counted_by(n) s, size_t n, size_t i, const char *__null_terminated prefix) {
+    for (; *prefix; prefix = cli_next(prefix), i++)
+        if (i >= n || cli_byte(s, n, i) != *prefix) return 0;
+    return 1;
+}
+
+/* A copy of the k bytes of s from i on, as a string. */
+__unsafe static char *__null_terminated cli_copy(const char *__counted_by(k) s, size_t k) {
+    char *p = __unsafe_forge_bidi_indexable(char *, cli_alloc(k + 1), k + 1);
+    memcpy(p, s, k);
+    p[k] = 0;
+    return __unsafe_forge_null_terminated(char *, p);
+}
+static char *__null_terminated cli_part(const char *__counted_by(n) s, size_t n, size_t i, size_t k) {
+    if (i > n) i = n;
+    if (k > n - i) k = n - i;
+    return cli_copy(s + i, k);
+}
+
+
+/* What follows prefix in s, or NULL where s does not start with it. */
+static const char *__null_terminated _Nullable cli_after(const char *__null_terminated s, const char *__null_terminated prefix) {
+    for (; *prefix; s++, prefix++)
+        if (!*s || *s != *prefix) return NULL;
+    return s;
+}
+
+static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) {
     static const char plain[] = "\b\t\n\f\r\"\\", letter[] = "btnfr\"\\";
     put_string(b, "\"");
     for (size_t i = 0; i < n; i++) {
-        const char *found = s[i] ? strchr(plain, s[i]) : NULL;
-        if (found) put_format(b, "\\%c", letter[found - plain]);
+        size_t found = 0;
+        while (found < sizeof plain - 1 && plain[found] != s[i]) found++;
+        /* a lone surrogate, as cli_json_parse keeps one: its bytes are not UTF-8.
+           Bytes that only begin like one stay as they are, and so does a high
+           one before a low one: two escapes would be read as one character. */
+        int surrogate = (unsigned char)s[i] == 0xed && i + 1 < n && i + 2 < n && (s[i + 1] & 0xe0) == 0xa0 && (s[i + 2] & 0xc0) == 0x80;
+        if (surrogate && !(s[i + 1] & 0x10) && i + 3 < n && i + 4 < n && i + 5 < n && (unsigned char)s[i + 3] == 0xed && (s[i + 4] & 0xf0) == 0xb0 && (s[i + 5] & 0xc0) == 0x80) {
+            for (size_t end = i + 5; i < end; i++) put(b, &s[i], 1);
+            put(b, &s[i], 1);
+        } else if (surrogate) {
+            put_format(b, "\\u%04x", 0xd000 | (s[i + 1] & 0x3f) << 6 | (s[i + 2] & 0x3f));
+            i += 2;
+        } else if (found < sizeof plain - 1) put_format(b, "\\%c", letter[found]);
         else if ((unsigned char)s[i] < 0x20) put_format(b, "\\u%04x", (unsigned char)s[i]);
         else put(b, &s[i], 1);
     }
@@ -180,7 +262,7 @@ static void put_json_string(CliBuf *b, const char *s) { put_json_bytes(b, s, str
 
 static void put_value(CliBuf *b, ManyanValue *v) {
     char *json = manyan_value_json(v);
-    put_string(b, json);
+    put_string(b, cli_ended(json));
     free(json);
 }
 
@@ -198,13 +280,13 @@ static char *cli_read_stream(FILE *f) {
     return b.s;
 }
 
-static char *cli_read_file(const char *path) {
+static char *_Nullable cli_read_file(const char *path) {
     FILE *f = fopen(path, "rb");
     return f ? cli_read_stream(f) : NULL;
 }
 
 #if FORKS
-static void cli_own_path(char *path, size_t cap) {
+__unsafe static void cli_own_path(char *__counted_by(cap) path, size_t cap) { __unsafe {
 #ifdef __APPLE__
     uint32_t size = (uint32_t)cap;
     if (_NSGetExecutablePath(path, &size)) snprintf(path, cap, "unknown");
@@ -213,7 +295,7 @@ static void cli_own_path(char *path, size_t cap) {
     if (n > 0) path[n] = 0;
     else snprintf(path, cap, "unknown");
 #endif
-}
+}}
 #endif
 
 
@@ -223,15 +305,16 @@ static const char *_Nullable result_path;
 
 /* The result in JSON, as the executable ends: as the npm package's result is.
    The exit status, after a check's of status. */
-static int write_result(int status) {
+__unsafe static int write_result(int status) { __unsafe {
     const ManyanResult *r = &main_result;
     CliBuf b = {0};
     put_string(&b, "{\"states\":[");
-    for (size_t i = 0; i < r->length; i++) put_string(&b, i ? "," : ""), put_value(&b, r->states[i]);
+    for (size_t i = 0; i < r->length; i++) put_string(&b, i ? "," : ""), put_value(&b, __unsafe_forge_single(ManyanValue *, __unsafe_forge_bidi_indexable(ManyanValue *const *, r->states, r->length * sizeof(ManyanValue *))[i]));
     put_string(&b, "],\"actions\":[");
-    for (size_t i = 0; i < r->length + (r->loop > 0); i++) put_string(&b, i ? "," : ""), put_value(&b, r->actions[i]);
+    for (size_t i = 0; i < r->length + (r->loop > 0); i++) put_string(&b, i ? "," : ""), put_value(&b, __unsafe_forge_single(ManyanValue *, __unsafe_forge_bidi_indexable(ManyanValue *const *, r->actions, (r->length + 1) * sizeof(ManyanValue *))[i]));
     put_format(&b, "],\"loop\":%zu,\"violated\":[", r->loop);
-    for (size_t i = 0; r->violated[i]; i++) put_string(&b, i ? "," : ""), put_json_string(&b, r->violated[i]);
+    const char *const *violated = __unsafe_forge_bidi_indexable(const char *const *, r->violated, SIZE_MAX / 2);
+    for (size_t i = 0; violated[i]; i++) put_string(&b, i ? "," : ""), put_json_string(&b, violated[i]);
     put_string(&b, "]");
     const char *names[] = {"generated", "distinct", "left", "depth"};
     int64_t counts[] = {r->generated, r->distinct, r->left, r->depth};
@@ -246,7 +329,7 @@ static int write_result(int status) {
     if (lost) fprintf(stderr, "manyan: cannot write %s\n", result_path);
     result_file = NULL, result_path = NULL;   /* a check after this one in the process has none */
     return lost && status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
-}
+}}
 
 /* What safecc takes on trust of the command line and of libc: each string is
    terminated, and so is what strtok, strtoll and strtod give of one. */
@@ -270,13 +353,6 @@ __unsafe static const char *__null_terminated cli_fraction(const char *s, double
 /* argv[i], or "" past its ends. */
 static const char *__null_terminated cli_arg(int argc, char **__counted_by(argc) argv, int i) {
     return i >= 0 && i < argc ? cli_string(argv[i]) : "";
-}
-
-/* What follows prefix in s, or NULL where s does not start with it. */
-static const char *__null_terminated _Nullable cli_after(const char *__null_terminated s, const char *__null_terminated prefix) {
-    for (; *prefix; s++, prefix++)
-        if (!*s || *s != *prefix) return NULL;
-    return s;
 }
 
 static int cli_ends(const char *__null_terminated s, const char *__null_terminated suffix) {
@@ -306,57 +382,65 @@ static long long integer_arg(const char *__null_terminated option, const char *_
    model loaded in the server's (manyan_explore). */
 
 /* The JSON of j, as it was read. */
-typedef struct CliJson { char kind; double num; char *s; int n; struct CliJson **v; char **keys; } CliJson;   /* kind: 0 t f n s a o */
+typedef struct CliJson { char kind; double num; char *s; int n; struct CliJson **v, **keys; } CliJson;   /* kind: 0 t f n s a o */
 
 /* The value of the 4 hex digits at s, or -1. */
-static int cli_json_hex4(const char *s) {
+static int cli_json_hex4(const char *__null_terminated s) {
     int u = 0;
     for (int i = 0; i < 4; i++) {
-        if (!isxdigit((unsigned char)s[i])) return -1;
-        u = u * 16 + (isdigit((unsigned char)s[i]) ? s[i] - '0' : (s[i] | 32) - 'a' + 10);
+        unsigned char c = (unsigned char)*s;
+        if (!isxdigit(c)) return -1;
+        u = u * 16 + (isdigit(c) ? c - '0' : (c | 32) - 'a' + 10);
+        s = cli_next(s);
     }
     return u;
 }
 
-static CliJson *cli_json_parse(const char **p, int depth) {
-    while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
-    CliJson *j = cli_calloc(1, sizeof *j);
+static CliJson *_Nullable cli_json_parse(const char *__null_terminated *p, int depth) {
+    *p = cli_skip(*p, " \t\r\n");
+    CliJson *__single j = cli_calloc(1, sizeof *j);
     char c = **p;
     if (depth > 64) return NULL;
     if (c == '{' || c == '[') {
         j->kind = c == '{' ? 'o' : 'a';
-        for (++*p;;) {
-            while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n' || **p == ',') ++*p;
-            if (**p == (c == '{' ? '}' : ']')) { ++*p; return j; }
-            CliJson *key = NULL;
+        for (*p = cli_next(*p);;) {
+            *p = cli_skip(*p, " \t\r\n,");
+            if (**p == (c == '{' ? '}' : ']')) { *p = cli_next(*p); return j; }
+            CliJson *_Nullable key = NULL;
             if (c == '{') {
                 if (!(key = cli_json_parse(p, depth + 1)) || key->kind != 's') return NULL;
-                while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
-                if (*(*p)++ != ':') return NULL;
+                *p = cli_skip(*p, " \t\r\n");
+                if (**p != ':') return NULL;
+                *p = cli_next(*p);
             }
             CliJson *v = cli_json_parse(p, depth + 1);
             if (!v) return NULL;
             j->v = cli_realloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
             j->keys = cli_realloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-            j->keys[j->n] = key ? key->s : NULL;
+            j->keys[j->n] = key;
             j->v[j->n++] = v;
         }
     }
     if (c == '"') {
         CliBuf b = {0};
         put_string(&b, "");
-        for (++*p; **p != '"'; ++*p) {
+        for (*p = cli_next(*p); **p != '"'; *p = cli_next(*p)) {
             if (!**p) return NULL;
             char e = **p;
             if (e == '\\') {
-                e = *++*p;
+                *p = cli_next(*p);
+                e = **p;
                 if (!e) return NULL;   /* a backslash ends the text */
                 if (e == 'u') {   /* UTF-8 of a code point, a pair of surrogates one */
-                    int u = cli_json_hex4(*p + 1);
+                    int u = cli_json_hex4(cli_next(*p));
                     if (u < 0) return NULL;
-                    *p += 4;
-                    int low = u >= 0xd800 && u < 0xdc00 && (*p)[1] == '\\' && (*p)[2] == 'u' ? cli_json_hex4(*p + 3) : -1;
-                    if (low >= 0xdc00 && low < 0xe000) u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00), *p += 6;
+                    for (int i = 0; i < 4; i++) *p = cli_next(*p);
+                    const char *__null_terminated _Nullable second = cli_after(cli_next(*p), "\\u");
+                    int low = u >= 0xd800 && u < 0xdc00 && second ? cli_json_hex4(second) : -1;
+                    if (low >= 0xdc00 && low < 0xe000) {
+                        u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00);
+                        for (int i = 0; i < 6; i++) *p = cli_next(*p);
+                    }
                     char out[4];
                     int n = u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
                     if (n == 1) out[0] = (char)u;
@@ -366,37 +450,52 @@ static CliJson *cli_json_parse(const char **p, int depth) {
                     put(&b, out, (size_t)n);
                     continue;
                 }
-                const char *at = strchr("b\bf\fn\nr\rt\t", e);
-                if (at && e) e = at[1];
+                for (const char *__null_terminated at = "b\bf\fn\nr\rt\t"; *at; at = cli_next(cli_next(at)))
+                    if (*at == e) {
+                        e = *cli_next(at);
+                        break;
+                    }
             }
             put(&b, &e, 1);
         }
-        ++*p;
+        *p = cli_next(*p);
         j->kind = 's', j->s = b.s, j->n = (int)b.n;
         return j;
     }
-    if (!strncmp(*p, "true", 4) || !strncmp(*p, "false", 5) || !strncmp(*p, "null", 4)) {
+    const char *__null_terminated _Nullable rest = cli_after(*p, "true");
+    if (!rest) rest = cli_after(*p, "false");
+    if (!rest) rest = cli_after(*p, "null");
+    if (rest) {
         j->kind = c == 'n' ? 0 : c;
-        *p += c == 'f' ? 5 : 4;
+        *p = rest;
         return j;
     }
-    char *end;
-    j->num = strtod(*p, &end);
+    const char *__null_terminated end = cli_fraction(*p, &j->num);
     if (end == *p) return NULL;
+    size_t length = 0;
+    for (const char *__null_terminated q = *p; q != end; q = cli_next(q)) length++;
     j->kind = 'n';
-    j->s = cli_strndup(*p, (size_t)(end - *p));   /* written back as read: a double has neither 2^53 + 1 nor 1e400 */
+    j->s = cli_strndup(*p, length);   /* written back as read: a double has neither 2^53 + 1 nor 1e400 */
     *p = end;
     return j;
 }
 
-static CliJson *cli_json_get(CliJson *j, const char *key) {
-    for (int i = 0; j && j->kind == 'o' && i < j->n; i++) if (!strcmp(j->keys[i], key)) return j->v[i];
-    return NULL;
+/* Which of the object j's keys is the n bytes of key, or j->n: a key may hold a NUL. */
+static int cli_json_index(const CliJson *j, const char *key, int n) {
+    int i = 0;
+    while (i < j->n && (j->keys[i]->n != n || memcmp(j->keys[i]->s, key, (size_t)n))) i++;
+    return i;
 }
 
-static const char *cli_json_str(CliJson *j, const char *key) {
+static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) {
+    if (!j || j->kind != 'o') return NULL;
+    int i = cli_json_index(j, key, (int)strlen(key));
+    return i < j->n ? j->v[i] : NULL;
+}
+
+static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j, const char *key) {
     CliJson *v = cli_json_get(j, key);
-    return v && v->kind == 's' ? v->s : NULL;
+    return v && v->kind == 's' ? cli_string(v->s) : NULL;
 }
 
 /* The directory at or above dir ("" the current one, else ending in /) that
@@ -492,7 +591,7 @@ static void cli_json_write(CliBuf *b, CliJson *j) {
     put_string(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         if (i) put_string(b, ",");
-        if (j->kind == 'o') put_json_string(b, j->keys[i]), put_string(b, ":");
+        if (j->kind == 'o') cli_json_write(b, j->keys[i]), put_string(b, ":");
         cli_json_write(b, j->v[i]);
     }
     put_string(b, j->kind == 'o' ? "}" : "]");
@@ -549,7 +648,7 @@ static char **mcp_argv(CliJson *a, const char *const *before) {
 /* argv run as a process of its own, no shell: its standard output in out,
    and its errors there too (errors 1), where this one's go (-1) or nowhere
    (0); its exit status. */
-static int run_program(char **argv, CliBuf *out, int errors) {
+__unsafe static int run_program(char **argv, CliBuf *out, int errors) {
     int fd[2];
     if (pipe(fd)) return MANYAN_ERROR;
     fflush(NULL);
@@ -715,22 +814,46 @@ static int mcp_serve(const char *self) {
     }
 }
 
+/* Put in *out the integer n that follows option, if an int has it; as TLC,
+   another is refused, not cut short. Returns 0 then, the refusal printed: an
+   exit here would lose it under test-again. */
+static int int_option(const char *__null_terminated option, const char *__null_terminated n, int *out) {
+    long long v = integer_arg(option, n);
+    if (v < INT_MIN || v > INT_MAX) {
+        fprintf(stderr, "manyan: %s takes an integer from %d to %d, not %s\n", option, INT_MIN, INT_MAX, n);
+        return 0;
+    }
+    *out = (int)v;
+    return 1;
+}
+
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
+static char *__null_terminated tl_cat(const char *fmt, ...);
+/* The lists command_options fills: room for n strings, all NULL, and the
+   store of one. No list takes more than the arguments there are. */
+__unsafe static const char *__null_terminated _Nullable *__single cli_strings(int n) {
+    return __unsafe_forge_single(const char *__null_terminated _Nullable *, cli_calloc((size_t)n, sizeof(char *)));
+}
+__unsafe static void cli_add(const char *__null_terminated _Nullable *__single list, int i, const char *__null_terminated _Nullable s) {
+    __unsafe { __unsafe_forge_bidi_indexable(const char *__null_terminated _Nullable *, list, (size_t)(i + 1) * sizeof(char *))[i] = s; }
+}
+
 static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptions *o) {
-    manyan_set_vacuity(0), manyan_set_fp_width(0), manyan_set_fp_stop(0), manyan_set_validate_report(NULL);
+    manyan_set_vacuity(0), manyan_set_fp_width(0), manyan_set_fp_stop(0);
+    __unsafe { manyan_set_validate_report(NULL); }   /* NULL: none */
     *o = (ManyanOptions){.result = &main_result};
     o->check_deadlock = 1;
-    const char **properties = cli_calloc((size_t)argc, sizeof(char *));
-    const char **invariants = cli_calloc((size_t)argc, sizeof(char *));
-    const char **postconditions = cli_calloc((size_t)argc, sizeof(char *));
-    const char **dump_traces = cli_calloc((size_t)argc, sizeof(char *));
+    const char *__null_terminated _Nullable *__single properties = cli_strings(argc);
+    const char *__null_terminated _Nullable *__single invariants = cli_strings(argc);
+    const char *__null_terminated _Nullable *__single postconditions = cli_strings(argc);
+    const char *__null_terminated _Nullable *__single dump_traces = cli_strings(argc);
     int nproperties = 0, ninvariants = 0, npostconditions = 0, ndump_traces = 0;
     o->dump_traces = dump_traces;
     o->properties = properties;
     o->invariants = invariants;
     o->postconditions = postconditions;
-    static const char usage[] = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
+    static const char usage[__null_terminated] = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
                         "       manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n"
                         "       manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install | -backend-remove | -backend-pin NAME[@VERSION]\n";
     for (int i = 1; i < argc; i++) {
@@ -776,11 +899,14 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-run-dir") == 0 && i + 1 < argc) o->run_dir = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(option, cli_arg(argc, argv, ++i)); o->seed_given = 1; }
-        else if (strcmp(option, "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-stack") == 0 && i + 1 < argc) {
+            if (!int_option(option, cli_arg(argc, argv, ++i), &o->stack)) return MANYAN_ERROR;
+        }
         else if (strcmp(option, "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-workers") == 0 && i + 1 < argc) {
             if (cli_casecmp(cli_arg(argc, argv, i + 1), "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if ((o->workers = (int)integer_arg(option, cli_arg(argc, argv, ++i))) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
+            else if (!int_option(option, cli_arg(argc, argv, ++i), &o->workers)) return MANYAN_ERROR;
+            else if (o->workers < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
         else if (strcmp(option, "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
@@ -791,10 +917,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
             o->dump_actions = !dot ? 0 : (strstr(format, "actionlabels") ? MANYAN_DUMP_ACTIONLABELS : 0) | (strstr(format, "colorize") ? MANYAN_DUMP_COLORIZE : 0)
                               | (strstr(format, "constrained") ? MANYAN_DUMP_CONSTRAINED : 0) | (strstr(format, "snapshot") ? MANYAN_DUMP_SNAPSHOT : 0);
             o->dump_text = !dot;
-            size_t n = strlen(file), k = strlen(ext);
-            char *path = cli_alloc(n + k + 1);
-            snprintf(path, n + k + 1, "%s%s", file, cli_ends(file, ext) ? "" : ext);
-            o->dump = path;
+            o->dump = tl_cat("%s%s", file, cli_ends(file, ext) ? "" : ext);
         } else if ((strcmp(option, "-version") == 0 || strcmp(option, "--version") == 0)) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
         else if (strcmp(option, "-nowarning") == 0) o->nowarning = 1;
         else if (strcmp(option, "-strict") == 0) o->strict = 1;
@@ -813,15 +936,13 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
             result_path = path;
             if (!(result_file = fopen(path, "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", path); return MANYAN_ERROR; }
         }
-        else if (cli_after(option, "-D") && strchr(option, '=')) properties[nproperties++] = cli_after(option, "-D");
-        else if (strcmp(option, "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = cli_arg(argc, argv, ++i);
+        else if (cli_after(option, "-D") && strchr(option, '=')) cli_add(properties, nproperties++, cli_after(option, "-D"));
+        else if (strcmp(option, "-inv") == 0 && i + 1 < argc) cli_add(invariants, ninvariants++, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-invlevel") == 0 && i + 1 < argc) {
             /* as TLC: the invariant that the level is below N */
             const char *__null_terminated n = cli_arg(argc, argv, i + 1);
             integer_arg(option, cli_arg(argc, argv, ++i));
-            char *e = cli_alloc(strlen(n) + 80);
-            sprintf(e, "LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n);
-            invariants[ninvariants++] = e;
+            cli_add(invariants, ninvariants++, tl_cat("LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n));
         }
         else if (strcmp(option, "-postCondition") == 0 && i + 1 < argc) {
             const char *__null_terminated pc = cli_arg(argc, argv, ++i), *__null_terminated bang = pc;
@@ -836,11 +957,11 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
                 fprintf(stderr, "manyan: -postCondition takes Module!Operator, not %s\n", pc);
                 return MANYAN_ERROR;
             }
-            postconditions[npostconditions++] = pc;
+            cli_add(postconditions, npostconditions++, pc);
         }
         else if (!cli_casecmp(option, "-dumpTrace") && i + 2 < argc) {   /* as TLC, any case */
-            dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
-            dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
+            cli_add(dump_traces, ndump_traces++, cli_arg(argc, argv, ++i));
+            cli_add(dump_traces, ndump_traces++, cli_arg(argc, argv, ++i));
         }
         else if (strcmp(option, "-h") == 0 || strcmp(option, "-help") == 0) { printf("%s", usage); return 0; }
         else if (strcmp(option, "-fp") == 0 && i + 1 < argc) {
@@ -850,7 +971,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
             o->fp = *n && !*end && k == (int)k ? (int)k : -1;
         }
         else if (!strcmp(option, "-metadir") && i + 1 < argc) o->metadir = cli_arg(argc, argv, ++i);
-        else if (!strcmp(option, "-coordinator") && i + 1 < argc) manyan_set_coordinator(cli_arg(argc, argv, ++i), argc, argv);
+        else if (!strcmp(option, "-coordinator") && i + 1 < argc) __unsafe { manyan_set_coordinator(cli_arg(argc, argv, ++i), argc, argv); }   /* keeps the arguments */
         else if (!strcmp(option, "-partitions") && i + 1 < argc) {
             long long n = integer_arg(option, cli_arg(argc, argv, ++i));
             if (n < 1 || n > 1024) { fprintf(stderr, "manyan: -partitions takes a number of workers from 1 to 1024\n"); return MANYAN_ERROR; }
@@ -962,10 +1083,10 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
 #endif
 
 static int run_program(char **argv, CliBuf *out, int errors);
-static char *tl_cat(const char *fmt, ...);
-static char *tl_tmp;   /* the fetched repositories' */
+static char *__null_terminated tl_cat(const char *fmt, ...);
+static char *__null_terminated _Nullable tl_tmp;   /* the fetched repositories' */
 
-static void tl_die(const char *fmt, ...) {
+__unsafe static _Noreturn void tl_die(const char *__null_terminated fmt, ...) { __unsafe {
     va_list ap;
     va_start(ap, fmt);
     fputs("tlasm: ", stderr);
@@ -973,39 +1094,44 @@ static void tl_die(const char *fmt, ...) {
     fputc('\n', stderr);
     va_end(ap);
     exit(MANYAN_ERROR);
-}
+}}
 
 /* The text of the manifest or lock at path, or NULL if there is none: one
    that cannot be read is an error, never taken for none. */
-static char *tl_read_manifest(const char *path) {
-    char *text = cli_read_file(path);
-    if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
-    return text;
+static char *__null_terminated _Nullable tl_read_manifest(const char *__null_terminated path) {
+    char *_Nullable text = cli_read_file(path);
+    if (!text && errno != ENOENT) __unsafe { tl_die("%s: cannot read it: %s", path, strerror(errno)); }
+    if (!text) return NULL;
+    char *__null_terminated whole = cli_ended(text);
+    if (strlen(whole) != cli_read_size) tl_die("%s is not valid JSON", path);
+    return whole;
 }
 
-static char *tl_cat(const char *fmt, ...) {
+__unsafe static char *__null_terminated tl_cat(const char *fmt, ...) { __unsafe {
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(NULL, 0, fmt, ap);
     va_end(ap);
-    char *s = cli_alloc((size_t)n + 1);
+    char *out = __unsafe_forge_bidi_indexable(char *, cli_alloc((size_t)n + 1), (size_t)n + 1);
     va_start(ap, fmt);
-    vsnprintf(s, (size_t)n + 1, fmt, ap);
+    vsnprintf(out, (size_t)n + 1, fmt, ap);
     va_end(ap);
-    return s;
-}
+    return __unsafe_forge_null_terminated(char *, out);   /* vsnprintf ends it */
+}}
 
 /* The first of the lines of curl's config that hand a server a token. */
-static int cli_word(const char *s) { return *s && !strpbrk(s, "\"\\\r\n"); }
+__unsafe static int cli_word(const char *__null_terminated s) { return *s && !strpbrk(s, "\"\\\r\n"); }
 
 /* Whether program is on PATH. */
 static int cli_on_path(const char *program) {
-    const char *path = getenv("PATH");
-    for (const char *p = path ? path : "/usr/bin:/bin"; ; p += strcspn(p, ":") + 1) {
-        size_t n = strcspn(p, ":");
-        char *file = tl_cat("%.*s/%s", n ? (int)n : 1, n ? p : ".", program);
+    const char *__null_terminated _Nullable path = cli_env("PATH");
+    for (const char *__null_terminated p = path ? path : "/usr/bin:/bin"; ; ) {
+        size_t n = cli_cspan(p, ":");
+        char *__null_terminated file = n ? tl_cat("%.*s/%s", (int)n, p, program) : tl_cat("./%s", program);
         if (!access(file, X_OK)) return 1;
-        if (!p[n]) return 0;
+        const char *__null_terminated end = cli_drop(p, n);
+        if (!*end) return 0;
+        p = cli_next(end);
     }
 }
 
@@ -1016,7 +1142,8 @@ static int cli_on_path(const char *program) {
 static int cli_quiet_fetch;   /* a failure is another way's to report */
 static int cli_missing;       /* the last one failed as there is no such file */
 #ifdef MANYAN_DEPS
-static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
+/* libcurl's calls are its own to check: each string here is terminated. */
+__unsafe static int cli_fetch(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) {
     static int ready;
     if (!ready++ && curl_global_init(CURL_GLOBAL_DEFAULT)) return 0;
     CURL *curl = curl_easy_init();
@@ -1050,7 +1177,9 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
     return !fclose(f) && code == CURLE_OK;
 }
 #else
-static int cli_fetch(const char *url, const char *file, int local, const char *auth) {
+/* curl's command line, and its config of the token: unchecked calls of libc
+   and of run_program, on terminated strings. */
+__unsafe static int cli_fetch(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) {
     char *argv[18] = {"curl", "-gfsSL", "--netrc-optional", "-A", "git/2.0 (manyan)", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, "-w", "%{http_code}"};
     int n = 13;
     char *config = NULL;
@@ -1073,20 +1202,22 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
 
 /* The .tar.gz at archive unpacked in the empty directory dir; whether it
    was. */
-static int cli_unpack(const char *archive, const char *dir) {
+static int cli_unpack(const char *__null_terminated archive, const char *__null_terminated dir) {
 #ifdef MANYAN_DEPS
     char error[512];
-    if (!unpack(archive, dir, error, sizeof error)) return 1;
-    fprintf(stderr, "manyan: %s\n", error);
+    __unsafe {
+        if (!unpack(archive, dir, error, sizeof error)) return 1;
+        fprintf(stderr, "manyan: %s\n", error);   /* unpack ends it */
+    }
     return 0;
 #else
     CliBuf none = {0};
-    return !run_program((char *[]){"tar", "-xzf", (char *)archive, "-C", (char *)dir, NULL}, &none, -1);
+    __unsafe { return !run_program((char *[]){"tar", "-xzf", (char *)archive, "-C", (char *)dir, NULL}, &none, -1); }
 #endif
 }
 
 /* SHA-256 (FIPS 180-4) of n bytes, in hexadecimal. */
-static void tl_sha256(const char *data, size_t n, char hex[65]) {
+static void tl_sha256(const char *__counted_by_or_null(n) _Nullable data, size_t n, char hex[65]) {
     static const uint32_t K[64] = {
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
         0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
@@ -1096,8 +1227,8 @@ static void tl_sha256(const char *data, size_t n, char hex[65]) {
     size_t total = (n + 9 + 63) / 64 * 64;   /* the data, a 1 bit and its length */
     for (size_t at = 0; at < total; at += 64) {
         unsigned char block[64] = {0};
-        if (at < n) memcpy(block, data + at, n - at < 64 ? n - at : 64);
-        if (n >= at && n < at + 64) block[n - at] = 0x80;
+        for (size_t i = 0; data && i < 64 && at < n && i < n - at; i++) block[i] = (unsigned char)data[at + i];
+        if (n >= at && n - at < 64) block[n - at] = 0x80;
         if (at + 64 == total) for (int i = 0; i < 8; i++) block[63 - i] = (unsigned char)((uint64_t)n * 8 >> 8 * i);
         uint32_t w[64], s[8];
         for (int i = 0; i < 64; i++) {
@@ -1117,68 +1248,113 @@ static void tl_sha256(const char *data, size_t n, char hex[65]) {
         }
         for (int i = 0; i < 8; i++) h[i] += s[i];
     }
-    for (int i = 0; i < 8; i++) sprintf(hex + 8 * i, "%08x", h[i]);
+    for (int i = 0; i < 64; i++) hex[i] = "0123456789abcdef"[h[i / 8] >> (28 - 4 * (i % 8)) & 15];
+    hex[64] = 0;
 }
 
 /* git with argv, its standard output in out, if given; its errors dropped if
    quiet. */
-static int tl_git(CliBuf *out, int quiet, const char *const *argv) {
+__unsafe static int tl_git(CliBuf *_Nullable out, int quiet, const char *__null_terminated _Nullable const *argv) {
     CliBuf none = {0};
     if (!out) out = &none;
-    int status = run_program((char **)argv, out, quiet ? 0 : -1);
+    int status = run_program((void *)argv, out, quiet ? 0 : -1);   /* execvp changes none */
     put(out, "", 0);
     return status;
 }
 
-#define TL_GIT(out, quiet, ...) tl_git(out, quiet, (const char *const[]){"git", __VA_ARGS__, NULL})
+#define TL_GIT(out, quiet, ...) tl_git(out, quiet, (const char *__null_terminated _Nullable[]){"git", __VA_ARGS__, NULL})
 
-static void tl_clean(void) {
-    CliBuf out = {0};
-    if (tl_tmp) run_program((char *[]){"rm", "-rf", "--", tl_tmp, NULL}, &out, -1);
+/* Removes path, a buffer of PATH_MAX, and what is under it, opening each
+   directory to its owner first (a checker's may not be writable) and following
+   no link; whether something of it stays. */
+__unsafe static int cli_remove_at(char *path) { __unsafe {
+    char *at = __unsafe_forge_bidi_indexable(char *, path, PATH_MAX);
+    const char *__null_terminated name = __unsafe_forge_null_terminated(const char *, path);
+    struct stat st;
+    if (lstat(name, &st)) return errno != ENOENT;
+    if (!S_ISDIR(st.st_mode)) return unlink(name) != 0;
+    (void)chmod(name, (st.st_mode & 07777) | S_IRWXU);   /* if it cannot, what stays says so */
+    DIR *d = opendir(name);
+    size_t n = strlen(name);
+    /* a directory read while it loses entries may skip some: again, while some go */
+    for (int gone = 1; d && gone; rewinddir(d)) {
+        gone = 0;
+        for (struct dirent *e; (e = readdir(d));) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            if (snprintf(at + n, PATH_MAX - n, "/%s", e->d_name) < (int)(PATH_MAX - n)) gone |= !cli_remove_at(path);
+            at[n] = 0;
+        }
+    }
+    if (d) closedir(d);
+    return rmdir(name) != 0;
+}}
+
+/* path's tree removed; whether something of it stays (#321, #1013). */
+static int cli_remove(const char *path) {
+    char at[PATH_MAX];
+    return snprintf(at, sizeof at, "%s", path) >= (int)sizeof at || cli_remove_at(at);
+}
+
+__unsafe static void tl_clean(void) {
+    if (tl_tmp) cli_remove(tl_tmp);
 }
 
 /* A repository: on github.com or gitlab.com (forge 1 or 2) read over https,
    its tags from its ref advertisement and a commit's files from the archive
    the host gives of it; any other, or one that fails that way, through git,
    as git is configured (credential helpers, url.insteadOf, proxies). */
-typedef struct TlRepo { const char *url; char *dir, *tags, *head, *path, *tree, *had, *asked; int forge, git; struct TlRepo *next; } TlRepo;
+typedef struct TlRepo {
+    const char *__null_terminated url;
+    char *__null_terminated dir;
+    char *__null_terminated _Nullable tags, *__null_terminated _Nullable head, *__null_terminated _Nullable tree, *__null_terminated _Nullable had, *__null_terminated _Nullable asked;
+    const char *__null_terminated _Nullable path;
+    int forge, git;
+    struct TlRepo *_Nullable next;
+} TlRepo;
 
 /* Whether url is https://github.com/OWNER/NAME or https://gitlab.com/PATH,
    and its path, without ".git". */
-static int tl_forge(const char *url, char **path) {
-    int forge = !strncmp(url, "https://github.com/", 19) ? 1 : !strncmp(url, "https://gitlab.com/", 19) ? 2 : 0;
-    if (!forge) return 0;
-    char *p = cli_strdup(url + 19);
-    size_t n = strlen(p);
-    while (n && p[n - 1] == '/') p[--n] = 0;
-    if (n > 4 && !strcmp(p + n - 4, ".git")) p[n -= 4] = 0;
+static int tl_forge(const char *__null_terminated url, const char *__null_terminated _Nullable *path) {
+    const char *__null_terminated _Nullable rest = cli_after(url, "https://github.com/");
+    int forge = rest ? 1 : 2;
+    if (!rest) rest = cli_after(url, "https://gitlab.com/");
+    if (!rest) return 0;
+    size_t n = strlen(rest);
+    const char *b = cli_view(rest, n);
+    size_t size = n;
+    while (n && cli_byte(b, size, n - 1) == '/') n--;
+    if (n > 4 && cli_has(b, size, n - 4, ".git")) n -= 4;
+    const char *__null_terminated p = cli_part(b, size, 0, n);
     int parts = 0;
-    for (char *c = p; *c; parts++) {
-        size_t m = strcspn(c, "/");
-        if (!m || *c == '.' || *c == '-' || strspn(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != m) return 0;
-        c += m, c += *c == '/';
+    for (const char *__null_terminated c = p; *c; parts++) {
+        size_t m = cli_cspan(c, "/");
+        if (!m || *c == '.' || *c == '-' || cli_span(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != m) return 0;
+        c = cli_drop(c, m);
+        if (*c == '/') c = cli_next(c);
     }
     if (parts < 2 || (forge == 1 && parts != 2)) return 0;
     *path = p;
     return forge;
 }
 
-static TlRepo *tl_repo(const char *url) {
-    static TlRepo *repos;
-    static int n;
-    for (TlRepo *r = repos; r; r = r->next) if (!strcmp(r->url, url)) return r;
+static TlRepo *tl_repo(const char *__null_terminated url) {
+    static _Thread_local TlRepo *_Nullable repos;
+    static _Thread_local int n;
+    for (TlRepo *_Nullable r = repos; r; r = r->next) if (!strcmp(r->url, url)) return r;
     if (!tl_tmp) {
-        const char *t = getenv("TMPDIR");
+        const char *__null_terminated _Nullable t = cli_env("TMPDIR");
         tl_tmp = tl_cat("%s/tlasm-XXXXXX", t && *t ? t : "/tmp");
-        if (!mkdtemp(tl_tmp)) tl_die("cannot make a temporary directory %s", tl_tmp);
+        __unsafe { if (!mkdtemp(tl_tmp)) tl_die("cannot make a temporary directory %s", tl_tmp); }
         atexit(tl_clean);
         manyan_scratch_on_signal(tl_clean);
     }
-    TlRepo *r = cli_calloc(1, sizeof *r);
+    TlRepo *__single r;
+    __unsafe { r = cli_calloc(1, sizeof *r); }   /* one of its size */
     r->url = url, r->dir = tl_cat("%s/%d", tl_tmp, n++);
     r->forge = tl_forge(url, &r->path);
     r->next = repos;
-    return repos = r;
+    repos = r;
+    return r;
 }
 
 /* r through git from now on. */
@@ -1193,20 +1369,21 @@ static void tl_use_git(TlRepo *r) {
 
 /* The host r is read from; MANYAN_TLASM_FORGE, for tests and mirrors, takes
    the place of https://, and may be a file:// directory. */
-static char *tl_forge_url(TlRepo *r, int *local) {
-    const char *base = getenv("MANYAN_TLASM_FORGE");
-    *local = base && !strncmp(base, "file://", 7);
+static char *__null_terminated tl_forge_url(TlRepo *r, int *local) {
+    const char *__null_terminated _Nullable base = cli_env("MANYAN_TLASM_FORGE");
+    *local = base && cli_after(base, "file://");
     return tl_cat("%s/%s", base && *base ? base : "https:/", r->forge == 1 ? "github.com" : "gitlab.com");
 }
 
 /* GITHUB_TOKEN or GITLAB_TOKEN, if set; never sent to MANYAN_TLASM_FORGE. */
-static const char *tl_token(TlRepo *r) {
-    const char *t = getenv(r->forge == 1 ? "GITHUB_TOKEN" : "GITLAB_TOKEN"), *base = getenv("MANYAN_TLASM_FORGE");
+static const char *__null_terminated _Nullable tl_token(TlRepo *r) {
+    const char *__null_terminated _Nullable t = cli_env(r->forge == 1 ? "GITHUB_TOKEN" : "GITLAB_TOKEN");
+    const char *__null_terminated _Nullable base = cli_env("MANYAN_TLASM_FORGE");
     return t && cli_word(t) && !(base && *base) ? t : NULL;
 }
 
 /* cli_fetch of a forge's, saying nothing where git may yet serve. */
-static int tl_fetch_url(const char *url, const char *file, int local, const char *auth) {
+static int tl_fetch_url(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) {
     cli_quiet_fetch = cli_on_path("git");
     int had = cli_fetch(url, file, local, auth);
     cli_quiet_fetch = 0;
@@ -1217,178 +1394,237 @@ static int tl_fetch_url(const char *url, const char *file, int local, const char
    tags, and its HEAD; whether it was had. */
 static int tl_advertised(TlRepo *r) {
     int local;
-    const char *token = tl_token(r);
-    char *base = tl_forge_url(r, &local), *file = tl_cat("%s.refs", r->dir);
-    char *url = tl_cat("%s/%s.git/info/refs%s", base, r->path, local ? "" : "?service=git-upload-pack");
+    const char *__null_terminated _Nullable token = tl_token(r), *__null_terminated _Nullable path = r->path;
+    if (!path) return 0;
+    char *__null_terminated base = tl_forge_url(r, &local), *__null_terminated file = tl_cat("%s.refs", r->dir);
+    char *__null_terminated url = tl_cat("%s/%s.git/info/refs%s", base, path, local ? "" : "?service=git-upload-pack");
     if (!tl_fetch_url(url, file, local, token ? tl_cat("%s:%s", r->forge == 1 ? "x-access-token" : "oauth2", token) : NULL)) return 0;
-    char *text = cli_read_file(file);
-    if (!text) return 0;
+    const char *_Nullable read = cli_read_file(file);
+    if (!read) return 0;
+    size_t size = cli_read_size;
+    const char *text = cli_window(read, size);
     CliBuf tags = {0};
     put_string(&tags, "");
     int ended = 0;
-    for (size_t at = 0, size = cli_read_size; at + 4 <= size;) {
-        char head[5] = {0};
-        memcpy(head, text + at, 4);
-        if (strspn(head, "0123456789abcdef") != 4) return 0;
-        size_t n = strtoul(head, NULL, 16);
+    for (size_t at = 0; at + 4 <= size;) {
+        size_t n = 0;
+        for (int i = 0; i < 4; i++) {
+            char c = cli_byte(text, size, at + i);
+            if (c >= '0' && c <= '9') n = 16 * n + (size_t)(c - '0');
+            else if (c >= 'a' && c <= 'f') n = 16 * n + (size_t)(c - 'a' + 10);
+            else return 0;
+        }
         if (!n) { at += 4, ended++; continue; }
         if (n < 4 || n > size - at) return 0;
-        const char *line = text + at + 4;
-        size_t len = n - 4;
+        size_t line = at + 4, len = n - 4;
         at += n;
-        if (len < 42 || strspn(line, "0123456789abcdef") != 40 || line[40] != ' ') continue;
-        const char *name = line + 41;
-        size_t m = 0;
-        while (41 + m < len && name[m] && name[m] != '\n') m++;
-        if (m == 4 && !strncmp(name, "HEAD", 4)) r->head = cli_strndup(line, 40);
-        else if (m > 10 && !strncmp(name, "refs/tags/", 10) && !memchr(name, '\t', m))
-            put_format(&tags, "%.40s\t%.*s\n", line, (int)m, name);
+        if (len < 42 || cli_byte(text, size, line + 40) != ' ') continue;
+        int hex = 0;
+        while (hex < 40) {
+            char c = cli_byte(text, size, line + (size_t)hex);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) break;
+            hex++;
+        }
+        if (hex < 40) continue;
+        size_t name = line + 41, m = 0;
+        for (; 41 + m < len; m++) {
+            char c = cli_byte(text, size, name + m);
+            if (!c || c == '\n') break;
+        }
+        int tabbed = 0;
+        for (size_t i = 0; i < m; i++) tabbed |= cli_byte(text, size, name + i) == '\t';
+        if (m == 4 && cli_has(text, size, name, "HEAD")) r->head = cli_part(text, size, line, 40);
+        else if (m > 10 && cli_has(text, size, name, "refs/tags/") && !tabbed)
+            put_format(&tags, "%s\t%s\n", cli_part(text, size, line, 40), cli_part(text, size, name, m));
         ended = 0;
     }
     if (!ended) return 0;   /* cut short */
-    r->tags = tags.s;
+    r->tags = cli_ended(tags.s);   /* put ends it */
     return 1;
 }
 
+/* The name of an entry of a directory, which ends it. */
+__unsafe static const char *__null_terminated tl_entry(struct dirent *e) { return __unsafe_forge_null_terminated(const char *, e->d_name); }
+
 /* Whether a .gitattributes in dir or below makes an archive's files differ
    from the commit's. */
-static int tl_rewrites(const char *dir) {
+static int tl_rewrites(const char *__null_terminated dir) {
     DIR *d = opendir(dir);
     int rewrites = !d;
     for (struct dirent *e; !rewrites && d && (e = readdir(d));) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        char *path = tl_cat("%s/%s", dir, e->d_name), *text;
+        const char *__null_terminated name = tl_entry(e);
+        if (!strcmp(name, ".") || !strcmp(name, "..")) continue;
+        char *__null_terminated path = tl_cat("%s/%s", dir, name);
         struct stat st;
         if (lstat(path, &st)) continue;
         if (S_ISDIR(st.st_mode)) rewrites = tl_rewrites(path);
-        else if (S_ISREG(st.st_mode) && !strcmp(e->d_name, ".gitattributes") && (text = cli_read_file(path)))   /* no link is read; git reads none either */
-            rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident");
+        else if (S_ISREG(st.st_mode) && !strcmp(name, ".gitattributes")) {   /* no link is read; git reads none either */
+            char *_Nullable read = cli_read_file(path);
+            const char *__null_terminated _Nullable text = read ? cli_ended(read) : NULL;   /* a 0 follows its bytes */
+            rewrites = text && (strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident"));
+        }
     }
     if (d) closedir(d);
     return rewrites;
 }
 
 /* GitLab's name for r, its path as one word of a URL. */
-static char *tl_project(const char *path) {
+static char *__null_terminated tl_project(const char *__null_terminated path) {
     CliBuf id = {0};
-    for (const char *c = path; *c; c++) *c == '/' ? put_string(&id, "%2F") : put(&id, c, 1);
-    put(&id, "", 0);
-    return id.s;
+    put_string(&id, "");
+    for (const char *__null_terminated c = path; *c; c = cli_next(c))
+        if (*c == '/') put_string(&id, "%2F");
+        else put_format(&id, "%c", *c);
+    return cli_ended(id.s);
 }
 
 /* Whether the archive of commit unpacked at top, which holds no file that
    rewrites it, is known to leave none out for the files of dir ("" the root,
    else ending in "/"). A .gitattributes may export-ignore itself, so where the
    archive has none the host is asked whether the commit does. */
-static int tl_no_hidden(TlRepo *r, const char *commit, const char *top, const char *dir) {
-    char *name = tl_cat("%s.gitattributes", dir);
+static int tl_no_hidden(TlRepo *r, const char *__null_terminated commit, const char *__null_terminated top, const char *__null_terminated dir) {
+    char *__null_terminated name = tl_cat("%s.gitattributes", dir);
     struct stat st;
     if (!lstat(tl_cat("%s/%s", top, name), &st)) return 1;
-    char *key = tl_cat("\n%s %s\n", commit, name);
-    if (r->asked && strstr(r->asked, key)) return 1;
+    char *__null_terminated key = tl_cat("\n%s %s\n", commit, name);
+    const char *__null_terminated _Nullable asked = r->asked, *__null_terminated _Nullable path = r->path;
+    if (asked && strstr(asked, key)) return 1;
+    if (!path) return 0;
     int local;
-    const char *token = tl_token(r);
-    char *base = tl_forge_url(r, &local), *url, *file = tl_cat("%s.attributes", r->dir);
-    if (!token) url = tl_cat(r->forge == 1 ? "%s/%s/raw/%s/%s" : "%s/%s/-/raw/%s/%s", base, r->path, commit, name);
-    else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/contents/%s?ref=%s", r->path, name, commit);
-    else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/files/%s?ref=%s", tl_project(r->path), tl_project(name), commit);
+    const char *__null_terminated _Nullable token = tl_token(r);
+    char *__null_terminated base = tl_forge_url(r, &local), *__null_terminated url, *__null_terminated file = tl_cat("%s.attributes", r->dir);
+    if (!token && r->forge == 1) url = tl_cat("%s/%s/raw/%s/%s", base, path, commit, name);
+    else if (!token) url = tl_cat("%s/%s/-/raw/%s/%s", base, path, commit, name);
+    else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/contents/%s?ref=%s", path, name, commit);
+    else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/files/%s?ref=%s", tl_project(path), tl_project(name), commit);
     cli_quiet_fetch = 1;
     int had = cli_fetch(url, file, local, token);
     cli_quiet_fetch = 0;
     if (had || !cli_missing) return 0;
-    r->asked = tl_cat("%s%s", r->asked ? r->asked : "", key);
+    r->asked = tl_cat("%s%s", asked ? asked : "", key);
     return 1;
 }
 
 /* tl_no_hidden for each directory from the root to path's. */
-static int tl_no_hidden_above(TlRepo *r, const char *commit, const char *top, const char *path) {
+static int tl_no_hidden_above(TlRepo *r, const char *__null_terminated commit, const char *__null_terminated top, const char *__null_terminated path) {
     if (!tl_no_hidden(r, commit, top, "")) return 0;
-    for (const char *c = strchr(path, '/'); c; c = strchr(c + 1, '/'))
-        if (!tl_no_hidden(r, commit, top, tl_cat("%.*s", (int)(c + 1 - path), path))) return 0;
+    CliBuf dir = {0};
+    for (const char *__null_terminated c = path; *c; c = cli_next(c)) {
+        put_format(&dir, "%c", *c);
+        if (*c == '/' && !tl_no_hidden(r, commit, top, tl_cat("%s", cli_ended(dir.s)))) return 0;
+    }
     return 1;
 }
 
+static int bk_safe(const char *root, const char *dir);
+
 /* commit's files in r->tree, from the host's archive of it; whether they were
    had as the commit has them. */
-static int tl_archive(TlRepo *r, const char *commit) {
-    if (r->had && !strcmp(r->had, commit)) return 1;
-    if (strlen(commit) != 40 || strspn(commit, "0123456789abcdef") != 40) return 0;
-    char *dir = tl_cat("%s.%s", r->dir, commit), *file = tl_cat("%s.tar.gz", dir);
+static int tl_archive(TlRepo *r, const char *__null_terminated commit) {
+    const char *__null_terminated _Nullable had = r->had;
+    if (had && !strcmp(had, commit)) return 1;
+    const char *__null_terminated _Nullable path = r->path;
+    if (!path || strlen(commit) != 40 || cli_span(commit, "0123456789abcdef") != 40) return 0;
+    char *__null_terminated dir = tl_cat("%s.%s", r->dir, commit), *__null_terminated file = tl_cat("%s.tar.gz", dir);
     struct stat st;
     if (lstat(dir, &st)) {
         int local;
-        const char *token = tl_token(r), *name = strrchr(r->path, '/') + 1;
-        char *base = tl_forge_url(r, &local), *url;
-        if (!token) url = r->forge == 1 ? tl_cat("%s/%s/archive/%s.tar.gz", base, r->path, commit)
-                                        : tl_cat("%s/%s/-/archive/%s/%s-%s.tar.gz", base, r->path, commit, name, commit);
-        else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/tarball/%s", r->path, commit);
-        else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", tl_project(r->path), commit);
+        const char *__null_terminated _Nullable token = tl_token(r);
+        const char *__null_terminated name = path;
+        for (const char *__null_terminated c = path; *c; c = cli_next(c)) if (*c == '/') name = cli_next(c);
+        char *__null_terminated base = tl_forge_url(r, &local), *__null_terminated url;
+        if (!token) url = r->forge == 1 ? tl_cat("%s/%s/archive/%s.tar.gz", base, path, commit)
+                                        : tl_cat("%s/%s/-/archive/%s/%s-%s.tar.gz", base, path, commit, name, commit);
+        else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/tarball/%s", path, commit);
+        else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", tl_project(path), commit);
         if (!tl_fetch_url(url, file, local, token) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
     }
     /* the archive's one directory is the commit's root */
-    char *top = NULL;
+    char *__null_terminated _Nullable top = NULL;
     int entries = 0;
     DIR *d = opendir(dir);
-    for (struct dirent *e; d && (e = readdir(d));)
-        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "pax_global_header")) top = tl_cat("%s/%s", dir, e->d_name), entries++;
+    for (struct dirent *e; d && (e = readdir(d));) {
+        const char *__null_terminated name = tl_entry(e);
+        if (strcmp(name, ".") && strcmp(name, "..") && strcmp(name, "pax_global_header")) top = tl_cat("%s/%s", dir, name), entries++;
+    }
     if (d) closedir(d);
-    if (entries != 1 || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
+    if (entries != 1 || !top || lstat(top, &st) || !S_ISDIR(st.st_mode)) return 0;
+    /* a link out of the archive is not the commit's to give: a build without
+       the libraries has tar unpack it, which keeps such a link */
+    if (!bk_safe(top, "")) return 0;
     /* a package's modules are listed from modules/ or the root */
     if (tl_rewrites(top) || !tl_no_hidden_above(r, commit, top, "modules/")) return 0;
-    r->tree = top, r->had = cli_strdup(commit);
+    r->tree = top, r->had = tl_cat("%s", commit);
     return 1;
 }
 
 /* The repository's tags, a line "object\trefs/tags/name" each; an annotated
    tag has a second, "name^{}", with its commit. */
-static const char *tl_tags(TlRepo *r) {
-    if (r->tags) return r->tags;
-    if (r->forge && tl_advertised(r)) return r->tags;
+static const char *__null_terminated tl_tags(TlRepo *r) {
+    if (!r->tags && r->forge) tl_advertised(r);
+    const char *__null_terminated _Nullable had = r->tags;
+    if (had) return had;
     tl_use_git(r);
     CliBuf b = {0};
     if (TL_GIT(&b, 0, "ls-remote", "--tags", "--", r->url)) tl_die("cannot read %s", r->url);
-    return r->tags = b.s;
+    char *__null_terminated ran = cli_ended(b.s);   /* put ends it */
+    r->tags = ran;
+    return ran;
 }
 
 /* The commit r's HEAD names. */
-static char *tl_head(TlRepo *r) {
+static char *__null_terminated tl_head(TlRepo *r) {
     tl_tags(r);
     if (r->forge && r->head) return r->head;
     tl_use_git(r);
     CliBuf head = {0};
     if (TL_GIT(&head, 0, "ls-remote", "--", r->url, "HEAD") || head.n < 40) tl_die("cannot read %s", r->url);
-    return cli_strndup(head.s, strcspn(head.s, "\t"));
+    size_t size = head.n, n = 0;
+    const char *text = cli_window(head.s, size);
+    while (n < size && cli_byte(text, size, n) != '\t') n++;
+    return cli_part(text, size, 0, n);
 }
 
 /* The next tag of at's lines: its name and commit; 0 past the last. */
-static int tl_next_tag(const char **at, char **name, char **commit) {
+static int tl_next_tag(const char *__null_terminated *at, char *__null_terminated _Nullable *name, char *__null_terminated _Nullable *commit) {
     while (**at) {
-        const char *line = *at, *end = line + strcspn(line, "\n"), *tab = memchr(line, '\t', (size_t)(end - line));
-        *at = *end ? end + 1 : end;
-        if (!tab || strncmp(tab + 1, "refs/tags/", 10)) continue;
-        const char *tag = tab + 11;
-        if (end - tag > 3 && !strncmp(end - 3, "^{}", 3)) continue;
-        *name = cli_strndup(tag, (size_t)(end - tag)), *commit = cli_strndup(line, (size_t)(tab - line));
-        if (!strncmp(*at + strcspn(*at, "\t\n"), tl_cat("\trefs/tags/%s^{}", *name), 11 + strlen(*name) + 3)) {
-            *commit = cli_strndup(*at, strcspn(*at, "\t"));
-            *at += strcspn(*at, "\n"), *at += **at == '\n';
+        /* this line and the next: the whole list, each time, is quadratic */
+        size_t first = cli_cspan(*at, "\n"), end = 0, tab = 0;
+        size_t size = first + 1 + cli_cspan(cli_drop(*at, first + 1), "\n");
+        if (!*cli_drop(*at, first)) size = first;
+        const char *line = cli_view(*at, size);
+        while (end < size && cli_byte(line, size, end) != '\n') end++;
+        while (tab < end && cli_byte(line, size, tab) != '\t') tab++;
+        *at = cli_drop(*at, end + 1);
+        if (tab == end || end - tab < 11 || !cli_has(line, size, tab + 1, "refs/tags/")) continue;
+        size_t tag = tab + 11, n = end - tag;
+        if (n > 3 && cli_has(line, size, end - 3, "^{}")) continue;
+        char *__null_terminated found = cli_part(line, size, tag, n);
+        *name = found, *commit = cli_part(line, size, 0, tab);
+        /* the next line, if it is this tag's commit: "object\trefs/tags/NAME^{}" */
+        size_t object = end + 1;
+        while (object < size && cli_byte(line, size, object) != '\t' && cli_byte(line, size, object) != '\n') object++;
+        if (object < size && cli_has(line, size, object, tl_cat("\trefs/tags/%s^{}", found))) {
+            *commit = cli_part(line, size, end + 1, object - end - 1);
+            *at = cli_drop(*at, cli_cspan(*at, "\n"));
+            if (**at == '\n') *at = cli_next(*at);
         }
         return 1;
     }
     return 0;
 }
 
-static char *tl_tag_commit(TlRepo *r, const char *tag) {
-    char *name, *commit;
-    for (const char *at = tl_tags(r); tl_next_tag(&at, &name, &commit);) if (!strcmp(name, tag)) return commit;
+static char *__null_terminated _Nullable tl_tag_commit(TlRepo *r, const char *__null_terminated tag) {
+    char *__null_terminated _Nullable name = NULL, *__null_terminated _Nullable commit = NULL;
+    for (const char *__null_terminated at = tl_tags(r); tl_next_tag(&at, &name, &commit);) if (name && !strcmp(name, tag)) return commit;
     return NULL;
 }
 
 /* commit's files or objects in r, fetched once. */
-static void tl_fetch(TlRepo *r, const char *commit) {
+static void tl_fetch(TlRepo *r, const char *__null_terminated commit) {
     if (r->forge && tl_archive(r, commit)) return;
     tl_use_git(r);
-    char *git = tl_cat("--git-dir=%s", r->dir), *object = tl_cat("%s^{commit}", commit);
+    char *__null_terminated git = tl_cat("--git-dir=%s", r->dir), *__null_terminated object = tl_cat("%s^{commit}", commit);
     if (!TL_GIT(NULL, 1, git, "cat-file", "-e", object)) return;
     if (TL_GIT(NULL, 1, git, "fetch", "-q", "--no-tags", "--depth=1", "--", r->url, commit) || TL_GIT(NULL, 1, git, "cat-file", "-e", object))
         /* a server that gives no commit by name: all its branches and tags */
@@ -1398,28 +1634,34 @@ static void tl_fetch(TlRepo *r, const char *commit) {
 
 /* The regular file at path under dir, through directories that are no links:
    1 with its content in out, 0 if there is none, -1 if it is none such. */
-static int tl_tree_file(const char *dir, const char *path, CliBuf *out) {
+static int tl_tree_file(const char *__null_terminated dir, const char *__null_terminated path, CliBuf *out) {
     struct stat st;
-    for (const char *c = strchr(path, '/'); c; c = strchr(c + 1, '/'))
-        if (lstat(tl_cat("%s/%.*s", dir, (int)(c - path), path), &st) || !S_ISDIR(st.st_mode)) return 0;
-    char *file = tl_cat("%s/%s", dir, path), *text;
+    CliBuf part = {0};
+    for (const char *__null_terminated c = path; *c; c = cli_next(c)) {
+        if (*c == '/' && (lstat(tl_cat("%s/%s", dir, cli_ended(part.s)), &st) || !S_ISDIR(st.st_mode))) return 0;
+        put_format(&part, "%c", *c);
+    }
+    char *__null_terminated file = tl_cat("%s/%s", dir, path);
+    char *_Nullable text;
     if (lstat(file, &st)) return 0;
     if (!S_ISREG(st.st_mode) || !(text = cli_read_file(file))) return -1;
-    put(out, text, cli_read_size);
-    put(out, "", 0);
+    __unsafe { put(out, __unsafe_forge_bidi_indexable(const char *, text, cli_read_size), cli_read_size); }
+    put_string(out, "");
     return 1;
 }
 
 /* The regular file at path of commit, or NULL if there is none. */
-static int tl_blob(TlRepo *r, const char *commit, const char *path, CliBuf *out) {
+static int tl_blob(TlRepo *r, const char *__null_terminated commit, const char *__null_terminated path, CliBuf *out) {
     CliBuf entry = {0};
     tl_fetch(r, commit);
-    if (r->forge && !tl_no_hidden_above(r, commit, r->tree, path)) {
+    const char *__null_terminated _Nullable had_tree = r->tree;
+    if (r->forge && had_tree && !tl_no_hidden_above(r, commit, had_tree, path)) {
         tl_use_git(r);
         tl_fetch(r, commit);
     }
     if (r->forge) {
-        int had = tl_tree_file(r->tree, path, out);
+        const char *__null_terminated _Nullable tree = r->tree;
+        int had = tree ? tl_tree_file(tree, path, out) : 0;
         if (had < 0) tl_die("%s of %s is not a regular file", path, r->url);
         if (had) return 1;
         /* A package need not have a manifest; another file missing may be left
@@ -1428,19 +1670,20 @@ static int tl_blob(TlRepo *r, const char *commit, const char *path, CliBuf *out)
         tl_use_git(r);
         tl_fetch(r, commit);
     }
-    char *git = tl_cat("--git-dir=%s", r->dir);
+    char *__null_terminated git = tl_cat("--git-dir=%s", r->dir);
     if (TL_GIT(&entry, 0, git, "--literal-pathspecs", "ls-tree", commit, "--", path)) tl_die("cannot read %s of %s", path, r->url);
     if (!entry.n) return 0;
-    if (strncmp(entry.s, "100644 blob ", 12) && strncmp(entry.s, "100755 blob ", 12)) tl_die("%s of %s is not a regular file", path, r->url);
+    const char *__null_terminated line = cli_ended(entry.s);
+    if (!cli_after(line, "100644 blob ") && !cli_after(line, "100755 blob ")) tl_die("%s of %s is not a regular file", path, r->url);
     if (TL_GIT(out, 0, git, "cat-file", "blob", tl_cat("%s:%s", commit, path))) tl_die("cannot read %s of %s", path, r->url);
     return 1;
 }
 
-static CliJson *tl_json(char kind) {
-    CliJson *j = cli_calloc(1, sizeof *j);
+__unsafe static CliJson *tl_json(char kind) { __unsafe {
+    CliJson *j = __unsafe_forge_single(CliJson *, cli_calloc(1, sizeof(CliJson)));
     j->kind = kind;
     return j;
-}
+}}
 
 static CliJson *tl_string(const char *s) {
     CliJson *j = tl_json('s');
@@ -1448,98 +1691,125 @@ static CliJson *tl_string(const char *s) {
     return j;
 }
 
+/* The i-th of an object's or array's values or keys, read and stored: the
+   counts are the struct's n, which its pointers are not typed with. */
+__unsafe static CliJson *__single cli_item(CliJson *const *items, int i) { __unsafe {
+    return __unsafe_forge_single(CliJson *, __unsafe_forge_bidi_indexable(CliJson *const *, items, (size_t)(i + 1) * sizeof(CliJson *))[i]);
+}}
+__unsafe static void cli_append(CliJson *j, CliJson *_Nullable key, CliJson *v) { __unsafe {
+    size_t size = sizeof(CliJson *) * (size_t)(j->n + 1);
+    CliJson **values = __unsafe_forge_bidi_indexable(CliJson **, cli_realloc(j->v, size), size);
+    CliJson **keys = __unsafe_forge_bidi_indexable(CliJson **, cli_realloc(j->keys, size), size);
+    values[j->n] = v, keys[j->n] = key;
+    j->v = values, j->keys = keys, j->n++;
+}}
+__unsafe static void cli_put_item(CliJson *j, int i, CliJson *v) { __unsafe {
+    __unsafe_forge_bidi_indexable(CliJson **, j->v, (size_t)(i + 1) * sizeof(CliJson *))[i] = v;
+}}
+
 /* Object or array j with v at key (NULL in an array), in place of key's. */
-static void tl_set(CliJson *j, const char *key, CliJson *v) {
-    for (int i = 0; key && i < j->n; i++) if (!strcmp(j->keys[i], key)) { j->v[i] = v; return; }
-    j->v = cli_realloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
-    j->keys = cli_realloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
-    j->keys[j->n] = key ? cli_strdup(key) : NULL;
-    j->v[j->n++] = v;
+static void tl_set(CliJson *j, const char *__null_terminated _Nullable key, CliJson *v) {
+    int i = key ? cli_json_index(j, key, (int)strlen(key)) : j->n;
+    if (i < j->n) { cli_put_item(j, i, v); return; }
+    cli_append(j, key ? tl_string(key) : NULL, v);
 }
 
 /* Whether a and b are the same JSON, in any order of keys. */
 static int tl_same(CliJson *a, CliJson *b) {
     if (!a || !b || a->kind != b->kind || a->n != b->n) return 0;
-    if (a->kind == 's') return !memcmp(a->s, b->s, (size_t)a->n);
+    if (a->kind == 's') __unsafe { return !memcmp(a->s, b->s, (size_t)a->n); }
     if (a->kind == 'n') return a->num == b->num;
-    for (int i = 0; i < a->n; i++) if (!tl_same(a->v[i], a->kind == 'o' ? cli_json_get(b, a->keys[i]) : b->v[i])) return 0;
+    for (int i = 0; i < a->n; i++) {
+        int k = a->kind == 'o' ? cli_json_index(b, cli_ended(cli_item(a->keys, i)->s), cli_item(a->keys, i)->n) : i;
+        if (k == b->n || !tl_same(cli_item(a->v, i), cli_item(b->v, k))) return 0;
+    }
     return 1;
 }
 
 /* j on lines of their own, but an array of strings on one. */
 static void tl_write(CliBuf *b, CliJson *j, int depth) {
     int flat = 1;
-    for (int i = 0; j && j->kind == 'a' && i < j->n; i++) flat &= j->v[i]->kind != 'a' && j->v[i]->kind != 'o';
+    for (int i = 0; j && j->kind == 'a' && i < j->n; i++) flat &= cli_item(j->v, i)->kind != 'a' && cli_item(j->v, i)->kind != 'o';
     if (!j || (j->kind != 'o' && j->kind != 'a') || !j->n || (j->kind == 'a' && flat)) { cli_json_write(b, j); return; }
     put_string(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
-        put_format(b, "%s\n%*s", i ? "," : "", 2 * depth + 2, "");
-        if (j->kind == 'o') put_json_string(b, j->keys[i]), put_string(b, ": ");
-        tl_write(b, j->v[i], depth + 1);
+        __unsafe { put_format(b, "%s\n%*s", i ? "," : "", 2 * depth + 2, ""); }
+        if (j->kind == 'o') cli_json_write(b, cli_item(j->keys, i)), put_string(b, ": ");
+        tl_write(b, cli_item(j->v, i), depth + 1);
     }
-    put_format(b, "\n%*s%s", 2 * depth, "", j->kind == 'o' ? "}" : "]");
+    __unsafe { put_format(b, "\n%*s%s", 2 * depth, "", j->kind == 'o' ? "}" : "]"); }
 }
 
 /* A manifest or lock from text, checked for the standard's version. */
 /* The end of the JSON value at p, after its blanks, as RFC 8259 has it, or
    NULL: cli_json_parse reads more, which a file rewritten would not keep. */
-static const char *json_valid(const char *p, int depth) {
-    p += strspn(p, " \t\r\n");
+static const char *__null_terminated _Nullable json_valid(const char *__null_terminated p, int depth) {
+    static const char blank[] = " \t\r\n", digits[] = "0123456789";
+    p = cli_skip(p, blank);
     char c = *p;
     if (depth > 64) return NULL;
     if (c == '{' || c == '[') {
         char close = c == '{' ? '}' : ']';
-        p++, p += strspn(p, " \t\r\n");
-        if (*p == close) return p + 1;
+        p = cli_skip(cli_next(p), blank);
+        if (*p == close) return cli_next(p);
         for (;;) {
+            const char *__null_terminated _Nullable end;
             if (c == '{') {
-                p += strspn(p, " \t\r\n");
-                if (*p != '"' || !(p = json_valid(p, depth + 1))) return NULL;
-                p += strspn(p, " \t\r\n");
-                if (*p++ != ':') return NULL;
+                p = cli_skip(p, blank);
+                if (*p != '"' || !(end = json_valid(p, depth + 1))) return NULL;
+                p = cli_skip(end, blank);
+                if (*p != ':') return NULL;
+                p = cli_next(p);
             }
-            if (!(p = json_valid(p, depth + 1))) return NULL;
-            p += strspn(p, " \t\r\n");
-            if (*p == close) return p + 1;
-            if (*p++ != ',') return NULL;
+            if (!(end = json_valid(p, depth + 1))) return NULL;
+            p = cli_skip(end, blank);
+            if (*p == close) return cli_next(p);
+            if (*p != ',') return NULL;
+            p = cli_next(p);
         }
     }
     if (c == '"') {
-        for (p++; *p != '"'; p++) {
+        for (p = cli_next(p); *p != '"'; p = cli_next(p)) {
             if ((unsigned char)*p < 0x20) return NULL;
             if (*p != '\\') continue;
-            if (*++p == 'u') {
-                if (cli_json_hex4(p + 1) < 0) return NULL;
-                p += 4;
+            p = cli_next(p);
+            if (*p == 'u') {
+                if (cli_json_hex4(cli_next(p)) < 0) return NULL;
+                for (int i = 0; i < 4; i++) p = cli_next(p);
             } else if (!*p || !strchr("\"\\/bfnrt", *p)) return NULL;
         }
-        return p + 1;
+        return cli_next(p);
     }
-    if (!strncmp(p, "true", 4) || !strncmp(p, "null", 4)) return p + 4;
-    if (!strncmp(p, "false", 5)) return p + 5;
-    p += c == '-';
-    size_t n = strspn(p, "0123456789");
-    if (!n || (n > 1 && *p == '0')) return NULL;
-    p += n;
+    const char *__null_terminated _Nullable rest = cli_after(p, "true");
+    if (!rest) rest = cli_after(p, "null");
+    if (!rest) rest = cli_after(p, "false");
+    if (rest) return rest;
+    if (c == '-') p = cli_next(p);
+    char first = *p;
+    const char *__null_terminated q = cli_skip(p, digits);
+    if (q == p || (q != cli_next(p) && first == '0')) return NULL;
+    p = q;
     if (*p == '.') {
-        if (!(n = strspn(++p, "0123456789"))) return NULL;
-        p += n;
+        p = cli_next(p);
+        if ((q = cli_skip(p, digits)) == p) return NULL;
+        p = q;
     }
     if (*p == 'e' || *p == 'E') {
-        p++, p += *p == '+' || *p == '-';
-        if (!(n = strspn(p, "0123456789"))) return NULL;
-        p += n;
+        p = cli_next(p);
+        if (*p == '+' || *p == '-') p = cli_next(p);
+        if ((q = cli_skip(p, digits)) == p) return NULL;
+        p = q;
     }
     return p;
 }
 
-static CliJson *tl_parse(const char *text, const char *what) {
-    if (!strncmp(text, "\xef\xbb\xbf", 3)) tl_die("%s starts with a byte order mark", what);
-    const char *end = json_valid(text, 0);
-    if (!end || end[strspn(end, " \t\r\n")]) tl_die("%s is not valid JSON", what);
-    const char *p = text;
-    CliJson *j = cli_json_parse(&p, 0);
-    if (j) p += strspn(p, " \t\r\n");
+static CliJson *tl_parse(const char *__null_terminated text, const char *what) {
+    if (cli_after(text, "\xef\xbb\xbf")) tl_die("%s starts with a byte order mark", what);
+    const char *__null_terminated _Nullable end = json_valid(text, 0);
+    if (!end || *cli_skip(end, " \t\r\n")) tl_die("%s is not valid JSON", what);
+    const char *__null_terminated p = text;
+    CliJson *_Nullable j = cli_json_parse(&p, 0);
+    if (j) p = cli_skip(p, " \t\r\n");
     if (!j || *p || j->kind != 'o') tl_die("%s is not a JSON object", what);
     CliJson *v = cli_json_get(j, "tlasm");
     if (!v || v->kind != 'n' || v->num < 1) tl_die("%s has no \"tlasm\": 1", what);
@@ -1549,17 +1819,18 @@ static CliJson *tl_parse(const char *text, const char *what) {
 
 /* Where path is written before it is renamed to it: this process's own, as
    another may write path meanwhile. */
-static char *tl_staged(const char *path) { return tl_cat("%s.tmp%ld", path, (long)getpid()); }
+static char *__null_terminated tl_staged(const char *__null_terminated path) { return tl_cat("%s.tmp%ld", path, (long)getpid()); }
 
 /* Writes tl_staged(path), of path's mode, which a failure removes. */
-static int tl_stage(const char *path, const char *text, size_t n) {
-    char *tmp = tl_staged(path);
+static int tl_stage(const char *__null_terminated path, const char *text, size_t n) {
+    char *__null_terminated tmp = tl_staged(path);
     remove(tmp);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);   /* never through a link (#1653) */
     FILE *f = fd < 0 ? NULL : fdopen(fd, "wb");
     if (fd >= 0 && !f) close(fd);
     struct stat st;
-    int ok = f && (stat(path, &st) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
+    int ok = f && (stat(path, &st) || !fchmod(fileno(f), st.st_mode & 07777));
+    __unsafe { ok = ok && fwrite(__unsafe_forge_bidi_indexable(const char *, text, n), 1, n, f) == n; }
     if (f && fclose(f)) ok = 0;
     if (!ok) remove(tmp);
     return ok;
@@ -1583,26 +1854,27 @@ static void tl_save_json(const char *path, CliJson *j) {
 /* A module path's file name, or NULL if the path is not one. */
 /* The last component of path, relative to a package's root with no empty,
    "." or ".." component, nor one a command would take for an option; else NULL. */
-static const char *tl_file(const char *path) {
-    const char *name = path;
-    for (const char *p = path;; p++) {
+static const char *__null_terminated _Nullable tl_file(const char *__null_terminated path) {
+    const char *__null_terminated name = path;
+    for (const char *__null_terminated p = path;; p = cli_next(p)) {
         if (*p && *p != '/') continue;
-        size_t n = (size_t)(p - name);
-        if (!n || *name == '-' || (name[0] == '.' && (n == 1 || (n == 2 && name[1] == '.'))) || memchr(name, '\\', n)) return NULL;
+        size_t n = cli_cspan(name, "/");   /* to p */
+        if (!n || *name == '-' || (*name == '.' && (n == 1 || (n == 2 && *cli_next(name) == '.'))) || cli_cspan(name, "\\/") < n) return NULL;
         if (!*p) return name;
-        name = p + 1;
+        name = cli_next(p);
     }
 }
 
-static const char *tl_module_file(const char *path) {
-    const char *name = tl_file(path);
+static const char *__null_terminated _Nullable tl_module_file(const char *__null_terminated path) {
+    const char *__null_terminated _Nullable name = tl_file(path);
     if (!name) return NULL;
     size_t n = strlen(name);
-    if (n < 5 || strcmp(name + n - 4, ".tla")) return NULL;
+    if (n < 5 || strcmp(cli_drop(name, n - 4), ".tla")) return NULL;
     int letter = 0;
-    for (size_t i = 0; i < n - 4; i++) {
-        if (!isalnum((unsigned char)name[i]) && name[i] != '_') return NULL;
-        letter |= isalpha((unsigned char)name[i]);
+    const char *__null_terminated c = name;
+    for (size_t i = 0; i < n - 4; i++, c = cli_next(c)) {
+        if (!isalnum((unsigned char)*c) && *c != '_') return NULL;
+        letter |= isalpha((unsigned char)*c);
     }
     return letter ? name : NULL;
 }
@@ -1849,15 +2121,18 @@ static void tl_require(TlReqs *q, CliJson *manifest, const char *key, const char
     if (deps && deps->kind != 'o') tl_die("%s: \"%s\" is not an object", by, key);
     for (int i = 0; deps && i < deps->n; i++) {
         q->v = cli_realloc(q->v, sizeof *q->v * (size_t)(q->n + 1));
-        q->v[q->n++] = cli_json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i], deps->v[i], by)
-                                                    : tl_dependency(deps->keys[i], deps->v[i], by, local);
+        q->v[q->n++] = cli_json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i]->s, deps->v[i], by)
+                                                    : tl_dependency(deps->keys[i]->s, deps->v[i], by, local);
     }
 }
 
 /* The manifest at commit, or NULL. */
 static CliJson *tl_manifest(TlRepo *r, const char *commit) {
     CliBuf b = {0};
-    return tl_blob(r, commit, "tlasm.json", &b) ? tl_parse(b.s, tl_cat("tlasm.json of %s", r->url)) : NULL;
+    if (!tl_blob(r, commit, "tlasm.json", &b)) return NULL;
+    char *what = tl_cat("tlasm.json of %s", r->url);
+    if (strlen(b.s) != b.n) tl_die("%s is not valid JSON", what);
+    return tl_parse(b.s, what);
 }
 
 /* q's commit: a range's lowest version tag, a tag's or itself. */
@@ -2088,7 +2363,7 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
         for (int k = 0; k < 2; k++) {
             CliJson *t = cli_json_get(m < 0 ? lock : members->v[m], tables[k]);
             for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
-                if (!cli_json_get(all, t->keys[i])) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]);
+                if (!cli_json_get(all, t->keys[i]->s)) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]->s);
         }
     for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
         CliJson *j = all->v[i], *files = cli_json_get(j, "files");
@@ -2096,11 +2371,11 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
         int bad = !hash || !files || files->kind != 'a' || strlen(hash) != 71;
         if (path) bad |= strcmp(path, ".") && !tl_file(path);
         else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || commit[strspn(commit, "0123456789abcdef")];
-        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]);
+        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]->s);
         ps.v = cli_realloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
         TlPackage *p = &ps.v[ps.n++];
         if (path) git = commit = tl_cat("path:%s", path);
-        *p = (TlPackage){.name = all->keys[i], .git = git, .commit = cli_strdup(commit), .tag = cli_json_str(j, "tag") ? cli_strdup(cli_json_str(j, "tag")) : NULL};
+        *p = (TlPackage){.name = all->keys[i]->s, .git = git, .commit = cli_strdup(commit), .tag = cli_json_str(j, "tag") ? cli_strdup(cli_json_str(j, "tag")) : NULL};
         if (path) p->path = path, p->dir = strcmp(path, ".") ? tl_cat("%s%s/", root, path) : root, p->version = cli_json_str(j, "version");
         for (int k = 0; k < files->n; k++) tl_add_file(p, files->v[k]->kind == 's' ? files->v[k]->s : "");
         strcpy(p->hash, hash);
@@ -2108,23 +2383,37 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
     return ps;
 }
 
-static int tl_listed(TlPackages ps, const char *file) {
-    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcmp(tl_name(ps.v[i].files[k]), file)) return 1;
+/* The i-th package, member and file of a package: counted by the struct's n. */
+__unsafe static TlPackage *__single tl_package(TlPackages ps, int i) { __unsafe {
+    return __unsafe_forge_single(TlPackage *, __unsafe_forge_bidi_indexable(TlPackage *, ps.v, (size_t)(i + 1) * sizeof(TlPackage)) + i);
+}}
+__unsafe static TlMember *__single tl_member(const TlWorkspace *w, int i) { __unsafe {
+    return __unsafe_forge_single(TlMember *, __unsafe_forge_bidi_indexable(TlMember *, w->v, (size_t)(i + 1) * sizeof(TlMember)) + i);
+}}
+__unsafe static char *__null_terminated tl_listing(const TlPackage *p, int k) { __unsafe {
+    return __unsafe_forge_null_terminated(char *, __unsafe_forge_bidi_indexable(char **, p->files, (size_t)(k + 1) * sizeof(char *))[k]);
+}}
+
+static int tl_listed(TlPackages ps, const char *__null_terminated file) {
+    for (int i = 0; i < ps.n; i++) for (int k = 0; k < tl_package(ps, i)->nfiles; k++) if (!strcmp(tl_name(tl_listing(tl_package(ps, i), k)), file)) return 1;
     return 0;
 }
 
 /* The next .tla file of d. */
-static const char *tl_next_module(DIR *d) {
+static const char *__null_terminated _Nullable tl_next_module(DIR *_Nullable d) {
     for (struct dirent *e; d && (e = readdir(d));) {
-        size_t n = strlen(e->d_name);
-        if (n > 4 && !strcmp(e->d_name + n - 4, ".tla")) return e->d_name;
+        const char *__null_terminated name = tl_entry(e);
+        size_t n = strlen(name);
+        if (n > 4 && !strcmp(cli_drop(name, n - 4), ".tla")) return name;
     }
     return NULL;
 }
 
 /* What the link tlasm_modules/NAME of a member's file is to be. */
-static char *tl_link_to(const TlPackage *p, const char *file) {
-    return strcmp(p->path, ".") ? tl_cat("../%s/%s", p->path, file) : tl_cat("../%s", file);
+static char *__null_terminated tl_link_to(const TlPackage *p, const char *__null_terminated file) {
+    const char *__null_terminated path;
+    __unsafe { path = __unsafe_forge_null_terminated(const char *, p->path); }
+    return strcmp(path, ".") ? tl_cat("../%s/%s", path, file) : tl_cat("../%s", file);
 }
 
 /* tlasm_modules is reached by a directory held open, and its files by name
@@ -2132,7 +2421,7 @@ static char *tl_link_to(const TlPackage *p, const char *file) {
    repository holds, or one put there meanwhile (#1653). */
 static int tl_open_modules(const char *dir) { return open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW); }
 
-static DIR *tl_entries(int fd) {
+static DIR *_Nullable tl_entries(int fd) {
     int copy = openat(fd, ".", O_RDONLY | O_DIRECTORY);
     DIR *d = copy < 0 ? NULL : fdopendir(copy);
     if (!d && copy >= 0) close(copy);
@@ -2145,39 +2434,40 @@ static int tl_symlinked(int fd, const char *name) {
 }
 
 /* Whether name is the link to target. */
-static int tl_is_link(int fd, const char *name, const char *target) {
+__unsafe static int tl_is_link(int fd, const char *__null_terminated name, const char *__null_terminated target) { __unsafe {
     char got[PATH_MAX];
     ssize_t n = readlinkat(fd, name, got, sizeof got - 1);
-    return n >= 0 && (got[n] = 0, !strcmp(got, target));
-}
+    return n >= 0 && (got[n] = 0, !strcmp(__unsafe_forge_null_terminated(char *, got), target));
+}}
 
 /* The first link of tlasm_modules, at dir, that leads out of the project at
    root, else NULL. tlasm makes only links to a member's files, "../PATH". */
-static const char *tl_link_out(int fd, const char *dir, const char *root) {
+__unsafe static const char *__null_terminated _Nullable tl_link_out(int fd, const char *__null_terminated dir, const char *__null_terminated root) { __unsafe {
     char top[PATH_MAX], real[PATH_MAX];
     if (!realpath(*root ? root : ".", top)) tl_die("cannot read %s", *root ? root : ".");
     DIR *d = tl_entries(fd);
     if (!d) tl_die("cannot read %s", dir);
-    const char *out = NULL;
+    const char *__null_terminated _Nullable out = NULL;
     for (struct dirent *e; !out && (e = readdir(d));) {
-        if (!tl_symlinked(fd, e->d_name)) continue;
+        const char *__null_terminated name = tl_entry(e);
+        if (!tl_symlinked(fd, name)) continue;
         char to[PATH_MAX];
-        ssize_t n = readlinkat(fd, e->d_name, to, sizeof to - 1);
+        ssize_t n = readlinkat(fd, name, to, sizeof to - 1);
         to[n < 0 ? 0 : n] = 0;
-        size_t len = strlen(top);
-        if (strncmp(to, "../", 3) || !tl_file(to + 3) ||
-            (realpath(tl_cat("%s/%s", dir, e->d_name), real) && (strncmp(real, top, len) || real[len] != '/')))
-            out = cli_strdup(e->d_name);
+        size_t len = strlen(__unsafe_forge_null_terminated(char *, top));
+        if (strncmp(to, "../", 3) || !tl_file(__unsafe_forge_null_terminated(char *, to + 3)) ||
+            (realpath(tl_cat("%s/%s", dir, name), real) && (strncmp(real, top, len) || real[len] != '/')))
+            out = tl_cat("%s", name);
     }
     closedir(d);
     return out;
-}
+}}
 
 /* The contents of name in tlasm_modules, its length in cli_read_size; NULL
    if it cannot be read. A link is read only if asked: one known to be a
    member's. */
-static char *tl_read_at(int fd, const char *name, int follow) {
-    int in = openat(fd, name, follow ? O_RDONLY : O_RDONLY | O_NOFOLLOW);
+static char *_Nullable tl_read_at(int fd, const char *__null_terminated name, int follow) {
+    int in = openat(fd, name, follow ? O_RDONLY : O_RDONLY | O_NOFOLLOW, 0);   /* no O_CREAT: no mode read */
     FILE *f = in < 0 ? NULL : fdopen(in, "rb");
     if (!f) {
         if (in >= 0) close(in);
@@ -2194,14 +2484,15 @@ static int tl_remove_at(int fd, const char *name) {
 }
 
 /* Stages text for name, of its mode, which a failure removes. */
-static int tl_stage_at(int fd, const char *name, const char *text, size_t n) {
-    char *tmp = tl_staged(name);
+static int tl_stage_at(int fd, const char *__null_terminated name, const char *text, size_t n) {
+    char *__null_terminated tmp = tl_staged(name);
     unlinkat(fd, tmp, 0);
     int out = openat(fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);
     FILE *f = out < 0 ? NULL : fdopen(out, "wb");
     if (out >= 0 && !f) close(out);
     struct stat st;
-    int ok = f && (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
+    int ok = f && (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) || !fchmod(fileno(f), st.st_mode & 07777));
+    __unsafe { ok = ok && fwrite(__unsafe_forge_bidi_indexable(const char *, text, n), 1, n, f) == n; }
     if (f && fclose(f)) ok = 0;
     if (!ok) unlinkat(fd, tmp, 0);
     return ok;
@@ -2222,27 +2513,30 @@ static int tl_no_links(int fd) {
 /* Whether tlasm_modules holds ps's files, each package's of its hash, and
    no other .tla file: a member's as links, a git package's as files. No,
    too, if it or a link in it leads elsewhere: tl_install refuses it. */
-static int tl_installed(const char *dir, const char *root, TlPackages ps) {
+static int tl_installed(const char *__null_terminated dir, const char *__null_terminated root, TlPackages ps) {
     int fd = tl_open_modules(dir);
     if (fd < 0 && errno != ENOENT) return 0;
     if (fd >= 0 && tl_link_out(fd, dir, root)) return close(fd), 0;
     DIR *d = fd < 0 ? NULL : tl_entries(fd);
     int same = 1;
-    for (const char *file; same && (file = tl_next_module(d));) same = tl_listed(ps, file);
+    for (const char *__null_terminated _Nullable file; same && (file = tl_next_module(d));) same = tl_listed(ps, file);
     if (d) closedir(d);
     for (int i = 0; same && i < ps.n; i++) {
-        TlPackage p = ps.v[i];
-        p.text = cli_calloc((size_t)p.nfiles, sizeof *p.text);
+        TlPackage p = *tl_package(ps, i);
+        CliBuf *__bidi_indexable text;
+        __unsafe { text = __unsafe_forge_bidi_indexable(CliBuf *, cli_calloc((size_t)p.nfiles, sizeof(CliBuf)), (size_t)p.nfiles * sizeof(CliBuf)); }
+        __unsafe { p.text = text; }
         for (int k = 0; same && k < p.nfiles; k++) {
-            const char *name = tl_name(p.files[k]);
-            int linked = fd >= 0 && p.path && tl_is_link(fd, name, tl_link_to(&p, p.files[k]));
+            const char *__null_terminated name = tl_name(tl_listing(&p, k));
+            int linked = fd >= 0 && p.path && tl_is_link(fd, name, tl_link_to(&p, tl_listing(&p, k)));
             if (p.path) same = linked || (fd >= 0 && !tl_symlinked(fd, name) && tl_no_links(fd));
             else same = fd >= 0 && !tl_symlinked(fd, name);
-            if (same && (p.text[k].s = tl_read_at(fd, name, linked))) p.text[k].n = cli_read_size;
+            char *_Nullable got = same ? tl_read_at(fd, name, linked) : NULL;
+            if (got) __unsafe { text[k].s = got, text[k].n = cli_read_size; }
             else same = 0;
         }
         char hash[72];
-        if (same) tl_hash(&p, hash), same = !strcmp(hash, p.hash);
+        if (same) __unsafe { tl_hash(&p, hash), same = !strcmp(hash, p.hash); }   /* both end */
     }
     if (fd >= 0) close(fd);
     return same;
@@ -2322,20 +2616,21 @@ static void tl_change(char sign, const TlPackage *p, TlPackages other) {
 
 /* The manifest's table of this key, empty if it has none. */
 static CliJson *tl_table(CliJson *manifest, const char *key) {
-    CliJson *t = cli_json_get(manifest, key);
-    return t ? t : tl_json('o');
+    CliJson *_Nullable t = cli_json_get(manifest, key);
+    if (t) return t;
+    return tl_json('o');
 }
 
 /* A lock's "members": what each member requires, of those that require. */
 static CliJson *tl_member_requires(const TlWorkspace *w) {
     CliJson *all = tl_json('o');
     for (int i = 1; i < w->n; i++) {
-        CliJson *deps = cli_json_get(w->v[i].manifest, "dependencies"), *dev = cli_json_get(w->v[i].manifest, "devDependencies");
+        CliJson *deps = cli_json_get(tl_member(w, i)->manifest, "dependencies"), *dev = cli_json_get(tl_member(w, i)->manifest, "devDependencies");
         if (!(deps && deps->n) && !(dev && dev->n)) continue;
         CliJson *e = tl_json('o');
         if (deps && deps->n) tl_set(e, "requires", deps);
         if (dev && dev->n) tl_set(e, "devRequires", dev);
-        tl_set(all, w->v[i].rel, e);
+        __unsafe { tl_set(all, __unsafe_forge_null_terminated(const char *, tl_member(w, i)->rel), e); }
     }
     return all;
 }
@@ -2350,10 +2645,10 @@ static int tl_current(CliJson *lock, const TlWorkspace *w) {
 }
 
 /* The "modules" the first requirement of name that has one gives. */
-static CliJson *tl_given(const TlWorkspace *w, const char *name) {
+static CliJson *_Nullable tl_given(const TlWorkspace *w, const char *name) {
     for (int i = 0; i < w->n; i++)
         for (int dev = 0; dev < 2; dev++) {
-            CliJson *files = cli_json_get(cli_json_get(cli_json_get(w->v[i].manifest, dev ? "devDependencies" : "dependencies"), name), "modules");
+            CliJson *files = cli_json_get(cli_json_get(cli_json_get(tl_member(w, i)->manifest, dev ? "devDependencies" : "dependencies"), name), "modules");
             if (files) return files;
         }
     return NULL;
@@ -2362,21 +2657,25 @@ static CliJson *tl_given(const TlWorkspace *w, const char *name) {
 /* Whether the lock's members are as their directories now are. */
 static int tl_paths_current(const TlWorkspace *w, TlPackages ps) {
     for (int i = 0; i < ps.n; i++) {
-        TlPackage *p = &ps.v[i];
+        TlPackage *p = tl_package(ps, i);
         if (!p->path) continue;
         int m = 0;
-        while (m < w->n && strcmp(*w->v[m].rel ? w->v[m].rel : ".", p->path)) m++;
+        while (m < w->n) {
+            const char *rel = tl_member(w, m)->rel;
+            __unsafe { if (!strcmp(*rel ? rel : ".", p->path)) break; }
+            m++;
+        }
         if (m == w->n) return 0;
-        const char *v = cli_json_str(w->v[m].manifest, "version"), *name = cli_json_str(w->v[m].manifest, "name");
+        const char *v = cli_json_str(tl_member(w, m)->manifest, "version"), *name = cli_json_str(tl_member(w, m)->manifest, "name");
         if ((name && strcmp(name, p->name)) || !v != !p->version || (v && strcmp(v, p->version))) return 0;
         TlPackage q = {.name = p->name, .git = p->git, .commit = p->commit, .path = p->path, .dir = p->dir};
         tl_files(&q, tl_given(w, p->name));
         if (q.nfiles != p->nfiles) return 0;
-        for (int k = 0; k < q.nfiles; k++) if (strcmp(q.files[k], p->files[k])) return 0;
+        for (int k = 0; k < q.nfiles; k++) if (strcmp(tl_listing(&q, k), tl_listing(p, k))) return 0;
         tl_read_blobs(&q);
         char hash[72];
         tl_hash(&q, hash);
-        if (strcmp(hash, p->hash)) return 0;
+        __unsafe { if (strcmp(hash, p->hash)) return 0; }   /* both end */
     }
     return 1;
 }
@@ -2733,17 +3032,15 @@ static int tlasm_command(int argc, char **argv) {
         tl_set(table, name, d);
     } else if (removing) {
         CliJson *table = deps;
-        int k = 0;
-        while (k < table->n && strcmp(table->keys[k], argv[2])) k++;
-        if (k == table->n && dev)
-            for (table = dev, k = 0; k < table->n && strcmp(table->keys[k], argv[2]); k++) {}
+        int name_length = (int)strlen(argv[2]), k = cli_json_index(table, argv[2], name_length);
+        if (k == table->n && dev) table = dev, k = cli_json_index(table, argv[2], name_length);
         if (k == table->n) tl_die("%s: no dependency %s", path, argv[2]);
         table->n--;
         memmove(table->v + k, table->v + k + 1, sizeof *table->v * (size_t)(table->n - k));
         memmove(table->keys + k, table->keys + k + 1, sizeof *table->keys * (size_t)(table->n - k));
     }
     for (int i = 0; dev && i < dev->n; i++)
-        if (cli_json_get(deps, dev->keys[i])) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]);
+        if (cli_json_get(deps, dev->keys[i]->s)) tl_die("%s: %s is in both \"dependencies\" and \"devDependencies\"", path, dev->keys[i]->s);
     if (test) return tl_test(&w, cur);
     tl_sync(&w, add || removing ? path : NULL, manifest, strcmp(argv[1], "-lock") != 0, locked, frozen);
     return 0;
@@ -2767,10 +3064,39 @@ static int tlasm_command(int argc, char **argv) {
 #define BK_INDEX "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json"
 
 /* A checker of the index (where: its URL) or an installed one (its directory). */
-typedef struct { char *name, *version, *release, *sha, *where; } BkChecker;
-typedef struct { BkChecker *v; int n; char *release; int local; CliJson *all; } BkList;   /* all: an index's artifacts, every system's */
+typedef struct { const char *__null_terminated name, *__null_terminated version, *__null_terminated release, *__null_terminated sha, *__null_terminated where; } BkChecker;
+typedef struct { BkChecker *__counted_by(n) v; int n; const char *__null_terminated _Nullable release; int local; CliJson *_Nullable all; } BkList;   /* all: an index's artifacts, every system's */
 
-static void bk_die(const char *fmt, ...) {
+__unsafe static int bk_mkdir(const char *__counted_by(n) path, int n) { return (void)n, mkdir(path, 0777); }   /* a 0 within n */
+/* The directory made from template, its X's filled in, NULL if none was. */
+__unsafe static const char *__null_terminated _Nullable bk_mkdtemp(const char *__null_terminated template) {
+    return mkdtemp((char *)template) ? template : NULL;
+}
+__unsafe static const char *__null_terminated bk_entry(struct dirent *e) { return e->d_name; }
+/* n bytes of fd mapped to read them, NULL if it cannot be. */
+__unsafe static const char *__counted_by_or_null(n) bk_map(int fd, size_t n) {
+    void *__single data = mmap(NULL, n, PROT_READ, MAP_PRIVATE, fd, 0);
+    return data == MAP_FAILED ? NULL : __unsafe_forge_bidi_indexable(const char *, data, n);
+}
+__unsafe static void bk_unmap(const char *__counted_by_or_null(n) _Nullable data, size_t n) { munmap((void *)data, n); }
+/* l with c after its last. */
+static _Noreturn void bk_die(const char *fmt, ...);
+__unsafe static void bk_add(BkList *l, BkChecker c) {
+    size_t size = sizeof *l->v * (size_t)(l->n + 1);
+    BkChecker *v = __unsafe_forge_bidi_indexable(BkChecker *, cli_realloc(l->v, size), size);
+    v[l->n] = c;
+    l->v = v, l->n++;
+}
+/* The i-th of j's values, i within them. */
+__unsafe static CliJson *cli_json_at(const CliJson *j, int i) {
+    if (i < 0 || i >= j->n) bk_die("no such JSON value");
+    return __unsafe_forge_bidi_indexable(CliJson *__single *, j->v, sizeof *j->v * (size_t)j->n)[i];
+}
+
+#if defined(__GNUC__)
+__attribute__((format(printf, 1, 2)))
+#endif
+static _Noreturn void bk_die(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     fputs("manyan: ", stderr);
@@ -2780,7 +3106,7 @@ static void bk_die(const char *fmt, ...) {
     exit(MANYAN_ERROR);
 }
 
-static const char *bk_target(void) {
+static const char *__null_terminated bk_target(void) {
 #if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
     return "macos-arm64";
 #elif defined(__APPLE__) && defined(__x86_64__)
@@ -2791,7 +3117,6 @@ static const char *bk_target(void) {
     return "linux-x86_64";
 #else
     bk_die("there are no prebuilt checkers for this system");
-    return NULL;
 #endif
 }
 
@@ -2803,57 +3128,62 @@ static int bk_word(const char *s) {
 }
 
 /* $MANYAN_HOME/backends, else under the user's data directory. */
-static const char *bk_dir(void) {
-    static char *dir;
-    if (dir) return dir;
+static const char *__null_terminated bk_dir_named(void) {
     const char *home = getenv("MANYAN_HOME"), *xdg = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
-    if (home && *home) dir = tl_cat("%s/backends", home);
-    else if (xdg && *xdg) dir = tl_cat("%s/manyan/backends", xdg);
-    else if (h && *h) dir = tl_cat(
+    if (home && *home) return tl_cat("%s/backends", home);
+    if (xdg && *xdg) return tl_cat("%s/manyan/backends", xdg);
+    if (h && *h) return tl_cat(
 #ifdef __APPLE__
         "%s/Library/Application Support/manyan/backends",
 #else
         "%s/.local/share/manyan/backends",
 #endif
         h);
-    else bk_die("set MANYAN_HOME: there is no home directory");
-    if (dir[0] != '/') dir = tl_cat("./%s", dir);   /* to tar, a name with a colon is on another host */
-    return dir;
+    bk_die("set MANYAN_HOME: there is no home directory");
+}
+
+static const char *__null_terminated bk_dir(void) {
+    static _Thread_local const char *__null_terminated _Nullable dir;
+    const char *__null_terminated _Nullable had = dir;
+    if (had) return had;
+    const char *__null_terminated d = bk_dir_named();
+    if (*d != '/') d = tl_cat("./%s", d);   /* to tar, a name with a colon is on another host */
+    dir = d;
+    return d;
 }
 
 /* argv run, its standard output dropped and its errors shown; its status. */
-static int bk_call(char **argv) {
-    CliBuf out = {0};
-    return run_program(argv, &out, -1);
-}
-
-/* path's tree removed, made writable first (a checker's may not be): rm's status (#321). */
-static int bk_rm(const char *path) {
-    bk_call((char *[]){"chmod", "-R", "--", "u+rwX", (char *)path, NULL});
-    return bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}) || !access(path, F_OK);
-}
-
 static void bk_mkdirs(const char *path) {
-    char *p = cli_strdup(path);
-    for (char *s = p + 1; *s; s++)
-        if (*s == '/') *s = 0, mkdir(p, 0777), *s = '/';
-    if (mkdir(p, 0777) && errno != EEXIST) bk_die("cannot make %s", path);
+    char p[PATH_MAX];
+    int n = snprintf(p, sizeof p, "%s", path);
+    if (n < 0 || n >= (int)sizeof p) bk_die("cannot make %s", path);
+    for (int i = 1; i < n && i < (int)sizeof p; i++)
+        if (p[i] == '/') p[i] = 0, bk_mkdir(p, sizeof p), p[i] = '/';
+    if (bk_mkdir(p, sizeof p) && errno != EEXIST) bk_die("cannot make %s", path);
 }
 
-static char *bk_made[4];
+static const char *__null_terminated _Nullable bk_made[4];
 static int bk_nmade;
-static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) bk_rm(bk_made[i]); }
+static void bk_sweep(void) {
+    for (int i = 0; i < bk_nmade && i < 4; i++) {
+        const char *__null_terminated _Nullable made = bk_made[i];
+        if (made) cli_remove(made);
+    }
+}
 
 /* A new directory in where, removed as this process exits. */
-static char *bk_scratch(const char *where) {
+static const char *__null_terminated bk_scratch(const char *where) {
     if (!bk_nmade) atexit(bk_sweep), manyan_scratch_on_signal(bk_sweep);
-    if (bk_nmade == 4) bk_die("too many scratch directories");
-    char *d = tl_cat("%s/.tmp-XXXXXX", where);
-    if (!mkdtemp(d)) bk_die("cannot make a directory in %s", where);
-    return bk_made[bk_nmade++] = d;
+    int n = bk_nmade;
+    if (n < 0 || n >= 4) bk_die("too many scratch directories");
+    const char *__null_terminated _Nullable d = bk_mkdtemp(tl_cat("%s/.tmp-XXXXXX", where));
+    if (!d) bk_die("cannot make a directory in %s", where);
+    bk_made[n] = d;
+    bk_nmade = n + 1;
+    return d;
 }
 
-static char *bk_tmp(void) {
+static const char *__null_terminated bk_tmp(void) {
     const char *t = getenv("TMPDIR");
     return bk_scratch(t && *t ? t : "/tmp");
 }
@@ -2873,22 +3203,26 @@ static void bk_sha_file(const char *path, char hex[65]) {
     int fd = open(path, O_RDONLY);
     struct stat st;
     if (fd < 0 || fstat(fd, &st)) bk_die("cannot read %s", path);
-    void *data = st.st_size ? mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0) : (void *)"";
-    if (data == MAP_FAILED) bk_die("cannot read %s", path);
-    tl_sha256(data, (size_t)st.st_size, hex);
-    if (st.st_size) munmap(data, (size_t)st.st_size);
+    size_t size = (size_t)st.st_size;
+    if (!size) tl_sha256("", 0, hex);
+    else {
+        const char *data = bk_map(fd, size);
+        if (!data) bk_die("cannot read %s", path);
+        tl_sha256(data, size, hex);
+        bk_unmap(data, size);
+    }
     close(fd);
 }
 
-static const char *bk_index_url(const char *release) {
+static const char *__null_terminated bk_index_url(const char *_Nullable release) {
     const char *url = getenv("MANYAN_BACKENDS_INDEX"), *releases = getenv("MANYAN_BACKENDS_RELEASES");
     if (release) return tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
     return url && *url ? url : BK_INDEX;
 }
 
 /* The scratch directory of what is read of the releases, one of the few a run has. */
-static char *bk_read_scratch;
-static const char *bk_read_dir(void) {
+static _Thread_local const char *__null_terminated _Nullable bk_read_scratch;
+static const char *__null_terminated bk_read_dir(void) {
     if (!bk_read_scratch) bk_read_scratch = bk_tmp();
     return bk_read_scratch;
 }
@@ -2896,70 +3230,86 @@ static const char *bk_read_dir(void) {
 /* The index of the target's checkers: the latest release's, or release's, which
    a pin names for a version later releases no longer have. With no release in
    the list where need is 0 and it cannot be had. */
-static BkList bk_index_if(const char *release, int need) {
-    const char *url = bk_index_url(release);
-    char *file = tl_cat("%s/index.json", bk_read_dir());
+static BkList bk_index_if(const char *_Nullable release, int need) {
+    const char *__null_terminated url = bk_index_url(release);
+    const char *__null_terminated file = tl_cat("%s/index.json", bk_read_dir());
     BkList l = {0};
     l.local = !strncmp(url, "file://", 7);
     if (need) bk_fetch(url, file, l.local);
     else if (!bk_try_fetch(url, file, l.local)) return l;
-    const char *p = cli_read_file(file);
-    CliJson *j = p ? cli_json_parse(&p, 0) : NULL, *a = cli_json_get(j, "artifacts");
-    if (!j || !a || a->kind != 'a' || !cli_json_str(j, "release")) bk_die("%s is not a release index", url);
-    l.release = cli_strdup(cli_json_str(j, "release"));
-    if (!bk_word(l.release)) bk_die("%s has a bad release", url);   /* written into installed.json and a pin */
+    char *read = cli_read_file(file);
+    CliJson *__single _Nullable j = NULL;
+    if (read) {
+        const char *__null_terminated p = cli_string(read);
+        j = cli_json_parse(&p, 0);
+    }
+    CliJson *__single _Nullable a = cli_json_get(j, "artifacts");
+    const char *__null_terminated _Nullable named = cli_json_str(j, "release");
+    if (!j || !a || a->kind != 'a' || !named) bk_die("%s is not a release index", url);
+    const char *__null_terminated got = cli_string(cli_strdup(named));
+    if (!bk_word(got)) bk_die("%s has a bad release", url);   /* written into installed.json and a pin */
+    l.release = got;
     l.all = a;
     for (int i = 0; i < a->n; i++) {
-        CliJson *e = a->v[i];
-        const char *c = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *t = cli_json_str(e, "target"), *u = cli_json_str(e, "url"), *s = cli_json_str(e, "sha256");
+        CliJson *__single e = cli_json_at(a, i);
+        const char *__null_terminated _Nullable c = cli_json_str(e, "checker"), *__null_terminated _Nullable v = cli_json_str(e, "version"),
+                   *__null_terminated _Nullable t = cli_json_str(e, "target"), *__null_terminated _Nullable u = cli_json_str(e, "url"), *__null_terminated _Nullable s = cli_json_str(e, "sha256");
         if (!c || !v || !t || !u || !s) bk_die("%s has an entry with no checker, version, target, url or sha256", url);
         if (strcmp(t, bk_target())) continue;
         if (!bk_word(c) || !bk_word(v) || strlen(s) != 64 || strspn(s, "0123456789abcdef") != 64) bk_die("%s has a bad entry for %s", url, c);
-        l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-        l.v[l.n++] = (BkChecker){cli_strdup(c), cli_strdup(v), l.release, cli_strdup(s), cli_strdup(u)};
+        bk_add(&l, (BkChecker){cli_string(cli_strdup(c)), cli_string(cli_strdup(v)), l.release, cli_string(cli_strdup(s)), cli_string(cli_strdup(u))});
     }
     return l;
 }
 
-static BkList bk_index(const char *release) { return bk_index_if(release, 1); }
+static BkList bk_index(const char *_Nullable release) { return bk_index_if(release, 1); }
 
-static BkChecker *bk_find(BkList *l, const char *name, const char *version) {
+static BkChecker *_Nullable bk_find(BkList *l, const char *name, const char *_Nullable version) {
     for (int i = 0; i < l->n; i++) if (!strcmp(l->v[i].name, name) && (!version || !strcmp(l->v[i].version, version))) return &l->v[i];
     return NULL;
 }
 
-static char *bk_where(const char *name, const char *version) { return tl_cat("%s/%s/%s-%s", bk_dir(), name, version, bk_target()); }
+static const char *__null_terminated bk_where(const char *name, const char *version) { return tl_cat("%s/%s/%s-%s", bk_dir(), name, version, bk_target()); }
+
+/* l's checkers by release, newest first. */
+static void bk_sort(BkList *l) {
+    for (int i = 1; i < l->n; i++)
+        for (int k = i; k > 0 && k < l->n; k--) {
+            BkChecker x = l->v[k - 1], y = l->v[k];
+            long long a[3], b[3];
+            tl_version(x.release, a), tl_version(y.release, b);
+            if (tl_compare(a, b) >= 0 || k >= l->n) break;
+            l->v[k - 1] = y, l->v[k] = x;
+        }
+}
 
 /* The installed checkers, the one released last first; name, if given, only. */
-static BkList bk_installed(const char *name) {
+static BkList bk_installed(const char *_Nullable name) {
     BkList l = {0};
     DIR *top = opendir(bk_dir());
-    char target[64];
-    snprintf(target, sizeof target, "-%s", bk_target());
+    const char *__null_terminated target = tl_cat("-%s", bk_target());
     for (struct dirent *t; top && (t = readdir(top));) {
-        if (t->d_name[0] == '.' || (name && strcmp(name, t->d_name))) continue;
-        DIR *d = opendir(tl_cat("%s/%s", bk_dir(), t->d_name));
+        const char *__null_terminated checker = bk_entry(t);
+        if (*checker == '.' || (name && strcmp(name, checker))) continue;
+        DIR *d = opendir(tl_cat("%s/%s", bk_dir(), checker));
         for (struct dirent *e; d && (e = readdir(d));) {
-            size_t n = strlen(e->d_name), m = strlen(target);
-            if (n <= m || strcmp(e->d_name + n - m, target)) continue;
-            char *dir = tl_cat("%s/%s/%s", bk_dir(), t->d_name, e->d_name), *text = cli_read_file(tl_cat("%s/installed.json", dir));
-            const char *p = text;
-            CliJson *j = text ? cli_json_parse(&p, 0) : NULL;
-            if (!j || !cli_json_str(j, "checker") || !cli_json_str(j, "version") || !cli_json_str(j, "release") || !cli_json_str(j, "sha256") || strcmp(cli_json_str(j, "checker"), t->d_name)) continue;
-            l.v = cli_realloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
-            l.v[l.n++] = (BkChecker){cli_strdup(cli_json_str(j, "checker")), cli_strdup(cli_json_str(j, "version")), cli_strdup(cli_json_str(j, "release")), cli_strdup(cli_json_str(j, "sha256")), dir};
+            const char *__null_terminated entry = bk_entry(e);
+            if (strlen(entry) <= strlen(target) || !cli_ends(entry, target)) continue;
+            const char *__null_terminated dir = tl_cat("%s/%s/%s", bk_dir(), checker, entry);
+            char *text = cli_read_file(tl_cat("%s/installed.json", dir));
+            if (!text) continue;
+            const char *__null_terminated p = cli_string(text);
+            CliJson *j = cli_json_parse(&p, 0);
+            if (!j) continue;
+            const char *__null_terminated _Nullable c = cli_json_str(j, "checker"), *__null_terminated _Nullable v = cli_json_str(j, "version"),
+                       *__null_terminated _Nullable r = cli_json_str(j, "release"), *__null_terminated _Nullable s = cli_json_str(j, "sha256");
+            if (!c || !v || !r || !s || strcmp(c, checker)) continue;
+            bk_add(&l, (BkChecker){cli_string(cli_strdup(c)), cli_string(cli_strdup(v)), cli_string(cli_strdup(r)), cli_string(cli_strdup(s)), dir});
         }
         if (d) closedir(d);
     }
     if (top) closedir(top);
-    for (int i = 1; i < l.n; i++)   /* by release, newest first */
-        for (int k = i; k > 0; k--) {
-            long long a[3], b[3];
-            tl_version(l.v[k - 1].release, a), tl_version(l.v[k].release, b);
-            if (tl_compare(a, b) >= 0) break;
-            BkChecker x = l.v[k];
-            l.v[k] = l.v[k - 1], l.v[k - 1] = x;
-        }
+    bk_sort(&l);
     return l;
 }
 
@@ -3050,12 +3400,13 @@ static BkChecker *bk_have(BkChecker *c) {
 
 /* c of the index, downloaded, checked and installed (or already there). */
 static BkChecker bk_install(BkList *index, BkChecker *c) {
-    char *where = bk_where(c->name, c->version);
+    const char *__null_terminated where = bk_where(c->name, c->version);
     BkChecker *have = bk_have(c);   /* once: another process may remove it before a second look (#667) */
     if (have) return *have;
     fprintf(stderr, "manyan: installing %s %s for %s\n", c->name, c->version, bk_target());
     bk_mkdirs(bk_dir());
-    char *tmp = bk_scratch(bk_dir()), *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
+    const char *__null_terminated tmp = bk_scratch(bk_dir());
+    char *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
     bk_fetch(c->where, archive, index->local);
     bk_sha_file(archive, hex);
     if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
@@ -3077,7 +3428,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
         int e = errno;
         if ((have = bk_have(c))) return *have;   /* an install of the same made meanwhile (#320) */
         if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
-        if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
+        if (cli_remove(where)) bk_die("cannot remove %s, which is not this install", where);
     }
     return (BkChecker){c->name, c->version, index->release, c->sha, where};
 }
@@ -3163,39 +3514,64 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 }
 
 /* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+static const char *__null_terminated _Nullable const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
    passes nothing, as -symbolic, which Apalache always is. */
-static const struct { const char *flag; int arity; const char *to; } bk_apalache[] = {
+static const struct { const char *__null_terminated flag; int arity; const char *__null_terminated to; } bk_apalache[] = {
     {"-config", 1, "--config=%s"}, {"-deadlock", 0, "--no-deadlock"}, {"-length", 1, "--length=%s"}, {"-inv", 1, "--inv=%s"},
     {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
 
-typedef struct { char **v; int n; } BkArgs;
-static void bk_push(BkArgs *a, const char *s) {
-    a->v = cli_realloc(a->v, sizeof *a->v * (size_t)(a->n + 2));
-    a->v[a->n++] = cli_strdup(s), a->v[a->n] = NULL;
+/* The checker's argv: n arguments, then NULL, in cap places. */
+typedef struct { const char *__null_terminated _Nullable *__counted_by(cap) v; int cap, n; } BkArgs;
+__unsafe static void bk_push(BkArgs *a, const char *__null_terminated s) {
+    if (a->n + 2 > a->cap) {
+        int cap = 2 * a->n + 16;
+        size_t size = sizeof *a->v * (size_t)cap;
+        a->v = __unsafe_forge_bidi_indexable(const char *__null_terminated _Nullable *, cli_realloc((void *)a->v, size), size), a->cap = cap;
+    }
+    a->v[a->n++] = s, a->v[a->n] = NULL;
+}
+__unsafe static void bk_pop(BkArgs *a) { a->v[--a->n] = NULL; }
+/* t with the first key in it, if any, replaced by with. */
+__unsafe static const char *__null_terminated bk_replace(const char *t, const char *key, const char *with) {
+    const char *at = strstr(t, key);
+    if (!at) return __unsafe_forge_null_terminated(const char *, t);
+    uintptr_t from = (uintptr_t)at;
+    return tl_cat("%.*s%s%s", (int)(from - (uintptr_t)t), t, with, __unsafe_forge_null_terminated(const char *, (const char *)(from + strlen(key))));
+}
+__unsafe static int bk_only(const char *s, const char *set) { return strspn(s, set) == strlen(s); }
+/* The i-th of run's arguments, "" for one that is not a string. */
+static const char *__null_terminated bk_run_arg(const CliJson *run, int i) {
+    CliJson *v = cli_json_at(run, i);
+    return v->kind == 's' ? cli_string(v->s) : "";
 }
 
 /* The checker's arguments for Manyan's: what -config, -workers and the like
    mean to it, and what follows a -- as written. A flag it has no counterpart for ends the run here, exit 255.
    family: 1 takes TLC's command line, 2 is Apalache's, 0 has only what its
    checker.json says, and -config. The last argument is the module. */
-static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc, char **argv, const char *tmp, int *scan) {
+static BkArgs bk_translate(const char *__null_terminated name, int family, CliJson *_Nullable run, int argc, char **__counted_by(argc) argv, const char *__null_terminated tmp, int *scan) {
     BkArgs a = {0};
-    const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
-    if (!spec || *spec == '-') bk_die("%s: no module to check", name);
+    const char *__null_terminated _Nullable config = NULL, *__null_terminated _Nullable metadir = NULL;
+    const char *__null_terminated spec = cli_arg(argc, argv, argc - 1);
+    if (!argc || *spec == '-') bk_die("%s: no module to check", name);
     int module = family, takes = family;   /* checker.json's run takes the module, and a config (#323) */
     for (int i = 0; !family && run && i < run->n; i++)
-        if (run->v[i]->kind == 's') module |= !!strstr(run->v[i]->s, "{module}"), takes |= !!strstr(run->v[i]->s, "{config}");
+        module |= !!strstr(bk_run_arg(run, i), "{module}"), takes |= !!strstr(bk_run_arg(run, i), "{config}");
     if (!module) bk_die("%s: its checker.json has no \"run\" that takes {module}; nothing was run", name);
-    for (int i = 0; run && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) bk_push(&a, run->v[i]->s);
+    for (int i = 0; run && i < run->n; i++) {
+        const char *__null_terminated word = bk_run_arg(run, i);
+        if (cli_json_at(run, i)->kind != 's' || *word == '-' || strchr(word, '{')) break;
+        bk_push(&a, word);
+    }
     int prefix = a.n;
     for (int i = 0; i < argc - 1; i++) {
-        const char *f = argv[i];
+        const char *__null_terminated f = cli_arg(argc, argv, i);
         if (!strcmp(f, "--")) {   /* the rest is the checker's, as written */
-            for (; ++i < argc - 1; bk_push(&a, argv[i])) if (!strcmp(argv[i], "-metadir") && i + 1 < argc - 1) metadir = argv[i + 1];
+            for (; ++i < argc - 1; bk_push(&a, cli_arg(argc, argv, i)))
+                if (!strcmp(cli_arg(argc, argv, i), "-metadir") && i + 1 < argc - 1) metadir = cli_arg(argc, argv, i + 1);
             break;
         }
         if (family == 1) {
@@ -3203,9 +3579,9 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
                 bk_push(&a, f);
                 continue;
             }
-            for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
-            if (f[1] == 'D') bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
-            if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = argv[i + 1];
+            for (int k = 0; k < (int)(sizeof bk_own / sizeof *bk_own) && bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
+            if (!strncmp(f, "-D", 2)) bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
+            if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = cli_arg(argc, argv, i + 1);
             bk_push(&a, !strcmp(f, "-noTE") ? "-noGenerateSpecTE" : !strcmp(f, "-noTEBin") ? "-noGenerateSpecTEBin" : f);
             continue;
         }
@@ -3214,43 +3590,41 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
             while (k < 8 && strcmp(bk_apalache[k].flag, f)) k++;
             if (k < 8) arity = bk_apalache[k].arity;
         } else k = strcmp(f, "-config") || !takes ? 8 : 0;
-        if (k == 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
+        if (k >= 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
         if (i + arity > argc - 2) bk_die("%s takes an argument", f);
-        if (!strcmp(f, "-inv") && family == 2 && strspn(argv[i + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,") != strlen(argv[i + 1]))
-            bk_die("%s: Apalache's --inv takes operator names, as Inv or InvA,InvB, not %s; nothing was run", name, argv[i + 1]);
-        if (!strcmp(f, "-config")) config = argv[i + 1];
-        else if (family == 2 && *bk_apalache[k].to) bk_push(&a, arity ? tl_cat(bk_apalache[k].to, argv[i + 1]) : bk_apalache[k].to);
+        const char *__null_terminated next = cli_arg(argc, argv, i + 1);
+        if (!strcmp(f, "-inv") && family == 2 && !bk_only(next, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,"))
+            bk_die("%s: Apalache's --inv takes operator names, as Inv or InvA,InvB, not %s; nothing was run", name, next);
+        if (!strcmp(f, "-config")) config = next;
+        else if (family == 2 && *bk_apalache[k].to) bk_push(&a, arity ? tl_cat(bk_apalache[k].to, next) : bk_apalache[k].to);
         i += arity;
     }
-    char *cfg = NULL;
+    size_t length = strlen(spec);
+    int tla = length > 4 && cli_ends(spec, ".tla");
     if (!config && family != 1) {   /* as Manyan's, the module's .cfg */
-        size_t n = strlen(spec);
-        cfg = tl_cat("%.*s.cfg", (int)(n > 4 && !strcmp(spec + n - 4, ".tla") ? n - 4 : n), spec);
+        const char *__null_terminated cfg = tl_cat("%.*s.cfg", (int)(tla ? length - 4 : length), spec);
         if (!access(cfg, R_OK)) config = cfg;
     }
     if (family == 2) {
-        size_t n = strlen(spec);
         if (config) bk_push(&a, tl_cat("--config=%s", config));
-        bk_push(&a, n > 4 && !strcmp(spec + n - 4, ".tla") ? spec : tl_cat("%s.tla", spec));
+        bk_push(&a, tla ? spec : tl_cat("%s.tla", spec));
         *scan = 1;
     } else if (family == 1) {
         if (!metadir) bk_push(&a, "-metadir"), bk_push(&a, tmp);   /* or the states are kept in ./states */
         bk_push(&a, spec);
     } else {   /* checker.json's arguments, the config's left out where there is none */
         for (int i = prefix; run && i < run->n; i++) {
-            const char *s = run->v[i]->kind == 's' ? run->v[i]->s : "";
+            const char *__null_terminated s = bk_run_arg(run, i);
             if (strstr(s, "{config}") && !config) {
                 if (strstr(s, "{module}")) bk_die("%s: its checker.json takes the module and the config in one argument; nothing was run", name);
-                const char *before = i > prefix && run->v[i - 1]->kind == 's' ? run->v[i - 1]->s : "";
-                if (!strcmp(s, "{config}") && a.n > prefix && *before == '-' && !strchr(before, '=') && !strstr(before, "{module}")) a.v[--a.n] = NULL;   /* its flag */
+                const char *__null_terminated before = i > prefix ? bk_run_arg(run, i - 1) : "";
+                if (!strcmp(s, "{config}") && a.n > prefix && *before == '-' && !strchr(before, '=') && !strstr(before, "{module}")) {   /* its flag */
+                    bk_pop(&a);
+                }
                 continue;
             }
-            char *t = cli_strdup(s);
-            const char *rep[3][2] = {{"{config}", config}, {"{module}", spec}, {"{tmp}", tmp}};
-            for (int r = 0; r < 3; r++) {
-                char *at = strstr(t, rep[r][0]);
-                if (at) *at = 0, t = tl_cat("%s%s%s", t, rep[r][1], at + strlen(rep[r][0]));
-            }
+            const char *__null_terminated t = bk_replace(s, "{config}", config ? config : "");
+            t = bk_replace(bk_replace(t, "{module}", spec), "{tmp}", tmp);
             bk_push(&a, t);
         }
     }
@@ -3259,7 +3633,7 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
 
 /* The status Manyan reports for the checker's: those it has, and as TLC's
    where the checker is TLC's; any other is 255. */
-static int bk_status(const char *name, int family, int status, int deadlock) {
+static int bk_status(const char *__null_terminated name, int family, int status, int deadlock) {
     static const int known[] = {0, 1, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 255};
     if (status < 0) {   /* bk_exec's: minus the signal */
         fprintf(stderr, "manyan: %s killed by signal %d; reporting %d\n", name, -status, MANYAN_ERROR);
@@ -3273,7 +3647,29 @@ static int bk_status(const char *name, int family, int status, int deadlock) {
 
 /* argv run, its output going on as it comes; with scan, its last lines are
    kept for the caller, in tail. The exit status, minus the signal for a signal. */
-static int bk_exec(char **argv, int scan, char tail[8192]) {
+__unsafe static void bk_execv(const char *__null_terminated _Nullable const *argv) {
+    execv(argv[0], (void *)argv);   /* execv changes none */
+}
+
+/* The default for signal, unless it is ignored. */
+__unsafe static void bk_default(int number) {
+    struct sigaction act;
+    if (!sigaction(number, NULL, &act) && act.sa_handler != SIG_IGN) signal(number, SIG_DFL);
+}
+/* got more bytes of chunk after the n in tail, which keeps the last 8191 and a 0: how many it has. */
+static size_t bk_keep(char *__counted_by(8192) tail, size_t n, const char *__counted_by(got) chunk, size_t got) {
+    __unsafe {
+    if (n + got > 8191) {
+        size_t drop = n + got - 8191;
+        memmove(tail, tail + drop, n - drop), n -= drop;
+    }
+    memcpy(tail + n, chunk, got), n += got;
+    tail[n] = 0;
+    }
+    return n;
+}
+
+static int bk_exec(const char *__null_terminated _Nullable *__counted_by(cap) argv, int cap, int scan, char tail[8192]) {
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
     fflush(NULL);
@@ -3283,13 +3679,11 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
     pid_t pid = fork();
     if (!pid) {
         signal(SIGINT, SIG_DFL);
-        struct sigaction act;   /* ended_by is Manyan's: the child takes a signal by default */
-        if (!sigaction(SIGTERM, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGTERM, SIG_DFL);
-        if (!sigaction(SIGHUP, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGHUP, SIG_DFL);
+        bk_default(SIGTERM), bk_default(SIGHUP);   /* ended_by is Manyan's: the child takes a signal by default */
         sigprocmask(SIG_SETMASK, &was, NULL);
         if (scan) dup2(fd[1], 1), close(fd[0]), close(fd[1]);
-        execv(argv[0], argv);
-        fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
+        if (cap > 0) bk_execv(argv);
+        fprintf(stderr, "manyan: cannot run %s\n", cap ? argv[0] : "");
         _exit(MANYAN_ERROR);
     }
     signal(SIGINT, SIG_IGN);   /* the checker is interrupted; this goes on to clean up */
@@ -3301,14 +3695,9 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
         char chunk[4096];
         for (ssize_t got; (got = read(fd[0], chunk, sizeof chunk)) > 0;) {
             fwrite(chunk, 1, (size_t)got, stdout), fflush(stdout);
-            if (n + (size_t)got > 8191) {
-                size_t drop = n + (size_t)got - 8191;
-                memmove(tail, tail + drop, n - drop), n -= drop;
-            }
-            memcpy(tail + n, chunk, (size_t)got), n += (size_t)got;
+            n = bk_keep(tail, n, chunk, (size_t)got);
         }
         close(fd[0]);
-        tail[n] = 0;
     }
     int status = 0;
     int waited = pid < 0 || waitpid(pid, &status, 0) < 0;
@@ -3352,65 +3741,94 @@ static char *bk_jars(const char *dir) {
 
 /* The project's tlasm_modules, which TLC is to search as Manyan does, or
    NULL: none, or the user gives TLC a TLA-Library. */
-static char *bk_library(const char *dir) {
-    char *root = manyan_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+static const char *__null_terminated _Nullable bk_library(const char *dir) {
+    char *root = manyan_tlasm_root(dir);
+    const char *__null_terminated _Nullable modules = root ? tl_cat("%stlasm_modules", cli_string(root)) : NULL;
     const char *given = getenv("JAVA_TOOL_OPTIONS");
     struct stat st;
     return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
 }
 
-static int bk_run(int argc, char **argv) {
+/* NAME[@VERSION]: *name is left the NAME, and the VERSION is returned. */
+__unsafe static const char *__null_terminated _Nullable bk_split(const char *__null_terminated *name) {
+    char *copy = cli_strndup(*name, SIZE_MAX), *at = strchr(copy, '@');
+    if (at) *at++ = 0;
+    *name = __unsafe_forge_null_terminated(const char *, copy);
+    return at ? __unsafe_forge_null_terminated(const char *, at) : NULL;
+}
+/* The directory of the file path names, with its '/', or "". */
+__unsafe static const char *__null_terminated bk_dir_of(const char *path) {
+    const char *slash = strrchr(path, '/');
+    return slash ? __unsafe_forge_null_terminated(const char *, cli_strndup(path, (size_t)(slash - path) + 1)) : "";
+}
+/* The checker.json at path, NULL if there is none. */
+__unsafe static CliJson *_Nullable bk_checker_json(const char *path) {
+    const char *p = cli_read_file(path);
+    return p ? cli_json_parse(&p, 0) : NULL;
+}
+
+static int bk_run(int argc, char **__counted_by(argc) argv) {
     if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
-    char *name = cli_strdup(argv[2]), *version = strchr(name, '@');
-    if (version) *version++ = 0;
-    if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", argv[2]);
-    char *spec = argv[argc - 1], *slash = strrchr(spec, '/'), *dir = slash ? cli_strndup(spec, (size_t)(slash - spec) + 1) : cli_strdup("");
+    const char *__null_terminated name = cli_arg(argc, argv, 2), *__null_terminated _Nullable version = bk_split(&name);
+    if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", cli_arg(argc, argv, 2));
+    const char *__null_terminated spec = cli_arg(argc, argv, argc - 1), *__null_terminated dir = bk_dir_of(spec);
     BkChecker c = bk_resolve(dir, name, version, 1);
-    char *json = tl_cat("%s/%s/checker.json", c.where, name), *text = cli_read_file(json);
-    const char *p = text;
-    CliJson *meta = text ? cli_json_parse(&p, 0) : NULL, *run = cli_json_get(meta, "run");
+    CliJson *meta = bk_checker_json(tl_cat("%s/%s/checker.json", c.where, name)), *run = cli_json_get(meta, "run");
     int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
-    char *tmp = bk_tmp();
+    const char *__null_terminated tmp = bk_tmp();
     int scan = 0;
     BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
-    char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
+    const char *__null_terminated exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
-    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir) : NULL;
-    char *args[a.n + 7];
-    int n = 0;
+    const char *__null_terminated jars = tlc ? cli_string(bk_jars(dir)) : "", *__null_terminated _Nullable library = tlc ? bk_library(dir) : NULL;
+    BkArgs args = {0};
     if (*jars || library) {
         if (library && strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
-        args[n++] = tl_cat("%s/%s/jre/bin/java", c.where, name);
-        args[n++] = "-XX:+UseParallelGC";
-        if (library) args[n++] = tl_cat("-DTLA-Library=%s", library);
-        args[n++] = "-cp";
-        args[n++] = tl_cat("%s/%s/lib/tla2tools.jar%s", c.where, name, jars);
-        args[n++] = "tlc2.TLC";
-    } else args[n++] = exe;
-    for (int i = 0; i < a.n; i++) args[n++] = a.v[i];
-    args[n] = NULL;
+        bk_push(&args, tl_cat("%s/%s/jre/bin/java", c.where, name));
+        bk_push(&args, "-XX:+UseParallelGC");
+        if (library) bk_push(&args, tl_cat("-DTLA-Library=%s", library));
+        bk_push(&args, "-cp");
+        bk_push(&args, tl_cat("%s/%s/lib/tla2tools.jar%s", c.where, name, jars));
+        bk_push(&args, "tlc2.TLC");
+    } else bk_push(&args, exe);
+    for (int i = 0; i < a.n; i++) {
+        const char *__null_terminated _Nullable word = a.v[i];
+        if (word) bk_push(&args, word);
+    }
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
-    int status = bk_exec(args, scan, tail);
+    int status = bk_exec(args.v, args.cap, scan, tail);
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
 }
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
     char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
-    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version, 0);   /* @VERSION, from the pin's release if it is the pin's (#318) */
+    BkList index = bk_index_if(NULL, 0);
+    /* @VERSION, from the pin's release if it is the pin's (#318); a bare name,
+       the latest release's version (#1682), with no index the installed one. */
+    const char *dir = root ? root : "";
+    BkChecker *newest = !version && index.release ? bk_find(&index, name, NULL) : NULL;
+    if (newest) {
+        const char *release = NULL, *sha = NULL;
+        bk_pin(dir, name, &release, &sha);
+        version = newest->version;
+        if (release && strcmp(release, index.release)) dir = NULL;   /* a pin of another release's archive is replaced whole */
+    } else if (!version) dir = NULL;
+    BkChecker c = bk_resolve(dir, name, version, 0);
     CliJson *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = cli_json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     CliJson *old = cli_json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
     const char *ov = old && old->kind == 'o' ? cli_json_str(old, "version") : NULL, *orel = ov ? cli_json_str(old, "release") : NULL;
     CliJson *oh = ov && !strcmp(ov, c.version) && (!orel || !strcmp(orel, c.release)) ? cli_json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
-    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
+    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i]->s, oh->v[i]);   /* other systems' */
+    const char *kept = cli_json_str(h, bk_target());   /* also of an install the pin was not asked about (#1659) */
+    if (kept && strcmp(kept, c.sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; %s is left as it was", name, c.version, c.sha, kept, path);
     /* every system's hash in the release's index, so a pin made here protects
        the others; none it has is changed */
-    BkList index = bk_index_if(NULL, 0);
     if (!index.release || strcmp(index.release, c.release)) index = bk_index_if(c.release, 0);
     if (!index.release) fprintf(stderr, "manyan: cannot read the index of release %s: only %s's hash is pinned\n", c.release, bk_target());
     for (int i = 0; index.release && i < index.all->n; i++) {
@@ -3453,12 +3871,13 @@ static int bk_command(int argc, char **argv) {
             return 0;
         }
         if (!strcmp(verb, "-remove")) {
-            char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
+            const char *__null_terminated where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
             if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
             /* out of place whole first, as an install comes: a removal stopped part-way leaves none */
-            char *gone = bk_scratch(bk_dir());
-            bk_call((char *[]){"chmod", "u+rwx", where, NULL});   /* a directory moves only if writable */
-            if (rename(where, tl_cat("%s/old", gone)) || bk_rm(gone)) bk_die("cannot remove %s", where);
+            const char *__null_terminated gone = bk_scratch(bk_dir());
+            struct stat st;
+            if (!stat(where, &st)) (void)chmod(where, (st.st_mode & 07777) | S_IRWXU);   /* a directory moves only if writable */
+            if (rename(where, tl_cat("%s/old", gone)) || cli_remove(gone)) bk_die("cannot remove %s", where);
             bk_nmade--;
             return 0;
         }
@@ -3479,21 +3898,23 @@ static int bk_command(int argc, char **argv) {
 #include <malloc.h>
 #endif
 
-static int run(int argc, char **argv) {
+static int run(int argc, char **__counted_by(argc) argv) {
 #ifdef __GLIBC__
     /* A state's evaluation frees its chunks as the next one asks for them
        again, hundreds of MB late in a long trace: kept, or each state faults
        its pages in anew (#169). The peak has been paid for by then. */
-    mallopt(M_TRIM_THRESHOLD, 1 << 30), mallopt(M_MMAP_THRESHOLD, 32 << 20);
+    __unsafe { mallopt(M_TRIM_THRESHOLD, 1 << 30), mallopt(M_MMAP_THRESHOLD, 32 << 20); }   /* before any thread */
 #endif
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
 #endif
     if (manyan_std_init()) { fprintf(stderr, "manyan: out of memory\n"); return MANYAN_ERROR; }
+    __unsafe {   /* main's strings, handed on to each command */
     if (argc == 2 && !strcmp(argv[1], "-mcp")) return mcp_serve(argv[0]);
     if (argc >= 2 && !strcmp(argv[1], "-join")) return manyan_join(argc, argv, command_options);
     if (argc >= 2 && !strncmp(argv[1], "-backend", 8)) return bk_command(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) return tlasm_command(argc, argv);
+    }
     ManyanOptions o;
     int status = command_options(argc, argv, &o);
     if (status >= 0) return status;
@@ -3515,11 +3936,15 @@ static int run(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     atexit(cli_release);   /* first, so last: after what reads the command's memory */
-    int status = run(argc, argv);
+#ifdef SIGXFSZ
+    signal(SIGXFSZ, SIG_IGN);   /* a write past `ulimit -f` fails, and is told, as a full disk's (#1681) */
+#endif
+    int status;
+    __unsafe { status = run(argc, __unsafe_forge_bidi_indexable(char **, argv, (size_t)argc * sizeof(char *))); }   /* argv holds argc strings */
     /* What was printed is output too: a full disk loses it as it does a file's. */
     int e = fflush(stdout) ? errno : 0;
     if (!e && !ferror(stdout)) return status;
-    fprintf(stderr, "manyan: writing standard output%s%s\n", e ? ": " : " failed", e ? strerror(e) : "");
+    __unsafe { fprintf(stderr, "manyan: writing standard output%s%s\n", e ? ": " : " failed", e ? strerror(e) : ""); }   /* one thread is left */
     return status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
 }
 
@@ -3528,7 +3953,8 @@ int main(int argc, char **argv) {
 int manyan_explore_args(int argc, char **argv) {
     if (manyan_std_init()) return MANYAN_ERROR;
     ManyanOptions o;
-    int status = command_options(argc, argv, &o);
+    int status;
+    __unsafe { status = command_options(argc, argv, &o); }   /* the caller's argc strings */
     return status < 0 ? manyan_explore(&o) : MANYAN_ERROR;   /* as -version: no model */
 }
 
@@ -3537,7 +3963,8 @@ int manyan_explore_args(int argc, char **argv) {
 int manyan_check_ir_args(const ManyanIR *ir, int argc, char **argv) {
     if (manyan_std_init()) return MANYAN_ERROR;
     ManyanOptions o;
-    int status = command_options(argc, argv, &o);
+    int status;
+    __unsafe { status = command_options(argc, argv, &o); }   /* the caller's argc strings */
     if (status >= 0) return status;
     status = manyan_check_ir(ir, &o);
     if (result_file) status = write_result(status);
