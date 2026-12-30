@@ -27038,7 +27038,14 @@ static Layout *ly_atom(Value *s, const char **why) {
     return l;
 }
 
+/* A filter {y \in S : P}: S, laid out by its shape, P never evaluated (specs/layout-infer). */
+static Value *ly_base(Value *s) {
+    while (s->kind == V_LAZY && s->lazy == L_FILTER) s = s->u.l.a;
+    return s;
+}
+
 static Layout *ly_of(Value *s, const char **why) {
+    s = ly_base(s);
     if (s->kind == V_LAZY && s->lazy == L_FCNSET) {
         int64_t n = set_size(s->u.l.a);
         if (n < 0 || n > LY_SLOTS_MAX) { *why = "a function domain too large"; return NULL; }
@@ -27063,7 +27070,7 @@ static Layout *ly_of(Value *s, const char **why) {
         return l;
     }
     if (s->kind == V_LAZY && s->lazy == L_SUBSET) {
-        Layout *e = ly_atom(s->u.l.a, why);
+        Layout *e = ly_atom(ly_base(s->u.l.a), why);
         if (!e) return NULL;
         if (e->n > LY_SLOTS_MAX) { *why = "a subset of a universe too large"; return NULL; }
         Layout *l = ly_new(LY_SUBSET, e->n);
