@@ -1737,6 +1737,12 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
 
+/-- Whether a module has an `ENABLED` and no recursive function or operator: `ENABLED` is then of the fragment
+(`Core.enabled`, `Kinds.flat`). -/
+def flatOf (defs : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  (defs.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
+  defs.all fun q => !recsOf defs q.1 && (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
+
 /-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
 (`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
 def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds := kindsOfGen true defs
@@ -2190,7 +2196,7 @@ def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _roo
   { kindsOf (reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
       cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
       m.assumes.map fun a => ("$assume", [], a)) with
-    recursive := recsOf defs }
+    recursive := recsOf defs, flat := flatOf defs }
 
 /-- The order, sets and opaque definitions the `model_` theorems above
 take, where the module (flattened, as `ref model` reads it) and the

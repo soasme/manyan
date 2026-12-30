@@ -68,7 +68,8 @@ Table
 invariant Inv proved
 deadlock proved
 Primed
-not proved: Next in the next-state action is not of the fragment
+invariant Ok proved as written
+deadlock proved as written
 Forms
 invariant Inv not proved: h is not of the fragment
 invariant Small proved as written
@@ -117,7 +118,7 @@ property P proved as written (tsem, spec)
 Order
 deadlock not proved: manyan-sem model says unknown: the variable z in a state that does not give it
 PrimedEnabled
-not proved: ENABLED A in the next-state action is not of the fragment
+deadlock proved as written
 Undecided
 invariant Inv proved as written
 deadlock proved as written
@@ -318,7 +319,7 @@ invariant E not proved: I!E is not of the fragment
 invariant EU not proved: I!EU is not of the fragment
 invariant EA not proved: I!EA is not of the fragment
 invariant Nested not proved: K!E2 is not of the fragment
-invariant Try not proved: I!Try(F) is not of the fragment
+invariant Try proved
 invariant Direct proved
 invariant Outer proved
 invariant EP not proved: I!EP is not of the fragment
@@ -328,12 +329,12 @@ property Fair proved (tsem, spec)
 BookInstance
 invariant BookG not proved: I!G(x, FALSE) is not of the fragment
 invariant BookC not proved: I!C is not of the fragment
-invariant BookBA not proved: ENABLED d is not of the fragment
-invariant Weird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
+invariant BookBA proved
+invariant Weird proved
 invariant Arg not proved: I!K(x) is not of the fragment
 invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
-invariant Unprimed not proved: I!Q(LAMBDA y : y' = TRUE) is not of the fragment
-invariant Both not proved: I!Try(LAMBDA y : y' = TRUE /\ y' = FALSE) is not of the fragment
+invariant Unprimed proved
+invariant Both proved
 invariant FromModule not proved: I!H9 is not of the fragment
 invariant Lambda not proved: I!H3 is not of the fragment
 invariant Named not proved: I!H4 is not of the fragment
@@ -342,12 +343,12 @@ invariant LetIn not proved: I!L2 is not of the fragment
 deadlock proved
 property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
 property AlwaysBookC not proved: I!C is not of the fragment
-property AlwaysBookBA not proved: ENABLED d is not of the fragment
-property AlwaysWeird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
+property AlwaysBookBA proved (tsem)
+property AlwaysWeird proved (tsem)
 property AlwaysArg not proved: I!K(x) is not of the fragment
 property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
-property AlwaysUnprimed not proved: I!Q(LAMBDA y : y' = TRUE) is not of the fragment
-property AlwaysBoth not proved: I!Try(LAMBDA y : y' = TRUE /\ y' = FALSE) is not of the fragment
+property AlwaysUnprimed proved (tsem)
+property AlwaysBoth proved (tsem)
 property AlwaysFromModule not proved: I!H9 is not of the fragment
 property AlwaysLambda not proved: I!H3 is not of the fragment
 property AlwaysNamed not proved: I!H4 is not of the fragment
