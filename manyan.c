@@ -29938,7 +29938,12 @@ static uint64_t ly_fp(int j) {
     const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
     uint64_t h = 0, x;
     for (int i = 0; i < nvars; i++) {
-        size_t n = (size_t)(layouts[i]->bits + 63) / 64;
+        Layout *l = layouts[i];
+        if (l->kind == LY_ATOM && l->eh) {   /* a rank, at its word's first bit */
+            h = fmix(h + l->eh[l->bits ? w[ly_woff[i]] & (((uint64_t)1 << l->bits) - 1) : 0]);
+            continue;
+        }
+        size_t n = (size_t)(l->bits + 63) / 64;
         int64_t at = 0;
         uint64_t eh;
         const uint64_t *v = w + ly_woff[i], *c = ly_cur[i];
