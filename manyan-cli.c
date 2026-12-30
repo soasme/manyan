@@ -4009,19 +4009,28 @@ __unsafe static int bk_up_to_name(const char *url) {
     return slash ? (int)(slash + 1 - url) : 0;
 }
 
-/* The release that had name's version, by the latest release's versions.json,
-   which lists every one ever released, beside its index; the one whose archive
-   for this system has sha, if given. NULL, *unread its URL, where the file
+/* The checkers of the latest release's versions.json, which lists every
+   version ever released, beside its index: {checker: {version: [{release,
+   sha256: {target: hash}}, ...newest first]}}. NULL, *unread its URL, where it
    cannot be had. */
-static const char *__null_terminated _Nullable bk_release_of(const char *name, const char *version, const char *__null_terminated _Nullable sha, const char *__null_terminated _Nullable *unread) {
+static CliJson *_Nullable bk_versions(const char *__null_terminated _Nullable *unread) {
     const char *__null_terminated index = bk_index_url(NULL);
     int before = bk_up_to_name(index);
-    if (!before) return NULL;
+    if (!before) { *unread = index; return NULL; }
     const char *__null_terminated url = tl_cat("%.*sversions.json", before, index), *__null_terminated file = tl_cat("%s/versions.json", bk_read_dir());
     char *text = bk_try_fetch(url, file, !strncmp(url, "file://", 7)) ? cli_read_file(file) : NULL;
     const char *__null_terminated p = text ? cli_string(text) : "";
     CliJson *j = text ? cli_json_parse(&p, 0) : NULL, *c = cli_json_get(j, "checkers");
     if (!c || c->kind != 'o') { *unread = url; return NULL; }
+    return c;
+}
+
+/* The release that had name's version, by versions.json; the one whose archive
+   for this system has sha, if given. NULL, *unread the file's URL, where it
+   cannot be had. */
+static const char *__null_terminated _Nullable bk_release_of(const char *name, const char *version, const char *__null_terminated _Nullable sha, const char *__null_terminated _Nullable *unread) {
+    CliJson *c = bk_versions(unread);
+    if (!c) return NULL;
     CliJson *v = cli_json_get(cli_json_get(c, name), version);
     for (int i = 0; v && v->kind == 'a' && i < v->n; i++) {   /* newest first */
         CliJson *had = cli_json_at(v, i);
@@ -4417,20 +4426,71 @@ static void bk_pin_write(const char *name, const char *version) {
     printf("%s: %s %s\n", path, name, c.version);
 }
 
+/* Versions newest first: runs of digits as numbers, and a version before
+   those that add a "-..." to it, as 1.8.0 before 1.8.0-pre. */
+__unsafe static int bk_newer(const void *x, const void *y) { __unsafe {
+    const char *a = *(const char *const *)x, *b = *(const char *const *)y;
+    while (*a && *b) {
+        if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b)) {
+            unsigned long long m = 0, n = 0;
+            while (isdigit((unsigned char)*a)) m = m * 10 + (unsigned)(*a++ - '0');
+            while (isdigit((unsigned char)*b)) n = n * 10 + (unsigned)(*b++ - '0');
+            if (m != n) return m < n ? 1 : -1;
+        } else if (*a != *b) return (unsigned char)*a < (unsigned char)*b ? 1 : -1;
+        else a++, b++;
+    }
+    if (*a) return *a == '-' ? 1 : -1;
+    if (*b) return *b == '-' ? -1 : 1;
+    return 0;
+}}
+__unsafe static void bk_sort_versions(TlNames *names) { qsort((void *)names->v, (size_t)names->n, sizeof *names->v, bk_newer); }
+
+static void bk_print_offered(const char *__null_terminated name, const char *__null_terminated version, BkList have) {
+    int installed = 0;
+    for (int j = 0; j < have.n; j++) installed |= !strcmp(have.v[j].version, version);
+    if (installed) printf("%s %s (installed)\n", name, version);
+    else printf("%s %s\n", name, version);
+}
+
+/* -backend-list -all: every version with a build for this system, by
+   versions.json; where it cannot be had, the latest index's. */
+static void bk_list_all(void) {
+    const char *__null_terminated _Nullable unread = NULL;
+    CliJson *_Nullable c = bk_versions(&unread);
+    if (!c) {
+        fprintf(stderr, "manyan: cannot read %s: listing the latest release's versions only\n", unread);
+        BkList l = bk_index(NULL);
+        for (int i = 0; i < l.n; i++) bk_print_offered(l.v[i].name, l.v[i].version, bk_installed(l.v[i].name));
+        return;
+    }
+    for (int i = 0; i < c->n; i++) {
+        const char *__null_terminated name = cli_json_key(c, i);
+        CliJson *versions = cli_json_at(c, i);
+        if (!bk_word(name) || versions->kind != 'o') continue;
+        TlNames here = {0};
+        for (int k = 0; k < versions->n; k++) {
+            CliJson *builds = cli_json_at(versions, k);
+            int built = 0;
+            for (int b = 0; builds->kind == 'a' && b < builds->n; b++)
+                built |= cli_json_str(cli_json_get(cli_json_at(builds, b), "sha256"), bk_target()) != NULL;
+            const char *__null_terminated version = cli_json_key(versions, k);
+            if (built && bk_word(version)) tl_add_name(&here, version);
+        }
+        if (here.n > 1) bk_sort_versions(&here);
+        BkList have = bk_installed(name);
+        for (int k = 0; k < here.n; k++) bk_print_offered(name, tl_name_at(&here, k), have);
+    }
+}
+
 __unsafe static int bk_command(int argc, char **__counted_by(argc) argv) { __unsafe {
     const char *__null_terminated _Nullable verb = cli_after(cli_arg(argc, argv, 1), "-backend");
     if (!verb || !*verb) return bk_run(argc, argv);
     const char *__null_terminated _Nullable name = argc > 2 ? cli_arg(argc, argv, 2) : NULL;
     const char *__null_terminated _Nullable version = name ? bk_split(&name) : NULL;
     if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(cli_arg(argc, argv, 2), "-all")))) {
-        BkList l = argc == 3 ? bk_index(NULL) : bk_installed(NULL);
-        for (int i = 0; i < l.n; i++) {
-            BkList have = argc == 3 ? bk_installed(l.v[i].name) : (BkList){0};
-            int installed = 0;
-            for (int j = 0; j < have.n; j++) installed |= !strcmp(have.v[j].version, l.v[i].version);
-            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, installed ? " (installed)" : "");
-            else printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
-        }
+        if (argc == 3) return bk_list_all(), 0;
+        BkList l = bk_installed(NULL);
+        for (int i = 0; i < l.n; i++) printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
         return 0;
     }
     if (argc == 3 && name && bk_word(name) && (!version || bk_word(version))) {
