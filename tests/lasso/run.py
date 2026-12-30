@@ -37,6 +37,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 HERE = Path(__file__).resolve().parent
 EXPORT = HERE / "export/.lake/build/bin/export"
