@@ -128,7 +128,7 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs
+test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs test-workers
 
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
@@ -952,6 +952,10 @@ test-docs:
 
 test-tmpdirs:
 	python3 tests/tmpdirs_runner.py
+
+# The runners size what they run at once by the memory there is, a cgroup's too.
+test-workers:
+	python3 tests/workers_runner.py
 
 clean:
 	rm -f manyan libmanyan.so libmanyan.dylib javascript/manyan.mjs javascript/manyan.wasm

@@ -245,13 +245,43 @@ def finished(process, seconds):
         return False
 
 
-def workers(memory, most=8):
-    """At most most runs at once, of memory MB each, within half the machine's memory."""
+def cgroup_limit(own="/proc/self/cgroup", root="/sys/fs/cgroup"):
+    """The bytes this process's cgroup, or one above it, allows: None where
+    none says (no Linux, or no limit)."""
     try:
-        total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") >> 20
+        lines = Path(own).read_text().splitlines()
+    except OSError:
+        return None
+    limits = []
+    for _, controllers, group in (line.split(":", 2) for line in lines):
+        if not controllers:   # cgroup v2
+            top, name = Path(root), "memory.max"
+        elif "memory" in controllers.split(","):   # v1
+            top, name = Path(root) / "memory", "memory.limit_in_bytes"
+        else:
+            continue
+        at = top / group.lstrip("/")
+        for directory in [at, *at.parents]:
+            try:
+                limits.append(int((directory / name).read_text()))
+            except (OSError, ValueError):   # no such file, or "max"
+                pass
+            if directory == top:
+                break
+    return min(limits, default=None)
+
+
+def workers(memory, most=8, limit=cgroup_limit):
+    """At most most runs at once, of memory MB each, within half of what the
+    machine has, or the cgroup allows of it."""
+    try:
+        total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (AttributeError, ValueError, OSError):
         return most
-    return max(1, min(most, total // 2 // memory))
+    allowed = limit()
+    if allowed is not None:
+        total = min(total, allowed)
+    return max(1, min(most, (total >> 20) // 2 // memory))
 
 
 def dropped(text, nested=True):
