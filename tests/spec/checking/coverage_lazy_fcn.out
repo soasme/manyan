@@ -1,0 +1,38 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<w line 8, col 20 to line 8, col 20 of module coverage_lazy_fcn>: 2
+<x line 8, col 11 to line 8, col 11 of module coverage_lazy_fcn>: 1
+<y line 8, col 14 to line 8, col 14 of module coverage_lazy_fcn>: 2
+<z line 8, col 17 to line 8, col 17 of module coverage_lazy_fcn>: 2
+<Init line 14, col 1 to line 14, col 4 of module coverage_lazy_fcn>: 1:1
+  line 14, col 9 to line 14, col 40 of module coverage_lazy_fcn: 1
+<Next line 15, col 1 to line 15, col 4 of module coverage_lazy_fcn>: 2:6
+  line 16, col 6 to line 16, col 11 of module coverage_lazy_fcn: 3
+  line 17, col 6 to line 17, col 54 of module coverage_lazy_fcn: 3
+  line 18, col 7 to line 18, col 23 of module coverage_lazy_fcn: 3
+  line 19, col 6 to line 19, col 25 of module coverage_lazy_fcn: 6
+  |line 19, col 11 to line 19, col 25 of module coverage_lazy_fcn: 6
+  ||line 19, col 13 to line 19, col 20 of module coverage_lazy_fcn: 6
+  |||line 19, col 20 to line 19, col 20 of module coverage_lazy_fcn: 6
+  ||||line 10, col 6 to line 10, col 29 of module coverage_lazy_fcn: 6:12
+  |||||line 10, col 24 to line 10, col 28 of module coverage_lazy_fcn: 12
+  |||||line 10, col 13 to line 10, col 18 of module coverage_lazy_fcn: 6:18
+  ||line 19, col 23 to line 19, col 23 of module coverage_lazy_fcn: 6
+  |||line 10, col 6 to line 10, col 29 of module coverage_lazy_fcn: 6:12
+  ||||line 10, col 24 to line 10, col 28 of module coverage_lazy_fcn: 12
+  ||||line 10, col 13 to line 10, col 18 of module coverage_lazy_fcn: 6:18
+  line 20, col 6 to line 20, col 14 of module coverage_lazy_fcn: 6
+  |line 20, col 11 to line 20, col 14 of module coverage_lazy_fcn: 6
+  ||line 20, col 11 to line 20, col 11 of module coverage_lazy_fcn: 6
+  |||line 12, col 6 to line 12, col 45 of module coverage_lazy_fcn: 6
+  ||||line 12, col 21 to line 12, col 44 of module coverage_lazy_fcn: 6:12
+  |||||line 12, col 39 to line 12, col 43 of module coverage_lazy_fcn: 12
+  |||||line 12, col 28 to line 12, col 33 of module coverage_lazy_fcn: 6:18
+  ||||line 12, col 13 to line 12, col 15 of module coverage_lazy_fcn: 6
+<Inv line 21, col 1 to line 21, col 3 of module coverage_lazy_fcn>
+  line 21, col 8 to line 21, col 15 of module coverage_lazy_fcn: 3
+End of statistics.
+7 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0
