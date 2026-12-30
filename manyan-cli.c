@@ -161,7 +161,7 @@ __unsafe static void put(CliBuf *b, const char *__counted_by_or_null(n) s, size_
 
 static void put_string(CliBuf *b, const char *s) { __unsafe { size_t n = strlen(s); put(b, __unsafe_forge_bidi_indexable(const char *, s, n), n); } }   /* a string holds its strlen */
 /* put takes a string to safe-c: these are for bytes that are none. */
-__unsafe static void put_bytes(CliBuf *b, const char *__counted_by(n) bytes, size_t n) { put(b, bytes, n); }
+static void put_bytes(CliBuf *b, const char *__counted_by(n) bytes, size_t n) { put(b, bytes, n); }
 __unsafe static void put_buffer(CliBuf *b, const CliBuf *from) { put(b, from->s, from->n); }
 
 #if defined(__GNUC__)
@@ -250,7 +250,7 @@ static const char *__null_terminated _Nullable cli_after(const char *__null_term
     return s;
 }
 
-__unsafe static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) { __unsafe {
+static void put_json_bytes(CliBuf *b, const char *__counted_by(n) s, size_t n) { __unsafe {
     static const char plain[] = "\b\t\n\f\r\"\\", letter[] = "btnfr\"\\";
     put_string(b, "\"");
     for (size_t i = 0; i < n; i++) {
@@ -354,7 +354,7 @@ __unsafe static int write_result(int status) { __unsafe {
 /* What safecc takes on trust of the command line and of libc: each string is
    terminated, and so is what strtok, strtoll and strtod give of one. */
 __unsafe static const char *__null_terminated cli_string(char *__single _Nullable s) { return s ? __unsafe_forge_null_terminated(const char *, s) : ""; }
-__unsafe static int cli_casecmp(const char *a, const char *b) { return strcasecmp(a, b); }
+static int cli_casecmp(const char *a, const char *b) { return strcasecmp(a, b); }
 __unsafe static const char *__null_terminated _Nullable cli_token(char *_Nullable list, const char *separators) {
     return __unsafe_forge_null_terminated(const char *, strtok(list, separators));
 }
@@ -517,7 +517,7 @@ __unsafe static CliJson *cli_json_name(const CliJson *j, int i) {
     return __unsafe_forge_bidi_indexable(CliJson *__single *, j->keys, sizeof *j->keys * (size_t)j->n)[i];
 }
 /* Whether name is the n bytes at key, a 0 among them or not. */
-__unsafe static int cli_json_named(const CliJson *name, const char *key, int n) { __unsafe { return name->n == n && !memcmp(name->s, __unsafe_forge_bidi_indexable(const char *, key, n), (size_t)n); } }
+static int cli_json_named(const CliJson *name, const char *key, int n) { __unsafe { return name->n == n && !memcmp(name->s, __unsafe_forge_bidi_indexable(const char *, key, n), (size_t)n); } }
 
 /* The index of the name that is the n bytes at key; j->n where j has none. */
 static int cli_json_index(const CliJson *j, const char *key, int n) {
@@ -1226,7 +1226,7 @@ __unsafe static char *__null_terminated tl_cat(const char *fmt, ...) { __unsafe 
 }}
 
 /* The first of the lines of curl's config that hand a server a token. */
-__unsafe static int cli_word(const char *__null_terminated s) { return *s && !strpbrk(s, "\"\\\r\n"); }
+static int cli_word(const char *__null_terminated s) { return *s && !strpbrk(s, "\"\\\r\n"); }
 
 /* Whether program is on PATH. */
 static int cli_on_path(const char *program) {
@@ -2102,7 +2102,7 @@ typedef struct { const char *rel; CliJson *manifest; } TlMember;
 typedef struct { const char *root; int workspace; TlMember *__counted_by(n) v; int n; } TlWorkspace;
 
 /* The manifest of the directory dir, or NULL. */
-__unsafe static CliJson *_Nullable tl_peek(const char *dir) { __unsafe {
+static CliJson *_Nullable tl_peek(const char *dir) { __unsafe {
     char *path = tl_cat("%stlasm.json", dir), *text = tl_read_manifest(path);
     return text ? tl_parse(text, path) : NULL;
 }}
@@ -2161,12 +2161,12 @@ static void tl_path_version(CliJson *manifest, const char *rel) {
     }
 }
 
-__unsafe static TlMember *tl_member(const TlWorkspace *w, int i) {
+static TlMember *tl_member(const TlWorkspace *w, int i) {
     if (i < 0 || i >= w->n) tl_die("no such workspace member");
     return &w->v[i];
 }
 /* The k-th of dirs. */
-__unsafe static const char *__null_terminated tl_dir_at(const TlDirs *dirs, int k) {
+static const char *__null_terminated tl_dir_at(const TlDirs *dirs, int k) {
     if (k < 0 || k >= dirs->n) tl_die("no such directory");
     return dirs->v[k];
 }
@@ -2248,7 +2248,7 @@ __unsafe static void tl_add_req(TlReqs *q, TlReq r) {
     q->v = v, q->n++;
 }
 
-__unsafe static void tl_check_name(const char *name, const char *by) { __unsafe {
+static void tl_check_name(const char *name, const char *by) { __unsafe {
     if (!isalnum((unsigned char)*name) || strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != strlen(name))
         tl_die("%s requires a package of a bad name: %s", by, name);
 }}
@@ -2376,17 +2376,17 @@ __unsafe static void tl_add_name(TlNames *names, const char *__null_terminated n
     names->v = v, names->n++;
 }
 /* The i-th of names, i within them. */
-__unsafe static const char *__null_terminated tl_name_at(const TlNames *names, int i) {
+static const char *__null_terminated tl_name_at(const TlNames *names, int i) {
     if (i < 0 || i >= names->n) tl_die("no such name");
     return names->v[i];
 }
 /* The name tlasm_modules holds a package's file under, the path checked. */
-__unsafe static const char *tl_name(const char *path) { __unsafe {
+static const char *tl_name(const char *path) { __unsafe {
     const char *slash = strrchr(path, '/');
     return slash ? slash + 1 : path;
 }}
 
-__unsafe static int tl_ends(const char *s, const char *end) { __unsafe {
+static int tl_ends(const char *s, const char *end) { __unsafe {
     size_t n = strlen(s), k = strlen(end);
     return n > k && !strcmp(__unsafe_forge_null_terminated(const char *, __unsafe_forge_bidi_indexable(const char *, s, n + 1) + (n - k)), end);
 }}
@@ -2409,7 +2409,7 @@ static void tl_add_file(TlPackage *p, const char *path) {
     tl_push_file(p, cli_string(cli_strdup(path)));
 }
 
-__unsafe static void tl_fetch_of(TlRepo *r, const char *commit) { __unsafe { tl_fetch(r, __unsafe_forge_null_terminated(const char *, commit)); } }
+static void tl_fetch_of(TlRepo *r, const char *commit) { __unsafe { tl_fetch(r, __unsafe_forge_null_terminated(const char *, commit)); } }
 
 /* The files p gives: the dependency's "modules", its manifest's, or those
    of its modules/ directory or else its root. */
@@ -2484,7 +2484,7 @@ static void tl_files(TlPackage *p, CliJson *given) {
 }
 
 /* The standard's hash of p's files' text. */
-__unsafe static void tl_hash(TlPackage *p, char hash[72]) { __unsafe {
+static void tl_hash(TlPackage *p, char hash[72]) { __unsafe {
     CliBuf lines = {0};
     put_string(&lines, "");
     for (int i = 0; i < p->nfiles; i++) {
@@ -2516,7 +2516,7 @@ __unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i);
 __unsafe static const char *__null_terminated tl_member_rel(const TlWorkspace *w, int i) { __unsafe {
     return __unsafe_forge_null_terminated(const char *, __unsafe_forge_bidi_indexable(TlMember *, w->v, sizeof *w->v * (size_t)(i + 1))[i].rel);
 }}
-__unsafe static const char *__null_terminated tl_member_dir(const TlWorkspace *w, int i) { __unsafe {
+static const char *__null_terminated tl_member_dir(const TlWorkspace *w, int i) { __unsafe {
     return __unsafe_forge_null_terminated(const char *, tl_dir(w, tl_member_rel(w, i)));
 }}
 /* The i-th requirement, i within them; it moves as more are added. */
@@ -2656,7 +2656,7 @@ __unsafe static int tl_same_bytes(const char *__null_terminated had, const CliBu
 __unsafe static TlPackage *__single tl_package(TlPackages ps, int i) { __unsafe {
     return __unsafe_forge_single(TlPackage *, __unsafe_forge_bidi_indexable(TlPackage *, ps.v, (size_t)(i + 1) * sizeof(TlPackage)) + i);
 }}
-__unsafe static const char *__null_terminated tl_rel(const TlWorkspace *w, int i) { __unsafe {
+static const char *__null_terminated tl_rel(const TlWorkspace *w, int i) { __unsafe {
     return __unsafe_forge_null_terminated(const char *, tl_member(w, i)->rel);
 }}
 __unsafe static char *__null_terminated tl_listing(const TlPackage *p, int k) { __unsafe {
@@ -3149,7 +3149,7 @@ __unsafe static int tl_paths_current(const TlWorkspace *w, TlPackages ps) { __un
 __unsafe static int tl_same_source(const char *__null_terminated a, const char *__null_terminated b) { return !strcmp(tl_source(a), tl_source(b)); }
 __unsafe static const char *__null_terminated tl_root(const TlWorkspace *w) { return __unsafe_forge_null_terminated(const char *, w->root); }
 /* The temporaries a run that died left at the root. */
-__unsafe static void tl_sweep_root(int at) { tl_sweep(at, NULL, NULL); }
+static void tl_sweep_root(int at) { tl_sweep(at, NULL, NULL); }
 
 /* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
    dependencies (never if frozen, an error if locked), then, to install,
@@ -4127,7 +4127,7 @@ __unsafe static const char *__null_terminated bk_replace(const char *t, const ch
     uintptr_t from = (uintptr_t)at;
     return tl_cat("%.*s%s%s", (int)(from - (uintptr_t)t), t, with, __unsafe_forge_null_terminated(const char *, (const char *)(from + strlen(key))));
 }
-__unsafe static int bk_only(const char *s, const char *set) { return strspn(s, set) == strlen(s); }
+static int bk_only(const char *s, const char *set) { return strspn(s, set) == strlen(s); }
 /* The i-th of run's arguments, "" for one that is not a string. */
 static const char *__null_terminated bk_run_arg(const CliJson *run, int i) {
     CliJson *__single v = cli_json_at(run, i);

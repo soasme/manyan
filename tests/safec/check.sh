@@ -39,6 +39,11 @@ check() {
         echo "check.sh: safecc failed without a finding" >&2
         exit 1
     fi
+    if grep -q 'stopped the ownership check' "$out"; then
+        cat "$out" >&2
+        echo "check.sh: safecc stopped before the ownership check: fix these errors first" >&2
+        exit 1
+    fi
     sed -n "s|^\(\./\)\{0,1\}\([^:]*\):[0-9]*:[0-9]*: \(fatal \)\{0,1\}error: |${1:-default} \2: |p" "$out" >> "$found"
 }
 check
