@@ -2741,7 +2741,9 @@ static int tl_remove_at(int fd, const char *__null_terminated name) {
 }
 
 /* Stages text for name, of its mode, which a failure removes. */
-static int tl_stage_at(int fd, const char *__null_terminated name, const char *text, size_t n) {
+__unsafe static int tl_stage_at(int fd, const char *__null_terminated name, const CliBuf *buf) {
+    const char *text = buf->s;
+    size_t n = buf->n;
     char *__null_terminated tmp = tl_staged(name);
     unlinkat(fd, tmp, 0);
     int out = openat(fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);
