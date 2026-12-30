@@ -28507,6 +28507,12 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
             not->a[0] = x;
             return not;
         }
+        if (b->t == LT_P && b->l->kind == LY_SEQ) x = a, a = b, b = x;
+        if (a->t == LT_P && a->l->kind == LY_SEQ && b->op == LN_CONST && b->t == LT_ID
+            && (lid_v[b->k]->kind == V_TUPLE || lid_v[b->k]->kind == V_FCN) && !lid_v[b->k]->n) {
+            x = ln_new(LN_SEQLEN, LT_I, 1);   /* q = <<>>: Len(q) = 0, its value never made */
+            x->a[0] = a, a = x, b = ln_const(LT_I, 0);
+        }
         x = ln_new(e->kind == K_EQ ? LN_EQ : LN_NEQ, LT_B, 2);
         x->a[0] = ly_val(a), x->a[1] = ly_val(b);
         if (x->a[0]->t == LT_P || x->a[1]->t == LT_P) ly_fail();
