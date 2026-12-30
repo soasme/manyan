@@ -14672,26 +14672,52 @@ static void warning(int code, const char *text) {
 
 static char **warnings_seen;
 static int nwarnings_seen;
-/* TLC's warning of code where it names an expression, text and where
-   the expression is: each message once, as TLC keeps the messages it
-   printed; the first, with the -nowarning line, is another, but with
-   -tool, which leaves the line out. */
 static int recomputing;   /* def_value's second computing of a constant, whose warnings are made */
+static int reprinting;    /* a constant computed again, which has printed */
+static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
+static int part_started;  /* -partitions: the partitions are set: none may join */
+/* A partition's worker, expanding: it records the warnings its steps make,
+   for the search to print with what the level printed (#1950). Each record:
+   where in w_printed it was made, its code, its length, its text. */
+static int part_recording;
+static Buf w_warned;
 
-static void warn_at(int code, const char *text, Expr *e) {
-    if (recomputing || !warns(code)) return;
-    if (silent_errors) raise_error();   /* a try: the evaluation it falls back on warns */
-    if (in_worker) worker_cannot();   /* the search prints in order */
+/* Prints the warning of code with this text, once: the first one printed,
+   with the -nowarning line, is another, but with -tool, which leaves the
+   line out. */
+static void warn_text(int code, const char *text) {
     Buf b = {0};
     buf_puts(&b, warned || tool ? "+" : "-");
     buf_puts(&b, text);
-    loc_text(&b, e);
     for (int i = 0; i < nwarnings_seen; i++)
         if (!strcmp(warnings_seen[i], b.s)) { xfree(b.s); return; }
     warnings_seen = xrealloc(warnings_seen, sizeof(char *) * (size_t)(nwarnings_seen + 1));
     warnings_seen[nwarnings_seen++] = b.s;
     if (as_error(code)) fail("%s", b.s + 1);   /* raised as it evaluates */
+    if (part_recording) {
+        int head[3] = {(int)w_printed.n, code, (int)strlen(text) + 1};
+        buf_add(&w_warned, (const char *)head, sizeof head);
+        buf_add(&w_warned, text, (size_t)head[2]);
+        warned++;
+        return;
+    }
     warning(code, b.s + 1);
+}
+
+/* TLC's warning of code where it names an expression, text and where
+   the expression is: each message once, as TLC keeps the messages it
+   printed. */
+static void warn_at(int code, const char *text, Expr *e) {
+    if (recomputing || !warns(code)) return;
+    /* a behavior -partitions rebuilds: the warnings of its steps are printed */
+    if (reprinting && part_started && !as_error(code)) return;
+    if (silent_errors) raise_error();   /* a try: the evaluation it falls back on warns */
+    if (in_worker && (!part_recording || as_error(code))) worker_cannot();   /* the search prints in order */
+    Buf b = {0};
+    buf_puts(&b, text);
+    loc_text(&b, e);
+    warn_text(code, b.s);
+    xfree(b.s);
 }
 
 /* TLC's warning that an EXCEPT names a key outside the domain. */
@@ -16988,9 +17014,7 @@ static int close_written(FILE *f, const char *path) {
     cannot_write(path);
     return 0;
 }
-static int reprinting;    /* a constant computed again, which has printed */
 static int expansion_printed;   /* since the state being expanded began */
-static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
 static int settling;      /* a worker checks the invariants of a successor another may check too */
 static int settle_sets;   /* and none does: they may set registers, which stay with its claim */
 static int registers_discard;   /* another keeps what this check of invariants sets: undone after it */
@@ -33362,7 +33386,6 @@ static DistBatch *dist_batches;
 static int ndist_batches, dist_serial;   /* serial: the level being merged, as the batches name it */
 static int64_t dist_counts[5];          /* the counts as the level began, which a worker reads, if [0] */
 static int dist_level_min = 256;        /* smaller levels the search expands alone */
-static int part_started;                /* the partitions are set: none may join */
 
 static int dist_listen(void) {
     signal(SIGPIPE, SIG_IGN);
@@ -34203,10 +34226,10 @@ static void part_pass(uint64_t fp, uint64_t parent, const char *bytes, uint32_t 
    successors counted, what was printed, the states the search must expand,
    and the successors, each with its parent. */
 static void part_expand(int level, Buf *out) {
-    static Buf one, printed, unclean, succs;
+    static Buf one, printed, warnings, unclean, succs;
     uint64_t count = 0;
     uint32_t nunclean = 0, nsuccs = 0;
-    printed.n = unclean.n = succs.n = 0;
+    printed.n = warnings.n = unclean.n = succs.n = 0;
     fpset_clear(&dist_sent);
     ndist_order = 0;
     time_t began = time(NULL);
@@ -34218,17 +34241,31 @@ static void part_expand(int level, Buf *out) {
         part_at += 12 + (size_t)len;
         Value **st = NEWN(Value *, nvars);
         for (int i = 0; i < nvars; i++) st[i] = decode(&q);
-        one.n = 0;
+        one.n = w_warned.n = 0;
+        int had_warnings = nwarnings_seen, had_warned = warned;
+        part_recording = 1;
         dist_expand(st, level, &one);
+        part_recording = 0;
         part_alive();
         p = one.s;
         uint32_t clean = dist_get32(&p), c = dist_get32(&p), nnew = dist_get32(&p), nprinted = dist_get32(&p);
-        if (!clean) {
+        if (!clean) {   /* the search expands it, and warns itself */
+            while (nwarnings_seen > had_warnings) xfree(warnings_seen[--nwarnings_seen]);
+            warned = had_warned;
             dist_u64(&unclean, parent);
             nunclean++;
             continue;
         }
         count += c;
+        for (size_t at = 0; at < w_warned.n;) {   /* where each was made, in what the chunk printed */
+            int head[3];
+            memcpy(head, w_warned.s + at, sizeof head);
+            at += sizeof head;
+            dist_u32(&warnings, (uint32_t)(printed.n + (size_t)head[0]));
+            dist_u32(&warnings, (uint32_t)head[1]);
+            dist_bytes(&warnings, w_warned.s + at, (uint32_t)head[2]);
+            at += (size_t)head[2];
+        }
         buf_add(&printed, p, nprinted);
         p += nprinted;
         for (uint32_t i = 0; i < nnew; i++) {
@@ -34256,6 +34293,7 @@ static void part_expand(int level, Buf *out) {
     dist_u32(out, part_at < part_now.n);
     dist_u64(out, count);
     dist_bytes(out, printed.s, printed.n);
+    dist_bytes(out, warnings.s, warnings.n);
     dist_u32(out, nunclean);
     buf_add(out, unclean.s, unclean.n);
     dist_u32(out, nsuccs);
@@ -34360,7 +34398,7 @@ static int part_serve(Buf *msg, Buf *out) {
 #define PART_PENDING (16u << 20)    /* bytes waiting to be sent, past which no more are asked for */
 
 static int *part_peer;              /* each partition's peer */
-static Buf *part_adds, *part_printed;
+static Buf *part_adds, *part_printed, *part_warnings;
 static uint32_t *part_nadds;
 static uint64_t *part_unclean;      /* this level's states to expand here */
 static size_t npart_unclean, cappart_unclean;
@@ -34587,6 +34625,21 @@ static int u64_order(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
+/* Writes what a partition printed in the level, each warning where its
+   worker made it, and empties both. */
+static void part_report(Buf *printed, Buf *warnings) {
+    FILE *out = user_file ? user_file : stdout;
+    size_t done = 0;
+    for (const char *p = warnings->s, *end = p + warnings->n; warnings->n && p < end;) {
+        uint32_t at = dist_get32(&p), code = dist_get32(&p), size = dist_get32(&p);
+        if (at > done) fwrite(printed->s + done, 1, at - done, out), fflush(out), done = at;
+        warn_text((int)code, p);
+        p += size;
+    }
+    if (printed->n > done) fwrite(printed->s + done, 1, printed->n - done, out);
+    printed->n = warnings->n = 0;
+}
+
 /* The search with -partitions, from the initial states it has. */
 static int part_search(void) {
     if (!nvars) { fputs("manyan: -partitions cannot check a model with no variables\n", stderr); return MANYAN_ERROR; }
@@ -34599,6 +34652,7 @@ static int part_search(void) {
     part_peer = xmalloc(sizeof *part_peer * (size_t)partitions);
     part_adds = xcalloc((size_t)partitions, sizeof *part_adds);
     part_printed = xcalloc((size_t)partitions, sizeof *part_printed);
+    part_warnings = xcalloc((size_t)partitions, sizeof *part_warnings);
     part_nadds = xcalloc((size_t)partitions, sizeof *part_nadds);
     int64_t *held = xcalloc((size_t)partitions, sizeof *held);
     int *more = xcalloc((size_t)partitions, sizeof *more);
@@ -34638,8 +34692,17 @@ static int part_search(void) {
                 if (!(more[k] = (int)dist_get32(&p))) left--;
                 generated += (int64_t)dist_get64(&p);
                 uint32_t len = dist_get32(&p);
+                uint32_t before = (uint32_t)part_printed[k].n;
                 buf_add(&part_printed[k], p, len);
                 p += len;
+                len = dist_get32(&p);
+                for (const char *end = p + len; p < end;) {   /* placed in all of what it printed */
+                    uint32_t at = before + dist_get32(&p), code = dist_get32(&p), size = dist_get32(&p);
+                    dist_u32(&part_warnings[k], at);
+                    dist_u32(&part_warnings[k], code);
+                    dist_bytes(&part_warnings[k], p, size);
+                    p += size;
+                }
                 for (uint32_t i = 0, n = dist_get32(&p); i < n; i++) {
                     if (npart_unclean == cappart_unclean)
                         part_unclean = xrealloc(part_unclean, sizeof *part_unclean * (cappart_unclean = cappart_unclean ? 2 * cappart_unclean : 64));
@@ -34654,9 +34717,8 @@ static int part_search(void) {
             }
             limit_poll();
         }
-        for (int k = 0; k < partitions; k++) {   /* what they printed, in their order */
-            if (part_printed[k].n) fwrite(part_printed[k].s, 1, part_printed[k].n, user_file ? user_file : stdout);
-            part_printed[k].n = 0;
+        for (int k = 0; k < partitions; k++) {   /* what they printed and warned of, in their order */
+            part_report(&part_printed[k], &part_warnings[k]);
         }
         if (npart_unclean) qsort(part_unclean, npart_unclean, sizeof *part_unclean, u64_order);
         part_states = total, part_left = level_new;
@@ -55782,7 +55844,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
+    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(part_recording); Z(w_warned); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
