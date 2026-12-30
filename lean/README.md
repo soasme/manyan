@@ -390,7 +390,8 @@ unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
 `model_whilePlus_of_property`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
-of a specification is of its own conjuncts (`mkModel_fairness`), so of
+of a specification is of the conjuncts of the parts TLC splits it into at `/\`
+(`mkModel_fairness`), so of
 every behavior that satisfies the specification, so defined, where
 `tsemOk?` covers the specification too (`model_property_holds_spec`).
 And where the model's initial atoms and actions have no `ENABLED` at
@@ -1739,7 +1740,9 @@ What the proofs rest on but do not cover, each checked another way:
   mentions such a constant. Where `N` is a definition of the module,
   `N <- D` or `N = e`, the module as written is read without that
   definition, its name such a constant (`asWritten`,
-  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). An override of an operator of the language
+  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). A definition of an operator of the language or
+  of a standard module, `-. a == a + 100`, `IsFiniteSet(S) == ...`, is checked as the operator
+  `$user!-.` and each use of it that (`userOps`, `tests/ref/OpConst`). An override of an operator of the language
   with arguments, `Seq <- LimitedSeq`, is not yet. `manyan-sem proof` runs it, with or without a trace, on
   each assumption, invariant and next-state action and each expression
   of the model, and of each atom of a property and its

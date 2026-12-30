@@ -300,3 +300,4 @@ InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef
 InstAssumeLocal
+SpecFalseConjunct

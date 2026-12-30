@@ -27,6 +27,8 @@ MUTANTS = [
      'instances := m.instances,\n           declAt := m.declAt.map fun (x, k) => (x, shift k) }\n\n/-- The modules as written'),
     ("a conjunction's parts not checked", 'Manyanlib/Ref/Check.lean',
      '| .and f g => f.boxes ++ g.boxes', '| .and _ _ => []'),
+    ("a temporal conjunct folded to FALSE taken as the initial predicate", 'Manyanlib/Ref/Check.lean',
+     'if t && g matches .ff then none else Ltl.initPart g', 'Ltl.initPart g'),
     ("an initial predicate checked at each state", 'Manyanlib/Ref/Check.lean',
      '| (p, ρ, .init), (none, t, 1) |', '| (p, ρ, .init), (_, t, _) |'),
     ("SF read as WF", 'Manyanlib/Ref/Check.lean',
@@ -326,6 +328,8 @@ MUTANTS = [
      'pure ((← show_ p).shut, ← show_ a)', 'pure ((← show_ p).s, ← show_ a)'),
     ("a parameter named as a definition not named apart", 'Manyanlib/Ref/Check.lean',
      'if clash.isEmpty then (x, ps, e) else', 'if true then (x, ps, e) else'),
+    ("a definition of an operator of the language renamed, not its uses", 'Manyanlib/Check.lean',
+     '(if xs.contains x then new x else x, ps, r ps e)', '(if xs.contains x then new x else x, ps, e)'),
     ("STRING not of constant level", 'Manyanlib/Ref/Sem.lean',
      '!c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x', '!c.w.vars.contains x && ["Nat", "Int", "BOOLEAN"].contains x'),
 ]
