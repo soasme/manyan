@@ -232,6 +232,7 @@ ExtOwnInst
 ExtOwnInstMore
 ExtOwnInstParams
 OpArgHigher
+OpArgRecursive
 ActCdot
 InstEnabledAtom
 CaseAgree

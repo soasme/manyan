@@ -1151,14 +1151,15 @@ to one at or after it that it mentions is of operators each applying
 itself through the others (`spanOk?`, `cyclic?`; `built_scopeRec`), a
 run's operators the one function `knot` fixes (`tests/ref/MutualRecursive`,
 `LetRecursive`). Such an operator manyan-sem does not take for a
-constant (`constLevel`): what it means is fixed where expanding it ends,
-which reading it alone does not show. Read as written, through `EXTENDS`
+constant (`constLevel`), nor a call of one whose body names such an
+operator: what it means is fixed where expanding it ends, which reading
+it alone does not show. Read as written, through `EXTENDS`
 and `INSTANCE`, the theorems are of modules whose runs are each one unit
 (`scopeRec_flat`, `defined_seq`; `laterOk?`, `unitsLater?`), and recursive
 functions that apply each other are not of the fragment (`tlc/test202`,
 `tlc/test203`). An operator may take operators: a `LAMBDA` or the name
-of one with no operator parameter, where the operator's parameter is
-one (`OpArg`).
+of one with no operator parameter, recursive or not, where the operator's
+parameter is one (`OpArg`, `OpArgRecursive`).
 
 `model_invariant_holds`: where `manyan-sem model` reports an invariant not
 violated, of such a module and configuration, the invariant holds at
