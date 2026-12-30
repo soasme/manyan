@@ -1,0 +1,10 @@
+Error: Evaluating assumption line 3, col 8 to line 3, col 41 of module tlceval_infinite_union failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLCEval.tlcEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel),
+but it produced the following error:
+Attempted to enumerate S \cup T when S:
+{1}
+and T:
+Int
+are not both enumerable
+exit 10
