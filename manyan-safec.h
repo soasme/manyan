@@ -12,9 +12,6 @@
 #endif
 
 #ifndef __SAFE_C__
-#ifndef _Take             /* move a pointer out, leaving NULL */
-#define _Take(lv) (__extension__({ __typeof__(lv) t_ = (lv); (lv) = 0; t_; }))
-#endif
 #ifndef _Empties          /* frees what the struct owns */
 #define _Empties
 #endif
