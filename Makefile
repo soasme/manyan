@@ -200,6 +200,7 @@ $(OBJDIR)/fuzz-ir: tests/fuzz_ir.c $(SRC) $(HDR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all tests/fuzz_ir.c $(LIB_SRC) $(LDLIBS) -o $@
 
 fuzz-ir: $(OBJDIR)/fuzz-ir
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir tests/fuzz_ir/*
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir $(RUNS) $(SEED)
 
 # tlasm's parsers of the manifest and the lockfile on the seeds of
