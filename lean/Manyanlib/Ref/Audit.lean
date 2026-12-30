@@ -541,10 +541,11 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.SetMemRep.nat Spec.Model.SetMemRep.int Spec.Model.SetMemRep.of_rep Spec.Model.SetMemRep.of_memRep
 #assert_axioms Spec.Model.PartMemRep.of_parts Spec.Model.funSet_partRep Spec.Model.subset_setMemRep Spec.Model.PartRep.app
 
--- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` or `Seq(B)` (`PartMemE.funCore`, `PartMemE.funSubset`,
--- `PartMemE.seqCore`, `PartMemE.seqSubset`), and in a
--- `\cap` or `\` of sets `{p1, ..., pn}` of them (`PartSetE.cap`, `PartSetE.minus`).
-#assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_seq Spec.Model.PartMemRep.seq Spec.Model.seq_partRep Spec.Model.partMem_rep Spec.Model.const_den_partMem
+-- `\in` of a tuple, a record or a function of set expressions in `[A -> B]` or `Seq(B)` (`PartFunE`), in a
+-- `\cap` or `\` of sets `{p1, ..., pn}` of them (`PartSetE.cap`, `PartSetE.minus`), and in a `\cap` or `\` of one with
+-- a `PartFunE` set (`PartMemE.capFun`, `PartMemE.minusFun`).
+#assert_axioms Spec.Model.mkSet_filter_partsRep Spec.Model.partMem_fun Spec.Model.partMem_seq Spec.Model.PartMemRep.seq Spec.Model.seq_partRep
+  Spec.Model.partFun_rep Spec.Model.partMem_rep Spec.Model.const_den_partFun Spec.Model.const_den_partMem
 
 -- A finite set written out where a value is needed: one `Rep` lemma per operator (`\cup`, `\cap`, `\`, `SUBSET`,
 -- `[A -> B]`, `\X`, a record set), and the value of a set expression, a tuple, record or function of set expressions,
@@ -554,6 +555,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.fragment_set_rep Spec.Model.fragment_part_rep Spec.Model.partE?_sound'
 -- What `ref` gives such an expression read on standard input.
 #assert_axioms Spec.Model.model_setvalue Spec.Model.model_partvalue
+-- `=` of two sets of sets, a member kept unevaluated (`Core.eqSets`): `\in` of a member in the other, and `=` of the two,
+-- answer as every model has it (`SetsRep.mem`, `SetsRep.eq`, `setsRep_eq`), and ref's value of `{S1, ..., Sn}` (`sets_lit_rep`).
+#assert_axioms Spec.Model.SetsRep.mem Spec.Model.SetsRep.eq Spec.Model.setsRep_eq Spec.Model.sets_lit_rep Spec.Model.const_den_sets
 -- A set of set expressions, `{{1, 2} \X {3}}`, written out.
 #assert_axioms Spec.Model.SetsRep.rep_of_ground Spec.Model.sets_rep Spec.Model.setsE?_sound Spec.Model.model_setsvalue
 -- The arguments of a call that are set expressions, and the operators of a `LET` whose bodies are.

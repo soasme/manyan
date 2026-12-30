@@ -127,30 +127,6 @@ end
 section
 variable {θ : Kinds} {Δ : Env}
 
-/-- A set of values standing for sets, none kept unevaluated, is the set of their sets. -/
-theorem SetsRep.rep_of_ground (h : M.Axioms) {ι : _root_.String → U} {w : World} {K : _root_.Nat} {out : List Val} {X : U}
-    (rs : SetsRep M ι w K out X) (g : Ground (.set out)) : Rep M ι (.set out) X := by
-  cases g with
-  | set gu =>
-  have rep : ∀ u ∈ out, ∃ Y, M.holds (M.mem Y X) ∧ Rep M ι u Y := fun u hu => by
-    obtain ⟨Y, hY, r⟩ := rs.1 u hu
-    exact ⟨Y, hY, r.rep_of_ground (gu u hu)⟩
-  refine ⟨.set gu, wf_set.2 fun u hu => ?_, ?_⟩
-  · obtain ⟨Y, -, r⟩ := rep u hu
-    exact r.2.1
-  · rw [ofVal_set]
-    refine ext h fun z => ?_
-    rw [holds_mem_enum h]
-    constructor
-    · intro hz
-      obtain ⟨u, hu, r⟩ := rs.2 z hz
-      exact List.mem_map.2 ⟨u, hu, ((r.rep_of_ground (gu u hu)).2.2).symm⟩
-    · intro hz
-      obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hz
-      obtain ⟨Y, hY, r⟩ := rep u hu
-      rw [← r.2.2]
-      exact hY
-
 /-- `{S1, ..., Sn}` of set expressions, where ref gives a value of it: a set of values standing for the
 sets. -/
 theorem sets_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w : World} (hw : w.defs = Δ)
@@ -187,11 +163,6 @@ theorem sets_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w
   exact ⟨out', n', e', rs'⟩
 
 end
-
-/-- Whether `e` is `{S1, ..., Sn}` of set expressions. -/
-def setsE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
-  | .op "{}" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
-  | _ => false
 
 universe u in
 /-- Where ref gives a set expression read on standard input, of the fragment with no module, a value
