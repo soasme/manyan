@@ -106,6 +106,10 @@ A GitHub release sends asset downloads on to another host
 sends no credentials there ([below](#user-and-password)). `file://` serves a
 registry for tests, and is never a default.
 
+A server whose certificate a private CA signed works where the system trusts
+that CA, or where `SSL_CERT_FILE` names a file holding it. On Linux the file
+replaces the system's certificates; on macOS and Windows it adds to them.
+
 ## Format version
 
 A client reads the `format` of `registry.json` first. A number above the highest

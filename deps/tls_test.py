@@ -8,6 +8,9 @@
   tls_test.py run --trusted DIR CMD...
                                     the system trusts DIR/ca.pem by now, so
                                     with no file the good one passes too
+
+SSL_CERT_FILE naming the CA passes the good one with no file argument. Naming
+another file, it leaves the system's trust where that is not a file itself.
 """
 
 import http.server
@@ -92,14 +95,20 @@ def serve(out, name):
 
 def run(out, command, trusted):
     ca = os.path.join(out, "ca.pem")
+    other = os.path.join(out, "expired.pem")  # a certificate that vouches for no other
+    native = sys.platform in ("darwin", "cygwin")
+    env = {k: v for k, v in os.environ.items() if k != "SSL_CERT_FILE"}
     failures = 0
     for name in CERTS:
         url = serve(out, name)
-        for how, args, passes in (
-            ("CA file", [url, ca], name == "good"),
-            ("system trust", [url], trusted and name == "good"),
+        for how, args, cert_file, passes in (
+            ("CA file", [url, ca], None, name == "good"),
+            ("system trust", [url], None, trusted and name == "good"),
+            ("SSL_CERT_FILE", [url], ca, name == "good"),
+            ("another SSL_CERT_FILE", [url], other, trusted and native and name == "good"),
         ):
-            done = subprocess.run([*command, *args], capture_output=True, text=True, timeout=60)
+            done = subprocess.run([*command, *args], capture_output=True, text=True, timeout=60,
+                                  env=env | ({"SSL_CERT_FILE": cert_file} if cert_file else {}))
             want = 0 if passes else PEER_FAILED_VERIFICATION
             ok = done.returncode == want
             failures += not ok
