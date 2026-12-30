@@ -1,4 +1,5 @@
-# tlasm's workspaces on Windows, where a member's link may not be possible.
+# tlasm's workspaces on Windows, where a member's link may not be possible,
+# and its renames in case alone on Windows and macOS.
 # Cygwin's build is the one with tlasm: MinGW's cannot fork and has none.
 name: windows-tlasm
 
@@ -44,4 +45,12 @@ jobs:
           "$OLDPWD/manyan" -sync
           ls -l tlasm_modules
           cmd /c "type tlasm_modules\\Common.tla" | grep "MODULE Common"
-      - run: python3 tests/tlasm.py ./manyan --only workspaces
+      - run: python3 tests/tlasm.py ./manyan --only workspaces --only recased
+  # a file system that ignores case, as Windows' above does (#1690)
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: make manyan
+      - run: python3 tests/tlasm.py ./manyan --only recased

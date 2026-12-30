@@ -284,6 +284,24 @@ def packages(manyan, base):
     r.fails("-sync", says=["util and lower both give module file util.tla"])
 
 
+def recased(manyan, base):
+    """A module or a package's file renamed only in case is there after one
+    sync, where the file system ignores case (macOS) as elsewhere (#1690)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    manifest = lambda name: json.dumps({"tlasm": 1, "files": [name]})
+    lib.commit({"foo.tla": module("foo"), "read.txt": "one\n", "tlasm.json": manifest("read.txt")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    p.run("-add", lib.url)
+    lib.git("mv", "foo.tla", "Foo.tla")
+    lib.git("mv", "read.txt", "Read.txt")
+    lib.commit({"Foo.tla": module("Foo"), "tlasm.json": manifest("Read.txt")}, "v1.1.0")
+    p.run("-add", lib.url + "@v1.1.0", says=["lib v1.1.0"])
+    check(p.installed() == ["Foo.tla"], p.installed())
+    check(sorted(f.name for f in (p.dir / "tlasm_modules").iterdir() if not f.name.startswith(".")) == ["Foo.tla", "Read.txt"], p.files())
+    p.run("-sync", says=["1 package up to date"])
+
+
 def sync(manyan, base):
     """A lock, and a sync to it."""
     base.mkdir()
@@ -1571,7 +1589,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, recased, unreadable, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
