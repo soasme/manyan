@@ -31717,8 +31717,9 @@ static int cov_rest(Cov *leaf, Cont *k) {
     cov_at = at;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    /* ENABLED counts none: only what is evaluated under it */
-    if (!gen_init && gen_emit != enabled_emit && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
+    /* ENABLED counts only the steps that keep a variable: a conjunct else is
+       counted as it is evaluated */
+    if (!gen_init && (gen_emit != enabled_emit || leaf->unchanged || (leaf->e && leaf->e->kind == X_SQACT)) && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);

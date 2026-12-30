@@ -1,0 +1,28 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<u1 line 5, col 11 to line 5, col 12 of module coverage_enabled_unchanged>: 0
+<u2 line 5, col 15 to line 5, col 16 of module coverage_enabled_unchanged>: 0
+<Init line 8, col 1 to line 8, col 4 of module coverage_enabled_unchanged>: 1:1
+  line 8, col 9 to line 8, col 30 of module coverage_enabled_unchanged: 1
+<Next line 9, col 1 to line 9, col 4 of module coverage_enabled_unchanged>: 0:1
+  line 9, col 12 to line 9, col 25 of module coverage_enabled_unchanged: 1
+  line 10, col 12 to line 10, col 27 of module coverage_enabled_unchanged: 1
+  line 11, col 12 to line 11, col 23 of module coverage_enabled_unchanged: 1
+  line 7, col 9 to line 7, col 20 of module coverage_enabled_unchanged: 1
+<Prop line 16, col 1 to line 16, col 4 of module coverage_enabled_unchanged>
+  line 16, col 9 to line 16, col 20 of module coverage_enabled_unchanged: 1
+  |line 9, col 12 to line 9, col 25 of module coverage_enabled_unchanged: 1
+  |line 10, col 12 to line 10, col 27 of module coverage_enabled_unchanged: 1
+  |line 11, col 12 to line 11, col 23 of module coverage_enabled_unchanged: 1
+  |line 7, col 9 to line 7, col 20 of module coverage_enabled_unchanged: 1
+<Box line 17, col 1 to line 17, col 3 of module coverage_enabled_unchanged>
+  line 17, col 8 to line 17, col 40 of module coverage_enabled_unchanged: 1
+<Alt line 18, col 1 to line 18, col 3 of module coverage_enabled_unchanged>
+  line 18, col 8 to line 18, col 21 of module coverage_enabled_unchanged: 1
+  |line 13, col 17 to line 13, col 28 of module coverage_enabled_unchanged: 1
+  |line 15, col 14 to line 15, col 25 of module coverage_enabled_unchanged: 1
+End of statistics.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0
