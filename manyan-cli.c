@@ -220,6 +220,56 @@ static void cli_own_path(char *path, size_t cap) {
 static ManyanResult main_result;   /* what the executable found, for a program wrapping it: tests/result.c */
 static FILE *_Nullable result_file;   /* -result FILE */
 static const char *_Nullable result_path;
+static char *_Nullable result_tmp;   /* written, then renamed to result_path; NULL: result_path is no file to replace, written in place */
+
+/* The file -result FILE names, before the check: an earlier run's is
+   removed, so that one killed leaves none. 0 where it cannot be written. */
+static int result_open(const char *__null_terminated path) {
+    struct stat s;
+#ifdef _WIN32
+    int gone = stat(path, &s);
+#else
+    int gone = lstat(path, &s);
+#endif
+    if (result_file) fclose(result_file);
+    result_file = NULL, result_path = path, result_tmp = NULL;
+    if (!gone && !S_ISREG(s.st_mode)) return (result_file = fopen(path, "wb")) != NULL;   /* a link, a pipe, /dev/stdout */
+    size_t n = strlen(path) + 32;
+    result_tmp = cli_alloc(n);
+    snprintf(result_tmp, n, "%s.tmp%ld", path, (long)getpid());
+    FILE *f = fopen(result_tmp, "wb");
+    if (!f) return 0;
+    fclose(f), remove(result_tmp);
+    if (!gone) remove(path);
+    return 1;
+}
+
+#if !defined _WIN32 && !defined __EMSCRIPTEN__
+/* With -result, a signal that ends the check writes it first. */
+static volatile sig_atomic_t ending;   /* that signal */
+static pid_t checking;
+
+static void stop_to_write(int sig) {
+    if (getpid() != checking) return;   /* a worker: the search ends it */
+    if (sig == SIGALRM) signal(ending, SIG_DFL), raise(ending);   /* the check did not stop */
+    else if (!ending) ending = sig, alarm(10), manyan_interrupt();
+}
+
+static void catch_to_write(void) {
+    int sigs[] = {SIGINT, SIGTERM, SIGHUP};
+    checking = getpid();
+    signal(SIGALRM, stop_to_write);
+    for (int i = 0; i < 3; i++) {
+        struct sigaction was;
+        if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == SIG_DFL) signal(sigs[i], stop_to_write);
+    }
+}
+
+/* The signal that stopped the check ends the process, as it would have. */
+static void end_as_signalled(void) {
+    if (ending) signal(ending, SIG_DFL), raise(ending);
+}
+#endif
 
 /* The result in JSON, as the executable ends: as the npm package's result is.
    The exit status, after a check's of status. */
@@ -239,9 +289,17 @@ static int write_result(int status) {
         if (counts[i] < 0) put_format(&b, ",\"%s\":null", names[i]);
         else put_format(&b, ",\"%s\":%" PRId64, names[i], counts[i]);
     put_string(&b, "}\n");
+    if (result_tmp) result_file = fopen(result_tmp, "wb");
+    if (!result_file) {
+        cli_free(b.s);
+        fprintf(stderr, "manyan: cannot write %s\n", result_path);
+        result_path = NULL;
+        return status == MANYAN_OK ? MANYAN_ERROR_SYSTEM : status;
+    }
     fwrite(b.s, 1, b.n, result_file);
     int lost = ferror(result_file);
     if (fclose(result_file)) lost = 1;
+    if (result_tmp && (lost || rename(result_tmp, result_path))) lost = 1, remove(result_tmp);
     cli_free(b.s);
     if (lost) fprintf(stderr, "manyan: cannot write %s\n", result_path);
     result_file = NULL, result_path = NULL;   /* a check after this one in the process has none */
@@ -808,10 +866,8 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-userFile") == 0 && i + 1 < argc) o->user_file = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-result") == 0 && i + 1 < argc) {
             /* what the check found, in JSON, written as it ends however it ends */
-            if (result_file) fclose(result_file);
             const char *__null_terminated path = cli_arg(argc, argv, ++i);
-            result_path = path;
-            if (!(result_file = fopen(path, "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", path); return MANYAN_ERROR; }
+            if (!result_open(path)) { fprintf(stderr, "manyan: cannot write %s\n", path); return MANYAN_ERROR; }
         }
         else if (cli_after(option, "-D") && strchr(option, '=')) properties[nproperties++] = cli_after(option, "-D");
         else if (strcmp(option, "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = cli_arg(argc, argv, ++i);
@@ -3504,9 +3560,15 @@ static int run(int argc, char **argv) {
     struct rlimit files;
     manyan_set_memory_default(!getrlimit(RLIMIT_FSIZE, &files) && files.rlim_cur == RLIM_INFINITY);
 #endif
+#if !defined _WIN32 && !defined __EMSCRIPTEN__
+    if (result_path) catch_to_write();
+#endif
     status = manyan_check(&o);
     manyan_set_memory_default(0);   /* a process may check again (tests/again.c) */
-    if (result_file) status = write_result(status);
+    if (result_path) status = write_result(status);
+#if !defined _WIN32 && !defined __EMSCRIPTEN__
+    end_as_signalled();
+#endif
 #ifdef MANYAN_LEAK_CHECK
     __lsan_do_leak_check();   /* what manyan_check made and returned without is lost */
 #endif
@@ -3540,6 +3602,6 @@ int manyan_check_ir_args(const ManyanIR *ir, int argc, char **argv) {
     int status = command_options(argc, argv, &o);
     if (status >= 0) return status;
     status = manyan_check_ir(ir, &o);
-    if (result_file) status = write_result(status);
+    if (result_path) status = write_result(status);
     return status;
 }

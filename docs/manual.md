@@ -922,6 +922,15 @@ record is. The npm package's `run` and the Python package's `manyan.run`
 give it as their languages' values; `manyan.check` gives the same from
 the library, in Python's process.
 
+FILE is whole or absent: an earlier run's is removed as the check starts,
+and the new one is renamed into place. It is written however the check
+ends, `-timeout`, `-memory` and `SIGINT`, `SIGTERM` or `SIGHUP` among them:
+after a signal the check stops, writes FILE with its counts so far, prints
+nothing more, and ends by that signal; one that has not stopped 10 seconds
+later ends without it. A command refused before the check starts leaves no
+FILE, as does `SIGKILL`. A FILE that is a symbolic link, a pipe or a device
+is written in place.
+
 To link the library, `manyan.c`, into another program, compile it with
 `manyan-std.c` and a call of `manyan_std_init()` before `manyan_check` for the
 operators of [std.md](std.md). `manyan_define` adds a native operator of your

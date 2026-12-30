@@ -216,6 +216,7 @@ static _Noreturn void stop(int status) {
    check there. */
 static atomic_int limit_hit;
 static atomic_int cancel_state;   /* 0 no check runs, 1 one does (or a step of an exploration), 2 manyan_cancel stops it */
+static atomic_int interrupted;    /* manyan_interrupt did: it reports nothing */
 static void limit_reached(void);
 static void limits_stop(void);
 #if !FORKS
@@ -55679,6 +55680,29 @@ void manyan_cancel(void) {
     if (atomic_compare_exchange_strong(&cancel_state, &running, 2)) atomic_store(&limit_hit, MANYAN_CANCELLED);
 }
 
+void manyan_interrupt(void) {
+    atomic_store(&interrupted, 1);
+    manyan_cancel();
+}
+
+/* What an interrupted check prints as it ends goes nowhere, as TLC, which
+   a signal ends, prints nothing: standard output and error are /dev/null
+   until the check returns. */
+static int hushed[2] = {-1, -1};   /* what they were */
+static void hush(int on) {
+#if FORKS
+    fflush(stdout), fflush(stderr);
+    int null = on ? open("/dev/null", O_WRONLY) : -1;
+    for (int i = 0; i < 2; i++) {
+        if (on && null >= 0) hushed[i] = dup(i + 1), dup2(null, i + 1);
+        else if (!on && hushed[i] >= 0) dup2(hushed[i], i + 1), close(hushed[i]), hushed[i] = -1;
+    }
+    if (null >= 0) close(null);
+#else
+    (void)on;
+#endif
+}
+
 static void limit_sample(void) {
     if (atomic_load(&cancel_state) == 2) limit_hit = MANYAN_CANCELLED;
     else if (time_limit && limit_seconds() >= time_limit + (reporting && !keep_going ? REPORT_SECONDS : 0)) limit_hit = MANYAN_TIMEOUT;
@@ -55742,6 +55766,7 @@ static void limit_reached(void) {
     limits_stop();
     handler = NULL;
     level_open = 0;   /* a worker's state may take for ever: the counts go without the level's */
+    if (hit == MANYAN_CANCELLED && atomic_load(&interrupted)) hush(1);
     if (hit == MANYAN_CANCELLED) message(hit, M_ERROR, "The check was cancelled.\n");
     else if (hit == MANYAN_TIMEOUT) message(hit, M_ERROR, "The check ran out of time: -timeout gave it %g second%s.\n", time_limit, time_limit == 1 ? "" : "s");
     else if (memory_defaulted)
@@ -56783,6 +56808,7 @@ static void te_generate(void) {
 }
 
 int manyan_check(const ManyanOptions *o) {
+    atomic_store(&interrupted, 0);
     atomic_store(&cancel_state, 1);   /* before anything: a cancel from here on stops this check */
     reset_check();
     stack_measure();
@@ -56815,6 +56841,7 @@ int manyan_check(const ManyanOptions *o) {
     if (unwritten && status == MANYAN_OK) status = MANYAN_ERROR_SYSTEM;
     tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
+    hush(0);
     return status;
 }
 

@@ -127,6 +127,9 @@ int manyan_check(const ManyanOptions *options);
    with the counts so far; with none running, does nothing. Safe to call
    from any thread and from a signal handler. */
 void manyan_cancel(void);
+/* As manyan_cancel, for a signal that ends the process: the check reports
+   nothing more, and only ManyanOptions.result has its counts. */
+void manyan_interrupt(void);
 
 /* == Exploration ==
    Step a model, as a test generated from it does (model-based testing).
