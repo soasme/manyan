@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 ROOT = Path(__file__).resolve().parent.parent
 MAC = platform.system() == "Darwin"
