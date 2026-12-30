@@ -515,6 +515,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: make test-javascript
+      # test.mjs segfaults now and then (#1896): take the stack. V8 raises
+      # SIGSEGV for some WebAssembly traps itself, so each is passed on, and
+      # the last one printed is what ended the process.
+      - if: failure()
+        run: |
+          apt-get update -qq && apt-get install -y -qq gdb >/dev/null
+          cd javascript
+          printf '%s\n' 'set pagination off' 'catch signal SIGSEGV' commands 'thread apply 1 bt 40' continue end run > trace.gdb
+          for i in $(seq 1 10); do
+            timeout 900 gdb -q -batch -x trace.gdb --args node test.mjs > gdb.log 2>&1 || true
+            if grep -q 'terminated with signal SIGSEGV' gdb.log; then
+              echo "segfault again in run $i:"; tail -n 120 gdb.log | cut -c1-300; exit 0
+            fi
+          done
+          echo "no segfault in 10 more runs"
       - uses: actions/upload-artifact@v4
         with:
           name: wasm
