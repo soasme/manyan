@@ -18,6 +18,8 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
+     'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
      '{ m with defs := m.defs.filter keep, instances', '{ m with defs := m.defs, instances'),
     ("an instance after a dropped definition not moved up", 'Manyanlib/Ref/Check.lean',
