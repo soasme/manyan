@@ -280,3 +280,10 @@ KindsLoc
 KindsLocInst
 SetArgs
 SetArgsBad
+FcnLazyArg
+FcnLazyArgBad
+FcnLazyEq
+FcnLazyEqBad
+FcnLazyEqOpen
+FcnLazyRcd
+FcnLazyRcdBad
