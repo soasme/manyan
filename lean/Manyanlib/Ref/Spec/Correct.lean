@@ -781,7 +781,7 @@ theorem eval_rep {n N : _root_.Nat}
     rw [lookup_eq, hw] at ev
     rcases hr.lookup hxr with ⟨h1, h2, -⟩ | ⟨v', u, h1, h2, r, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
       ⟨_, _, _, _, -, -, -, hx'⟩ | ⟨_, _, _, _, _, -, -, -, -, hx', -⟩ | ⟨_, _, _, -, -, -, -, -, hx', -⟩ |
-      ⟨_, _, _, _, _, _, _, -, -, -, -, hx', -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx9⟩
+      ⟨_, _, _, _, _, _, _, _, -, -, -, -, hx', -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx9⟩
     rotate_left 4
     · exact absurd hx' hxO
     · exact absurd hx' hxO
@@ -1133,7 +1133,7 @@ theorem eval_rep {n N : _root_.Nat}
     simp only [Ctx.eval] at ev
     rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨v', u, h1, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ |
       ⟨ps, d, ρ₀, G, h1, h2, hb, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ | ⟨_, _, ρ₀, h1, -⟩ |
-      ⟨_, _, y₀, a₀, b₀, ρ₀, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, y₁, s₁, e₁, ρ₁, _, h1, -⟩
+      ⟨_, _, y₀, γ₀, a₀, b₀, ρ₀, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, y₁, s₁, e₁, ρ₁, _, h1, -⟩
     rotate_left 4
     · have hl : c.lookup ρ o = some (.expr d ρ₀) := by rw [← hc, lookup_eq, hw, h1]
       unfold Ctx.op at ev; rw [hl] at ev
@@ -1141,7 +1141,7 @@ theorem eval_rep {n N : _root_.Nat}
     · have hl : c.lookup ρ o = some (.expr (.name "$self") ρ₀) := by rw [← hc, lookup_eq, hw, h1]
       unfold Ctx.op at ev; rw [hl] at ev
       simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
-    · have hl : c.lookup ρ o = some (.expr (natRec o y₀ a₀ b₀) ρ₀) := by rw [← hc, lookup_eq, hw, h1]
+    · have hl : c.lookup ρ o = some (.expr (natRec o y₀ γ₀ a₀ b₀) ρ₀) := by rw [← hc, lookup_eq, hw, h1]
       unfold Ctx.op at ev; rw [hl] at ev
       simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
     · exact absurd hJ hoR
@@ -1446,10 +1446,10 @@ theorem eval_rep {n N : _root_.Nat}
     simp only [List.map_cons, List.map_nil]
     rcases hr.lookup (hr.ops f hfO) with ⟨-, -, hn⟩ | ⟨_, _, -, -, -, hR⟩ | ⟨_, _, _, _, _, -, -, -, -, hR⟩ |
       ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, _, hps, -⟩, -⟩ | ⟨_, _, _, _, _, -, -, -, -, -, hR⟩ | ⟨L, F, ρ₀, h1, hL, hLc, h2, hF, -, -⟩ |
-      ⟨O₀, R₀, y₀, a₀, b₀, ρ₀, ρ₀', h1, h2, hn, r0, -, -⟩ | ⟨_, _, -, hJ, -⟩ |
+      ⟨O₀, R₀, y₀, γ₀, a₀, b₀, ρ₀, ρ₀', h1, h2, hn, r0, -, -⟩ | ⟨_, _, -, hJ, -⟩ |
       ⟨_, _, _, _, _, _, _, -, -, -, -, hfc', -, -⟩
     rotate_left 6
-    · have hvf : vf = .lazy (.fcn (.lazy .nat) y₀ (.letIn f [] (.name "$self") (natIf y₀ a₀ b₀)) ρ₀ σ) := by
+    · have hvf : vf = .lazy (.fcn (.lazy .nat) y₀ (.letIn f [] (.name "$self") (natIf y₀ γ₀ a₀ b₀)) ρ₀ σ) := by
         match n, ef with
         | 0, ef => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ef
         | j + 1, ef =>
@@ -1462,8 +1462,8 @@ theorem eval_rep {n N : _root_.Nat}
           match j, e5 with
           | 0, e5 => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e5
           | i + 1, e5 =>
-            change Val.canon <$> (tie Oracle.exec w i).eval σ ρ₀ (natRec f y₀ a₀ b₀) = .ok v₁ at e5
-            rcases e6 : (tie Oracle.exec w i).eval σ ρ₀ (natRec f y₀ a₀ b₀) with _ | v₂
+            change Val.canon <$> (tie Oracle.exec w i).eval σ ρ₀ (natRec f y₀ γ₀ a₀ b₀) = .ok v₁ at e5
+            rcases e6 : (tie Oracle.exec w i).eval σ ρ₀ (natRec f y₀ γ₀ a₀ b₀) with _ | v₂
             · rw [e6] at e5; cases e5
             rw [e6] at e5; cases e5
             rw [natRec_eval hw hv r0 e6]
@@ -2026,7 +2026,7 @@ theorem finSet_pinned : ∀ (n : _root_.Nat), SoundBelow M ι θ Δ w (n + 1) �
       simp only [Ctx.eval] at e1
       rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨v', u, h1, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ |
         ⟨ps, d, ρ₀, G, h1, h2, hb, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ | ⟨_, _, ρ₀, h1, -⟩ |
-        ⟨_, _, y₀, a₀, b₀, ρ₀, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, y₁, s₁, e₁, ρ₁, _, h1, -⟩
+        ⟨_, _, y₀, γ₀, a₀, b₀, ρ₀, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, y₁, s₁, e₁, ρ₁, _, h1, -⟩
       rotate_left 4
       · have hl : c.lookup ρ o = some (.expr d ρ₀) := by rw [← hc, lookup_eq, hw, h1]
         unfold Ctx.op at e1; rw [hl] at e1
@@ -2034,7 +2034,7 @@ theorem finSet_pinned : ∀ (n : _root_.Nat), SoundBelow M ι θ Δ w (n + 1) �
       · have hl : c.lookup ρ o = some (.expr (.name "$self") ρ₀) := by rw [← hc, lookup_eq, hw, h1]
         unfold Ctx.op at e1; rw [hl] at e1
         simp [undef, throw, throwThe, MonadExceptOf.throw] at e1
-      · have hl : c.lookup ρ o = some (.expr (natRec o y₀ a₀ b₀) ρ₀) := by rw [← hc, lookup_eq, hw, h1]
+      · have hl : c.lookup ρ o = some (.expr (natRec o y₀ γ₀ a₀ b₀) ρ₀) := by rw [← hc, lookup_eq, hw, h1]
         unfold Ctx.op at e1; rw [hl] at e1
         simp [undef, throw, throwThe, MonadExceptOf.throw] at e1
       · exact absurd hJ hoR
@@ -2103,7 +2103,7 @@ theorem eval_set_rep {n N : _root_.Nat}
   | @name _ _ x hxr hx hxR =>
     rcases hr.lookup hxr with ⟨-, -, hxO⟩ | ⟨v', u, h1, h2, r, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
       ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, _, hps, -⟩, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hR⟩ |
-      ⟨_, _, _, _, _, _, _, -, -, -, -, -, hR⟩ | ⟨_, _, -, -, hR⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hR⟩
+      ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, hR⟩ | ⟨_, _, -, -, hR⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hR⟩
     rotate_left 6
     · exact absurd hR hxR
     · exact absurd hR hxR
@@ -2574,7 +2574,7 @@ theorem eval_set_rep {n N : _root_.Nat}
     simp only [Ctx.eval] at ev
     rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨v', u, h1, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ |
       ⟨ps, d, ρ₀, G, h1, h2, hb, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, -⟩ | ⟨_, _, ρ₀, h1, -⟩ |
-      ⟨_, _, y₀, a₀, b₀, ρ₀, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, y₁, s₁, e₁, ρ₁, _, h1, -⟩
+      ⟨_, _, y₀, γ₀, a₀, b₀, ρ₀, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, y₁, s₁, e₁, ρ₁, _, h1, -⟩
     rotate_left 4
     · have hl : c.lookup ρ o = some (.expr d ρ₀) := by rw [← hc, lookup_eq, hw, h1]
       unfold Ctx.op at ev; rw [hl] at ev
@@ -2582,7 +2582,7 @@ theorem eval_set_rep {n N : _root_.Nat}
     · have hl : c.lookup ρ o = some (.expr (.name "$self") ρ₀) := by rw [← hc, lookup_eq, hw, h1]
       unfold Ctx.op at ev; rw [hl] at ev
       simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
-    · have hl : c.lookup ρ o = some (.expr (natRec o y₀ a₀ b₀) ρ₀) := by rw [← hc, lookup_eq, hw, h1]
+    · have hl : c.lookup ρ o = some (.expr (natRec o y₀ γ₀ a₀ b₀) ρ₀) := by rw [← hc, lookup_eq, hw, h1]
       unfold Ctx.op at ev; rw [hl] at ev
       simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
     · exact absurd hJ hoR

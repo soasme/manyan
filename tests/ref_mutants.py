@@ -18,6 +18,28 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
+     'y == x && 1 ≤ k && k ≤ c', 'y == x && 0 ≤ k && k ≤ c'),
+    ("a recursive function over Nat applied further back than its guard's bound", 'Manyanlib/Ref/Sem.lean',
+     'y == x && 1 ≤ k && k ≤ c', 'y == x && 1 ≤ k'),
+    ("IF x < c read as bound c + 1", 'Manyanlib/Ref/Sem.lean',
+     '| .op "<" [.name y, .int k] => if y == x then some k else none', '| .op "<" [.name y, .int k] => if y == x then some (k + 1) else none'),
+    ("IF x = 0 read as bound 2", 'Manyanlib/Ref/Sem.lean',
+     'if y == x && k == 0 then some 1 else none', 'if y == x && k == 0 then some 2 else none'),
+    ("unfold_defs' names joined by a comma, not split", 'Manyanlib/Ref/Proof.lean',
+     '{" ".intercalate lemmas}', '{",".intercalate lemmas}'),
+    ("unfold_defs' names not split at the space", 'Manyanlib/Ref/Proof.lean',
+     '.splitOn \\" \\").toArray.mapM', '.splitOn \\"  \\").toArray.mapM'),
+    ("unfold_defs' names read as one component, not parsed as dotted", 'Manyanlib/Ref/Proof.lean',
+     'Lean.mkIdent n.toName', 'Lean.mkIdent (Lean.Name.mkSimple n)'),
+    ("unfold_defs' first name dropped", 'Manyanlib/Ref/Proof.lean',
+     '{" ".intercalate lemmas}', '{" ".intercalate lemmas.tail}'),
+    ("the root's own name an instance's module uses of a standard module not renamed", 'Manyanlib/Ref/Check.lean',
+     '  let m := m.renameOwn shadow\n', '  let m := m.renameOwn []\n'),
+    ("the instance's substitutions not renamed with the root's names", 'Manyanlib/Ref/Check.lean',
+     '(v, e.rename (userRen xs) i.params)', '(v, e)'),
+    ("a configuration's name not renamed where the root's is", 'Manyanlib/Ref/Check.lean',
+     'substs := cfg.substs.map fun (x, y) => (r x, r y) }', 'substs := cfg.substs.map fun (x, y) => (x, r y) }'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)) with', 'm.assumes.flatMap namesIn)) with'),
     ("ENABLED of an action in the fragment where an operator is recursive", 'Manyanlib/Ref/Spec/Decide.lean',
@@ -61,6 +83,9 @@ MUTANTS = [
      'if !(x.all Val.ground && y.all Val.ground) then pure true'),
     ("operators that apply each other taken as of constant level", 'Manyanlib/Ref/Sem.lean',
      'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d && !cyclic? c.w.defs o', 'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d'),
+    ("a recursive function's pattern parts bound outside its own name", 'Manyanlib/Ref/Parse.lean',
+     'let (x, s, e) := product .recfcn bs body; .bind .recfcn x s (.letIn f [] (.name "$self") e)',
+     'over .recfcn (.letIn f [] (.name "$self") body)'),
     ("an operator argument's operands swapped", 'Manyanlib/Ref/Parse.lean',
      '.op o [.name "$a", .name "$b"]', '.op o [.name "$b", .name "$a"]'),
     ("a subexpression's >> read as its first part", 'Manyanlib/Ref/Parse.lean',
@@ -338,6 +363,8 @@ MUTANTS = [
      '(if xs.contains x then new x else x, ps, r ps e)', '(if xs.contains x then new x else x, ps, e)'),
     ("STRING not of constant level", 'Manyanlib/Ref/Sem.lean',
      '!c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x', '!c.w.vars.contains x && ["Nat", "Int", "BOOLEAN"].contains x'),
+    ("-+-> of a property: the CASE of its right side read as if its guards leave no value open at each step", 'Manyanlib/Ref/Check.lean',
+     '| .error _ => toLtl md.c [] false e 0 (Graph.settledAt md.c g)', '| .error _ => toLtl md.c [] false e 0 Calm.assumed'),
 ]
 
 def failing():
@@ -368,6 +395,10 @@ def failing():
                                                           capture_output=True, text=True).stdout for c in ('validate', 'next'))
                      for m, t in map(str.split, open('validates')))
     if proofs != open('validate-proofs.out').read(): bad.append('validate proofs')
+    # `manyan-sem prove` writes the committed file of each module of tests/prove
+    for l in sorted(pathlib.Path(root, 'tests', 'prove').glob('*.lean')):
+        t = l.with_suffix('.tla')
+        if t.exists() and subprocess.run([R, 'prove', str(t)], capture_output=True, text=True).stdout != l.read_text(): bad.append(f'prove {t.stem}'); break
     got = subprocess.run([R], stdin=open('exprs'), capture_output=True, text=True).stdout
     if got != open('exprs.out').read(): bad.append('exprs')
     got = subprocess.run([R, 'proof', '-values'], stdin=open('exprs'), capture_output=True, text=True).stdout
