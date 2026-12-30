@@ -1969,7 +1969,7 @@ static CliBuf tl_json_text(CliJson *j) {
 static void tl_save_json(const char *path, CliJson *j) {
     CliBuf b = tl_json_text(j);
     tl_save(path, b.s, b.n);
-}}
+}
 
 /* A module path's file name, or NULL if the path is not one. */
 /* The last component of path, relative to a package's root with no empty,
@@ -2334,8 +2334,6 @@ __unsafe static TlPackage *tl_add_package(TlPackages *ps, TlPackage p) {
     ps->v = v, ps->n++;
     return &v[ps->n - 1];
 }
-/* Room for the text of each of p's files. */
-__unsafe static void tl_new_text(TlPackage *p) { p->text = cli_calloc((size_t)p->nfiles, sizeof *p->text); }
 /* The text of p's k-th file, which tl_read_blobs made room for. */
 __unsafe static CliBuf *tl_text(const TlPackage *p, int k) {
     if (!p->text || k < 0 || k >= p->nfiles) tl_die("%s: no such file", p->name);
@@ -2629,7 +2627,6 @@ __unsafe static TlPackages tl_locked(CliJson *_Nullable lock, const char *root) 
     return ps;
 }}
 
-__unsafe static const char *__null_terminated tl_entry(struct dirent *e) { return e->d_name; }
 /* Whether hash, of n bytes, is not p's. */
 __unsafe static int tl_other_hash(const TlPackage *p, const char *__counted_by(n) hash, size_t n) { return strncmp(hash, p->hash, n); }
 /* Whether had, of cli_read_size bytes, is b. */
@@ -2715,7 +2712,7 @@ __unsafe static const char *__null_terminated _Nullable tl_link_out(int fd, cons
     }
     closedir(d);
     return out;
-}}
+}
 
 /* The contents of name in tlasm_modules, its length in cli_read_size; NULL
    if it cannot be read. A link is read only if asked: one known to be a
@@ -3094,7 +3091,7 @@ static int tl_current(CliJson *lock, const TlWorkspace *w) {
            tl_same(cli_json_get(lock, "requires"), tl_table(tl_manifest_of(w, 0), "dependencies")) &&
            tl_same(tl_table(lock, "devRequires"), tl_table(tl_manifest_of(w, 0), "devDependencies")) &&
            tl_same(tl_table(lock, "members"), tl_member_requires(w));
-}}
+}
 
 /* The "modules" the first requirement of name that has one gives. */
 static CliJson *_Nullable tl_given(const TlWorkspace *w, const char *name) {
