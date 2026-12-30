@@ -815,6 +815,9 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
       EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' → EnvRep M ι θ Δ w N O R ρ ρ' →
       EnvRep M ι θ Δ w N (f :: O) (f :: R) ((f, .expr (.bind .fcn y s e) ρ₀) :: ρ)
         ((f, .exp (M.den ρ₀' (.bind .fcn y s e))) :: ρ')
+  /-- A name bound to a definition the fragment does not read, of `R`: nothing of it is claimed. -/
+  | hide {O R x d ρ₀ u ρ ρ'} : x ∉ reserved → x ∉ O → EnvRep M ι θ Δ w N O R ρ ρ' →
+      EnvRep M ι θ Δ w N O (x :: R) ((x, .expr d ρ₀) :: ρ) ((x, .exp u) :: ρ')
 
 omit h in
 /-- What a name bound to an operator, `ps` its parameters, `d` its body,
@@ -843,6 +846,7 @@ theorem EnvRep.mono {w N N' O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ
   | fcn hf hfc hL hc hF _ ih => exact .fcn hf hfc hL hc (hF.mono hN) ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
+  | hide hx hO _ ih => exact .hide hx hO ih
 
 /-- Each expression of the fragment ref evaluates at a depth below `K`
 stands for its value: what a set kept unevaluated asks of its
@@ -1015,6 +1019,27 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d₁, ρ₂, j1, fun hm => j2 (by simpa [e] using hm), .tail _ j3⟩)))))))
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6, .tail _ h7⟩)))))))
 
+  | @hide O R f d ρ₀ u ρ ρ' hf hfO _ ih =>
+    simp only [List.lookup]
+    by_cases e : x = f
+    · subst e; exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d, ρ₀, .inl (by simp), fun hO => absurd hO hfO, .head _⟩))))))) 
+    · have : (x == f) = false := by simp [e]
+      simp only [this]
+      rcases ih with ⟨h1, h2, h3⟩ | ⟨v, u, h1, h2, h3, h4⟩ | ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5⟩ |
+        ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩ |
+        ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨L', F', ρ₁, h1, h2, h2', h3, h4, h5, h6⟩ |
+        ⟨O₁, R₁, y₁, γ₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨d₁, ρ₂, j1, j2, j3⟩ |
+        ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, h7⟩
+      · exact .inl ⟨h1, h2, h3⟩
+      · exact .inr (.inl ⟨v, u, h1, h2, h3, by simp [e, h4]⟩)
+      · exact .inr (.inr (.inl ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, by simp [e, h5]⟩))
+      · exact .inr (.inr (.inr (.inl ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩)))
+      · exact .inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5, by simp [e, h6]⟩))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inl ⟨L', F', ρ₁, h1, h2, h2', h3, h4, h5, .tail _ h6.1, h6.2⟩)))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, y₁, γ₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6⟩))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d₁, ρ₂, j1, j2, .tail _ j3⟩)))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, .tail _ h7⟩)))))))
+
 omit h in
 
 theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
@@ -1044,6 +1069,9 @@ theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep 
     have : (o == y) = false := by simp; rintro rfl; exact hn.hf ho
     simp only [List.lookup, this]; exact ih
   | @fcnLit _ _ _ _ y _ _ _ _ _ _ _ hy _ _ _ _ _ _ ih =>
+    have : (o == y) = false := by simp; rintro rfl; exact hy ho
+    simp only [List.lookup, this]; exact ih
+  | @hide _ _ y _ _ _ _ _ hy _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
 
@@ -1094,6 +1122,7 @@ theorem EnvRep.ops {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ 
     rcases List.mem_cons.1 hy with rfl | hy
     · exact hf
     · exact ih y hy
+  | hide _ _ _ ih => exact ih
 
 omit h in
 /-- A name of a definition ref keeps unevaluated (`θ.fcns`) is bound to the function `FcnLit` asks of, or to an

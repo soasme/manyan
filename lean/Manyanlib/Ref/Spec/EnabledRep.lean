@@ -47,6 +47,7 @@ theorem EnvRep.blind {M : Model U} {ι : _root_.String → U} {Δ : Env} {w₀ w
   | fcn hf hfc hL hc hF _ ih => exact .fcn hf hfc hL hc (hF.blind hb) ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
+  | hide hx hO _ ih => exact .hide hx hO ih
 
 /-- An expression of the fragment is no instance's marked action
 (`markEnabled`): `$in` is no operator of it, where the names bound are not

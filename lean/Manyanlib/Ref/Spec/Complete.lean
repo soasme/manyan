@@ -65,6 +65,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {w : World} {N O R
   | fcn hf _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | recNat hn _ _ _ ih => simp only [List.lookup, ne hn.hf] at e; exact ih e
   | fcnLit hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
+  | hide hx _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
 
 /-- A name that stands for an operator is no name ref reserves. -/
 theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {w : World} {N O R} {ρ : Env}

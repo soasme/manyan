@@ -20,6 +20,11 @@ R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 MUTANTS = [
     ("a LET operator that is a set not one in a module: kinds of the module's definitions alone", 'Manyanlib/Ref/Spec/Decide.lean',
      'let sets (Ss : List _root_.String) := (all.filter fun', 'let sets (Ss : List _root_.String) := (defs.filter fun'),
+    ("a record's field of a function kept unevaluated read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a',
+      '  obtain ⟨cfs, ca⟩ := ht'],
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a && d == 0',
+      '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
     ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
      'y == x && 1 ≤ k && k ≤ c', 'y == x && 0 ≤ k && k ≤ c'),
     ("a recursive function over Nat applied further back than its guard's bound", 'Manyanlib/Ref/Sem.lean',
