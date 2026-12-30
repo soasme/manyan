@@ -8,7 +8,7 @@ need different kinds of their parameters have no one guess. `Expr.uniq`
 writes each `LET`'s operator under a name no other has, by where the
 `LET` stands: `den_uniq` says that leaves what the expression means as it
 is, in any scope. Bound names are left alone and shadowing is kept
-(`UOk`, `Rel`): a name is renamed only where a `LET` binds it.
+(`UOk`, `URel`): a name is renamed only where a `LET` binds it.
 -/
 namespace Manyanlib.Ref
 
@@ -182,16 +182,16 @@ theorem UOk.mono {N : List _root_.String} {L : _root_.Nat} {m : _root_.String �
 
 /-- `m` and the scope `ρ` of what is renamed say what `ρ'` of what is not does,
 of each name in `N`; a name renamed is one `ρ'` binds. -/
-def Rel (N : List _root_.String) (m : _root_.String → _root_.String) (ρ ρ' : Scope U) : Prop :=
+def URel (N : List _root_.String) (m : _root_.String → _root_.String) (ρ ρ' : Scope U) : Prop :=
   ∀ y ∈ N, ρ.lookup (m y) = ρ'.lookup y ∧ (m y ≠ y → (ρ'.lookup y).isSome)
 
-theorem Rel.id (N : List _root_.String) (ρ : Scope U) : Rel N id ρ ρ := fun _ _ => ⟨rfl, fun h => absurd rfl h⟩
+theorem URel.id (N : List _root_.String) (ρ : Scope U) : URel N id ρ ρ := fun _ _ => ⟨rfl, fun h => absurd rfl h⟩
 
 /-- Names bound alike on both sides: none of them renamed, none an image. -/
-theorem Rel.push {N : List _root_.String} {L : _root_.Nat} {m m' : _root_.String → _root_.String} {n : _root_.Nat} {ρ ρ' : Scope U}
-    (h : Rel N m ρ ρ') (hU : UOk N L m n) (hN : ∀ x ∈ N, x.length < L) (l : Scope U)
+theorem URel.push {N : List _root_.String} {L : _root_.Nat} {m m' : _root_.String → _root_.String} {n : _root_.Nat} {ρ ρ' : Scope U}
+    (h : URel N m ρ ρ') (hU : UOk N L m n) (hN : ∀ x ∈ N, x.length < L) (l : Scope U)
     (hK : ∀ k ∈ l.map (·.1), k ∈ N) (hm' : ∀ y ∈ N, m' y = if y ∈ l.map (·.1) then y else m y) :
-    Rel N m' (l ++ ρ) (l ++ ρ') := by
+    URel N m' (l ++ ρ) (l ++ ρ') := by
   intro y hy
   rw [hm' y hy]
   by_cases hk : y ∈ l.map (·.1)
@@ -209,11 +209,11 @@ theorem Rel.push {N : List _root_.String} {L : _root_.Nat} {m m' : _root_.String
     cases hl : ρ'.lookup y <;> simp_all
 
 /-- A `LET` of `x`, renamed `x'`, longer than any image so far. -/
-theorem Rel.ren {N : List _root_.String} {L : _root_.Nat} {m m' : _root_.String → _root_.String} {n : _root_.Nat} {ρ ρ' : Scope U}
-    (h : Rel N m ρ ρ') (hU : UOk N L m n) (hN : ∀ x ∈ N, x.length < L) {x x' : _root_.String}
+theorem URel.ren {N : List _root_.String} {L : _root_.Nat} {m m' : _root_.String → _root_.String} {n : _root_.Nat} {ρ ρ' : Scope U}
+    (h : URel N m ρ ρ') (hU : UOk N L m n) (hN : ∀ x ∈ N, x.length < L) {x x' : _root_.String}
     (hlen : L + n < x'.length) (μ : Meaning U)
     (hm' : ∀ y ∈ N, m' y = if y = x then x' else m y) :
-    Rel N m' ((x', μ) :: ρ) ((x, μ) :: ρ') := by
+    URel N m' ((x', μ) :: ρ) ((x, μ) :: ρ') := by
   intro y hy
   rw [hm' y hy]
   by_cases hyx : y = x
@@ -280,16 +280,16 @@ theorem denArgs_gen {α : Type _} {ρ ρ' : Scope U} (proj g : α → Expr) : �
       · exact absurd rfl (n1 _)
       · rw [ih, e1]
 
-theorem Rel.params {N : List _root_.String} {L : _root_.Nat} {m : _root_.String → _root_.String} {n : _root_.Nat}
-    {ρ ρ' : Scope U} (h : Rel N m ρ ρ') (hU : UOk N L m n) (hN : ∀ x ∈ N, x.length < L)
+theorem URel.params {N : List _root_.String} {L : _root_.Nat} {m : _root_.String → _root_.String} {n : _root_.Nat}
+    {ρ ρ' : Scope U} (h : URel N m ρ ρ') (hU : UOk N L m n) (hN : ∀ x ∈ N, x.length < L)
     (ps : List _root_.String) (hps : ∀ x ∈ ps, x ∈ N) (as : List (Arg U)) :
-    Rel N (shadow ps m) (M.bindParams ps as ++ ρ) (M.bindParams ps as ++ ρ') :=
+    URel N (shadow ps m) (M.bindParams ps as ++ ρ) (M.bindParams ps as ++ ρ') :=
   h.push hU hN _ (by rw [bindParams_keys]; exact hps) (fun y _ => by rw [bindParams_keys]; rfl)
 
 theorem den_uniqAt {N : List _root_.String} {L : _root_.Nat} (hN : ∀ x ∈ N, x.length < L)
     (hS : ∀ s ∈ specials, s ∈ N) :
     ∀ (e : Expr) {m : _root_.String → _root_.String} {path : _root_.String} {ρ ρ' : Scope U},
-      (∀ x ∈ e.written, x ∈ N) → UOk N L m path.length → Rel N m ρ ρ' →
+      (∀ x ∈ e.written, x ∈ N) → UOk N L m path.length → URel N m ρ ρ' →
       M.den ρ (e.uniqAt L m path) = M.den ρ' e
   | .bool _, _, _, _, _, _, _, _ | .int _, _, _, _, _, _, _, _ | .str _, _, _, _, _, _, _, _ => by
     simp [Expr.uniqAt, den]
@@ -535,13 +535,13 @@ theorem den_uniqAt {N : List _root_.String} {L : _root_.Nat} (hN : ∀ x ∈ N, 
       subst hx'; rw [Expr.uniqAt]
     rw [e, den, den]
     by_cases hp : ps.isEmpty
-    · simp only [hp, if_true]
+    · simp only [hp, ite_true]
       have hp0 : ps = [] := List.isEmpty_iff.1 hp
       subst hp0
       rw [show M.den ρ (d.uniqAt L (shadow [] m) (subPath path 0)) = M.den ρ' d from by
         simpa [bindParams] using hdA []]
       exact hbody _
-    · simp only [hp, Bool.false_eq_true, if_false]
+    · simp only [hp, Bool.false_eq_true, ite_false]
       rw [show (fun as => M.den (M.bindParams ps as ++ ρ) (d.uniqAt L (shadow ps m) (subPath path 0))) =
         fun as => M.den (M.bindParams ps as ++ ρ') d from funext hdA]
       exact hbody _
@@ -552,6 +552,6 @@ decreasing_by all_goals (subst_vars; simp_wf; omega)
 theorem den_uniq (e : Expr) (ρ : Scope U) : M.den ρ e.uniq = M.den ρ e :=
   den_uniqAt (N := specials ++ e.written) (fun _ hx => written_short hx) (fun _ hs => List.mem_append_left _ hs) e
     (m := id) (path := "") (fun _ hx => List.mem_append_right _ hx)
-    ⟨fun _ _ => Or.inl rfl, fun _ _ => rfl⟩ (Rel.id _ ρ)
+    ⟨fun _ _ => Or.inl rfl, fun _ _ => rfl⟩ (URel.id _ ρ)
 
 end Manyanlib.Ref.Spec.Model

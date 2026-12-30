@@ -68,6 +68,7 @@ import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.PartLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
+import Manyanlib.Ref.Spec.Uniq
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.TemporalRun
@@ -334,6 +335,8 @@ namespace Manyanlib.Ref
 -- Definitions taken in any order where each mentions only those before it mean the same; renaming names to
 -- names that mean the same keeps what an expression means.
 #assert_axioms Spec.Model.sem_reorder Spec.Model.den_rename
+-- Each `LET` written under a name of its own (`Expr.uniq`) means what it meant, in any scope.
+#assert_axioms Spec.Model.den_uniq
 #assert_axioms Spec.Model.flatten_instances Spec.Model.instance_step
 #assert_axioms Spec.Model.flatOk?_sound Spec.Model.nestOk?_sound
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_once
