@@ -30136,8 +30136,9 @@ static int ly_expand(StateId idx, int a) {
     ly_nframe = la->nslots;
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
+    static int dirty;   /* left by a jump out of the last: each assignment is undone on its way back */
     ly_nout = 0;
-    memset(ly_assigned, 0, (size_t)nvars);
+    if (dirty) memset(ly_assigned, 0, (size_t)nvars), dirty = 0;
     ly_nassigned = 0;
     la->ran++;
     if (sigsetjmp(here, 0)) {
@@ -30145,8 +30146,10 @@ static int ly_expand(StateId idx, int a) {
         la->gave_up++, la->why = ly_fail_line;
         return 0;
     }
+    dirty = 1;
     if (la->code) la->code();
     else ly_gen(la->root, NULL);
+    dirty = 0;
     ly_fail_to = was;
     if (layout_comparing) {
         ly_real_emit = gen_emit, gen_emit = ly_compare_emit;
@@ -30161,6 +30164,7 @@ static int ly_expand(StateId idx, int a) {
         ly_compared++, ly_mismatched += ly_cmp_bad;
         return 1;
     }
+    if (!ly_nout) return 1;
     /* A successor found before is, to next_emit, only counted, with its
        edge for the temporal properties, unless a step or a property is
        to be written or checked of it. */
