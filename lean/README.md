@@ -1279,9 +1279,11 @@ or set ref keeps unevaluated (`tests/ref`):
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
-  `<<e1, ..., en>>[a]` of elements that are functions kept unevaluated (`tupleAt?`, `lazyE_tuple_rep`, `app_keyed_lrep`; `FragTupleApp`
-  Outside) is read. Open: a record's field of one (`FragRecApp`), and a `LET`-bound one (no `lazyE?` case for an operator's body);
-  an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  `<<e1, ..., en>>[a]` and `[a1 |-> e1, ..., an |-> en].a` of elements that are functions kept unevaluated (`tupleAt?`,
+  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `app_keyed_lrep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
+  is `LET x == b IN body` of a `b` at depth `1` or `2` (`lazyE_rep` is stated over any environment; `EnvRep.hide` binds `x`,
+  a name of `R`, without a claim of its value; `FragLetFcn` Nested). Open: a definition of the module of depth `2` (`F[n][1]`
+  with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
