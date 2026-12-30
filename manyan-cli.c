@@ -4619,7 +4619,7 @@ static const char *__null_terminated bk_jars(const char *dir) {
 /* The project's tlasm_modules, which TLC is to search as Manyan does, or
    NULL: none, or the user gives TLC a TLA-Library. */
 static const char *__null_terminated _Nullable bk_library(const char *dir) {
-    char *root = manyan_tlasm_root(dir);
+    char *root = cli_tlasm_root(dir);
     const char *__null_terminated _Nullable modules = root ? tl_cat("%stlasm_modules", cli_string(root)) : NULL;
     const char *given = getenv("JAVA_TOOL_OPTIONS");
     if (given && strstr(given, "-DTLA-Library=")) return NULL;
