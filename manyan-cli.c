@@ -4716,10 +4716,10 @@ static const char *__null_terminated _Nullable reg_glibc(void) {
     static _Thread_local const char *__null_terminated _Nullable version;
     static _Thread_local int asked;
     if (asked++) return version;
-    BkArgs args = {0};
-    bk_push(&args, "getconf"), bk_push(&args, "GNU_LIBC_VERSION");
     CliBuf out = {0};
-    if (mcp_run(&args, &out)) return NULL;
+    /* tl_git runs any program; quiet, its errors are dropped and are no part of
+       the answer */
+    if (tl_git(&out, 1, (const char *__null_terminated _Nullable[]){"getconf", "GNU_LIBC_VERSION", NULL})) return NULL;
     put(&out, "", 1);
     const char *__null_terminated _Nullable v = cli_after(cli_ended(out.s), "glibc ");
     if (!v) return NULL;
@@ -5593,11 +5593,18 @@ static void bk_pin_write(const char *__null_terminated name, const char *__null_
 
 /* Versions newest first: runs of digits as numbers, and a version before
    those that add a "-..." to it, as 1.8.0 before 1.8.0-pre. */
+/* v with the digit c after it, ULLONG_MAX where that is past it, as strtoull. */
+static unsigned long long bk_digit(unsigned long long v, char c) {
+    unsigned long long d = (unsigned long long)(c - '0');
+    return v > (ULLONG_MAX - d) / 10 ? ULLONG_MAX : v * 10 + d;
+}
+
 static int bk_newer(const char *__null_terminated a, const char *__null_terminated b) {
     while (*a && *b) {
         if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b)) {
-            long long m, n;
-            a = cli_integer(a, &m), b = cli_integer(b, &n);
+            unsigned long long m = 0, n = 0;
+            for (; isdigit((unsigned char)*a); a++) m = bk_digit(m, *a);
+            for (; isdigit((unsigned char)*b); b++) n = bk_digit(n, *b);
             if (m != n) return m < n ? 1 : -1;
         } else if (*a != *b) return (unsigned char)*a < (unsigned char)*b ? 1 : -1;
         else a++, b++;
@@ -5617,11 +5624,14 @@ static void bk_print_offered(const char *__null_terminated name, const char *__n
 
 /* list, an array of strings, in order: of versions, newest first; else by name. */
 static void bk_order(CliJson *list, int versions) {
-    for (int i = 0; i < list->n; i++)
-        for (int k = i + 1; k < list->n; k++) {
-            CliJson *__single a = cli_json_at(list, i), *__single b = cli_json_at(list, k);
+    /* each moved back past those it goes before alone, so that equal ones keep
+       their order, as the C libraries' qsort keeps a short list's */
+    for (int i = 1; i < list->n; i++)
+        for (int k = i; k > 0; k--) {
+            CliJson *__single a = cli_json_at(list, k - 1), *__single b = cli_json_at(list, k);
             const char *__null_terminated x = cli_string(a->s), *__null_terminated y = cli_string(b->s);
-            if ((versions ? bk_newer(x, y) : strcmp(x, y)) > 0) cli_put_item(list, i, b), cli_put_item(list, k, a);
+            if ((versions ? bk_newer(x, y) : strcmp(x, y)) <= 0) break;
+            cli_put_item(list, k - 1, b), cli_put_item(list, k, a);
         }
 }
 
