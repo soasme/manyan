@@ -1,74 +1,49 @@
-# tb-ptl: what is left (issue #1216)
+# sem7-g: ENABLED in the next-state action (row 33, PrimedEnabled / Primed)
 
-## (b) `[]P => P` in a `BY PTL` step: not done, and not doable as asked
+Status: stopped at the analysis, no proof changed, no golden changed (proofs.out still 657/731).
+Toolchain setup works (elan-init.sh from raw.githubusercontent.com, lean-4.34.0-linux.tar.zst from the
+GitHub release, python zstandard, `elan toolchain link`); run `lake build Manyanlib.Ref.Audit` from the repo root
+(the lakefile is at the root, not in lean/). The baseline build is ~125 modules; Correct/Complete are the slow ones.
 
-The rule `holds (M.op "[]" [p]) -> holds p` cannot be proved from `Model.Axioms`.
-`Model.op` (`Ref/Spec/Den.lean`) has no case for `"[]"`: it falls to `| _, _ => M.default`, and
-`default = Choice (fun _ => FALSE)`, which no axiom fixes (`chooseI` needs a witness; `choose_det` only
-equates choices of equal predicates). So `holds (op "[]" [p])` is `holds default` for every `p`. In a model
-that sends this one choice to `TRUE`, `p := FALSE` makes the rule false; with `p := FALSE` the rule itself
-says `¬ holds default`, which no axiom gives either. (Proved: `box_open`, see #1249 below.)
+## What the goldens need
 
-The step `OGLiveness_15_qed` is stated at one moment: its claim `OGSpec => \E m \in Nat : Measure = m`
-names `OGSpec`, so `hasTemporal` (Proof.lean) is false, and the theorem is `∀ s t, holds (den claim {s,t})`
-with `OGSpec` unfolded to `M.op "[]" [..]` values. `tests/prove/PtlBox` is the minimal case (its `.lean`
-holds the goal that is left). Closing it needs one of:
+* `PrimedEnabled`: `Next == x' = x + 1 /\ (ENABLED A)'`, the primed `ENABLED` is a conjunct inside the action.
+* `Primed` (P:70): `ok' = ... /\ ENABLED (x' = ~x /\ [<<x>> EXCEPT ![1] = @'] = <<~x>>)`, unprimed `ENABLED` nested in a
+  conjunction in a primed assignment. (`Forms` P:72 has no ENABLED: its failure is `h is not of the fragment`, a different
+  gap; not this unit.)
+* `RecActionArg` (P:101): `ENABLED A` where `A` is an operator parameter of a recursive operator.
 
-1. `Model.op` / `Model.prim` (Den.lean, trusted) giving `"[]"` a meaning at a moment. That changes the
-   semantics, not a lemma; I did not touch it.
-2. Reading a claim that names a temporal formula as a behavior property (`tden`, or `Ltl.Sat` of the
-   formula `toLtl` writes), not as a moment. Then `[]P => P` is `law_tbox_now` (`Ref/Spec/Laws.lean`, proved)
-   at the first moment, and the step is `∀ b, Sat (OGSpec) b -> holds (den Q (stepAt b 0))`. Nothing in
-   Proof.lean emits a `tden` statement yet; `OGSpec` also has `[](\A n, o \in Node : WF_vars(..))`, which no
-   statement form here writes. That is a new claim form of the generator and of its `_holds` bridge, not a rule.
+## No route that avoids a Core constructor was found
 
-## (a) done
+`specOk?` demands `core? θ O Rs a.1` of each `md.box` action (Decide.lean ~2438), and `Core` (Fragment.lean:364) has no `ENABLED`
+(`AtomE.enabled` is only for temporal atoms/invariants, Complete.lean:2020). The `ENABLED` sits *inside* the action (under `/\`, `'`),
+and for `(ENABLED A)'` its value depends on the next state `t` that `Gen` enumerates, so it cannot be folded to a constant before
+the enumeration (the unprimed one could be, but `Primed` also needs `@'` handled in the same module, and a fold would be a
+second reading of ENABLED to prove). So `ENABLED` must join `Core`, with `eval_rep` (Correct.lean:575) proving it.
 
-`TypeCorrect_qed`, `Safe_qed`, `thm3_qed` were bare `sorry` because their `QED` unfolds `Spec` to `[Next]_counter`
-while the cited steps say `[Next]_vars`, and `Safe_qed`/`thm3_qed` use a cited `TypeCorrect` (`Spec => []TypeOK`)
-that `inv1Of` did not read. No trusted file is needed (`Spec/Induction.lean`, `Proof.lean`).
+## The exact lemmas, in the order a follow-up should do them
 
-## #1249, round 3: `[]` at one moment, and whether the step can be read by behaviours
+1. `Core.enabled` (Fragment.lean, new constructor), the smallest form that avoids the R-weakening lemma:
+   `| enabled {O R y} : R = [] → (∀ x, θ.recs x = false) → Core θ O [] y → Core θ O R (.op "ENABLED" [y])`
+   (no recursive function in scope, and no recursive operator in the module: `RecActionArg` stays open, as 33b found; the
+   `R = []` / `recs` guard is what replaces the ~100-constructor R-weakening of a reach flag). Then fix each exhaustive match on
+   `Core`: Fragment.lean ~2328 (`prime`), ~2447 (`appMap`), Complete.lean 86-223 (`op_known`/`act_inv`-family: `ENABLED` is
+   not in `coreOps`, so add it as an `exact absurd ... hf`/`.inl` arm like `appSelf`), Correct.lean:791 region (eval_rep), and the
+   Bool mirror `core?` + its soundness (Decide.lean) .
+2. The circularity (the real work). `enabled_oracle_rep` (EnabledRep.lean:128) takes `enabled_rep`, which calls `ev_sound`
+   *in the blind world `w₀`*. If `eval_rep`'s new `ENABLED` case calls `enabled_oracle_rep`, it needs `ev_sound` at `w₀` while
+   it is being proved at `w`. Split: (a) `ev_both` for a world with `w.enabled = none` first: the `ENABLED` case is vacuous
+   (`Ctx.op` gives `unknown`, see `enabled_oracle_rep`'s `simp only [hen]`); (b) `ev_both` for a world with
+   `w.enabled = some (enabledAt (tie Oracle.exec w₀ k))`, `w₀.Blind w`, taking (a) at `w₀` as a hypothesis; (c) `ev_sound`
+   callers (`sem_sound` Correct.lean:2536, `atomE_den`, Gen's genStates_* in EnabledRep) get the world facts they already
+   have (`hen`, `hst`, `hb`). Statement to add to `eval_rep`/`ev_both` as hypothesis:
+   `(hE : ∀ k w₀, w.enabled = some (enabledAt (tie Oracle.exec w₀ k)) → w₀.Blind w → k + 1000 ≤ N ∧ EvBothAt w₀)`
+   (N ≥ k+1000 must be threaded: `sem_sound` uses `N := n`, so the top call must pick N ≥ k+1000).
+3. `Gen`: `genStates_vars`/`genStates_ok` (used by `enabled_rep`) and the module-level `modelStep` correspondence must accept an
+   action with an `ENABLED` conjunct: `Gen` leaves it to the final `ev` check at the complete next state (Fast.lean:1887 answers
+   `ENABLED` primed only once the next state is complete), so the lemma is "a conjunct whose evaluation needs the complete
+   next state filters, never assigns" for `genStates` on `.op "/\\"` with an `ENABLED`/`'` conjunct.
+4. Only then: goldens `PrimedEnabled`, `Primed` in tests/ref/proofs.out (not touched here), Audit.lean line for the new
+   headline statements, README.md paragraph on row 33 replaced.
 
-### 1. Where `"[]"` gets its meaning at a step
-
-The operator is spelled `"[]"`, a plain `Expr.op`, and no trusted file gives it a value at one moment:
-
-- `lean/Manyanlib/Ref/Spec/Den.lean:126`: `| o, es => fun m => M.op o (es.map (· m))`, the last case of `Model.prim`
-  (lines 118-126), which has cases only for `'`, `UNCHANGED`, `[A]_`, `<<A>>_`, `ENABLED`, `\cdot`.
-- `Den.lean:69`: `def op : String → List U → U`, whose cases (70-109) name `{}`, `IF`, `~`, `/\`, `=`, `\in`, `+`, `..` and
-  the like, not `"[]"`.
-- `Den.lean:110`: `| _, _ => M.default`: `"[]"` ends here.
-- `Den.lean:51`: `def default : U := M.Choice fun _ => M.FALSE`.
-- `Logic.lean`: `Choice`'s axioms are `chooseI` (needs a witness `P t = TRUE`, none for `fun _ => FALSE`) and
-  `choose_det` (equates choices of pointwise-equivalent predicates): nothing fixes `default`.
-- `Ref/Spec/Tla.lean` has no `"[]"`. The temporal meaning is in `Ref/Spec/Temporal.lean:229`,
-  `| "[]", _, [a] => fun b => ∀ i, a fun k => b (i + k)`, of a behaviour (`tden`), not of a moment.
-
-### 2. The argument holds: proved
-
-`Spec.box_open` (`lean/Manyanlib/Ref/Spec/PtlBox.lean`, in `Audit.lean`, three axioms only): a model of
-`Model.Axioms` where `holds (op "[]" [p])` is true and `holds p` is false (`p := FALSE`). It is the
-`ZFModel.modelAt j` of `Spec/Models.lean` with `j := TRUE`. To get it, `Models.lean` (untrusted) now makes
-`Choice` of a predicate nothing satisfies be `j`, the value already left open for `fapply` outside a domain
-(`ZFModel.choice`); `choose_det` and `chooseI` still hold. Existing users take `modelAt empty`, whose
-`default` is then `FALSE`. So `holds (op "[]" [p]) -> holds p` is not derivable from `Model.Axioms`, and neither
-is its negation.
-
-### 3. Can `OGLiveness_15_qed` be read as a claim about behaviours? Yes, in principle; not implemented
-
-Today (`Proof.lean:2070-2085`) a step gets a behaviour statement only if its claim matches `invShape`,
-`liveShape`, `evShape` or `refShape`; else `if hasTemporal g.claim then none`, else the moment statement
-`∀ s t, holds (den claim {cur := s, nxt := t})`. `hasTemporal` (`Proof.lean:537`) is syntactic, before any
-unfolding: the claim `OGSpec => \E m \in Nat : Measure = m` names `OGSpec`, so it passes as non-temporal, and
-`unfold_defs` then turns `OGSpec` into `M.op "[]" [..]`, i.e. `default` (section 2). `toLtl` reads the same
-claim the other way: it unfolds `OGSpec` in the checker's definitions and writes `Ltl` (`[]x` is `ltlBox`,
-`Spec/ToLtl.lean:83`), where `box_sat` (`Spec/Liveness.lean:169`) gives `∀ k, holds (P (stepAt b k))`.
-There `[]P => P` is `k := 0` (`law_tbox_now`, `Spec/Laws.lean:413`, is the `tden` form).
-
-The change, not done: a fifth shape in that `match`, for a claim `T => Q` with `T` temporal after unfolding
-and `Q` not, stated `∀ b, (toLtl T).Sat (stepI M) b → M.holds (den Q (stepAt b 0))` and proved by `box_sat` at `0`
-for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` does today). Its bridge is a
-`_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
-`OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
-the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
+No trusted file needs a change for this: `den`'s `ENABLED` and `'` (Den.lean) already read `ENABLED A` as `ofProp (∃ t, holds (den A {cur := m.cur, nxt := t}))` at the moment `m`, and `'` shifts the moment, which `enabled_oracle_rep` already uses at a moment `m` with `m.cur` given (its `hmc`).
