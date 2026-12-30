@@ -99,7 +99,10 @@ theorem mkModel_fairness {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs
   all_goals (try revert h; split <;> intro h <;> try contradiction)
   all_goals
     cases h
-    exact ⟨⟨_, rfl⟩, _, ‹toLtl _ _ _ _ _ = _›, fun g hg => (List.mem_filter.1 hg).1⟩
+    obtain ⟨ps, hps, hq⟩ := specParts_mem ‹specParts _ _ = _›
+    refine ⟨⟨_, rfl⟩, ps, hps, fun g hg => ?_⟩
+    obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hg
+    exact hq q (List.mem_filter.1 hq').1
 
 
 /-! ## What `CASE` of guards that change is, as formulas -/
