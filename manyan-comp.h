@@ -63,7 +63,11 @@ enum {
     LN_FILTER,   /* {m \in a[0] : a[1]}, a[0] a subset's place, m in slot: a place of its layout, in words of its own */
     LN_IMAGE,    /* {f : m \in a[0]}, a[0] a subset's place: a place of a subset of f's values, by tab from a[0]'s ranks */
     LN_EMPTY,    /* a[0], a subset's place, has no element */
-    LN_CHOOSE    /* CHOOSE m \in a[0] : a[1], m in slot: an id */
+    LN_CHOOSE,   /* CHOOSE m \in a[0] : a[1], m in slot: an id */
+    LN_SEQLEN,   /* Len(a[0]), a[0] a sequence's place: an integer */
+    LN_SEQAT,    /* a[0][a[1]], a[0] a sequence's place, a[1] an integer (none: 1): the element's place */
+    LN_APPEND,   /* Append(a[0], a[1]), a[0] a sequence's place: only what an x' = writes */
+    LN_TAIL      /* Tail(a[0]), a[0] a sequence's place: only what an x' = writes */
 };
 /* Statements: the generator's ways (gen_untracked), in its order. */
 enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };

@@ -28437,6 +28437,11 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         if (e->n != 2) return ly_generic(e, c, env);
         a = ly_lower(e->args[0], c, env);
         if (a->t != LT_P) return ly_generic(e, c, env);
+        if (a->l->kind == LY_SEQ) {
+            x = ln_new(LN_SEQAT, LT_P, 2);
+            x->a[0] = a, x->a[1] = ly_int(ly_lower(e->args[1], c, env)), x->l = a->l->sub[0];
+            return x;
+        }
         if (a->l->kind != LY_FCN) ly_fail();
         return ly_apply(a, ly_val(ly_lower(e->args[1], c, env)));
     case X_DOT:
@@ -28555,6 +28560,14 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
             return x;
         }
         if (e->n == 0 && d->kind == D_OP && !d->native && constant_def(d)) return ly_generic(e, c, env);
+        if (e->n == 1 && !e->def->replacement && (d->native == n_len || d->native == n_head)) {   /* of a sequence's words */
+            a = ly_lower(e->args[0], c, env);
+            if (a->t == LT_P && a->l->kind == LY_SEQ) {
+                x = ln_new(d->native == n_len ? LN_SEQLEN : LN_SEQAT, d->native == n_len ? LT_I : LT_P, 1);
+                x->a[0] = a, x->l = d->native == n_len ? NULL : a->l->sub[0];
+                return x;
+            }
+        }
         return ly_call_or_engine(d, e, c, env);
     }
     default:
@@ -28852,6 +28865,14 @@ static LyPlace ly_place(Ln *x) {
         return p;
     case LN_TARGET:
         return (LyPlace){ly_next[x->k], 0};
+    case LN_SEQAT: {   /* out of 1..Len: the engine's error */
+        p = ly_place(x->a[0]);
+        int lb = ly_width(x->a[0]->l->n + 1);
+        int64_t at = p.at, len = (int64_t)ly_get(p.w, &at, lb), i = x->n > 1 ? ly_id(x->a[1]) : 1;
+        if (i < 1 || i > len) ly_fail();
+        p.at += lb + (i - 1) * x->l->bits;
+        return p;
+    }
     case LN_FILTER: {   /* a[0]'s bits whose element passes a[1] */
         if (ly_made(x)) return (LyPlace){x->words, 0};
         LyPlace s = ly_spot(x->a[0]);
@@ -29104,6 +29125,10 @@ static int64_t ly_id(Ln *x) {
     switch (x->op) {
     case LN_CONST: return x->k;
     case LN_SLOT: return ly_frame[x->k];
+    case LN_SEQLEN: {
+        LyPlace p = ly_place(x->a[0]);
+        return (int64_t)ly_get(p.w, &p.at, ly_width(x->a[0]->l->n + 1));
+    }
     case LN_CHOOSE: {   /* none: the engine's error */
         Ln *d = x->a[0];
         if (d->t == LT_P) {
@@ -29332,6 +29357,15 @@ static Ln *ly_path(Path *p, Layout *l, Ctx c, LyEnv *env, int var) {
 /* What var' = e gives var. */
 static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     Layout *l = layouts[var];
+    if (e->kind == K_CALL && !e->def->replacement && l->kind == LY_SEQ && ((e->def->native == n_append && e->n == 2) || (e->def->native == n_tail && e->n == 1))) {
+        Ln *base = ly_lower(e->args[0], c, env);
+        if (base->t == LT_P && base->l == l) {   /* x's words, one cell written or the cells moved */
+            Ln *x = ln_new(e->n == 2 ? LN_APPEND : LN_TAIL, LT_P, e->n);
+            x->a[0] = base, x->l = l;
+            if (e->n == 2 && (x->a[1] = ly_val(ly_lower(e->args[1], c, env)))->t == LT_P) ly_fail();
+            return x;
+        }
+    }
     if (e->kind == X_EXCEPT && e->n >= 2) {
         Ln *base = ly_lower(e->args[0], c, env);
         if (base->t != LT_P || base->l != l) ly_fail();
@@ -29751,6 +29785,23 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
     Layout *l = layouts[s->k];
     Ln *r = s->a[0];
     size_t n = (size_t)(l->bits + 63) / 64;
+    if (r->op == LN_APPEND || r->op == LN_TAIL) {   /* x's words, then its length and a cell, or its cells one down */
+        LyPlace p = ly_place(r->a[0]);
+        if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
+        else memcpy(w, p.w, sizeof(uint64_t) * n);
+        int lb = ly_width(l->n + 1);
+        int64_t at = 0, len = (int64_t)ly_get(w, &at, lb), eb = l->sub[0]->bits;
+        if (r->op == LN_APPEND) {
+            if (len == l->n) ly_fail();   /* longer than its cells: the engine's */
+            ly_write_value(l->sub[0], w, lb + len * eb, r->a[1]), len++;
+        } else {
+            if (!len) ly_fail();   /* Tail(<<>>): the engine's error */
+            for (int64_t j = 1; j < len; j++) ly_copy(w, lb + (j - 1) * eb, w, lb + j * eb, eb);
+            len--;
+        }
+        ly_clear(w, 0, lb), at = 0, ly_put(w, &at, lb, (uint64_t)len);
+        return;
+    }
     if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
         LyPlace p = ly_place(r->op == LN_EXCEPT || r->op == LN_WITH ? r->a[0] : r);
         if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
