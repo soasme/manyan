@@ -1128,3 +1128,5 @@ assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 6 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyRcdBad
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+SpecFalseConjunct
+property OK proved as written (tsem, spec)
