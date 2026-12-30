@@ -219,9 +219,10 @@ manyan -lock                                              # write tlasm.lock, in
 `-add` writes the dependency into `tlasm.json`, making one in the current
 directory if there is none here or above, locks and syncs. `-sync` first
 rewrites a lock that is out of date with `tlasm.json`; `-sync -locked` fails
-instead, and `-sync -frozen` installs the lock as it is. `tlasm_modules/`
-holds exactly what the lock pins: a sync undoes an edit in it and deletes
-other `.tla` files there, naming them. Commit
+instead, and `-sync -frozen` installs the lock as it is. A sync puts
+the lock's files in `tlasm_modules/`, undoing an edit of one, and deletes
+those it installed that the lock no longer has. A file it cannot show it
+installed stays, and it names it. Commit
 `tlasm.json` and `tlasm.lock`, not `tlasm_modules/`. A check of a spec at or
 below the project's directory then finds the modules.
 

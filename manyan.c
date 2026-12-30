@@ -35134,6 +35134,7 @@ static char join_dir[4096];   /* the model the coordinator sent, here */
    c-ares (MANYAN_CARES): a static glibc's getaddrinfo loads the host's NSS
    modules, and crashes on some, Fedora's among them (#1576). */
 #ifdef MANYAN_CARES
+#include <arpa/inet.h>
 #include <ares.h>
 typedef struct ares_addrinfo_node JoinAddr;
 static void join_found(void *found, int status, int timeouts, struct ares_addrinfo *res) {
@@ -35155,6 +35156,13 @@ static int join_first(const JoinAddr *a) {
 static int join_connect(const char *host, const char *port) {
     int fd = -1;
 #ifdef MANYAN_CARES
+    /* c-ares asks DNS for 127.1 and 0x7f000001, which getaddrinfo reads as
+       addresses (#1663); inet_aton takes text after a blank, getaddrinfo none */
+    struct sockaddr_in v4 = {.sin_family = AF_INET, .sin_port = htons((uint16_t)atoi(port))};
+    if (!strpbrk(host, " \t\n\v\f\r") && inet_aton(host, &v4.sin_addr)) {
+        JoinAddr one = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM, .ai_addr = (struct sockaddr *)&v4, .ai_addrlen = sizeof v4};
+        return join_first(&one);
+    }
     struct ares_addrinfo *found = NULL;
     struct ares_addrinfo_hints hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
     struct ares_options options = {0};
@@ -35188,6 +35196,9 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
         else { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
     const char *colon = addr ? strrchr(addr, ':') : NULL;
     if (!colon || n < 1) { fputs("usage: manyan -join HOST:PORT [-workers N|auto] [-allow-io]\n", stderr); return MANYAN_ERROR; }
+    char *end;
+    long port = strtol(colon + 1, &end, 10);
+    if (!colon[1] || *end || port < 1 || port > 65535) { fprintf(stderr, "manyan: -join takes a port, not %s\n", colon + 1); return MANYAN_ERROR; }
     char *host = xmalloc((size_t)(colon - addr) + 1);
     memcpy(host, addr, (size_t)(colon - addr));
     host[colon - addr] = 0;
