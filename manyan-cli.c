@@ -278,7 +278,7 @@ static void put_value(CliBuf *b, ManyanValue *v) {
     free(json);
 }
 
-static size_t cli_read_size;   /* the bytes cli_read_file read last */
+static _Thread_local size_t cli_read_size;   /* the bytes cli_read_file read last */
 
 /* The file's bytes and a 0 after them, the caller's to free, or NULL. */
 /* All of f, which it closes. */
@@ -1242,8 +1242,8 @@ static int cli_on_path(const char *program) {
    local. netrc is used where there is one; auth, if given, is "user:password"
    or, with no colon, a bearer token, which no redirect takes to another
    host. */
-static int cli_quiet_fetch;   /* a failure is another way's to report */
-static int cli_missing;       /* the last one failed as there is no such file */
+static _Thread_local int cli_quiet_fetch;   /* a failure is another way's to report */
+static _Thread_local int cli_missing;       /* the last one failed as there is no such file */
 #ifdef MANYAN_DEPS
 /* libcurl's calls are its own to check: each string here is terminated. */
 __unsafe static int cli_fetch(const char *__null_terminated url, const char *__null_terminated file, int local, const char *__null_terminated _Nullable auth) {
