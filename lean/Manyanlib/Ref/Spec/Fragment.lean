@@ -1028,7 +1028,7 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
       rcases ih with ⟨h1, h2, h3⟩ | ⟨v, u, h1, h2, h3, h4⟩ | ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5⟩ |
         ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩ |
         ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨L', F', ρ₁, h1, h2, h2', h3, h4, h5, h6⟩ |
-        ⟨O₁, R₁, y₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨d₁, ρ₂, j1, j2, j3⟩ |
+        ⟨O₁, R₁, y₁, γ₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨d₁, ρ₂, j1, j2, j3⟩ |
         ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, h7⟩
       · exact .inl ⟨h1, h2, h3⟩
       · exact .inr (.inl ⟨v, u, h1, h2, h3, by simp [e, h4]⟩)
@@ -1036,7 +1036,7 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
       · exact .inr (.inr (.inr (.inl ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩)))
       · exact .inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5, by simp [e, h6]⟩))))
       · exact .inr (.inr (.inr (.inr (.inr (.inl ⟨L', F', ρ₁, h1, h2, h2', h3, h4, h5, .tail _ h6.1, h6.2⟩)))))
-      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, y₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6⟩))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, y₁, γ₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6⟩))))))
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d₁, ρ₂, j1, j2, .tail _ j3⟩)))))))
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, .tail _ h7⟩)))))))
 
