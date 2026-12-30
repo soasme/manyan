@@ -787,7 +787,7 @@ static void mcp_slurp(const char *__null_terminated path, CliBuf *out) {
    error of the tool, as arguments it cannot take, not a check's verdict. */
 static int mcp_tool(const char *__null_terminated name, CliJson *_Nullable a, CliBuf *text) {
     char result_path[4096], tmp_path[4096];
-    const char *dir = getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp";
+    const char *set = getenv("TMPDIR"), *dir = set ? set : "/tmp";
     snprintf(result_path, sizeof result_path, "%s/manyan-mcp-%ld.json", dir, (long)getpid());
     snprintf(tmp_path, sizeof tmp_path, "%s/manyan-mcp-%ld.out", dir, (long)getpid());
     const char *__null_terminated result = cli_string(result_path), *__null_terminated tmp = cli_string(tmp_path);
@@ -1747,7 +1747,7 @@ static int tl_tree_file(const char *__null_terminated dir, const char *__null_te
         put_format(&part, "%c", *c);
     }
     char *__null_terminated file = tl_cat("%s/%s", dir, path);
-    char *_Nullable text;
+    char *_Nullable text = NULL;
     if (lstat(file, &st)) return 0;
     if (!S_ISREG(st.st_mode) || !(text = cli_read_file(file))) return -1;
     __unsafe { put(out, __unsafe_forge_bidi_indexable(const char *, text, cli_read_size), cli_read_size); }
@@ -1858,7 +1858,7 @@ static const char *__null_terminated _Nullable json_valid(const char *__null_ter
         p = cli_skip(cli_next(p), blank);
         if (*p == close) return cli_next(p);
         for (;;) {
-            const char *__null_terminated _Nullable end;
+            const char *__null_terminated _Nullable end = NULL;
             if (c == '{') {
                 p = cli_skip(p, blank);
                 if (*p != '"' || !(end = json_valid(p, depth + 1))) return NULL;
@@ -1926,6 +1926,8 @@ static CliJson *tl_parse(const char *__null_terminated text, const char *what) {
    another may write path meanwhile. */
 __unsafe static int tl_unlink(int fd, const char *__null_terminated name, int flags) { return unlinkat(fd, name, flags); }
 __unsafe static int tl_symlink(const char *__null_terminated target, int fd, const char *__null_terminated name) { return symlinkat(target, fd, name); }
+__unsafe static int tl_openat(int fd, const char *__null_terminated name, int flags) { return openat(fd, name, flags, 0); }
+__unsafe static int tl_lstat_at(int fd, const char *__null_terminated name, struct stat *st) { return fstatat(fd, name, st, AT_SYMLINK_NOFOLLOW); }
 /* What error says, in one thread. */
 __unsafe static const char *__null_terminated tl_why(int error) { return __unsafe_forge_null_terminated(const char *, strerror(error)); }
 
@@ -1936,7 +1938,8 @@ static int tl_stage(const char *__null_terminated path, const char *text, size_t
     char *__null_terminated tmp = tl_staged(path);
     remove(tmp);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);   /* never through a link (#1653) */
-    FILE *f = fd < 0 ? NULL : fdopen(fd, "wb");
+    FILE *f = NULL;
+    if (fd >= 0) f = fdopen(fd, "wb");
     if (fd >= 0 && !f) close(fd);
     struct stat st;
     int ok = f && (stat(path, &st) || !fchmod(fileno(f), st.st_mode & 07777));
@@ -2722,7 +2725,7 @@ __unsafe static const char *__null_terminated _Nullable tl_link_out(int fd, cons
    if it cannot be read. A link is read only if asked: one known to be a
    member's. */
 static char *_Nullable tl_read_at(int fd, const char *__null_terminated name, int follow) {
-    int in = openat(fd, name, follow ? O_RDONLY : O_RDONLY | O_NOFOLLOW, 0);   /* no mode is read */
+    int in = tl_openat(fd, name, follow ? O_RDONLY : O_RDONLY | O_NOFOLLOW);   /* no mode is read */
     FILE *f = in < 0 ? NULL : fdopen(in, "rb");
     if (!f) {
         if (in >= 0) close(in);
@@ -2740,7 +2743,7 @@ __unsafe static const char *__null_terminated _Nullable tl_had_at(int fd, const 
 /* Removes name, a file, a link or an empty directory; 0 on success. */
 static int tl_remove_at(int fd, const char *__null_terminated name) {
     struct stat st;
-    if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW)) return -1;
+    if (tl_lstat_at(fd, name, &st)) return -1;
     return tl_unlink(fd, name, S_ISDIR(st.st_mode) ? AT_REMOVEDIR : 0);
 }
 
@@ -2768,7 +2771,7 @@ static int tl_no_links(int fd) {
     return (void)fd, 1;
 #endif
     char *probe = tl_cat(".tlasm-link%ld", (long)getpid());
-    if (symlinkat("x", fd, probe)) return 1;
+    if (tl_symlink("x", fd, probe)) return 1;
     unlinkat(fd, probe, 0);
     return 0;
 }
@@ -2823,7 +2826,7 @@ __unsafe static void tl_moved(TlMoves *m, const char *__null_terminated name, co
 /* Moves what is at name, if anything, aside; 0 on an error. */
 static int tl_aside(TlMoves *m, const char *__null_terminated name) {
     struct stat st;
-    if (fstatat(m->fd, name, &st, AT_SYMLINK_NOFOLLOW)) return errno == ENOENT;
+    if (tl_lstat_at(m->fd, name, &st)) return errno == ENOENT;
     if (!m->made && mkdirat(m->fd, m->aside, 0700)) return 0;
     m->made = 1;
     const char *__null_terminated kept = tl_cat("%s/%d", m->aside, m->n);
@@ -2913,7 +2916,7 @@ __unsafe static void tl_put_back(const TlWritten *f) { if (f->path) tl_save(f->p
 
 /* Whether the directory name, in the one held at fd, has anything in it. */
 static int tl_filled(int fd, const char *__null_terminated name) {
-    int in = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW), filled = 0;
+    int in = tl_openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW), filled = 0;
     DIR *d = in < 0 ? NULL : tl_entries(in);
     for (struct dirent *e; d && !filled && (e = readdir(d));) filled = strcmp(tl_entry(e), ".") && strcmp(tl_entry(e), "..");
     if (d) closedir(d);
