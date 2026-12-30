@@ -1,7 +1,7 @@
 ---- MODULE validate_trace_symmetry ----
-\* -validateTrace under SYMMETRY keeps one state of each orbit, so a
-\* line that names the other is rejected, as by a trace spec in TLC.
-\* options: -validateTrace trace.ndjson
+\* semantics: the trace is a behavior; -strict checks it without the
+\* SYMMETRY that hides it (#1908).
+\* options: -strict -validateTrace trace.ndjson
 EXTENDS Naturals, TLC
 CONSTANT P
 VARIABLES who, n
