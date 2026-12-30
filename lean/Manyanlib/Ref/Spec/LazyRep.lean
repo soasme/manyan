@@ -686,7 +686,7 @@ theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
     rw [DefsRep.eq_1] at hD
     have hxr : p.1 ∉ reserved := fun hx => (hD.2.1 _ hO) hx
     rcases hD.2.2 _ hxr with ⟨hl0, -⟩ | ⟨v', u, hl0, -⟩ | ⟨d', -, -, -, hxR⟩ | ⟨ps, d', G, hl0, -⟩ |
-        ⟨d', -, -, -, -, hxR⟩ | ⟨y', a', b', hl0, hl', -, -, -⟩ | ⟨d', hl0, hOps, -⟩ | ⟨y', s', e', hl0, -⟩
+        ⟨d', -, -, -, -, hxR⟩ | ⟨y', γ', a', b', hl0, hl', -, -, -⟩ | ⟨d', hl0, hOps, -⟩ | ⟨y', s', e', hl0, -⟩
     · rw [hl0] at hlk; cases hlk
     · rw [hl0] at hlk; cases hlk
     · exact absurd hR hxR
@@ -694,10 +694,8 @@ theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
     · exact absurd hR hxR
     · have e := hlk
       rw [hl0] at e
-      simp only [Option.some.injEq, Def.expr.injEq, natRec, natIf, Expr.bind.injEq, Expr.letIn.injEq, Expr.op.injEq] at e
-      obtain ⟨⟨-, rfl, -, -, -, -, -, e⟩, -⟩ := e
-      simp only [List.cons.injEq, and_true] at e
-      obtain ⟨-, rfl, rfl⟩ := e
+      simp only [Option.some.injEq, Def.expr.injEq, and_true] at e
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := natRec_inj e
       exact natRec_lrep h hι (by rfl) (hwv ▸ mo.hv) hr nr hyk hlk hl' hs hnK (Nat.le_refl _) ev
     · obtain ⟨ps, -, h2⟩ := hOps hO
       rw [h2] at hlk; cases hlk

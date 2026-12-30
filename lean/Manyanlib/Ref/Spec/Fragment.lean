@@ -336,6 +336,14 @@ def natIf (x : _root_.String) (γ : NatGuard) (a b : Expr) : Expr := .op "IF" [�
 def natRec (f x : _root_.String) (γ : NatGuard) (a b : Expr) : Expr :=
   .bind .recfcn x (.name "Nat") (.letIn f [] (.name "$self") (natIf x γ a b))
 
+omit h in
+theorem natRec_inj {f y y' : _root_.String} {γ γ' : NatGuard} {a a' b b' : Expr}
+    (e : natRec f y γ a b = natRec f y' γ' a' b') : y = y' ∧ γ = γ' ∧ a = a' ∧ b = b' := by
+  simp only [natRec, natIf, Expr.bind.injEq, Expr.letIn.injEq, Expr.op.injEq, List.cons.injEq, and_true,
+    true_and] at e
+  obtain ⟨rfl, hg, rfl, rfl⟩ := e
+  cases γ <;> cases γ' <;> simp_all [NatGuard.expr] <;> omega
+
 /-- Whether `o`'s `i`th parameter is an operator, as `θ` has it. -/
 def kindAt (θ : Kinds) (o : _root_.String) (i : _root_.Nat) : Bool := (θ o).getD i false
 
