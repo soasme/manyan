@@ -1,5 +1,51 @@
 Unreleased:
 
+2026-12-31 0.38.3:
+
+Manyan 0.38.3 checks liveness during the search, as TLC does, so a violation is found early. It fixes a Node 24 crash in the npm library and Windows timing, and matches TLC in more -coverage, -continue, -partitions and tlasm cases. Install: https://manyan.julin.ai/install.sh
+
+Security:
+
+- A tlasm package whose `.gitattributes` is a link out of the tree (to `/dev/zero`, say) is refused also where `tar` unpacks it; before, `tlasm` read it until memory ran out (#1698).
+
+Changed:
+
+- A liveness property is now checked during the search, from 1024 states and then at each four times as many, as TLC does by default, so a violation is found long before the whole search ends (#1307). It costs time on a model with none: bench/liveness takes about 50% longer than in 0.38.2. `-lncheck final` checks once at the end, as before, and is faster than 0.38.2 (#1963).
+- A model that violates a liveness property and later an invariant or a deadlock now reports the property (exit 13). A violation may be reported at fewer distinct states than TLC reports, or before a deadlock TLC finds first, because the first check runs at 1024 states; the count is the same every run, and `-lncheck final` matches TLC. A property that reads `TLCGet`, calls `TLCSet`, prints or draws a random value is still checked only at the end (#1428, #1735).
+- As TLC, states that differ only above the low byte of a string's characters are now one state, so an invariant false only in the other now passes; `-strict` keeps them apart (#1429).
+- Bad command lines are refused as TLC refuses them: its message, its usage line, exit 1 (was 255). This covers an unknown option, an option lacking its value, no input file, a second input file (which Manyan checked in place of the first) and bad values of TLC's options (#1317).
+- `tlasm -sync` no longer removes a `.tla` file the lock does not list. It removes only what it can show it installed, recorded in the new `tlasm_modules/.tlasm-installed` or listed by the old lock with its package's hash unchanged; anything else stays, with a warning (#1727).
+- `tlasm` `-add`, `-remove`, `-lock`, `-sync` and `-backend-pin` lock the project's directory, so a second command on the same project waits instead of losing a dependency (#1789).
+- Release builds bundle zlib 1.4 (from 1.3.2) (#1623).
+
+Fixed:
+
+- npm library `@soasme/manyan`: on Node 24 it could crash (segfault) in its worker threads, from Node 24's V8 bug nodejs/node#66366. It now turns off V8's WebAssembly code GC on Node 24, for the whole process; `MANYAN_WASM_CODE_GC=1` keeps it on. The CLI package `@soasme/manyan-cli` (a native binary) was not affected (#1942, #1896).
+- Native Windows: `CLOCK_MONOTONIC` now comes from the performance counter, so `-checkpoint`, `-recover` and `-timeout` time by a clock finer than 15.6 ms (#1920, #1895).
+- `-coverage` under `ENABLED`, as in `[]((~ENABLED Next) => P)`, counts a conjunct each time it is evaluated and prints an assignment TLC takes in every tree that reaches it, as TLC does (#1751, #1836).
+- `-coverage` counts and lines match TLC in more cases: a lazy function's body, not its domain; sets written out, stopped part way or stored in a state; `A \cdot B`; `[]P`; recursive calls in `Init`; actions through a parametrized `INSTANCE`; `x' = e` only where TLC takes it for an assignment; split `LET`s, a passed operator's arguments, and an `INSTANCE`'s substitutes counted once a state (#1417, #1629, #1743, #1764, #1772, #1780).
+- `TLCEval` keeps a value only where TLC's context binds nothing, so a violation it hid is now reported; `-strict` computes it each time (#1755). `TLCEval`, a field of a function over an infinite set, and `AreConnectedIn` over mixed kinds report TLC's errors (#1740).
+- A set filter over a record set or a cartesian product goes element by element, as TLC, so one larger than a set may hold no longer fails (#1332).
+- `POSTCONDITION`: a constant one that fails after a simulation's error exits 151, and `TLCSet("exit", v)` and `TLCSet("pause", FALSE)` count as constants, as TLC (#1625).
+- A model that marks what it has run with `TLCSet` checks at about 0.36.1's speed again (#1762).
+- Linux releases: 0.38.0 had lost the fingerprint set's prefetches, and GCC builds never had their profile-guided optimization; both are back. Liveness finds a decoded state in one step again (#1633, #1637).
+- With `-continue`, the violations and errors after a behavior fails to print or a step fails to evaluate are reported again, and in TLC's order (#1717, #1718, #1719). With `ALIAS` and a `VIEW` that fails on a successor, the state is printed as TLC prints it (#1642, #1716).
+- Under `VIEW` or `SYMMETRY`, a temporal property violated before an evaluation error is reported, as TLC does (#1705).
+- With `-workers` 2 or more, a register that only an invariant sets is split among the workers under `SYMMETRY` and a `VIEW` too, as TLC's (#1638).
+- `-recover` checks liveness at the same points as an uninterrupted run and reports the same counts (#1701), and takes a `_POSSIBLE` model's checkpoint under `-coverage` (#1646).
+- Workers forked by a liveness check in the middle of the search are stopped when it ends, so they no longer hold memory (#1702).
+- `IOSerialize` to a path that cannot be written fails with a message instead of dying by SIGPIPE; a write past `ulimit -f` fails and is reported; `Serialize` names Java's exception as TLC does (#1703).
+- A cancel stops a check waiting at `TLCSet("pause")`, also from a signal handler, and in a library host that handles signals a check no longer hangs when a worker dies (#1706, #1745). In Python, Ctrl-C cancels `manyan.check` also where another thread gets the signal (#1731).
+- `-partitions`: states are shared evenly under `SYMMETRY` (#1707); the fingerprint collision estimates are right under it and `-fpwidth`, and a check `-timeout` or `-memory` stops counts the partitions' states (#1730); rebuilding an error's behavior no longer prints twice (#1733); a worker waiting on a hung partition ends with the coordinator (#1769).
+- `-coordinator` no longer hangs under `-fpstop` or when every worker that joins refuses the check (#1752). `-join 127.1:PORT` and `-join 0x7f000001:PORT` connect in the Linux release, and a port outside 1 to 65535 is refused at once instead of retried for a minute (#1829).
+- `-fpstop`: a small `-fpmem` works, `-recover` reports the checkpoint's counts, a stop with a violated property writes its checkpoint (#1759), and the state projection is given only once the levels have fallen further off, so it is less often wrong (#1770).
+- `-dumpTrace` given twice for one format writes the last file, as TLC, instead of exit 255 (#1298). The stuttering warning places a `Spec` got through `INSTANCE` at the `INSTANCE` (#1304). An action label prints a standard operator argument as TLC does (#1761).
+- `-workers` and `-stack` values past 32 bits are refused (#1766).
+- tlasm: a file renamed only in case is there after one sync on macOS and Windows (#1729); a failed read is an error, not the end of a file or of git's output, so `-sync` no longer installs an empty module (#1813); a tar that stops before its end, an archive that is not gzipped, or a package with a `filter=` attribute is read through git instead (#1814, #1817, #1818); a directory named with `#`, `?` or `%` is read through git (#1816); a failed rename leaves no temporary file (#1815); a tag holding any white space is refused (#1819); a required tag need not be the version tag that satisfies the ranges, and the lock prefers the `v` spelling of a version tag (#1820); `tlasm.json` keeps a NUL or a lone surrogate in a key or value when rewritten, and a manifest or lockfile with a NUL byte is refused (#1765); `-test` frees each model's output, so a long run holds little memory (#1643).
+- `-backend` no longer needs `tar`, `chmod` or `rm` on `PATH` in release builds, so the Python, npm and Rust packages install checkers without them (#1715, #1754). `-backend-pin NAME` pins the latest release's version and never replaces a pinned hash (#1779). `manyan_tlasm_root` no longer leaks what it reads (#1822).
+- `make install` also installs the `manyan` command (#1630).
+- Also: design specs, tests, CI, benchmark gates and docs (#1511, #1591, #1626, #1627, #1668, #1704, #1708, #1710, #1711, #1734, #1737, #1739, #1741, #1742, #1749, #1757, #1773, #1774, #1777, #1781, #1791, #1834, #1835, #1837, #1852, #1856, #1892, #1893, #1900, #1901, #1903, #1907, #1910, #1923, #1924, #1925, #1927, #1929, #1933, #1934, #1943, #1958).
+
 2026-12-30 0.38.2:
 
 Manyan 0.38.2 is a security fix: a malicious tlasm package or -backend archive could leave a symlink pointing outside the directory it was unpacked into, and tlasm now refuses links in or at tlasm_modules everywhere. Please update. Install: https://manyan.julin.ai/install.sh
