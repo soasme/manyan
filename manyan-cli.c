@@ -4173,6 +4173,10 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
         if (!metadir) bk_push(&a, "-metadir"), bk_push(&a, tmp);   /* or the states are kept in ./states */
         bk_push(&a, spec);
     } else {   /* checker.json's arguments, the config's left out where there is none */
+        /* the module's file, as Manyan reads a name without .tla: a checker here may not (#1996) */
+        size_t len = strlen(spec);
+        const char *file = len > 4 && !strcmp(spec + len - 4, ".tla") ? spec : tl_cat("%s.tla", spec);
+        if (access(file, R_OK)) file = spec;
         for (int i = prefix; run && i < run->n; i++) {
             const char *s = run->v[i]->kind == 's' ? run->v[i]->s : "";
             if (strstr(s, "{config}") && !config) {
@@ -4182,7 +4186,7 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
                 continue;
             }
             char *t = cli_strdup(s);
-            const char *rep[3][2] = {{"{config}", config}, {"{module}", spec}, {"{tmp}", tmp}};
+            const char *rep[3][2] = {{"{config}", config}, {"{module}", file}, {"{tmp}", tmp}};
             for (int r = 0; r < 3; r++) {
                 char *at = strstr(t, rep[r][0]);
                 if (at) *at = 0, t = tl_cat("%s%s%s", t, rep[r][1], at + strlen(rep[r][0]));
