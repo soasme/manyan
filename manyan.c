@@ -22998,16 +22998,27 @@ static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     for (StateId i = s1; i >= 0; i = state_parent(i)) path[--k] = i;
     int *acts = NEWN(int, n + 1);
     for (int i = 0; i < n; i++) st[i] = kept_state(path[i]), acts[i] = i ? state_action(path[i]) : -1;
+    /* Rebuilding for the POSTCONDITIONs, TLC's Init draws other random
+       values than it did: it finds no initial state that was drawn, and
+       evaluates no step (#1850). The states stay as kept. */
+    int lost = 0;
+    if (!print) {
+        JRandom kept = init_draws;
+        jr_seed(&init_draws, ~draw_seed);
+        st[0] = rebuilt(NULL, st[0], path[0], 0, 0, &acts[0]);
+        init_draws = kept;
+        lost = !replay_found;
+    }
     /* Each state as TLC rebuilds it, from the one before as rebuilt. */
-    for (int i = 0; i + 1 < n; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0, &acts[i]);
+    for (int i = !print; i + 1 < n && !lost; i++) st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i, print == 1 ? 2 : 0, &acts[i]);
     /* The last state is printed whole, as TLC prints it. TLC prints an
        initial one as it has it, but rebuilds it to rebuild the behavior. */
     if (print) message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i + 1 < n && print; i++)
         print_numbered(i + 1, acts[i], st[i], i ? st[i - 1] : NULL, st[i + 1]);
     int bug = print != 1 ? 0 : n > 1 ? 4 : 3;
-    if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug, &acts[n - 1]);
-    else {   /* as TLC made it, quietly */
+    if (n > 1) { if (!lost) st[n - 1] = rebuilt(st[n - 2], st[n - 1], s1, n - 1, bug, &acts[n - 1]); }
+    else if (print) {   /* as TLC made it, quietly */
         const EvalFn *fns = eval_fns;
         if (s2) eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
         reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug, &acts[0]), reprinting--;
@@ -23018,13 +23029,13 @@ static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     if (print) print_numbered(n, acts[n - 1], st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
     alias_name = saved_alias;
     if (s2) {
-        if (!next_as_made) {
+        if (!next_as_made && !lost) {
             replay(st[n - 1], s2, n);
             if (!replay_found && replay_target && print == 1) unrecovered(5, -1, s2);   /* a whole state, not found */
         }
         /* As TLC made it from the state before, as sets it keeps as
            written; unless another has its fingerprint under a view. */
-        st[n] = s2 = next_as_made || view_expr || nsymmetry ? s2 : replay_match;
+        st[n] = s2 = lost || next_as_made || view_expr || nsymmetry ? s2 : replay_match;
         if (print) print_numbered(n + 1, action, s2, NULL, s2);
     }
     acts[n] = action;
