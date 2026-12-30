@@ -91,7 +91,8 @@ the formula `toLtl` writes of it, in the model's context, which is the
 evaluator's. -/
 theorem mkModel_fairness {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s) :
     (∃ w, md.c = world .exec w) ∧
-      ∃ F, toLtl md.c [] true (.name s) = .ok F ∧ ∀ g ∈ md.fairness, g ∈ F.conjuncts := by
+      ∃ ps, tlcParts md.c [] (.name s) = .ok ps ∧
+        ∀ g ∈ md.fairness, ∃ p ∈ ps, ∃ F, toLtl md.c p.2.1 true p.1 p.2.2 = .ok F ∧ g ∈ F.conjuncts := by
   unfold mkModel at h
   simp only [bind, Except.bind, hs, pure, Except.pure] at h
   repeat (split at h <;> try contradiction)
