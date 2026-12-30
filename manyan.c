@@ -27659,9 +27659,18 @@ static int ly_store(Buf *b, int i, Value *v) {
 
 static Buf ly_unpacking;
 
+/* The layout of variable var that a state stored packed has: one a
+   recovered checkpoint may name, written by a check that inferred it, and
+   a recovery, which infers none, does not have. */
+static Layout *ly_stored(int64_t var) {
+    if (layouts && layouts[var]) return layouts[var];
+    fprintf(stderr, "manyan: the checkpoint holds states packed by layouts -comp inferred, which a recovery does not know; check it again from the start\n");
+    stop(MANYAN_ERROR);
+}
+
 static const char *ly_unpacked(const char **p) {
     (*p)++;
-    Layout *l = layouts[get_int(p)];
+    Layout *l = ly_stored(get_int(p));
     size_t bytes = (size_t)(l->bits + 7) / 8;
     uint64_t *w = xcalloc((bytes + 7) / 8 + 1, sizeof *w);
     memcpy(w, *p, bytes);
@@ -27743,7 +27752,7 @@ static Value *ly_kept_value(LyKeep *k, int var, const char *bytes, size_t n) {
 static Value *ly_unpacked_kept(const char **p) {
     (*p)++;
     int var = (int)get_int(p);
-    size_t bytes = (size_t)(layouts[var]->bits + 7) / 8;
+    size_t bytes = (size_t)(ly_stored(var)->bits + 7) / 8;
     Value *v = ly_kept_value(decoding_ids ? &ly_decoded_keep : &ly_search_keep, var, *p, bytes);
     *p += bytes;
     return v;
@@ -57358,7 +57367,7 @@ static int check_model(const ManyanOptions *o) {
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
-        if (!ly_set && !layout_lowering) layout_store = 0, ly_inferring = 1;   /* -comp: values packed only for the code, once each variable has a layout */
+        if (!ly_set && !layout_lowering) layout_store = 0, ly_inferring = !checkpoint_minutes && !recover_from;   /* -comp: values packed only for the code, once each variable has a layout; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
     }
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
