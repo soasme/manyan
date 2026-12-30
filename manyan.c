@@ -26977,15 +26977,16 @@ static void jit_abandon(void) {}
 static Value *constant_value(Expr *e), *evaluated_constant(Expr *e);
 static Value *kept_for_good(Value *v);
 
-enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET };
+enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ };
 #define LY_ATOM_MAX 65536   /* elements of an atom's universe */
 #define LY_SLOTS_MAX 4096   /* keys of a function, elements of a subset's universe */
+#define LY_SEQ_CAP 16       /* cells of a sequence: a longer one is the engine's (specs/seq-layout) */
 
 typedef struct Layout {
     int kind, n;           /* n: the universe's elements, keys, fields, or bits */
     Value *univ;           /* LY_ATOM: its elements, sorted; LY_FCN: its keys */
     Value **names;         /* LY_REC: its fields' names */
-    struct Layout **sub;   /* LY_FCN, LY_SUBSET: one; LY_REC: one per field */
+    struct Layout **sub;   /* LY_FCN, LY_SUBSET, LY_SEQ: one; LY_REC: one per field */
     int64_t bits;          /* a value's, packed */
     /* A value's representation is part of it, as encode writes it: a
        function's tag (a tuple, a function of an interval, another, a
@@ -27079,6 +27080,15 @@ static Layout *ly_of(Value *s, const char **why) {
         l->bits = 1 + e->n;
         return l;
     }
+    if (s->kind == V_LAZY && s->lazy == L_SEQ) {   /* a length, then n cells: a tuple of n or fewer packs */
+        Layout *e = ly_of(s->u.l.a, why);
+        if (!e) return NULL;
+        Layout *l = ly_new(LY_SEQ, LY_SEQ_CAP);
+        l->sub = xcalloc(1, sizeof *l->sub);
+        l->sub[0] = e;
+        l->bits = ly_width(LY_SEQ_CAP + 1) + LY_SEQ_CAP * e->bits;
+        return l;
+    }
     if (set_is_infinite(s)) { *why = "an infinite set"; return NULL; }
     return ly_atom(s, why);
 }
@@ -27119,6 +27129,7 @@ static void ly_print(Layout *l, Buf *b) {
     switch (l->kind) {
     case LY_ATOM: buf_printf(b, "atom(%d)", l->n); return;
     case LY_SUBSET: buf_printf(b, "subset(%d)", l->n); return;
+    case LY_SEQ: buf_printf(b, "seq(%d, ", l->n); ly_print(l->sub[0], b); buf_printf(b, ")"); return;
     case LY_FCN: buf_printf(b, "[%d -> ", l->n); ly_print(l->sub[0], b); buf_printf(b, "]"); return;
     case LY_REC:
         buf_printf(b, "[");
@@ -27237,6 +27248,14 @@ static int ly_pack(Layout *l, Value *v, uint64_t *w, int64_t *at) {
         *at += l->n;
         return 1;
     }
+    case LY_SEQ: {   /* the cells past its length left as they are */
+        if ((v->kind != V_TUPLE && (v->kind != V_FCN || v->n)) || v->n > l->n) return 0;
+        int64_t end = *at + ly_width(l->n + 1) + l->n * l->sub[0]->bits;
+        ly_put(w, at, ly_width(l->n + 1), (uint64_t)v->n);
+        for (int j = 0; j < v->n; j++) if (!ly_pack(l->sub[0], v->u.fcn.vals[j], w, at)) return 0;
+        *at = end;
+        return 1;
+    }
     default: {
         if ((v->kind != V_FCN && v->kind != V_TUPLE) || v->n != l->n) return 0;
         int tag = v->kind == V_TUPLE || v->n == 0 ? 0 : v->range && v->made != MADE_RECORD ? 1 : v->made == MADE_RECORD ? 3 : 2;   /* of "TNFR" */
@@ -27302,6 +27321,13 @@ static void ly_emit(Layout *l, const uint64_t *w, int64_t *at, Buf *b) {
         *at += l->n;
         return;
     }
+    case LY_SEQ: {
+        int64_t len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
+        put_tagged(b, 'T', len);
+        for (int64_t j = 0; j < len; j++) ly_emit(l->sub[0], w, at, b);
+        *at = end;
+        return;
+    }
     default: {
         char tag = "TNFR"[ly_get(w, at, 2)];
         put_tagged(b, tag, l->n);
@@ -27362,6 +27388,20 @@ static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) 
         sum = ly_bits_sum(l, w, NULL, *at + 1, &n);   /* an interval or not: they hash alike */
         *at += 1 + l->n;
         return *x = fmix(sum ^ (0x05 | n << 8));
+    }
+    case LY_SEQ: {   /* a function of 1..len: its first len cells */
+        int64_t len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
+        if (!l->kh) {
+            l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+            for (int j = 0; j < l->n; j++) l->kh[j] = elem_hash(mk_int(j + 1));
+        }
+        for (int64_t j = 0; j < len; j++) {
+            uint64_t y;
+            ly_hash(l->sub[0], w, at, &y);
+            sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
+        }
+        *at = end;
+        return *x = fmix(sum ^ (0x06 | (uint64_t)len << 8));
     }
     default: {
         *at += 2;   /* a tuple or a function: they hash alike */
