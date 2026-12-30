@@ -145,7 +145,7 @@ static char *cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
 typedef struct { char *_Owned_by(cli_free) _Nullable s; size_t n, cap; } CliBuf;
 
 /* Frees what b holds, and leaves it empty. */
-static void put_free(CliBuf *_Empties b) { cli_free(b->s); b->s = NULL, b->n = b->cap = 0; }
+static void put_free(CliBuf *_Empties b) { cli_free(_Take(b->s)); b->n = b->cap = 0; }
 
 __unsafe static void put(CliBuf *b, const char *__counted_by_or_null(n) s, size_t n) { __unsafe {
     if (n > SIZE_MAX / 2 - b->n - 1) allocated(NULL);
