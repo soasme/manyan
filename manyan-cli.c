@@ -282,7 +282,7 @@ static size_t cli_read_size;   /* the bytes cli_read_file read last */
 
 /* The file's bytes and a 0 after them, the caller's to free, or NULL. */
 /* All of f, which it closes. */
-static char *cli_read_stream(FILE *f) {
+static char *_Nullable cli_read_stream(FILE *f) {
     CliBuf b = {0};
     char chunk[1 << 16];   /* not the file's size: a pipe has none */
     for (size_t got; (got = fread(chunk, 1, sizeof chunk, f)) > 0;) put(&b, chunk, got);
@@ -3142,8 +3142,8 @@ __unsafe static void tl_sweep_root(int at) { tl_sweep(at, NULL, NULL); }
 static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest, int install, int locked, int frozen) {
     const char *__null_terminated root = tl_root(w);
     const char *__null_terminated lock_path = tl_cat("%stlasm.lock", root), *__null_terminated dir = tl_cat("%stlasm_modules", root);
-    char *text = tl_read_manifest(lock_path);
-    CliJson *_Nullable lock = text ? tl_parse(cli_string(text), lock_path) : NULL;
+    const char *__null_terminated _Nullable text = tl_read_manifest(lock_path);
+    CliJson *_Nullable lock = text ? tl_parse(text, lock_path) : NULL;
     CliJson *deps = tl_table(tl_manifest_of(w, 0), "dependencies"), *dev = tl_table(tl_manifest_of(w, 0), "devDependencies");
     TlPackages old = tl_locked(lock, root);
     int at = open(*root ? root : ".", O_RDONLY | O_DIRECTORY);
@@ -3173,17 +3173,18 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         int modules = tl_open_modules(dir);
         if (modules >= 0) tl_sweep(modules, &old, &old), close(modules);
         if (edited) tl_save_json(edited, manifest);
-        const char *__null_terminated many = old.n == 1 ? "" : "s";
+        const char *__null_terminated many = "";
+        if (old.n != 1) many = "s";
         if (install) printf("tlasm: %d package%s up to date\n", old.n, many);
         else printf("tlasm: tlasm.lock is up to date\n");
         return;
     }
     TlPackages ps = current ? old : tl_resolve(w);
     for (int i = 0; i < ps.n; i++) {
-        TlPackage *p = tl_package(ps, i);
+        TlPackage *__single p = tl_package(ps, i);
         for (int k = 0; !current && k < old.n; k++)
             {
-            const TlPackage *o = tl_package(old, k);
+            const TlPackage *__single o = tl_package(old, k);
             const char *__null_terminated _Nullable tag = p->tag, *__null_terminated _Nullable was = o->tag;
             if (tag && was && !strcmp(tag, was) && tl_same_source(p->git, o->git) && strcmp(p->commit, o->commit))
                 tl_die("%s: tag %s of %s moved from %s to %s; to take it, delete tlasm.lock and run manyan -sync", p->name, tag, p->git, o->commit, p->commit);
@@ -3215,7 +3216,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         if (members->n) tl_set(out, "members", members);
         tl_set(out, "packages", packages);
         for (int i = 0; i < ps.n; i++) {
-            TlPackage *p = tl_package(ps, i);
+            TlPackage *__single p = tl_package(ps, i);
             CliJson *j = tl_json('o'), *files = tl_json('a');
             for (int k = 0; k < p->nfiles; k++) tl_set(files, NULL, tl_string(tl_listing(p, k)));
             if (p->path) {
@@ -3236,7 +3237,9 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     if (install) tl_install(dir, root, ps, old, current, files, 2);
     else
         for (int i = 0; i < 2; i++) if (files[i].path) tl_save_text(files[i].path, &files[i].text);
-    const char *__null_terminated did = install ? "installed" : "locked", *__null_terminated many = ps.n == 1 ? "" : "s";
+    const char *__null_terminated did = "locked", *__null_terminated many = "";
+    if (install) did = "installed";
+    if (ps.n != 1) many = "s";
     printf("tlasm: %s %d package%s\n", did, ps.n, many);
     for (int i = 0; !current && i < old.n; i++) tl_change('-', tl_package(old, i), ps);
     /* what the lock gains, or all of a current one's, as it is installed */
