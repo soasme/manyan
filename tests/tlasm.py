@@ -639,7 +639,8 @@ def failed_sync(manyan, base):
     (old.work / "Z.cfg").unlink()
     old.commit({}, "v1.1.0")
     p.manifest({"old": {"git": old.url, "version": "^1.1.0"}})
-    p.fails("-sync", says=["cannot remove tlasm_modules/Z.cfg"])
+    p.run("-sync", says=["kept tlasm_modules/Z.cfg"])   # not shown to be what tlasm installed (#1651)
+    check((p.dir / "tlasm_modules" / "Z.cfg" / "f").exists(), "-sync removed what it did not install")
 
 
 def interrupted_sync(manyan, base):
