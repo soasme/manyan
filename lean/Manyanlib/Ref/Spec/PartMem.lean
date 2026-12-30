@@ -492,8 +492,8 @@ theorem funSet_partRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a
 
 /-- `Seq(B)` of ref's: the set of the empty sequence, which ref enumerates, or kept unevaluated, where `\in` of
 a function ref has written out answers as every model has it (`PartMemRep.seq`). -/
-theorem seq_partRep {k : _root_.Nat} {b r : Val} {B : U} (rb : SetRep M ι w K b B) (rm : SetMemRep M ι w K b B)
-    (e : (tie Oracle.exec w k).strict "Seq" [b] = .ok r) :
+theorem seq_partRep {k : _root_.Nat} {b r : Val} {B : U} (rb : SetRep M ι w K b B)
+    (rm : b.isSet = true → SetMemRep M ι w K b B) (e : (tie Oracle.exec w k).strict "Seq" [b] = .ok r) :
     (∃ out, r = .set out ∧ PartsRep M ι w (K + 1) out (M.Seq B)) ∨
       (r = .lazy (.seq b) ∧ PartMemRep M ι w (K + 1) r (M.Seq B)) := by
   have rr := seq_setRep h hι rb e
@@ -502,7 +502,7 @@ theorem seq_partRep {k : _root_.Nat} {b r : Val} {B : U} (rb : SetRep M ι w K b
   · cases e
     exact .inl ⟨_, rfl, PartsRep.of_rep h rr.rep_of_set (by simp [Ref.tuple])⟩
   · split at e
-    · cases e; exact .inr ⟨rfl, PartMemRep.seq h hι rm⟩
+    · rename_i hi; cases e; exact .inr ⟨rfl, PartMemRep.seq h hι (rm (by simpa using hi))⟩
     · exact absurd e unknown_not_ok
 
 /-- A set `Rep` has, `\in` of a value standing for a set. -/
