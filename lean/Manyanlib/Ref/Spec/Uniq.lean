@@ -491,8 +491,67 @@ theorem den_uniqAt {N : List _root_.String} {L : _root_.Nat} (hN : ∀ x ∈ N, 
         (hU.mono (subPath_length _ _)) h
       rw [uniqAt_case]; simp only [Option.map_some]
       rw [den, den, denArms_eq, denArms_eq, hA, ho]
-  | _, _, _, _, _, _, _, _ => sorry
+  | .letIn x ps d body, m, path, ρ, ρ', hE, hU, h => by
+    have hx : x ∈ N := hE x (by simp [Expr.written])
+    have hps : ∀ y ∈ ps, y ∈ N := fun y hy => hE y (by simp [Expr.written, hy])
+    have hd : ∀ y ∈ d.written, y ∈ N := fun y hy => hE y (by simp [Expr.written, hy])
+    have hb : ∀ y ∈ body.written, y ∈ N := fun y hy => hE y (by simp [Expr.written, hy])
+    have hU0 : UOk N L (shadow ps m) (subPath path 0).length := (hU.mono (subPath_length _ _)).shadow ps
+    have hdA : ∀ as, M.den (M.bindParams ps as ++ ρ) (d.uniqAt L (shadow ps m) (subPath path 0)) =
+        M.den (M.bindParams ps as ++ ρ') d := fun as =>
+      den_uniqAt hN hS d hd hU0 (h.params hU hN ps hps as)
+    -- the body, where the operator is bound to anything
+    obtain ⟨x', hx'⟩ : ∃ x', x' = if x ∈ specials then x else uniqName L path x := ⟨_, rfl⟩
+    have hbody : ∀ μ : Meaning U, M.den ((x', μ) :: ρ) (body.uniqAt L (fun y => if y = x then x' else m y) (letPath path x)) =
+        M.den ((x, μ) :: ρ') body := fun μ => by
+      by_cases hsp : x ∈ specials
+      · have hxx : x' = x := by rw [hx']; simp [hsp]
+        have hm' : (fun y => if y = x then x' else m y) = shadow [x] m := funext fun y => by
+          by_cases hy : y = x <;> simp [shadow, hy, hxx]
+        rw [hm', hxx]
+        exact den_uniqAt hN hS body hb ((hU.mono (by simp [letPath, String.length_append]; omega)).shadow [x])
+          (h.push hU hN [(x, μ)] (by simpa using hx) (fun z _ => rfl))
+      · have hxl : x' = uniqName L path x := by rw [hx']; simp [hsp]
+        have s1 : ("/" : _root_.String).length = 1 := by decide
+        have s2 : (".1" : _root_.String).length = 2 := by decide
+        have hlen : L + path.length < x'.length := by
+          rw [hxl]; simp [uniqName, String.length_append, String.length_pushn, s1]; omega
+        have hU' : UOk N L (fun y => if y = x then x' else m y) (letPath path x).length := by
+          refine ⟨fun y hy => ?_, fun t ht => ?_⟩
+          · by_cases hyx : y = x
+            · subst hyx
+              simp only [ite_true]
+              right
+              refine ⟨by omega, ?_⟩
+              rw [hxl]; simp [uniqName, letPath, String.length_append, String.length_pushn, s1, s2]; omega
+            · simp only [hyx, ite_false]
+              exact (hU.fresh y hy).imp_right fun ⟨a, b⟩ =>
+                ⟨a, by simp [letPath, String.length_append, s1, s2]; omega⟩
+          · have : t ≠ x := fun he => hsp (he ▸ ht)
+            simp only [this, ite_false]; exact hU.special t ht
+        exact den_uniqAt hN hS body hb hU' (h.ren hU hN hlen μ (fun y _ => rfl))
+    have e : (Expr.letIn x ps d body).uniqAt L m path = .letIn x' ps (d.uniqAt L (shadow ps m) (subPath path 0))
+        (body.uniqAt L (fun y => if y = x then x' else m y) (letPath path x)) := by
+      subst hx'; rw [Expr.uniqAt]
+    rw [e, den, den]
+    by_cases hp : ps.isEmpty
+    · simp only [hp, if_true]
+      have hp0 : ps = [] := List.isEmpty_iff.1 hp
+      subst hp0
+      rw [show M.den ρ (d.uniqAt L (shadow [] m) (subPath path 0)) = M.den ρ' d from by
+        simpa [bindParams] using hdA []]
+      exact hbody _
+    · simp only [hp, Bool.false_eq_true, if_false]
+      rw [show (fun as => M.den (M.bindParams ps as ++ ρ) (d.uniqAt L (shadow ps m) (subPath path 0))) =
+        fun as => M.den (M.bindParams ps as ++ ρ') d from funext hdA]
+      exact hbody _
 termination_by e => sizeOf e
 decreasing_by all_goals (subst_vars; simp_wf; omega)
+
+/-- Each `LET` written under a name of its own means what it meant, in any scope. -/
+theorem den_uniq (e : Expr) (ρ : Scope U) : M.den ρ e.uniq = M.den ρ e :=
+  den_uniqAt (N := specials ++ e.written) (fun _ hx => written_short hx) (fun _ hs => List.mem_append_left _ hs) e
+    (m := id) (path := "") (fun _ hx => List.mem_append_right _ hx)
+    ⟨fun _ _ => Or.inl rfl, fun _ _ => rfl⟩ (Rel.id _ ρ)
 
 end Manyanlib.Ref.Spec.Model
