@@ -1192,3 +1192,5 @@ unknown: RECURSIVE F, whose fixed point is not shown to exist
 RecursiveFiniteDomain
 assumption 1 proved as written
 assumption 2 proved as written
+RecursiveUnfixedDomain
+unknown: RECURSIVE R, whose fixed point is not shown to exist

@@ -366,7 +366,7 @@ MUTANTS = [
     ("a recursive set that comes back to itself through another operator kept", 'Manyanlib/Ref/Unfixed.lean',
      'back.all (· == x)', 'true'),
     ("a recursive set that uses itself through a helper taken as not using itself", 'Manyanlib/Ref/Unfixed.lean',
-     '(lazyNames d).filter fun y => reaches ρ x 32 [y]', '(lazyNames d).filter fun y => y == x'),
+     '(lazyNames ρ d).filter fun y => reaches ρ x 32 [y]', '(lazyNames ρ d).filter fun y => y == x'),
     ("a function formed from elements, or a set's map, read as one that expands finitely", 'Manyanlib/Ref/Unfixed.lean',
      '| .bind .filter _ S b | .bind .map _ S b | .bind .fcn _ S b | .bind .recfcn _ S b => if lazySet ρ S then namesIn b else []',
      '| .bind .filter _ S b => if lazySet ρ S then namesIn b else []'),
