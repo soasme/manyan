@@ -7,7 +7,7 @@
 # No bounds finding is allowed. The ownership, borrow and thread findings not
 # yet fixed are listed in baseline.txt, which may only shrink: a finding that
 # is not listed fails, and so does a listed one that is gone, until the list is
-# lowered (--update).
+# lowered (--update). The count of __unsafe in each file is listed there too.
 #
 # usage: check.sh SAFECC [--update]
 set -eu
@@ -52,9 +52,14 @@ for os in _WIN32 __APPLE__; do
     fi
 done
 
+# __unsafe lifts the checks where it stands: its uses may only go down too.
+for source in $file deps/*.h; do
+    n=$(grep -ow __unsafe "$source" | wc -l)
+    [ "$n" = 0 ] || echo "__unsafe in $source: $((n))" >> "$found"
+done
 LC_ALL=C sort -o "$found" "$found"
-# The codes of the bounds, null and type findings, which are all fixed.
-if grep -E '\[SC00(23|31|32|34|35|38|43)\]' "$found"; then
+# The bounds and null findings, which are all fixed: none may be listed.
+if grep -E "Safe C cannot prove|nullable pointer" "$found"; then
     echo "check.sh: bounds findings" >&2
     exit 1
 fi
@@ -64,7 +69,7 @@ elif ! diff "$baseline" "$found"; then
     echo "check.sh: findings differ from $baseline (< gone, > new); see its header in check.sh" >&2
     exit 1
 fi
-echo "$(wc -l < "$baseline") findings in $baseline"
+echo "$(grep -vc '^__unsafe ' "$baseline") findings in $baseline"
 
 for cc in gcc clang; do
     echo "$cc $file"
