@@ -58,6 +58,14 @@ a wrong reference passes wrong checkers.
   `make mutants-sem`, `make fuzz-sem`, `make fuzz-model`) gate pushes as
   Manyan's tests do.
 
+## Design before build
+
+* A new feature gets its design spec before its implementation:
+  `specs/FEATURE/Module.tla`, with configs whose invariants are the
+  feature's user-visible guarantees, and a row in `specs/README.md`. It
+  lands first; the implementation PR links it.
+* `make test-specs` and `make test-specs-tlc` must pass (CI: `specs.yml`).
+
 ## Specular analysis
 
 [Specular](https://github.com/specular-org/Specular) models the search
