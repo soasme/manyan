@@ -380,6 +380,9 @@ int manyan_join(int argc, char **argv, int (*options)(int, char **, ManyanOption
    is ended first, 0 for none. */
 void manyan_scratch_on_signal(void (*clean)(void));
 void manyan_child_on_signal(long pid);
+/* Ends the process by the signal sig, what would outlive it stopped and
+   removed first, for a program that took the signal itself. */
+void manyan_end_by(int sig);
 /* The tlasm project dir is in: the directory, ending in /, with a tlasm.json,
    or NULL. The caller frees it. */
 char *manyan_tlasm_root(const char *dir);

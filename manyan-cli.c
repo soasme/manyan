@@ -258,7 +258,7 @@ static pid_t checking_pid;
 
 static void stop_to_write(int sig) {
     if (getpid() != checking_pid) return;   /* a worker: the search ends it */
-    if (sig == SIGALRM) signal(ending, SIG_DFL), raise(ending);   /* the check did not stop */
+    if (sig == SIGALRM) manyan_end_by(ending);   /* the check did not stop */
     else if (!ending) ending = sig, alarm(10), manyan_interrupt();
 }
 
@@ -282,7 +282,7 @@ static void end_as_signalled(void) {
         struct sigaction was;
         if (!sigaction(sigs[i], NULL, &was) && was.sa_handler == stop_to_write) signal(sigs[i], SIG_DFL);
     }
-    if (ending) raise(ending);
+    if (ending) manyan_end_by(ending);
     checking_pid = 0;
 }
 #endif

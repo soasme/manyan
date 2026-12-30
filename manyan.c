@@ -32907,6 +32907,14 @@ static void catch_ends(void) {
 }
 #endif
 
+void manyan_end_by(int sig) {
+#if FORKS
+    ended_by(sig);
+#else
+    signal(sig, SIG_DFL), raise(sig);
+#endif
+}
+
 /* clean is also run when a signal ends the command, as atexit's do not. */
 static void scratch_on_signal(void (*clean)(void)) {
 #if FORKS

@@ -177,6 +177,24 @@ def result(base, sig, workers, group):
         p.wait()
 
 
+def building(base, options):
+    """A signal while -jit's cc still runs stops it and removes its directory."""
+    name = f"-jit {' '.join(options)} SIGTERM".replace("  ", " ")
+    base = base / f"jit{len(options)}"
+    (base / "tmp").mkdir(parents=True)
+    big(base)
+    (base / "cc").write_text(f"#!/bin/sh\necho $$ > '{base}/pid'\nexec sleep 60\n")
+    (base / "cc").chmod(0o755)
+    env = dict(os.environ, TMPDIR=str(base / "tmp"), MANYAN_JIT_CC=str(base / "cc"), MANYAN_JIT_AFTER="0")
+    signalled(name, signal.SIGTERM, ["-jit", *options, "-config", "Big.cfg", "Big"], env, base, base / "tmp",
+              lambda: (base / "pid").exists() and any((base / "tmp").iterdir()))
+    try:
+        os.kill(int((base / "pid").read_text()), signal.SIGKILL)
+        failed.append(f"{name}: cc was left running")
+    except (OSError, ValueError):
+        pass
+
+
 def refused(base):
     """A command refused after -result leaves no file, not an empty one."""
     (base / "r.json").write_text("stale")
@@ -214,6 +232,8 @@ with tempfile.TemporaryDirectory() as d:
     check(base, 1)
     check(base, 4)
     refused(base)
+    building(base, [])
+    building(base, ["-result", "r.json"])
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         result(base, sig, 1, False)
         result(base, sig, 4, True)   # as a terminal's Ctrl-C does
