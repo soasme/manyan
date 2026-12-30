@@ -2382,15 +2382,6 @@ static int tl_recased(TlPackages ps, const char *file) {
     return 0;
 }
 
-/* The next .tla file of d. */
-static const char *tl_next_module(DIR *d) {
-    for (struct dirent *e; d && (e = readdir(d));) {
-        size_t n = strlen(e->d_name);
-        if (n > 4 && !strcmp(e->d_name + n - 4, ".tla")) return e->d_name;
-    }
-    return NULL;
-}
-
 /* What the link tlasm_modules/NAME of a member's file is to be. */
 static char *tl_link_to(const TlPackage *p, const char *file) {
     return strcmp(p->path, ".") ? tl_cat("../%s/%s", p->path, file) : tl_cat("../%s", file);
@@ -2757,44 +2748,35 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
     tl_strays(fd, ps, old, record, gone, kept);   /* before any file changes */
     const char **staged = NULL;
     int nstaged = 0, noted = 0;
-    for (int i = 0; i <= ps.n; i++)
-        for (int k = 0; k < (i < ps.n ? ps.v[i].nfiles : noted); k++) {
-            const char *name = TL_RECORD;
-            if (i == ps.n) {   /* the record, of the old files and the new, is renamed first */
-                CliBuf b = tl_record_text(record);
-                if (!tl_stage_at(fd, name, b.s, b.n)) {
-                    while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
-                    tl_die("cannot write %s/%s", dir, name);
-                }
-            } else {
-                name = tl_name(ps.v[i].files[k]);
-                char *path = tl_cat("%s/%s", dir, name);
-                CliBuf *text = &ps.v[i].text[k];
-                const char *target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
-                int copy = target && tl_no_links(fd);
-                char hex[65];
-                tl_sha256(text->s, text->n, hex);
-                const char *proof = target && !copy ? tl_cat("link:%s", target) : tl_cat("%s", hex);
-                noted |= tl_note(record, name, proof);
-                tl_note(now, name, proof);
-                /* to be written though it reads as written: what is there goes first */
-                int renamed = 0;
-                for (int r = 0; r < gone->n && !renamed; r++) renamed = tl_recased(ps, gone->v[r]->s) && !strcasecmp(gone->v[r]->s, name);
-                if (!renamed && target && tl_is_link(fd, name, target)) continue;
-                int linked = tl_symlinked(fd, name);
-                char *had = linked ? NULL : tl_read_at(fd, name, 0);
-                int same = had && cli_read_size == text->n && !memcmp(had, text->s, text->n);
-                if (!renamed && same && (!target || copy)) continue;
-                if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
-                if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
-                struct stat st;
-                /* a file no rename can replace; one named as a module was seen to above */
-                int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
-                if (target && !copy) unlinkat(fd, tl_staged(name), 0);
-                if (taken || (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
-                    while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
-                    tl_die("cannot write %s", path);
-                }
+    for (int i = 0; i < ps.n; i++)
+        for (int k = 0; k < ps.v[i].nfiles; k++) {
+            const char *name = tl_name(ps.v[i].files[k]);
+            char *path = tl_cat("%s/%s", dir, name);
+            CliBuf *text = &ps.v[i].text[k];
+            const char *target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
+            int copy = target && tl_no_links(fd);
+            char hex[65];
+            tl_sha256(text->s, text->n, hex);
+            const char *proof = target && !copy ? tl_cat("link:%s", target) : tl_cat("%s", hex);
+            noted |= tl_note(record, name, proof);
+            tl_note(now, name, proof);
+            /* to be written though it reads as written: what is there goes first */
+            int renamed = 0;
+            for (int r = 0; r < gone->n && !renamed; r++) renamed = tl_recased(ps, gone->v[r]->s) && !strcasecmp(gone->v[r]->s, name);
+            if (!renamed && target && tl_is_link(fd, name, target)) continue;
+            int linked = tl_symlinked(fd, name);
+            char *had = linked ? NULL : tl_read_at(fd, name, 0);
+            int same = had && cli_read_size == text->n && !memcmp(had, text->s, text->n);
+            if (!renamed && same && (!target || copy)) continue;
+            if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
+            if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
+            struct stat st;
+            /* a file no rename can replace; one named as a module was seen to above */
+            int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
+            if (target && !copy) unlinkat(fd, tl_staged(name), 0);
+            if (taken || (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
+                while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
+                tl_die("cannot write %s", path);
             }
             staged = cli_realloc(staged, sizeof *staged * (size_t)(nstaged + 1));
             staged[nstaged++] = name;
@@ -2809,6 +2791,16 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
         while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
         while (i--) if (files[i].path) remove(tl_staged(files[i].path));
         tl_die("cannot %s %s", unread ? "read" : "write", f->path);
+    }
+    if (noted) {   /* the record, of the old files and the new */
+        CliBuf b = tl_record_text(record);
+        if (!tl_stage_at(fd, TL_RECORD, b.s, b.n)) {
+            while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
+            for (int i = 0; i < nfiles; i++) if (files[i].path) remove(tl_staged(files[i].path));
+            tl_die("cannot write %s/%s", dir, TL_RECORD);
+        }
+        staged = cli_realloc(staged, sizeof *staged * (size_t)(nstaged + 1));
+        staged[nstaged++] = TL_RECORD;
     }
     TlMoves m = {.fd = fd, .aside = tl_cat(".tlasm-old%ld", (long)getpid())};
     const char *failed = NULL, *what = "write";
