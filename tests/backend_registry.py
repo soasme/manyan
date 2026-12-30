@@ -160,7 +160,7 @@ def pin_and_lock(m, sites):
     (d / "dep" / "Dep.tla").write_text("---- MODULE Dep ----\n====\n")
     (d / "dep" / "tlasm.json").write_text('{"tlasm": 1, "name": "dep", "modules": ["Dep.tla"]}')
     manifest = json.loads((d / "tlasm.json").read_text())
-    (d / "tlasm.json").write_text(json.dumps(dict(manifest, tlasm=2, workspace={"members": ["dep"]}, dependencies={"dep": {"workspace": True}})))
+    (d / "tlasm.json").write_text(json.dumps(dict(manifest, tlasm=2, workspace={"members": ["dep"]}, dependencies={"dep": {"path": "dep"}})))
     for verb in ("-lock", "-sync"):
         m.run(verb, cwd=d)
         check(json.loads((d / "tlasm.lock").read_text())["backends"] == lock["backends"], f"{verb} dropped backends")
