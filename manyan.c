@@ -29044,6 +29044,7 @@ static Ln *ly_stmt(Expr *e, Ctx c, LyEnv *env) {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n) goto guard;
         if (d->local == 2) return ly_let_call(d, e, c, env, ly_stmt);
+        if (d->recursive) ly_fail();   /* its body an action at each level, branching as gen's: the engine's */
         if (e->n == 0 && constant_def(d) && !d->uncached) goto guard;   /* TLC computes it as a constant */
         for (int i = 0; i < e->n; i++) if (d->params[i]->arity) ly_fail();
         LyEnv *inner = NULL;   /* its body sees only its parameters */
