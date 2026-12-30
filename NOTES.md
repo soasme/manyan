@@ -72,13 +72,3 @@ for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` do
 `_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
 `OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
 the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
-
-## sem11-sets: a LET operator that is a set has the set kind in a module
-
-`kindsOfGen` (`lean/Manyanlib/Ref/Spec/Decide.lean`) guessed the operators that are sets (`sets`) from the
-module's `defs` alone, so a `LET P(k) == SUBSET {k}` inside a definition had the set kind in a bare expression
-(`letKinds`) but not in a module: ref evaluated it. It now filters `all`, the definitions and the `LET`s
-together, as `letKinds` has them. `tests/ref/FragSetOps` pins it (SUBSET, `\X`, `[A -> B]`, a record set, each in
-a `LET` operator, called on `n` or given a set); `tests/ref_mutants.py` has the mutant that reverts it.
-`KindsScopeSame` and `KindsScopeReach`, invariant `A`, move from `not proved` to `proved as written`.
-No trusted file changes.
