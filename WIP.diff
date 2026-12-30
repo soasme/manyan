@@ -1,0 +1,161 @@
+diff --git a/lean/Manyanlib/Ref/Spec/Decide.lean b/lean/Manyanlib/Ref/Spec/Decide.lean
+index ab80075b8..7273188c1 100644
+--- a/lean/Manyanlib/Ref/Spec/Decide.lean
++++ b/lean/Manyanlib/Ref/Spec/Decide.lean
+@@ -174,7 +174,7 @@ theorem firstOrder?_sound {θ : Kinds} {o : _root_.String} (h : firstOrder? θ o
+ def opArgOk? (θ : Kinds) (R : List _root_.String) : Expr → Bool
+   | .lambda ps _ => !ps.isEmpty && ps.all fun p => !decide (p ∈ reserved) && !decide (p ∈ R)
+   | .name g => !decide (g ∈ reserved) && !decide (g ∈ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"]) &&
+-      !decide (g ∈ R) && !θ.sets g && !θ.recs g
++      !decide (g ∈ R) && !θ.sets g
+   | _ => false
+ 
+ theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
+@@ -186,7 +186,7 @@ theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
+     exact ⟨h.1, h.2⟩
+   | name g =>
+     simp only [opArgOk?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+-    exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
++    exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+   | _ => simp [opArgOk?] at h
+ 
+ /-- Whether each argument passed as an operator is one, where `o` takes one. -/
+diff --git a/lean/Manyanlib/Ref/Spec/Fragment.lean b/lean/Manyanlib/Ref/Spec/Fragment.lean
+index 918b3abe7..2483e3c7f 100644
+--- a/lean/Manyanlib/Ref/Spec/Fragment.lean
++++ b/lean/Manyanlib/Ref/Spec/Fragment.lean
+@@ -20,7 +20,7 @@ unevaluated (`sets`), applied only where a set may be. -/
+ structure Kinds where
+   params : _root_.String → List Bool
+   sets : _root_.String → Bool := fun _ => false
+-  /-- The recursive operators: none is an operator's argument. -/
++  /-- The recursive operators. -/
+   recs : _root_.String → Bool := fun _ => false
+   /-- The definitions `f == [x \in S |-> e]`: functions ref keeps unevaluated, named only where
+   they are applied, under `DOMAIN`, `EXCEPT`ed and compared (`FcnE`). -/
+@@ -337,14 +337,13 @@ def opArgLike (O : List _root_.String) : Expr → Bool
+   | _ => false
+ 
+ /-- An operator passed as an argument: `LAMBDA`, or the name of an
+-operator that is no set and not recursive. It may take operators itself
++operator that is no set, recursive or not (a recursive one is the fixed point a call of it reads). It may take operators itself
+ (of any order): the callee applies its parameter to expressions only, as
+ TLA⁺ has them first-order, so such an operator's own operator parameters
+ are bound to expressions, and where it applies one, ref answers an error. -/
+ def OpArgOk (θ : Kinds) (R : List _root_.String) : Expr → Prop
+   | .lambda ps _ => ps ≠ [] ∧ ∀ p ∈ ps, p ∉ reserved ∧ p ∉ R
+-  | .name g => g ∉ reserved ∧ g ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] ∧ g ∉ R ∧
+-      θ.sets g = false ∧ θ.recs g = false
++  | .name g => g ∉ reserved ∧ g ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] ∧ g ∉ R ∧ θ.sets g = false
+   | _ => False
+ 
+ /-- The names ref's `EXCEPT` binds in the function it makes. -/
+@@ -724,21 +723,21 @@ def Fits (ks : List Bool) (as : List (Arg U)) : Prop :=
+ /-- What an operator bound to `.op ps d ρ₀` stands for, `G`: its body's
+ meaning of arguments that fit its parameters' kinds `ks`; or, of the
+ module and recursive, as `DefsRep` has it. -/
+-def OpMeans (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (N : _root_.Nat) (x : _root_.String)
++def OpMeans (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (N : _root_.Nat)
+     (ps : List _root_.String) (ks : List Bool) (d : Expr) (ρ₀ : Env) (ρ₀' : Scope U) (O₀ R₀ : List _root_.String)
+     (G : List (Arg U) → Exp U) : Prop :=
+   (∀ as, Fits ks as → G as = M.den (M.bindParams ps as ++ ρ₀') d) ∨
+-    (ρ₀ = [] ∧ (θ.recs x = true ∧ cyclic? Δ x = true) ∧
++    (ρ₀ = [] ∧ (∃ y, θ.recs y = true ∧ cyclic? Δ y = true) ∧
+       ∃ (i : _root_.Nat) (T : (_root_.Nat × List (Arg U) × Moment U → U) → _root_.Nat × List (Arg U) × Moment U → U) (H : _root_.Nat × List (Arg U) × Moment U → U),
+-      (∀ a, G a.1 a.2 = H (i, a)) ∧
++      (∀ a, Fits ks a.1 → G a.1 a.2 = H (i, a)) ∧
+       (∀ a, M.den (M.bindParams ps a.1 ++ ρ₀') d a.2 = T H (i, a)) ∧
+       (∀ b v, fixedAt T N b = some v → H b = v) ∧
+       ∀ j, j < N → ∀ H' : _root_.Nat × List (Arg U) × Moment U → U, (∀ b v, fixedAt T j b = some v → H' b = v) →
+         ∃ Δ'', DefsRep M ι θ Δ j Δ'' O₀ R₀ ∧ ∀ a, M.den (M.bindParams ps a.1 ++ Δ'') d a.2 = T H' (i, a))
+ 
+ omit h in
+-theorem OpMeans.mono {N N' x ps ks d ρ₀ ρ₀' O₀ R₀} {G : List (Arg U) → Exp U}
+-    (hm : OpMeans M ι θ Δ N x ps ks d ρ₀ ρ₀' O₀ R₀ G) (hN : N' ≤ N) : OpMeans M ι θ Δ N' x ps ks d ρ₀ ρ₀' O₀ R₀ G :=
++theorem OpMeans.mono {N N' ps ks d ρ₀ ρ₀' O₀ R₀} {G : List (Arg U) → Exp U}
++    (hm : OpMeans M ι θ Δ N ps ks d ρ₀ ρ₀' O₀ R₀ G) (hN : N' ≤ N) : OpMeans M ι θ Δ N' ps ks d ρ₀ ρ₀' O₀ R₀ G :=
+   hm.imp id fun ⟨h0, hr, i, T, H, hG, hT, hf, hv⟩ =>
+     ⟨h0, hr, i, T, H, hG, hT, fun b v e => hf b v (fixedAt_le hN e), fun j hj => hv j (by omega)⟩
+ 
+@@ -758,7 +757,7 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
+   | op {O R O₀ R₀ x ps ks kf d ρ₀ ρ₀' ρ ρ'} {G : List (Arg U) → Exp U} : x ∉ reserved → ps ≠ [] →
+       (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R₀) →
+       (∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true) →
+-      (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) → OpMeans M ι θ Δ N x ps kf d ρ₀ ρ₀' O₀ R₀ G →
++      (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) → OpMeans M ι θ Δ N ps kf d ρ₀ ρ₀' O₀ R₀ G →
+       OpBody θ x (opsIn ps ks ++ O₀) R₀ d → EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' → EnvRep M ι θ Δ w N O R ρ ρ' →
+       EnvRep M ι θ Δ w N (x :: O) R ((x, .op ps d ρ₀) :: ρ) ((x, .op G) :: ρ')
+   | setExpr {O R O₀ R₀ x d ρ₀ ρ₀' ρ ρ'} : x ∉ reserved → x ∉ R → SetE θ O₀ R₀ d → EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' →
+@@ -789,7 +788,7 @@ def OpBound (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env)
+     (G : List (Arg U) → Exp U) : Prop :=
+   ∃ O₀ R₀ ks kf ρ₀', ps ≠ [] ∧ (∀ p ∈ ps, p ∉ reserved) ∧ (∀ p ∈ ps, p ∉ R₀) ∧
+     (∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true) ∧
+-    (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) ∧ OpMeans M ι θ Δ N x ps kf d ρ₀ ρ₀' O₀ R₀ G ∧
++    (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) ∧ OpMeans M ι θ Δ N ps kf d ρ₀ ρ₀' O₀ R₀ G ∧
+     OpBody θ x (opsIn ps ks ++ O₀) R₀ d ∧ EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀'
+ 
+ omit h in
+@@ -853,7 +852,7 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ
+     · exact .inr (.inl ⟨v, u, h1, h2, r, hR⟩)
+     · exact .inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil (by rw [DefsRep.eq_1]; exact hD), hR⟩))
+     · exact .inr (.inr (.inr (.inl ⟨ps, d, [], _, h1, h2,
+-        ⟨OD, RD, θ x, θ x, Δ', h3, h4, hpR, fun _ h => ⟨h, h⟩, hfo, hG.imp (fun hG as _ => hG as) fun hG => ⟨rfl, hG⟩, h5,
++        ⟨OD, RD, θ x, θ x, Δ', h3, h4, hpR, fun _ h => ⟨h, h⟩, hfo, hG.imp (fun hG as _ => hG as) fun ⟨hr, i, T, H, hGH, hT, hf, hv⟩ => ⟨rfl, ⟨x, hr⟩, i, T, H, fun a _ => hGH a, hT, hf, hv⟩, h5,
+           .nil (by rw [DefsRep.eq_1]; exact hD)⟩, h6⟩)))
+     · exact .inr (.inr (.inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil (by rw [DefsRep.eq_1]; exact hD), h3, hR⟩))))
+     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨OD, RD, y, a, b, [], Δ', h1, h2, hn, .nil (by rw [DefsRep.eq_1]; exact hD), h3, hR⟩))))))
+@@ -2109,7 +2108,7 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
+         simp only [List.map_map]
+         rfl
+       | name g =>
+-        obtain ⟨hgr, hgN, hgR, hgs, hgc⟩ := hok
++        obtain ⟨hgr, hgN, hgR, hgs⟩ := hok
+         have hgO : g ∈ O := by simpa [opArgLike] using hla
+         rcases hr.lookup hgr with ⟨-, -, hn⟩ | ⟨v, u, h1, h2, -⟩ | ⟨_, _, d, ρ₁, ρ₁', h1, h2, -⟩ |
+           ⟨ps', d', ρ₁, G', h1, h2, ⟨O₁, R₁, ks₁, kf₁, ρ₁', hps', hp', hpR', hks₁, hfo₁, hG', cd', r1⟩, -⟩ |
+@@ -2121,17 +2120,22 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
+         · rw [arg_name_expr hw h1 (by intros; exact nofun), denArgs_cons_name_exp h2, bindParams_cons_exp]
+           exact .setExpr hp0 hpR0 (.name hgr hgN hgR) hr ih
+         · rw [arg_name_op hw h1 hps', denArgs_cons_name_op h2, bindParams_cons_op]
+-          -- `g` is no recursive operator (`OpArgOk`), so it satisfies its definition
+-          have hG'' := hG'.resolve_right fun ⟨_, ⟨hc, _⟩, _⟩ => by rw [hgc] at hc; cases hc
+           refine .op hp0 hps' hp' hpR' (ks := ks₁) (kf := []) (fun j hj => by rw [hfoP j] at hj; cases hj) hfo₁
+-            (.inl ?_) ?_ r1 ih
+-          · intro as hf
++            ?_ (.of_core (cd'.core hgs)) r1 ih
++          rcases hG' with hG'' | ⟨h0, hrc, i, T, H, hGH, hT, hf, hv⟩
++          · refine .inl fun as hf => ?_
+             obtain ⟨es, rfl⟩ := fits_nil hf
+             simp only [List.map_map]
+             exact hG'' _ fun j b hb _ => by
+               simp only [List.getElem?_map, Option.map_eq_some_iff] at hb
+               obtain ⟨e, -, rfl⟩ := hb; exact ⟨_, rfl⟩
+-          · exact .of_core (cd'.core hgs)
++          · refine .inr ⟨h0, hrc, i, T, H, fun ⟨as, m⟩ hf => ?_, hT, hf, hv⟩
++            obtain ⟨es, hes⟩ := fits_nil hf
++            subst hes
++            simp only [List.map_map]
++            exact hGH (_, m) fun j b hb _ => by
++              simp only [List.getElem?_map, Option.map_eq_some_iff] at hb
++              obtain ⟨e, -, rfl⟩ := hb; exact ⟨_, rfl⟩
+         · rw [arg_name_expr hw h1 (by intros; exact nofun), denArgs_cons_name_exp h2, bindParams_cons_exp]
+           exact .setExpr hp0 hpR0 (.name hgr hgN hgR) hr ih
+         · exact absurd hx.1 hgR
+@@ -2152,7 +2156,7 @@ theorem EnvRep.callBound {O' w n N O R o} {args : List Expr} {ρ : Env} {ρ' : S
+     (hl : ps.length = args.length) :
+     ∃ O₁ R₁ σ', OpBody θ o O₁ R₁ d ∧ EnvRep M ι θ Δ w N O₁ R₁ (ps.zip (args.map ((tie O' w n).arg ρ)) ++ ρ₀) σ' ∧
+       (M.den ρ' (.op o args) = M.den σ' d ∨
+-        (ρ₀ = [] ∧ (θ.recs o = true ∧ cyclic? Δ o = true) ∧
++        (ρ₀ = [] ∧ (∃ y, θ.recs y = true ∧ cyclic? Δ y = true) ∧
+           ∃ (i : _root_.Nat) (T : (_root_.Nat × List (Arg U) × Moment U → U) → _root_.Nat × List (Arg U) × Moment U → U) (H : _root_.Nat × List (Arg U) × Moment U → U),
+           (∀ m, M.den ρ' (.op o args) m = H (i, M.denArgs ρ' args, m)) ∧
+           (∀ b v, fixedAt T N b = some v → H b = v) ∧
+@@ -2180,7 +2184,7 @@ theorem EnvRep.callBound {O' w n N O R o} {args : List Expr} {ρ : Env} {ρ' : S
+   · refine .inl ?_
+     rw [den, h2]
+     exact hG _ (fits_denArgs hr kf args hc3 fun j a h1 h2 => (hk' j a h1 h2).1.2)
+-  · refine .inr ⟨rfl, hrc, i, T, H, fun m => by rw [den, h2]; exact hGH (_, m), hf, fun j hj G' hG' => ?_⟩
++  · refine .inr ⟨rfl, hrc, i, T, H, fun m => by rw [den, h2]; exact hGH (_, m) (fits_denArgs hr kf args hc3 fun j a h1 h2 => (hk' j a h1 h2).1.2), hf, fun j hj G' hG' => ?_⟩
+     obtain ⟨Δ'', hD, e⟩ := hv j hj G' hG'
+     exact ⟨_, (hr.mono (Nat.le_of_lt hj)).zipCall hw (.nil hD) ps ks args hl hp hpR hfo ha1 ha2 hc3 hlam
+       (fun j a h1 h2 => ⟨(hk' j a h1 h2).1.1, (hk' j a h1 h2).2⟩),

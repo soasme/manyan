@@ -1,74 +1,43 @@
-# tb-ptl: what is left (issue #1216)
+# sem7-e: op-arg-recursive (rows 44, 45) — stopped, one lemma missing
 
-## (b) `[]P => P` in a `BY PTL` step: not done, and not doable as asked
+Targets (not moved): tests/ref/proofs.out `LetRecursive` assumption 4 (`Op(v)` is not of the fragment),
+and the module form `Ap(Op(_), v) == Op(v)`, `RECURSIVE g(_)`, `ASSUME Ap(g, 3) = 8`.
 
-The rule `holds (M.op "[]" [p]) -> holds p` cannot be proved from `Model.Axioms`.
-`Model.op` (`Ref/Spec/Den.lean`) has no case for `"[]"`: it falls to `| _, _ => M.default`, and
-`default = Choice (fun _ => FALSE)`, which no axiom fixes (`chooseI` needs a witness; `choose_det` only
-equates choices of equal predicates). So `holds (op "[]" [p])` is `holds default` for every `p`. In a model
-that sends this one choice to `TRUE`, `p := FALSE` makes the rule false; with `p := FALSE` the rule itself
-says `¬ holds default`, which no axiom gives either. (Proved: `box_open`, see #1249 below.)
+## Done (WIP.diff, applied to lean/Manyanlib/Ref/Spec/{Fragment,Decide}.lean; `git apply WIP.diff`)
+- `OpArgOk` / `opArgOk?` no longer refuse a recursive operator's name (`θ.recs g = false` dropped); Kinds doc updated.
+- `OpMeans` loses its name argument. Its recursive disjunct reads `∃ y, θ.recs y = true ∧ cyclic? Δ y = true`
+  (the parameter `p` bound to `g` is not itself recursive) and `G a.1 a.2 = H (i, a)` only for `Fits ks a.1`
+  (the composed `G` of `arg_name_op` is `G' ∘ (map exp ∘ map toExp)`, equal to `G'` on expressions only).
+- `EnvRep.zipCall`, name case: keeps `hG'` whole; the right disjunct gives `.inr` for the parameter.
+- `EnvRep.callBound`: same `∃ y` and the `Fits` side goal (`fits_denArgs`).
+- `DefsRep → OpBound` in `EnvRep.lookup` adapted.
+With this, Fragment.lean builds except two sites (below). Decide.lean, Correct.lean, Complete.lean untouched
+(they discard the recursion facts).
 
-The step `OGLiveness_15_qed` is stated at one moment: its claim `OGSpec => \E m \in Nat : Measure = m`
-names `OGSpec`, so `hasTemporal` (Proof.lean) is false, and the theorem is `∀ s t, holds (den claim {s,t})`
-with `OGSpec` unfolded to `M.op "[]" [..]` values. `tests/prove/PtlBox` is the minimal case (its `.lean`
-holds the goal that is left). Closing it needs one of:
+## Missing lemma (the only error left: Fragment.lean `const_den`, `Unknown identifier hc`, two sites,
+`Model.const_den` `.call` case and its twin ~l.2664)
+`const_den` shows a call of constant level has one value at every moment. For a recursive `o` it used
+`cyclic? Δ o` to make `Ctx.constLevel` false (`Sem.lean:951`, `!cyclic? c.w.defs o`). For the parameter `p`
+bound to recursive `g`'s closure, `cyclic? defs p` is false, so `constLevel (.op p args)` reduces to
+`constLevel n (ps.zip .. ++ []) d` of `g`'s body `d` — and nothing says that is false. Needed, in Spec/Fragment.lean
+(or Ref/Const.lean) before `const_den`:
 
-1. `Model.op` / `Model.prim` (Den.lean, trusted) giving `"[]"` a meaning at a moment. That changes the
-   semantics, not a lemma; I did not touch it.
-2. Reading a claim that names a temporal formula as a behavior property (`tden`, or `Ltl.Sat` of the
-   formula `toLtl` writes), not as a moment. Then `[]P => P` is `law_tbox_now` (`Ref/Spec/Laws.lean`, proved)
-   at the first moment, and the step is `∀ b, Sat (OGSpec) b -> holds (den Q (stepAt b 0))`. Nothing in
-   Proof.lean emits a `tden` statement yet; `OGSpec` also has `[](\A n, o \in Node : WF_vars(..))`, which no
-   statement form here writes. That is a new claim form of the generator and of its `_holds` bridge, not a rule.
+    theorem constLevel_body_cyclic {c : Ctx} {y ps d n ρ}
+        (hy : c.w.defs.lookup y = some (.op ps d [])) (hc : cyclic? c.w.defs y = true) :
+        c.constLevel n ρ d = false
 
-## (a) done
+(false for every environment ρ, which makes `p`'s call false). Obstacles: `cyclic?` is `reaches` (a 32-step
+BFS over `namesIn`, over `w.defs` only), `constLevel` is fuel-bounded and looks names up in the local `ρ`
+first, so a parameter named like a def shadows it; the proof needs `constLevel true → every name in the body
+resolves to a non-cyclic def` by induction on the fuel and on the `reaches` depth, with a no-shadowing side
+condition (`ps ∩ defs names = ∅`, which `DefsRep` may already give via `x ∉ OD`).
+Alternative: make `Ctx.constLevel` (Sem.lean, not a trusted file) refuse a call whose body names a cyclic
+operator (`!(namesIn d).any (cyclic? c.w.defs)`); then `const_den` is direct, but every `Const.lean` /
+`tie_const` proof and the fuzzers must be re-run (no answer may become unknown).
 
-`TypeCorrect_qed`, `Safe_qed`, `thm3_qed` were bare `sorry` because their `QED` unfolds `Spec` to `[Next]_counter`
-while the cited steps say `[Next]_vars`, and `Safe_qed`/`thm3_qed` use a cited `TypeCorrect` (`Spec => []TypeOK`)
-that `inv1Of` did not read. No trusted file is needed (`Spec/Induction.lean`, `Proof.lean`).
-
-## #1249, round 3: `[]` at one moment, and whether the step can be read by behaviours
-
-### 1. Where `"[]"` gets its meaning at a step
-
-The operator is spelled `"[]"`, a plain `Expr.op`, and no trusted file gives it a value at one moment:
-
-- `lean/Manyanlib/Ref/Spec/Den.lean:126`: `| o, es => fun m => M.op o (es.map (· m))`, the last case of `Model.prim`
-  (lines 118-126), which has cases only for `'`, `UNCHANGED`, `[A]_`, `<<A>>_`, `ENABLED`, `\cdot`.
-- `Den.lean:69`: `def op : String → List U → U`, whose cases (70-109) name `{}`, `IF`, `~`, `/\`, `=`, `\in`, `+`, `..` and
-  the like, not `"[]"`.
-- `Den.lean:110`: `| _, _ => M.default`: `"[]"` ends here.
-- `Den.lean:51`: `def default : U := M.Choice fun _ => M.FALSE`.
-- `Logic.lean`: `Choice`'s axioms are `chooseI` (needs a witness `P t = TRUE`, none for `fun _ => FALSE`) and
-  `choose_det` (equates choices of pointwise-equivalent predicates): nothing fixes `default`.
-- `Ref/Spec/Tla.lean` has no `"[]"`. The temporal meaning is in `Ref/Spec/Temporal.lean:229`,
-  `| "[]", _, [a] => fun b => ∀ i, a fun k => b (i + k)`, of a behaviour (`tden`), not of a moment.
-
-### 2. The argument holds: proved
-
-`Spec.box_open` (`lean/Manyanlib/Ref/Spec/PtlBox.lean`, in `Audit.lean`, three axioms only): a model of
-`Model.Axioms` where `holds (op "[]" [p])` is true and `holds p` is false (`p := FALSE`). It is the
-`ZFModel.modelAt j` of `Spec/Models.lean` with `j := TRUE`. To get it, `Models.lean` (untrusted) now makes
-`Choice` of a predicate nothing satisfies be `j`, the value already left open for `fapply` outside a domain
-(`ZFModel.choice`); `choose_det` and `chooseI` still hold. Existing users take `modelAt empty`, whose
-`default` is then `FALSE`. So `holds (op "[]" [p]) -> holds p` is not derivable from `Model.Axioms`, and neither
-is its negation.
-
-### 3. Can `OGLiveness_15_qed` be read as a claim about behaviours? Yes, in principle; not implemented
-
-Today (`Proof.lean:2070-2085`) a step gets a behaviour statement only if its claim matches `invShape`,
-`liveShape`, `evShape` or `refShape`; else `if hasTemporal g.claim then none`, else the moment statement
-`∀ s t, holds (den claim {cur := s, nxt := t})`. `hasTemporal` (`Proof.lean:537`) is syntactic, before any
-unfolding: the claim `OGSpec => \E m \in Nat : Measure = m` names `OGSpec`, so it passes as non-temporal, and
-`unfold_defs` then turns `OGSpec` into `M.op "[]" [..]`, i.e. `default` (section 2). `toLtl` reads the same
-claim the other way: it unfolds `OGSpec` in the checker's definitions and writes `Ltl` (`[]x` is `ltlBox`,
-`Spec/ToLtl.lean:83`), where `box_sat` (`Spec/Liveness.lean:169`) gives `∀ k, holds (P (stepAt b k))`.
-There `[]P => P` is `k := 0` (`law_tbox_now`, `Spec/Laws.lean:413`, is the `tden` form).
-
-The change, not done: a fifth shape in that `match`, for a claim `T => Q` with `T` temporal after unfolding
-and `Q` not, stated `∀ b, (toLtl T).Sat (stepI M) b → M.holds (den Q (stepAt b 0))` and proved by `box_sat` at `0`
-for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` does today). Its bridge is a
-`_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
-`OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
-the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
+## Next run
+1. `git apply WIP.diff`, `lake build Manyanlib.Ref.Spec.Fragment` (1 min): the two `hc` errors.
+2. Prove the lemma (or the Sem.lean variant) above; then `lake build Manyanlib.Ref.Audit manyan-sem` (7 min cold).
+3. Check `manyan-sem proof LetRecursive.tla LetRecursive.cfg` assumption 4 says "proved"; update proofs.out only then;
+   add the module form (`Ap(g, 3) = 8`) to tests/ref with its golden in the same commit.
+Not run here: TLC jar, `make test-sem` end to end, mutants (nothing was committed to lean/).
