@@ -1257,8 +1257,9 @@ or set ref keeps unevaluated (`tests/ref`):
   and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
   `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
-  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == ...`,
-  `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values), and
+  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == IF n = 0 ...`, or by strong recursion,
+  `fib[n \in Nat] == IF n < 2 THEN n ELSE fib[n - 1] + fib[n - 2]`: `f` applied only at `n - j`, `1 <= j <= c`, below
+  `IF n < c`; `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values, `natRecK_fix`), and
   `model_assume_lazy` is `model_assume_holds` for it (`assumeReport`'s second branch, a plain `proved`, not `as
   written`: the module as written is not read). `model_invariant_lazy` is `model_invariant_holds` for an invariant
   `invL?` accepts (`lazyE?` of it, or of the body of a name for it), the same conclusion, differing only in that premise;

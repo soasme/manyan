@@ -1128,3 +1128,13 @@ assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 6 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyRcdBad
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+Fib
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Inv proved as written
+FibBadZero
+not proved: the definition f, of a part is not of the fragment
+FibBadFar
+not proved: the definition f, of a part is not of the fragment
+FibBadGuard
+not proved: the definition f, of a part is not of the fragment
