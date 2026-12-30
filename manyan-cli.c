@@ -2617,16 +2617,19 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
     return ps;
 }
 
-static int tl_listed(TlPackages ps, const char *file) {
-    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcmp(tl_name(ps.v[i].files[k]), file)) return 1;
+static const char *__null_terminated tl_rel(const TlWorkspace *w, int i) { __unsafe {
+    return __unsafe_forge_null_terminated(const char *, tl_member(w, i)->rel);
+}}
+static int tl_listed(const TlPackages *ps, const char *file) {
+    for (int i = 0; i < ps->n; i++) for (int k = 0; k < tl_package(ps, i)->nfiles; k++) if (!strcmp(tl_name(tl_file_of(tl_package(ps, i), k)), file)) return 1;
     return 0;
 }
 
 /* Whether file is not one of ps's but is one's name in another case, which a
    system that ignores case takes for that file. */
-static int tl_recased(TlPackages ps, const char *file) {
+static int tl_recased(const TlPackages *ps, const char *__null_terminated file) {
     if (tl_listed(ps, file)) return 0;
-    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcasecmp(tl_name(ps.v[i].files[k]), file)) return 1;
+    for (int i = 0; i < ps->n; i++) for (int k = 0; k < tl_package(ps, i)->nfiles; k++) if (!strcasecmp(tl_name(tl_file_of(tl_package(ps, i), k)), file)) return 1;
     return 0;
 }
 
@@ -3149,110 +3152,123 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     /* what the lock gains, or all of a current one's, as it is installed */
     for (int i = 0; i < ps.n; i++) tl_change('+', &ps.v[i], current ? (TlPackages){0} : old);
 }
+/* "version" for a new dependency of version tag, v?N(.N(.N)?)?: "^" from the
+   third number, else ">=". */
+static char *__null_terminated tl_at_least(const char *__null_terminated tag) {
+    const char *__null_terminated digits = *tag == 'v' ? cli_next(tag) : tag;
+    size_t first = cli_cspan(digits, ".");
+    const char *__null_terminated rest = cli_drop(digits, first);
+    return tl_cat("%s%s", *rest && *cli_drop(rest, 1 + cli_cspan(cli_next(rest), ".")) ? "^" : ">=", digits);
+}
+
 /* The dependency -add writes for url, at tag if given: a version tag's
    range, another tag, or a commit; and its name, the package's own or the
    URL's last part. */
-static CliJson *tl_new_dependency(const char *url, const char *tag, const char **name) {
+static CliJson *tl_new_dependency(const char *__null_terminated url, const char *__null_terminated _Nullable tag, const char *__null_terminated _Nullable *name) {
     if (!tl_url(url, 1)) tl_die("not an https://, ssh://, file:// or user@host:path URL: %s", url);
     TlRepo *r = tl_repo(url);
     CliJson *d = tl_json('o');
     tl_set(d, "git", tl_string(url));
-    char *commit = NULL, *found = NULL, *t, *c;
+    char *__null_terminated _Nullable commit = NULL, *__null_terminated _Nullable found = NULL, *__null_terminated _Nullable t, *__null_terminated _Nullable c;
     long long v[3], best[3];
     size_t len = tag ? strlen(tag) : 0;
-    if (tag && (len == 40 || len == 64) && strspn(tag, "0123456789abcdef") == len) commit = cli_strdup(tag), tag = NULL;
+    if (tag && (len == 40 || len == 64) && cli_span(tag, "0123456789abcdef") == len) commit = tl_cat("%s", tag), tag = NULL;
     else if (tag) {
         if (!(commit = tl_tag_commit(r, tag))) tl_die("no tag %s in %s", tag, url);
-        found = cli_strdup(tag);
+        found = tl_cat("%s", tag);
     } else
-        for (const char *at = tl_tags(r); tl_next_tag(&at, &t, &c);)
-            if (tl_version(t, v) && (!found || tl_compare(v, best) > 0)) found = t, commit = c, memcpy(best, v, sizeof v);
+        for (const char *__null_terminated at = tl_tags(r); tl_next_tag(&at, &t, &c);)
+            if (t && tl_version(t, v) && (!found || tl_compare(v, best) > 0)) found = t, commit = c, memcpy(best, v, sizeof v);
     if (!commit) {
         commit = tl_head(r);
     }
     if (found && tl_version(found, v)) {
-        const char *digits = found + (*found == 'v');
-        tl_set(d, "version", tl_string(tl_cat("%s%s", strchr(digits, '.') && strchr(strchr(digits, '.') + 1, '.') ? "^" : ">=", digits)));
+        tl_set(d, "version", tl_string(tl_at_least(found)));
     } else if (found) tl_set(d, "tag", tl_string(found));
-    else tl_set(d, "commit", tl_string(commit));
-    *name = cli_json_str(tl_manifest(r, commit), "name");
+    else if (commit) tl_set(d, "commit", tl_string(commit));
+    *name = commit ? cli_json_str(tl_manifest(r, commit), "name") : NULL;
     if (!*name) {
-        char *u = cli_strdup(url);
-        size_t n = strlen(u);
-        while (n && u[n - 1] == '/') u[--n] = 0;
-        if (n > 4 && !strcmp(u + n - 4, ".git")) u[n - 4] = 0;
-        char *p = u + strlen(u);
-        while (p > u && p[-1] != '/' && p[-1] != ':') p--;
-        *name = p;
+        /* the URL's last part, without trailing slashes and ".git" */
+        size_t n = strlen(url);
+        while (n && *cli_drop(url, n - 1) == '/') n--;
+        if (n > 4 && cli_after(cli_drop(url, n - 4), ".git")) n -= 4;
+        size_t from = 0, i = 0;
+        for (const char *__null_terminated p = url; i < n && *p; p = cli_next(p), i++)
+            if (*p == '/' || *p == ':') from = i + 1;
+        CliBuf last = {0};
+        put_string(&last, "");
+        for (const char *__null_terminated p = cli_drop(url, from); from < n && *p; p = cli_next(p), from++) put_format(&last, "%c", *p);
+        *name = cli_ended(last.s);
     }
     return d;
 }
 /* The path from the directory from to to, both from the workspace's root. */
-static char *tl_relative(const char *from, const char *to) {
-    size_t common = 0;
-    for (size_t i = 0;; i++) {
-        if ((!from[i] || from[i] == '/') && (!to[i] || to[i] == '/')) common = i;
-        if (!from[i] || from[i] != to[i]) break;
+static const char *__null_terminated tl_relative(const char *__null_terminated from, const char *__null_terminated to) {
+    size_t common = 0, i = 0;
+    for (const char *__null_terminated f = from, *__null_terminated t = to;; f = cli_next(f), t = cli_next(t), i++) {
+        if ((!*f || *f == '/') && (!*t || *t == '/')) common = i;
+        if (!*f || *f != *t) break;
     }
     CliBuf b = {0};
     put_string(&b, "");
-    for (const char *p = from + common; *p;) {
-        if (*p == '/') { p++; continue; }
+    for (const char *__null_terminated p = cli_drop(from, common); *p;) {
+        if (*p == '/') { p = cli_next(p); continue; }
         put_string(&b, "../");
-        p += strcspn(p, "/");
+        p = cli_drop(p, cli_cspan(p, "/"));
     }
-    const char *rest = to + common;
-    put_string(&b, rest + (*rest == '/'));
-    if (b.n && b.s[b.n - 1] == '/') b.s[--b.n] = 0;
-    return b.n ? b.s : ".";
+    const char *__null_terminated rest = cli_drop(to, common);
+    if (*rest == '/') rest = cli_next(rest);
+    put_string(&b, rest);
+    __unsafe { if (b.n && __unsafe_forge_bidi_indexable(char *, b.s, b.n + 1)[b.n - 1] == '/') __unsafe_forge_bidi_indexable(char *, b.s, b.n + 1)[--b.n] = 0; }
+    return b.n ? cli_ended(b.s) : ".";
 }
 
 /* The dependency -add writes, from the member cur, for the member at the
    directory dir; and its name. */
-static CliJson *tl_new_path_dependency(const TlWorkspace *w, int cur, const char *dir, const char **name) {
+static CliJson *tl_new_path_dependency(const TlWorkspace *w, int cur, const char *__null_terminated dir, const char *__null_terminated _Nullable *name) {
     if (!w->workspace) tl_die("%s: a path dependency needs a workspace that lists both", dir);
     int i = tl_member_at(w, dir);
     if (i < 0) tl_die("%s is not a member of the workspace", dir);
-    *name = cli_json_str(w->v[i].manifest, "name");
-    if (!*name && *w->v[i].rel) *name = tl_name(w->v[i].rel);
+    const char *__null_terminated rel = tl_rel(w, i);
+    *name = cli_json_str(tl_member(w, i)->manifest, "name");
+    if (!*name && *rel) *name = tl_name(rel);
     if (!*name) tl_die("%s: the workspace's root needs a \"name\" to be a dependency", dir);
     CliJson *d = tl_json('o');
-    tl_set(d, "path", tl_string(tl_relative(w->v[cur].rel, w->v[i].rel)));
-    const char *v = cli_json_str(w->v[i].manifest, "version");
+    tl_set(d, "path", tl_string(tl_relative(tl_rel(w, cur), rel)));
+    const char *v = cli_json_str(tl_member(w, i)->manifest, "version");
     long long x[3];
     if (v && tl_version(v, x)) {
-        const char *digits = v + (*v == 'v');
-        tl_set(d, "version", tl_string(tl_cat("%s%s", strchr(digits, '.') && strchr(strchr(digits, '.') + 1, '.') ? "^" : ">=", digits)));
+        tl_set(d, "version", tl_string(tl_at_least(v)));
     }
     return d;
 }
 
 /* A model of the manifest's "models", checked: its files, the status its
    result is, and its options. */
-typedef struct { const char *spec; char *config; int status; CliJson *options; } TlModel;
+typedef struct { const char *__null_terminated spec; const char *__null_terminated config; int status; CliJson *options; } TlModel;
 
-static const struct { const char *result; int status; } TL_RESULTS[] = {
+static const struct { const char *__null_terminated result; int status; } TL_RESULTS[] = {
     {"success", MANYAN_OK}, {"assumption failure", MANYAN_VIOLATION_ASSUMPTION}, {"deadlock failure", MANYAN_VIOLATION_DEADLOCK},
     {"safety failure", MANYAN_VIOLATION_SAFETY}, {"liveness failure", MANYAN_VIOLATION_LIVENESS}};
 
 /* A decimal number, at least 1. */
-static int tl_count(const char *s) { return *s >= '1' && *s <= '9' && !s[strspn(s, "0123456789")]; }
+static int tl_count(const char *__null_terminated s) { return *s >= '1' && *s <= '9' && !*cli_drop(s, cli_span(s, "0123456789")); }
 
 /* Entry i of "models", or an error that names it. Its options are only those
    that write no file and give the spec no access to the machine. */
-static TlModel tl_model(const char *root, const char *in, CliJson *m, int i) {
-    const char *spec = m->kind == 'o' ? cli_json_str(m, "spec") : NULL;
+static TlModel tl_model(const char *__null_terminated root, const char *__null_terminated in, CliJson *m, int i) {
+    const char *__null_terminated _Nullable spec = m->kind == 'o' ? cli_json_str(m, "spec") : NULL;
     struct stat st;
     if (!spec || !tl_module_file(spec)) tl_die("%stlasm.json: models[%d]: \"spec\" is not the path of a module", in, i);
     TlModel t = {.spec = spec, .options = cli_json_get(m, "options")};
     CliJson *config = cli_json_get(m, "config");
-    if (config && (config->kind != 's' || !tl_file(config->s))) tl_die("%stlasm.json: models[%d]: \"config\" is not a path in the package", in, i);
-    t.config = config ? config->s : tl_cat("%.*s.cfg", (int)strlen(spec) - 4, spec);
-    const char *files[] = {spec, t.config};
+    if (config && (config->kind != 's' || !tl_file(cli_ended(config->s)))) tl_die("%stlasm.json: models[%d]: \"config\" is not a path in the package", in, i);
+    t.config = config ? cli_ended(config->s) : tl_cat("%.*s.cfg", (int)strlen(spec) - 4, spec);
+    const char *__null_terminated files[] = {spec, t.config};
     for (int k = 0; k < 2; k++)
         if (lstat(tl_cat("%s%s", root, files[k]), &st) || !S_ISREG(st.st_mode)) tl_die("%stlasm.json: models[%d]: there is no file %s", in, i, files[k]);
     CliJson *result = cli_json_get(m, "result");
-    const char *is = !result ? "success" : result->kind == 's' ? result->s : "";
+    const char *__null_terminated is = !result ? "success" : result->kind == 's' ? cli_ended(result->s) : "";
     t.status = -1;
     for (size_t k = 0; k < sizeof TL_RESULTS / sizeof *TL_RESULTS; k++)
         if (!strcmp(is, TL_RESULTS[k].result)) t.status = TL_RESULTS[k].status;
@@ -3260,10 +3276,12 @@ static TlModel tl_model(const char *root, const char *in, CliJson *m, int i) {
     CliJson *o = t.options;
     if (o && o->kind != 'a') tl_die("%stlasm.json: models[%d]: \"options\" is not an array", in, i);
     for (int k = 0; o && k < o->n; k++) {
-        const char *a = o->v[k]->kind == 's' ? o->v[k]->s : "", *next = k + 1 < o->n && o->v[k + 1]->kind == 's' ? o->v[k + 1]->s : "";
+        CliJson *__single at = cli_item(o->v, k), *__single after = k + 1 < o->n ? cli_item(o->v, k + 1) : at;
+        const char *__null_terminated a = at->kind == 's' ? cli_ended(at->s) : "", *__null_terminated next = after != at && after->kind == 's' ? cli_ended(after->s) : "";
+        const char *__null_terminated _Nullable num = cli_after(next, "num=");
         if (!strcmp(a, "-deadlock")) continue;
         if ((!strcmp(a, "-workers") || !strcmp(a, "-depth")) && tl_count(next)) k++;
-        else if (!strcmp(a, "-simulate") && !strncmp(next, "num=", 4) && tl_count(next + 4)) k++;
+        else if (!strcmp(a, "-simulate") && num && tl_count(num)) k++;
         else tl_die("%stlasm.json: models[%d]: the options are -deadlock, -workers N, -simulate num=N and -depth N, not %s", in, i, a);
     }
     return t;
@@ -3274,64 +3292,74 @@ static TlModel tl_model(const char *root, const char *in, CliJson *m, int i) {
 /* -DTLA-Library= of the package's own modules, at dir, after those of the
    user's JAVA_TOOL_OPTIONS: the directories of its manifest's "modules", else
    modules/, else its root (#1590). Models may lie elsewhere. */
-static char *tl_library(const char *dir, CliJson *manifest) {
-    const char *given = getenv("JAVA_TOOL_OPTIONS");
+static char *__null_terminated tl_library(const char *__null_terminated dir, CliJson *manifest) {
+    const char *__null_terminated _Nullable given = cli_env("JAVA_TOOL_OPTIONS");
     given = given ? strstr(given, "-DTLA-Library=") : NULL;
     CliBuf b = {0};
     put_string(&b, "-DTLA-Library=");
-    if (given) put(&b, given + 14, strcspn(given + 14, " \t\n")), put_string(&b, ":");
+    if (given) {
+        const char *__null_terminated path = cli_drop(given, 14);
+        for (size_t left = cli_cspan(path, " \t\n"); left; left--, path = cli_next(path)) put_format(&b, "%c", *path);
+        put_string(&b, ":");
+    }
     CliJson *files = cli_json_get(manifest, "modules");
     int n = files && files->kind == 'a' ? files->n : 0;
     struct stat st;
     for (int i = 0; i < (n ? n : 1); i++) {
-        char *path;
+        char *__null_terminated path;
         if (n) {
-            const char *file = files->v[i]->kind == 's' ? files->v[i]->s : "";
+            CliJson *__single item = cli_item(files->v, i);
+            const char *__null_terminated file = item->kind == 's' ? cli_ended(item->s) : "";
             if (!tl_module_file(file)) tl_die("%stlasm.json: not a module's path: %s", dir, file);
-            const char *slash = strrchr(file, '/');
-            path = tl_cat("%s%.*s", dir, slash ? (int)(slash - file) : 0, file);
+            size_t slash = 0, at = 0;   /* to the last '/' */
+            for (const char *__null_terminated p = file; *p; p = cli_next(p), at++) if (*p == '/') slash = at;
+            path = tl_cat("%s%.*s", dir, (int)slash, file);
         } else {
             path = tl_cat("%smodules", dir);
             if (stat(path, &st) || !S_ISDIR(st.st_mode)) path = tl_cat("%s", dir);
         }
         if (!*path) path = tl_cat(".");
         if (strchr(path, ':')) tl_die("TLA-Library cannot name a directory with a ':': %s", path);
-        put_format(&b, "%s%s", i ? ":" : "", path);
+        put_string(&b, i ? ":" : ""), put_string(&b, path);
     }
-    return b.s;
+    return cli_ended(b.s);
 }
 
-static int tl_test(const TlWorkspace *w, int cur) {
+__unsafe static int tl_test(const TlWorkspace *w, int cur) { __unsafe {
     /* the models of the project it is run in; from a workspace's root, each
        member's too */
     int first = cur, last = cur ? cur : w->n - 1, total = 0;
     for (int i = first; i <= last; i++) {
-        CliJson *models = cli_json_get(w->v[i].manifest, "models");
+        CliJson *models = cli_json_get(tl_member(w, i)->manifest, "models");
         if (models && models->kind == 'a') total += models->n;
         else if (models) total = -1;
         if (total < 0) break;
     }
     if (total <= 0) tl_die("tlasm.json: no \"models\" to test");
-    char *text = tl_read_manifest(tl_cat("%stlasm.lock", w->root));
+    const char *__null_terminated root = __unsafe_forge_null_terminated(const char *, w->root);
+    char *__null_terminated _Nullable text = tl_read_manifest(tl_cat("%stlasm.lock", root));
     int needs = 0;
-    for (int m = 0; m < 2 * w->n; m++) needs |= tl_table(w->v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies")->n;
+    for (int m = 0; m < 2 * w->n; m++) needs |= tl_table(tl_member(w, m / 2)->manifest, m % 2 ? "devDependencies" : "dependencies")->n;
     if (text || needs) {
         if (!text) tl_die("there is no tlasm.lock; run manyan -sync");
         CliJson *lock = tl_parse(text, "tlasm.lock");
-        TlPackages ps = tl_locked(lock, w->root);
-        if (!tl_current(lock, w) || !tl_paths_current(w, ps)) tl_die("tlasm.lock is out of date with tlasm.json; run manyan -sync");
-        if (!tl_installed(tl_cat("%stlasm_modules", w->root), w->root, ps)) tl_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
+        TlPackages ps = tl_locked(lock, root);
+        if (!tl_current(lock, w) || !tl_paths_current(w, &ps)) tl_die("tlasm.lock is out of date with tlasm.json; run manyan -sync");
+        if (!tl_installed(tl_cat("%stlasm_modules", root), root, &ps)) tl_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
     }
-    TlModel *t = cli_calloc((size_t)total, sizeof *t);
-    const char **dirs = cli_calloc((size_t)total, sizeof *dirs), **in = cli_calloc((size_t)total, sizeof *in);
-    char **library = cli_calloc((size_t)total, sizeof *library);
+    size_t m = (size_t)total;
+    TlModel *t = __unsafe_forge_bidi_indexable(TlModel *, cli_calloc(m, sizeof(TlModel)), m * sizeof(TlModel));
+    const char *__null_terminated *dirs = __unsafe_forge_bidi_indexable(const char *__null_terminated *, cli_calloc(m, sizeof(char *)), m * sizeof(char *));
+    const char *__null_terminated *in = __unsafe_forge_bidi_indexable(const char *__null_terminated *, cli_calloc(m, sizeof(char *)), m * sizeof(char *));
+    char *__null_terminated *library = __unsafe_forge_bidi_indexable(char *__null_terminated *, cli_calloc(m, sizeof(char *)), m * sizeof(char *));
     int n = 0;
     for (int i = first; i <= last; i++) {
-        CliJson *models = cli_json_get(w->v[i].manifest, "models");
+        CliJson *models = cli_json_get(tl_member(w, i)->manifest, "models");
         for (int k = 0; models && k < models->n; k++, n++) {
-            dirs[n] = tl_dir(w, w->v[i].rel), in[n] = i == cur ? "" : tl_cat("%s/", w->v[i].rel);
-            t[n] = tl_model(dirs[n], in[n], models->v[k], k);
-            library[n] = tl_library(dirs[n], w->v[i].manifest);
+            const char *__null_terminated rel = tl_rel(w, i);
+            dirs[n] = *rel ? tl_cat("%s%s/", root, rel) : root, in[n] = i == cur ? "" : tl_cat("%s/", rel);
+            t[n] = tl_model(dirs[n], in[n], cli_item(models->v, k), k);
+            library[n] = tl_library(dirs[n], tl_member(w, i)->manifest);
         }
     }
     char self[4096];
@@ -3339,27 +3367,28 @@ static int tl_test(const TlWorkspace *w, int cur) {
     int failed = 0;
     for (int i = 0; i < total; i++) {
         int nopts = t[i].options ? t[i].options->n : 0, k = 0;
-        char **argv = cli_calloc((size_t)nopts + 7, sizeof *argv);
-        argv[k++] = self, argv[k++] = tl_cat("%s%s", dirs[i], t[i].spec), argv[k++] = "-noTE";
-        argv[k++] = "-config", argv[k++] = tl_cat("%s%s", dirs[i], t[i].config);
-        argv[k++] = library[i];
-        for (int a = 0; a < nopts; a++) argv[k++] = t[i].options->v[a]->s;
+        char **argv = __unsafe_forge_bidi_indexable(char **, cli_calloc((size_t)nopts + 7, sizeof(char *)), ((size_t)nopts + 7) * sizeof(char *));
+        argv[k++] = self, argv[k++] = __unsafe_forge_single(char *, tl_cat("%s%s", dirs[i], t[i].spec)), argv[k++] = "-noTE";
+        argv[k++] = "-config", argv[k++] = __unsafe_forge_single(char *, tl_cat("%s%s", dirs[i], t[i].config));
+        argv[k++] = __unsafe_forge_single(char *, library[i]);
+        for (int a = 0; a < nopts; a++) argv[k++] = cli_item(t[i].options->v, a)->s;
         CliBuf out = {0};
         int status = run_program(argv, &out, 1);
         failed += status != t[i].status;
-        const char *want = "", *got = NULL;
+        const char *__null_terminated want = "", *__null_terminated _Nullable got = NULL;
         for (size_t r = 0; r < sizeof TL_RESULTS / sizeof *TL_RESULTS; r++) {
             if (t[i].status == TL_RESULTS[r].status) want = TL_RESULTS[r].result;
             if (status == TL_RESULTS[r].status) got = TL_RESULTS[r].result;
         }
         if (status == t[i].status) printf("ok    %s%s %s%s: %s\n", in[i], t[i].spec, in[i], t[i].config, want);
-        else printf("FAIL  %s%s %s%s: expected %s, got %s (exit %d)\n%.*s", in[i], t[i].spec, in[i], t[i].config, want, got ? got : "an error", status, (int)out.n, out.s ? out.s : "");
+        else printf("FAIL  %s%s %s%s: expected %s, got %s (exit %d)\n%.*s", in[i], t[i].spec, in[i], t[i].config, want, got ? got : "an error", status, (int)out.n, out.s ? cli_ended(out.s) : "");
         /* a model's output may be a long trace: freed, for many models not to
            add up */
         cli_free(out.s), cli_free(argv);
     }
     printf("tlasm: %d model%s, %d failed\n", total, total == 1 ? "" : "s", failed);
     return failed ? MANYAN_ERROR : 0;
+}
 }
 #endif
 
