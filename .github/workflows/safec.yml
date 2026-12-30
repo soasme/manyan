@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [manyan-cli.c, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
+    paths: [manyan-cli.c, manyan-safec.h, manyan-libc.h, manyan.h, "deps/**.h", "tests/safec/**", .github/workflows/safec.yml]
   pull_request:
-    paths: [manyan-cli.c, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
+    paths: [manyan-cli.c, manyan-safec.h, manyan-libc.h, manyan.h, "deps/**.h", "tests/safec/**", .github/workflows/safec.yml]
 
 permissions:
   contents: read
@@ -26,6 +26,7 @@ jobs:
       SHA256: 84099e5d9c83bf6b674fc1f85389134b9a2193083616210cdbd33601dd8b69d7
     steps:
       - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev libarchive-dev zlib1g-dev libssl-dev
       - name: Install safecc
         run: |
           cd "$RUNNER_TEMP"
