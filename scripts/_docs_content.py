@@ -364,8 +364,11 @@ The depth of the complete state graph search is 7.""",
 </ul>
 
 <h2 id="install">Installation</h2>
-{_code("bash", '''pip install manyan            # or: uv tool install manyan
+{_code("bash", '''curl -fsSL https://manyan.julin.ai/install.sh | sh   # the binary, to ~/.local/bin
+pip install manyan            # or: uv tool install manyan
+npx @soasme/manyan-cli DieHard  # the binary, through npm
 npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
+cargo install manyan-cli      # the binary, through cargo
 cargo add manyan              # Rust, in process''')}
 <p><a href="{{ROOT}}get-started/install/">Installation</a> has the release binaries and the build from source. Manyan is before 1.0, so its commands and APIs can change.</p>
 
@@ -440,32 +443,42 @@ cargo add manyan              # Rust, in process''')}
             "tab": "start",
             "slug": "get-started/install",
             "title": "Installation",
-            "description": "Install Manyan from PyPI or npm, download a release for macOS, Linux or Windows, or build it with a C11 compiler.",
-            "keywords": "install pip uv npm wasm release build make c11",
+            "description": "Install Manyan with one shell command or from PyPI, npm or cargo, download a release for macOS, Linux or Windows, or build it with a C11 compiler.",
+            "keywords": "install curl sh pip uv npm npx wasm cargo release build make c11",
             "body": f"""
 <p>Manyan is one executable with no dependencies. Each way below installs the same checker.</p>
 
-<h2 id="pypi">1. From PyPI</h2>
+<h2 id="script">1. The Install Script</h2>
+{_code("bash", "curl -fsSL https://manyan.julin.ai/install.sh | sh")}
+<p>On macOS and Linux. It puts the release's binary in <code>~/.local/bin</code>, after checking it against the release's checksums. <code>MANYAN_VERSION</code> picks a version and <code>MANYAN_INSTALL_DIR</code> another directory.</p>
+
+<h2 id="pypi">2. From PyPI</h2>
 {_code("bash", '''pip install manyan
 # or, as a tool on your PATH:
 uv tool install manyan''')}
 
-<h2 id="npm">2. From npm (WebAssembly)</h2>
+<h2 id="npm">3. From npm</h2>
+{_code("bash", "npx @soasme/manyan-cli DieHard  # the binary")}
+<p>The command, as the release has it. For a web page or Node.js, add the WebAssembly package:</p>
 {_code("bash", "npm install @soasme/manyan")}
-<p>Manyan compiled to WebAssembly, for a web page or Node.js, on files given in memory. It runs one worker, as WebAssembly cannot fork. The <a href="{{ROOT}}playground/">Playground</a> runs it. A Rust project adds it with <code>cargo add manyan</code>.</p>
+<p>Manyan compiled to WebAssembly, for a web page or Node.js, on files given in memory. It runs one worker, as WebAssembly cannot fork. The <a href="{{ROOT}}playground/">Playground</a> runs it.</p>
 
-<h2 id="releases">3. A Release Binary</h2>
+<h2 id="cargo">4. From crates.io</h2>
+{_code("bash", '''cargo install manyan-cli      # the binary
+cargo add manyan              # Rust, in process''')}
+
+<h2 id="releases">5. A Release Binary</h2>
 <p>Each <a href="{REPO}/releases" target="_blank" rel="noopener">release</a> has <code>manyan</code> built for macOS, Linux and Windows.</p>
 
-<h2 id="source">4. From Source</h2>
+<h2 id="source">6. From Source</h2>
 {_code("bash", f'''git clone {REPO}.git
 cd manyan
 make                          # builds ./manyan; needs a C11 compiler
-cp manyan ~/.local/bin/       # the command, anywhere on your PATH
-make install                  # the C library and its headers, under /usr/local''')}
+sudo make install             # the command, the C library and its headers, under /usr/local
+# or: make install PREFIX=~/.local''')}
 <p><a href="{{ROOT}}manual/building/">Building</a> says how <code>make</code> builds it profile-guided, and what it needs.</p>
 
-<h2 id="lean">5. The Lean Library</h2>
+<h2 id="lean">7. The Lean Library</h2>
 <p>Manyanlib, the reference semantics <code>-strict</code> follows, is a Lean 4 library. A Lean project requires it at a release's tag, in <code>lakefile.toml</code>:</p>
 {_code("toml", f'''[[require]]
 name = "manyanlib"

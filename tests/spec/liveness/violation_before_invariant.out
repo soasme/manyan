@@ -1,0 +1,35 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Never was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = 0
+
+State 2: <Stay line 11, col 9 to line 11, col 49 of module violation_before_invariant>
+/\ x = 0
+/\ y = 1
+/\ z = 0
+
+State 3: <Spin line 13, col 9 to line 13, col 49 of module violation_before_invariant>
+/\ x = 0
+/\ y = 1
+/\ z = 1
+
+State 4: <Stay line 11, col 9 to line 11, col 49 of module violation_before_invariant>
+/\ x = 0
+/\ y = 2
+/\ z = 1
+
+State 5: <Spin line 13, col 9 to line 13, col 49 of module violation_before_invariant>
+/\ x = 0
+/\ y = 2
+/\ z = 0
+
+Back to state 4: <Spin line 13, col 9 to line 13, col 49 of module violation_before_invariant>
+
+1724 states generated, 1035 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 174.
+exit 13

@@ -15,6 +15,7 @@ import io
 import json
 import os
 import platform
+import shutil
 import signal
 import subprocess
 import sys
@@ -23,6 +24,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "AMD64": "x86_64"}[platform.machine()]
 FAKE = """#!/bin/sh
@@ -309,7 +311,9 @@ def refused_downloads(m):
     evil = archive(m.base / "evil", "evil", "1.0.0", evil=True)
     m.index(bad, evil, dict(good, version="7.7.7", url="https://example.invalid/x.tar.gz"))
     m.run("-backend-install", "tlc@6.6.6", status=255, says=["not the index's"])
-    m.run("-backend-install", "evil", status=255, says=["outside of evil/"])
+    # tar's listing says the first, the linked libraries' unpacking the second
+    out = m.run("-backend-install", "evil", status=255)
+    check("outside of evil/" in out or "leaves the directory" in out, out)
     check(not (m.base / "escape").exists() and not (m.base / "evil/escape").exists(), "the archive unpacked outside")
     m.run("-backend-install", "tlc@7.7.7", status=255, says=["cannot download"])
     m.index(good, dict(good, version="../x"))
@@ -602,6 +606,29 @@ def removed_between_checks(m):
     check(p.returncode == 0 and "tlc 1.0.0" in out, f"an install removed between two looks: exit {p.returncode}:\n{out}")
 
 
+def no_tar(m):
+    """With the libraries linked, an install runs no curl and no tar (#1666)."""
+    m.index(archive(m.base, "tlc", "1.0.0"), archive(m.base, "stray", "1.0.0"))
+    path = Path(m.base / f"stray-1.0.0-{TARGET}.tar.gz")
+    with tarfile.open(path, "w:gz") as t:
+        t.addfile(tarfile.TarInfo("stray/bin/stray"))
+        t.addfile(tarfile.TarInfo("beside"))
+    index = json.loads((m.base / "index.json").read_text())
+    index["artifacts"][1]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    (m.base / "index.json").write_text(json.dumps(index))
+    tools = m.base / "bin"
+    tools.mkdir()
+    for tool in ("chmod", "rm"):
+        os.symlink(shutil.which(tool), tools / tool)
+    r = subprocess.run([m.manyan, "-backend-install", "tlc"], env=dict(m.env, PATH=str(tools)), capture_output=True, text=True, timeout=600)
+    if "cannot run curl" in r.stdout + r.stderr:
+        return   # a build without the libraries runs curl and tar
+    check(r.returncode == 0, f"-backend-install with no tar: exit {r.returncode}:\n{r.stdout}{r.stderr}")
+    check(os.access(m.home / f"backends/tlc/1.0.0-{TARGET}/tlc/bin/tlc", os.X_OK), "the checker is not installed")
+    m.run("-backend-install", "stray", status=255, says=["outside of stray/"], PATH=str(tools))
+    check(m.leftovers() == [], m.leftovers())
+
+
 def unsafe_entries(m):
     """A link that leads outside the install, by whatever way, or a FIFO is
     refused; one that stays inside is not (#1037)."""
@@ -639,7 +666,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks, unsafe_entries]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

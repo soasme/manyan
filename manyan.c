@@ -836,7 +836,13 @@ static int intern_shared(const char *s, int len, uint64_t h) {
     }
 }
 
+static int strings_wide;   /* a string holds a character past ASCII */
+static void note_wide(const char *s, int len) {
+    for (int i = 0; i < len && !strings_wide; i++) strings_wide = (unsigned char)s[i] >= 0x80;
+}
+
 static int intern_n(const char *s, int len) {
+    note_wide(s, len);
     if (shared_nstrs) return intern_shared(s, len, hash_bytes(s, (size_t)len, 0xcbf29ce484222325ULL));
     if (nstrs * 2 >= str_table_size) {
         int size = str_table_size ? str_table_size * 2 : 1024;
@@ -3025,7 +3031,8 @@ static Value *enumerate_lazy(Value *s) {
                     list_add(&out, sub), bounded(out.n);
                 } while (next_combination(c, (int)k, base->n));
             }
-        } else if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
+        } else if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET || in->lazy == L_RCDSET || in->lazy == L_TIMES))
+            each_filtered(s, bounded_keep, &out);
         else if (in->kind == V_INTERVAL) {   /* its integers in turn, as TLC: none held but those kept */
             for (int64_t i = in->u.range.lo, more = i <= in->u.range.hi; more; more = i < in->u.range.hi, i += more) {   /* to INT64_MAX, not past */
                 Value *v = mk_int(i);
@@ -16988,6 +16995,7 @@ static int expansion_printed;   /* since the state being expanded began */
 static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
 static int settling;      /* a worker checks the invariants of a successor another may check too */
 static int settle_sets;   /* and none does: they may set registers, which stay with its claim */
+static int registers_discard;   /* another keeps what this check of invariants sets: undone after it */
 static int merging_claims;   /* the search merges a level whose claims say which states' invariants set registers */
 
 /* Print's line s, or s and t: a worker expanding a state keeps it for the
@@ -17097,9 +17105,9 @@ static void register_set(Value *k, Value *v) {
     if (settling && !settle_sets) worker_cannot();   /* a successor's invariant, which another may check too: the search's to set */
     int64_t key = register_id(k);
     Registers *rs = own_registers();
-    if (in_worker) {
+    if (in_worker || registers_discard) {
         /* an invariant's writes stay or go with its claim, the expansion's with the expansion: not both of one register */
-        for (int i = 0; settling && i < nexpansion_undos; i++) if (expansion_undos[i].key == key) worker_cannot();
+        for (int i = 0; settling && !registers_discard && i < nexpansion_undos; i++) if (expansion_undos[i].key == key) worker_cannot();
         int i = 0;
         while (i < nundos && undos[i].key != key) i++;
         if (i == nundos) {
@@ -17116,7 +17124,8 @@ static void register_set(Value *k, Value *v) {
     if (as_worker) {
         Buf *b = register_in(rs, key, 1);
         Register *r = (Register *)((char *)b - offsetof(Register, val));
-        if (in_worker || (b->n && (b->n != val.n || memcmp(b->s, val.s, val.n)))) r->varied = 1;
+        if (registers_discard) ;   /* undone: it says nothing of the register */
+        else if (in_worker || (b->n && (b->n != val.n || memcmp(b->s, val.s, val.n)))) r->varied = 1;
         else if (b->n) r->repeated = 1;
         xfree(b->s);
         *b = val;
@@ -17232,23 +17241,26 @@ NATIVE(n_tlcget) {
 NATIVE(n_tlcset) {
     UNUSED;
     effects++;
-    tlcsets++;
-    if (precomputing) fail("TLCSet, as TLC starts, has no worker to set it for.");
-    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "exit")) {   /* the search stops after this state */
+    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "exit")) {   /* the search stops after this state; TLC's flag, no worker's */
         if (a[1]->kind == V_BOOL && a[1]->u.i) {
             if (in_worker) worker_cannot();
             exit_requested = 1;
         }
         return TRUEV;
     }
-    if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "pause")) {   /* TRUE waits for Enter, in breadth-first search */
+    int pause = a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "pause");
+    if (!pause || (a[1]->kind == V_BOOL && a[1]->u.i)) {   /* FALSE only clears a flag, as "exit" */
+        tlcsets++;
+        if (precomputing) fail("TLCSet, as TLC starts, has no worker to set it for.");
+    }
+    if (pause) {   /* TRUE waits for Enter, in breadth-first search */
         if (a[1]->kind == V_BOOL && a[1]->u.i && !starting && !simulating) {
             if (in_worker) worker_cannot();
             puts("Press enter to resume model checking.");
             fflush(stdout);
 #if FORKS
             struct pollfd in = {.fd = 0, .events = POLLIN};
-            while (!poll(&in, 1, 100)) limit_poll();   /* -timeout, -memory and manyan_cancel hold meanwhile */
+            while (poll(&in, 1, 100) <= 0) limit_poll();   /* -timeout, -memory and manyan_cancel hold meanwhile; a signal fails poll */
             char enter;   /* read, not getchar: what stdio held back poll would not see at the next pause */
             if (read(0, &enter, 1) < 0) {}
 #else
@@ -21000,8 +21012,9 @@ static int fp_find(uint64_t fp, Value **st, int64_t level) {
 }
 
 /* Asks for what fp_find(fp) reads first: its slot; with record, the slot
-   at hand, the fingerprint of the state there. */
-static inline void fp_prefetch(uint64_t fp, int record) {
+   at hand, the fingerprint of the state there. Always inlined: gcc drops the
+   calls of one it leaves out of line, which only reads and prefetches. */
+static inline __attribute__((always_inline)) void fp_prefetch(uint64_t fp, int record) {
     if (fp_compact) __builtin_prefetch(&fp_compact[(fp ? fp : ~fp) % fp_slots]);
     if (!fp_size) return;
     FpSlot *slot = &fp_table[fp & (uint64_t)(fp_size - 1)];
@@ -21803,7 +21816,7 @@ static uint64_t cut_fp(uint64_t h) { return fmix(h >> (64 - MANYAN_FP_BITS)); }
 static inline uint64_t cut_fp(uint64_t h) { return h; }
 #endif
 
-static uint64_t fingerprint(Value **st, int64_t level) {
+static uint64_t own_fingerprint(Value **st, int64_t level) {
     if (view_expr) {
         Value **least = nsymmetry ? least_permutation(st) : st;
         return cut_fp(value_hash(view_of(least, view_level(least, st, level))));
@@ -21846,6 +21859,22 @@ static uint64_t fingerprint(Value **st, int64_t level) {
     for (int p = 1; p < nsymmetry; p++) if (fp_fps[p] < best) best = fp_fps[p];
     if (sym_compares) least_permutation(st);   /* for its error */
     return cut_fp(best);
+}
+
+/* What tells states apart. TLC's fingerprint takes only the low byte of each
+   UTF-16 unit of a string, so where one holds more, states TLC takes for one
+   are told apart by its fingerprint of them; -strict keeps them two. */
+static uint64_t fingerprint(Value **st, int64_t level) {
+    uint64_t h = own_fingerprint(st, level);   /* and its errors */
+    if (strict || !strings_wide) return h;
+    if (view_expr) {
+        Value **least = nsymmetry ? least_permutation(st) : st;
+        return cut_fp(tlc_fp(view_of(least, view_level(least, st, level))));
+    }
+    Value **least = nsymmetry ? least_permutation(st) : st;
+    h = fp_polys[fp_poly];
+    for (int i = 0; i < nvars; i++) h = fp_value(h, least[i]);
+    return cut_fp(h);
 }
 
 static int states_mapped;  /* the records are mapped once, as many as the search can hold */
@@ -22710,7 +22739,7 @@ static int fingerprints(Value **st, int level) {
 
 /* Whether TLC, printing the behavior from state s to its successor next
    that it cannot fingerprint, finds next again and prints it: as observed,
-   with an ALIAS that gives a record, unless that keeps a variable of an
+   with an ALIAS that gives a record, unless that keeps every variable of an
    initial s as it is. */
 static int alias_finds(StateId s, Value **next) {
     if (!alias_name) return 0;
@@ -22719,9 +22748,11 @@ static int alias_finds(StateId s, Value **next) {
     Value *v = alias_value(st, next, state_depth(s) + 1, &why, NULL);
     xfree(why.s);
     if (!v || !fcn_is_record(v)) return 0;
+    int kept = 0;
     for (int i = 0; i < v->n && state_parent(s) < 0; i++)
         for (int j = 0; j < nvars; j++)
-            if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) return 0;
+            if (v->u.fcn.keys[i]->u.i == vars[j]->name && v->u.fcn.vals[i] == st[j]) kept++;
+    if (kept == nvars) return 0;
     /* TLC prints next by its own record; where that names every variable,
        it fingerprints the state of those. */
     Buf none = {0};
@@ -29938,7 +29969,7 @@ static void ids_drop(void) {
     scratch_resets++;   /* a value's address may now be another's */
 }
 static int dump_actions, dump_text;   /* dump_actions: the MANYAN_DUMP_* options; dump_text: -dump FILE, each state as a trace prints it */
-static char *dump_path;   /* the dot file, to copy to its snapshot */
+static const char *dump_path;   /* the dot file, to copy to its snapshot */
 /* The actions coloured, in the order their first steps were written: TLC's
    colour of the ith is i + 2. */
 static const char **dump_colors;
@@ -30638,7 +30669,9 @@ static int check_step(Value **st) {
 
 static void note_expanded(StateId idx);
 static int live_cut_in(StateId n);
+enum { CHECK, CHECKED, RECHECK };
 static int checked_by_worker(uint64_t fp, StateId idx);
+static void registers_kept(int keep);
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -30730,7 +30763,10 @@ static int next_emit(void) {
         keep_made(idx, st);
         if (dump_file) dump_edge(expanding, fp, cur_action), dump_node(idx, st, cur_state);
         if (depth > max_depth) max_depth = depth;
-        int bad = checked_by_worker(fp, idx) ? -1 : check_step(st);
+        int checked = checked_by_worker(fp, idx);
+        registers_discard = checked == RECHECK;
+        int bad = checked == CHECKED ? -1 : check_step(st);
+        if (registers_discard) registers_discard = 0, registers_kept(0);
         if (ntemporal_props) add_edge(expanding, idx, cur_action);
         if (bad >= 0) {
             live_first();
@@ -31492,8 +31528,9 @@ static int cov_rest(Cov *leaf, Cont *k) {
     cov_at = at;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    /* ENABLED counts none: only what is evaluated under it */
-    if (!gen_init && gen_emit != enabled_emit && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
+    /* ENABLED counts only the steps that keep a variable: a conjunct else is
+       counted as it is evaluated */
+    if (!gen_init && (gen_emit != enabled_emit || leaf->unchanged || (leaf->e && leaf->e->kind == X_SQACT)) && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
@@ -32196,7 +32233,7 @@ static int expand_one(StateId idx) {
     succ_count = 0;
     dump_nredo = 0;
     if (dump_file) dump_from = ftell(dump_file);
-    int lowering = layout_lowering && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
+    int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
     for (int a = 0, ready = 0; a < nactions; a++) {
         cur_action = a;
         next_state = succ;
@@ -32321,6 +32358,10 @@ typedef struct {
 static Control *control;
 static Batch *batches;
 static Claim *claims;
+/* Under symmetry or a view, several may check a claim's state: the first
+   to own it says here whether it kept registers its invariants set. */
+enum { UNSAID, KEPT, NONE_KEPT };
+static _Atomic unsigned char *claim_registers;
 static char **results;   /* each worker's region */
 static int (*to_worker)[2], (*from_worker)[2];
 static pid_t *worker_pids;
@@ -32468,6 +32509,7 @@ static void share_search(void) {
     batches = shared(sizeof(Batch) * (size_t)((capstates < MAX_STATES ? capstates : MAX_STATES) / BATCH + 1));   /* a run_level's states: as many as claims, or an int */
     max_claims = ((size_t)1 << CLAIMS_LOG2) >> shift;
     claims = shared(sizeof(Claim) * max_claims);
+    claim_registers = shared(max_claims);
     results_size = ((size_t)1 << RESULTS_LOG2) >> shift;
     results = xmalloc(sizeof(char *) * (size_t)nworkers);
     for (int i = 0; i < nworkers; i++) results[i] = shared(results_size);
@@ -32501,18 +32543,26 @@ static Claim *claim(uint64_t fp, int *made) {
    earliest state or slice to reach it owns it, ranked higher; 0 is none. */
 static uint64_t owner(int st) { return (uint64_t)(UINT32_MAX - (uint32_t)w_unit) << 2 | (uint64_t)st; }
 
+/* Whether registers a successor's invariant sets are kept by the worker that
+   checks it, as TLC's. With -strict the search checks it: all of one
+   register's writes are in one. */
+static int claims_set_registers(void) { return coverage < 0 && !strict; }
+
 /* Checks the invariants of the successor a worker claimed and keeps its
-   encoding, unless an earlier state took the claim meanwhile. */
+   encoding, unless an earlier state took the claim meanwhile; first, whether
+   none owned it before. */
 static void registers_kept(int keep);
-static void settle(Claim *c) {
+static void settle(Claim *c, int first) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
     volatile int ok = 0;
     settling = 1;
-    /* Only the claim's maker settles it, but under symmetry or a view. With
-       -strict the search checks it: all of one register's writes are in one. */
-    settle_sets = !gen_init && !nsymmetry && !view_expr && coverage < 0 && !strict;
+    /* Only the claim's maker settles it, but under symmetry or a view, where
+       the first to own it keeps what its invariants set. */
+    int shared_claim = nsymmetry || view_expr, keeps = first || !shared_claim;
+    settle_sets = !gen_init && claims_set_registers();
+    registers_discard = !keeps;
     Undo *outer = undos;
     int nouter = nundos;
     expansion_undos = outer, nexpansion_undos = nouter;
@@ -32528,14 +32578,15 @@ static void settle(Claim *c) {
         }
         ok = w_end <= 2 * store.cap;   /* else the search keeps it */
     }
-    settling = 0;
+    settling = registers_discard = 0;
     eval_restore(s);
     if (!ok) w_clean = 0;   /* the search expands the state, which reports it, and what the worker did is undone */
-    int set = ok && nundos;
-    registers_kept(ok);   /* what its invariants set stays with the claim, whatever the expansion comes to */
+    int set = ok && keeps && nundos;
+    registers_kept(ok && keeps);   /* what its invariants set stays with the claim, whatever the expansion comes to */
     xfree(undos);
     undos = outer, nundos = nouter;
     nexpansion_undos = settle_sets = 0;
+    if (shared_claim && first) atomic_store(&claim_registers[c - claims], set ? KEPT : NONE_KEPT);
     uint64_t o = owner(CLAIMED);
     if (!atomic_compare_exchange_strong(&c->owner, &o, owner(WRITING))) return;
     if (ok) {
@@ -32561,19 +32612,30 @@ static void workers_alive(void) {
 /* Whether a worker checked the invariants of the new state fp, setting
    registers, as the search, expanding a state itself, adds it: idx. The
    search claims it otherwise, so that no worker checks it too. */
+/* What the search does of the invariants of the state fp it adds: CHECK
+   them and keep the registers they set; nothing, CHECKED, a worker having
+   kept them; or, under symmetry or a view, where its member of the orbit or
+   view may not be the worker's, check it and RECHECK: what they set is undone. */
 static int checked_by_worker(uint64_t fp, StateId idx) {
-    if (!merging_claims) return 0;
+    if (!merging_claims) return CHECK;
     int made = 0;
     Claim *c = claim(fp, &made);
-    if (!c) return 0;   /* no room: no worker finds room either */
+    if (!c) return CHECK;   /* no room: no worker finds room either */
+    if (made) c->merged = idx < INT_MAX ? (int)idx + 1 : INT_MAX;
+    uint64_t searchs = (uint64_t)UINT32_MAX << 2 | SETTLED, none = 0;
+    if (nsymmetry || view_expr) {
+        _Atomic unsigned char *said = &claim_registers[c - claims];
+        if (atomic_compare_exchange_strong(&c->owner, &none, searchs)) { atomic_store(said, NONE_KEPT); return CHECK; }
+        while (atomic_load(said) == UNSAID) sched_yield(), workers_alive();
+        return atomic_load(said) == KEPT ? RECHECK : CHECK;
+    }
     if (made) {
-        c->merged = idx < INT_MAX ? (int)idx + 1 : INT_MAX;
-        atomic_store(&c->owner, (uint64_t)UINT32_MAX << 2 | SETTLED);
-        return 0;
+        atomic_store(&c->owner, searchs);
+        return CHECK;
     }
     int st;
     while ((st = atomic_load(&c->owner) & 3) == CLAIMED || st == WRITING) sched_yield(), workers_alive();
-    return c->registers_set;
+    return c->registers_set ? CHECKED : CHECK;
 }
 
 /* Settles claim c if the state being expanded is earlier than its owner. */
@@ -32584,7 +32646,7 @@ static void own(Claim *c) {
         if ((o & 3) == WRITING) workers_alive(), o = atomic_load(&c->owner);
         else if (atomic_compare_exchange_weak(&c->owner, &o, owner(CLAIMED))) break;
     }
-    settle(c);
+    settle(c, !o);
 }
 
 static long w_slice;     /* slicing Init: the slice whose states are being written */
@@ -33043,7 +33105,7 @@ static int worker_go(int i) {
 static int worker_said(int i, char *c) {
 #if FORKS
     struct pollfd fd = {.fd = from_worker[i][0], .events = POLLIN};
-    while (!poll(&fd, 1, 100)) workers_alive();   /* it may wait on a claim a dead worker holds */
+    while (poll(&fd, 1, 100) <= 0) workers_alive();   /* it may wait on a claim a dead worker holds */
 #endif
     return read(from_worker[i][0], c, 1) == 1;
 }
@@ -33094,6 +33156,7 @@ static int run_level(StateId lo, StateId hi, int per, size_t n, int job) {
     control->islots = islots;
     control->nislots = nislots;
     memset(claims, 0, sizeof(Claim) * n);
+    if (nsymmetry || view_expr) memset(claim_registers, 0, n);
     control->nclaims = n;
     atomic_store(&control->claimed, 0);
     atomic_store(&control->starved, 0);
@@ -33112,7 +33175,7 @@ static int run_level(StateId lo, StateId hi, int per, size_t n, int job) {
     if (own_batch >= 0) steal_batch(own_batch);
     while (die_claimed && job == EXPAND && (!atomic_load(&control->died) || !atomic_load(&batches[0].done))) sched_yield();
     level_open = 1;
-    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && !nsymmetry && !view_expr && coverage < 0 && !strict, merge_level(lo, hi));
+    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : (merging_claims = ninvariants && claims_set_registers(), merge_level(lo, hi));
     merging_claims = 0;
     level_close();
     control->job = EXPAND;
@@ -33819,8 +33882,10 @@ static void dist_expand(Value **st, int level, Buf *out) {
 
 #define PART_CHUNK 512              /* states a partition expands at once */
 
-/* The partition of fingerprint fp: the ranges of equal size, in order. */
-static int part_of(uint64_t fp) { return (int)(((fp >> 32) * (uint64_t)partitions) >> 32); }
+/* The partition of fingerprint fp: the ranges, of equal size, of its
+   product with an odd constant. Under SYMMETRY fp is the least of the
+   permutations', mostly small (#1679). */
+static int part_of(uint64_t fp) { return (int)((((fp * 0x9E3779B97F4A7C15u) >> 32) * (uint64_t)partitions) >> 32); }
 /* A partition's fingerprints, each with its parent's (0 an initial one's). */
 typedef struct { uint64_t fp, parent; } PartSlot;
 static PartSlot *part_set;
@@ -34546,7 +34611,9 @@ static int part_behavior(uint64_t fp) {
         gen_emit = dist_emit;
         fpset_clear(&dist_sent);
         ndist_order = 0;
+        reprinting++;   /* the search has printed what these print (#1680) */
         dist_expand(expanded_state(was), state_depth(was), &found);
+        reprinting--;
         gen_emit = emit;
         const char *p = found.s;
         dist_get32(&p), dist_get32(&p);
@@ -35335,6 +35402,15 @@ static void checkpoint_read(FILE *f, void *p, size_t n, const char *path) {
     if (n && fread(p, 1, n, f) != n) checkpoint_bad(path, "it is cut short");
 }
 
+/* Whether s is the name b but for the time that track_possibles ends it
+   with, which each run takes anew. */
+static int possible_renamed(const char *s, int len, const char *b) {
+    int n = len;
+    while (n && s[n - 1] >= '0' && s[n - 1] <= '9') n--;
+    return n >= 9 && n < len && !strncmp(s, "_Possible", 9) && !strncmp(s, b, (size_t)n)
+        && b[n] && strspn(b + n, "0123456789") == strlen(b + n);
+}
+
 /* The search as the checkpoint in recover_from has it; the state to expand next. */
 static StateId recover(void) {
     size_t n = strlen(recover_from);
@@ -35360,7 +35436,8 @@ static StateId recover(void) {
         if (len < 0) checkpoint_bad(path, "it is damaged");
         char *s = xmalloc((size_t)len + 1);
         checkpoint_read(f, s, (size_t)len, path);
-        int same = i < nstrs ? strs[i].len == len && !memcmp(strs[i].s, s, (size_t)len) : intern_n(s, len) == i;
+        int same = i < nstrs ? (strs[i].len == len && !memcmp(strs[i].s, s, (size_t)len)) || possible_renamed(s, len, strs[i].s)
+                             : intern_n(s, len) == i;
         xfree(s);
         if (!same) checkpoint_bad(path, "it is of another model");
     }
@@ -36110,7 +36187,7 @@ static int search(void) {
             /* the successor, which an ALIAS or SYMMETRY may have printed as made,
                kept as printing the behavior fills succ again */
             Value **next = outside && bad < 0 && (nsymmetry || alias_name) ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
-            int found = next && (!viewed || !nsymmetry) && alias_finds(expanding, next);
+            int found = next && alias_finds(expanding, next);
             if (!found && !nsymmetry) next = NULL;
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
                 /* a constraint TLC cannot fingerprint, or a successor its ALIAS
@@ -36121,7 +36198,7 @@ static int search(void) {
                 if (outside && !found) lost_next = next, print_trace(expanding, NULL, 0), lost_next = NULL;
                 else next_as_made = found, print_trace(expanding, found ? next : error_state, cur_action), next_as_made = 0;
                 /* between the two, the error printing it threw */
-                if (viewed && !(found && !nsymmetry) && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
+                if (viewed && !found && k < keep_going && eval_exception()) print_error_exception("tlc2.tool.EvalException", ": ");
                 else if (next && !found && k < keep_going) print_error_exception("java.lang.RuntimeException", ": ");
             }
             int lost = bad >= 0 && state_parent(expanding) >= 0;   /* past Init, TLC gives up finding it (TLCTrace) */
@@ -36810,14 +36887,14 @@ static void sim_summary(void);
 
 /* A behavior to the error that stops TLC's simulator, its counts if
    counted, then its postconditions, the behavior their CounterExample. */
-static void sim_print_stopped(States *b, int counted) {
+static int sim_print_stopped(States *b, int counted, int status) {
     sim_print(b);
     if (counted) sim_summary();
-    if (!nposts) return;
+    if (!nposts) return status;
     if (!counted) print_evaluating();
     sim_stopped = 1;
     post_behavior(b->a, b->act, b->n, 0, 0, 1);
-    check_posts(1);
+    return check_posts(1) == MANYAN_ERROR_CONFIG ? MANYAN_ERROR_CONFIG : status;   /* one refused, as constant */
 }
 
 /* A simulated behavior: its states and the actions into them, and each
@@ -37041,8 +37118,8 @@ static int sim_run(const ManyanOptions *o) {
             printf("Evaluating %s %s failed.\n", invariant ? "invariant" : "action property", S(error_check->name));
             print_error_text();
             end_message(invariant ? 2111 : 2113);
-            sim_print_stopped(sim_behavior(trace, sim_checked, cur_action), 1);
-            return invariant ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS;
+            return sim_print_stopped(sim_behavior(trace, sim_checked, cur_action), 1,
+                                     invariant ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS);
         }
         int counted = report_exception(trace->n > 0);
         int status = trace->n && error_module == 2 ? error_status : MANYAN_ERROR;
@@ -37052,7 +37129,7 @@ static int sim_run(const ManyanOptions *o) {
         }
         if (trace->n) {
             error_check = NULL;
-            sim_print_stopped(sim_behavior(trace, NULL, 0), counted);
+            status = sim_print_stopped(sim_behavior(trace, NULL, 0), counted, status);
         } else if (stackless != 2) sim_summary();   /* for any, as TLC computes Init, but where its Java stack overflows out of it */
         return status;
     }
@@ -41958,15 +42035,16 @@ static unsigned ndecodes;
 static Decoded *decoded_slot(Decoded *table, int cap, int s) {
     /* States decoded together are near, so sixteen keep their slots together.
        The sixteens are hashed: else ranges of states a capacity apart run into
-       one another, and every probe walks them all. */
-    unsigned j = ((unsigned)fmix((uint64_t)(unsigned)s >> 4) << 4 | ((unsigned)s & 15)) & (unsigned)(cap - 1);
-    while (table[j].values && table[j].state != s) j = (j + 1) & (unsigned)(cap - 1);
+       one another, and every probe walks them all. Two sixteens hashed to one
+       place would walk each other's too, so a probe steps to the next sixteen
+       (17 is odd: it comes to every slot). */
+    unsigned j = ((unsigned)((uint64_t)((unsigned)s >> 4) * 0x9e3779b97f4a7c15u >> 32) << 4 | ((unsigned)s & 15)) & (unsigned)(cap - 1);
+    while (table[j].values && table[j].state != s) j = (j + 17) & (unsigned)(cap - 1);
     return &table[j];
 }
 
-static Value **state_values(int s) {
-    Decoded *d = capdecoded ? decoded_slot(decoded, capdecoded, s) : NULL;
-    if (d && d->values) return d->values;
+/* State s decoded and kept: out of line, so that finding one costs little. */
+static __attribute__((noinline)) Value **state_decode(int s) {
     if (2 * (ndecoded + 1) > capdecoded) {
         int cap = capdecoded ? 2 * capdecoded : 1024;
         Decoded *table = xcalloc((size_t)cap, sizeof *table);
@@ -41984,6 +42062,14 @@ static Value **state_values(int s) {
     ndecoded++;
     if (!(++ndecodes & 1023)) decoded_full = arena_bytes(&decoded_arena) > decoded_budget();
     return values;
+}
+
+static inline Value **state_values(int s) {
+    if (capdecoded) {
+        Decoded *d = decoded_slot(decoded, capdecoded, s);
+        if (d->values) return d->values;
+    }
+    return state_decode(s);
 }
 
 /* None decoded: each check after the search decodes the states it needs again. */
@@ -42344,6 +42430,27 @@ static signed char atom_quietly(TF *t, int s, Value **st, Value **next, int64_t 
 static int **again_states, again_cap;
 
 /* s's successors, as generate_again leaves them, s as it is kept. */
+/* generate_again of all the actions, quietly stopping where Next fails to
+   evaluate: the search failed on cur, and TLC's temporal checks keep the
+   successors made before the error. 0 if it did. */
+static int generate_to_error(Value **cur) {
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    Check *check = error_check;
+    Value **st = error_state;
+    Drawing draws = draws_from(cur);
+    sigjmp_buf here;
+    volatile int whole = 0;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) generate_again(cur, 0, nactions), whole = 1;
+    eval_restore(es);
+    error_restore(&er);
+    error_check = check, error_state = st;   /* the search's error's, which its trace ends in */
+    draws_restore(draws);
+    return whole;
+}
+
 static void successors_again(int s) {
     if (s < again_cap && again_states[s]) {
         real_found = (List){0};
@@ -42351,7 +42458,7 @@ static void successors_again(int s) {
         return;
     }
     unsigned long seen = effects;
-    generate_again(state_values(s), 0, nactions);
+    if (!generate_to_error(state_values(s))) return;   /* what came before the error, not kept for another time */
     if (effects != seen) return;
     int n = real_found.n, *at = NEWN(int, n + 1);
     at[0] = n;
@@ -44160,9 +44267,10 @@ static void warn_stuttering(void) {
     }
     if (nfairness) return;
     Buf at = {0}, b = {0};
-    Expr whole = *spec_def->where;   /* the definition, from its name to its body's end */
-    whole.l2 = spec_def->body->l2;
-    whole.c2 = spec_def->body->c2;
+    Def *in = NULL;
+    if (spec_call->kind == K_INSTCALL) instance_name(spec_call, &in);
+    Expr whole = *(in ? in : spec_def)->where;   /* the definition, from its name to its body's end */
+    if (!in) whole.l2 = spec_def->body->l2, whole.c2 = spec_def->body->c2;   /* else the INSTANCE, as TLC */
     loc_text(&at, &whole);
     const char *name = S(spec_def->name);
     buf_printf(&b, "The stuttering counterexample above may be caused by the absence of a fairness constraint "
@@ -44702,11 +44810,14 @@ static int variant_failing;
 static int live_error(void), open_prefix(void);
 static void collect_fairnesses(void);
 static int live_violated(void), cut_reported(int violated);
+#if FORKS
+static void stop_workers(void);
+#endif
 static void live_prefix(int n) {
     StateId saved_expanded = expanded;
     sigjmp_buf *outer = handler, live;
     EvalState es = eval_save();
-    Arena step = scratch_arena;
+    Arena step = scratch_arena, *saved = arena;
     scratch_arena = (Arena){0};
     arena = &perm_arena;
     collect_fairnesses();
@@ -44730,7 +44841,13 @@ static void live_prefix(int n) {
     arena_free(&scratch_arena);
     scratch_arena = step;
     eval_restore(es);
+    arena = saved;
     expanded = saved_expanded;
+#if FORKS
+    /* Those the check forked have its permanent arena to allocate in, and its
+       handler: the search forks its own again. */
+    stop_workers();
+#endif
 }
 
 /* Whether a partial graph tells what the whole one will: every property and
@@ -44752,10 +44869,10 @@ static int live_by_states(void) {
 }
 
 /* The states expanded from which the violations are looked for during the
-   search; MANYAN_LIVE_LEVEL lowers it for the tests. */
+   search; MANYAN_LIVE_LEVEL changes it for the tests. */
 static int64_t live_level(void) {
     const char *level = getenv("MANYAN_LIVE_LEVEL");
-    return level && atoll(level) > 0 ? atoll(level) : 1 << 20;
+    return level && atoll(level) > 0 ? atoll(level) : 1024;
 }
 
 static void live_watch(int n) {
@@ -44766,10 +44883,12 @@ static void live_watch(int n) {
             stop(live_report(failed == 2));
         }
     }
-    /* The violations from 2^20 states, so that a smaller state space ends
-       as TLC ends it, before its first check, then at each four times as
-       many, the checks costing together a third of the last; not with -minimize, whose
-       shortest counterexample is the whole graph's. */
+    /* The violations from 1024 states, as TLC's first progress report finds
+       one long before a slow search ends, then at each four times as many,
+       the checks costing together a third of the last. By the states and
+       not the clock, so that a model reports the same violation each time.
+       Not with -minimize, whose shortest counterexample is the whole
+       graph's. */
     if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
@@ -55718,7 +55837,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
+    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
@@ -55750,7 +55869,7 @@ static void reset_check(void) {
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_path); Z(dump_colors); Z(dump_ncolors); Z(dump_outside); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after); Z(dfid_ranks); Z(dfid_nranks); Z(dfid_capranks);
     Z(dump_ranked); Z(dump_nranked); Z(capdump_ranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
-    Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
+    Z(nseen_after); Z(control); Z(batches); Z(claims); Z(claim_registers); Z(results); Z(to_worker); Z(from_worker);
     Z(worker_pids); Z(workers_running); Z(max_claims); Z(results_size); Z(w_id); Z(w_n);
     Z(w_at); Z(w_end); Z(wv_at); Z(wv_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
     Z(nforked); Z(search_pid); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
@@ -55792,7 +55911,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(strings_wide); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(printing_held); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
@@ -56078,18 +56197,20 @@ static int check_model(const ManyanOptions *o) {
     /* TLC extends the root with the module of each -postCondition, and -dumpTrace json's */
     /* each -dumpTrace's format and file, json's of dump_trace first */
     const char *traces[8];
-    int ntraces = 0;
+    int ntraces = 0, given[4] = {1, 1, 1, 1};   /* the times each was */
     if (o->dump_trace) traces[ntraces++] = "json", traces[ntraces++] = o->dump_trace;
-    for (const char *const *p = o->dump_traces; p && p[0] && p[1] && ntraces < 8; p += 2) {
+    for (const char *const *p = o->dump_traces; p && p[0] && p[1]; p += 2) {
         /* TLC reads the format in any case */
         const char *format = !strcasecmp(p[0], "json") ? "json" : !strcasecmp(p[0], "tla") ? "tla" : NULL;
-        int again = 0;
-        for (int k = 0; k < ntraces; k += 2) again |= format && !strcmp(traces[k], format);
-        if (again || !format) {
-            fprintf(stderr, "manyan: -dumpTrace writes json or tla, each once, not %s\n", p[0]);
+        if (!format) {
+            fprintf(stderr, "manyan: -dumpTrace writes json or tla, not %s\n", p[0]);
             return MANYAN_ERROR;
         }
-        traces[ntraces++] = format, traces[ntraces++] = p[1];
+        int k = 0;
+        while (k < ntraces && strcmp(traces[k], format)) k += 2;
+        traces[k] = format, traces[k + 1] = p[1];   /* as TLC, a format's last file, written once for each time */
+        if (k == ntraces) ntraces += 2;
+        else given[k / 2]++;
     }
     for (int k = 1; k < ntraces; k += 2) io_files[nio_files++] = traces[k];
     int extra = ntraces / 2 + 2;   /* and -loadTrace's and -validateTrace's */
@@ -56163,7 +56284,7 @@ static int check_model(const ManyanOptions *o) {
         char file[64];
         snprintf(file, sizeof file, "%sFile", m);
         cfg_add("CONSTANT", intern(file), '=', mk_str(intern(traces[k + 1])), 0, 0, NULL);
-        cfg_add("POSTCONDITION", intern(m), 0, NULL, 0, intern(m), NULL);
+        for (int n = 0; n < given[k / 2]; n++) cfg_add("POSTCONDITION", intern(m), 0, NULL, 0, intern(m), NULL);
     }
     if (o->load_trace) {   /* as TLC, a constraint of _JsonTrace, the file its constant, and its view but for the configuration's */
         int m = intern("_JsonTrace"), view = 0;
