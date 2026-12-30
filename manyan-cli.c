@@ -440,6 +440,18 @@ static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) {
     return i < j->n ? j->v[i] : NULL;
 }
 
+/* The i-th of j's values, i within them. */
+__unsafe static CliJson *cli_json_at(const CliJson *j, int i) {
+    if (i < 0 || i >= j->n) fputs("manyan: no such JSON value\n", stderr), exit(MANYAN_ERROR);
+    return __unsafe_forge_bidi_indexable(CliJson *__single *, j->v, sizeof *j->v * (size_t)j->n)[i];
+}
+
+/* The key of an object's i-th value. */
+__unsafe static const char *__null_terminated cli_json_key(const CliJson *j, int i) {
+    if (j->kind != 'o' || i < 0 || i >= j->n) fputs("manyan: no such JSON key\n", stderr), exit(MANYAN_ERROR);
+    return cli_string(j->keys[i]->s);
+}
+
 static const char *__null_terminated _Nullable cli_json_str(CliJson *_Nullable j, const char *key) {
     CliJson *v = cli_json_get(j, key);
     return v && v->kind == 's' ? cli_string(v->s) : NULL;
@@ -1900,13 +1912,19 @@ static int tl_member_at(const TlWorkspace *w, const char *path) {
 
 typedef struct {
     int member;                                   /* 1 + the member a "path" names, or 0 */
-    const char *name, *git, *how, *spec, *by;   /* how: version, tag or commit */
-    CliJson *files;                                  /* the dependency's "modules" */
-    char *commit, *tag;
+    const char *__null_terminated name, *__null_terminated git, *__null_terminated how, *__null_terminated spec, *__null_terminated by;   /* how: version, tag or commit */
+    CliJson *_Nullable files;                        /* the dependency's "modules" */
+    const char *__null_terminated _Nullable commit, *__null_terminated _Nullable tag;
     long long version[3];
 } TlReq;
 
-typedef struct { TlReq *v; int n; } TlReqs;
+typedef struct { TlReq *__counted_by(n) v; int n; } TlReqs;
+__unsafe static void tl_add_req(TlReqs *q, TlReq r) {
+    size_t size = sizeof *q->v * (size_t)(q->n + 1);
+    TlReq *v = __unsafe_forge_bidi_indexable(TlReq *, cli_realloc(q->v, size), size);
+    v[q->n] = r;
+    q->v = v, q->n++;
+}
 
 static void tl_check_name(const char *name, const char *by) {
     if (!isalnum((unsigned char)*name) || name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")])
@@ -1955,12 +1973,12 @@ static TlReq tl_dependency(const char *name, CliJson *d, const char *by, int loc
 
 /* The requirements of manifest's table of this key. */
 static void tl_require(TlReqs *q, CliJson *manifest, const char *key, const char *by, int local, const TlWorkspace *w, int from) {
-    CliJson *deps = cli_json_get(manifest, key);
+    CliJson *_Nullable deps = cli_json_get(manifest, key);
     if (deps && deps->kind != 'o') tl_die("%s: \"%s\" is not an object", by, key);
     for (int i = 0; deps && i < deps->n; i++) {
-        q->v = cli_realloc(q->v, sizeof *q->v * (size_t)(q->n + 1));
-        q->v[q->n++] = cli_json_get(deps->v[i], "path") ? tl_path_dependency(w, from, deps->keys[i]->s, deps->v[i], by)
-                                                    : tl_dependency(deps->keys[i]->s, deps->v[i], by, local);
+        CliJson *__single d = cli_json_at(deps, i);
+        const char *__null_terminated name = cli_json_key(deps, i);
+        tl_add_req(q, cli_json_get(d, "path") ? tl_path_dependency(w, from, name, d, by) : tl_dependency(name, d, by, local));
     }
 }
 
@@ -1998,10 +2016,23 @@ static void tl_take(TlReq *q) {
 
 /* path, dir and version: a member's, taken by path: from the root ("." the
    root), as a prefix, and as its manifest says. */
-typedef struct { const char *name, *git; char *commit, *tag; char **files; int nfiles; char hash[72]; CliBuf *text;
-                 const char *path, *dir, *version; } TlPackage;
+typedef struct { const char *__null_terminated name, *__null_terminated git, *__null_terminated commit, *__null_terminated _Nullable tag;
+                 const char *__null_terminated *__counted_by(nfiles) files; int nfiles; char hash[72]; CliBuf *_Nullable text;
+                 const char *__null_terminated _Nullable path, *__null_terminated _Nullable dir, *__null_terminated _Nullable version; } TlPackage;
 
-typedef struct { TlPackage *v; int n; } TlPackages;
+typedef struct { TlPackage *__counted_by(n) v; int n; } TlPackages;
+__unsafe static TlPackage *tl_add_package(TlPackages *ps, TlPackage p) {
+    size_t size = sizeof *ps->v * (size_t)(ps->n + 1);
+    TlPackage *v = __unsafe_forge_bidi_indexable(TlPackage *, cli_realloc(ps->v, size), size);
+    v[ps->n] = p;
+    ps->v = v, ps->n++;
+    return &v[ps->n - 1];
+}
+/* The text of p's k-th file, which tl_read_blobs made room for. */
+__unsafe static CliBuf *tl_text(const TlPackage *p, int k) {
+    if (!p->text || k < 0 || k >= p->nfiles) tl_die("%s: no such file", p->name);
+    return &p->text[k];
+}
 
 static void tl_conflict(const TlReqs *q, const char *name) {
     fprintf(stderr, "tlasm: conflicting requirements for %s:\n", name);
@@ -2024,26 +2055,34 @@ static int tl_ends(const char *s, const char *end) {
     return n > k && !strcmp(s + n - k, end);
 }
 
-static int tl_by_name(const void *a, const void *b) {
+__unsafe static int tl_by_name(const void *a, const void *b) {
     return strcmp(tl_name(*(char *const *)a), tl_name(*(char *const *)b));
 }
+
+__unsafe static void tl_push_file(TlPackage *p, const char *__null_terminated path) {
+    size_t size = sizeof *p->files * (size_t)(p->nfiles + 1);
+    const char *__null_terminated *v = __unsafe_forge_bidi_indexable(const char *__null_terminated *, cli_realloc((void *)p->files, size), size);
+    v[p->nfiles] = path;
+    p->files = v, p->nfiles++;
+}
+__unsafe static void tl_sort_files(TlPackage *p) { qsort((void *)p->files, (size_t)p->nfiles, sizeof *p->files, tl_by_name); }
 
 /* A module of p's, or another file of its "files". */
 static void tl_add_file(TlPackage *p, const char *path) {
     if (!tl_file(path) || (tl_ends(path, ".tla") && !tl_module_file(path))) tl_die("%s: not a file's path: %s", p->name, path);
-    p->files = cli_realloc(p->files, sizeof *p->files * (size_t)(p->nfiles + 1));
-    p->files[p->nfiles++] = cli_strdup(path);
+    tl_push_file(p, cli_string(cli_strdup(path)));
 }
 
 /* The files p gives: the dependency's "modules", its manifest's, or those
    of its modules/ directory or else its root. */
 static void tl_files(TlPackage *p, CliJson *given) {
     TlRepo *r = p->path ? NULL : tl_repo(p->git);
-    CliJson *m = p->path ? tl_peek(p->dir) : tl_manifest(r, p->commit), *files = cli_json_get(m, "files");
+    CliJson *_Nullable m = p->path ? tl_peek(p->dir) : tl_manifest(r, p->commit), *_Nullable files = cli_json_get(m, "files");
     if (!given) given = cli_json_get(m, "modules");
     if (given) {
         for (int i = 0; given->kind == 'a' && i < given->n; i++) {
-            const char *path = given->v[i]->kind == 's' ? given->v[i]->s : "";
+            CliJson *__single g = cli_json_at(given, i);
+            const char *__null_terminated path = g->kind == 's' ? cli_string(g->s) : "";
             if (!tl_module_file(path)) tl_die("%s: not a module's path: %s", p->name, path);
             tl_add_file(p, path);
         }
@@ -2083,11 +2122,12 @@ static void tl_files(TlPackage *p, CliJson *given) {
     if (!p->nfiles) tl_die("%s: %s gives no module: no \"modules\", and no .tla file in modules/ or its root", p->name, p->git);
     /* a package's other files come with it, whatever modules are taken */
     for (int i = 0; files && i < files->n; i++) {
-        const char *path = files->kind == 'a' && files->v[i]->kind == 's' ? files->v[i]->s : "";
+        CliJson *__single _Nullable f = files->kind == 'a' ? cli_json_at(files, i) : NULL;   /* a string's n is its length */
+        const char *__null_terminated path = f && f->kind == 's' ? cli_string(f->s) : "";
         if (!tl_file(path) || tl_ends(path, ".tla")) tl_die("%s: \"files\" lists what is not a module's: %s", p->name, path);
         tl_add_file(p, path);
     }
-    qsort(p->files, (size_t)p->nfiles, sizeof *p->files, tl_by_name);
+    tl_sort_files(p);
 }
 
 /* The standard's hash of p's files' text. */
@@ -2096,7 +2136,7 @@ static void tl_hash(TlPackage *p, char hash[72]) {
     put_string(&lines, "");
     for (int i = 0; i < p->nfiles; i++) {
         char hex[65];
-        tl_sha256(p->text[i].s, p->text[i].n, hex);
+        tl_sha256(tl_text(p, i)->s, tl_text(p, i)->n, hex);
         put_format(&lines, "%s  %s\n", hex, tl_name(p->files[i]));
     }
     strcpy(hash, "sha256:");
@@ -2109,14 +2149,14 @@ static void tl_read_blobs(TlPackage *p) {
         for (int i = 0; i < p->nfiles; i++) {
             char *path = tl_cat("%s%s", p->dir, p->files[i]);
             struct stat st;
-            if (lstat(path, &st) || !S_ISREG(st.st_mode) || !(p->text[i].s = cli_read_file(path))) tl_die("%s: %s is not a file of %s", p->name, p->files[i], p->path);
-            p->text[i].n = cli_read_size;
+            if (lstat(path, &st) || !S_ISREG(st.st_mode) || !(tl_text(p, i)->s = cli_read_file(path))) tl_die("%s: %s is not a file of %s", p->name, p->files[i], p->path);
+            tl_text(p, i)->n = cli_read_size;
         }
         return;
     }
     TlRepo *r = tl_repo(p->git);
     for (int i = 0; i < p->nfiles; i++)
-        if (!tl_blob(r, p->commit, p->files[i], &p->text[i])) tl_die("%s: %s is not in %s at %s", p->name, p->files[i], p->git, p->commit);
+        if (!tl_blob(r, p->commit, p->files[i], tl_text(p, i))) tl_die("%s: %s is not in %s at %s", p->name, p->files[i], p->git, p->commit);
 }
 
 /* The packages the manifest's dependencies take (docs/tlasm.md, Resolution). */
@@ -2138,7 +2178,7 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
         int seen = 0;
         for (int k = 0; k < i; k++) seen |= !strcmp(q.v[k].name, a->name) && !strcmp(q.v[k].commit, a->commit);
         if (seen || a->member) continue;   /* a member's are already in */
-        CliJson *m = tl_manifest(tl_repo(a->git), a->commit);
+        CliJson *_Nullable m = tl_manifest(tl_repo(a->git), a->commit);
         const char *name = cli_json_str(m, "name");
         if (name && strcmp(name, a->name)) tl_die("%s requires %s of %s, whose tlasm.json names it %s", a->by, a->name, a->git, name);
         if (m) tl_require(&q, m, "dependencies", tl_cat("%s %.*s", a->name, a->tag ? 64 : 12, a->tag ? a->tag : a->commit), !strncmp(a->git, "file://", 7), w, -1);
@@ -2150,7 +2190,7 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
         for (int k = 0; k < i; k++) first &= !!strcmp(q.v[k].name, name);
         if (!first) continue;
         TlReq *pin = NULL, *top = NULL;
-        CliJson *files = NULL;
+        CliJson *_Nullable files = NULL;
         for (int k = i; k < q.n; k++) {
             TlReq *a = &q.v[k];
             if (strcmp(a->name, name)) continue;
@@ -2162,7 +2202,7 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
             else if (a->files && k >= nroot && !tl_same(a->files, files) && !(i < nroot && q.v[i].files)) tl_conflict(&q, name);
         }
         TlReq *s = pin ? pin : top;
-        char *tag = s->tag;
+        const char *__null_terminated _Nullable tag = s->tag;
         for (int k = i; pin && k < q.n; k++)   /* of the tags that pin the commit, one whatever the order */
             if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "tag") && (!tag || strcmp(q.v[k].tag, tag) < 0)) tag = q.v[k].tag;
         if (pin && top) {   /* a version tag of the pinned commit that satisfies every range */
@@ -2180,9 +2220,7 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
         } else
             for (int k = i; top && k < q.n; k++)
                 if (!strcmp(q.v[k].name, name) && !tl_in_range(q.v[k].spec, top->version)) tl_conflict(&q, name);
-        ps.v = cli_realloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
-        TlPackage *p = &ps.v[ps.n++];
-        *p = (TlPackage){.name = name, .git = s->git, .commit = s->commit, .tag = tag};
+        TlPackage *p = tl_add_package(&ps, (TlPackage){.name = name, .git = s->git, .commit = s->commit, .tag = tag});
         if (s->member) p->path = s->spec, p->dir = tl_dir(w, w->v[s->member - 1].rel), p->version = cli_json_str(w->v[s->member - 1].manifest, "version");
         tl_files(p, files);
     }
@@ -2191,31 +2229,33 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
 
 static TlPackages tl_locked(CliJson *lock, const char *root) {
     TlPackages ps = {0};
-    CliJson *all = cli_json_get(lock, "packages");
+    CliJson *_Nullable all = cli_json_get(lock, "packages");
     /* one badly merged or edited by hand may have no package for what it
        requires: installed as it is, it would remove modules (#1508) */
     static const char *const tables[] = {"requires", "devRequires"};
-    CliJson *members = cli_json_get(lock, "members");   /* a workspace's require theirs there */
+    CliJson *_Nullable members = cli_json_get(lock, "members");   /* a workspace's require theirs there */
     int nmembers = members && members->kind == 'o' ? members->n : 0;
     for (int m = -1; m < nmembers; m++)
         for (int k = 0; k < 2; k++) {
-            CliJson *t = cli_json_get(m < 0 ? lock : members->v[m], tables[k]);
+            CliJson *_Nullable t = cli_json_get(m < 0 ? lock : cli_json_at(members, m), tables[k]);
             for (int i = 0; t && t->kind == 'o' && i < t->n; i++)
-                if (!cli_json_get(all, t->keys[i]->s)) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", t->keys[i]->s);
+                if (!cli_json_get(all, cli_json_key(t, i))) tl_die("tlasm.lock: no package for %s, which it requires; delete tlasm.lock and run manyan -sync", cli_json_key(t, i));
         }
     for (int i = 0; all && all->kind == 'o' && i < all->n; i++) {
-        CliJson *j = all->v[i], *files = cli_json_get(j, "files");
-        const char *git = cli_json_str(j, "git"), *commit = cli_json_str(j, "commit"), *hash = cli_json_str(j, "hash"), *path = cli_json_str(j, "path");
+        CliJson *__single j = cli_json_at(all, i), *__single _Nullable files = cli_json_get(j, "files");
+        const char *__null_terminated _Nullable git = cli_json_str(j, "git"), *__null_terminated _Nullable commit = cli_json_str(j, "commit"), *__null_terminated _Nullable hash = cli_json_str(j, "hash"), *__null_terminated _Nullable path = cli_json_str(j, "path");
         int bad = !hash || !files || files->kind != 'a' || strlen(hash) != 71;
         if (path) bad |= strcmp(path, ".") && !tl_file(path);
         else bad |= !git || !commit || !tl_url(git, 1) || strlen(commit) < 40 || commit[strspn(commit, "0123456789abcdef")];
-        if (bad) tl_die("tlasm.lock: a bad entry for %s", all->keys[i]->s);
-        ps.v = cli_realloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
-        TlPackage *p = &ps.v[ps.n++];
+        if (bad) tl_die("tlasm.lock: a bad entry for %s", cli_json_key(all, i));
         if (path) git = commit = tl_cat("path:%s", path);
-        *p = (TlPackage){.name = all->keys[i]->s, .git = git, .commit = cli_strdup(commit), .tag = cli_json_str(j, "tag") ? cli_strdup(cli_json_str(j, "tag")) : NULL};
+        const char *__null_terminated _Nullable tag = cli_json_str(j, "tag");
+        TlPackage *p = tl_add_package(&ps, (TlPackage){.name = cli_json_key(all, i), .git = git, .commit = cli_string(cli_strdup(commit)), .tag = tag ? cli_string(cli_strdup(tag)) : NULL});
         if (path) p->path = path, p->dir = strcmp(path, ".") ? tl_cat("%s%s/", root, path) : root, p->version = cli_json_str(j, "version");
-        for (int k = 0; k < files->n; k++) tl_add_file(p, files->v[k]->kind == 's' ? files->v[k]->s : "");
+        for (int k = 0; k < files->n; k++) {
+            CliJson *__single f = cli_json_at(files, k);
+            tl_add_file(p, f->kind == 's' ? cli_string(f->s) : "");
+        }
         strcpy(p->hash, hash);
     }
     return ps;
@@ -2351,7 +2391,7 @@ static int tl_installed(const char *dir, const char *root, TlPackages ps) {
             int linked = fd >= 0 && p.path && tl_is_link(fd, name, tl_link_to(&p, p.files[k]));
             if (p.path) same = linked || (fd >= 0 && !tl_symlinked(fd, name) && tl_no_links(fd));
             else same = fd >= 0 && !tl_symlinked(fd, name);
-            if (same && (p.text[k].s = tl_read_at(fd, name, linked))) p.text[k].n = cli_read_size;
+            if (same && (tl_text(&p, k)->s = tl_read_at(fd, name, linked))) tl_text(&p, k)->n = cli_read_size;
             else same = 0;
         }
         char hash[72];
@@ -2900,11 +2940,6 @@ __unsafe static void bk_add(BkList *l, BkChecker c) {
     BkChecker *v = __unsafe_forge_bidi_indexable(BkChecker *, cli_realloc(l->v, size), size);
     v[l->n] = c;
     l->v = v, l->n++;
-}
-/* The i-th of j's values, i within them. */
-__unsafe static CliJson *cli_json_at(const CliJson *j, int i) {
-    if (i < 0 || i >= j->n) bk_die("no such JSON value");
-    return __unsafe_forge_bidi_indexable(CliJson *__single *, j->v, sizeof *j->v * (size_t)j->n)[i];
 }
 
 #if defined(__GNUC__)
@@ -3525,6 +3560,19 @@ static int bk_exec(const char *__null_terminated _Nullable *__counted_by(cap) ar
    dir names itself, as tlasm.lock lists them, in name order, each after a
    ':'. A package those depend on adds none: a project sees what Java it
    runs. */
+/* Some file names, in order once sorted. */
+typedef struct { const char *__null_terminated *__counted_by(n) v; int n; } TlNames;
+__unsafe static void tl_add_name(TlNames *names, const char *__null_terminated name) {
+    size_t size = sizeof *names->v * (size_t)(names->n + 1);
+    const char *__null_terminated *v = __unsafe_forge_bidi_indexable(const char *__null_terminated *, cli_realloc((void *)names->v, size), size);
+    v[names->n] = name;
+    names->v = v, names->n++;
+}
+__unsafe static void tl_sort_names(TlNames *names) { qsort((void *)names->v, (size_t)names->n, sizeof *names->v, tl_by_name); }
+__unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i) {
+    if (i < 0 || i >= w->n) tl_die("no such workspace member");
+    return w->v[i].manifest;
+}
 static char *bk_jars(const char *dir) {
     char *root = manyan_tlasm_root(dir);
     if (!root) return "";
@@ -3532,23 +3580,22 @@ static char *bk_jars(const char *dir) {
     if (!text || !manifest_text) return "";
     TlPackages ps = tl_locked(tl_parse(text, "tlasm.lock"), root);
     TlWorkspace w = tl_workspace(root, tl_parse(manifest_text, "tlasm.json"));
-    char **jars = NULL;
-    int n = 0;
+    TlNames jars = {0};
     for (int i = 0; i < ps.n; i++) {
         int named = 0;
-        for (int m = 0; m < 2 * w.n; m++) named |= !!cli_json_get(cli_json_get(w.v[m / 2].manifest, m % 2 ? "devDependencies" : "dependencies"), ps.v[i].name);
+        for (int m = 0; m < 2 * w.n; m++) named |= !!cli_json_get(cli_json_get(tl_manifest_of(&w, m / 2), m % 2 ? "devDependencies" : "dependencies"), ps.v[i].name);
         if (!named) continue;
         for (int k = 0; k < ps.v[i].nfiles; k++)
-            if (tl_ends(ps.v[i].files[k], ".jar")) jars = cli_realloc(jars, sizeof *jars * (size_t)(n + 1)), jars[n++] = ps.v[i].files[k];
+            if (tl_ends(ps.v[i].files[k], ".jar")) tl_add_name(&jars, ps.v[i].files[k]);
     }
-    if (!n) return "";
+    if (!jars.n) return "";
     char *modules = tl_cat("%stlasm_modules", root);
     if (!tl_installed(modules, root, ps)) bk_die("tlasm_modules does not match tlasm.lock; run manyan -sync");
-    qsort(jars, (size_t)n, sizeof *jars, tl_by_name);
+    tl_sort_names(&jars);
     CliBuf path = {0};
-    for (int i = 0; i < n; i++) {
-        if (strchr(modules, ':') || strchr(tl_name(jars[i]), ':')) bk_die("a class path cannot hold %s/%s", modules, tl_name(jars[i]));
-        put_format(&path, ":%s/%s", modules, tl_name(jars[i]));
+    for (int i = 0; i < jars.n; i++) {
+        if (strchr(modules, ':') || strchr(tl_name(jars.v[i]), ':')) bk_die("a class path cannot hold %s/%s", modules, tl_name(jars.v[i]));
+        put_format(&path, ":%s/%s", modules, tl_name(jars.v[i]));
     }
     return path.s;
 }
