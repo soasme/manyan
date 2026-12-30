@@ -2,14 +2,17 @@
 # Cygwin's build is the one with tlasm: MinGW's cannot fork and has none.
 name: windows-tlasm
 
+# Not on a pull request (a Windows runner is one of GitHub's few): main and a
+# manual run build it, and the release's windows job does before a tag.
 on:
-  pull_request:
+  workflow_dispatch:
+  push:
     branches: [main]
     paths: [manyan-cli.c, tests/tlasm.py, "specs/tlasm/**", .github/workflows/windows-tlasm.yml]
 
 concurrency:
-  group: windows-tlasm-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: windows-tlasm-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read

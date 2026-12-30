@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 manyan = os.path.abspath(sys.argv[1])
 
