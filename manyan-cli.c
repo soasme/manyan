@@ -624,7 +624,7 @@ static void end_as_signalled(void) {
 #endif
 
 /* Where tlasm, having got the signal, ends: its scratch directory removed. */
-static void cli_ended(void) {
+static void cli_end_if_signalled(void) {
 #if !defined _WIN32 && !defined __EMSCRIPTEN__
     if (ending && !cleaning) cleaning = 1, manyan_end_by(ending);
 #endif
@@ -664,7 +664,7 @@ static int run_program(char **argv, CliBuf *out, int errors) {
     int status = 0;
     if (pid < 0) return MANYAN_ERROR;
     while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) return MANYAN_ERROR;
-    cli_ended();
+    cli_end_if_signalled();
     return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
 }
 #endif
@@ -1144,7 +1144,7 @@ static int cli_fetch(const char *url, const char *file, int local, const char *a
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, fetch_ending);
     CURLcode code = curl_easy_perform(curl);
-    cli_ended();
+    cli_end_if_signalled();
     long answer = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &answer);
     cli_missing = code == CURLE_FILE_COULDNT_READ_FILE || (code == CURLE_HTTP_RETURNED_ERROR && answer == 404);
@@ -3603,7 +3603,7 @@ static int run(int argc, char **argv) {
     if (argc >= 2 && !strncmp(argv[1], "-backend", 8)) return bk_command(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) {
         int status = tlasm_command(argc, argv);
-        cli_ended();
+        cli_end_if_signalled();
         return status;
     }
     ManyanOptions o;
