@@ -83,7 +83,7 @@ theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args))
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
   | call _ hargs hsets hnames hlam hk hfR hfs => exact ⟨⟨hargs, hsets, hnames⟩, hlam, hk, hfR, hfs⟩
-  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
+  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ | eqSets ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
   | subSet => exact absurd (reserved_of_core (by decide)) hf
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
   | preSet ho _ => exact absurd (by rcases ho with rfl | rfl | rfl <;> decide) hf
@@ -132,7 +132,7 @@ theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {w : World} (hw : w.
   intro ho
   rw [lookup_eq, hw] at hl
   rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
     ⟨_, _, _, _, _, _, _, h1, -⟩
   · exact hn ho
   all_goals rw [hl] at h1; cases h1
@@ -146,7 +146,7 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   cases ce with
   | op _ hargs => exact hargs
   | call ho _ => exact absurd ho hO
-  | memSet ho' _ _ | eqSet ho' _ _ | eqFcn ho' _ _ | eqPart ho' _ _ | memPart ho' _ _ => rcases ho' with rfl | rfl <;> simp at hm
+  | memSet ho' _ _ | eqSet ho' _ _ | eqFcn ho' _ _ | eqPart ho' _ _ | memPart ho' _ _ | eqSets ho' _ _ => rcases ho' with rfl | rfl <;> simp at hm
   | subSet => simp at hm
   | pre _ hargs => exact hargs
   | preSet ho => rcases ho with rfl | rfl | rfl <;> simp at hm
@@ -161,7 +161,7 @@ theorem Core.act_inv {O R o} {a v : Expr} (ce : Core θ O R (.op o [a, v])) (hO 
     Core θ O R a ∧ (Core θ O R v ∨ ∃ x ∈ ["Nat", "Int", "STRING"], v = .name x) := by
   cases ce with
   | op ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
-  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' | memPart ho' => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
+  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' | memPart ho' | eqSets ho' => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
   | pre ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
   | call ho' _ => exact absurd ho' hO
   | subSet | appSelf | appMap | appFcn => simp at ho
@@ -174,7 +174,7 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   cases ce with
   | op ho _ => exact .inl ho
   | call ho _ => exact absurd ho hO
-  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ => exact .inl (by rcases ho with rfl | rfl <;> decide)
+  | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ | eqSets ho _ _ => exact .inl (by rcases ho with rfl | rfl <;> decide)
   | subSet => exact .inl (by decide)
   | pre ho _ => exact .inr (.inl ho)
   | preSet ho _ => exact .inr (.inl (by rw [List.length_singleton]; rcases ho with rfl | rfl | rfl <;> decide))
@@ -193,7 +193,7 @@ theorem Core.set_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
   | memSet _ ca cs => exact .inl ⟨ca, cs⟩
   | memPart _ cp _ => exact .inr cp
   | pre _ hargs => exact .inl ⟨hargs a (by simp), .core (hargs S (by simp))⟩
-  | eqSet ho' | eqFcn ho' | eqPart ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
+  | eqSet ho' | eqFcn ho' | eqPart ho' | eqSets ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => exact absurd ho (by decide)
 
 /-- `a \subseteq S`: `a` and `S` of the fragment's sets. -/
@@ -204,12 +204,13 @@ theorem Core.sub_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
   | call ho' _ => exact absurd ho' hO
   | subSet ca cs => exact ⟨ca, cs⟩
   | pre _ hargs => exact ⟨.core (hargs a (by simp)), .core (hargs S (by simp))⟩
-  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' | memPart ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
+  | memSet ho' | eqSet ho' | eqFcn ho' | eqPart ho' | memPart ho' | eqSets ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
   | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => exact absurd ho (by decide)
 
-/-- `a = b` and `a # b`: both of the fragment, or both of its sets, or both of its functions, or both
-of its tuples and records of set expressions. -/
-theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "=" ∨ o = "#") :
+/-- `a = b` and `a # b`, where `a` is no set of set expressions: both of the fragment, or both of its sets, or both of
+its functions, or both of its tuples and records of set expressions. -/
+theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "=" ∨ o = "#")
+    (hs : ¬ SetsE θ O R a) :
     (Core θ O R a ∧ Core θ O R b) ∨ (SetE θ O R a ∧ SetE θ O R b) ∨ (FcnE θ O R a ∧ FcnE θ O R b) ∨
       (PartL θ O R a ∧ PartL θ O R b) := by
   cases ce with
@@ -218,6 +219,7 @@ theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO :
   | eqSet _ ca cb => exact .inr (.inl ⟨ca, cb⟩)
   | eqFcn _ ca cb => exact .inr (.inr (.inl ⟨ca, cb⟩))
   | eqPart _ ca cb => exact .inr (.inr (.inr ⟨ca, cb⟩))
+  | eqSets _ ca _ => exact absurd ca hs
   | pre ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
   | memSet ho' | memPart ho' => rcases ho with rfl | rfl <;> rcases ho' with h | h <;> exact absurd h (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => rcases ho with h | h <;> exact absurd h (by decide)
@@ -243,7 +245,7 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
       rw [hw] at hl
       rcases hr.lookup hy with ⟨h1, h2, -⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
         ⟨_, _, _, _, -, -, -, hx⟩ | ⟨_, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, _, -, -, -, -, -, hx, -⟩ |
-        ⟨_, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+        ⟨_, _, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
       · rw [hl, h1] at hg
         simp only [tie_w] at hg
         split at hg
@@ -272,7 +274,7 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
@@ -318,7 +320,7 @@ theorem name_expr {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N
   rw [lookup_eq, hw] at hl
   rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d', ρ₁, ρ₀', h1, h2, cd, r0, -⟩ |
     ⟨_, _, _, _, -, -, -, hx⟩ | ⟨_, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, _, -, -, -, -, -, hx, -⟩ |
-    ⟨_, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+    ⟨_, _, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
   · rw [hl] at h1; cases h1
   · rw [hl] at h1; cases h1
   · rw [hl] at h1; cases h1
@@ -334,7 +336,7 @@ theorem name_op_nil {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w
   rw [lookup_eq, hw] at hl
   rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
     ⟨_, _, _, _, -, -, -, hx⟩ | ⟨_, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, _, -, -, -, -, -, hx, -⟩ |
-    ⟨_, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+    ⟨_, _, _, _, _, _, _, _, -, -, -, -, hx, -⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
   all_goals first | (rw [hl] at h1; cases h1) | exact absurd hx (by assumption)
 
 omit h hι hv in
@@ -376,6 +378,17 @@ theorem PartE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : S
   | fcn _ _ _ _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
 
 omit h hι hv in
+/-- A set of set expressions names no variable. -/
+theorem SetsE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : Scope U} {e : Expr} {x : _root_.String}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cs : SetsE θ O R e)
+    (hg : (Gen.mk (tie Oracle.exec w n) s).target fuel ρ e = some x) : False := by
+  cases cs with
+  | lit _ =>
+    have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ "{}"
+    rw [hw, (hr.lookup_core (show "{}" ∈ coreOps by decide)).1] at hl
+    rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
+
+omit h hι hv in
 /-- So does a function of set expressions ref keeps unevaluated. -/
 theorem PartL.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : Scope U} {e : Expr} {x : _root_.String}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartL θ O R e)
@@ -414,7 +427,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         rw [hw] at hl
         rcases hr.lookup hy with ⟨-, -, hx⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
           ⟨ps, d, ρ₀, G, h1, -, hb, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hx⟩ |
-          ⟨_, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+          ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
         · exact absurd hyO hx
         · rw [hl, h1] at hg; cases hg
         · rw [hl, h1] at hg
@@ -455,7 +468,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
           have hf := hr.op_free hl.symm
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
             (by simpa using hlen)
@@ -558,7 +571,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
           rw [hl] at hl'
           rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨O₀, R₀, d', ρ₁, ρ₀', h1, h2, cd, r0, -⟩ |
             ⟨_, _, _, _, h1, -⟩ | ⟨O₀, R₀, d', ρ₁, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hx⟩ |
-            ⟨_, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+            ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
@@ -571,7 +584,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
           rw [hl] at hl'
           rcases hr.lookup hy with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps, _, _, _, h1, -, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hx⟩ |
-            ⟨_, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
+            ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, hx⟩
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
@@ -649,7 +662,7 @@ theorem den_var {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O
   cases ce with
   | name hy0 hy' _ _ =>
   rcases hr.lookup hy0 with ⟨-, h2, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
     ⟨_, _, _, _, _, _, _, h1, -⟩
   · have hb : y ≠ "BOOLEAN" := fun e => hv "BOOLEAN" (by simp) (e ▸ hy)
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hy'
@@ -734,7 +747,7 @@ theorem leaves_val {n} {s : Option State} : ∀ fuel (ρ : Env) (v : Expr) (xs :
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [hlk] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
@@ -922,7 +935,7 @@ theorem states_none (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl'] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
@@ -1058,10 +1071,11 @@ theorem states_none (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s
                 exact states_none n s hs m fuel t ρ a ts (by omega) hr ca ho hp hg hno
         next l r =>
           dsimp only at hg
-          have cs := ce.eq_inv (hr.not_op hw hl) (.inl rfl)
+          have cs0 := fun hn => ce.eq_inv (hr.not_op hw hl) (.inl rfl) hn
           refine byHolds (by rw [den_coreOp (by decide) (hr.lookup_core (by decide)).2]; exact isBool_eq) fun hh => ?_
           split at hg
           next x hx =>
+            have cs := cs0 (fun cl => cl.not_target hw hr hx)
             split at hg
             next => exact guard hh hg
             next hnone =>
@@ -1479,7 +1493,7 @@ theorem states_ok (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 
           obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
+            ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl'] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, -⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
@@ -1563,9 +1577,10 @@ theorem states_ok (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 
               · exact states_ok n s hs fuel t ρ a ts hr ca hp hg
         next l r =>
           dsimp only at hg
-          have cs := ce.eq_inv (hr.not_op hw hl) (.inl rfl)
+          have cs0 := fun hn => ce.eq_inv (hr.not_op hw hl) (.inl rfl) hn
           split at hg
           next x hx =>
+            have cs := cs0 (fun cl => cl.not_target hw hr hx)
             split at hg
             next => exact guard hg
             next hnone =>

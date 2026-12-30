@@ -223,9 +223,12 @@ instantiated module declares are not checked.
 `I!D` is `D` with the
 substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
 `I(k) == INSTANCE N WITH v <- e` with `p` for `k`. A standard
-module's operator `N` uses is `unknown` where the instancing module
-defines or declares one of that name, which `I!D` would take for it
-(`InstStd`). But an `ENABLED`,
+module's operator `N` uses is still that operator where the root module
+defines or declares one of that name (`InstStd`, `InstStdConst`,
+`InstStdExt`): the root's is read as `$user!x`, as `userOps` reads a definition of one,
+and the configuration's `x <- D` as `$user!x <- D`. It is `unknown` where an instanced
+module has such a name itself, or the configuration names it `[M] x`, or an earlier
+instance defines it. But an `ENABLED`,
 `WF_v` or `SF_v` of `N` is as Specifying Systems (§17.5.3, §17.8) has
 `I!(ENABLED A)`: `N`'s definitions expanded, each *primed* occurrence of
 `v` in `A` (under `'`, `UNCHANGED`, or `[A]_v`'s `v`) is a next value
@@ -387,10 +390,12 @@ model, `F` and `G` read by `tden`, where `whileOk?` covers them;
 `tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`). Where that gives no
 answer (another form, a `CONSTRAINT`, an `F` no state satisfies), an
 unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
-`model_whilePlus_of_property`), and is unknown otherwise.
+`model_whilePlus_of_property`; a `CASE` of temporal formulas in `G`, its guards found to leave no value
+open at each step the search reaches, `tests/ref/ArrowCase`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
-of a specification is of its own conjuncts (`mkModel_fairness`), so of
+of a specification is of the conjuncts of the parts TLC splits it into at `/\`
+(`mkModel_fairness`), so of
 every behavior that satisfies the specification, so defined, where
 `tsemOk?` covers the specification too (`model_property_holds_spec`).
 And where the model's initial atoms and actions have no `ENABLED` at
@@ -1258,8 +1263,9 @@ or set ref keeps unevaluated (`tests/ref`):
   and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
   `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
-  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == ...`,
-  `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values), and
+  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == IF n = 0 ...`, or by strong recursion,
+  `fib[n \in Nat] == IF n < 2 THEN n ELSE fib[n - 1] + fib[n - 2]`: `f` applied only at `n - j`, `1 <= j <= c`, below
+  `IF n < c`; `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values, `natRecK_fix`), and
   `model_assume_lazy` is `model_assume_holds` for it (`assumeReport`'s second branch, a plain `proved`, not `as
   written`: the module as written is not read). `model_invariant_lazy` is `model_invariant_holds` for an invariant
   `invL?` accepts (`lazyE?` of it, or of the body of a name for it), the same conclusion, differing only in that premise;
@@ -1280,10 +1286,12 @@ or set ref keeps unevaluated (`tests/ref`):
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
-  Open: an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  `<<e1, ..., en>>[a]` of elements that are functions kept unevaluated (`tupleAt?`, `lazyE_tuple_rep`, `app_keyed_lrep`; `FragTupleApp`
+  Outside) is read. Open: a record's field of one (`FragRecApp`), and a `LET`-bound one (no `lazyE?` case for an operator's body);
+  an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
-  definition's or `f[a]`'s (only `\in DOMAIN f`); `=` of a function kept unevaluated and a tuple (`FragPartLazy` OutsideApart): `LRep.eq_fcn` has it, but
-  needs both operands known to be functions, which an `LRep` of a value written out does not say. The
+  definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
+  (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
   same-expression `=` is limited to a function literal (`fcnLit`): it would also prove `FragPart` OutsideMember
   (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
@@ -1738,7 +1746,9 @@ What the proofs rest on but do not cover, each checked another way:
   mentions such a constant. Where `N` is a definition of the module,
   `N <- D` or `N = e`, the module as written is read without that
   definition, its name such a constant (`asWritten`,
-  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). An override of an operator of the language
+  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). A definition of an operator of the language or
+  of a standard module, `-. a == a + 100`, `IsFiniteSet(S) == ...`, is checked as the operator
+  `$user!-.` and each use of it that (`userOps`, `tests/ref/OpConst`). An override of an operator of the language
   with arguments, `Seq <- LimitedSeq`, is not yet. `manyan-sem proof` runs it, with or without a trace, on
   each assumption, invariant and next-state action and each expression
   of the model, and of each atom of a property and its

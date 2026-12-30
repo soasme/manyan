@@ -467,28 +467,36 @@ def pairs {α} : List α → List (α × α)
   | [] => []
   | a :: l => l.map (a, ·) ++ pairs l
 
-/-- `e` names `f` only as `f[x - 1]`, and binds neither. -/
-partial def Expr.predOnly (f x : String) : Expr → Bool
+/-- `e` names `f` only as `f[x - j]`, `1 <= j <= c`, and binds neither. -/
+partial def Expr.predOnly (f x : String) (c : Int) : Expr → Bool
   | .op "app" [.name g, a] =>
-    if g == f then (match a with | .op "-" [.name y, .int k] => y == x && k == 1 | _ => false)
-    else a.predOnly f x
+    if g == f then (match a with | .op "-" [.name y, .int k] => y == x && 1 ≤ k && k ≤ c | _ => false)
+    else a.predOnly f x c
   | .name g => g != f
-  | .op o args => o != f && args.all (·.predOnly f x)
-  | .bind _ y s b => y != f && y != x && s.predOnly f x && b.predOnly f x
-  | .lambda ps b => !ps.contains f && !ps.contains x && b.predOnly f x
-  | .record fs | .recordSet fs => fs.all (·.2.predOnly f x)
-  | .except g us => g.predOnly f x && us.all fun (p, v) => p.all (·.predOnly f x) && v.predOnly f x
-  | .letIn y ps d b => y != f && y != x && !ps.contains f && !ps.contains x && d.predOnly f x && b.predOnly f x
-  | .case arms o => arms.all (fun (p, a) => p.predOnly f x && a.predOnly f x) && o.all (·.predOnly f x)
+  | .op o args => o != f && args.all (·.predOnly f x c)
+  | .bind _ y s b => y != f && y != x && s.predOnly f x c && b.predOnly f x c
+  | .lambda ps b => !ps.contains f && !ps.contains x && b.predOnly f x c
+  | .record fs | .recordSet fs => fs.all (·.2.predOnly f x c)
+  | .except g us => g.predOnly f x c && us.all fun (p, v) => p.all (·.predOnly f x c) && v.predOnly f x c
+  | .letIn y ps d b => y != f && y != x && !ps.contains f && !ps.contains x && d.predOnly f x c && b.predOnly f x c
+  | .case arms o => arms.all (fun (p, a) => p.predOnly f x c && a.predOnly f x c) && o.all (·.predOnly f x c)
   | _ => true
 
-/-- The body of `f[x \in Nat] == IF x = 0 THEN a ELSE b`, `f` not in `a`
-and in `b` only as `f[x - 1]`: by recursion on the naturals, some
-function satisfies the definition. -/
+/-- How far below `x` a recursive function may look, if `g` is the guard `x = 0` (1) or `x < c` (`c`) of
+`IF g THEN a ELSE b`. -/
+def Expr.guardBound (x : String) : Expr → Option Int
+  | .op "=" [.name y, .int k] | .op "=" [.int k, .name y] => if y == x && k == 0 then some 1 else none
+  | .op "<" [.name y, .int k] => if y == x then some k else none
+  | _ => none
+
+/-- The body of `f[x \in Nat] == IF x = 0 THEN a ELSE b` (or `IF x < c`), `f` not in `a` and in `b` only as
+`f[x - j]`, `1 <= j <= c` (`c = 1` for `x = 0`): by strong recursion on the naturals, some function satisfies
+the definition. -/
 def Expr.byPred (x : String) : Expr → Bool
-  | .letIn f [] (.name "$self") (.op "IF" [.op "=" [.name y, .int k], a, b])
-  | .letIn f [] (.name "$self") (.op "IF" [.op "=" [.int k, .name y], a, b]) =>
-    y == x && k == 0 && !(a.uses.contains f) && b.predOnly f x
+  | .letIn f [] (.name "$self") (.op "IF" [g, a, b]) =>
+    match g.guardBound x with
+    | some c => !(a.uses.contains f) && b.predOnly f x c
+    | none => false
   | _ => false
 
 /-- Whether `e` mentions the name `x`, other than where it binds it
@@ -828,14 +836,14 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   -- `f[x \in S] == e` is `CHOOSE f : f = [x \in S |-> e]`: its values are
   -- TLA⁺'s only where some function satisfies the definition. Over an
   -- enumerated set, the values computed each make one; over `Nat`,
-  -- recursion on `n - 1` does. Over an enumerated set it is forced at
+  -- recursion on `n - j` below a bound `c` does. Over an enumerated set it is forced at
   -- once, at the current state alone (its next state gives no variable),
   -- so a next state not complete yet does not stop it.
   | .recfcn => match S with
     | .set _ => if σ.primed then do c.force (← keep (.fcn S x body ρ))
                 else c.force (.lazy (.fcn S x body ρ (.mk σ.cur (some []) false)))
     | .lazy .nat => if body.byPred x then keep (.fcn S x body ρ) else unknown
-        "a recursive function over Nat, not by recursion on n - 1: TLA⁺ gives it values only where some function satisfies its definition"
+        "a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition"
     | _ => unknown "a recursive function over a set not enumerated: TLA⁺ gives it values only where some function satisfies its definition"
   | .select => do tuple <$> (← seqArg S).filterM test
 

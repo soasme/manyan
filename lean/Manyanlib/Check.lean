@@ -134,11 +134,26 @@ built-in (`Nat <- NatOverride`), not as `substsAsDefs` makes of them. -/
 def writtenOverrides (cfg₀ : Config) (m : Module) (cfg : Config) : List (String × String) :=
   cfg₀.substs.filter fun p => !cfg.substs.contains p && !m.defs.any (·.1 == p.1) && !cfg.consts.any (·.1 == p.1)
 
+/-- `m` with each definition of an operator of the language or of a standard
+module (`-.`, `Head`, `IsFiniteSet`) that `cfg` does not name, as the
+operator `$user!-.`, each use of it that: the definition wins over the operator
+of the language where `m` defines one, and the fragment holds no definition
+of a name it reads as the operator's. -/
+def userOps (m : Module) (cfg : Config) : Module :=
+  let named := cfg.allSubsts.flatMap (fun p => [p.1, p.2]) ++ cfg.allConsts.map (·.1)
+  let xs := (m.defs.map (·.1)).filter fun x => (Spec.Model.coreOps.contains x || Spec.prelude.any (·.1 == x)) && !named.contains x
+  let new (x : String) := s!"$user!{x}"
+  let r (bound : List String) (e : Expr) : Expr :=
+    e.rename (fun z => if xs.contains z then some fun | none => .name (new z) | some args => .op (new z) args else none) bound
+  { m with defs := m.defs.map fun (x, ps, e) => (if xs.contains x then new x else x, ps, r ps e),
+           assumes := m.assumes.map (r []) }
+
 /-- The module and configuration `manyan-sem` checks: `m` flattened, and each
 override of a built-in, `Nat <- D`, as `D` written in its place, as TLC
 reads it (`Spec.Model.overrides`), and each operator the configuration gives
 by rows as a definition (`Spec.Model.rowsAsDefs`), and each substitution of a
-constant or of an operator of the language as such (`substsAsDefs`). Every command checks these, so what
+constant or of an operator of the language as such (`substsAsDefs`), and each definition of
+one a different name (`userOps`). Every command checks these, so what
 `manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
@@ -146,10 +161,11 @@ def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Conf
   let fm ← if cfg.modSubsts.isEmpty && cfg.modConsts.isEmpty then pure fm else
     pure (keepNamed fm (← flatten mods m) cfg)
   checkNames mods m
+  let cfg := cfg.userNames fm
   let xs := cfg.substs.map (·.1) ++ cfg.consts.map (·.1)
   let (m, cfg) := Spec.Model.overrides (replacedInInstances mods m xs (← ownInInstances mods m xs fm)) cfg
   let (m, cfg) := Spec.Model.rowsAsDefs m cfg
-  pure (substsAsDefs m cfg)
+  pure (substsAsDefs (userOps m cfg) cfg)
 
 /-- What checking a model gives. -/
 inductive Result where

@@ -219,9 +219,10 @@ def fcnName? (Ls : List (_root_.String × _root_.Nat)) : Expr → Bool
   | .name y => Ls.any fun p => p.1 == y && p.2 == 2
   | _ => false
 
-/-- Whether `e` is an operand the walk reads at depth `1`: `lazyE?`, or a set expression. -/
+/-- Whether `e` is an operand the walk reads, at depth `1` or `2` (a function whose values are functions): `lazyE?`, or a
+set expression. -/
 def operand? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (e : Expr) : Bool :=
-  lazyE? θ O R Ls 1 e || setE? θ O R e
+  lazyE? θ O R Ls 1 e || lazyE? θ O R Ls 2 e || setE? θ O R e
 
 /-- The function of `DOMAIN f`. -/
 def domArg? : Expr → Option Expr
@@ -250,19 +251,21 @@ section Walk
 variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
 include hw hv
 
-/-- The value of an operand the walk reads at depth `1` stands for the expression's meaning. -/
+/-- The value of an operand the walk reads stands for the expression's meaning, at some depth. -/
 theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_root_.String × _root_.Nat)}
     {n K N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hnK : n ≤ K) (hKN : K ≤ N) {x : Expr} {v : Val} (hx : operand? θ O R Ls x = true)
-    (ev : (tie Oracle.exec w n).ev σ [] x = .ok v) : LRep M ι w K 1 v (M.den ρ' x m) := by
+    (ev : (tie Oracle.exec w n).ev σ [] x = .ok v) : ∃ d, LRep M ι w K d v (M.den ρ' x m) := by
   unfold operand? at hx
   rcases Bool.or_eq_true_iff.1 hx with hx | hx
-  · exact lazyE_rep hw hv h hι x 1 n K N hs hr hD hnK hKN hx ev
-  · exact LRep.of_setRep ((ev_both h hι hw hv n).2 N K O R σ m hs [] ρ' x v hr hnK hKN
-      (soundBelow_all hw hv h hι K) (setE?_sound hx) ev)
+  · rcases Bool.or_eq_true_iff.1 hx with hx | hx
+    · exact ⟨1, lazyE_rep hw hv h hι x 1 n K N hs hr hD hnK hKN hx ev⟩
+    · exact ⟨2, lazyE_rep hw hv h hι x 2 n K N hs hr hD hnK hKN hx ev⟩
+  · exact ⟨1, LRep.of_setRep ((ev_both h hι hw hv n).2 N K O R σ m hs [] ρ' x v hr hnK hKN
+      (soundBelow_all hw hv h hι K) (setE?_sound hx) ev)⟩
 
 end Walk
 
@@ -334,8 +337,8 @@ theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Ls : List (_ro
         (∀ {r : Bool}, (tie Oracle.exec w j).eq va vb = .ok r →
           Rep M ι (.bool r) (M.eq (M.den ρ' a m) (M.den ρ' b m))) := by
       rcases hab with (⟨ha, hb⟩ | ⟨ha, hb⟩) | ⟨ha, hb⟩
-      · have ra := operand_lrep hw hv h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) ha ea'
-        have rb := operand_lrep hw hv h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) hb eb'
+      · obtain ⟨_, ra⟩ := operand_lrep hw hv h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) ha ea'
+        obtain ⟨_, rb⟩ := operand_lrep hw hv h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) hb eb'
         exact ⟨ra.force _, rb.force _, fun e => LRep.eq_any h hι ra rb e⟩
       · have ra := fcnName_part h hs hD hF ha ea'
         have rb := ev_part_sound h hι hw hv hs hr (by omega : j ≤ N) (.part (partE?_sound' hb)) eb'

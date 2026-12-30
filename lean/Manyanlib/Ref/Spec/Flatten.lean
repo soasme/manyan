@@ -224,6 +224,13 @@ theorem Expr.rename_self (f : String → Option (Option (List Expr) → Expr)) :
 termination_by e => sizeOf e
 decreasing_by all_goals (simp_wf; first | omega | (simp at *; omega))
 
+/-- Renaming no name leaves a module as it is. -/
+theorem Module.renameOwn_nil (k : Module) : k.renameOwn [] = k := by
+  have hr : ∀ (e : Expr) (bound : List _root_.String), e.rename (userRen []) bound = e :=
+    fun e bound => Expr.rename_self _ e bound fun x _ _ => by simp [userRen]
+  cases k
+  simp [Module.renameOwn, hr]
+
 /-- A module that instantiates only modules not in `mods` (standard ones,
 whose operators are the prelude's) and has no `LOCAL` definitions, nor
 any module it extends, and uses `$capture` nowhere, within `n` levels. -/
@@ -289,6 +296,9 @@ theorem flatten_plain {mods : List Module} : ∀ {n m fm}, Plain mods n m → fl
     simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
     obtain ⟨_, -, h⟩ := ok_bind h
     obtain ⟨out, hf, h⟩ := ok_bind h
+    obtain ⟨sh, hsh, h⟩ := ok_bind h
+    cases hsh
+    simp only [Module.renameOwn_nil] at h
     obtain ⟨out', ho, h⟩ := ok_bind h
     cases forIn_keep (fun i hi' s r hr => by
       simp only [hi i hi'] at hr
