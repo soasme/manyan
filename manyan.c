@@ -106,9 +106,14 @@ static int munmap(void *p, size_t n) { (void)n; return VirtualFree(p, 0, MEM_REL
 #define CLOCK_REALTIME 0
 #define CLOCK_MONOTONIC 1
 #endif
-static int clock_now(int clock, struct timespec *t) {   /* FILETIME: 100 ns since 1601 */
-    FILETIME f;
-    (void)clock;
+static int clock_now(int clock, struct timespec *t) {
+    if (clock == CLOCK_MONOTONIC) {   /* the system's time moves each 15.6 ms or so, and can be set (#1895) */
+        LARGE_INTEGER n, per;
+        QueryPerformanceCounter(&n), QueryPerformanceFrequency(&per);
+        t->tv_sec = (time_t)(n.QuadPart / per.QuadPart), t->tv_nsec = (long)(n.QuadPart % per.QuadPart * 1000000000 / per.QuadPart);
+        return 0;
+    }
+    FILETIME f;   /* 100 ns since 1601 */
     GetSystemTimeAsFileTime(&f);
     uint64_t n = ((uint64_t)f.dwHighDateTime << 32 | f.dwLowDateTime) - 116444736000000000u;
     t->tv_sec = (time_t)(n / 10000000), t->tv_nsec = (long)(n % 10000000 * 100);
