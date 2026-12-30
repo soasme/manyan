@@ -27810,6 +27810,8 @@ static LyEnv *ly_let(Expr *e, Ctx c, LyEnv *env) {
 /* A call of a LET's definition d with args: its body, its parameters bound
    to them lowered, in the LET's scope; lowered by how. */
 static int ly_unrolled;   /* how deep lowering is in bodies of definitions it unrolls */
+#define LY_UNROLLS 4096
+static int ly_unrolls;    /* the calls unrolled in an action or check: past LY_UNROLLS, a call is the engine's */
 static Ln *ly_if(Ln *g, Ln *a, Ln *b);
 static Ln *ly_fcndef_at(Expr *e, Ctx c, LyEnv *env);
 static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env);
@@ -28148,7 +28150,7 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
         inner = p;
     }
     if (!d->recursive) return ly_lower(d->body, c, inner);
-    ly_unrolled++;   /* its arguments known: each level's tests fold (specs/rec-unfold) */
+    ly_unrolled++, ly_unrolls++;   /* its arguments known: each level's tests fold (specs/rec-unfold) */
     Ln *x = ly_lower(d->body, c, inner);
     ly_unrolled--;
     return x;
@@ -28157,7 +28159,7 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
 /* A recursive call's arguments, which it is unrolled at: each known, or
    the name of a definition (its function's applications are unrolled). */
 static int ly_unrollable(Expr **args, int n, Ctx c, LyEnv *env) {
-    if (ly_unrolled > 64) return 0;
+    if (ly_unrolled > 64 || ly_unrolls >= LY_UNROLLS) return 0;
     for (int i = 0; i < n; i++) {
         Ctx at = c;
         LyEnv *in = env;
@@ -28662,7 +28664,7 @@ static Ln *ly_fcndef_at(Expr *e, Ctx c, LyEnv *env) {
     Ctx fc = c;
     LyEnv *fenv = env;   /* where f was written: its body's scope */
     Def *d = ly_fcndef(e->args[0], &fc, &fenv);
-    if (!d || d->nb != 1 || !d->body || ly_unrolled > 64) return NULL;
+    if (!d || d->nb != 1 || !d->body || ly_unrolled > 64 || ly_unrolls >= LY_UNROLLS) return NULL;
     Ln *k = ly_known(e->args[1], c, env), *dom = ly_known(d->bounds[0].set, fc, fenv);
     if (!k || !dom || dom->t != LT_ID) return NULL;
     Value *v = k->t == LT_ID ? lid_v[k->k] : k->t == LT_B ? BOOLV(k->k) : mk_int(k->k);
@@ -28682,7 +28684,7 @@ static Ln *ly_fcndef_at(Expr *e, Ctx c, LyEnv *env) {
         *q = (LyEnv){.d = b->defs[i], .n = ln_value(b->tuple ? v->u.fcn.vals[i] : v), .next = inner};
         inner = q;
     }
-    ly_unrolled++;
+    ly_unrolled++, ly_unrolls++;
     Ln *x = ly_lower(d->body, fc, inner);
     ly_unrolled--;
     return x;
@@ -29679,7 +29681,7 @@ static LyAct *ly_lower_action(Action *a) {
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     LyAct *volatile r = NULL;
-    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_unrolled = 0;
+    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_unrolled = 0, ly_unrolls = 0;
     ly_why = xrealloc(ly_why, sizeof(int) * (size_t)nactions * 2);
     ly_why[a - actions] = 0;
     ly_fail_kind = -1;
@@ -30237,7 +30239,7 @@ static __attribute__((noinline)) int ly_invariants_lower_now(void) {
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     int i = 0;
-    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_fail_kind = -1, ly_sharing = 1, ly_unrolled = 0;
+    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_fail_kind = -1, ly_sharing = 1, ly_unrolled = 0, ly_unrolls = 0;
     if (sigsetjmp(here, 0)) ly_inv_why[0] = i, ly_inv_why[1] = ly_fail_line, ly_inv_why[2] = ly_fail_kind;
     else
         for (; i < nconstraints + ninvariants + naction_props; i++) {
@@ -30626,7 +30628,7 @@ static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
     LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_free_at); LZ(ly_widened);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_free_at); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
