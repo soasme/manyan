@@ -2665,6 +2665,11 @@ static void tl_change(char sign, const TlPackage *p, TlPackages other) {
     else printf(" %c %s %.*s\n", sign, p->name, p->tag ? 64 : 12, p->tag ? p->tag : p->commit);
 }
 
+__unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i) {
+    if (i < 0 || i >= w->n) tl_die("no such workspace member");
+    return w->v[i].manifest;
+}
+
 /* The manifest's table of this key, empty if it has none. */
 static CliJson *tl_table(CliJson *manifest, const char *key) {
     CliJson *_Nullable t = cli_json_get(manifest, key);
@@ -3767,10 +3772,6 @@ static int bk_exec(const char *__null_terminated _Nullable *__counted_by(cap) ar
    ':'. A package those depend on adds none: a project sees what Java it
    runs. */
 __unsafe static void tl_sort_names(TlNames *names) { qsort((void *)names->v, (size_t)names->n, sizeof *names->v, tl_by_name); }
-__unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i) {
-    if (i < 0 || i >= w->n) tl_die("no such workspace member");
-    return w->v[i].manifest;
-}
 static char *bk_jars(const char *dir) {
     char *root = manyan_tlasm_root(dir);
     if (!root) return "";
