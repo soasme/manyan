@@ -23,6 +23,7 @@ from pathlib import Path
 
 import types_standard
 import typecheck_runner
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 INT, BOOL, STR, SORT = ("Int",), ("Bool",), ("Str",), ("PROC",)
 FIELDS, TAGS = ("f", "g", "h"), ("A", "B", "None", "Some")

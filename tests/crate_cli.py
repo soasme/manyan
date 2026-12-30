@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 from npm_cli import MODEL, ROOT, missing, run
+import tmpdirs  # noqa: E402,F401  (#1744)
 
 
 def main(dist):

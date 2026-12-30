@@ -1,13 +1,14 @@
 """Check each design spec in specs/ with an engine, and with TLC when given.
 
-usage: check.py ENGINE [--tlc "TLC CMD"]
+usage: check.py ENGINE [--tlc "TLC CMD"] [--specs DIR]
 
 specs/FEATURE/Module.tla is a spec, with a config Module.cfg, and more as
 Module_NAME.cfg. The engine must check each config without error, unless the
 config has a line `\\* expect: NAME violated` (a hunt: a defect the spec must
 still see, so that its invariant is not vacuous). With --tlc,
 TLC checks the same config and must print the same report, state counts
-included; for a hunt, the same violation and counts, not the same trace. Exit 1 on any violation or disagreement.
+included; for a hunt, the same violation and counts, not the same trace. Exit 1 on any violation or disagreement, and when no config was
+checked though a spec exists (a glob or path that no longer finds them).
 """
 import argparse
 import re
@@ -23,9 +24,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 import spec_runner  # noqa: E402
 
 
-def configs():
+def configs(root):
     """Each config with its module: the longest name the config's starts with."""
-    for directory in sorted(p for p in Path(__file__).parent.iterdir() if p.is_dir()):
+    for directory in sorted(p for p in root.iterdir() if p.is_dir()):
         modules = sorted(directory.glob("*.tla"), key=lambda m: -len(m.stem))
         for cfg in sorted(directory.glob("*.cfg")):
             for tla in modules:
@@ -73,9 +74,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("engine")
     parser.add_argument("--tlc")
+    parser.add_argument("--specs", type=Path, default=Path(__file__).parent)
     args = parser.parse_args()
     engine = [str(Path(args.engine).resolve())]
-    todo = list(configs())
+    todo = list(configs(args.specs))
     failed = 0
     with ThreadPoolExecutor(spec_runner.workers(1000, 2)) as pool:
         for (tla, cfg), (ok, mine) in zip(todo, pool.map(lambda c: check(engine, args.tlc, *c), todo)):
@@ -84,7 +86,10 @@ def main():
             if not ok:
                 print(mine)
     print(f"{len(todo) - failed}/{len(todo)} configs checked")
-    return 1 if failed else 0
+    empty = not todo and any(args.specs.glob("*/*.tla"))
+    if empty:
+        print("no config found for the specs in", args.specs)
+    return 1 if failed or empty else 0
 
 
 if __name__ == "__main__":
