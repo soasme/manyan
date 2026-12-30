@@ -159,7 +159,7 @@ __unsafe static void put(CliBuf *b, const char *__counted_by_or_null(n) s, size_
 static void put_string(CliBuf *b, const char *s) { __unsafe { size_t n = strlen(s); put(b, __unsafe_forge_bidi_indexable(const char *, s, n), n); } }   /* a string holds its strlen */
 /* put takes a string to safe-c: these are for bytes that are none. */
 static void put_bytes(CliBuf *b, const char *__counted_by(n) bytes, size_t n) { put(b, bytes, n); }
-static void put_buffer(CliBuf *b, const CliBuf *from) { put(b, from->s, from->n); }
+__unsafe static void put_buffer(CliBuf *b, const CliBuf *from) { put(b, from->s, from->n); }
 
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))
@@ -207,8 +207,8 @@ __unsafe static const char *__null_terminated _Nullable cli_env(const char *__nu
 }
 
 /* A string's n bytes, and a buffer's: safecc takes their count on trust. */
-static const char *__counted_by(n) cli_view(const char *__null_terminated s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
-static const char *__counted_by(n) cli_window(const char *__single s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
+__unsafe static const char *__counted_by(n) cli_view(const char *__null_terminated s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
+__unsafe static const char *__counted_by(n) cli_window(const char *__single s, size_t n) { return (void)n, __unsafe_forge_bidi_indexable(const char *, s, n); }
 
 /* A buffer a 0 ends, as put and cli_read_file leave theirs, as a string. */
 __unsafe static char *__null_terminated cli_ended(char *__single s) { return __unsafe_forge_null_terminated(char *, s); }
@@ -525,7 +525,7 @@ static int cli_json_index(const CliJson *j, const char *key, int n) {
 
 static const char *__null_terminated cli_json_key(const CliJson *j, int i) { return cli_string(cli_json_name(j, i)->s); }
 /* j, a string, as JSON: its n bytes, a 0 among them or not. */
-static void cli_json_write_string(CliBuf *b, const CliJson *j) { put_json_bytes(b, j->s, (size_t)j->n); }
+__unsafe static void cli_json_write_string(CliBuf *b, const CliJson *j) { put_json_bytes(b, j->s, (size_t)j->n); }
 
 static CliJson *_Nullable cli_json_get(CliJson *_Nullable j, const char *key) {
     if (!j || j->kind != 'o') return NULL;
@@ -2006,7 +2006,7 @@ static const char *__null_terminated _Nullable tl_module_file(const char *__null
 }
 
 /* A version tag: v?N(.N(.N)?)? */
-static int tl_version(const char *text, long long v[3]) {   /* scans a string by hand */
+__unsafe static int tl_version(const char *text, long long v[3]) {   /* scans a string by hand */
     const char *s = __unsafe_null_terminated_to_indexable(text);
     v[0] = v[1] = v[2] = 0;
     s += *s == 'v';
@@ -2027,7 +2027,7 @@ static int tl_compare(const long long a[3], const long long b[3]) {
 }
 
 /* Whether v satisfies every comparator of range. */
-static int tl_in_range(const char *text, const long long v[3]) {
+__unsafe static int tl_in_range(const char *text, const long long v[3]) {
     const char *range = __unsafe_null_terminated_to_indexable(text);
     int in = 1, lower = 0;
     for (const char *p = range + strspn(range, " "); *p; p += strspn(p, " ")) {
@@ -2051,7 +2051,7 @@ static int tl_in_range(const char *text, const long long v[3]) {
 }
 
 /* The source a URL names, the same for its https, ssh and user@host: forms. */
-static char *tl_source(const char *text) {
+__unsafe static char *tl_source(const char *text) {
     const char *url = __unsafe_null_terminated_to_indexable(text);
     const char *found = strstr(url, "://") ? __unsafe_null_terminated_to_indexable(strstr(url, "://")) : NULL;
     const char *scheme = found, *p = scheme ? scheme + 3 : url;
@@ -2067,7 +2067,7 @@ static char *tl_source(const char *text) {
 
 /* Whether a part of s, split at /, : and @, starts with -, which git or ssh
    would take as an option. */
-static int tl_dashed(const char *text) {
+__unsafe static int tl_dashed(const char *text) {
     const char *s = __unsafe_null_terminated_to_indexable(text);
     for (const char *p = s;; p++) {
         if (*p == '-' && (p == s || strchr("/:@", p[-1]))) return 1;
@@ -2635,7 +2635,7 @@ __unsafe static TlPackages tl_locked(CliJson *_Nullable lock, const char *root) 
 }}
 
 /* Whether hash, of n bytes, is not p's. */
-static int tl_other_hash(const TlPackage *p, const char *__counted_by(n) hash, size_t n) { return strncmp(hash, p->hash, n); }
+__unsafe static int tl_other_hash(const TlPackage *p, const char *__counted_by(n) hash, size_t n) { return strncmp(hash, p->hash, n); }
 /* Whether had, of cli_read_size bytes, is b. */
 __unsafe static int tl_same_bytes(const char *__null_terminated had, const CliBuf *b) {
     return cli_read_size == b->n && !memcmp(__unsafe_forge_bidi_indexable(const char *, had, cli_read_size), b->s, b->n);
@@ -2866,7 +2866,7 @@ static int tl_writes(const char *name, const TlPackages *_Nullable ps, const TlP
    (#1664): the file it had staged for a name it writes, and what it had
    moved aside, of a process no longer running. */
 /* Where the ".tmp" last in s, of n bytes, ends, else 0. */
-static size_t tl_after_tmp(const char *__counted_by(n) s, size_t n) {
+__unsafe static size_t tl_after_tmp(const char *__counted_by(n) s, size_t n) {
     size_t at = 0;
     for (size_t i = 0; i + 4 <= n; i++) if (!memcmp(s + i, ".tmp", 4)) at = i + 4;
     return at;
@@ -2912,7 +2912,7 @@ typedef struct { const char *__null_terminated _Nullable path; CliBuf text; char
 __unsafe static void tl_read_before(TlWritten *f) { if (f->path) f->had = cli_read_file(f->path), f->nhad = f->had ? cli_read_size : 0; }
 static int tl_stage_text(const char *__null_terminated _Nullable path, const CliBuf *text) { return path && tl_stage(path, text->s, text->n); }
 static void tl_save_text(const char *__null_terminated _Nullable path, const CliBuf *text) { if (path) tl_save(path, text->s, text->n); }
-static void tl_put_back(const TlWritten *f) { if (f->path) tl_save(f->path, f->had, f->nhad); }
+__unsafe static void tl_put_back(const TlWritten *f) { if (f->path) tl_save(f->path, f->had, f->nhad); }
 
 /* Whether the directory name, in the one held at fd, has anything in it. */
 static int tl_filled(int fd, const char *__null_terminated name) {
@@ -3070,7 +3070,7 @@ __unsafe static const char *__null_terminated tl_rel_of(const TlWorkspace *w, in
     if (i < 0 || i >= w->n) tl_die("no such workspace member");
     return __unsafe_forge_null_terminated(const char *, __unsafe_forge_bidi_indexable(const TlMember *, w->v, (size_t)w->n * sizeof *w->v)[i].rel);
 }
-static void tl_pin(TlPackage *p, const char *__counted_by(n) hash, size_t n) { memcpy(p->hash, hash, n); }
+__unsafe static void tl_pin(TlPackage *p, const char *__counted_by(n) hash, size_t n) { memcpy(p->hash, hash, n); }
 
 /* The manifest's table of this key, empty if it has none. */
 static CliJson *tl_table(CliJson *manifest, const char *key) {
@@ -3886,7 +3886,7 @@ __unsafe static void bk_check_entries(const char *archive, const char *name) {
 #endif
 
 /* Takes the last part off path. */
-static void bk_up(char *path) {
+__unsafe static void bk_up(char *path) {
     char *slash = strrchr(path, '/');
     if (slash) *slash = 0;
     else *path = 0;
@@ -4013,7 +4013,7 @@ static const char *__null_terminated _Nullable bk_pin(const char *_Nullable dir,
 }
 
 /* How much of url there is before its last part, its '/' counted; 0 with no '/'. */
-static int bk_up_to_name(const char *url) {
+__unsafe static int bk_up_to_name(const char *url) {
     const char *slash = strrchr(url, '/');
     return slash ? (int)(slash + 1 - url) : 0;
 }
@@ -4108,7 +4108,7 @@ static const struct { const char *__null_terminated const flag; int arity; const
     {"-config", 1, "--config=%s"}, {"-deadlock", 0, "--no-deadlock"}, {"-length", 1, "--length=%s"}, {"-inv", 1, "--inv=%s"},
     {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
 
-static void bk_pop(BkArgs *a) { a->v[--a->n] = NULL; }
+__unsafe static void bk_pop(BkArgs *a) { a->v[--a->n] = NULL; }
 /* t with the first key in it, if any, replaced by with. */
 __unsafe static const char *__null_terminated bk_replace(const char *t, const char *key, const char *with) {
     const char *at = strstr(t, key);
