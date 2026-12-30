@@ -1180,6 +1180,7 @@ struct ManyanValue {
         unsigned char lazy;  /* LazyKind of a V_LAZY */
         unsigned char made;  /* Made of a V_FCN or V_SET */
         unsigned char keep;  /* V_LAMBDA: TLC's KeepLazy when it was made, which it is computed in full with */
+        unsigned char uncopiable;   /* V_LAMBDA: its table cannot be kept past the search's scratch */
     };
     union {
         unsigned char perm;      /* a V_LAZY made in the permanent arena */
@@ -1203,10 +1204,11 @@ struct ManyanValue {
            fails, until the state holding it is stored */
         /* hash: the sum of the elements' or pairs' hashes, once known; else 0 */
         struct { int64_t lo, hi; } range;            /* V_INTERVAL */
-        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; Def *binder; MadeIn *made_in; } l;
+        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; Def *binder; MadeIn *made_in; int uncopiable; } l;
         /* set: an L_CUP, L_CAP or L_DIFF's elements, once enumerated */
         /* V_LAMBDA: [x \in a |-> expr] in env, with b for @, then n EXCEPT pairs (key, value);
-           made_in: in a simulation or under a shifted state, the current and next state it was made in */
+           made_in: in a simulation or under a shifted state, the current and next state it was made in;
+           uncopiable: its table cannot be kept past the search's scratch */
         struct { Def *def; Env *env; Inst *inst; Expr *lambda; Value *table; } op;
         /* table: TLC's OpRcdValue, a constant operator the configuration
            defines by its values, as tuples <<arg, ..., value>> in order */
@@ -13692,6 +13694,7 @@ static int interval_domain(Value *dom, Bound *bs, int nb) {
 }
 
 static int bounds_reducible(Value *dom, int total);
+static Value *copy_value(Value *v, long *budget);
 
 /* The function a lazy one is, which it becomes in place where the arenas
    allow; one over an infinite domain stays as it is. */
@@ -13719,6 +13722,15 @@ static __attribute__((cold)) Value *realize_lambda(Value *f) {
     g->made = MADE_LAMBDA;
     g->range = interval_domain(f->u.l.a, d ? d->bounds : f->u.l.expr->bounds, d ? d->nb : f->u.l.expr->nb);
     if (may_keep(f)) { *f = *g; g = f; }
+    else if (f->perm && arena == &scratch_arena && !f->u.l.made_in && !f->u.l.uncopiable) {
+        /* a constant one TLC computes once and keeps: the table, built in
+           the search's arena, is copied out of it (#1888) */
+        arena = &perm_arena;
+        long budget = LONG_MAX;
+        Value *kept = copy_value(g, &budget);
+        if (kept) { *f = *kept; g = f; }
+        else f->u.l.uncopiable = 1;   /* once: a copy left half made is not freed */
+    }
     arena = saved;
     return g;
 }
