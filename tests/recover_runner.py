@@ -70,6 +70,7 @@ CONFIGS = {"invariant": "INIT Init\nNEXT Next\nINVARIANT Inv\n", "deadlock": "IN
            "leads": "SPECIFICATION Spec\nPROPERTY Leads\n", "given": "INIT GInit\nNEXT GNext\n", "big": "INIT BInit\nNEXT BNext\n", "distinct": "INIT GInit\nNEXT DNext\n",
            "counted": "INIT CInit\nNEXT CNext\n_POSSIBLE Early\nPOSTCONDITION Post\n"}
 EVERY = ["-checkpoint", "0.000001"]   # each 256 states and level
+os.environ["MANYAN_COMP_WAIT"] = "1"   # -comp's layouts, were they inferred, from the first states
 COORD = ["-coordinator", "PORT"]
 CASES = [  # the config, the options checkpointing, the checkpoint killed after, the options recovering
     ("invariant", EVERY, 40, []),
@@ -78,6 +79,8 @@ CASES = [  # the config, the options checkpointing, the checkpoint killed after,
     ("invariant", EVERY + ["-workers", "4"], 40, ["-workers", "3"]),
     ("invariant", EVERY, 40, ["-workers", "2"]),
     ("invariant", EVERY + ["-gzip"], 40, []),
+    ("invariant", EVERY + ["-comp"], 40, ["-comp"]),   # no layout inferred: none the recovery would not know
+    ("invariant", EVERY, 40, ["-comp"]),
     ("deadlock", EVERY + ["-metadir", "meta"], 40, ["-metadir", "meta", "-workers", "4"]),
     ("given", EVERY + ["-workers", "4"], 2, ["-metadir", "meta"]),   # one process recovers the workers' store
     ("invariant", EVERY, None, []),   # not killed: a checkpoint it cannot write ends it
