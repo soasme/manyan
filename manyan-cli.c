@@ -54,9 +54,21 @@ static int renameat(int from, const char *a, int to, const char *b) {
     if (r < 0) errno = (int)-r;
     return r < 0 ? -1 : 0;
 }
+/* Nor flock: its system call, 73. */
+static int flock(int fd, int op) {
+    long r = __builtin_syscall(73, fd, op);
+    if (r < 0) errno = (int)-r;
+    return r < 0 ? -1 : 0;
+}
 #elif !defined(_WIN32)
 /* POSIX's, in <stdio.h>: safe-c's headers do not declare it. */
 extern int renameat(int, const char *, int, const char *);
+/* Nor BSD's, in <sys/file.h>. */
+extern int flock(int, int);
+#endif
+#ifndef LOCK_EX
+#define LOCK_EX 2
+#define LOCK_NB 4
 #endif
 #ifdef MANYAN_LEAK_CHECK
 #include <sanitizer/lsan_interface.h>
@@ -129,6 +141,12 @@ static char *cli_strndup(const char *s, size_t n) {
     return p;
 }
 static char *cli_strdup(const char *s) { return cli_strndup(s, SIZE_MAX); }
+/* manyan_tlasm_root's, on the command's list: its own is the caller's. */
+static char *cli_tlasm_root(const char *dir) {
+    char *root = manyan_tlasm_root(dir), *copy = root ? cli_strdup(root) : NULL;
+    (free)(root);
+    return copy;
+}
 
 /* A growable byte buffer; s is its owner's to free. */
 typedef struct { char *s; size_t n, cap; } CliBuf;
@@ -222,7 +240,9 @@ static char *cli_read_stream(FILE *f) {
     CliBuf b = {0};
     char chunk[1 << 16];   /* not the file's size: a pipe has none */
     for (size_t got; (got = fread(chunk, 1, sizeof chunk, f)) > 0;) put(&b, chunk, got);
+    int failed = ferror(f);
     fclose(f);
+    if (failed) return cli_free(b.s), NULL;   /* not what was read before it (#1674) */
     if (!b.s) put(&b, "", 0);
     cli_read_size = b.n;
     return b.s;
@@ -621,10 +641,12 @@ static int run_program(char **argv, CliBuf *out, int errors) {
     }
     close(fd[1]);
     char chunk[4096];
-    for (ssize_t n; (n = read(fd[0], chunk, sizeof chunk)) > 0;) put(out, chunk, (size_t)n);
+    ssize_t n;
+    while ((n = read(fd[0], chunk, sizeof chunk)) > 0 || (n < 0 && errno == EINTR))
+        if (n > 0) put(out, chunk, (size_t)n);
     close(fd[0]);
     int status = 0;
-    if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
+    if (pid < 0 || waitpid(pid, &status, 0) < 0 || n < 0) return MANYAN_ERROR;   /* not part of the output (#1674) */
     return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
 }
 #endif
@@ -773,6 +795,53 @@ static int mcp_serve(const char *self) {
     }
 }
 
+/* A command line TLC refuses, refused as it does: on stdout, with exit 1. */
+static int refuse(const char *__null_terminated fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    printf("Error: ");
+    vprintf(fmt, ap);
+    va_end(ap);
+    printf("\nUsage: java tlc2.TLC [-help] [-option] inputfile\n");
+    return 1;
+}
+
+/* n as Java's Long.parseLong takes it */
+static int java_long(const char *__null_terminated n, long long *v) {
+    errno = 0;
+    const char *__null_terminated end = cli_integer(n, v);
+    return *n && !isspace((unsigned char)*n) && !*end && !errno;
+}
+
+/* TLC's words for an option that lacks its value. */
+static const char *__null_terminated _Nullable lacks(const char *__null_terminated option) {
+    static const char *__null_terminated const words[][2] = {
+        {"-aril", "aril required."}, {"-checkpoint", "checkpoint interval required."},
+        {"-config", "expect a file name for -config option."}, {"-coverage", "coverage report interval required."},
+        {"-depth", "trace length required."}, {"-dfid", "expect a nonnegative integer for -dfid option."},
+        {"-dump", "A file name for dumping states required."}, {"-dumpTrace", "A format and a file name for dumping traces required."},
+        {"-fp", "expect an integer for -fp option."}, {"-fpbits", "fpbits required."}, {"-fpmem", "fpset memory size required."},
+        {"-loadTrace", "A format and a file name for loading traces required."}, {"-lncheck", "expect a strategy such as final for -lncheck option."},
+        {"-maxSetSize", "maxSetSize required."}, {"-messagesAsErrors", "-messagesAsErrors requires a comma-separated list of message codes."},
+        {"-metadir", "need to specify the metadata directory."}, {"-postCondition", "Module!Operator for postCondition required."},
+        {"-recover", "need to specify the metadata directory for recovery."}, {"-seed", "seed required."},
+        {"-suppressMessages", "-suppressMessages requires a comma-separated list of message codes."},
+        {"-teSpecOutDir", "expected a path for -teSpecOutDir option."}, {"-userFile", "need to specify the full qualified file."},
+        {"-workers", "expect an integer or 'auto' for -workers option."},
+    };
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++)
+        if (!strcmp(option, words[i][0])) return words[i][1];
+    return NULL;
+}
+
+/* The length of the input file's name, less its .tla. */
+static int input_stem(const char *__null_terminated file) {
+    int n = (int)strlen(file);
+    const char *__null_terminated end = file;
+    for (int i = 0; i < n - 4; i++) end++;
+    return n >= 4 && !strcmp(end, ".tla") ? n - 4 : n;
+}
+
 /* Put in *out the integer n that follows option, if an int has it; as TLC,
    another is refused, not cut short. Returns 0 then, the refusal printed: an
    exit here would lose it under test-again. */
@@ -828,10 +897,18 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
                 }
             }
         }
-        else if (strcmp(option, "-depth") == 0 && i + 1 < argc) o->depth = (long)integer_arg(option, cli_arg(argc, argv, ++i)), o->depth_given = 1;
+        else if (strcmp(option, "-depth") == 0 && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v)) return refuse("Error: An integer for trace length required. But encountered %s", n);
+            o->depth = (long)v, o->depth_given = 1;
+        }
         else if (strcmp(option, "-dfid") == 0 && i + 1 < argc) {
-            if ((o->dfid = (long)integer_arg(option, cli_arg(argc, argv, ++i))) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
-            o->dfid_given = 1;
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v) || v > INT32_MAX) return refuse("Error: expect a nonnegative integer for -dfid option. But encountered %s", n);
+            if (v < 0) return refuse("Error: expect a nonnegative integer for -dfid option.");
+            o->dfid = (long)v, o->dfid_given = 1;
         }
         else if (strcmp(option, "-terse") == 0) o->terse = 1;
         else if (strcmp(option, "-integers") == 0 && i + 1 < argc) {
@@ -846,15 +923,28 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-cinit") == 0 && i + 1 < argc) o->cinit = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(option, cli_arg(argc, argv, ++i));
         else if (strcmp(option, "-run-dir") == 0 && i + 1 < argc) o->run_dir = cli_arg(argc, argv, ++i);
-        else if (strcmp(option, "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(option, cli_arg(argc, argv, ++i)); o->seed_given = 1; }
+        else if (strcmp(option, "-seed") == 0 && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v)) return refuse("Error: An integer for seed required. But encountered %s", n);
+            o->seed = v, o->seed_given = 1;
+        }
         else if (strcmp(option, "-stack") == 0 && i + 1 < argc) {
             if (!int_option(option, cli_arg(argc, argv, ++i), &o->stack)) return MANYAN_ERROR;
         }
-        else if (strcmp(option, "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(option, cli_arg(argc, argv, ++i));
+        else if (strcmp(option, "-aril") == 0 && i + 1 < argc) {
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v)) return refuse("Error: An integer for aril required. But encountered %s", n);
+            o->aril = v;
+        }
         else if (strcmp(option, "-workers") == 0 && i + 1 < argc) {
-            if (cli_casecmp(cli_arg(argc, argv, i + 1), "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if (!int_option(option, cli_arg(argc, argv, ++i), &o->workers)) return MANYAN_ERROR;
-            else if (o->workers < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (cli_casecmp(n, "auto") == 0) v = sysconf(_SC_NPROCESSORS_ONLN);
+            else if (!java_long(n, &v) || v > INT32_MAX) return refuse("Error: worker number or 'auto' required. But encountered %s", n);
+            if (v < 1) return refuse("Error: at least one worker required.");
+            o->workers = (int)v;
         }
         else if (strcmp(option, "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
@@ -891,8 +981,9 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = cli_arg(argc, argv, ++i);
         else if (strcmp(option, "-invlevel") == 0 && i + 1 < argc) {
             /* as TLC: the invariant that the level is below N */
-            const char *__null_terminated n = cli_arg(argc, argv, i + 1);
-            integer_arg(option, cli_arg(argc, argv, ++i));
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v) || v < INT32_MIN || v > INT32_MAX) return refuse("Error: An integer for -invlevel required. But encountered %s", n);
             char *e = cli_alloc(strlen(n) + 80);
             sprintf(e, "LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n);
             invariants[ninvariants++] = e;
@@ -900,28 +991,34 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (strcmp(option, "-postCondition") == 0 && i + 1 < argc) {
             const char *__null_terminated pc = cli_arg(argc, argv, ++i), *__null_terminated bang = pc;
             while (*bang && *bang != '!') bang++;
-            int ok = *bang && bang != pc && !strchr(pc, '.');
-            if (ok) {
-                const char *__null_terminated name = bang;
-                if (*name) name++;
-                ok = *name && !strchr(name, '!');
-            }
-            if (!ok) {
-                fprintf(stderr, "manyan: -postCondition takes Module!Operator, not %s\n", pc);
-                return MANYAN_ERROR;
-            }
+            if (!*bang) return refuse("Module!Operator for postCondition required. Encountered: %s", pc);
+            const char *__null_terminated name = bang;
+            name++;
+            if (strchr(name, '!')) return refuse("Module!Operator for postCondition must be of the form module!operator. Encountered: %s", pc);
+            if (bang == pc) return refuse("Module name for postCondition required. Encountered: %s", pc);
+            int module = 0, dotted = 0;
+            for (const char *__null_terminated p = pc; p != bang; p++) module++, dotted |= *p == '.';
+            if (dotted) return refuse("Module name for postCondition must not contain a dot. Encountered: %.*s", module, pc);
+            if (!*name) return refuse("Operator name for postCondition required. Encountered: %s", pc);
+            if (strchr(name, '.')) return refuse("Operator name for postCondition must not contain a dot. Encountered: %s", name);
             postconditions[npostconditions++] = pc;
         }
         else if (!cli_casecmp(option, "-dumpTrace") && i + 2 < argc) {   /* as TLC, any case */
+            static const char *__null_terminated const formats[] = {"json", "tlc", "tla", "tlcplain", "tlcTESpec", "tlcaction", "dot", "cbor"};
+            const char *__null_terminated format = cli_arg(argc, argv, i + 1);
+            size_t k = 0;
+            while (k < sizeof formats / sizeof *formats && cli_casecmp(format, formats[k])) k++;
+            if (k == sizeof formats / sizeof *formats) return refuse("Error: Unknown format %s given to -dumpTrace.", format);
             dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
             dump_traces[ndump_traces++] = cli_arg(argc, argv, ++i);
         }
         else if (strcmp(option, "-h") == 0 || strcmp(option, "-help") == 0) { printf("%s", usage); return 0; }
         else if (strcmp(option, "-fp") == 0 && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
-            long long k;
-            const char *__null_terminated end = cli_integer(n, &k);
-            o->fp = *n && !*end && k == (int)k ? (int)k : -1;
+            long long v;
+            if (!java_long(n, &v) || v < INT32_MIN || v > INT32_MAX) return refuse("Error: A number for -fp is required. But encountered %s", n);
+            if (v < 0 || v > 130) return refuse("Error: The number for -fp must be between 0 and 130 (inclusive).");
+            o->fp = (int)v;
         }
         else if (!strcmp(option, "-metadir") && i + 1 < argc) o->metadir = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-coordinator") && i + 1 < argc) manyan_set_coordinator(cli_arg(argc, argv, ++i), argc, argv);
@@ -931,12 +1028,18 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
             manyan_set_partitions((int)n);
         }
         else if (!strcmp(option, "-maxSetSize") && i + 1 < argc) {
-            o->max_set_size = integer_arg(option, cli_arg(argc, argv, ++i)), o->max_set_size_given = 1;
-            if (o->max_set_size < 0 || o->max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long v;
+            if (!java_long(n, &v) || v < INT32_MIN || v > INT32_MAX) return refuse("Error: An integer for maxSetSize required. But encountered %s", n);
+            if (v < 1) return refuse("Error: Value in interval [0, %d] for maxSetSize required. But encountered %s", INT32_MAX, n);
+            o->max_set_size = v, o->max_set_size_given = 1;
         }
         else if (!strcmp(option, "-coverage") && i + 1 < argc) {
-            long long minutes = integer_arg(option, cli_arg(argc, argv, ++i));
-            if (minutes < 0 || minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long minutes;
+            if (!java_long(n, &minutes) || minutes < INT32_MIN || minutes > INT32_MAX) return refuse("Error: An integer for coverage report interval required. But encountered %s", n);
+            if (minutes < 0) return refuse("Error: expect a nonnegative integer for -coverage option.");
+            if (minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
             o->coverage = (int)minutes, o->coverage_given = 1;
         }
         else if (!strcmp(option, "-fpwidth") && i + 1 < argc) {
@@ -949,7 +1052,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-fpmem") && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
             const char *__null_terminated end = cli_fraction(n, &o->fpmem);
-            if (!*n || *end || !(o->fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
+            if (!*n || *end || !(o->fpmem >= 0)) return refuse("Error: An positive integer or a fraction for fpset memory size/percentage required. But encountered %s", n);
         }
         else if (!strcmp(option, "-timeout") && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
@@ -972,8 +1075,10 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         }
         /* TLC's, for its fingerprint set's files */
         else if (!strcmp(option, "-fpbits") && i + 1 < argc) {
-            long long bits = integer_arg(option, cli_arg(argc, argv, ++i));
-            if (bits < 0 || bits > 30) { fprintf(stderr, "manyan: -fpbits takes an integer from 0 to 30\n"); return MANYAN_ERROR; }
+            const char *__null_terminated n = cli_arg(argc, argv, ++i);
+            long long bits;
+            if (!java_long(n, &bits) || bits < INT32_MIN || bits > INT32_MAX) return refuse("Error: An integer for fpbits required. But encountered %s", n);
+            if (bits < 0 || bits > 30) return refuse("Error: Value in interval [0, 30] for fpbits required. But encountered %s", n);
         }
         /* TLC's: with these it does not check liveness during the search, but
            for finite counterexamples */
@@ -992,6 +1097,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-noGenerateSpecTEBin") || !cli_casecmp(option, "-noTEBin")) o->no_te_json = 1;
         else if (!cli_casecmp(option, "-loadTrace") && i + 2 < argc) {
             const char *__null_terminated format = cli_arg(argc, argv, i + 1);
+            if (cli_casecmp(format, "json") && cli_casecmp(format, "tlc")) return refuse("Error: Unknown format %s given to -loadTrace.", format);
             if (cli_casecmp(format, "json")) {
                 fprintf(stderr, "manyan: -loadTrace reads json, not %s\n", format);
                 return MANYAN_ERROR;
@@ -1003,7 +1109,9 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-checkpoint") && i + 1 < argc) {
             const char *__null_terminated n = cli_arg(argc, argv, ++i);
             const char *__null_terminated end = cli_fraction(n, &o->checkpoint);
-            if (!*n || *end || !(o->checkpoint >= 0)) { fprintf(stderr, "manyan: -checkpoint takes minutes, not %s\n", n); return MANYAN_ERROR; }
+            /* a fraction of a minute too, which TLC refuses */
+            if (!*n || *end || isnan(o->checkpoint)) return refuse("Error: An integer for checkpoint interval is required. But encountered %s", n);
+            if (o->checkpoint < 0) return refuse("Error: expect a nonnegative integer for -checkpoint option.");
         }
         else if (!strcmp(option, "-recover") && i + 1 < argc) o->recover = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-gzip")) o->gzip = 1;
@@ -1011,13 +1119,14 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-suppressMessages") && i + 1 < argc) o->suppress_messages = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-allow-io")) o->allow_io = 1;
         else if (!strcmp(option, "-cleanup")) {}
-        else if (*option == '-') { fprintf(stderr, "manyan: unknown option %s\n", option); return MANYAN_ERROR; }
+        else if (*option == '-') {
+            const char *__null_terminated _Nullable words = lacks(option);
+            return words ? refuse("Error: %s", words) : refuse("Error: unrecognized option: %s", option);
+        }
+        else if (o->spec) return refuse("Error: more than one input files: %.*s and %.*s", input_stem(o->spec), o->spec, input_stem(option), option);
         else o->spec = option;
     }
-    if (!o->spec) {
-        fprintf(stderr, "%s", usage);
-        return MANYAN_ERROR;
-    }
+    if (!o->spec) return refuse("Error: Missing input TLA+ module.");
     return -1;
 }
 
@@ -1155,7 +1264,15 @@ static int cli_unpack(const char *archive, const char *dir) {
     fprintf(stderr, "manyan: %s\n", error);
     return 0;
 #else
-    CliBuf none = {0};
+    /* tar reads one cut between entries as a whole one: a tar ends in two blocks of zeros */
+    CliBuf plain = {0}, none = {0};
+    if (run_program((char *[]){"gzip", "-dc", (char *)archive, NULL}, &plain, -1)) return 0;
+    size_t last = plain.n;
+    while (last && !plain.s[last - 1]) last--;
+    if (plain.n % 512 || plain.n - last < 1024) {
+        fprintf(stderr, "manyan: %s: a tar with no end: it is cut short\n", archive);
+        return 0;
+    }
     return !run_program((char *[]){"tar", "-xzf", (char *)archive, "-C", (char *)dir, NULL}, &none, -1);
 #endif
 }
@@ -1365,7 +1482,7 @@ static int tl_rewrites(const char *dir) {
         if (lstat(path, &st)) continue;
         if (S_ISDIR(st.st_mode)) rewrites = tl_rewrites(path);
         else if (S_ISREG(st.st_mode) && !strcmp(e->d_name, ".gitattributes") && (text = cli_read_file(path)))   /* no link is read; git reads none either */
-            rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident");
+            rewrites = strstr(text, "export-") || strstr(text, "eol") || strstr(text, "working-tree-encoding") || strstr(text, "ident") || strstr(text, "filter");
     }
     if (d) closedir(d);
     return rewrites;
@@ -1389,6 +1506,8 @@ static int tl_no_hidden(TlRepo *r, const char *commit, const char *top, const ch
     if (!lstat(tl_cat("%s/%s", top, name), &st)) return 1;
     char *key = tl_cat("\n%s %s\n", commit, name);
     if (r->asked && strstr(r->asked, key)) return 1;
+    /* a name a URL would read another way ("#", "?", "%") is git's to read */
+    if (name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-/")]) return 0;
     int local;
     const char *token = tl_token(r);
     char *base = tl_forge_url(r, &local), *url, *file = tl_cat("%s.attributes", r->dir);
@@ -1413,6 +1532,13 @@ static int tl_no_hidden_above(TlRepo *r, const char *commit, const char *top, co
 
 static int bk_safe(const char *root, const char *dir);
 
+/* Whether file starts as a gzip stream does: unpacking takes a zip or a plain
+   tar too, and neither is the .tar.gz asked for. */
+static int tl_gzipped(const char *file) {
+    const char *text = cli_read_file(file);
+    return text && cli_read_size > 2 && (unsigned char)text[0] == 0x1f && (unsigned char)text[1] == 0x8b;
+}
+
 /* commit's files in r->tree, from the host's archive of it; whether they were
    had as the commit has them. */
 static int tl_archive(TlRepo *r, const char *commit) {
@@ -1428,7 +1554,7 @@ static int tl_archive(TlRepo *r, const char *commit) {
                                         : tl_cat("%s/%s/-/archive/%s/%s-%s.tar.gz", base, r->path, commit, name, commit);
         else if (r->forge == 1) url = tl_cat("https://api.github.com/repos/%s/tarball/%s", r->path, commit);
         else url = tl_cat("https://gitlab.com/api/v4/projects/%s/repository/archive.tar.gz?sha=%s", tl_project(r->path), commit);
-        if (!tl_fetch_url(url, file, local, token) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
+        if (!tl_fetch_url(url, file, local, token) || !tl_gzipped(file) || mkdir(dir, 0700) || !cli_unpack(file, dir)) return 0;
     }
     /* the archive's one directory is the commit's root */
     char *top = NULL;
@@ -1692,7 +1818,11 @@ static void tl_save(const char *path, const char *text, size_t n) {
     struct stat st;
     char real[PATH_MAX];
     if (!lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real)) path = real;
-    if (!tl_stage(path, text, n) || rename(tl_staged(path), path)) tl_die("cannot write %s", path);
+    if (!tl_stage(path, text, n)) tl_die("cannot write %s", path);
+    if (rename(tl_staged(path), path)) {
+        remove(tl_staged(path));
+        tl_die("cannot write %s", path);
+    }
 }
 
 static void tl_save_json(const char *path, CliJson *j) {
@@ -1965,7 +2095,7 @@ static TlReq tl_dependency(const char *name, CliJson *d, const char *by, int loc
     if (!r.git || n != 1 || !r.spec) tl_die("%s: %s takes \"git\" and one of \"version\", \"tag\" and \"commit\"", by, name);
     if (!tl_url(r.git, local)) tl_die("%s: %s: not an https://, ssh:// or user@host:path URL: %s", by, name, r.git);
     size_t len = strlen(r.spec);
-    if (!strcmp(r.how, "tag") && (!len || tl_dashed(r.spec) || strpbrk(r.spec, " \t\n:"))) tl_die("%s: %s: not a tag: %s", by, name, r.spec);
+    if (!strcmp(r.how, "tag") && (!len || tl_dashed(r.spec) || strpbrk(r.spec, " \t\n\r\v\f:"))) tl_die("%s: %s: not a tag: %s", by, name, r.spec);
     if (!strcmp(r.how, "commit") && ((len != 40 && len != 64) || strspn(r.spec, "0123456789abcdef") != len))
         tl_die("%s: %s: not a commit's full name: %s", by, name, r.spec);
     return r;
@@ -2069,7 +2199,7 @@ __unsafe static void tl_sort_files(TlPackage *p) { qsort((void *)p->files, (size
 
 /* A module of p's, or another file of its "files". */
 static void tl_add_file(TlPackage *p, const char *path) {
-    if (!tl_file(path) || (tl_ends(path, ".tla") && !tl_module_file(path))) tl_die("%s: not a file's path: %s", p->name, path);
+    if (!tl_file(path) || (tl_ends(path, ".tla") && !tl_module_file(path)) || !strcasecmp(tl_file(path), ".tlasm-installed")) tl_die("%s: not a file's path: %s", p->name, path);
     tl_push_file(p, cli_string(cli_strdup(path)));
 }
 
@@ -2205,18 +2335,22 @@ static TlPackages tl_resolve(const TlWorkspace *w) {
         const char *__null_terminated _Nullable tag = s->tag;
         for (int k = i; pin && k < q.n; k++)   /* of the tags that pin the commit, one whatever the order */
             if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "tag") && (!tag || strcmp(q.v[k].tag, tag) < 0)) tag = q.v[k].tag;
-        if (pin && top) {   /* a version tag of the pinned commit that satisfies every range */
-            char *t, *commit;
-            const char *at = tl_tags(tl_repo(pin->git)), *named = tag;
-            tag = NULL;
-            while (!tag && tl_next_tag(&at, &t, &commit)) {
-                long long v[3];
-                if (strcmp(commit, pin->commit) || !tl_version(t, v) || (named && strcmp(named, t))) continue;
+        if (pin && top) {   /* the pinned commit has a version tag that satisfies every range */
+            char *t, *commit, *found = NULL;
+            const char *at = tl_tags(tl_repo(pin->git));
+            long long v[3], best[3];
+            while (tl_next_tag(&at, &t, &commit)) {
+                if (strcmp(commit, pin->commit) || !tl_version(t, v)) continue;
                 int in = 1;
                 for (int k = i; k < q.n; k++) if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "version")) in &= tl_in_range(q.v[k].spec, v);
-                if (in) tag = t;
+                if (!in) continue;
+                int c = found ? tl_compare(v, best) : -1;
+                /* the lowest version, as of a range; of two tags of it, the one with a v, then the first in byte order */
+                if (!c && !(c = (*found == 'v') - (*t == 'v'))) c = strcmp(t, found);
+                if (c < 0) found = t, memcpy(best, v, sizeof v);
             }
-            if (!tag) tl_conflict(&q, name);
+            if (!found) tl_conflict(&q, name);
+            if (!tag) tag = found;   /* a tag required stays the lock's */
         } else
             for (int k = i; top && k < q.n; k++)
                 if (!strcmp(q.v[k].name, name) && !tl_in_range(q.v[k].spec, top->version)) tl_conflict(&q, name);
@@ -2263,6 +2397,14 @@ static TlPackages tl_locked(CliJson *lock, const char *root) {
 
 static int tl_listed(TlPackages ps, const char *file) {
     for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcmp(tl_name(ps.v[i].files[k]), file)) return 1;
+    return 0;
+}
+
+/* Whether file is not one of ps's but is one's name in another case, which a
+   system that ignores case takes for that file. */
+static int tl_recased(TlPackages ps, const char *file) {
+    if (tl_listed(ps, file)) return 0;
+    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcasecmp(tl_name(ps.v[i].files[k]), file)) return 1;
     return 0;
 }
 
@@ -2356,7 +2498,11 @@ static int tl_stage_at(int fd, const char *name, const char *text, size_t n) {
     struct stat st;
     int ok = f && (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
     if (f && fclose(f)) ok = 0;
-    if (!ok) unlinkat(fd, tmp, 0);
+    if (!ok) {
+        int why = errno;   /* the caller's to report */
+        unlinkat(fd, tmp, 0);
+        errno = why;
+    }
     return ok;
 }
 
@@ -2372,39 +2518,174 @@ static int tl_no_links(int fd) {
     return 0;
 }
 
-/* Whether tlasm_modules holds ps's files, each package's of its hash, and
-   no other .tla file: a member's as links, a git package's as files. No,
-   too, if it or a link in it leads elsewhere: tl_install refuses it. */
+/* Whether tlasm_modules holds p's files as the lock has them, of its hash: a
+   member's as links, a git package's as files. */
+static int tl_holds(int fd, TlPackage p) {
+    int same = fd >= 0;
+    p.text = cli_calloc((size_t)p.nfiles, sizeof *p.text);
+    for (int k = 0; same && k < p.nfiles; k++) {
+        const char *name = tl_name(p.files[k]);
+        int linked = p.path && tl_is_link(fd, name, tl_link_to(&p, p.files[k]));
+        if (p.path) same = linked || (!tl_symlinked(fd, name) && tl_no_links(fd));
+        else same = !tl_symlinked(fd, name);
+        if (same && (p.text[k].s = tl_read_at(fd, name, linked))) p.text[k].n = cli_read_size;
+        else same = 0;
+    }
+    char hash[72];
+    if (same) tl_hash(&p, hash), same = !strcmp(hash, p.hash);
+    return same;
+}
+
+/* tlasm_modules/.tlasm-installed: what syncs put there, as
+   {"tlasm":1,"files":{NAME:[PROOF,...]}}, a file's PROOF its sha256 and a
+   link's "link:TARGET". A link proves nothing, and nor does a record that
+   cannot be read as this, which is told once. */
+#define TL_RECORD ".tlasm-installed"
+
+static int tl_utf8(const char *text, size_t n) {
+    const unsigned char *p = (const unsigned char *)text, *end = p + n;
+    while (p < end) {
+        unsigned char c = *p++;
+        int more = c < 0x80 ? 0 : c < 0xc2 ? -1 : c < 0xe0 ? 1 : c < 0xf0 ? 2 : c < 0xf5 ? 3 : -1;
+        if (more < 0 || more > end - p) return 0;
+        while (more--) if ((*p++ & 0xc0) != 0x80) return 0;
+    }
+    return 1;
+}
+
+static int tl_bad_record;   /* one was met, and told */
+
+static CliJson *tl_record(int fd, const char *dir) {
+    char *text = fd < 0 ? NULL : tl_read_at(fd, TL_RECORD, 0);
+    if (!text) return tl_json('o');
+    const char *end = strlen(text) == cli_read_size && tl_utf8(text, cli_read_size) ? json_valid(text, 0) : NULL, *p = text;
+    CliJson *j = end && !end[strspn(end, " \t\r\n")] ? cli_json_parse(&p, 0) : NULL;
+    CliJson *v = j && j->kind == 'o' ? cli_json_get(j, "tlasm") : NULL, *files = v ? cli_json_get(j, "files") : NULL;
+    if (v && v->kind == 'n' && v->num == 1 && files && files->kind == 'o') return files;
+    if (!tl_bad_record++) fprintf(stderr, "tlasm: %s/%s is not a record that tlasm can read: taken as none, so it proves no file tlasm's\n", dir, TL_RECORD);
+    return tl_json('o');
+}
+
+/* The PROOF of what name is now, or NULL for what is no file or link. */
+static char *tl_proof(int fd, const char *name) {
+    struct stat st;
+    char got[PATH_MAX], hex[65], *text;
+    if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW)) return NULL;
+    if (S_ISLNK(st.st_mode)) {
+        ssize_t n = readlinkat(fd, name, got, sizeof got - 1);
+        return n < 0 ? NULL : (got[n] = 0, tl_cat("link:%s", got));
+    }
+    if (!S_ISREG(st.st_mode) || !(text = tl_read_at(fd, name, 0))) return NULL;
+    tl_sha256(text, cli_read_size, hex);
+    return tl_cat("%s", hex);
+}
+
+static int tl_recorded(CliJson *record, const char *name, const char *proof) {
+    CliJson *all = cli_json_get(record, name);
+    for (int i = 0; proof && all && all->kind == 'a' && i < all->n; i++) if (all->v[i]->kind == 's' && !strcmp(all->v[i]->s, proof)) return 1;
+    return 0;
+}
+
+/* Whether proof is new to the record, where it then is. */
+static int tl_note(CliJson *record, const char *name, const char *proof) {
+    if (tl_recorded(record, name, proof)) return 0;
+    CliJson *all = cli_json_get(record, name);
+    if (!all || all->kind != 'a') tl_set(record, name, all = tl_json('a'));
+    tl_set(all, NULL, tl_string(proof));
+    return 1;
+}
+
+static CliBuf tl_record_text(CliJson *files) {
+    CliJson *out = tl_json('o'), *one = tl_json('n');
+    one->num = 1;
+    tl_set(out, "tlasm", one);
+    tl_set(out, "files", files);
+    CliBuf b = {0};
+    tl_write(&b, out, 0);
+    put_string(&b, "\n");
+    return b;
+}
+
+/* The record a command ends with replaces the one there. It may fail to be
+   written: what was there stays, which proves no more than is so. */
+static void tl_end_record(int fd, const char *dir, CliJson *files) {
+    CliBuf b = tl_record_text(files);
+    if (tl_stage_at(fd, TL_RECORD, b.s, b.n)) {
+        if (!renameat(fd, tl_staged(TL_RECORD), fd, TL_RECORD)) return;
+        int why = errno;
+        unlinkat(fd, tl_staged(TL_RECORD), 0);
+        errno = why;
+    }
+    fprintf(stderr, "tlasm: could not write %s/%s (%s): a later sync may keep files that the lock drops\n", dir, TL_RECORD, strerror(errno));
+}
+
+/* Whether lock ps shows that name is what tlasm put there: a member's link,
+   or a file of a package all of whose files have the lock's hash. */
+static int tl_locked_there(int fd, TlPackages ps, const char *name) {
+    for (int i = 0; i < ps.n; i++)
+        for (int k = 0; k < ps.v[i].nfiles; k++) {
+            if (strcmp(tl_name(ps.v[i].files[k]), name)) continue;
+            if (ps.v[i].path && tl_is_link(fd, name, tl_link_to(&ps.v[i], ps.v[i].files[k]))) return 1;
+            if (tl_holds(fd, ps.v[i])) return 1;
+        }
+    return 0;
+}
+
+/* The files of tlasm_modules that are not of ps: those the record or the lock
+   old show tlasm installed, as they are now, go (gone); the other modules and
+   jars, and listed files, stay (kept). */
+static void tl_strays(int fd, TlPackages ps, TlPackages old, CliJson *record, CliJson *gone, CliJson *kept) {
+    DIR *d = fd < 0 ? NULL : tl_entries(fd);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        const char *name = e->d_name;
+        if (!strcmp(name, ".") || !strcmp(name, "..") || !strcmp(name, TL_RECORD) || tl_listed(ps, name)) continue;
+        if (tl_recorded(record, name, tl_proof(fd, name)) || tl_locked_there(fd, old, name)) tl_set(gone, NULL, tl_string(name));
+        else if (tl_ends(name, ".tla") || tl_ends(name, ".jar") || tl_listed(old, name) || cli_json_get(record, name)) tl_set(kept, NULL, tl_string(name));
+    }
+    if (d) closedir(d);
+}
+
+static void tl_tell_kept(const char *dir, CliJson *kept) {
+    for (int i = 0; i < kept->n; i++) printf("tlasm: kept %s/%s, which is not in tlasm.lock: tlasm cannot show that it installed it\n", dir, kept->v[i]->s);
+}
+
+/* Whether tlasm_modules holds ps's files and none that a sync would remove.
+   No, too, if it or a link in it leads elsewhere: tl_install refuses it. */
 static int tl_installed(const char *dir, const char *root, TlPackages ps) {
     int fd = tl_open_modules(dir);
     if (fd < 0 && errno != ENOENT) return 0;
     if (fd >= 0 && tl_link_out(fd, dir, root)) return close(fd), 0;
-    DIR *d = fd < 0 ? NULL : tl_entries(fd);
-    int same = 1;
-    for (const char *file; same && (file = tl_next_module(d));) same = tl_listed(ps, file);
-    if (d) closedir(d);
-    for (int i = 0; same && i < ps.n; i++) {
-        TlPackage p = ps.v[i];
-        p.text = cli_calloc((size_t)p.nfiles, sizeof *p.text);
-        for (int k = 0; same && k < p.nfiles; k++) {
-            const char *name = tl_name(p.files[k]);
-            int linked = fd >= 0 && p.path && tl_is_link(fd, name, tl_link_to(&p, p.files[k]));
-            if (p.path) same = linked || (fd >= 0 && !tl_symlinked(fd, name) && tl_no_links(fd));
-            else same = fd >= 0 && !tl_symlinked(fd, name);
-            if (same && (tl_text(&p, k)->s = tl_read_at(fd, name, linked))) tl_text(&p, k)->n = cli_read_size;
-            else same = 0;
-        }
-        char hash[72];
-        if (same) tl_hash(&p, hash), same = !strcmp(hash, p.hash);
-    }
+    CliJson *gone = tl_json('a'), *kept = tl_json('a');
+    tl_strays(fd, ps, ps, tl_record(fd, dir), gone, kept);
+    int same = !gone->n;
+    for (int i = 0; same && i < ps.n; i++) same = tl_holds(fd, ps.v[i]);
     if (fd >= 0) close(fd);
     return same;
 }
 
-/* Makes dir's .tla files those of ps. A file the lock already pinned that
-   had other contents, or one of no package, is told. All the new files are
-   written before one replaces an old: a failed write changes none; nor does
-   a directory named as a module that could not give way to the change. */
+/* Of a tlasm_modules just found to hold ps's files with the lock's hashes:
+   adds them to the record, as what an older manyan installed is tlasm's too,
+   and names the files that stay. */
+static void tl_adopt(const char *dir, TlPackages ps) {
+    int fd = tl_open_modules(dir);
+    if (fd < 0) return;
+    CliJson *record = tl_record(fd, dir), *gone = tl_json('a'), *kept = tl_json('a');
+    int noted = 0;
+    for (int i = 0; i < ps.n; i++)
+        for (int k = 0; k < ps.v[i].nfiles; k++) {
+            const char *name = tl_name(ps.v[i].files[k]), *proof = tl_proof(fd, name);
+            if (proof) noted |= tl_note(record, name, proof);
+        }
+    if (noted || tl_bad_record) tl_end_record(fd, dir, record);   /* a bad one is replaced */
+    tl_strays(fd, ps, ps, record, gone, kept);
+    tl_tell_kept(dir, kept);
+    close(fd);
+}
+
+/* Makes tlasm_modules hold ps's files. A file the lock already pinned that had
+   other contents is told. All the new files are written before one replaces an
+   old: a failed write changes none; nor does a directory named as one of them.
+   A file of no package goes only if tl_strays shows tlasm installed it. */
 static void tl_install(const char *dir, const char *root, TlPackages ps, TlPackages old, int current) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
     /* what is written and removed is the project's: never another
@@ -2415,54 +2696,80 @@ static void tl_install(const char *dir, const char *root, TlPackages ps, TlPacka
     if (out) tl_die("%s/%s is a link out of the project: remove it, then run manyan -sync", dir, out);
     DIR *had_dirs = tl_entries(fd);
     for (const char *file; (file = tl_next_module(had_dirs));) {
-        char *path = tl_cat("%s/%s", dir, file);
         struct stat st;
-        if (fstatat(fd, file, &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode)) continue;
-        if (tl_listed(ps, file)) tl_die("cannot write %s: it is a directory", path);
-        if (unlinkat(fd, file, AT_REMOVEDIR)) tl_die("cannot remove %s: %s", path, strerror(errno));   /* an empty one goes */
-        if (!tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
+        if (tl_listed(ps, file) && !fstatat(fd, file, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode)) tl_die("cannot write %s/%s: it is a directory", dir, file);
     }
     if (had_dirs) closedir(had_dirs);
+    CliJson *record = tl_record(fd, dir), *gone = tl_json('a'), *kept = tl_json('a'), *now = tl_json('o');
+    tl_strays(fd, ps, old, record, gone, kept);   /* before any file changes */
     const char **staged = NULL;
-    int nstaged = 0;
-    for (int i = 0; i < ps.n; i++)
-        for (int k = 0; k < ps.v[i].nfiles; k++) {
-            const char *name = tl_name(ps.v[i].files[k]);
-            char *path = tl_cat("%s/%s", dir, name);
-            CliBuf *text = &ps.v[i].text[k];
-            const char *target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
-            if (target && tl_is_link(fd, name, target)) continue;
-            int linked = tl_symlinked(fd, name);
-            char *had = linked ? NULL : tl_read_at(fd, name, 0);
-            int same = had && cli_read_size == text->n && !memcmp(had, text->s, text->n);
-            int copy = target && tl_no_links(fd);
-            if (same && (!target || copy)) continue;
-            if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
-            if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
-            if (target && !copy) unlinkat(fd, tl_staged(name), 0);
-            if (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n)) {
-                while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
-                tl_die("cannot write %s", path);
+    int nstaged = 0, noted = 0;
+    for (int i = 0; i <= ps.n; i++)
+        for (int k = 0; k < (i < ps.n ? ps.v[i].nfiles : noted); k++) {
+            const char *name = TL_RECORD;
+            if (i == ps.n) {   /* the record, of the old files and the new, is renamed first */
+                CliBuf b = tl_record_text(record);
+                if (!tl_stage_at(fd, name, b.s, b.n)) {
+                    while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
+                    tl_die("cannot write %s/%s", dir, name);
+                }
+            } else {
+                name = tl_name(ps.v[i].files[k]);
+                char *path = tl_cat("%s/%s", dir, name);
+                CliBuf *text = &ps.v[i].text[k];
+                const char *target = ps.v[i].path ? tl_link_to(&ps.v[i], ps.v[i].files[k]) : NULL;
+                int copy = target && tl_no_links(fd);
+                char hex[65];
+                tl_sha256(text->s, text->n, hex);
+                const char *proof = target && !copy ? tl_cat("link:%s", target) : tl_cat("%s", hex);
+                noted |= tl_note(record, name, proof);
+                tl_note(now, name, proof);
+                /* to be written though it reads as written: what is there goes first */
+                int renamed = 0;
+                for (int r = 0; r < gone->n && !renamed; r++) renamed = tl_recased(ps, gone->v[r]->s) && !strcasecmp(gone->v[r]->s, name);
+                if (!renamed && target && tl_is_link(fd, name, target)) continue;
+                int linked = tl_symlinked(fd, name);
+                char *had = linked ? NULL : tl_read_at(fd, name, 0);
+                int same = had && cli_read_size == text->n && !memcmp(had, text->s, text->n);
+                if (!renamed && same && (!target || copy)) continue;
+                if (current && had && !same) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
+                if (copy) printf("tlasm: copied tlasm_modules/%s, as this system makes no symlink: run manyan -sync after editing %s\n", name, ps.v[i].path);
+                struct stat st;
+                /* a file no rename can replace; one named as a module was seen to above */
+                int taken = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISDIR(st.st_mode);
+                if (target && !copy) unlinkat(fd, tl_staged(name), 0);
+                if (taken || (target && !copy ? symlinkat(target, fd, tl_staged(name)) != 0 : !tl_stage_at(fd, name, text->s, text->n))) {
+                    while (nstaged) unlinkat(fd, tl_staged(staged[--nstaged]), 0);
+                    tl_die("cannot write %s", path);
+                }
             }
             staged = cli_realloc(staged, sizeof *staged * (size_t)(nstaged + 1));
             staged[nstaged++] = name;
         }
-    for (int i = 0; i < nstaged; i++)
-        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) tl_die("cannot write %s/%s", dir, staged[i]);
-    /* other files are removed only as the old lock listed them */
-    for (int i = 0; i < old.n; i++)
-        for (int k = 0; k < old.v[i].nfiles; k++) {
-            const char *file = tl_name(old.v[i].files[k]);
-            if (!tl_ends(file, ".tla") && !tl_listed(ps, file) && tl_remove_at(fd, file) && errno != ENOENT) tl_die("cannot remove %s/%s: %s", dir, file, strerror(errno));
-        }
-    DIR *d = tl_entries(fd);
-    for (const char *file; (file = tl_next_module(d));) {
-        if (tl_listed(ps, file)) continue;
-        char *path = tl_cat("%s/%s", dir, file);
-        if (tl_remove_at(fd, file)) tl_die("cannot remove %s: %s", path, strerror(errno));
-        if (current || !tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
+    /* A stray whose name a new file takes in another case is removed before
+       the renames: where case is ignored the new one would keep its name, and
+       removing it afterwards would remove the new one (#1690). */
+    for (int i = 0; i < gone->n; i++) {
+        const char *name = gone->v[i]->s;
+        if (tl_recased(ps, name) && tl_remove_at(fd, name) && errno != ENOENT) tl_die("cannot remove %s/%s: %s", dir, name, strerror(errno));
     }
-    if (d) closedir(d);
+    for (int i = nstaged - 1; i >= 0; i--)
+        if (renameat(fd, tl_staged(staged[i]), fd, staged[i])) {
+            for (int left = i; left >= 0; left--) unlinkat(fd, tl_staged(staged[left]), 0);
+            tl_die("cannot write %s/%s", dir, staged[i]);
+        }
+    for (int i = 0; i < gone->n; i++) {
+        const char *name = gone->v[i]->s;
+        char *path = tl_cat("%s/%s", dir, name);
+        if (!tl_recased(ps, name) && tl_remove_at(fd, name) && errno != ENOENT) tl_die("cannot remove %s: %s", path, strerror(errno));
+        if (current || !tl_listed(old, name)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
+    }
+    tl_tell_kept(dir, kept);
+    for (int i = 0; i < kept->n; i++) {   /* a file the user edited and may put back */
+        CliJson *had = cli_json_get(record, kept->v[i]->s);
+        if (had) tl_set(now, kept->v[i]->s, had);
+    }
+    tl_end_record(fd, dir, now);
     close(fd);
 }
 
@@ -2560,7 +2867,10 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     /* -frozen is of the members as they are: a copy of one may be behind */
     if (current && (!install || (tl_installed(dir, root, old) && (!frozen || tl_paths_current(w, old))))) {
         if (edited) tl_save_json(edited, manifest);
-        if (install) printf("tlasm: %d package%s up to date\n", old.n, old.n == 1 ? "" : "s");
+        if (install) {
+            tl_adopt(dir, old);
+            printf("tlasm: %d package%s up to date\n", old.n, old.n == 1 ? "" : "s");
+        }
         else printf("tlasm: tlasm.lock is up to date\n");
         return;
     }
@@ -2837,6 +3147,23 @@ static int tl_test(const TlWorkspace *w, int cur) {
 /* manyan -add URL[@TAG] or a member's DIR, -remove NAME, -lock [-locked] and -sync
    [-locked | -frozen], in the current directory's project. */
 
+#if FORKS
+/* One command at a time edits a project (#1650): a lock of its directory,
+   which adds no file to it and ends with the process. A command that finds
+   it held waits. Where a directory takes no lock, as over NFS, it goes on. */
+static void tl_lock_project(const char *root) {
+    int fd = open(*root ? root : ".", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0 && !flock(fd, LOCK_EX | LOCK_NB)) return;
+    if (fd >= 0 && errno == EWOULDBLOCK) {
+        fprintf(stderr, "tlasm: waiting for another command on this project\n");
+        int r;
+        while ((r = flock(fd, LOCK_EX)) && errno == EINTR) {}
+        if (!r) return;
+    }
+    fprintf(stderr, "tlasm: cannot lock the project, so run no other command on it at once: %s\n", strerror(errno));
+}
+#endif
+
 static int tlasm_command(int argc, char **argv) {
 #if FORKS
     int add = !strcmp(argv[1], "-add"), removing = !strcmp(argv[1], "-remove"), sync = !strcmp(argv[1], "-sync");
@@ -2855,6 +3182,7 @@ static int tlasm_command(int argc, char **argv) {
     if (!here && !add) tl_die("no tlasm.json here or above");
     if (!here) here = "";
     char *root = cli_tlasm_workspace(here, tl_peek), *path = tl_cat("%stlasm.json", here);
+    if (!test) tl_lock_project(root);
     CliJson *top = tl_peek(root);
     TlWorkspace w = tl_workspace(root, top ? top : tl_parse("{\"tlasm\": 1}", path));
     int cur = tl_member_at(&w, here);
@@ -3286,7 +3614,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
    names one, and its archive's SHA-256 for this system, or NULL: "backends" of the tlasm.json at or above dir (none if dir
    is NULL) maps a checker to a version, or to {"version": V, "release": R, "sha256": {TARGET: HASH}}. */
 static const char *bk_pin(const char *dir, const char *name, const char **release, const char **sha) {
-    char *root = dir ? manyan_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
+    char *root = dir ? cli_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
     if (!text) return NULL;
     CliJson *m = tl_parse(text, path), *b = cli_json_get(m, "backends"), *p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
     if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
@@ -3574,7 +3902,7 @@ __unsafe static CliJson *tl_manifest_of(const TlWorkspace *w, int i) {
     return w->v[i].manifest;
 }
 static char *bk_jars(const char *dir) {
-    char *root = manyan_tlasm_root(dir);
+    char *root = cli_tlasm_root(dir);
     if (!root) return "";
     char *text = tl_read_manifest(tl_cat("%stlasm.lock", root)), *manifest_text = tl_read_manifest(tl_cat("%stlasm.json", root));
     if (!text || !manifest_text) return "";
@@ -3603,7 +3931,7 @@ static char *bk_jars(const char *dir) {
 /* The project's tlasm_modules, which TLC is to search as Manyan does, or
    NULL: none, or the user gives TLC a TLA-Library. */
 static const char *__null_terminated _Nullable bk_library(const char *dir) {
-    char *root = manyan_tlasm_root(dir);
+    char *root = cli_tlasm_root(dir);
     const char *__null_terminated _Nullable modules = root ? tl_cat("%stlasm_modules", cli_string(root)) : NULL;
     const char *given = getenv("JAVA_TOOL_OPTIONS");
     struct stat st;
@@ -3666,7 +3994,11 @@ static int bk_run(int argc, char **__counted_by(argc) argv) {
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
-    char *root = manyan_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
+    char *root = cli_tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : "");
+#if FORKS
+    tl_lock_project(root ? root : "");   /* as -add, which writes it too */
+#endif
+    char *text = tl_read_manifest(path);
     BkList index = bk_index_if(NULL, 0);
     /* @VERSION, from the pin's release if it is the pin's (#318); a bare name,
        the latest release's version (#1682), with no index the installed one. */
