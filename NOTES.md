@@ -72,3 +72,28 @@ for the `[]` conjuncts of `T` (`Q` then follows from the state facts as `tla` do
 `_spec`-style theorem, not `_holds` (`Proof.lean:2240`), which is moment-only. Open: how a later step that cites
 `OGLiveness_15` takes it, because its `h_.. : ∀ s t, ..` hypothesis is the moment form; the citing steps need
 the behaviour form too. `CRDT_proof` is not in this checkout, so I did not run it. No trusted file changes.
+
+# Row 46: Forms `h`, and LocalStd (part of #184)
+
+## Forms: proved
+
+`h[i \in 0..2, j \in 0..2] == IF i = 0 THEN j ELSE h[i - 1, j] + 1` was read (`Parse.lower`) as
+`.bind .recfcn "#t" (S \X T) (LET i == #t[1] IN LET j == #t[2] IN LET h == $self IN ..)`. `Core.recfcn` asks the body to
+begin with `LET h == $self`, so a recursive function over several bounds (or a pattern) was outside the fragment; a
+non-recursive one is `.fcn` and was not. `lower` now puts the `LET h == $self` first: the same meaning (`Den`'s `.recfcn`
+binds `$self` in the environment; no part names `h`), and the shape `Core.recfcn` has. `Forms` is `proved as written`.
+No trusted file changed.
+
+## LocalStd: not proved, and not by the fragment
+
+The line is `invariant Inv not proved: CS is not of the fragment`, not an override of `IsFiniteSet` (`LocalStd.cfg`
+overrides nothing). The fragment is not what stops it: `manyan-sem model` answers `unknown`
+(`CHOOSE x : x \in T` is over all values), and with `CHOOSE x \in T : TRUE` in its place still `unknown: CHOOSE among
+several values: that is the choice function's`. A proof must show that the local `CS[S]` is independent of the choice
+function. Missing, in order:
+1. `Cardinality`'s local `CS[S] = Den.card S` for every choice function: the step lemma is in `Ref/Modules.lean` (the
+   `Den.card ... = if .. then 0 else 1 + Den.card .. (choose T)` theorem), the induction over `SUBSET S` is not;
+2. `CHOOSE x : x \in T` read as `CHOOSE x \in T : TRUE` (`choose_det`, by `holds (x \in T <=> x \in T /\ TRUE)`);
+3. a `Core` rule for a `recfcn` over `SUBSET S` whose value the evaluator does not compute (it answers `unknown`), so
+   the evaluator must treat a local `FiniteSets` whose definitions are the standard text as the standard module, which
+   `Check.lean` does not do. No trusted file needs to change for this.
