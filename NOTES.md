@@ -1,3 +1,23 @@
+# sem8-c: strong recursion (step 1 of 2, issue #184) done; MutualFcn (step 2) next
+
+Step 1 landed: `f[x \in Nat] == IF x < c THEN a ELSE b` (c a literal), `f` not in `a`, in `b` only as `f[x - j]`,
+`1 <= j <= c`; `IF x = 0` is `c = 1`. `Card.lean`: `natRecK_fix` (`natRec_fix` is its `c = 1` case). `Local.lean`:
+`PredOnly f x k` (`k : Nat`, `k = 0`: no calls). `Fragment.lean`: `NatGuard`, `PredAgree`/`den_pred_app`/`natRec_rep`
+at `x - j`. `Decide.lean`: `natGuard?`, `natBody?`. `Sem.lean`: `Expr.byPred` reads the same shape, so ref keeps the
+function unevaluated. Case: `tests/ref/Fib` (proved), `FibBad{Zero,Far,Guard}` (unknown / not of the fragment).
+
+Known narrowing: `Core.recfcnSet` (a recursive function over a `SetE` that is not a `Core` set) needs `byPred = false`;
+a body of the new shape now has it true, so such a definition over a non-`Core` set expression leaves the fragment
+(over an enumerated `Core` set nothing changed). No `tests/ref` case moved.
+
+## Step 2, MutualFcn (`fact1[n] == fact[n]`, `fact[n] == IF n = 0 THEN 1 ELSE n * fact1[n-1]`)
+
+Not started. The exact next step: a `NatMutOk` for a group `f_1..f_m`, each `f_i[x \in Nat] == IF guard THEN a_i ELSE b_i`,
+`b_i` applying `f_j` at `x` only for `j < i` and at `x - j` (`1 <= j <= c`) for any `j`; the fixpoint
+`natMutK_fix` over `List (Nat -> U)` by induction on `(n, i)` lexicographically beside `natRecK_fix` (`Card.lean`);
+`spanOk?` (Decide.lean) accepting the cycle only through such functions. Then `MutualFcn`'s line of
+`tests/ref/proofs.out` moves from `not proved: fact1, which mentions fact defined after it ...` to proved.
+
 # tb-ptl: what is left (issue #1216)
 
 ## (b) `[]P => P` in a `BY PTL` step: not done, and not doable as asked
