@@ -119,6 +119,8 @@ Order
 deadlock not proved: manyan-sem model says unknown: the variable z in a state that does not give it
 PrimedEnabled
 deadlock proved as written
+PrimedEnabledRec
+not proved: ENABLED A in the next-state action is not of the fragment
 Undecided
 invariant Inv proved as written
 deadlock proved as written
