@@ -401,7 +401,8 @@ static long long integer_arg(const char *__null_terminated option, const char *_
    model loaded in the server's (manyan_explore). */
 
 /* The JSON of j, as it was read. */
-typedef struct CliJson { char kind; double num; char *s; int n; struct CliJson **v, **keys; } CliJson;   /* kind: 0 t f n s a o */
+typedef struct CliJson { char kind; double num; char *_Owned_by(cli_free) _Nullable s; int n;
+    struct CliJson *_Owned_by(cli_free) _Nullable *_Owned_by(cli_free) _Nullable v, *_Owned_by(cli_free) _Nullable *_Owned_by(cli_free) _Nullable keys; } CliJson;   /* kind: 0 t f n s a o */
 
 /* The value of the 4 hex digits at s, or -1. */
 static int cli_json_hex4(const char *__null_terminated s) {
@@ -1808,7 +1809,7 @@ static CliJson *tl_string(const char *s) {
 
 /* The i-th of an object's or array's values or keys, read and stored: the
    counts are the struct's n, which its pointers are not typed with. */
-__unsafe static CliJson *__single cli_item(CliJson *const *items, int i) { __unsafe {
+__unsafe static CliJson *__single cli_item(CliJson *const *_Nullable items, int i) { __unsafe {
     return __unsafe_forge_single(CliJson *, __unsafe_forge_bidi_indexable(CliJson *const *, items, (size_t)(i + 1) * sizeof(CliJson *))[i]);
 }}
 __unsafe static void cli_append(CliJson *j, CliJson *_Nullable key, CliJson *v) { __unsafe {
