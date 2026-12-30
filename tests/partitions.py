@@ -222,6 +222,7 @@ Inv == {inv}
     model(d, "Big", "a + b + c < 1000000", top=200)
     s, o, e = partitioned(d, "Big", 2, kill=True)
     check(s == 255 and "is lost" in e, f"lost partition: {s}\n{e}")
-    r = subprocess.run([manyan, "-partitions", "2", "Full"], cwd=d, capture_output=True, text=True)
-    check(r.returncode == 255 and "without -coordinator" in r.stderr, r.stderr)
+    for mode in ([], ["-simulate", "num=1", "-depth", "3"], ["-symbolic"]):   # #1747
+        r = subprocess.run([manyan, "-partitions", "2", *mode, "Full"], cwd=d, capture_output=True, text=True)
+        check(r.returncode == 255 and "without -coordinator" in r.stderr, f"{mode}: {r.returncode} {r.stderr}")
 print("partitions.py: passed")

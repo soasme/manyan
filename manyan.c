@@ -56345,6 +56345,10 @@ static int check_model(const ManyanOptions *o) {
         return MANYAN_ERROR;
     }
     if (loading) return MANYAN_OK;
+    if (partitions && !dist_remote && !dist_port && (o->symbolic || o->simulate)) {   /* search() has the other refusals */
+        fputs("manyan: -partitions cannot check a model without -coordinator\n", stderr);
+        return MANYAN_ERROR;
+    }
     if (dist_port && (o->symbolic || o->simulate))
         fprintf(stderr, "manyan: warning: with %s, the coordinator checks the model alone\n", o->symbolic ? "-symbolic" : "-simulate"), dist_port = NULL;
     status = o->symbolic ? symbolic() : o->simulate ? simulate(o) : search();
