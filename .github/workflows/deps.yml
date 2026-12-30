@@ -72,7 +72,7 @@ jobs:
         run: |
           d=$(dirname .obj/deps/*/link_test)
           cp $d/certs/ca.pem "$RUNNER_TEMP/ca.pem"
-          run="docker run --rm --network host -v $PWD:$PWD -w $PWD"
+          run="docker run --rm --network host -e SSL_CERT_FILE -v $PWD:$PWD -w $PWD"
           for image in alpine:3.23 debian:11 fedora:44; do
             echo "== $image"
             $run $image $d/link_test
