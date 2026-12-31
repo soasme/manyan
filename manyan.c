@@ -39299,10 +39299,12 @@ static Expr *ir_expr(uint32_t h) {
         for (int i = 0; i < np; i++) {
             const IrNode *p = &cur_ir->nodes[k[1 + i]];
             Path *t = &e->paths[i];
-            *t = (Path){.n = p->op, .line = p->l1, .col = p->c1, .keys = NEWN(Expr *, p->op), .fields = NEWN(int, p->op)};
+            *t = (Path){.n = p->op, .line = p->l1, .col = p->c1, .keys = NEWN(Expr *, p->op), .fields = NEWN(int, p->op), .names = p->places ? NEWN(Expr *, p->op) : NULL};
             for (int j = 0, key = 0; j < p->op; j++)
-                if (p->nnames && p->names[j]) t->fields[j] = intern(p->names[j]);
-                else t->fields[j] = -1, t->keys[j] = ir_expr(p->kids[key++]);
+                if (p->nnames && p->names[j]) {
+                    t->fields[j] = intern(p->names[j]);
+                    if (t->names) t->names[j] = ir_part(p, k[1 + i], (uint32_t)j), t->names[j]->kind = X_STR;
+                } else t->fields[j] = -1, t->keys[j] = ir_expr(p->kids[key++]);
             e->args[1 + i] = ir_expr(k[1 + np + i]);
         }
         break;
@@ -39681,6 +39683,8 @@ static ManyanNode ir_export(ManyanIR *ir, Expr *e) {
                 else keys[j] = ir_export(ir, t->keys[j]);
             manyan_ir_locate(ir, t->line, t->col, t->line, t->col);
             p[i] = manyan_ir_path(ir, (size_t)t->n, keys, fields);
+            for (int j = 0; t->names && j < t->n; j++)
+                if (t->names[j]) manyan_ir_locate_part(ir, p[i], (size_t)j, t->names[j]->l1, t->names[j]->c1, t->names[j]->l2, t->names[j]->c2);
             v[i] = ir_export(ir, e->args[i + 1]);
         }
         ir_here(ir, e);
