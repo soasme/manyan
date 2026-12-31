@@ -927,6 +927,12 @@ def installed_record(manyan, base):
     record.parent.chmod(0o755)
 
 
+    # a directory where the record goes: neither write of it, before the files nor after, fails the sync
+    g = Project(manyan, base, "g", {"jar": {"git": jar.url, "version": "^1.0.0"}})
+    (g.dir / "tlasm_modules/.tlasm-installed").mkdir(parents=True)
+    g.run("-sync", says=["tlasm: could not write tlasm_modules/.tlasm-installed", "installed 1 package"])
+    check(sorted(x.name for x in (g.dir / "tlasm_modules").iterdir()) == [".tlasm-installed", "J.tla", "over.jar"], "-sync not done")
+
     # the record is written last: when that write fails, the command is done, and says so.
     # Members taken by path: no git, whose own writes the limit would fail
     f = Project(manyan, base, "f")
