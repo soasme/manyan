@@ -301,6 +301,13 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.propertyM_holds_model Spec.Model.propertyM_violated_model Spec.Model.invariantM_den
 #assert_axioms Spec.Model.invariantM_holds Spec.Model.invariantM_violated
 #assert_axioms Spec.Model.propAtomKOk?_sound Spec.Model.propAtomMOk?_sound Spec.Model.invMOk?_sound
+-- A call of an operator whose body is an instance's marked `ENABLED`, with arguments of the fragment, is read as
+-- `callAtom` has it (§17.8: `I!G(a, b)` is `G` with the instance's substitution, its parameters bound to `a` and `b`,
+-- not substituted again): `markedCall_core` says the fragment has no such call, `enabledAt_marked_env` and
+-- `enabled_iff_env` that ref's `ENABLED` of the twin, with the parameters bound, is what `den` says of it, and
+-- `propCallOk?_sound` that the checker's answer is `PropAtomK.call`; `propAtomK_den` proves the atom.
+#assert_axioms Spec.Model.markedCall_core Spec.Model.bindParams_denArgs Spec.Model.fragment_holds_env
+#assert_axioms Spec.Model.enabled_iff_env Spec.Model.enabledAt_marked_env Spec.Model.propCallOk?_sound
 #assert_axioms Spec.Model.model_property_holds_modelM Spec.Model.model_property_violated_modelM
 #assert_axioms Spec.Model.model_invariant_holdsM Spec.Model.model_invariant_violatedM
 -- The same of a property, as `tsem` (`Manyanlib/Ref/Spec/Temporal.lean`) reads it, where `tsemOk?` covers it: the
