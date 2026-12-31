@@ -378,6 +378,7 @@ test-tlasm-net: manyan
 # test-backends-net also tlc-rs from the real release.
 test-backends: manyan
 	python3 tests/backends.py ./manyan
+	python3 tests/backend_registry.py ./manyan
 
 test-backends-net: manyan
 	python3 tests/backends.py ./manyan --net

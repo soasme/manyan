@@ -93,6 +93,19 @@ recorded as `upstream`.
 Where `registry.json` cannot be had, `versions.json` and the release's index are
 read instead, as above.
 
+### Other registries
+
+A project can name its own registries, private ones too, in `tlasm.json`
+(`"registries": [...]`), and a run can override them with
+`MANYAN_BACKENDS_REGISTRY` or `-backend-registry URL`.
+[backend-registry.md](backend-registry.md) says which one answers, what a
+registry serves, and where a password comes from. With registries named,
+`MANYAN_BACKENDS_INDEX` and `MANYAN_BACKENDS_RELEASES` are not used.
+
+```sh
+manyan -backend tlc Spec -backend-registry https://example.org/registry/
+```
+
 ### The pin
 
 `-backend-pin tlc@1.8.0` writes this into the `tlasm.json` of the current
@@ -132,7 +145,13 @@ with the command that completes it. A system with no hash is not checked. Only
 A `-backend` run finds the project from the module's directory upward, so
 `manyan -backend tlc spec/Spec` uses the pin from anywhere under the project.
 Other `tlasm.json` fields stay, and `-add` keeps the key ([tlasm.md](tlasm.md)).
-The hash is in the pin, not in `tlasm.lock`: the lock is for packages.
+`tlasm.json` holds the hash the pin asks for. `-backend-pin` also records in
+`tlasm.lock`, under `backends`, the registry the build came from, and a pinned
+install looks there first ([backend-registry.md](backend-registry.md)); `-lock`
+and `-sync` keep that key. Releases before 0.39.0 ignore it, and one that
+rewrites a stale lock drops it: after such a rewrite, pin again with 0.39.0 or
+later. A project that has dependencies and no lock yet gets none from a pin,
+which says so: run `manyan -lock`, then `manyan -backend-pin NAME@VERSION`.
 
 ## What is checked
 
@@ -143,7 +162,8 @@ The index lists the SHA-256 of every archive. An install:
 3. lists the archive, and stops if any entry is outside the checker's own
    directory, or has a `..` component;
 4. unpacks it, and stops if it holds anything but directories, files and
-   links that lead to somewhere inside; checks that `NAME/bin/NAME` exists
+   links that lead to somewhere inside; checks that the program, `NAME/bin/NAME`
+   in the index's archives and the entry's `path` in a registry's, exists
    and can run;
 5. writes `installed.json` (checker, version, target, release, sha256), and
    only then renames the directory into place.
@@ -303,8 +323,9 @@ Manyan never turns a status into 0. These checkers use Manyan's statuses:
 
 ## Tests
 
-`make test-backends` checks it against a fake index of fake checkers over
-`file://`: the arguments each checker gets, the statuses, a wrong hash, an
+`make test-backends` checks named registries with
+`tests/backend_registry.py`, over local `https` and `http` servers, and the
+default one against a fake index of fake checkers over `file://`: the arguments each checker gets, the statuses, a wrong hash, an
 archive that unpacks outside its directory, an install with no marker, the
 pin, and that `-add` keeps it. `make test-backends-net` also runs the real
 release's TLC, Apalache, tlc-rs and bbcvc-tla-rs on a passing, a failing and a
