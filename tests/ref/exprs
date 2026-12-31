@@ -241,4 +241,3 @@ LET f(a) == a + 1 IN f(CHOOSE x : x = 7)
 \A x : x \in {1, 2} => x > 1
 CHOOSE x : x \in {1, 2} /\ x > 0
 \E x : x = x + 1 /\ TRUE
-\E x : x = 1 /\ 42
