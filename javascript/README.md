@@ -48,7 +48,10 @@ TLC's text of it, which no record is: no name holds a `#`. See [index.d.ts](inde
 [Library](https://github.com/soasme/manyan/blob/main/docs/manual.md#library).
 
 Each run has a Worker of its own, so it does not block the page.
-`npx manyan-wasm DieHard` runs it on the current directory's files.
+`npx manyan-wasm DieHard` runs it on the current directory's files, and the
+`tlasm.json` and `tlasm_modules/` above them: a project whose dependencies
+the native build installed checks as it does. `-add`, `-remove`, `-lock`,
+`-sync` and `-test` need `pip install manyan`; here they exit 255.
 
 ## Model-based testing
 

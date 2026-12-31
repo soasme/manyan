@@ -1,7 +1,7 @@
 """The TLA+ spec manager, manyan -add, -remove, -lock and -sync (docs/tlasm.md),
 on git repositories made here and reached by file://.
 
-usage: tlasm.py MANYAN [--impl c|python|js|rust] [--only TEST] [--community DIR] [--net] [--sshd]
+usage: tlasm.py MANYAN [--impl c|python|rust] [--only TEST] [--community DIR] [--net] [--sshd]
 
 The conformance suite of docs/tlasm.md. With --impl, the tlasm commands
 (-add, -remove, -lock, -sync) go to that implementation's shim; specs are
@@ -47,7 +47,6 @@ ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
 COMMANDS = ("-add", "-remove", "-lock", "-sync")
 # the shim of each implementation, and what its environment has besides ENV
 SHIMS = {"python": ([sys.executable, "-m", "manyan.tlasm"], {"PYTHONPATH": str(ROOT / "python")}),
-         "js": (["node", str(ROOT / "javascript" / "tlasm-cli.js")], {}),
          "rust": ([str(ROOT / "crates" / "target" / "debug" / "examples" / "tlasm")], {})}
 SHIM = None   # (command, environment) of --impl, None for MANYAN itself
 

@@ -12,16 +12,17 @@ export { IR } from "./ir.js";
 /**
  * Run manyan with the command line `args` in a directory holding `files`,
  * an object of paths to text or bytes, with the text `stdin` as its standard
- * input. Resolves to the exit status, what it printed to standard output and
- * error in order, and the directory's files afterwards, those it wrote among
- * them. Aborting `signal` stops it and rejects.
+ * input; it starts in `dir` of that directory, as a project's own starts
+ * below its root. Resolves to the exit status, what it printed to standard
+ * output and error in order, and the directory's files afterwards, those it
+ * wrote among them. Aborting `signal` stops it and rejects.
  */
-export async function run(args, { files = {}, stdin = "", signal } = {}) {
+export async function run(args, { files = {}, stdin = "", dir = "", signal } = {}) {
   const module = await compile();
   signal?.throwIfAborted();
   const worker = spawn(signal);
   try {
-    return await worker.ask({ module, args, files, stdin });
+    return await worker.ask({ module, args, files, stdin, dir });
   } finally {
     worker.terminate();
   }

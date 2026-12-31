@@ -110,7 +110,7 @@ The first of:
 2. `modules` in the package's `tlasm.json` at the commit;
 3. every `*.tla` file directly in `modules/` at the commit whose name is a
    module's (F4), if it has that directory; others are skipped;
-4. every such file directly in the root of the commit.
+4. every such file directly in the root of the commit; others are skipped.
 
 **[F7]** A package with no manifest is a package if one of 3 and 4 gives it a
 file. A client must refuse a package that gives none, one that lists a path
@@ -287,8 +287,10 @@ up-to-date sync adds the proofs of the lock's files, those it has verified
 against the lock's hashes.
 
 **[F18]** A sync must refuse a `tlasm_modules` that is not a directory,
-including a link to one, and one that holds a link that is not `../` and a path (F4), or that
-resolves outside the project, and write and remove nothing through a link.
+including a link to one, and one that holds a link other than a member's own.
+A member's link is `../` and a path (F4) that stays inside the project; any
+other link is refused, whatever it points to. A sync writes and removes nothing
+through a link.
 
 **[F19]** A command that fails changes nothing, up to its first rename into the
 project (module files are renamed one at a time, so an I/O error part way can
