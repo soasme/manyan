@@ -1895,6 +1895,23 @@ theorem enabledMarks_of_env {Δ : Env} {w : World} {ι : _root_.String → U} {N
     next => exact absurd (cy.act_inv (hO "<<A>>_" (by simp [reserved])) (.inr rfl)).1 hin
     next => cases hy
 
+/-- An expression of the fragment is no instance's marked action, where no operator in scope is reserved. -/
+theorem enabledMarks_of_O {O R : List _root_.String} (hO : ∀ x ∈ reserved, x ∉ O) {y : Expr} (cy : Core θ O R y) :
+    enabledMarks y = none := by
+  have hin : ∀ {args}, ¬ Core θ O R (.op "$in" args) := fun ce => by
+    rcases ce.op_known (hO _ (by simp [reserved])) with h | h | h | h | h | h | h
+    · exact absurd h (by decide)
+    · have := List.mem_map_of_mem (f := Prod.fst) h
+      simp [preOps] at this
+    all_goals exact absurd h (by decide)
+  rcases hy : enabledMarks y with _ | vs
+  · rfl
+  · unfold enabledMarks at hy
+    split at hy
+    next => exact absurd cy hin
+    next => exact absurd (cy.act_inv (hO "<<A>>_" (by simp [reserved])) (.inr rfl)).1 hin
+    next => cases hy
+
 /-- `enabledBy`, as `genStates` twice: the states once with a variable
 left open as in `s`, and, where none allows `e`, once more without. -/
 theorem enabledBy_twice {c : Ctx} {s : State} {ρ : Env} {e : Expr} :
@@ -3401,6 +3418,44 @@ theorem core_def_body {Γ : List (_root_.String × Val)} {defs : List (_root_.St
     | exact absurd hR hxR
     | exact absurd (List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩) hxO
 
+theorem opsIn_subset : ∀ (ps : List _root_.String) (ks : List Bool), ∀ x ∈ opsIn ps ks, x ∈ ps
+  | p :: ps, k :: ks, x, hx => by
+    unfold opsIn at hx
+    split at hx
+    · rcases List.mem_cons.1 hx with rfl | hx
+      · exact .head _
+      · exact .tail _ (opsIn_subset ps ks x hx)
+    · exact .tail _ (opsIn_subset ps ks x hx)
+  | [], _, x, hx => by simp [opsIn] at hx
+  | _ :: _, [], x, hx => by simp [opsIn] at hx
+
+/-- A call of the fragment is of no definition of parameters whose body is an instance's marked `ENABLED`
+(`markedCall`). -/
+theorem markedCall_core {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (ρ : Env) {o : _root_.String} {args : List Expr}
+    (ce : Core θ (opsOf defs S) Rs (.op o args)) : markedCall defs ρ o args.length = none := by
+  rcases hm : markedCall defs ρ o args.length with _ | ⟨ps, xs, t⟩
+  · rfl
+  exfalso
+  obtain ⟨-, y, hl, hy, hps, -⟩ := markedCall_some hm
+  have hq := mem_of_lookup hl
+  have hres := (mo.hr _ hq).1
+  have hoO : o ∈ opsOf defs S := List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hps]⟩, rfl⟩
+  obtain ⟨-, -, -, hR, hs⟩ := ce.call_inv hres
+  have hP : ∀ x ∈ reserved, x ∉ opsIn ps (θ o) ++ opsOf defs S := fun x hx h => by
+    rcases List.mem_append.1 h with h | h
+    · exact ((mo.hr _ hq).2 x (opsIn_subset _ _ _ h)).1 hx
+    · obtain ⟨q, hq', rfl⟩ := List.mem_map.1 h
+      exact (mo.hr q (List.mem_filter.1 hq').1).1 hx
+  rcases mo.hc _ hq with ⟨h1 | ⟨-, hS, -⟩, -, -, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨hR', -⟩ | ⟨h, -⟩
+  · have := enabledMarks_of_O hP (h1.args_inv (hP "ENABLED" (by simp [reserved])) (by decide) y (by simp))
+    rw [hy] at this; cases this
+  · simp [hs] at hS
+  · exact hps h
+  · exact hps h
+  · exact hR hR'
+  · exact hps h
+
 /-- An expression of the fragment reads no instance's marked `ENABLED` as `atomIn` does, whatever each name of the
 fragment (the names `hname` says) is: its connectives have arguments of the fragment. -/
 theorem markedBelow_core_of {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
@@ -3431,13 +3486,13 @@ theorem markedBelow_core_of {Γ : List (_root_.String × Val)} {defs : List (_ro
         have hargs := ce.args_inv (hO o (reserved_of_core hc)) (by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ho ⊢
           rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide)
-        rw [markedBelow.eq_4 _ _ _ _ _ (fun y h1 h2 => hE ⟨y, h1, h2⟩)]
-        rw [Bool.and_eq_false_iff]; right
+        rw [markedBelow.eq_4 _ _ _ _ _ (fun y h1 h2 => hE ⟨y, h1, h2⟩), markedCall_core mo ρ ce, Option.isSome_none,
+          Bool.false_or, Bool.and_eq_false_iff]; right
         rw [List.any_eq_false]
         intro ⟨a, ha⟩ _
         have := ih a (by have := List.sizeOf_lt_of_mem ha; simp at he; omega) (hargs a ha)
         simpa using this
-      · rw [markedBelow.eq_4 _ _ _ _ _ (fun y h1 h2 => hE ⟨y, h1, h2⟩)]
+      · rw [markedBelow.eq_4 _ _ _ _ _ (fun y h1 h2 => hE ⟨y, h1, h2⟩), markedCall_core mo ρ ce]
         simp [ho]
     | _ => simp [markedBelow]
 
@@ -3470,11 +3525,18 @@ theorem markedBelow_atomE {Γ : List (_root_.String × Val)} {defs : List (_root
   induction ae with
   | core ce => exact markedBelow_core mo _ _ _ _ (Nat.le_refl _) ce
   | enabled cy => simp [markedBelow, enabledMarks_core mo cy]
-  | not _ ih => simp [markedBelow, ih]
-  | iff _ _ iha ihb => simp [markedBelow, iha, ihb]
-  | conn _ _ _ iha ihb => simp [markedBelow, iha, ihb]
+  | not _ ih => simp [markedBelow, ih, markedCall_reserved (show "~" ∈ reserved by simp [reserved, coreOps])]
+  | iff _ _ iha ihb => simp [markedBelow, iha, ihb, markedCall_reserved (show "<=>" ∈ reserved by simp [reserved, coreOps])]
+  | conn ho _ _ iha ihb =>
+    rcases ho with rfl | rfl | rfl
+    · simp [markedBelow, iha, ihb, markedCall_connective (defs := defs) (ρ := ρ) (o := "/\\") (by simp)]
+    · simp [markedBelow, iha, ihb, markedCall_connective (defs := defs) (ρ := ρ) (o := "\\/") (by simp)]
+    · simp [markedBelow, iha, ihb, markedCall_connective (defs := defs) (ρ := ρ) (o := "=>") (by simp)]
   | quant => simp [markedBelow]
-  | act ho => rcases ho with rfl | rfl <;> simp [markedBelow]
+  | act ho =>
+    rcases ho with rfl | rfl
+    · simp [markedBelow, markedCall_reserved (defs := defs) (ρ := ρ) (o := "[A]_") (by simp [reserved])]
+    · simp [markedBelow, markedCall_reserved (defs := defs) (ρ := ρ) (o := "<<A>>_") (by simp [reserved])]
 
 /-- The name of a definition whose body is an atom of `AtomE` is no instance's marked `ENABLED`. -/
 theorem markedBelow_name_atomE {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
