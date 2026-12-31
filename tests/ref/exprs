@@ -219,3 +219,5 @@ LET F(S) == -1 \in S IN F(Nat)
 {{1} \X {2}} = {{<<1, 2>>}}
 {SUBSET {1}} # {{{}, {2}}}
 {SUBSET {1}, {{}, {1}}} = {SUBSET {1}}
+LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, {1})
+LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, Nat)
