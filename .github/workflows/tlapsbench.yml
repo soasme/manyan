@@ -10,8 +10,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - {side: base, ref: d777c4f68411ef36435abc0bf12b7fedd2d5b6f7}
-          - {side: head, ref: 7d6331906fd6ff35d499bb990cc4aa2858eb3e88}
+          - {side: base, ref: 3f421bc4839ab799951e91c1c0a28339a5f31e2f}
+          - {side: head, ref: 94acb0c51e359c2b2396374433ed136a0e0b3e45}
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ matrix.ref }}"}
@@ -39,9 +39,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {ref: d777c4f68411ef36435abc0bf12b7fedd2d5b6f7, path: base}
+        with: {ref: 3f421bc4839ab799951e91c1c0a28339a5f31e2f, path: base}
       - uses: actions/checkout@v4
-        with: {ref: 7d6331906fd6ff35d499bb990cc4aa2858eb3e88, path: head}
+        with: {ref: 94acb0c51e359c2b2396374433ed136a0e0b3e45, path: head}
       - uses: actions/download-artifact@v4
         with: {name: build-base, path: base/.lake/build}
       - uses: actions/download-artifact@v4
