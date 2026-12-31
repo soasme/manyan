@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant InvA is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ b = 0
+
+State 2: <Next line 10, col 12 to line 10, col 45 of module jit_incinv_violation>
+/\ a = 1
+/\ b = 0
+
+State 3: <Next line 10, col 12 to line 10, col 45 of module jit_incinv_violation>
+/\ a = 2
+/\ b = 0
+
+4 states generated, 4 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12

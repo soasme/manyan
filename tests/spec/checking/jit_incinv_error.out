@@ -1,0 +1,19 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating invariant InvDiv failed.
+The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ c = 0
+
+State 2: <Next line 10, col 12 to line 10, col 45 of module jit_incinv_error>
+/\ a = 0
+/\ c = 1
+
+State 3: <Next line 10, col 12 to line 10, col 45 of module jit_incinv_error>
+/\ a = 0
+/\ c = 2
+
+7 states generated, 6 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 3.
+exit 76

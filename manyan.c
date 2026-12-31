@@ -25192,6 +25192,11 @@ static FastCheck *fast_check(Check *c) {
    read only them hold again. */
 static uint64_t check_same;
 
+/* Whether a state's invariants held, as the state it is a step from held
+   them: not with -continue, where one it found false was reported and the
+   check went on (specs/jit-incinv). */
+static int steps_inherit(void) { return !keep_going && !simulating && !shifted && nvars <= 64; }
+
 /* Whether c holds in cur_state, as the fast check finds; 0 if it does not
    or cannot tell. */
 static int fast_holds(Check *c) {
@@ -30622,10 +30627,48 @@ static int ly_invs_known;   /* 0 not tried, 1 they lower, 2 not */
 static int ly_inv_slots;
 static Buf ly_record;
 
-static long ly_nknown, ly_nadded, ly_noutside_found, ly_nengine;   /* successors of lowered actions: found before, added as words, the engine's */
+static long ly_nknown, ly_nadded, ly_noutside_found, ly_nengine, ly_nskipped;   /* successors of lowered actions: found before, added as words, the engine's */
 static int ly_inv_why[3];   /* the constraint or invariant that did not lower, the line, the kind */
 static Expr **ly_ifilt;   /* -jit's packed Init (init_packed): its filters, lowered after the invariants, in the entries past them */
 static int ly_nifilt_asked, ly_nifilt;   /* how many, and how many lowered: all, or none */
+
+/* The variables each constraint and invariant reads, as bits: a lowered
+   invariant's value is a function of them alone, so a successor that
+   changes none of them has the value its state had (true: it was
+   expanded). LY_ALL: each may be read, as of a tree this does not see into. */
+#define LY_ALL (~(uint64_t)0)
+static uint64_t *ly_inv_reads;
+
+typedef struct { const Ln **at; size_t n, cap; } LySeen;
+
+static uint64_t ly_vars_read(const Ln *x, LySeen *seen) {
+    size_t k = (size_t)fmix((uint64_t)(uintptr_t)x);
+    if (2 * (seen->n + 1) > seen->cap) {   /* a node shared is walked once */
+        const Ln **old = seen->at;
+        size_t n = seen->cap;
+        seen->cap = n ? 2 * n : 256, seen->at = xcalloc(seen->cap, sizeof *seen->at), seen->n = 0;
+        for (size_t i = 0; i < n; i++)
+            if (old[i]) {
+                size_t j = (size_t)fmix((uint64_t)(uintptr_t)old[i]);
+                while (seen->at[j & (seen->cap - 1)]) j++;
+                seen->at[j & (seen->cap - 1)] = old[i], seen->n++;
+            }
+        xfree(old);
+    }
+    for (;; k++) {
+        const Ln *y = seen->at[k & (seen->cap - 1)];
+        if (y == x) return 0;
+        if (!y) break;
+    }
+    seen->at[k & (seen->cap - 1)] = x, seen->n++;
+    uint64_t r = 0;
+    if (x->op == LN_VAR) r = x->next || x->k >= 64 ? LY_ALL : (uint64_t)1 << x->k;
+    else if (x->op == LN_SAME) for (int i = 0; i < x->z->ndom; i++) r |= x->z->dom[i] >= 64 ? LY_ALL : (uint64_t)1 << x->z->dom[i];
+    else if (x->op == LN_EVAL && expr_scan(x->z->e) & (SCAN_IMPURE | SCAN_PRINTS)) r = LY_ALL;   /* not a function of the state */
+    for (int i = 0; i < x->n; i++) if (x->a[i]) r |= ly_vars_read(x->a[i], seen);
+    for (int i = 0; i < x->z->nfilt; i++) r |= ly_vars_read(x->z->filt[i], seen);
+    return r;
+}
 
 static int ly_invariants_lower_now(void);
 static int ly_invariants_lower(void) { return ly_invs_known ? ly_invs_known == 1 : ly_invariants_lower_now(); }
@@ -30656,14 +30699,22 @@ static __attribute__((noinline)) int ly_invariants_lower_now(void) {
     ly_sharing = 0;
     ly_inv_slots = ly_nslots;
     if (ly_capframe < ly_inv_slots) ly_capframe = ly_inv_slots, ly_frame = xrealloc(ly_frame, sizeof(int64_t) * (size_t)ly_capframe);
-    if (i == nconstraints + ninvariants + naction_props) ly_invs_known = 1;
+    if (i == nconstraints + ninvariants + naction_props) {
+        ly_invs_known = 1;
+        ly_inv_reads = xcalloc((size_t)(nconstraints + ninvariants) + 1, sizeof *ly_inv_reads);
+        LySeen seen = {0};
+        for (int c = nconstraints; c < nconstraints + ninvariants; c++) ly_inv_reads[c] = ly_vars_read(ly_invs[c], &seen);
+        xfree(seen.at);
+    }
     return ly_invs_known == 1;
 }
 
 /* Checks from to to of successor j, as its words say, in order: 1 if each
    holds, 0 if one is false, the rest not run, -1 if one cannot say. Of
-   the successor, or with step, of the step to it from the state. */
-static int ly_checks_on(uint64_t **at, int from, int to, int step) {
+   the successor, or with step, of the step to it from the state. An
+   invariant that reads none of the variables in changed holds, as at the
+   state (LY_ALL: it is run). */
+static int ly_checks_on(uint64_t **at, int from, int to, int step, uint64_t changed) {
     uint64_t **saved = ly_cur, **saved_next = ly_next;
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
@@ -30674,7 +30725,10 @@ static int ly_checks_on(uint64_t **at, int from, int to, int step) {
     if (sigsetjmp(here, 0)) ok = -1;   /* not 1, set before the check that failed */
     else {
         ok = 1;
-        for (int i = from; i < to && ok; i++) ok = !step && ly_inv_code && ly_inv_code[i] ? ly_inv_code[i]() : ly_b(ly_invs[i]);
+        for (int i = from; i < to && ok; i++) {
+            if (changed != LY_ALL && !(ly_inv_reads[i] & changed)) { ly_nskipped++; continue; }
+            ok = !step && ly_inv_code && ly_inv_code[i] ? ly_inv_code[i]() : ly_b(ly_invs[i]);
+        }
     }
     if (!step) ly_cgen++;
     ly_cur = saved, ly_next = saved_next;
@@ -30683,10 +30737,20 @@ static int ly_checks_on(uint64_t **at, int from, int to, int step) {
     return ok;
 }
 
-static int ly_checks(int j, int from, int to, int step) {
+static int ly_checks(int j, int from, int to, int step, uint64_t changed) {
     uint64_t *w = ly_out + (size_t)j * (size_t)ly_words, *at[nvars ? nvars : 1];
     for (int i = 0; i < nvars; i++) at[i] = w + ly_woff[i];
-    return ly_checks_on(at, from, to, step);
+    return ly_checks_on(at, from, to, step, changed);
+}
+
+/* The variables whose words in successor j are not the state's, compared
+   word for word. */
+static uint64_t ly_changed(int j) {
+    const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
+    uint64_t changed = 0;
+    for (int i = 0; i < nvars; i++)
+        changed |= (uint64_t)!!memcmp(w + ly_woff[i], ly_cur[i], sizeof(uint64_t) * (size_t)(ly_woff[i + 1] - ly_woff[i])) << i;
+    return changed;
 }
 
 /* Whether initial state idx, stored packed, holds each invariant as its
@@ -30699,7 +30763,7 @@ static int ly_init_held(StateId idx) {
     ly_build_step();
     if (ly_invs_known != 1 || !ly_inv_code) return 0;
     for (int i = nconstraints; i < nconstraints + ninvariants; i++) if (!ly_inv_code[i]) return 0;
-    if (!ly_load(idx) || ly_checks_on(ly_cur, nconstraints, nconstraints + ninvariants, 0) != 1) return 0;
+    if (!ly_load(idx) || ly_checks_on(ly_cur, nconstraints, nconstraints + ninvariants, 0, LY_ALL) != 1) return 0;
     ly_ninit_held++;
     return 1;
 }
@@ -31093,8 +31157,8 @@ static int init_packed(void) {
     for (;;) {
         ly_build_step();
         cands++;
-        int r = ly_nifilt ? ly_checks_on(at, invs, invs + ly_nifilt, 0) : 1;   /* the filters, then the invariants of a state they pass */
-        for (int i = 0; r == 1 && i < nrun; i++) r = ly_checks_on(at, run[i], run[i] + 1, 0) == 1 ? 1 : -1;
+        int r = ly_nifilt ? ly_checks_on(at, invs, invs + ly_nifilt, 0, LY_ALL) : 1;   /* the filters, then the invariants of a state they pass */
+        for (int i = 0; r == 1 && i < nrun; i++) r = ly_checks_on(at, run[i], run[i] + 1, 0, LY_ALL) == 1 ? 1 : -1;
         if (r < 0) { anomaly = 1; break; }
         if (r == 1) {
             if (npass == cappass) pass = xrealloc(pass, sizeof *pass * (size_t)nvars * (cappass = cappass ? 2 * cappass : 1024));
@@ -31189,13 +31253,14 @@ static int ly_expand(StateId idx, int a) {
        to be written or checked of it. */
     int counted = (seen_first() || ly_sym_lookup()) && !dump_file && gen_emit == next_emit && (!naction_props || ly_invariants_lower());
     int added = counted && !naction_constraints && !npicked_explored && !layout_checking && ly_invariants_lower();
+    int inherit = steps_inherit();
     int checks = nconstraints + ninvariants, before = !ly_seen_first();   /* the constraints before the lookup */
     Value **st = NEWN(Value *, nvars);
     for (int j = 0; j < ly_nout; j++) {
         uint64_t fp = ly_fp(j);
         /* As next_emit: each step's action properties, whatever it reaches */
-        int steps = !counted || !naction_props || ly_checks(j, checks, checks + naction_props, 1) == 1;
-        int in = before && added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
+        int steps = !counted || !naction_props || ly_checks(j, checks, checks + naction_props, 1, LY_ALL) == 1;
+        int in = before && added && steps ? ly_checks(j, 0, nconstraints, 0, LY_ALL) : -1;
         int found = counted && steps && (!before || in == 1) ? fp_find(fp, NULL, 0) : -1;   /* no layouts with -fpwidth */
         if (found >= 0) {
             if (ntemporal_props) add_edge(expanding, found, cur_action);
@@ -31203,15 +31268,16 @@ static int ly_expand(StateId idx, int a) {
             ly_nknown++;
             continue;
         }
-        if (!before) in = added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
-        if (in == 1 && ly_checks(j, nconstraints, checks, 0) == 1) {
+        if (!before) in = added && steps ? ly_checks(j, 0, nconstraints, 0, LY_ALL) : -1;
+        uint64_t changed = inherit ? ly_changed(j) : LY_ALL;
+        if (in == 1 && ly_checks(j, nconstraints, checks, 0, changed) == 1) {
             ly_add(j, fp);
             ly_nadded++;
             continue;
         }
         /* As next_emit: outside the model, not kept, its invariants checked
            the first time it is found. */
-        if (in == 0 && (ly_outside_held(j, fp, 0) || (ly_checks(j, nconstraints, checks, 0) == 1 && !ly_outside_held(j, fp, 1)))) {
+        if (in == 0 && (ly_outside_held(j, fp, 0) || (ly_checks(j, nconstraints, checks, 0, changed) == 1 && !ly_outside_held(j, fp, 1)))) {
             succ_count++, generated++, violation_fresh = 0;
             ly_noutside_found++;
             continue;
@@ -31391,7 +31457,7 @@ static void layout_lower_report(void) {
     for (int a = 0; a < nactions; a++)
         if (ly_acts[a]) fprintf(stderr, "layout action %d: lowered%s, %ld ran, %ld given up (last at %d)\n", a, ly_acts[a]->code ? " and compiled" : "", ly_acts[a]->ran, ly_acts[a]->gave_up, ly_acts[a]->why);
         else fprintf(stderr, "layout action %d: not lowered (at %d, kind %d)\n", a, ly_why[a], ly_why[nactions + a]);
-    fprintf(stderr, "layout successors: %ld found before, %ld added, %ld outside, %ld to the engine\n", ly_nknown, ly_nadded, ly_noutside_found, ly_nengine);
+    fprintf(stderr, "layout successors: %ld found before, %ld added, %ld outside, %ld to the engine; %ld invariant checks skipped as their variables are the state's\n", ly_nknown, ly_nadded, ly_noutside_found, ly_nengine, ly_nskipped);
     if (ly_ninit_cands) fprintf(stderr, "layout init: %ld candidates counted, %ld initial states added as words\n", ly_ninit_cands, ly_ninit_packed);
     if (ly_invs_known == 1) fprintf(stderr, "layout invariants and constraints: lowered, of %ld initial states as their words say\n", ly_ninit_held);
     else if (ly_invs_known) fprintf(stderr, "layout invariant or constraint %d: not lowered (at %d, kind %d)\n", ly_inv_why[0], ly_inv_why[1], ly_inv_why[2]);
@@ -31412,7 +31478,7 @@ static void layout_reset(void) {
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
-    LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
+    LZ(ly_invs); LZ(ly_inv_reads); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_nskipped); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
 #undef LZ
 }
@@ -32273,7 +32339,7 @@ static int try_fingerprint(Value **st, uint64_t *fp) {
 
 /* The invariants of st, a step from cur_state, whose invariants held. */
 static int check_step(Value **st) {
-    if (!keep_going && !simulating && !shifted && nvars <= 64)
+    if (steps_inherit())
         for (int i = 0; i < nvars; i++) check_same |= (uint64_t)(st[i] == cur_state[i]) << i;
     int bad = check_list(invariants, ninvariants, st);
     check_same = 0;
