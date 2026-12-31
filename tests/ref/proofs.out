@@ -1175,14 +1175,14 @@ assumption 1 proved
 FcnLazyEqOpen
 assumption 1 not proved: manyan-sem model says unknown: the equality of a set not enumerated
 FcnLazyRcd
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
 assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 5 proved
 assumption 6 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyRcdBad
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved
 InstAssumeUndef
 undefined: K!Nope, which InstAssumeUndefK does not define
 InstAssumeUndefEmpty

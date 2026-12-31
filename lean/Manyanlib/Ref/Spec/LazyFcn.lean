@@ -84,6 +84,8 @@ theorem defsLRep_of_checkF {Γ : List (_root_.String × Val)}
     rw [lookup_eq]; simp [hwd p.1, hl0]
   have ev' : (tie Oracle.exec w j).ev σ [] q3 = .ok v₀ := by
     simpa [Ctx.eval, hlk] using e5
+  have hlt : p.2 < 500 := by rcases hk with ⟨hp2, _⟩ | ⟨hp2, _⟩ <;> omega
+  refine ⟨fun _ => ?_, fun hge => absurd hlt (by omega)⟩
   refine LRep.canon h ?_
   show LRep M ι w K p.2 v₀ (M.den (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) (.name p.1) m)
   rw [den, hl', den_agree _ ag]
@@ -157,7 +159,7 @@ theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String
     {n K N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
-      LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hnK : n ≤ K) (hKN : K ≤ N) {x : Expr} {v : Val} (hx : operand? θ O R Ls x = true)
     (ev : (tie Oracle.exec w n).ev σ [] x = .ok v) : ∃ d, LRep M ι w K d v (M.den ρ' x m) := by
   unfold operand? at hx
@@ -175,7 +177,7 @@ end Walk
 theorem fcnName_part (h : M.Axioms) {Ls : List (_root_.String × _root_.Nat)} {j : _root_.Nat} {σ : St} {m : Moment U}
     {ρ' : Scope U} (hs : StRep M ι σ m)
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
-      LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hF : ∀ p ∈ Ls, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       ∃ L x e ρ σ', v = .lazy (.fcn (.lazy L) x e ρ σ'))
     {a : Expr} (ha : fcnName? Ls a = true) {v : Val} (ev : (tie Oracle.exec w j).ev σ [] a = .ok v) :
@@ -187,7 +189,7 @@ theorem fcnName_part (h : M.Axioms) {Ls : List (_root_.String × _root_.Nat)} {j
   simp only [Bool.and_eq_true, beq_iff_eq] at hq
   obtain ⟨rfl, h2⟩ := hq
   obtain ⟨L, x, e, ρ, σ', rfl⟩ := hF p hp h2 j σ v ev
-  exact .inr (LRep.lazyPart (hD p hp j j σ m (Nat.le_refl _) hs _ ev))
+  exact .inr (LRep.lazyPart ((hD p hp j j σ m (Nat.le_refl _) hs _ ev).1 (by omega)))
 
 section Walk
 variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
@@ -198,7 +200,7 @@ theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
-      LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hF : ∀ p ∈ Ls, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       ∃ L x e ρ σ', v = .lazy (.fcn (.lazy L) x e ρ σ'))
     (hn : n ≤ N) {o : _root_.String} (ho2 : o = "=" ∨ o = "#") {a b : Expr} {v : Val}
@@ -256,7 +258,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Strin
     {n K N d : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
-      LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hnK : n ≤ K) (hKN : K ≤ N) {f : Expr} {vS : Val} (hf : lazyE? θ O R Ls [] d f = true)
     (ev : (tie Oracle.exec w n).ev σ [] (.op "DOMAIN" [f]) = .ok vS) : SetRep M ι w K vS (M.DOMAIN (M.den ρ' f m)) := by
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
@@ -281,7 +283,7 @@ theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
-      LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hn : n ≤ N) {o : _root_.String} (ho : o = "\\in" ∨ o = "\\notin") {a f : Expr} {v : Val}
     (ha : core? θ O R a = true) (hf : lazyE? θ O R Ls [] 1 f = true ∨ lazyE? θ O R Ls [] 2 f = true)
     (ev : (tie Oracle.exec w n).ev σ [] (.op o [a, .op "DOMAIN" [f]]) = .ok v) :
@@ -337,7 +339,7 @@ theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × 
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
-      LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hF : ∀ p ∈ Ls, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       ∃ L x e ρ σ', v = .lazy (.fcn (.lazy L) x e ρ σ'))
     (hn : n ≤ N) {e : Expr} {v : Val} (ht : topF? θ O R Ls e = true)
@@ -427,13 +429,12 @@ theorem defsAll {Γ : List (_root_.String × Val)}
     DefsLRep M ι Γ defs w (lazyDefsAll θ (opsOf defs S) Rs defs) ∧
     ∀ p ∈ lazyDefsAll θ (opsOf defs S) Rs defs, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       ∃ L x e ρ σ', v = .lazy (.fcn (.lazy L) x e ρ σ') := by
-  have h1 := defsLRep_of_check (Ls := lazyDefs θ (opsOf defs S) Rs defs) h hι mo hw hwd hwv hE (defsL?_lazyDefs θ _ Rs _)
+  have h1 := defsLRep_lazyDefs h hι mo hw hwd hwv hE
   have h2 := defsLRep_of_checkF (Ls := lazyDefsF θ (opsOf defs S) Rs defs) h hι mo hw hwd hwv hE (defsLF?_lazyDefsF θ _ Rs _)
   refine ⟨fun p hp => (List.mem_append.1 hp).elim (h1 p) (h2 p), fun p hp h2' => ?_⟩
   rcases List.mem_append.1 hp with hp | hp
-  · simp only [lazyDefs, List.mem_map] at hp
-    obtain ⟨q, -, rfl⟩ := hp
-    omega
+  · simp only [lazyDefs, lazyDefsB, lazyDefsK, List.mem_append, List.mem_map, List.mem_flatMap] at hp
+    rcases hp with ⟨q, -, rfl⟩ | ⟨q, -, k, -, rfl⟩ <;> omega
   · exact setFcn_shape h hι mo hw hwd hwv hE (defsLF?_lazyDefsF θ _ Rs _) p hp h2'
 
 universe u in
