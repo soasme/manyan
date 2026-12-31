@@ -939,21 +939,38 @@ theorem DefsRep.raise (hrec : ∀ x, θ.recs x = false) {N N' : _root_.Nat} {Δ'
   · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h0))))))
 
 omit h in
-/-- Where the module has no recursive function or operator (`Kinds.flat`), what names stand for does not depend on the
-depth. -/
-theorem EnvRep.raise (hflat : θ.flat = true) {w N O R} {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (N' : _root_.Nat) : EnvRep M ι θ Δ w N' O R ρ ρ' := by
+/-- Where an environment reads its depth: a recursive operator's meaning (`DefsRep`, `OpMeans`), and a function ref keeps
+unevaluated (`FcnRep`). Nothing else of `EnvRep` mentions `N`. What each of them gives at a depth `N'`, given at `N`. -/
+structure Raisable (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) (N N' : _root_.Nat) : Prop where
+  defs : ∀ {Δ' : Scope U} {OD RD : List _root_.String}, DefsRep M ι θ Δ N Δ' OD RD → DefsRep M ι θ Δ N' Δ' OD RD
+  op : ∀ {ps ks d OB ρ₀ ρ₀' O₀ R₀} {G : List (Arg U) → Exp U},
+    OpMeans M ι θ Δ N ps ks d OB ρ₀ ρ₀' O₀ R₀ G → OpMeans M ι θ Δ N' ps ks d OB ρ₀ ρ₀' O₀ R₀ G
+  fcn : θ.flat = false → ∀ {L F}, FcnRep M ι w N L F → FcnRep M ι w N' L F
+
+omit h in
+/-- What names stand for at a depth `N` they stand for at `N'`, where each place that reads the depth is raised
+(`Raisable`). -/
+theorem EnvRep.raise_of {w N N' O R} (hz : Raisable M ι θ Δ w N N') {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') : EnvRep M ι θ Δ w N' O R ρ ρ' := by
   induction hr with
-  | nil hD => exact .nil (hD.raise (θ.recs_flat hflat))
+  | nil hD => exact .nil (hz.defs hD)
   | val hx hR r _ ih => exact .val hx hR r ih
   | expr hx hR cd _ _ ih0 ih => exact .expr hx hR cd ih0 ih
-  | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl (hG.raise (θ.recs_flat hflat)) cd ih0 ih
+  | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl (hz.op hG) cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
-  | fcn _ _ hfl => exact absurd hfl (by simp [hflat])
+  | fcn hf hfc hfl hL hc hF _ ih => exact .fcn hf hfc hfl hL hc (hz.fcn hfl hF) ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
+
+omit h in
+/-- Where the module has no recursive function or operator (`Kinds.flat`), what names stand for does not depend on the
+depth. -/
+theorem EnvRep.raise (hflat : θ.flat = true) {w N O R} {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (N' : _root_.Nat) : EnvRep M ι θ Δ w N' O R ρ ρ' :=
+  hr.raise_of ⟨fun hD => hD.raise (θ.recs_flat hflat), fun hm => hm.raise (θ.recs_flat hflat),
+    fun hfl => absurd hfl (by simp [hflat])⟩
 
 omit h in
 /-- Where ref answers `ENABLED A` of an action of the fragment, the world answers as every model does. Ref's answer
