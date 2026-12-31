@@ -3051,7 +3051,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
             tl_keep_unknown(j, cli_json_get(cli_json_get(lock, "packages"), p->name), " git commit tag files hash path version ");
             tl_set(packages, p->name, j);
         }
-        tl_keep_unknown(out, lock, " tlasm requires devRequires members packages ");
+        tl_keep_unknown(out, lock, " tlasm requires devRequires members packages backends ");
         tl_save_json(lock_path, out);
     }
     if (edited) tl_save_json(edited, manifest);
