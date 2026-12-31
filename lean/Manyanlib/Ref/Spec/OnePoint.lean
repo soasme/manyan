@@ -114,12 +114,12 @@ def Expr.onePointNode : Expr → Expr
   | e@(.bind .all x (.name "$any") (.op "=>" [.op "\\in" [.name y, S], p])) =>
     if x == y && !S.isAny && !(Spec.Model.allNames S).contains x then .bind .all x S p else e
   | e@(.bind .choose x (.name "$any") (.op "=" [.name y, d])) =>
-    if x == y && !d.isAny && !(Spec.Model.allNames d).contains x then d else e
+    if x == y && !(Spec.Model.allNames d).contains x then (if d.argLike then d else .letIn x [] d (.name x)) else e
   | e => e
 
 /-- `e` with each of the forms written as its bounded form or its value. -/
 def Expr.onePoint : Expr → Expr
-  | .op o args => .op o (args.attach.map fun ⟨a, _⟩ => if a.onePoint.argLike == a.argLike then a.onePoint else a)
+  | .op o args => .op o (args.attach.map fun ⟨a, _⟩ => a.onePoint)
   | .bind b x s body => (Expr.bind b x s.onePoint body.onePoint).onePointNode
   | .lambda ps body => .lambda ps body.onePoint
   | .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.onePoint))
@@ -142,13 +142,9 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
-/-- What an operator's argument `a` becomes: its rewrite, unless that makes it
-a name or `LAMBDA`, or not one, which `den` reads an argument by. -/
-def Expr.onePointArg (a : Expr) : Expr := if a.onePoint.argLike == a.argLike then a.onePoint else a
-
 theorem Expr.onePoint_op (o : String) (args : List Expr) :
-    (Expr.op o args).onePoint = .op o (args.map Expr.onePointArg) := by
-  rw [Expr.onePoint]; simp [Expr.onePointArg]
+    (Expr.op o args).onePoint = .op o (args.map Expr.onePoint) := by
+  rw [Expr.onePoint]; simp
 
 theorem Expr.onePoint_bind (b : Binder) (x : String) (s body : Expr) :
     (Expr.bind b x s body).onePoint = (Expr.bind b x s.onePoint body.onePoint).onePointNode := by
@@ -188,6 +184,15 @@ theorem Expr.onePoint_lambda (ps : List String) (body : Expr) :
 theorem Expr.onePoint_letIn (x : String) (ps : List String) (d body : Expr) :
     (Expr.letIn x ps d body).onePoint = .letIn x ps d.onePoint body.onePoint := by
   rw [Expr.onePoint.eq_7]
+
+/-- `e` with the forms written as their bounded form or value, unless a name it
+binds is one of the operators they are read by. -/
+def Expr.rewriteForms (e : Expr) : Expr :=
+  if e.binders.all (!onePointOps.contains ·) then e.onePoint else e
+
+/-- `m` with the forms in its definitions and assumptions written as their bounded form or value. -/
+def Module.rewriteForms (m : Module) : Module :=
+  { m with defs := m.defs.map fun q => (q.1, q.2.1, q.2.2.rewriteForms), assumes := m.assumes.map Expr.rewriteForms }
 
 end Manyanlib.Ref
 
@@ -377,6 +382,9 @@ theorem den_onePointNode (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) (
       rw [den_choose_any]
       simp only [den_point_eq hρ hx hd]
       rw [Choice_point]
+      split
+      · rfl
+      · rw [den]; simp [den, List.lookup]
     · rfl
   · rfl
 
@@ -392,20 +400,28 @@ theorem onePoint_str (s : _root_.String) : (Expr.str s).onePoint = .str s := by
 theorem onePoint_name (g : _root_.String) : (Expr.name g).onePoint = .name g := by
   rw [Expr.onePoint]; all_goals (intros; contradiction)
 
-theorem onePointArg_argLike (a : Expr) : a.onePointArg.argLike = a.argLike := by
-  unfold Expr.onePointArg; split <;> simp_all
-
-theorem onePointArg_name (g : _root_.String) : (Expr.name g).onePointArg = .name g := by
-  rw [Expr.onePointArg, onePoint_name]; simp
-
-theorem onePointArg_lambda (ps : List _root_.String) (b : Expr) :
-    (Expr.lambda ps b).onePointArg = .lambda ps b.onePoint := by
-  rw [Expr.onePointArg, Expr.onePoint_lambda]; simp [Expr.argLike]
+theorem onePoint_argLike (e : Expr) : e.onePoint.argLike = e.argLike := by
+  cases e with
+  | bool b => rw [onePoint_bool]
+  | int n => rw [onePoint_int]
+  | str s => rw [onePoint_str]
+  | name g => rw [onePoint_name]
+  | op o args => rw [Expr.onePoint_op]; rfl
+  | lambda ps b => rw [Expr.onePoint_lambda]; rfl
+  | record fs => rw [Expr.onePoint_record]; rfl
+  | recordSet fs => rw [Expr.onePoint_recordSet]; rfl
+  | except f us => rw [Expr.onePoint_except]; rfl
+  | letIn x ps d b => rw [Expr.onePoint_letIn]; rfl
+  | case arms o => rw [Expr.onePoint_case]; rfl
+  | bind b x s body =>
+    rw [Expr.onePoint_bind]
+    unfold Expr.onePointNode
+    split <;> (try split) <;> (try split) <;> (try split) <;> simp_all [Expr.argLike]
 
 theorem onePointNode_ne_any (e : Expr) (h : e ≠ .name "$any") : e.onePointNode ≠ .name "$any" := by
   intro hh
   unfold Expr.onePointNode at hh
-  split at hh <;> (try split at hh) <;> (try split at hh) <;> (try split at hh) <;> simp_all [Expr.isAny]
+  split at hh <;> (try split at hh) <;> (try split at hh) <;> (try split at hh) <;> simp_all [Expr.isAny, Expr.argLike]
 
 theorem onePoint_ne_any {e : Expr} (h : e ≠ .name "$any") : e.onePoint ≠ .name "$any" := by
   intro he
@@ -431,22 +447,22 @@ theorem denArgs_cons_plain {ρ : Scope U} {e : Expr} (h : e.argLike = true) (es 
   cases e <;> first | (simp [Expr.argLike] at h; done) | (rw [denArgs]; all_goals (intros; contradiction))
 
 theorem denArgs_pick {ρ : Scope U} : ∀ {args : List Expr},
-    (∀ a ∈ args, M.den ρ a.onePointArg = M.den ρ a) →
+    (∀ a ∈ args, M.den ρ a.onePoint = M.den ρ a) →
     (∀ ps b, .lambda ps b ∈ args → ∀ es : List (Exp U),
       M.den (M.bindParams ps (es.map .exp) ++ ρ) b.onePoint = M.den (M.bindParams ps (es.map .exp) ++ ρ) b) →
-    M.denArgs ρ (args.map Expr.onePointArg) = M.denArgs ρ args
+    M.denArgs ρ (args.map Expr.onePoint) = M.denArgs ρ args
   | [], _, _ => by rw [List.map_nil]
   | a :: args, hd, hb => by
     have ih := denArgs_pick (args := args) (fun b hb' => hd b (.tail _ hb')) (fun ps b hm => hb ps b (.tail _ hm))
     rw [List.map_cons]
     by_cases hl : a.argLike = true
-    · rw [denArgs_cons_plain (by rw [onePointArg_argLike]; exact hl), denArgs_cons_plain hl, ih,
+    · rw [denArgs_cons_plain (by rw [onePoint_argLike]; exact hl), denArgs_cons_plain hl, ih,
         hd a (.head _)]
     · cases a with
-      | name g => rw [onePointArg_name]; simp only [denArgs, ih]
+      | name g => rw [onePoint_name]; simp only [denArgs, ih]
       | lambda ps b =>
         have := hb ps b (.head _)
-        rw [onePointArg_lambda]; simp only [denArgs, ih, this]
+        rw [Expr.onePoint_lambda]; simp only [denArgs, ih, this]
       | _ => simp [Expr.argLike] at hl
 
 theorem bindParams_names {ps : List _root_.String} {as : List (Arg U)} :
@@ -465,11 +481,9 @@ theorem den_onePoint (h : M.Axioms) : ∀ (e : Expr) {ρ : Scope U}, OnePointFre
   | .name g, _, _, _ => by rw [onePoint_name]
   | .lambda ps b, _, _, _ => by rw [Expr.onePoint_lambda, den, den]
   | .op o args, ρ, hρ, hb => by
-    have hD : ∀ a ∈ args, M.den ρ a.onePointArg = M.den ρ a := fun a ha => by
+    have hD : ∀ a ∈ args, M.den ρ a.onePoint = M.den ρ a := fun a ha => by
       have := List.sizeOf_lt_of_mem ha
-      unfold Expr.onePointArg; split
-      · exact den_onePoint h a hρ fun y hy => hb y (by simp only [Expr.binders, List.mem_flatMap]; exact ⟨a, ha, hy⟩)
-      · rfl
+      exact den_onePoint h a hρ fun y hy => hb y (by simp only [Expr.binders, List.mem_flatMap]; exact ⟨a, ha, hy⟩)
     have hL : ∀ ps b, .lambda ps b ∈ args → ∀ es : List (Exp U),
         M.den (M.bindParams ps (es.map .exp) ++ ρ) b.onePoint = M.den (M.bindParams ps (es.map .exp) ++ ρ) b :=
       fun ps b hm es => by
@@ -479,7 +493,7 @@ theorem den_onePoint (h : M.Axioms) : ∀ (e : Expr) {ρ : Scope U}, OnePointFre
           simp only [Expr.binders, List.mem_flatMap]; exact ⟨_, hm, by simp [Expr.binders, hy]⟩)
         exact den_onePoint h b (hρ.append _ fun p hp => hps _ (bindParams_names p hp))
           fun y hy => hb y (by simp only [Expr.binders, List.mem_flatMap]; exact ⟨_, hm, by simp [Expr.binders, hy]⟩)
-    have hLi : M.denList ρ (args.map Expr.onePointArg) = M.denList ρ args := by
+    have hLi : M.denList ρ (args.map Expr.onePoint) = M.denList ρ args := by
       rw [denList_eq, denList_eq, List.map_map]; exact List.map_congr_left hD
     rw [Expr.onePoint_op, den, den, denArgs_pick hD hL, hLi, List.isEmpty_map]
   | .bind b x s body, ρ, hρ, hb => by
@@ -583,5 +597,19 @@ theorem den_onePoint (h : M.Axioms) : ∀ (e : Expr) {ρ : Scope U}, OnePointFre
       rw [Expr.onePoint_case, Option.map_some, den, den, denArms_eq, denArms_eq, hA, ho]
 termination_by e => sizeOf e
 decreasing_by all_goals first | (simp_wf; omega) | (decreasing_tactic <;> omega)
+
+/-- `den_onePoint` of any expression: the forms are written as their bounded form or value
+(`Expr.rewriteForms`) with the same meaning, in every model of TLAPS's axioms and every scope
+that binds none of `=`, `/\\`, `=>`, `\\in` and `{}`. -/
+theorem den_rewriteForms (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) (e : Expr) :
+    M.den ρ e.rewriteForms = M.den ρ e := by
+  unfold Expr.rewriteForms
+  split
+  · next hb =>
+    exact den_onePoint h e hρ fun y hy hm => by
+      have := List.all_eq_true.1 hb y hy
+      simp at this
+      exact this hm
+  · rfl
 
 end Manyanlib.Ref.Spec.Model

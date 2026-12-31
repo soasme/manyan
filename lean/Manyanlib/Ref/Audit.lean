@@ -82,6 +82,7 @@ import Manyanlib.Ref.Spec.TypeRows
 import Manyanlib.Ref.Spec.Laws
 import Manyanlib.Ref.Spec.Pointwise
 import Manyanlib.Ref.Spec.OnePoint
+import Manyanlib.Ref.Spec.OnePointValue
 
 /-!
 # What is proved, and on what
@@ -612,6 +613,9 @@ namespace Manyanlib.Ref
 -- `CHOOSE x : x = e`, `\E x : x \in S /\ P` and `\A x : x \in S => P`, written as the bounded form or the
 -- value it is (`Expr.onePoint`) means the same in every model of TLAPS's axioms, under any scope that binds none of
 -- `=`, `/\`, `=>`, `\in` and `{}` (`Manyanlib/Ref/Spec/OnePoint.lean`).
-#assert_axioms Spec.Model.den_onePoint
+#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms
+-- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
+-- the value it finds in every model (`model_value`, `model_same`)
+#assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
 
 end Manyanlib.Ref

@@ -216,9 +216,12 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
           s!"assumption {i + 1} proved"
         match written? mods₀ m₀ Ns O cfg.allSubsts val defs Γ with
         | some W =>
-          if hwr : writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a then
-            claim (fun n b ev => written_assume_holds.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hord W.hcs W.hops W.hob W.hlb hok ha (n := n) (b := b) ev (by exact hwr))
-              s!"{line} as written"
+          -- an assumption `ref` wrote another way (`Module.rewriteForms`) is not one of the module as written
+          if (m₀.assumes ++ mods₀.flatMap (·.assumes)).any (·.same a) then
+            if hwr : writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a then
+              claim (fun n b ev => written_assume_holds.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub hw hord W.hcs W.hops W.hob W.hlb hok ha (n := n) (b := b) ev (by exact hwr))
+                s!"{line} as written"
+            else line
           else line
         | none => line
       else
