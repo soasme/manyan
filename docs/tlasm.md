@@ -444,11 +444,14 @@ spec and among its own modules. Copy the files beside the spec.
 
 ## Conformance
 
-Manyan's C program and its Python, npm and Rust packages each implement
+Manyan's C program and its Python and Rust packages each implement
 this standard, and behave as one: a project is moved from one to another
 with no file changed. The packages run no `git`, `curl` or `tar`; the C
-program may ([Fetching](#fetching-in-the-c-program)). `tests/tlasm.py MANYAN --impl c|python|js|rust` is the suite
-each must pass.
+program may ([Fetching](#fetching-in-the-c-program)). `tests/tlasm.py MANYAN --impl c|python|rust` is the suite
+each must pass. The npm package (`manyan-wasm`) installs nothing: it checks
+with the `tlasm.json` and `tlasm_modules/` the others installed, and `-add`,
+`-remove`, `-lock`, `-sync` and `-test` print that the native build runs them
+(`pip install manyan`) and exit 255.
 
 What must be the same:
 

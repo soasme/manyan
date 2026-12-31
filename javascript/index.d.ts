@@ -35,10 +35,12 @@ export interface Result {
 }
 
 /** Run manyan with the command line `args` in a directory holding `files`:
- * `["-timeout", "60", "-memory", "500M", "M"]` stops within limits, with status 124 or 125. */
+ * `["-timeout", "60", "-memory", "500M", "M"]` stops within limits, with status 124 or 125.
+ * It starts in `dir` of that directory, "" by default: the `tlasm.json` and
+ * `tlasm_modules/` above it are found as the native build finds them. */
 export function run(
   args: string[],
-  options?: { files?: Record<string, string | Uint8Array>; stdin?: string; signal?: AbortSignal },
+  options?: { files?: Record<string, string | Uint8Array>; stdin?: string; dir?: string; signal?: AbortSignal },
 ): Promise<Result>;
 
 /** A state of a behavior, with the step into it. */

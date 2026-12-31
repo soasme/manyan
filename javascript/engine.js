@@ -8,8 +8,9 @@ import { CALLS } from "./ir.js";
 const RESULT = "/result.json";   // outside /work, the files a run gives back
 
 // A fresh instance of the module in a directory /work holding files, with
-// stdin its standard input and what it prints pushed to output.
-async function instance(module, files, stdin, output) {
+// stdin its standard input and what it prints pushed to output; it starts in
+// dir of /work, as a run of the executable starts in a directory of its project.
+async function instance(module, files, stdin, output, dir = "") {
   const input = new TextEncoder().encode(stdin);
   let at = 0;
   const m = await createManyan({
@@ -18,26 +19,33 @@ async function instance(module, files, stdin, output) {
     preRun: [(m) => m.FS.init(() => (at < input.length ? input[at++] : null), (c) => output.push(c), (c) => output.push(c))],
   });
   m.FS.mkdir("/work");
-  for (const [path, data] of Object.entries(files)) {
-    const parts = path.split("/");
-    for (let i = 1; i < parts.length; i++) {
-      const dir = "/work/" + parts.slice(0, i).join("/");
-      if (!m.FS.analyzePath(dir).exists) m.FS.mkdir(dir);
+  const mkdirs = (path) => {
+    const parts = path.split("/").filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) {
+      const at = "/work/" + parts.slice(0, i).join("/");
+      if (!m.FS.analyzePath(at).exists) m.FS.mkdir(at);
     }
+  };
+  for (const [path, data] of Object.entries(files)) {
+    mkdirs(path.split("/").slice(0, -1).join("/"));
     m.FS.writeFile("/work/" + path, data);
   }
-  m.FS.chdir("/work");
+  mkdirs(dir);
+  m.FS.chdir("/work/" + dir);
   return m;
 }
 
 const text = (output) => new TextDecoder().decode(new Uint8Array(output.splice(0).map((c) => c & 255)));
 
-export async function check(module, args, files, stdin) {
+// manyan's tlasm commands are the first argument, before any option.
+const TLASM_COMMAND = /^-(add|remove|lock|sync|test)$/;
+
+export async function check(module, args, files, stdin, dir) {
   const output = [];
-  const m = await instance(module, files, stdin, output);
+  const m = await instance(module, files, stdin, output, dir);
   let status;
   try {
-    status = m.callMain(["-result", RESULT, ...args]);
+    status = m.callMain(TLASM_COMMAND.test(args[0]) ? args : ["-result", RESULT, ...args]);
   } catch (e) {
     if (e instanceof RangeError) throw new Error("manyan: the thread's stack ran out, before TLC's would: " +
       "-stack 300 gives TLC's StackOverflowError where a browser's stack holds no more");

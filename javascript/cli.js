@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 // manyan on the command line, run by the WebAssembly build: the files of the
-// current directory in, its standard input, what it wrote back out. The
-// conformance suite runs it as an engine (make test-javascript).
+// current directory in, its standard input, what it wrote back out. Where a
+// project's tlasm.json is above it, the manifest and tlasm_modules of each
+// directory above that has one go in too, as the native build looks for them.
+// The conformance suite runs it as an engine (make test-javascript).
 
-import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { run } from "./index.js";
 
-function walk(dir, files = {}) {
+// The files under dir, by path from the top; a link is followed where follow is set.
+function walk(dir, top, files = {}, follow = false) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) walk(path, files);
-    else if (entry.isFile()) files[relative(".", path)] = readFileSync(path);
+    const kind = follow && entry.isSymbolicLink() ? statSync(path, { throwIfNoEntry: false }) : entry;
+    if (kind?.isDirectory()) walk(path, top, files, follow);
+    else if (kind?.isFile()) files[relative(top, path)] = readFileSync(path);
   }
   return files;
 }
@@ -21,12 +25,24 @@ function input() {   // read to its end first
   try { return readFileSync(0, "utf8"); } catch { return ""; }   // a terminal's, non-blocking
 }
 
-const given = walk("."), stdin = input();
-const { status, output, files } = await run(process.argv.slice(2), { files: given, stdin });
+const here = process.cwd();
+const projects = [];   // the directories from here up that have a tlasm.json
+for (let d = here, up; ; d = up) {
+  if (existsSync(join(d, "tlasm.json"))) projects.push(d);
+  if ((up = dirname(d)) === d) break;
+}
+const top = projects.at(-1) ?? here, dir = relative(top, here);
+
+const given = walk(here, top), stdin = input();
+for (const p of projects) {
+  given[relative(top, join(p, "tlasm.json"))] = readFileSync(join(p, "tlasm.json"));
+  if (existsSync(join(p, "tlasm_modules"))) walk(join(p, "tlasm_modules"), top, given, true);
+}
+const { status, output, files } = await run(process.argv.slice(2), { files: given, stdin, dir });
 process.stdout.write(output);
 for (const [path, data] of Object.entries(files))
   if (!given[path] || Buffer.compare(given[path], data)) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, data);
+    mkdirSync(dirname(join(top, path)), { recursive: true });
+    writeFileSync(join(top, path), data);
   }
 process.exitCode = status;

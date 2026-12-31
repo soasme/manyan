@@ -878,9 +878,12 @@ javascript/manyan.mjs: $(SRC) $(HDR)
 	$(EMCC) $(WASM_FLAGS) $(WASM_LDFLAGS) $(SRC) -o $@
 	cp LICENSE javascript/LICENSE
 
-test-javascript: javascript/manyan.mjs
+# test-tlasm.mjs installs CommunityModules and React.tla from GitHub with
+# the native build, so it needs the network.
+test-javascript: javascript/manyan.mjs manyan
 	python3 tests/spec_runner.py "node $(abspath javascript/cli.js)" --strict --no-exec
 	cd javascript && node test.mjs
+	cd javascript && MANYAN=$(abspath manyan) node test-tlasm.mjs
 
 # The Rust crates (crates/): manyan-sys builds the library, manyan.c and manyan-std.c,
 # from source; manyan wraps it.
