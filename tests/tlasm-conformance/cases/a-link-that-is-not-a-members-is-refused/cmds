@@ -1,0 +1,4 @@
+sh mkdir tlasm_modules
+sh printf -- '---- MODULE A ----\n====\n' > tlasm_modules/A.tla
+sh ln -s A.tla tlasm_modules/Alias.tla
+fail sync
