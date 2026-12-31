@@ -293,9 +293,13 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.nextOk?_sound Spec.Model.model_deadlock_reached Spec.Model.model_deadlock_free
 #assert_axioms Spec.Model.model_property_holds_model
 #assert_axioms Spec.Model.model_property_violated_model
--- Where an instance's marked `ENABLED` is in an atom, under `~`, `/\`, `\/`, `=>` and `<=>` or by the name of a
--- definition that is one or names one (`atomM`, `PropAtomM`, `InvM`), a property ref reports, and an invariant,
--- are as `atomM` reads them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
+-- Where an instance's marked `ENABLED` is in an atom, under `~`, `/\`, `\/`, `=>` and `<=>`, under a bounded `\A` or
+-- `\E` over an enumerated set, or by the name of a definition that is one or names one, or is such a quantifier
+-- (`atomM`, `atomN`, `PropAtomM`, `InvM`), a property ref reports, and an invariant, are as `atomM` and `atomN` read
+-- them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
+#assert_axioms Spec.Model.markedBelow_congr Spec.Model.atomM_congr Spec.Model.quantM_rep Spec.Model.PropAtomM.congr
+#assert_axioms Spec.Model.quantBody_core Spec.Model.quantBody_spec Spec.Model.InvM.cases' Spec.Model.atomN_of_none
+#assert_axioms Spec.Model.atomN_of_some
 #assert_axioms Spec.Model.markedBelow_core Spec.Model.markedBelow_atomE Spec.Model.nameMark_core Spec.Model.nameMark_atomE
 #assert_axioms Spec.Model.atomM_of_clean Spec.Model.atomM_op Spec.Model.propAtomM_den Spec.Model.propAtomM_holds
 #assert_axioms Spec.Model.propertyM_holds_model Spec.Model.propertyM_violated_model Spec.Model.invariantM_den
