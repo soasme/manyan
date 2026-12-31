@@ -163,6 +163,50 @@ with tempfile.TemporaryDirectory() as d:
     s, o, e = partitioned(d, "Printed", 2)
     printed = lambda out: len(re.findall(r'^<<"expand"', out, re.M))
     check(s == status == 12 and printed(o) == printed(out) > 0, f"Printed: {printed(o)} lines printed, not {printed(out)}\n{o}")
+    # a step's warnings are printed as one process prints them, each once and
+    # where it was made among what Print printed (#1950): a repeated first
+    # one, one made once, and one of a state the search expands itself
+    with open(os.path.join(d, "Warns.tla"), "w") as f:
+        f.write("""---- MODULE Warns ----
+EXTENDS Naturals, Sequences, TLC
+VARIABLE x
+Init == x = 0
+Next == /\\ x < 6
+        /\\ PrintT(<<"expand", x>>)
+        /\\ x' = x + 1 + Len([<<>> EXCEPT ![1] = x])
+        /\\ x = 3 => [<<>> EXCEPT ![2] = x] = <<>>
+        /\\ PrintT(<<"expanded", x>>)
+        /\\ x = 4 => TLCGet("duration") >= 0
+Inv == x # 7
+====
+""")
+    with open(os.path.join(d, "Warns.cfg"), "w") as f:
+        f.write("INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n")
+    said = lambda out: out.partition("generated.\n")[2].partition("Model checking completed")[0]
+    for options in (), ("-nowarning",):
+        status, out = alone(d, "Warns", *options)
+        s, o, e = partitioned(d, "Warns", 2, *options)
+        check(s == status == 0 and said(o) == said(out), f"Warns {options}: {s}\n{o}\nalone:\n{out}")
+        check(out.count("Warning:") == (0 if options else 3), out)
+    # and such states are not given back, to be expanded by the search one at a
+    # time, each after its behavior: tens of times slower
+    with open(os.path.join(d, "Deep.tla"), "w") as f:
+        f.write("""---- MODULE Deep ----
+EXTENDS Naturals, Sequences
+VARIABLES x, k
+Init == x \\in 1..100 /\\ k = 0
+Next == k < 80 /\\ k' = k + 1 /\\ x' = x + Len([<<>> EXCEPT ![1] = x])
+====
+""")
+    with open(os.path.join(d, "Deep.cfg"), "w") as f:
+        f.write("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
+    took = {}
+    for options in ("-nowarning",), ():
+        began = time.monotonic()
+        s, o, e = partitioned(d, "Deep", 2, *options)
+        took[options] = time.monotonic() - began
+        check(s == 0 and "8100 distinct" in o and o.count("Warning:") == (0 if options else 2), f"Deep: {s}\n{o}{e}")
+    check(took[()] < 5 * took[("-nowarning",)] + 1, f"Deep: {took[()]:.1f} s with warnings, {took[('-nowarning',)]:.1f} s without")
     # a state the search expands itself, of those deeper than found: the
     # behavior and depth are the partitions' (TLCGet("duration") is its own)
     for name, top, inv in ("Path", 24, "x # 25"), ("Depth", 18, "TRUE"):
