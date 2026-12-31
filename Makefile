@@ -200,6 +200,7 @@ $(OBJDIR)/fuzz-ir: tests/fuzz_ir.c $(SRC) $(HDR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all tests/fuzz_ir.c $(LIB_SRC) $(LDLIBS) -o $@
 
 fuzz-ir: $(OBJDIR)/fuzz-ir
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir tests/fuzz_ir/*
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir $(RUNS) $(SEED)
 
 # tlasm's parsers of the manifest and the lockfile on the seeds of
@@ -512,8 +513,11 @@ test-specs: manyan
 	python3 specs/test_check.py ./manyan
 	python3 specs/check.py ./manyan
 
+# TLC with a thread stack of 16 MB: specs/init-enum's RECURSIVE counter is
+# deep, and with the default stack TLC overflows on it in a quarter to half
+# of the runs, the JIT's state deciding (#1984).
 test-specs-tlc: manyan $(TLA_JAR) $(COMMUNITY)
-	python3 specs/check.py ./manyan --tlc "$(TLC)"
+	python3 specs/check.py ./manyan --tlc "$(JAVA) -Xss16m -XX:+UseParallelGC -cp $(TLC_CP) tlc2.TLC"
 
 # Also the models named MCSlow*: minutes each, in TLC and in Manyan.
 test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)

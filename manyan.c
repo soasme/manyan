@@ -36662,7 +36662,7 @@ static int search(void) {
             else if (!live_init_failed) print_general_error();
             /* After an error in a property TLC went on as it replays Init. */
             /* A constraint that is a literal is TLC's ClassCastException. */
-            Expr *body = error_check >= constraints && error_check < constraints + nconstraints && error_check->def ? error_check->def->body : NULL;
+            Expr *body = checking(constraints, nconstraints) && error_check->def ? error_check->def->body : NULL;
             int cast = body && (body->kind == X_NUM || body->kind == X_STR);
             ErrorState first = error_save();
             init_goes_on = nfp > 0;
@@ -45401,11 +45401,14 @@ static int live_by_states(void) {
     return !(f & (SCAN_IMPURE | SCAN_PRINTS));
 }
 
-/* The states expanded from which the violations are looked for during the
-   search; MANYAN_LIVE_LEVEL changes it for the tests. */
-static int64_t live_level(void) {
+/* The states expanded at which the violations are next looked for during the
+   search: 1024, then from 2^20 at each four times as many. MANYAN_LIVE_LEVEL,
+   for the tests, is the first instead, then each four times as many. */
+static int64_t live_due(void) {
     const char *level = getenv("MANYAN_LIVE_LEVEL");
-    return level && atoll(level) > 0 ? atoll(level) : 1024;
+    int64_t set = level ? atoll(level) : 0, next = 4 * (int64_t)live_checked;
+    if (!live_checked) return set > 0 ? set : 1024;
+    return set > 0 || next > 1 << 20 ? next : 1 << 20;
 }
 
 static void live_watch(int n) {
@@ -45416,13 +45419,13 @@ static void live_watch(int n) {
             stop(live_report(failed == 2));
         }
     }
-    /* The violations from 1024 states, as TLC's first progress report finds
-       one long before a slow search ends, then at each four times as many,
-       the checks costing together a third of the last. By the states and
-       not the clock, so that a model reports the same violation each time.
-       Not with -minimize, whose shortest counterexample is the whole
-       graph's. */
-    if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
+    /* The violations once at 1024 states, as TLC's first progress report
+       finds one long before a slow search ends, then from 2^20: a check at
+       4096 or 16384 costs a small model that holds up to half its search
+       again (#1963). By the states and not the clock, so that a model reports
+       the same violation each time. Not with -minimize, whose shortest
+       counterexample is the whole graph's. */
+    if (ntemporal_props && !minimize && n >= live_due() && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }
