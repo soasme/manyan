@@ -55942,6 +55942,8 @@ static void reset_check(void) {
     live_expanded = -1;
     live_cut = -1;
     edges_whole = 0;
+    enabled_at = -1;
+    enabled_cur = NULL;
     live_watched = live_clean = 0;
     live_step = -1;
     growth = 1;
