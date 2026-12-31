@@ -4,6 +4,7 @@
 \* the warning for a missing key, as TLC gives for [i \in {} |-> 0], the
 \* same value. TLC fails on the tuple <<>> ("Attempted to access tuple at
 \* a non integral index").
+\* options: -strict
 EXTENDS Naturals, TLC
 VARIABLE rec
 Init == rec = ("m" :> 0)
