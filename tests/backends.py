@@ -248,13 +248,17 @@ def library(m):
     (p / "tlasm_modules" / "Helper.tla").write_text("")
     at, joined = "tlasm_modules", "-DTLA-Library=tlasm_modules"
     for name, want in [
-            ("bbcvc-tla-rs", ["--library", at, "Spec.tla"]), ("diodor", ["--library", at, "Spec.tla"]),
+            ("bbcvc-tla-rs", ["--library", at, "-metadir", "TMP", "Spec.tla"]), ("diodor", ["--library", at, "Spec.tla"]),
             ("dive", ["check", "--library-path", at, "Spec.tla"]), ("everystate", [joined, "Spec.tla"]),
             ("stla", [joined, "tlc", "Spec.tla"]), ("taehoon-tla-rs", ["--lib", at, "tlc", "Spec.tla"]),
             ("tla-lean", ["-I", at, "Spec.tla"]), ("tla-mc", ["-lib", at, "Spec.tla"]), ("tlago", ["-I", at, "Spec.tla"]),
             ("tlx", ["check", "-I", at, "-tlc", "Spec.tla"]), ("warpspec", ["check", "--lib", at, "Spec.tla"])]:
         got = given(name)
         check(got == want, f"{name}: {got}, not {want}")
+    # TLC and the two like it find no module from outside the spec's directory
+    for name, noted in ("stla", True), ("tlac", True), ("diodor", False):
+        out = m.run("-backend", name, "project/Spec.tla")
+        check(("named without a directory: run it from project/" in out) == noted, f"{name} from outside: {out}")
     lib = Path(f"{m.log}.lib")
     check(given("tlac") == ["Spec.tla"] and lib.read_text() == at + "\n", "tlac: TLA_LIBRARY")
     given("tlac", TLA_LIBRARY="mine")

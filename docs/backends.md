@@ -264,7 +264,8 @@ it has not ended in 10 seconds.
 
 In a project with a `tlasm_modules/` ([tlasm.md](tlasm.md)), `-backend` has
 the checker search it, in the way the checker's README or `--help` gives.
-Manyan reads it itself.
+Manyan reads it itself. TLC, stla and tlac search it only for a module named
+without a directory, so run them from the spec's directory; Manyan says so.
 
 | checker | how Manyan gives it `tlasm_modules/` |
 |---|---|

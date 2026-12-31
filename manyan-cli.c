@@ -3914,6 +3914,13 @@ static const struct { const char *checker, *flag, *variable; int first; } bk_lib
     {"tla-lean", "-I", NULL, 0}, {"tla-mc", "-lib", NULL, 0}, {"tlac", NULL, "TLA_LIBRARY", 0},
     {"tlago", "-I", NULL, 0}, {"tlx", "-I", NULL, 0}, {"warpspec", "--lib", NULL, 0}};
 
+/* TLC, and stla and tlac as it, search a library only for a module named
+   without a directory: says so for one named with dir (#2004). */
+static void bk_note_dir(const char *name, const char *dir) {
+    if (*dir && (!strcmp(name, "tlc") || !strcmp(name, "stla") || !strcmp(name, "tlac")))
+        fprintf(stderr, "manyan: %s searches tlasm_modules only for a module named without a directory: run it from %s\n", name, dir);
+}
+
 /* Whether the project of the spec in dir has a module in tlasm_modules. */
 static int bk_has_modules(const char *dir) {
     char *root = cli_tlasm_root(dir);
@@ -3937,6 +3944,7 @@ static void bk_give_library(const char *name, const char *dir, BkArgs *a, int pr
     }
     const char *flag = bk_libraries[i].flag, *variable = bk_libraries[i].variable;
     char *library = tl_cat("%stlasm_modules", cli_tlasm_root(dir));
+    bk_note_dir(name, dir);
     if (variable) {
 #if FORKS
         if (!getenv(variable)) setenv(variable, library, 1);
@@ -3978,6 +3986,7 @@ static int bk_run(int argc, char **argv) {
     int prefix = 0;   /* the run's leading words, as bk_translate puts them first */
     for (int i = 0; !family && run && run->kind == 'a' && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) prefix++;
     if (strcmp(name, "tlc")) bk_give_library(name, dir, &a, prefix);
+    else if (library && bk_has_modules(dir)) bk_note_dir(name, dir);
     char *exe = program ? tl_cat("%s/%s", c.where, program) : tl_cat("%s/%s/bin/%s", c.where, name, name);
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
