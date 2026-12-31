@@ -1,6 +1,6 @@
 ---- MODULE PrimedEnabledRec ----
 \* (ENABLED A)' in a module that defines a recursive function: the model deadlocks at x = 1 as in
-\* PrimedEnabled; manyan-sem proof does not cover it, as no recursion is in the fragment of ENABLED.
+\* PrimedEnabled; manyan-sem proof covers it, as the recursive function is read by no claim.
 EXTENDS Naturals
 VARIABLE x
 A == x < 2 /\ x' = x + 1
