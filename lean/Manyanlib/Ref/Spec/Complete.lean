@@ -466,7 +466,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
       rcases ho with rfl | rfl | rfl <;>
         (rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg)
     | ite => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
-    | recordSet | filter => simp [Gen.var] at hg
+    | recordSet | filter | case => simp [Gen.var] at hg
     | unionMap | unionEnum | unionSet _ | domMap | domFcn | mapApp | tupleApp | recApp => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | prime => rw [viaOp (by simp [reserved]) (by decide) (by decide)] at hg; cases hg
     | letIn | letSet | letOp => simp [Gen.var] at hg
@@ -618,7 +618,7 @@ theorem target_M_set {cr : _root_.String → U} {n} {s : Option State} {m : _roo
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
       rcases ho with rfl | rfl | rfl <;> (unfold Gen.target at hg; exact viaVar (.setBin (by simp) ca cb) hg)
     | ite cp ca cb => unfold Gen.target at hg; exact viaVar (.ite cp ca cb) hg
-    | recordSet | filter => simp [Gen.target] at hg
+    | recordSet | filter | case => simp [Gen.target] at hg
     | unionMap h1 h2 c1 c2 => unfold Gen.target at hg; exact viaVar (.unionMap h1 h2 c1 c2) hg
     | unionEnum cbs => unfold Gen.target at hg; exact viaVar (.unionEnum cbs) hg
     | unionSet ca => unfold Gen.target at hg; exact viaVar (.unionSet ca) hg

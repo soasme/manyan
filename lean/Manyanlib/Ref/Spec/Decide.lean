@@ -390,6 +390,11 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) && parSets? θ x ps &&
       (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
         setE? θ (x :: O) R body
+  | .case arms other => core? θ O R (.case arms other) ||
+      ((arms.attach.all fun ⟨a, _⟩ => core? θ O R a.1 && setE? θ O R a.2) &&
+        match other with
+        | some o => setE? θ O R o
+        | none => true)
   | e => core? θ O R e
 termination_by e => (sizeOf e, 1)
 decreasing_by
@@ -401,6 +406,7 @@ decreasing_by
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; simp at *; omega)
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
 /-- Whether `e` is a function of the fragment, `FcnE θ O R`. -/
 def fcnE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
@@ -514,9 +520,9 @@ decreasing_by
     | (apply Prod.Lex.left; omega)
     | (apply Prod.Lex.left; simp at *; omega)
 
-/-- Whether `e` is of `PartFunE θ O R`: `[A -> B]` of a `core?` set `A` and an `elemSet?` `B`, or `Seq(B)` of one. -/
+/-- Whether `e` is of `PartFunE θ O R`: `[A -> B]` of a `setE?` set `A` and an `elemSet?` `B`, or `Seq(B)` of one. -/
 def partFun? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
-  | .op "->" [a, b] => core? θ O R a && elemSet? θ O R b
+  | .op "->" [a, b] => setE? θ O R a && elemSet? θ O R b
   | .op "Seq" [b] => elemSet? θ O R b
   | _ => false
 termination_by e => (sizeOf e, 6)
@@ -658,7 +664,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           | [a, b], h =>
             rw [partFun?] at h
             simp only [Bool.and_eq_true] at h
-            have ca := ihc O R a (by simp at hn; omega) h.1
+            have ca := ihs O R a (by simp at hn; omega) h.1
             rcases hel b (by simp at hn; omega) h.2 with cb | ⟨t, rfl, ct⟩
             · exact .funCore ca cb
             · exact .funSubset ca ct
@@ -988,6 +994,17 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           exact .ite (hc O R p (by simp at hn; omega) hp) (ihs O R a (by simp at hn; omega) ha)
             (ihs O R b (by simp at hn; omega) hb)
         · cases h
+    | case arms other =>
+      unfold setE? at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, List.mem_attach, true_implies,
+        Subtype.forall] at h
+      rcases h with h | ⟨ha, ho⟩
+      · exact .core (hc O R _ hn h)
+      refine .case (fun a hm => hc O R a.1 ?_ (ha a hm).1) (fun a hm => ihs O R a.2 ?_ (ha a hm).2)
+        fun o hoo => ?_
+      · have := List.sizeOf_lt_of_mem hm; cases a; simp at *; omega
+      · have := List.sizeOf_lt_of_mem hm; cases a; simp at *; omega
+      · cases hoo; exact ihs O R o (by simp at hn; omega) ho
     | recordSet fs =>
       unfold setE? at h
       simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
@@ -1804,7 +1821,7 @@ def fixpoint {α} [BEq α] (f : α → α) : _root_.Nat → α → α
 recursive functions or not at all (`Rs`: of the rest, those outside
 `Core`, operators too): a guess `modOk?` confirms. -/
 def setsOf (θ : Kinds) (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String × List _root_.String :=
-  let N := (defs.filter fun q => q.2.1.isEmpty && (θ.fcns q.1 || match q.2.2 with
+  let N := (defs.filter fun q => q.2.1.isEmpty && (θ.fcns q.1 || !θ.flat && match q.2.2 with
     | .bind .recfcn _ (.name "Nat") (.letIn _ [] (.name "$self") _) => true
     | _ => false)).map (·.1)
   let step := fun ((S, Rs) : List _root_.String × List _root_.String) =>
@@ -1915,11 +1932,13 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
 
-/-- Whether a module has an `ENABLED` and no recursive function or operator: `ENABLED` is then of the fragment
-(`Core.enabled`, `Kinds.flat`). -/
-def flatOf (defs : List (_root_.String × List _root_.String × Expr)) : Bool :=
-  (defs.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
-  defs.all fun q => !recsOf defs q.1 && (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
+/-- Whether the definitions a module's claims reach have an `ENABLED` and no recursive function or operator:
+`ENABLED` is then of the fragment (`Core.enabled`, `Kinds.flat`). A recursive function no claim reaches is
+kept unread (`setsOf`), as a definition outside the fragment is. -/
+def flatOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
+  defs.all (fun q => !recsOf defs q.1) &&
+  reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
 
 /-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
 (`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
@@ -2371,10 +2390,10 @@ configuration names to check; which operators are recursive is of all its defini
 every one. One guess for the module: where two claims reach `LET`s of one name that
 need different kinds, the first's kinds stand for both. -/
 def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _root_.String × Expr)) : Kinds :=
-  { kindsOf (reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
+  let reached := reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
       cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
-      m.assumes.map fun a => ("$assume", [], a)) with
-    recursive := recsOf defs, flat := flatOf defs }
+      m.assumes.map fun a => ("$assume", [], a)
+  { kindsOf reached with recursive := recsOf defs, flat := flatOf defs reached }
 
 /-- The order, sets and opaque definitions the `model_` theorems above
 take, where the module (flattened, as `ref model` reads it) and the
