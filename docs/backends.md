@@ -151,9 +151,10 @@ A `-backend` run finds the project from the module's directory upward, so
 `manyan -backend tlc spec/Spec` uses the pin from anywhere under the project.
 Other `tlasm.json` fields stay, and `-add` keeps the key ([tlasm.md](tlasm.md)).
 `tlasm.json` holds the hash the pin asks for. `-backend-pin` also records in
-`tlasm.lock`, under `backends`, the registry the build came from, and a pinned
-install looks there first ([backend-registry.md](backend-registry.md)); `-lock`
-and `-sync` keep that key. Releases before 0.39.0 ignore it, and one that
+`tlasm.lock`, under `backends`, the pin and the registry the build came from, and
+a pinned install looks there first ([backend-registry.md](backend-registry.md));
+`-lock` and `-sync` write the key from `tlasm.json`'s pins, and `-sync` installs
+them ([tlasm.md](tlasm.md#backends)). Releases before 0.39.0 ignore it, and one that
 rewrites a stale lock drops it: after such a rewrite, pin again with 0.39.0 or
 later. A project that has dependencies and no lock yet gets none from a pin,
 which says so: run `manyan -lock`, then `manyan -backend-pin NAME@VERSION`.

@@ -1795,6 +1795,14 @@ static void tl_set(CliJson *j, const char *key, CliJson *v) {
     j->v[j->n++] = v;
 }
 
+static void tl_unset(CliJson *j, const char *key) {
+    int i = cli_json_index(j, key, (int)strlen(key));
+    if (i == j->n) return;
+    j->n--;
+    memmove(j->v + i, j->v + i + 1, sizeof *j->v * (size_t)(j->n - i));
+    memmove(j->keys + i, j->keys + i + 1, sizeof *j->keys * (size_t)(j->n - i));
+}
+
 /* Whether a and b are the same JSON, in any order of keys. */
 static int tl_same(CliJson *a, CliJson *b) {
     if (!a || !b || a->kind != b->kind || a->n != b->n) return 0;
@@ -2971,6 +2979,13 @@ static void tl_keep_unknown(CliJson *to, CliJson *from, const char *known) {
 /* docs/tlasm.md, Commands: writes the lock if it is not of the manifest's
    dependencies (never if frozen, an error if locked), then, to install,
    makes tlasm_modules match it; and the manifest, if edited. */
+#if FORKS
+static int bk_recorded(CliJson *pins, CliJson *lock);
+static CliJson *bk_old_lock(CliJson *pins, CliJson *lock);
+static CliJson *bk_pins_of(CliJson *pins, CliJson *lock);
+static CliJson *bk_sync(const char *root, CliJson *pins, CliJson *was, int install, int strict);
+#endif
+
 static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest, int install, int locked, int frozen) {
     const char *root = w->root;
     char *lock_path = tl_cat("%stlasm.lock", root), *dir = tl_cat("%stlasm_modules", root);
@@ -2990,9 +3005,30 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
     }
     for (int i = 0; current && !local && i < old.n; i++)
         if (!strncmp(old.v[i].git, "file://", 7)) tl_die("tlasm.lock: %s is a file:// package, which tlasm.json has no way to reach", old.v[i].name);
-    if (locked && !current) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
+    /* the root's pins: -locked and -frozen install what the lock records, and
+       a pin it has no entry of, as one made before it recorded them, is not
+       installed and reads as before */
+    CliJson *pins = cli_json_get(w->v[0].manifest, "backends"), *was = cli_json_get(lock, "backends"), *backends = was;
+    int stale = 0;
+#if FORKS
+    was = backends = bk_old_lock(pins, was);
+    CliJson *all = cli_json_get(lock, "backends");
+    int old_lock = all && was != all;   /* with entries of 0.39.0's, which may lack a pin */
+    stale = !frozen && !bk_recorded(locked && (!was || old_lock) ? bk_pins_of(pins, was) : pins, was);
+#endif
+    if (locked && (!current || stale)) tl_die(lock ? "tlasm.lock is out of date with tlasm.json; run manyan -lock" : "there is no tlasm.lock; run manyan -lock");
+    for (int i = 0; locked && pins && pins->kind == 'o' && i < pins->n; i++)
+        if (!cli_json_get(was, pins->keys[i]->s)) fprintf(stderr, "manyan: tlasm.lock does not record the pin of %s; run `manyan -sync` to record it\n", pins->keys[i]->s);
     /* -frozen is of the members as they are: a copy of one may be behind */
     if (current && (!install || (tl_installed(dir, root, old) && (!frozen || tl_paths_current(w, old))))) {
+#if FORKS
+        backends = bk_sync(root, locked || frozen ? was : pins, was, install, locked || frozen);
+#endif
+        if (stale) {
+            if (backends) tl_set(lock, "backends", backends);
+            else tl_unset(lock, "backends");
+            tl_save_json(lock_path, lock);
+        }
         if (edited) tl_save_json(edited, manifest);
         if (install) {
             tl_adopt(dir, old);
@@ -3023,7 +3059,15 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
                     tl_die("%s and %s both give module file %s", ps.v[k].name, p->name, file);
                 }
     }
+#if FORKS
+    backends = bk_sync(root, locked || frozen ? was : pins, was, install, locked || frozen);
+#endif
     if (install) tl_install(dir, root, ps, old, current);
+    if (current && stale) {
+        if (backends) tl_set(lock, "backends", backends);
+        else tl_unset(lock, "backends");
+        tl_save_json(lock_path, lock);
+    }
     if (!current) {
         CliJson *out = tl_json('o'), *packages = tl_json('o'), *one = tl_json('n');
         one->num = w->workspace ? 2 : 1;
@@ -3033,7 +3077,7 @@ static void tl_sync(const TlWorkspace *w, const char *edited, CliJson *manifest,
         CliJson *members = tl_member_requires(w);
         if (members->n) tl_set(out, "members", members);
         tl_set(out, "packages", packages);
-        if (cli_json_get(lock, "backends")) tl_set(out, "backends", cli_json_get(lock, "backends"));   /* -backend-pin's */
+        if (backends) tl_set(out, "backends", backends);
         for (int i = 0; i < ps.n; i++) {
             TlPackage *p = &ps.v[i];
             CliJson *j = tl_json('o'), *files = tl_json('a');
@@ -3522,9 +3566,6 @@ static const char *bk_read_dir(void) {
     return bk_read_scratch;
 }
 
-/* The index of the target's checkers: the latest release's, or release's, which
-   a pin names for a version later releases no longer have. With no release in
-   the list where need is 0 and it cannot be had. */
 /* Whether a build's entry, or the install of it, says it exits 0 where it
    finds a violation: TLC 1.5.6 and 1.5.7. */
 static int bk_exits_zero(CliJson *entry) {
@@ -3536,6 +3577,9 @@ static void bk_warn_exit(const BkChecker *c) {
     if (c->exits_zero) fprintf(stderr, "manyan: %s %s exits 0 even on a violation: read the verdict from its output\n", c->name, c->version);
 }
 
+/* The index of the target's checkers: the latest release's, or release's, which
+   a pin names for a version later releases no longer have. With no release in
+   the list where need is 0 and it cannot be had. */
 static BkList bk_index_if(const char *release, int need) {
     const char *url = bk_index_url(release);
     char *file = tl_cat("%s/index.json", bk_read_dir());
@@ -3774,20 +3818,28 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
 /* The version the project pins for name, and the release that has it, if it
    names one, and its archive's SHA-256 for this system, or NULL: "backends" of the tlasm.json at or above dir (none if dir
    is NULL) maps a checker to a version, or to {"version": V, "release": R, "sha256": {TARGET: HASH}}. */
+/* The version of a pin, tlasm.json's "1.8.0" or {"version": V, "release": R,
+   "sha256": {TARGET: HASH}}, or tlasm.lock's entry of one; its release and
+   hashes where it has them. */
+static const char *bk_pin_read(CliJson *p, const char *name, const char *path, const char **release, CliJson **hashes) {
+    if (p->kind == 's') return p->s;
+    if (p->kind != 'o') tl_die("%s: backends.%s is neither a version nor an object", path, name);
+    *release = cli_json_str(p, "release");
+    CliJson *h = cli_json_get(p, "sha256");
+    *hashes = h && h->kind == 'o' ? h : NULL;
+    return cli_json_str(p, "version");
+}
+
 static const char *bk_pin(const char *dir, const char *name, const char **release, const char **sha) {
     char *root = dir ? cli_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
     if (!text) return NULL;
     CliJson *m = tl_parse(text, path), *b = cli_json_get(m, "backends"), *p = b && b->kind == 'o' ? cli_json_get(b, name) : NULL;
     if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
-    if (p && p->kind == 's') return p->s;
-    if (p && p->kind == 'o') {
-        *release = cli_json_str(p, "release");
-        CliJson *h = cli_json_get(p, "sha256");
-        *sha = h && h->kind == 'o' ? cli_json_str(h, bk_target()) : NULL;
-        return cli_json_str(p, "version");
-    }
-    if (p) tl_die("%s: backends.%s is neither a version nor an object", path, name);
-    return NULL;
+    if (!p) return NULL;
+    CliJson *hashes = NULL;
+    const char *version = bk_pin_read(p, name, path, release, &hashes);
+    *sha = cli_json_str(hashes, bk_target());
+    return version;
 }
 
 /* The URL of the file named beside the latest index, or NULL. */
@@ -4282,17 +4334,9 @@ static BkChecker *bk_locate(BkList *index, const char *name, const char *version
     return NULL;
 }
 
-/* The checker NAME[@VERSION] names: the version given, else the project's pin,
-   else the newest installed, else the index's; installed first if need be.
-   With warn, what the pin of that version leaves unchecked is said. */
-static BkChecker bk_resolve(const char *dir, const char *name, const char *version, int warn) {
-    const char *release = NULL, *sha = NULL, *pinned = bk_pin(dir, name, &release, &sha);
-    if (!version) version = pinned;
-    if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
-    if (release && !bk_word(release)) bk_die("not a release: %s", release);
-    if (warn && pinned && version && !strcmp(pinned, version) && (!sha || (!release && !reg_locked(dir, name) && !reg_list(dir).n)))
-        fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version,
-                release ? "hash for " : "release", release ? bk_target() : "", name, version);
+/* name's version, or any with no version, with the hash and release of its pin
+   where it has them: the one installed, else installed first. */
+static BkChecker bk_obtain(const char *dir, const char *name, const char *version, const char *release, const char *sha) {
     BkList have = bk_installed(name);
     for (int i = 0; i < have.n; i++) if (!version || !strcmp(have.v[i].version, version)) {
         if (sha && strcmp(have.v[i].sha, sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; run -backend-remove %s@%s", name, version, have.v[i].sha, sha, name, version);
@@ -4304,6 +4348,20 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
     BkChecker *c = bk_locate(&index, name, version, release, sha);
     if (sha && strcmp(c->sha, sha)) bk_die("%s %s has SHA-256 %s in release %s, not the pin's %s; nothing installed", name, version, c->sha, index.release, sha);
     return bk_install(&index, c);
+}
+
+/* The checker NAME[@VERSION] names: the version given, else the project's pin,
+   else the newest installed, else the index's; installed first if need be.
+   With warn, what the pin of that version leaves unchecked is said. */
+static BkChecker bk_resolve(const char *dir, const char *name, const char *version, int warn) {
+    const char *release = NULL, *sha = NULL, *pinned = bk_pin(dir, name, &release, &sha);
+    if (!version) version = pinned;
+    if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
+    if (release && !bk_word(release)) bk_die("not a release: %s", release);
+    if (warn && pinned && version && !strcmp(pinned, version) && (!sha || (!release && !reg_locked(dir, name) && !reg_list(dir).n)))
+        fprintf(stderr, "manyan: %s %s pin has no %s%s; run `manyan -backend-pin %s@%s` to complete it\n", name, version,
+                release ? "hash for " : "release", release ? bk_target() : "", name, version);
+    return bk_obtain(dir, name, version, release, sha);
 }
 
 /* Manyan's own: no other checker has them. */
@@ -4568,10 +4626,100 @@ static int bk_run(int argc, char **argv) {
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
 }
 
+/* Whether tlasm.lock's "backends" record the pins: each one's version, release
+   and hashes, whatever registry it came from. */
+static int bk_recorded(CliJson *pins, CliJson *lock) {
+    int n = pins && pins->kind == 'o' ? pins->n : 0;
+    if (!lock) return !n;
+    if (lock->kind != 'o' || lock->n != n) return 0;
+    for (int i = 0; i < n; i++) {
+        const char *name = pins->keys[i]->s, *release = NULL, *had_release = NULL;
+        CliJson *hashes = NULL, *had_hashes = NULL, *e = cli_json_get(lock, name);
+        if (!e || e->kind != 'o') return 0;
+        const char *v = bk_pin_read(pins->v[i], name, "tlasm.json", &release, &hashes), *had = bk_pin_read(e, name, "tlasm.lock", &had_release, &had_hashes);
+        if (!v || !had || strcmp(v, had) || !release != !had_release || (release && strcmp(release, had_release))
+            || !hashes != !had_hashes || (hashes && !tl_same(hashes, had_hashes))) return 0;
+    }
+    return 1;
+}
+
+/* 0.39.0's -backend-pin records only a pin's registry and hashes, in a lock of
+   the pins it made, or in a later one's beside its entries. Such an entry is
+   read as the one recorded now: the version and release of its pin where their
+   hashes are the same; one of other hashes stays, and so is out of date; one of
+   no pin is dropped. NULL with no entry left; a lock with no such entry as it
+   is. */
+static CliJson *bk_old_lock(CliJson *pins, CliJson *lock) {
+    if (!lock || lock->kind != 'o') return lock;
+    int old = 0;
+    CliJson *out = tl_json('o');
+    for (int i = 0; i < lock->n; i++) {
+        const char *name = lock->keys[i]->s, *release = NULL;
+        CliJson *pin = cli_json_get(pins, name), *e = lock->v[i], *hashes = NULL;
+        if (!cli_json_get(e, "version")) {
+            old = 1;
+            if (!pin) continue;
+            const char *version = bk_pin_read(pin, name, "tlasm.json", &release, &hashes);
+            if (version && hashes && tl_same(cli_json_get(e, "sha256"), hashes)) {
+                CliJson *now = tl_json('o'), *registry = cli_json_get(e, "registry");
+                tl_set(now, "version", tl_string(version));
+                if (release) tl_set(now, "release", tl_string(release));
+                if (registry) tl_set(now, "registry", registry);
+                tl_set(now, "sha256", hashes);
+                e = now;
+            }
+        }
+        tl_set(out, name, e);
+    }
+    return !old ? lock : out->n ? out : NULL;
+}
+
+/* The pins that have an entry in lock. */
+static CliJson *bk_pins_of(CliJson *pins, CliJson *lock) {
+    CliJson *out = tl_json('o');
+    for (int i = 0; pins && pins->kind == 'o' && i < pins->n; i++) if (cli_json_get(lock, pins->keys[i]->s)) tl_set(out, pins->keys[i]->s, pins->v[i]);
+    return out;
+}
+
+/* manyan -sync's backends (specs/sync-pinned-backends): each of pins installed
+   by its hash for this system, never without one, and what tlasm.lock is to
+   record of them, or NULL with none. was: what it records now. strict
+   (-locked, -frozen): a pin with no hash here fails. */
+static CliJson *bk_sync(const char *root, CliJson *pins, CliJson *was, int install, int strict) {
+    if (pins && pins->kind != 'o') tl_die("%stlasm.%s: \"backends\" is not an object", root, strict ? "lock" : "json");
+    CliJson *out = tl_json('o');
+    for (int i = 0; pins && i < pins->n; i++) {
+        const char *name = pins->keys[i]->s, *release = NULL;
+        CliJson *hashes = NULL;
+        const char *version = bk_pin_read(pins->v[i], name, strict ? "tlasm.lock" : "tlasm.json", &release, &hashes);
+        if (strict && !version) tl_die("tlasm.lock: backends.%s has no version and is not of tlasm.json's pin; run manyan -sync", name);
+        if (!bk_word(name) || !version || !bk_word(version) || (release && !bk_word(release))) tl_die("backends.%s is not a checker's pin", name);
+        const char *sha = cli_json_str(hashes, bk_target());
+        CliJson *old = cli_json_get(was, name), *e = tl_json('o');
+        const char *registry = hashes && tl_same(cli_json_get(old, "sha256"), hashes) ? cli_json_str(old, "registry") : NULL;
+        if (!sha) {
+            if (strict && install) bk_die("%s %s has no sha256 for %s in tlasm.lock; nothing installed", name, version, bk_target());
+            if (install) fprintf(stderr, "manyan: %s %s has no sha256 for %s, so it is not installed; run `manyan -backend-pin %s@%s`\n", name, version, bk_target(), name, version);
+        } else if (install) {
+            BkChecker c = bk_obtain(root, name, version, release, sha);
+            bk_warn_exit(&c);
+            char *text = cli_read_file(tl_cat("%s/installed.json", c.where));
+            const char *p = text, *from = text ? cli_json_str(cli_json_parse(&p, 0), "registry") : NULL;
+            if (from) registry = from;
+        }
+        tl_set(e, "version", tl_string(version));
+        if (release) tl_set(e, "release", tl_string(release));
+        if (registry) tl_set(e, "registry", tl_string(registry));
+        if (hashes) tl_set(e, "sha256", hashes);
+        tl_set(out, name, e);
+    }
+    return out->n ? out : NULL;
+}
+
 /* tlasm.lock's "backends": where each pin came from, looked at first by a
    pinned install. A project with dependencies and no lock yet gets none, which
    -sync -frozen would take for a lock of no packages. */
-static void reg_lock_write(const char *root, CliJson *manifest, const char *name, const char *version, const char *registry, CliJson *sha) {
+static void reg_lock_write(const char *root, CliJson *manifest, const char *name, const char *version, const char *registry, CliJson *pin) {
     char *path = tl_cat("%stlasm.lock", root), *text = tl_read_manifest(path);
     CliJson *lock = text ? tl_parse(text, path) : NULL;
     if (!registry) return;
@@ -4588,7 +4736,9 @@ static void reg_lock_write(const char *root, CliJson *manifest, const char *name
     }
     CliJson *b = cli_json_get(lock, "backends"), *one = tl_json('o');
     if (!b || b->kind != 'o') b = tl_json('o'), tl_set(lock, "backends", b);
-    tl_set(one, "registry", tl_string(registry)), tl_set(one, "sha256", sha);
+    tl_set(one, "version", tl_string(version));
+    if (cli_json_get(pin, "release")) tl_set(one, "release", cli_json_get(pin, "release"));
+    tl_set(one, "registry", tl_string(registry)), tl_set(one, "sha256", cli_json_get(pin, "sha256"));
     tl_set(b, name, one);
     tl_save_json(path, lock);
 }
@@ -4687,7 +4837,7 @@ static void bk_pin_write(const char *name, const char *version) {
     tl_set(b, name, p);
     tl_save_json(path, m);
     printf("%s: %s %s\n", path, name, c.version);
-    reg_lock_write(root ? root : "", m, name, c.version, from ? from : bk_beside(""), h);
+    reg_lock_write(root ? root : "", m, name, c.version, from ? from : bk_beside(""), p);
 }
 
 /* Versions newest first: runs of digits as numbers, and a version before
