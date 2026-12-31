@@ -226,7 +226,7 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
         -- functions kept unevaluated, applied, `EXCEPT`ed and compared (`LazyRep.lean`), functions of sets and
         -- `\in DOMAIN` (`LazyFcn.lean`): not written out, so not "as written"; tried where nothing above proves it
         let notProved :=
-          if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) 0 a then
+          if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) (lazyOps θ O' Rs defs (lazyDefs θ O' Rs defs) a) 0 a then
             claim (fun n b ev => model_assume_lazy.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
               s!"assumption {i + 1} proved"
           else if hl : topF? θ O' Rs (lazyDefsAll θ O' Rs defs) a then
