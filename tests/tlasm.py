@@ -710,8 +710,10 @@ def interrupted_sync(manyan, base):
     lib.commit({"A.tla": module("A", "V == 2"), "C.tla": module("C"), **files_package("2\n")}, "v2.0.0")
     deps = lambda v: {"lib": {"git": lib.url, "version": v}}
     def injected(p, calls, fault, when):
+        # LeakSanitizer cannot run under ptrace: its fatal error would read as the sync's
+        env = dict(ENV, ASAN_OPTIONS=":".join(filter(None, [ENV.get("ASAN_OPTIONS"), "detect_leaks=0"])))
         return subprocess.run(["strace", "-o", os.devnull, "-e", f"trace={calls}", "-e", f"inject={calls}:{fault}:when={when}", manyan, "-sync"],
-                              cwd=p.dir, env=ENV, capture_output=True, text=True, timeout=600)
+                              cwd=p.dir, env=env, capture_output=True, text=True, timeout=600)
     for fault in "error=EIO", "signal=KILL":
         for when in range(1, 40):
             p = Project(manyan, base, f"{fault[0]}{when}", deps("1.0.0"))
