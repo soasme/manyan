@@ -1895,6 +1895,17 @@ What the proofs rest on but do not cover, each checked another way:
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`
   is 3, and `[{} -> Int]` is `{<<>>}`.
+- TLC refuses an unbounded `\E`, `\A` and `CHOOSE`; `manyan-sem` answers
+  the forms whose body opens with `x \in S` (`\E x : x \in S /\ p`,
+  `\A x : x \in S => p`, `CHOOSE x : x \in S /\ p`: the quantifier over `S`) or
+  with `x = e` or `e = x`, `x` not in `e` (`\E x : x = e /\ p` and
+  `\A x : x = e => p` are `p` of `e`, `\E x : x = e` is `TRUE` and
+  `CHOOSE x : x = e` is `e`: the one-point rules, §16.1), and proves them
+  (`den_unbind`, `tests/ref/QuantPoint`). `CHOOSE x : x \in S /\ p` has a
+  value where one member of `S` satisfies `p`; among several it is `unknown`,
+  as `CHOOSE x \in S : p` is. Every other body stays `unknown`: `x \in S` as
+  the only conjunct, a conjunction of more than two, `x \notin S`, and
+  `\E x : x = x + 1 /\ p` (`tests/ref/QuantNear`).
 
 A value Manyan prints that the reference says `differs` is a bug in
 Manyan, even where TLC prints the same thing. On a verdict, the
