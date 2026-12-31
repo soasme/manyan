@@ -275,7 +275,13 @@ Left to address, in the order they cost:
    values are listed once, in the order the engine's generator gives them,
    and the filter and the invariants run as lowered code on the words, so no
    candidate is built as values (MCBakery's 655200 states, 27.3 G
-   instructions to 9.0 G). Fewer than 65536 candidates are the engine's.
+   instructions to 9.0 G). Once the unit's code is loaded, `init_enum`
+   counts the candidates left: it runs the filters and the invariants on
+   the tables' words, folds each passing state's fingerprint from the
+   tables' hashes, and hands back its indexes; an Init of 2^20 candidates
+   or more waits for the build before the first (cc costs less CPU than
+   the trees' count; MCBakery 1.8 s to 1.5 s with cc). Fewer than 65536
+   candidates are the engine's.
    At a filter that cannot say, or a state that violates an invariant, none
    is kept and the engine computes Init. Other Inits (a filter between the
    generators, a set that is not constant, constraints, SYMMETRY) are the
