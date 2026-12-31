@@ -1152,11 +1152,11 @@ deadlock proved as written
 FcnLazyArg
 assumption 1 proved
 assumption 2 proved
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 3 proved
 assumption 4 proved
 assumption 5 proved
 FcnLazyArgBad
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved
 FcnLazyEq
 assumption 1 proved as written
 assumption 2 proved as written

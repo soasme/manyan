@@ -780,6 +780,46 @@ theorem litE_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ
     | str _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
     | _ => simp [litE] at hl
 
+theorem den_name_exp {ρ : Scope U} {x : _root_.String} {e : Exp U} (hl : ρ.lookup x = some (.exp e)) :
+    M.den ρ (.name x) = e := by simp [den, hl]
+
+theorem den_name_eq {ρ ρ' : Scope U} {x : _root_.String} (hl : ρ.lookup x = ρ'.lookup x) :
+    M.den ρ (.name x) = M.den ρ' (.name x) := by simp only [den, hl]
+
+omit M in
+/-- A name is read as its binding, wherever two environments bind it alike. -/
+theorem ev_name_congr {w : World} {n : _root_.Nat} {σ : St} {ρ₁ ρ₂ : Env} {x : _root_.String}
+    (h : ρ₁.lookup x = ρ₂.lookup x) : (tie Oracle.exec w n).ev σ ρ₁ (.name x) = (tie Oracle.exec w n).ev σ ρ₂ (.name x) := by
+  cases n with
+  | zero => rfl
+  | succ i => rw [ev_succ, ev_succ]; simp only [Ctx.eval, lookup_eq, h]
+
+/-- The new value of an `EXCEPT` the walk reads: a literal, or a name other than `@`, which `@` bound does not hide. -/
+def valE : Expr → Bool
+  | .name x => x != "@"
+  | e => litE e
+
+/-- A new value means the same under `@`. -/
+theorem den_valE {e : Expr} (hl : valE e = true) {old : U} {ρ : Scope U} {m : Moment U} :
+    M.den (("@", .exp fun _ => old) :: ρ) e m = M.den ρ e m := by
+  cases e with
+  | name x =>
+    have hx : (x == "@") = false := by simpa [valE] using hl
+    have hk : (("@", Meaning.exp fun _ => old) :: ρ).lookup x = ρ.lookup x := by simp [List.lookup, hx]
+    rw [den_name_eq hk]
+  | _ => exact den_litE (by simpa [valE] using hl)
+
+omit M in
+/-- A new value is what ref gives it, with `@` bound or not. -/
+theorem valE_ev {w : World} {e : Expr} (hl : valE e = true) {n : _root_.Nat} {σ : St} {old : Val} {ρ : Env} {r : Val}
+    (ev : (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = .ok r) : (tie Oracle.exec w n).ev σ ρ e = .ok r := by
+  cases e with
+  | name x =>
+    have hx : (x == "@") = false := by simpa [valE] using hl
+    have hk : (("@", Def.val old) :: ρ).lookup x = ρ.lookup x := by simp [List.lookup, hx]
+    rwa [← ev_name_congr hk]
+  | _ => exact litE_ev (by simpa [valE] using hl) ev
+
 /-- A function literal `[x \in S |-> e]`. -/
 def fcnLit : Expr → Bool
   | .bind .fcn .. => true
@@ -824,7 +864,7 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
   match e with
   | .name x => Ls.any fun p => p.1 == x && p.2 == d
   | .except f us => lazyE? θ O R Ls Os d f &&
-      us.all fun q => !q.1.isEmpty && q.1.all (core? θ O R ·) && litE q.2
+      us.all fun q => !q.1.isEmpty && q.1.all (core? θ O R ·) && core? θ O R q.2 && valE q.2
   | .letIn x ps b body => ps.isEmpty && !decide (x ∈ reserved) && !O.contains x && !Ls.any (·.1 == x) && !Os.any (·.1 == x) &&
       ((lazyB? θ O R 1 b && lazyE? θ O (x :: R) ((x, 1) :: Ls) Os d body) ||
        (lazyB? θ O R 2 b && lazyE? θ O (x :: R) ((x, 2) :: Ls) Os d body))
@@ -1250,18 +1290,17 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
           obtain ⟨F', e1, ev'⟩ := bind_ok ev'
           obtain ⟨ks, eks, e1⟩ := bind_ok e1
           have hq := hus q (.head _)
-          obtain ⟨⟨hne, hk⟩, hlit⟩ := hq
+          obtain ⟨⟨⟨hne, hk⟩, hcq⟩, hval⟩ := hq
           have ⟨gk, hk'⟩ := mapM_rep (g := fun k => M.den ρ' k m) (f := (tie Oracle.exec w j).ev σ ρ)
             (fun k hk0 v' e' => ihj k v' (hk k hk0) e') eks
           rcases ks with _ | ⟨k1, ks1⟩
           · exact absurd (List.map_eq_nil_iff.1 hk') hne
-          have hcq : core? θ O R q.2 = true := litE_core? hlit
           have hE : ∀ (old : Val) (r : Val), part ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) q.2) = .ok r →
-              Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (litE_ev hlit (soft_ok e'))
+              Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (valE_ev hval (soft_ok e'))
           have rF' := LRep.update h hι hw (K := K) (n := j) (by omega) hr
             (E := fun old => M.den (("@", .exp fun _ => old) :: ρ') q.2 m)
-            (fun old _ _ r e' => by rw [den_litE hlit]; exact hE old r e')
-            (fun _ old _ _ r e' => .ground (by rw [den_litE hlit]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
+            (fun old _ _ r e' => by rw [den_valE hval]; exact hE old r e')
+            (fun _ old _ _ r e' => .ground (by rw [den_valE hval]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
           rw [List.map_cons, List.foldl_cons, List.map_map]
           rw [← hk'] at rF'
           exact ihu (fun q' hq' => hus q' (.tail _ hq')) F' ev' _ rF'
@@ -1534,20 +1573,6 @@ theorem lazyE_sound (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String 
   ((lazyE_rep hw hv hE h hι e d n n N hs hr (fun p hp n' σ m => hD p hp n' n σ m) (.inl rfl) (Nat.le_refl _) hn hl ev).of_ground g).2.2
 
 end Walk
-
-theorem den_name_exp {ρ : Scope U} {x : _root_.String} {e : Exp U} (hl : ρ.lookup x = some (.exp e)) :
-    M.den ρ (.name x) = e := by simp [den, hl]
-
-theorem den_name_eq {ρ ρ' : Scope U} {x : _root_.String} (hl : ρ.lookup x = ρ'.lookup x) :
-    M.den ρ (.name x) = M.den ρ' (.name x) := by simp only [den, hl]
-
-omit M in
-/-- A name is read as its binding, wherever two environments bind it alike. -/
-theorem ev_name_congr {w : World} {n : _root_.Nat} {σ : St} {ρ₁ ρ₂ : Env} {x : _root_.String}
-    (h : ρ₁.lookup x = ρ₂.lookup x) : (tie Oracle.exec w n).ev σ ρ₁ (.name x) = (tie Oracle.exec w n).ev σ ρ₂ (.name x) := by
-  cases n with
-  | zero => rfl
-  | succ i => rw [ev_succ, ev_succ]; simp only [Ctx.eval, lookup_eq, h]
 
 /-- Each operator `opsL?` accepts is one of the module. -/
 theorem opsL?_defs {θ : Kinds} {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
