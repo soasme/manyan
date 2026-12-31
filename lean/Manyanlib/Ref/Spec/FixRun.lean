@@ -4,11 +4,11 @@ import Manyanlib.Ref.Spec.Runs
 /-!
 # Two functions that apply each other
 
-`f1[n \in Nat] == f2[n]` defined before `f2[n \in Nat] == IF n = 0 THEN a ELSE b`,
-with `RECURSIVE f2`, are parameterless definitions that apply each other: a run
-of `den`'s `knot`. Their functions satisfy the definitions together
-(`fixRun_exists`): `f2` is the function `CHOOSE` picks where `b` applies `f1` only at
-`n - j`, and `f1` is that function.
+`f1[n \in Nat] == f2[n]` before `f2[y \in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`) are
+definitions without parameters that apply each other: a run of `den`'s `knot`. Where `b` applies `f1`
+only at `y - j`, `1 <= j <= c`, both are the function strong recursion on `y` makes (`fixRun_fun`), and it
+satisfies the run (`fixRun_exists`). `FixRun` is what `ModOk` asks of such a run, and `span_runs`
+finds each run of a module that applies its own definitions to be operators or that pair.
 -/
 namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref

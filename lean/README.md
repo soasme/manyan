@@ -1161,7 +1161,7 @@ run's operators the one function `knot` fixes (`tests/ref/MutualRecursive`,
 `LetRecursive`), or a pair of functions, `f1[n \\in Nat] == f2[n]` before
 `f2[y \\in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`), `a` and `b` of integers,
 `y`, `+`, `-`, `*` and `f1[y - j]`, `1 <= j <= c` (`FixRun`, `fixPair?`): the run
-has a fixed point, the function `CHOOSE` picks where `f1` is applied only below
+has a fixed point, the function strong recursion on `y` makes, as `f1` is applied only below
 `y` (`fixRun_exists`, `FixRun.lean`), and `Built.fix` binds both to it
 (`tests/ref/MutualFcn`, `MutualFib`; `MutualFcnBad` and `MutualFcnFar`, which
 no expansion computes, stay `unknown`). Such an operator manyan-sem does not take for a
