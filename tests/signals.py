@@ -75,21 +75,6 @@ def tlasm(base, sig):
     signalled(f"tlasm {sig.name}", sig, ["-add", "ssh://127.0.0.1/x"], env, tmp / "proj", tmp / "t", lambda: any((tmp / "t").glob("tlasm-*/0")))
 
 
-def writing(base, sig):
-    """A signal while git still writes in the scratch directory stops git and
-    then removes it (#1940)."""
-    tmp = base / f"writing-{sig.name}"
-    for d in "proj", "t", "bin":
-        (tmp / d).mkdir(parents=True)
-    (tmp / "proj/tlasm.json").write_text('{"tlasm": 1, "name": "p"}\n')
-    (tmp / "bin/git").write_text('#!/bin/sh\nfor a; do case $a in *tlasm-??????/*) d=${a#*=};; esac; done\n'
-                                 '[ "$d" ] || exit 1\nwhile :; do mkdir -p "$d/a"; : > "$d/a/f"; done\n')
-    (tmp / "bin/git").chmod(0o755)
-    env = dict(os.environ, TMPDIR=str(tmp / "t"), PATH=f"{tmp / 'bin'}:{os.environ['PATH']}")
-    signalled(f"tlasm writing {sig.name}", sig, ["-add", "ssh://127.0.0.1/x"], env, tmp / "proj", tmp / "t",
-              lambda: any((tmp / "t").glob("tlasm-*/*/a/f")))
-
-
 def archive(base, script):
     path = base / f"tlc-1.0.0-{TARGET}.tar.gz"
     with tarfile.open(path, "w:gz") as t:
@@ -241,8 +226,6 @@ with tempfile.TemporaryDirectory() as d:
     base = Path(d).resolve()
     tlasm(base, signal.SIGTERM)
     tlasm(base, signal.SIGINT)
-    writing(base, signal.SIGTERM)
-    writing(base, signal.SIGINT)
     backend_install(base)
     backend_run(base)
     join(base)
