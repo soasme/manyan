@@ -27020,6 +27020,8 @@ typedef struct Layout {
     int *kslot, nkslot;    /* LY_FCN: the slot of each id class + 1, -1 none, 0 not yet known */
     int irange;            /* LY_ATOM: 1 if its universe is the integers ilo.., 2 not, 0 not known */
     struct LyWords *wc;    /* a value of a word or less: its packed word, by id */
+    uint64_t *wh;          /* a value of LY_SMALL bits or less: its hash by its bits, where whas */
+    char *whas;
     size_t nwc, capwc;
     int64_t ilo;
 } Layout;
@@ -30565,6 +30567,7 @@ static uint64_t ly_fp_sym(const uint64_t *w) {
 }
 
 /* Successor j's fingerprint, as fingerprint finds it of its values. */
+#define LY_SMALL 16
 static uint64_t ly_fp(int j) {
     const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
     if (nsymmetry) return ly_fp_sym(w);
@@ -30579,6 +30582,13 @@ static uint64_t ly_fp(int j) {
         int64_t at = 0;
         uint64_t eh;
         const uint64_t *v = w + ly_woff[i], *c = ly_cur[i];
+        if (l->bits <= LY_SMALL) {   /* by its bits: few, so each one's hash kept */
+            if (!l->wh) l->wh = xcalloc((size_t)1 << l->bits, sizeof *l->wh), l->whas = xcalloc((size_t)1 << l->bits, 1);
+            uint64_t k = v[0] & (((uint64_t)1 << l->bits) - 1);
+            if (!l->whas[k]) l->wh[k] = ly_hash(l, v, &at, &x), l->whas[k] = 1;
+            h = fmix(h + l->wh[k]);
+            continue;
+        }
         size_t same = 0;
         while (same < n && v[same] == c[same]) same++;
         if (same == n) {
