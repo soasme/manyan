@@ -299,6 +299,8 @@ LambdaLet
 LambdaLetBad
 FcnLazyArg
 FcnLazyArgBad
+FcnLazyCall
+FcnLazyCallBad
 FcnLazyEq
 FcnLazyEqBad
 FcnLazyEqOpen
