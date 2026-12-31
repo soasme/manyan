@@ -23009,7 +23009,7 @@ static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1, bug, &acts[n - 1]);
     else {   /* as TLC made it, quietly */
         const EvalFn *fns = eval_fns;
-        if (s2) eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
+        eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
         reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug, &acts[0]), reprinting--;
         eval_fns = fns;
     }
@@ -36299,7 +36299,6 @@ static int search(void) {
            counterexample in the states expanded before, as [][]P false on
            one, before it. */
         if (ntemporal_props && live_cut_in(expanding)) return cut_reported(MANYAN_VIOLATION_SAFETY);
-        Value **from = decode_state(expanding);
         print_next_failure(expanding, NULL, 0, status);
         /* TLC goes on to find the state deadlocked, its error already
            reported, and rebuilds the behavior; then it replays the error.
@@ -36343,7 +36342,7 @@ static int search(void) {
             print_counts(nstates - expanded);
             return MANYAN_VIOLATION_DEADLOCK;
         }
-        replay_error(from, NULL);
+        replay_error(decode_state(expanding), NULL);   /* decoded now: the checks above reset the scratch arena it lives in */
         if (keep_going) {   /* the error first found, as TLC reports it again */
             ErrorState again = error_save();
             error_restore(&first);
