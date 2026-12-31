@@ -1316,8 +1316,13 @@ or set ref keeps unevaluated (`tests/ref`):
   alike, so `FragPart` OutsideMember, `<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`, is proved), and `[x \in S |-> e][a]` of an `S` and
   an `a` of the fragment and an `e` that `lazyB?` reads at depth `d` (`fcnAt?`, `lazyE_fcnat_rep`: ref writes the function out over
   the set `S`, each value a function kept unevaluated or not; `FragMapApp` Outside, `[k \in 1 .. 3 |-> [i \in Nat |-> i]][n][2] = 2`).
-  Open: a set holding a function kept unevaluated (`FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`), which no `LRep` stands for
-  yet. The violated half
+  A set literal `{e1, ..., en}` of at least one element, whatever the elements are, and `UNION` of a set literal of such sets
+  (`hasE?`), is read against `{}` by `=` and `#`: ref writes the value out with an element, and every model has a member of what it
+  means (`hasE_rep`: `{e1, ...}` holds `den e1`, and `UNION` of such sets holds a member of one of them), and ref finds a set with an
+  element and `{}` apart (`eq_set_empty`) as every model does. That proves `FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`, and
+  `{} # UNION {{[i \in Nat |-> i]}}`, `(UNION {{[i \in Nat |-> i]}} = {}) = FALSE` and `UNION {{Nat, {n}}} # {}`. No `LRep` stands for
+  such a set, so `=` of it and a set other than `{}` is not read (ref leaves `{F, G}` of two functions kept unevaluated `unknown` as it is). Open: `UNION {{}, {[i \in Nat |-> i]}} # {}` (`FragUnion` Gap), a set among those with none.
+  The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
