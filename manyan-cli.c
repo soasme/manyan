@@ -3601,17 +3601,26 @@ static const char *bk_pin(const char *dir, const char *name, const char **releas
     return NULL;
 }
 
-/* The release that had name's version, by the latest release's versions.json,
-   which lists every one ever released, beside its index; the one whose archive
-   for this system has sha, if given. NULL, *unread its URL, where the file
+/* The checkers of the latest release's versions.json, which lists every
+   version ever released, beside its index: {checker: {version: [{release,
+   sha256: {target: hash}}, ...newest first]}}. NULL, *unread its URL, where it
    cannot be had. */
-static const char *bk_release_of(const char *name, const char *version, const char *sha, const char **unread) {
+static CliJson *bk_versions(const char **unread) {
     const char *index = bk_index_url(NULL), *slash = strrchr(index, '/');
-    if (!slash) return NULL;
+    if (!slash) { *unread = index; return NULL; }
     char *url = tl_cat("%.*sversions.json", (int)(slash + 1 - index), index), *file = tl_cat("%s/versions.json", bk_read_dir());
     const char *p = bk_try_fetch(url, file, !strncmp(url, "file://", 7)) ? cli_read_file(file) : NULL;
     CliJson *j = p ? cli_json_parse(&p, 0) : NULL, *c = cli_json_get(j, "checkers");
     if (!c || c->kind != 'o') { *unread = url; return NULL; }
+    return c;
+}
+
+/* The release that had name's version, by versions.json; the one whose archive
+   for this system has sha, if given. NULL, *unread the file's URL, where it
+   cannot be had. */
+static const char *bk_release_of(const char *name, const char *version, const char *sha, const char **unread) {
+    CliJson *c = bk_versions(unread);
+    if (!c) return NULL;
     CliJson *v = cli_json_get(cli_json_get(c, name), version);
     for (int i = 0; v && v->kind == 'a' && i < v->n; i++) {   /* newest first */
         const char *r = cli_json_str(v->v[i], "release"), *h = cli_json_str(cli_json_get(v->v[i], "sha256"), bk_target());
@@ -3944,20 +3953,74 @@ static void bk_pin_write(const char *name, const char *version) {
     printf("%s: %s %s\n", path, name, c.version);
 }
 
+/* Versions newest first: runs of digits as numbers, and a version before
+   those that add a "-..." to it, as 1.8.0 before 1.8.0-pre. */
+static int bk_newer(const void *x, const void *y) {
+    const char *a = *(const char *const *)x, *b = *(const char *const *)y;
+    while (*a && *b) {
+        if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b)) {
+            char *after_a, *after_b;
+            unsigned long long m = strtoull(a, &after_a, 10), n = strtoull(b, &after_b, 10);
+            if (m != n) return m < n ? 1 : -1;
+            a = after_a, b = after_b;
+        } else if (*a != *b) return (unsigned char)*a < (unsigned char)*b ? 1 : -1;
+        else a++, b++;
+    }
+    if (*a) return *a == '-' ? 1 : -1;
+    if (*b) return *b == '-' ? -1 : 1;
+    return 0;
+}
+
+static void bk_print_offered(const char *name, const char *version, const BkList *have) {
+    int installed = 0;
+    for (int j = 0; j < have->n; j++) installed |= !strcmp(have->v[j].version, version);
+    printf("%s %s%s\n", name, version, installed ? " (installed)" : "");
+}
+
+/* -backend-list -all: every version with a build for this system, by
+   versions.json; where it cannot be had, the latest index's. */
+static void bk_list_all(void) {
+    const char *unread = NULL;
+    CliJson *c = bk_versions(&unread);
+    if (!c) {
+        fprintf(stderr, "manyan: cannot read %s: listing the latest release's versions only\n", unread);
+        BkList l = bk_index(NULL);
+        for (int i = 0; i < l.n; i++) {
+            BkList have = bk_installed(l.v[i].name);
+            bk_print_offered(l.v[i].name, l.v[i].version, &have);
+        }
+        return;
+    }
+    for (int i = 0; i < c->n; i++) {
+        const char *name = c->keys[i]->s;
+        CliJson *versions = c->v[i];
+        if (!bk_word(name) || versions->kind != 'o') continue;
+        const char **here = NULL;
+        int n = 0;
+        for (int k = 0; k < versions->n; k++) {
+            CliJson *builds = versions->v[k];
+            int built = 0;
+            for (int b = 0; builds->kind == 'a' && b < builds->n; b++)
+                built |= cli_json_str(cli_json_get(builds->v[b], "sha256"), bk_target()) != NULL;
+            if (!built || !bk_word(versions->keys[k]->s)) continue;
+            here = cli_realloc(here, sizeof *here * (size_t)(n + 1));
+            here[n++] = versions->keys[k]->s;
+        }
+        if (n > 1) qsort(here, (size_t)n, sizeof *here, bk_newer);
+        BkList have = bk_installed(name);
+        for (int k = 0; k < n; k++) bk_print_offered(name, here[k], &have);
+    }
+}
+
 static int bk_command(int argc, char **argv) {
     const char *verb = argv[1] + strlen("-backend");
     if (!*verb) return bk_run(argc, argv);
     char *name = argc > 2 ? cli_strdup(argv[2]) : NULL, *version = name ? strchr(name, '@') : NULL;
     if (version) *version++ = 0;
     if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "-all")))) {
-        BkList l = argc == 3 ? bk_index(NULL) : bk_installed(NULL);
-        for (int i = 0; i < l.n; i++) {
-            BkList have = argc == 3 ? bk_installed(l.v[i].name) : (BkList){0};
-            int installed = 0;
-            for (int j = 0; j < have.n; j++) installed |= !strcmp(have.v[j].version, l.v[i].version);
-            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, installed ? " (installed)" : "");
-            else printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
-        }
+        if (argc == 3) return bk_list_all(), 0;
+        BkList l = bk_installed(NULL);
+        for (int i = 0; i < l.n; i++) printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
         return 0;
     }
     if (argc == 3 && name && bk_word(name) && (!version || bk_word(version))) {
