@@ -1,0 +1,28 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = 0
+
+State 2: <Inc line 8, col 8 to line 8, col 48 of module lower_mixed_error>
+/\ x = 1
+/\ y = 0
+/\ z = 0
+
+State 3: <Inc line 8, col 8 to line 8, col 48 of module lower_mixed_error>
+/\ x = 2
+/\ y = 0
+/\ z = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 9, column 9 to line 9, column 56 in lower_mixed_error
+1. Line 9, column 9 to line 9, column 34 in lower_mixed_error
+2. Line 9, column 16 to line 9, column 34 in lower_mixed_error
+3. Line 9, column 20 to line 9, column 33 in lower_mixed_error
+
+12 states generated, 8 distinct states found, 4 states left on queue.
+The depth of the complete state graph search is 4.
+exit 255

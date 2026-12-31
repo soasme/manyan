@@ -30800,13 +30800,13 @@ static int ly_dirty;   /* ly_expand left by a jump out of the last: ly_assigned 
 
 static int ly_asked;   /* MANYAN_LAYOUT given, not -comp's choice */
 
-/* Each action lowered, or, for -comp, none: where one is not, the engine
-   is the faster. */
+/* Each action lowered where it can be: the others are the engine's, run
+   from the state decoded, in their place in the order (specs/jit-mixed). */
 static int ly_lower_each(void) {
-    int each = 1;
+    int any = 0;
     ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
-    for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
-    return each || ly_asked;
+    for (int i = 0; i < nactions; i++) any |= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
+    return any || ly_asked;
 }
 
 /* -comp's layouts inferred once the search has run 0.2 s, as its build
@@ -30892,7 +30892,7 @@ static Layout *init_layout(Expr *e) {
     Layout *l = NULL;
     ly_widened = 0;
     if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); l = NULL; }
-    else l = ly_of(s, &why);
+    else arena = &perm_arena, l = ly_of(s, &why);   /* its universe outlasts the state: scratch is reset as the engine's actions run */
     handler = was;
     eval_restore(es);
     return ly_widened ? NULL : l;
