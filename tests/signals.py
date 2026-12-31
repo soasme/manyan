@@ -61,7 +61,7 @@ def signalled(name, sig, args, env, cwd, tmp, ready):
     finally:
         try:
             os.killpg(p.pid, signal.SIGKILL)   # what Manyan started: git, the checker
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):   # macOS: EPERM for a group left with a zombie
             pass
         p.wait()
 
