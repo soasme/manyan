@@ -936,7 +936,7 @@ int manyan_comp_step(ManyanCompUnit *u, const ManyanCompVarFp *__counted_by(n) v
     }
     if (nchecks) {
         int64_t words = n ? vars[n - 1].off + (vars[n - 1].bits + 63) / 64 : 0;
-        put(&u->code, "int chk_step(uint64_t *__counted_by(%lld) w, int from, int to) {\nstatic uint64_t *at[%d];\n", (long long)words, n ? n : 1);
+        put(&u->code, "int chk_step(uint64_t *__counted_by(%lld) w, int from, int to) {\nstatic _Thread_local uint64_t *at[%d];\n", (long long)words, n ? n : 1);
         for (int i = 0; i < n; i++) put(&u->code, "at[%d] = w + %lld;\n", i, (long long)vars[i].off);
         put(&u->code, "uint64_t **saved = *A->cur;\n*A->cur = at;\nA->check_begin();\nint ok = 1;\n");
         for (int i = 0; i < nchecks; i++) {
