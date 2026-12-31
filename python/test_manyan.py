@@ -457,11 +457,13 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
 
     def test_integer_options(self):
         # As TLC, an integer option given what is not one is refused
-        for option in ("-aril", "-depth", "-fpbits", "-seed", "-workers"):
+        words = {"-aril": "An integer for aril", "-depth": "An integer for trace length", "-fpbits": "An integer for fpbits",
+                 "-seed": "An integer for seed", "-workers": "worker number or 'auto'"}
+        for option, what in words.items():
             for value in ("", "x", "1x"):
                 r = manyan.run([option, value, "M"])
-                self.assertEqual(r.status, 255, (option, value))
-                self.assertIn(f"manyan: {option} takes an integer, not {value}", r.output)
+                self.assertEqual(r.status, 1, (option, value))
+                self.assertIn(f"Error: Error: {what} required. But encountered {value}\n", r.output)
 
     def test_tool_temporal_stages(self):
         # -tool frames the stages of temporal checking, as TLC does (#1279);
