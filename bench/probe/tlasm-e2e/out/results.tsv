@@ -1,0 +1,78 @@
+tlasm: installed 1 package
+ + CommunityModules 202612160103
+tlasm: installed 2 packages
+ + React v0.4.0
+FSE	native	0	Model checking completed. No error has been found.	
+FSE	native-parent	0	Model checking completed. No error has been found.	
+FSE	backend-tlc	0	Model checking completed. No error has been found.	manyan: running tlc 1.8.0-pre+26dcc43 
+FSE	backend-tlc-parent	150		manyan: tlc searches tlasm_modules only for a module named without a directory: run it from proj/ manyan: running tlc 1.8.0-pre+26dcc43 Fatal errors while parsing TLA+ spec in file proj/FSE 
+FSE	backend-tlc-rs	150		manyan: tlc-rs has no library path: the modules of tlasm_modules are not visible to it manyan: running tlc-rs 0.9.1 Fatal errors while parsing TLA+ spec in file FSE 
+FSE	backend-apalache	255		manyan: apalache has no library path: the modules of tlasm_modules are not visible to it manyan: running apalache 0.63.0 
+FSE	bare-tlc	0	Model checking completed. No error has been found.	
+Fn	native	0	Model checking completed. No error has been found.	
+Fn	native-parent	0	Model checking completed. No error has been found.	
+Fn	backend-tlc	0	Model checking completed. No error has been found.	manyan: running tlc 1.8.0-pre+26dcc43 
+Fn	backend-tlc-parent	150		manyan: tlc searches tlasm_modules only for a module named without a directory: run it from proj/ manyan: running tlc 1.8.0-pre+26dcc43 Fatal errors while parsing TLA+ spec in file proj/Fn 
+Fn	backend-tlc-rs	150		manyan: tlc-rs has no library path: the modules of tlasm_modules are not visible to it manyan: running tlc-rs 0.9.1 Fatal errors while parsing TLA+ spec in file Fn 
+Fn	backend-apalache	255		manyan: apalache has no library path: the modules of tlasm_modules are not visible to it manyan: running apalache 0.63.0 
+Fn	bare-tlc	0	Model checking completed. No error has been found.	
+Seq	native	0	Model checking completed. No error has been found.	
+Seq	native-parent	0	Model checking completed. No error has been found.	
+Seq	backend-tlc	0	Model checking completed. No error has been found.	manyan: running tlc 1.8.0-pre+26dcc43 
+Seq	backend-tlc-parent	150		manyan: tlc searches tlasm_modules only for a module named without a directory: run it from proj/ manyan: running tlc 1.8.0-pre+26dcc43 Fatal errors while parsing TLA+ spec in file proj/Seq 
+Seq	backend-tlc-rs	150		manyan: tlc-rs has no library path: the modules of tlasm_modules are not visible to it manyan: running tlc-rs 0.9.1 Fatal errors while parsing TLA+ spec in file Seq 
+Seq	backend-apalache	255		manyan: apalache has no library path: the modules of tlasm_modules are not visible to it manyan: running apalache 0.63.0 *** Errors: 2 
+Seq	bare-tlc	0	Model checking completed. No error has been found.	
+SeqBad	native	12	Error: Invariant Inv is violated.	Error: Invariant Inv is violated. Error: The behavior up to this point is: 
+SeqBad	native-parent	12	Error: Invariant Inv is violated.	Error: Invariant Inv is violated. Error: The behavior up to this point is: 
+SeqBad	backend-tlc	12	Error: Invariant Inv is violated.	manyan: running tlc 1.8.0-pre+26dcc43 Error: Invariant Inv is violated. Error: The behavior up to this point is: 
+SeqBad	backend-tlc-parent	150		manyan: tlc searches tlasm_modules only for a module named without a directory: run it from proj/ manyan: running tlc 1.8.0-pre+26dcc43 Fatal errors while parsing TLA+ spec in file proj/SeqBad 
+SeqBad	backend-tlc-rs	150		manyan: tlc-rs has no library path: the modules of tlasm_modules are not visible to it manyan: running tlc-rs 0.9.1 Fatal errors while parsing TLA+ spec in file SeqBad 
+SeqBad	backend-apalache	255		manyan: apalache has no library path: the modules of tlasm_modules are not visible to it manyan: running apalache 0.63.0 
+SeqBad	bare-tlc	12	Error: Invariant Inv is violated.	Error: Invariant Inv is violated. Error: The behavior up to this point is: 
+IO	native	75		Error: Attempted to apply the operator overridden by the Java method Error: The error occurred when TLC was evaluating the nested 
+IO	native-parent	75		Error: Attempted to apply the operator overridden by the Java method Error: The error occurred when TLC was evaluating the nested 
+IO	native-allow-io	0	Model checking completed. No error has been found.	
+IO	backend-tlc	75		manyan: running tlc 1.8.0-pre+26dcc43 Error: Attempted to apply the operator overridden by the Java method Error: The error occurred when TLC was evaluating the nested 
+IO	backend-tlc-parent	150		manyan: tlc searches tlasm_modules only for a module named without a directory: run it from proj/ manyan: running tlc 1.8.0-pre+26dcc43 Fatal errors while parsing TLA+ spec in file proj/IO 
+IO	backend-tlc-rs	150		manyan: tlc-rs has no library path: the modules of tlasm_modules are not visible to it manyan: running tlc-rs 0.9.1 Fatal errors while parsing TLA+ spec in file IO 
+IO	backend-apalache	255		manyan: apalache has no library path: the modules of tlasm_modules are not visible to it manyan: running apalache 0.63.0 *** Errors: 1 
+IO	bare-tlc	75		Error: Attempted to apply the operator overridden by the Java method Error: The error occurred when TLC was evaluating the nested 
+MissedUpdate	native	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+MissedUpdate	native-parent	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+MissedUpdate	backend-tlc	12	Error: Invariant ShowsStoreValue is violated.	manyan: running tlc 1.8.0-pre+26dcc43 Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+MissedUpdate	backend-tlc-parent	150		manyan: tlc searches tlasm_modules only for a module named without a directory: run it from proj/ manyan: running tlc 1.8.0-pre+26dcc43 Fatal errors while parsing TLA+ spec in file proj/MissedUpdate 
+MissedUpdate	backend-tlc-rs	150		manyan: tlc-rs has no library path: the modules of tlasm_modules are not visible to it manyan: running tlc-rs 0.9.1 Fatal errors while parsing TLA+ spec in file MissedUpdate 
+MissedUpdate	backend-apalache	255		manyan: apalache has no library path: the modules of tlasm_modules are not visible to it manyan: running apalache 0.63.0 *** Errors: 1 
+MissedUpdate	bare-tlc	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+Both	native	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+Both	native-parent	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+Both	backend-tlc	12	Error: Invariant ShowsStoreValue is violated.	manyan: running tlc 1.8.0-pre+26dcc43 Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+Both	backend-tlc-parent	150		manyan: tlc searches tlasm_modules only for a module named without a directory: run it from proj/ manyan: running tlc 1.8.0-pre+26dcc43 Fatal errors while parsing TLA+ spec in file proj/Both 
+Both	backend-tlc-rs	150		manyan: tlc-rs has no library path: the modules of tlasm_modules are not visible to it manyan: running tlc-rs 0.9.1 Fatal errors while parsing TLA+ spec in file Both 
+Both	backend-apalache	255		manyan: apalache has no library path: the modules of tlasm_modules are not visible to it manyan: running apalache 0.63.0 *** Errors: 1 
+Both	bare-tlc	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+jars in tlasm_modules: 0
+-	sync-frozen	0		
+FSE	native-after-sync	0	Model checking completed. No error has been found.	
+Fn	native-after-sync	0	Model checking completed. No error has been found.	
+Seq	native-after-sync	0	Model checking completed. No error has been found.	
+SeqBad	native-after-sync	12	Error: Invariant Inv is violated.	Error: Invariant Inv is violated. Error: The behavior up to this point is: 
+IO	native-after-sync	75		Error: Attempted to apply the operator overridden by the Java method Error: The error occurred when TLC was evaluating the nested 
+MissedUpdate	native-after-sync	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+Both	native-after-sync	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+-	python-add-cm	0		
+-	python-add-react	0		
+FSE	python-native	0	Model checking completed. No error has been found.	
+Fn	python-native	0	Model checking completed. No error has been found.	
+MissedUpdate	python-native	12	Error: Invariant ShowsStoreValue is violated.	Error: Invariant ShowsStoreValue is violated. Error: The behavior up to this point is: 
+-	npm-add-cm	1		Error: Error: unrecognized option: -add 
+-	npm-add-react	1		Error: Error: unrecognized option: -add 
+FSE	npm-native	150		Error: Parsing or semantic analysis failed. 
+Fn	npm-native	150		Error: Parsing or semantic analysis failed. 
+MissedUpdate	npm-native	150		Error: Parsing or semantic analysis failed. 
+-	rust-add-cm	1		manyan: downloading https://github.com/soasme/manyan/releases/download/v0.39.0/manyan-0.39.0-linux-x86_64.tar.gz manyan: io: invalid peer certificate: UnknownIssuer 
+-	rust-add-react	1		manyan: downloading https://github.com/soasme/manyan/releases/download/v0.39.0/manyan-0.39.0-linux-x86_64.tar.gz manyan: io: invalid peer certificate: UnknownIssuer 
+FSE	rust-native	1		manyan: downloading https://github.com/soasme/manyan/releases/download/v0.39.0/manyan-0.39.0-linux-x86_64.tar.gz manyan: io: invalid peer certificate: UnknownIssuer 
+Fn	rust-native	1		manyan: downloading https://github.com/soasme/manyan/releases/download/v0.39.0/manyan-0.39.0-linux-x86_64.tar.gz manyan: io: invalid peer certificate: UnknownIssuer 
+MissedUpdate	rust-native	1		manyan: downloading https://github.com/soasme/manyan/releases/download/v0.39.0/manyan-0.39.0-linux-x86_64.tar.gz manyan: io: invalid peer certificate: UnknownIssuer 
