@@ -1,0 +1,19 @@
+{
+  "tlasm": 1,
+  "zeta": {
+    "b": [
+      1,
+      {
+        "c": 2.50
+      }
+    ],
+    "a": "é\u0001/"
+  },
+  "name": "p",
+  "dependencies": {
+    "seqs": {
+      "git": "@REPO:seqs@",
+      "version": "^1.0.0"
+    }
+  }
+}

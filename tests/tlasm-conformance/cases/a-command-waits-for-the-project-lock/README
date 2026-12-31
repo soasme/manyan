@@ -1,0 +1,1 @@
+Another process holds the project's lock (F21). The command waits, and when it is released adds the dependency.

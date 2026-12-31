@@ -1,0 +1,30 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "b": {
+      "git": "@REPO:b@",
+      "tag": "t"
+    },
+    "p": {
+      "git": "@REPO:p@",
+      "tag": "v1.0.0",
+      "modules": ["A.tla"]
+    }
+  },
+  "packages": {
+    "b": {
+      "git": "@REPO:b@",
+      "commit": "@COMMIT:b:t@",
+      "tag": "t",
+      "files": ["X.tla"],
+      "hash": "sha256:a4bbfc7925c63bbed98487fe35f58ea7442088882d557d8e7690756fe353c747"
+    },
+    "p": {
+      "git": "@REPO:p@",
+      "commit": "@COMMIT:p:v1.0.0@",
+      "tag": "v1.0.0",
+      "files": ["A.tla"],
+      "hash": "sha256:0952bdc3a374d4a229dfa262482ae405e89e86a0c34ab6039ad1531412a0df91"
+    }
+  }
+}

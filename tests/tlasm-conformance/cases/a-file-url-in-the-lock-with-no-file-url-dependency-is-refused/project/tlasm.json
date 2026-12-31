@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "seqs": {
+      "git": "https://example.org/seqs",
+      "version": "^1.0.0"
+    }
+  }
+}
