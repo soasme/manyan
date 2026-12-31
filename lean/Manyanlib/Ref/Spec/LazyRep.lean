@@ -1547,8 +1547,8 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
       | _ => intro ev hl; simp at hl
 termination_by e => sizeOf e
 decreasing_by
-  all_goals subst_vars
   all_goals simp_wf
+  all_goals try rw [‹e = _›]
   all_goals try simp only [Expr.op.sizeOf_spec, Expr.except.sizeOf_spec, Expr.letIn.sizeOf_spec, List.cons.sizeOf_spec,
     List.nil.sizeOf_spec]
   all_goals try (have h2 := congrArg sizeOf ‹Expr.op _ _ = Expr.op _ _›
