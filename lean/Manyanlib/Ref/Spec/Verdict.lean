@@ -158,41 +158,43 @@ theorem atomIn_marked_eq {ι : _root_.String → U} {κ : Scope U} {defs : List 
   rfl
 
 omit M in
-/-- What an instance marks of `ENABLED A` where the name `y` is a definition of no parameters whose body is one, or
-another name that is, within `k` definitions. -/
-def nameMark (defs : List (_root_.String × List _root_.String × Expr)) :
-    _root_.Nat → _root_.String → Option (List (_root_.String × _root_.String) × Expr)
-  | 0, _ => none
-  | k + 1, y => match defs.lookup y with
-    | some ([], .op "ENABLED" [y']) => enabledMarks y'
-    | some ([], .name y') => nameMark defs k y'
-    | _ => none
-
-omit M in
 /-- Whether `e`, read with `ρ` bound, has an instance's marked `ENABLED` of its own below its top: in the name of a
-definition that is one, or under `~`, `/\\`, `\\/`, `=>` and `<=>`. -/
-def markedBelow (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Bool
-  | .op "ENABLED" [y] => (enabledMarks y).isSome
-  | .name y => (ρ.lookup y).isNone && (nameMark defs defs.length y).isSome
-  | .op o args => ["~", "/\\", "\\/", "=>", "<=>"].contains o && args.attach.any fun ⟨a, _⟩ => markedBelow defs ρ a
-  | _ => false
-termination_by e => sizeOf e
-decreasing_by simp_wf; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega
+definition of no parameters whose body has one (`k` names deep), or under `~`, `/\\`, `\\/`, `=>` and `<=>`. -/
+def markedBelow (defs : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Env → Expr → Bool
+  | _, _, .op "ENABLED" [y] => (enabledMarks y).isSome
+  | k, ρ, .name y => (ρ.lookup y).isNone && match k, defs.lookup y with
+    | k + 1, some ([], d) => markedBelow defs k [] d
+    | _, _ => false
+  | k, ρ, .op o args => ["~", "/\\", "\\/", "=>", "<=>"].contains o && args.attach.any fun ⟨a, _⟩ => markedBelow defs k ρ a
+  | _, _, _ => false
+termination_by k ρ e => (k, sizeOf e)
+decreasing_by
+  · exact Prod.Lex.left _ _ (Nat.lt_succ_self _)
+  · refine Prod.Lex.right _ ?_
+    have := List.sizeOf_lt_of_mem ‹_ ∈ args›
+    simp_wf; omega
 
 /-- What an atom of a temporal formula means as `atomIn` has it, and so too an instance's marked `ENABLED` that a
-definition names, or that is under `~`, `/\\`, `\\/`, `=>` or `<=>`. -/
-noncomputable def atomM (M : Model U) (ι : _root_.String → U) (κ : Scope U)
-    (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Exp U
-  | .op "ENABLED" [y] => atomIn M ι κ defs ρ (.op "ENABLED" [y])
-  | .name y => match ρ.lookup y, nameMark defs defs.length y with
-    | none, some (xs, t) => markedAtom M ι κ defs [] xs t
-    | _, _ => atomIn M ι κ defs ρ (.name y)
-  | .op o args =>
-    if markedBelow defs ρ (.op o args) then fun m => M.op o (args.attach.map fun ⟨a, _⟩ => atomM M ι κ defs ρ a m)
+definition names, `k` names deep, or that is under `~`, `/\\`, `\\/`, `=>` or `<=>`. -/
+noncomputable def atomK (M : Model U) (ι : _root_.String → U) (κ : Scope U)
+    (defs : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Env → Expr → Exp U
+  | _, ρ, .op "ENABLED" [y] => atomIn M ι κ defs ρ (.op "ENABLED" [y])
+  | k, ρ, .name y => match ρ.lookup y, k, defs.lookup y with
+    | none, k + 1, some ([], d) => if markedBelow defs k [] d then atomK M ι κ defs k [] d else atomIn M ι κ defs ρ (.name y)
+    | _, _, _ => atomIn M ι κ defs ρ (.name y)
+  | k, ρ, .op o args =>
+    if markedBelow defs k ρ (.op o args) then fun m => M.op o (args.attach.map fun ⟨a, _⟩ => atomK M ι κ defs k ρ a m)
     else atomIn M ι κ defs ρ (.op o args)
-  | e => atomIn M ι κ defs ρ e
-termination_by e => sizeOf e
-decreasing_by simp_wf; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega
+  | _, ρ, e => atomIn M ι κ defs ρ e
+termination_by k ρ e => (k, sizeOf e)
+decreasing_by
+  · exact Prod.Lex.left _ _ (Nat.lt_succ_self _)
+  · exact Prod.Lex.right _ (by simp_wf; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+
+/-- What an atom of a temporal formula means: `atomK` through as many definitions' names as the module has. -/
+noncomputable def atomM (M : Model U) (ι : _root_.String → U) (κ : Scope U)
+    (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) (e : Expr) : Exp U :=
+  atomK M ι κ defs defs.length ρ e
 
 omit M in
 theorem defs_lookup_of_mem {α : Type _} {y : _root_.String} : ∀ {l : List (_root_.String × α)}, (l.map (·.1)).Nodup → ∀ {a}, (y, a) ∈ l → l.lookup y = some a
@@ -210,49 +212,52 @@ theorem defs_lookup_of_mem {α : Type _} {y : _root_.String} : ∀ {l : List (_r
 
 /-- An expression with no marked `ENABLED` below its top is read by `atomIn` as by `semIn`. -/
 theorem atomIn_of_clean {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
-    {ρ : Env} {e : Expr} (h : markedBelow defs ρ e = false) :
+    {k : _root_.Nat} {ρ : Env} {e : Expr} (h : markedBelow defs k ρ e = false) :
     atomIn M ι κ defs ρ e = semIn M ι κ defs ρ e :=
   atomIn_of_none fun y hy => by subst hy; simpa [markedBelow.eq_1] using h
 
-/-- An expression with no marked `ENABLED` below its top is read by `atomM` as by `atomIn`. -/
-theorem atomM_of_clean {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
-    {ρ : Env} {e : Expr} (h : markedBelow defs ρ e = false) :
-    atomM M ι κ defs ρ e = atomIn M ι κ defs ρ e := by
-  unfold atomM
-  split
-  · rfl
-  · rename_i y
-    simp only [markedBelow] at h
-    split
-    · rename_i xs t hρ hn
-      rw [hρ, hn] at h
-      simp at h
-    · rfl
-  · rename_i o args hne
-    rw [if_neg (by rw [h]; simp)]
-  · rfl
+/-- An expression with no marked `ENABLED` below its top is read by `atomK` as by `atomIn`. -/
+theorem atomK_of_clean {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
+    {k : _root_.Nat} {ρ : Env} {e : Expr} (h : markedBelow defs k ρ e = false) :
+    atomK M ι κ defs k ρ e = atomIn M ι κ defs ρ e := by
+  cases e with
+  | name y =>
+    by_cases hd : ∃ k' d, ρ.lookup y = none ∧ k = k' + 1 ∧ defs.lookup y = some ([], d)
+    · obtain ⟨k', d, hρ, rfl, hl⟩ := hd
+      rw [atomK.eq_2 _ _ _ _ _ _ _ _ hρ hl, markedBelow.eq_2 _ _ _ _ _ hl, hρ] at *
+      simp only [Option.isNone_none, Bool.true_and] at h
+      simp [h]
+    · exact atomK.eq_3 _ _ _ _ _ _ _ fun k' d h1 h2 h3 => hd ⟨k', d, h1, h2, h3⟩
+  | op o args =>
+    by_cases hE : ∃ y, o = "ENABLED" ∧ args = [y]
+    · obtain ⟨y, rfl, rfl⟩ := hE
+      rw [atomK.eq_1]
+    · have hE' : ∀ y, o = "ENABLED" → args = [y] → False := fun y h1 h2 => hE ⟨y, h1, h2⟩
+      rw [atomK.eq_4 _ _ _ _ _ _ _ _ hE', if_neg (by rw [h]; simp)]
+  | _ =>
+    exact atomK.eq_5 _ _ _ _ _ _ _ (by intro y h; cases h) (by intro y h; cases h) (by intro o a h; cases h)
 
-/-- Under a connective, `atomM` reads each argument as it reads an atom. -/
-theorem atomM_op {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
-    {ρ : Env} {o : _root_.String} {args : List Expr} (ho : o ∈ ["~", "/\\", "\\/", "=>", "<=>"])
+/-- Under a connective, `atomK` reads each argument as it reads an atom. -/
+theorem atomK_op {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
+    {k : _root_.Nat} {ρ : Env} {o : _root_.String} {args : List Expr} (ho : o ∈ ["~", "/\\", "\\/", "=>", "<=>"])
     (l : (M.constScope ι (vals ρ) ++ M.scopeRec (κ ++ M.preludeScope) defs).lookup o = none) (m : Moment U) :
-    atomM M ι κ defs ρ (.op o args) m = M.op o (args.map (atomM M ι κ defs ρ · m)) := by
+    atomK M ι κ defs k ρ (.op o args) m = M.op o (args.map (atomK M ι κ defs k ρ · m)) := by
   have hc : o ∈ coreOps := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
     rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide
   have hE : ∀ y, o = "ENABLED" → args = [y] → False := fun y h _ => by
     subst h; simp at ho
-  have eq3 : atomM M ι κ defs ρ (.op o args) = if markedBelow defs ρ (.op o args) then
-      fun m => M.op o (args.attach.map fun ⟨a, _⟩ => atomM M ι κ defs ρ a m) else atomIn M ι κ defs ρ (.op o args) := by
-    rw [atomM.eq_3 _ _ _ _ _ _ _ hE]
+  have eq3 : atomK M ι κ defs k ρ (.op o args) = if markedBelow defs k ρ (.op o args) then
+      fun m => M.op o (args.attach.map fun ⟨a, _⟩ => atomK M ι κ defs k ρ a m) else atomIn M ι κ defs ρ (.op o args) := by
+    exact atomK.eq_4 _ _ _ _ _ _ _ _ hE
   rw [eq3]
-  by_cases hb : markedBelow defs ρ (.op o args) = true
+  by_cases hb : markedBelow defs k ρ (.op o args) = true
   · rw [if_pos hb]
     simp only [List.map_attach_eq_pmap, List.pmap_eq_map]
   · rw [if_neg hb]
-    have hb' : markedBelow defs ρ (.op o args) = false := by simpa using hb
-    rw [markedBelow.eq_3 _ _ _ _ hE, Bool.and_eq_false_iff] at hb'
-    have hcl : ∀ a ∈ args, markedBelow defs ρ a = false := fun a ha => by
+    have hb' : markedBelow defs k ρ (.op o args) = false := by simpa using hb
+    rw [markedBelow.eq_4 _ _ _ _ _ hE, Bool.and_eq_false_iff] at hb'
+    have hcl : ∀ a ∈ args, markedBelow defs k ρ a = false := fun a ha => by
       rcases hb' with h | h
       · exact absurd (by simpa using ho) (by simpa using h)
       · simpa using List.any_eq_false.1 h ⟨a, ha⟩ (List.mem_attach _ _)
@@ -262,7 +267,7 @@ theorem atomM_op {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.
     unfold semIn
     rw [den_coreOp hc l]
     exact congrArg (M.op o) (List.map_congr_left fun a ha => by
-      rw [atomM_of_clean (hcl a ha), atomIn_of_clean (hcl a ha)]; rfl)
+      rw [atomK_of_clean (hcl a ha), atomIn_of_clean (hcl a ha)]; rfl)
 
 theorem envRep_vals {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U}
     {w : World} {N : _root_.Nat} {O R : List _root_.String} (h0 : EnvRep M ι θ Δ w N O R [] Δ') :

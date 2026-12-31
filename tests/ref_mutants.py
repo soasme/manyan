@@ -417,10 +417,11 @@ MUTANTS = [
           | none =>
             let hu'''),
     ("an instance's marked ENABLED named by a definition read in the values the atom binds, not in none", 'Manyanlib/Ref/Spec/Verdict.lean',
-     '    | none, some (xs, t) => markedAtom M ι κ defs [] xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow',
-     '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
+     'if markedBelow defs k [] d then atomK M ι κ defs k [] d else', 'if markedBelow defs k [] d then atomK M ι κ defs k ρ d else'),
     ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
-     "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+     "    | k + 1, some ([], d) => markedBelow defs k [] d\n", "    | k + 1, some ([], .name _) => false\n    | k + 1, some ([], d) => markedBelow defs k [] d\n"),
+    ("a definition's name whose body is a connective of an instance's marked ENABLED not followed by the checker", 'Manyanlib/Ref/Spec/Decide.lean',
+     "propAtomKOk? θ O R vars defs k [] d\n    | _, _ => false\n  | _ => false", "propAtomKOk? θ O R vars defs k [] d && false\n    | _, _ => false\n  | _ => false"),
 ]
 
 def failing():
