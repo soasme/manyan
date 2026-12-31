@@ -93,7 +93,7 @@ __unsafe static int cache_dir(char *__counted_by(n) dir, size_t n) {
 }
 
 /* b->key for the n bytes of src, FNV-1a of what the cache's C is. */
-static void cache_key(ManyanCompBuild *b, const char *__counted_by(n) src, size_t n) {
+__unsafe static void cache_key(ManyanCompBuild *b, const char *__counted_by(n) src, size_t n) {
     char head[4200], dir[4000];
     b->key[0] = 0;
     if (!cache_dir(dir, sizeof dir)) return;
@@ -106,7 +106,7 @@ static void cache_key(ManyanCompBuild *b, const char *__counted_by(n) src, size_
 }
 
 /* Whether the next n bytes of f are those of s. */
-static int next_same(FILE *f, const char *__counted_by(n) s, size_t n) {
+__unsafe static int next_same(FILE *f, const char *__counted_by(n) s, size_t n) {
     char buf[4096];
     for (size_t at = 0; at < n;) {
         size_t m = n - at < sizeof buf ? n - at : sizeof buf;
@@ -117,7 +117,7 @@ static int next_same(FILE *f, const char *__counted_by(n) s, size_t n) {
 }
 
 /* Whether the cache's C of b is head and the n bytes of src, and nothing more, and its library is there. */
-static int cache_has(ManyanCompBuild *b, const char *__counted_by(n) src, size_t n) {
+__unsafe static int cache_has(ManyanCompBuild *b, const char *__counted_by(n) src, size_t n) {
     char head[4200], c[4220];
     cache_head(head, sizeof head);
     snprintf(c, sizeof c, "%s.c", PATH(b->key));
@@ -131,7 +131,7 @@ static int cache_has(ManyanCompBuild *b, const char *__counted_by(n) src, size_t
 }
 
 /* The bytes of file from, after head, written as to; whether it was. */
-static int copy_file(const char *__null_terminated from, const char *__null_terminated to, const char *__counted_by(hn) head, size_t hn) {
+__unsafe static int copy_file(const char *__null_terminated from, const char *__null_terminated to, const char *__counted_by(hn) head, size_t hn) {
     FILE *_Nullable in = fopen(from, "rb"), *_Nullable out = in ? fopen(to, "wb") : NULL;
     char buf[4096];
     int ok = in && out && fwrite(head, 1, hn, out) == hn;
@@ -143,7 +143,7 @@ static int copy_file(const char *__null_terminated from, const char *__null_term
 
 /* The library cc built in the cache, then its C, whose presence says the library is whole;
    each by a name of this process's and a rename, so that no other reads half of one. */
-static void cache_store(ManyanCompBuild *b) {
+__unsafe static void cache_store(ManyanCompBuild *b) {
     char head[4200], so[4300], c[4300], so_tmp[4400], c_tmp[4400];
     cache_head(head, sizeof head);
     snprintf(so, sizeof so, "%s.so", PATH(b->key));
@@ -1058,10 +1058,15 @@ static void unit_c(const ManyanCompUnit *u, Text *c) {
     c->oom |= u->code.oom || u->protos.oom;
 }
 
+static ManyanCompBuild *_Owned _Nullable cached(const Text *c) {
+    if (c->oom || !c->s || c->n > c->cap) return NULL;
+    return manyan_comp_cached(c->s, c->n);
+}
+
 int manyan_comp_unit_cached(const ManyanCompUnit *u) {
     Text c = {0};
     unit_c(u, &c);
-    ManyanCompBuild *_Owned _Nullable b = c.oom || !c.s || c.n > c.cap ? NULL : manyan_comp_cached(c.s, c.n);
+    ManyanCompBuild *_Owned _Nullable b = cached(&c);
     free(_Take(c.s));
     int hit = b != NULL;
     free(b);
