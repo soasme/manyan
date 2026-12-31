@@ -3,6 +3,7 @@
 \* once, takes them one at a time in TLC's order, the generator's (Next)
 \* and a formula's (Inv): the first subset is a successor, which violates
 \* Inv (model-checker-hardening manyan-029).
+\* seconds: 900
 EXTENDS Integers
 VARIABLE x
 Init == x = TRUE
