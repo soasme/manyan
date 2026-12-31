@@ -30900,6 +30900,15 @@ static Layout *init_layout(Expr *e) {
 
 typedef struct { Expr **g, **f; int *gv, ng, nf, bad; char *seen; } InitLeaves;
 
+static Def *init_resolved(Expr *e) { return e->def->replacement ? e->def->replacement : e->def; }
+
+/* The body gen enters for a call of a definition without parameters, as it is entered; else NULL. */
+static Expr *init_body(Expr *e) {
+    if (e->kind != K_CALL || e->n) return NULL;
+    Def *d = init_resolved(e);
+    return d->kind == D_OP && !d->native && !d->value && !d->nparams && d->local != 2 && !(constant_def(d) && !d->uncached) ? d->body : NULL;
+}
+
 /* Init's conjuncts in the engine's order, as gen takes them: a call of a
    definition without parameters is entered where gen enters it. */
 static void init_walk(InitLeaves *L, Expr *e, int depth) {
@@ -30908,13 +30917,10 @@ static void init_walk(InitLeaves *L, Expr *e, int depth) {
         for (int i = 0; i < e->n; i++) init_walk(L, e->args[i], depth + 1);
         return;
     }
-    if (e->kind == K_CALL && e->n == 0) {
-        Def *d = e->def->replacement ? e->def->replacement : e->def;
-        if (d->kind == D_OP && !d->native && !d->value && !d->nparams && d->local != 2 && d->body && !(constant_def(d) && !d->uncached) &&
-            (d->body->kind == K_AND || d->body->kind == K_IN)) {
-            init_walk(L, d->body, depth + 1);
-            return;
-        }
+    Expr *body = init_body(e);
+    if (body && (body->kind == K_AND || body->kind == K_IN)) {
+        init_walk(L, body, depth + 1);
+        return;
     }
     Expr *x = e->kind == K_IN ? e->args[0] : NULL;
     if (x && x->kind == K_DECL && x->def->kind == D_VAR && x->def->var_index >= 0 && !L->seen[x->def->var_index]) {
@@ -30925,6 +30931,22 @@ static void init_walk(InitLeaves *L, Expr *e, int depth) {
     }
     if (L->nf == 64) { L->bad = 1; return; }
     L->f[L->nf++] = e;
+}
+
+/* Whether e is made of Init's own conjuncts, which hold of each state Init
+   keeps: its invariant of that kind is not run. */
+static int init_holds(const InitLeaves *L, Expr *e, int depth) {
+    for (int i = 0; i < L->ng + L->nf; i++) {
+        Expr *x = i < L->ng ? L->g[i] : L->f[i - L->ng];
+        if (x == e || (x->kind == K_CALL && e->kind == K_CALL && !x->n && !e->n && init_resolved(x) == init_resolved(e))) return 1;
+    }
+    if (depth > 64) return 0;
+    if (e->kind == K_AND) {
+        for (int i = 0; i < e->n; i++) if (!init_holds(L, e->args[i], depth + 1)) return 0;
+        return 1;
+    }
+    Expr *body = init_body(e);
+    return body && init_holds(L, body, depth + 1);
 }
 
 /* One value of the variable the engine's generator is listing, packed. */
@@ -31061,14 +31083,18 @@ static int init_packed(void) {
     size_t npass = 0, cappass = 0;
     uint64_t **at = xcalloc((size_t)nvars + 1, sizeof *at);
     int64_t *ix = xcalloc((size_t)nvars + 1, sizeof *ix);
-    int invs = nconstraints + ninvariants, anomaly = 0;
+    int invs = nconstraints + ninvariants, anomaly = 0, nrun = 0, *run = xcalloc((size_t)ninvariants + 1, sizeof *run);
+    for (int i = 0; i < ninvariants; i++) {   /* those not made of Init's conjuncts */
+        Check *k = &invariants[i];
+        if (k->possible || k->ctx.inst || !init_holds(&L, k->expr, 0)) run[nrun++] = i;
+    }
     for (int k = 0; k < nvars; k++) at[tabs[k].var] = tabs[k].w;
     long cands = 0;
     for (;;) {
         ly_build_step();
         cands++;
         int r = ly_nifilt ? ly_checks_on(at, invs, invs + ly_nifilt, 0) : 1;   /* the filters, then the invariants of a state they pass */
-        if (r == 1 && ninvariants) r = ly_checks_on(at, 0, invs, 0) == 1 ? 1 : -1;
+        for (int i = 0; r == 1 && i < nrun; i++) r = ly_checks_on(at, run[i], run[i] + 1, 0) == 1 ? 1 : -1;
         if (r < 0) { anomaly = 1; break; }
         if (r == 1) {
             if (npass == cappass) pass = xrealloc(pass, sizeof *pass * (size_t)nvars * (cappass = cappass ? 2 * cappass : 1024));
@@ -31080,7 +31106,7 @@ static int init_packed(void) {
         if (k < 0) break;
         at[tabs[k].var] = tabs[k].w + tabs[k].nw * (size_t)ix[k];
     }
-    xfree(at), xfree(ix), xfree(L.g), xfree(L.gv);
+    xfree(at), xfree(ix), xfree(run), xfree(L.g), xfree(L.gv);
     if (anomaly) {
         init_free(tabs, nvars), xfree(pass);
         return 0;
