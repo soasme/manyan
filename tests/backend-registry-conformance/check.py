@@ -77,6 +77,8 @@ def members(e):
     requires = e.get("requires", [])
     if not (isinstance(requires, list) and all(isinstance(a, str) for a in requires)):
         wrong.append("requires is not a list of names")
+    elif not all(re.fullmatch(r"[A-Za-z0-9_+][A-Za-z0-9._+-]*(>=\d+(\.\d+)*)?", a) for a in requires):
+        wrong.append("requires has what is not NAME or NAME>=VERSION")
     if "glibc" in e and not re.fullmatch(r"\d+(\.\d+)+", str(e["glibc"])):
         wrong.append("glibc is not a version")
     return wrong
