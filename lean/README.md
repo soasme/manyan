@@ -1255,7 +1255,24 @@ Not proved there yet:
   (`recprimed/RecActionArg`, `PrimedEnabledRec`): `Core.enabled` needs `Kinds.flat`, which
   `flatOf` sets only of a module that has an `ENABLED` and no recursion. A recursive function's
   body is proved at a depth below the one `ENABLED`'s search runs at, so what `ENABLED A` reads of
-  a name is only as the depth `EnvRep.raise` can give it where the module has none.
+  a name is only as the depth `EnvRep.raise` can give it where the module has none. Two blocks, read off
+  the code (no change of them was built):
+  - `PrimedEnabledRecBad` has no recursive operator, only `f[n \in Nat]` read as `natRec` (`Kinds.recs` is false
+    of it): `Core.letRecNat` and `NatRecOk` need `flat = false`, `Core.enabled` `flat = true`. A flag of its own
+    for `ENABLED` is not enough: `recfcn_app'` (`natRec_rep'`) evaluates a `natRec` body in an environment with an
+    `EnvRep.fcn` entry, `FcnRep` at the evaluation's depth, which `EnvRep.raise` cannot move to the search's. So
+    `eval_rep`'s `SoundBelow` needs, per expression, that the environment has no `EnvRep.fcn` entry or the
+    expression no `ENABLED` (`"ENABLED" ∉ opNames e`), and each `Core` constructor of a body that
+    `recfcn_app'` evaluates (`recfcn`, `recfcnSet`, `letRecNat`, `NatRecOk`) must give it.
+  - `recprimed/RecActionArg` and `ActCdotBad` have a recursive operator no action reads, and `EnvRep.raise_unread`
+    (statement in #2062) is not provable from `hr` alone: `DefsRep` at depth `N` for an arbitrary scope `Δ'` gives no
+    scope at `N' > N` (the clause for `j < N'` asks for a built scope at each depth below, which only the module's
+    `Built` gives, `defsRep_built`), and `hnr` gives no order on the names read, so two scopes that both satisfy the
+    non-recursive clause `G as = den (bindParams ps as ++ Δ') d` need not agree (`ModOk.hm`, `cyclic?` give it).
+    It needs the module: a `Δ*` with `∀ N', DefsRep M ι θ Δ N' Δ* OD RD` (`ModOk.defsRep`), and agreement of any
+    `Δ'` with `DefsRep Δ N Δ'` and `Δ*` on each `x` all of whose `Mentions`-reach is non-recursive, by induction
+    on the module's order; then each local `EnvRep.op` entry whose `OpMeans` is the recursive clause is replaced
+    by `Δ*`'s, which no `den` of `A` or `B` reads.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
