@@ -1187,7 +1187,8 @@ struct ManyanValue {
         unsigned char keep;  /* V_LAMBDA: TLC's KeepLazy when it was made, which it is computed in full with */
     };
     union {
-        unsigned char perm;      /* a V_LAZY made in the permanent arena */
+        unsigned char perm;      /* a V_LAZY made in the permanent arena; 2 for a V_LAMBDA whose table
+                                    cannot be kept past the search's scratch */
         unsigned char anew;      /* a record EXCEPT made, which TLC makes anew, without a source; its
                                     fields as written still */
     };
@@ -1220,6 +1221,8 @@ struct ManyanValue {
            defines by its values, as tuples <<arg, ..., value>> in order */
     } u;
 };
+/* every state holds these: none may grow unnoticed (32-bit builds differ) */
+_Static_assert(sizeof(void *) != 8 || sizeof(struct ManyanValue) == 72, "a Value is 72 bytes");
 
 static Value value_true = {.kind = V_BOOL, .u.i = 1};
 static Value value_false = {.kind = V_BOOL, .u.i = 0};
@@ -13721,6 +13724,7 @@ static int interval_domain(Value *dom, Bound *bs, int nb) {
 }
 
 static int bounds_reducible(Value *dom, int total);
+static Value *copy_value(Value *v, long *budget);
 
 /* The function a lazy one is, which it becomes in place where the arenas
    allow; one over an infinite domain stays as it is. */
@@ -13748,6 +13752,15 @@ static __attribute__((cold)) Value *realize_lambda(Value *f) {
     g->made = MADE_LAMBDA;
     g->range = interval_domain(f->u.l.a, d ? d->bounds : f->u.l.expr->bounds, d ? d->nb : f->u.l.expr->nb);
     if (may_keep(f)) { *f = *g; g = f; }
+    else if (f->perm == 1 && arena == &scratch_arena && !f->u.l.made_in) {
+        /* a constant one TLC computes once and keeps: the table, built in
+           the search's arena, is copied out of it (#1888) */
+        arena = &perm_arena;
+        long budget = LONG_MAX;
+        Value *kept = copy_value(g, &budget);
+        if (kept) { *f = *kept; g = f; }
+        else f->perm = 2;   /* once: a copy left half made is not freed */
+    }
     arena = saved;
     return g;
 }
