@@ -47403,6 +47403,7 @@ static TFList pem_filled;   /* the <>[] actions evaluated on every edge */
 
 static int pem_group(Pem *pems, int n, int i, int prune) {
     int forks = nworkers > 1 && !in_worker && !view_pem;
+    if (forks) stop_workers();   /* idle, they hold the pages this process writes to next, as copies */
     TF *tf = pem_tableau(&pems[i]);
     promises = (TFList){0};
     tf_promises(tf);
