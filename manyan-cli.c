@@ -4674,6 +4674,10 @@ static char *bk_links(const char *links, const char *dir, const char *spec) {
 static void bk_absolute(char **v, int n) {
     static const char *const paths[] = {"-config", "-metadir", "-userFile", "-recover", "-dump", NULL};
     for (int i = 0; i + 1 < n && strcmp(v[i], "--"); i++) {
+        if ((!strcmp(v[i], "-dumpTrace") || !strcmp(v[i], "-loadTrace")) && i + 2 < n) {   /* FORMAT FILE */
+            v[i + 2] = bk_abs(v[i + 2]), i += 2;
+            continue;
+        }
         if (!bk_in(paths, v[i])) continue;
         if (!strcmp(v[i], "-dump") && !strncmp(v[i + 1], "dot", 3) && (!v[i + 1][3] || v[i + 1][3] == ',') && i + 2 < n) i++;   /* -dump dot[,OPTIONS] FILE */
         v[i + 1] = bk_abs(v[i + 1]), i++;
