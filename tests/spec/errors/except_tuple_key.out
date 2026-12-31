@@ -1,6 +1,6 @@
 Finished computing initial states: 1 distinct state generated.
 Warning: The EXCEPT was applied to non-existing fields of the value at
-line 11, col 19 to line 11, col 21 of module except_tuple_key
+line 12, col 19 to line 12, col 21 of module except_tuple_key
 (Use the -nowarning option to disable this warning.)
 Model checking completed. No error has been found.
 7 states generated, 3 distinct states found, 0 states left on queue.
