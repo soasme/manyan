@@ -1,5 +1,33 @@
 Unreleased:
 
+2027-01-01 0.39.0:
+
+Manyan 0.39.0 installs checkers from backend registries a project names, private ones too, and keeps -fpstop's fingerprints in less memory. tlasm refuses malformed locks; -coverage and POSTCONDITIONs match TLC. Install: https://manyan.julin.ai/install.sh
+
+Added:
+
+- `-backend` installs from backend registries: `registry` or `registries` in `tlasm.json`, `MANYAN_BACKENDS_REGISTRY` and `-backend-registry`. A private registry's password comes from `MANYAN_BACKENDS_AUTH_<HOST>`, `~/.netrc` or `~/.config/manyan/backends-auth` (refused if others can read it), and is sent only to that registry's host over https. `-backend-pin` records the registry in `tlasm.lock`, and `-lock` and `-sync` keep it. See `docs/backend-registry.md` (#1947, #1898).
+- `-backend` reads `registry.json`: a pin's SHA-256 picks the build, and without one Manyan's own build comes before an upstream's. An upstream's `tar.gz` or bare binary installs the program its entry names (#1930, #1756).
+- A registry entry can require a program's version, as `node>=22`; a lower one is refused before anything is downloaded (#2002, #1999).
+- `-backend-list -all` lists every version with a build for this system, newest first, and marks the installed ones (#1894, #1873).
+- `-backend`, `-backend-install` and `-backend-pin` say when a build exits 0 even on a violation, so its verdict is read from its output (#1981, #1975).
+- `docs/tlasm-for-checkers.md`, a guide for checker authors who adopt tlasm, and `tests/tlasm-conformance`, a suite other tlasm clients can run (#2006, #2005, #1792, #1786, #1809, #2008, #1810).
+
+Changed:
+
+- `-fpstop` keeps each fingerprint as its quotient and its distance from the home slot: 8.75 bytes a state from about 1.7M states and 7.5 bytes from about 430M, where it took 10. No fingerprint is lost (#1778).
+- `-strict` checks `-validateTrace` without the configuration's `SYMMETRY`, under which a behavior of the specification could be rejected; the default is unchanged, as TLC (#1921, #1908).
+- `-partitions`: a partition sends its steps' warnings with its level's results, so a state whose steps warn is no longer expanded again by the coordinator alone (a model that warns at each step, 2.15 s to 0.014 s) (#2019, #1950).
+
+Fixed:
+
+- tlasm refuses a lock entry whose `hash`, `commit`, `tag`, `version` or `files` is malformed, a bad `modules` or `files` list in any package, a member named twice in one object, more than 64 nested arrays and objects, and `"tlasm"` written as `1.0` (#1826, #1794, #1797, #1804).
+- tlasm keeps the members it does not know when `-add` or a rewrite of `tlasm.lock` replaces an entry (#1827, #1798).
+- A sync whose `tlasm_modules/.tlasm-installed` cannot be written ends 0 with one warning, instead of failing (#1859, #1858).
+- After a violation with POSTCONDITIONs, steps from a drawn initial state are no longer replayed, so `-coverage` and `Print` count each step once, as TLC (#1891, #1850).
+- `-coverage` charges an operator's primed argument once, as TLC, not once for each use (#1866, #1851).
+- Also: tests, CI and docs (#2007, #1802, #1803, #1806, #1808, #2043, #1838, #2048, #2047).
+
 2026-12-31 0.38.4:
 
 Manyan 0.38.4 reports an invariant or a deadlock before an early liveness violation, as TLC does, and parses faster. It fixes memory use in filters, -result after a signal, lazy functions and -partitions by host name. Install: https://manyan.julin.ai/install.sh
