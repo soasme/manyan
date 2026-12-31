@@ -3872,7 +3872,7 @@ typedef struct Label { int name; int n; int *names; Expr **at; Def **defs; int l
 
 /* An EXCEPT path: fields[i] >= 0 for .f; line and col of its !; at what @
    stands for in its value, the function before it applied along it. */
-typedef struct { int n; Expr **keys; int *fields; int line, col; Expr *at; } Path;
+typedef struct { int n; Expr **keys; int *fields; Expr **names; int line, col; Expr *at; } Path;   /* names: where each .field is written, for TLC's call stack */
 
 struct Expr {
     short kind;
@@ -5264,12 +5264,13 @@ static Expr *parse_primary(void) {
                 do {
                     Path path = {.line = peek()->line, .col = peek()->col};
                     expect_op("!");
-                    Expr *keys[32];
+                    Expr *keys[32], *names[32];
                     int fields[32];
                     int k = 0;
                     while (k < 32) {
                         if (is_op(peek(), ".")) {
                             next();
+                            names[k] = mk_expr(X_STR, peek());
                             fields[k] = expect_field();
                             keys[k++] = NULL;
                         } else if (is_op(peek(), "[")) {
@@ -5287,6 +5288,7 @@ static Expr *parse_primary(void) {
                                 finish(tup);
                                 keys[k] = tup;
                             }
+                            names[k] = NULL;
                             fields[k++] = -1;
                         } else break;
                     }
@@ -5296,6 +5298,7 @@ static Expr *parse_primary(void) {
                     path.keys = args_array(keys, k);
                     path.fields = NEWN(int, k);
                     memcpy(path.fields, fields, sizeof(int) * (size_t)k);
+                    path.names = args_array(names, k);
                     PUSH(e->paths, n, path);
                     PUSH(e->args, e->n, parse_expr());
                 } while (is_op(peek(), ",") && next());
@@ -11811,7 +11814,10 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             resolve_args(e->paths[i].keys, e->paths[i].n, sc);
             Expr *outer = except_fcn;
             except_fcn = except_fcn_of(e, i);
-            e->paths[i].at = except_at(except_fcn, &e->paths[i], e);
+            Path *p = &e->paths[i];
+            Expr *v = e->args[i + 1];
+            p->at = except_at(except_fcn, p, e);
+            p->at->l1 = p->line, p->at->c1 = p->col, p->at->l2 = v->l2, p->at->c2 = v->c2;   /* TLC's frame for @ is the clause, !... = value */
             resolve_expr(e->args[i + 1], sc);
             except_fcn = outer;
         }
@@ -14828,7 +14834,10 @@ static Value *except_along(Value *f, Path *p, int i, Value **keys, Expr *val, Ct
    first is looked up in f. */
 static Value *except_update(Value *f, Path *p, Expr *val, Ctx c, Expr *where) {
     Value *few[4], **keys = p->n <= 4 ? few : NEWN(Value *, p->n);
-    for (int i = 0; i < p->n; i++) keys[i] = p->fields[i] >= 0 ? mk_str(p->fields[i]) : eval(p->keys[i], c);
+    for (int i = 0; i < p->n; i++) {
+        if (p->fields[i] >= 0 && p->names && init_goes_on == 2) frame_push(p->names[i]);   /* TLC's stack takes the name's frame */
+        keys[i] = p->fields[i] >= 0 ? mk_str(p->fields[i]) : eval(p->keys[i], c);
+    }
     return except_along(f, p, 0, keys, val, c, where);
 }
 
@@ -15990,6 +15999,7 @@ EVAL(ev_boolean) { UNUSED_C; (void)e; return boolean_set; }
 EVAL(ev_stringset) { UNUSED_C; (void)e; return mk_lazy(L_STRING); }
 EVAL(ev_at) {
     Env *b = env_find(c.env, &at_def);
+    if (b && init_goes_on == 2 && frames[nframes - 1] == e) frames[nframes - 1] = frozen[nfrozen - 1] = b->e;
     if (b) return force(b);
     if (!at_value) fail_at(e, "@ used outside an EXCEPT.");
     return at_value;
