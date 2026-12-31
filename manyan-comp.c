@@ -900,6 +900,56 @@ int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n)
     return 0;
 }
 
+/* The code of a successor's step: its fingerprint, and its checks over
+   its words, no jump point of its own (the checker's is the code's one). */
+int manyan_comp_step(ManyanCompUnit *u, const ManyanCompVarFp *__counted_by(n) vars, int n, const ManyanCompSlot *__counted_by(nslots) slots, int nslots, const char *__counted_by(nchecks) made, int nchecks) {
+    if (n != u->nvars || nchecks < 0 || nslots < 0) return 0;
+    size_t ncode = u->code.n, nln = u->nln;
+    int used = 0, coded = 1;   /* each variable's term is the code's: else the checker's loop is as fast */
+    for (int i = 0; i < n; i++) coded &= vars[i].tab != NULL;
+    if (coded) {
+        put(&u->code, "static inline uint64_t FMIX(uint64_t h) {\n__uint128_t m = (__uint128_t)(h ^ 0xa0761d6478bd642fULL) * 0xe7037ed1a0b428dbULL;\nreturn (uint64_t)m ^ (uint64_t)(m >> 64);\n}\n");
+        put(&u->code, "uint64_t fp_step(uint64_t *w) {\nuint64_t h = 0;\n");
+        for (int i = 0; i < n; i++) {
+            const ManyanCompVarFp *v = &vars[i];
+            if (v->n < 0) { u->code.n = ncode, u->nln = nln; return 0; }
+            int k = tnum(u, v->tab);
+            if (!v->n && !v->bits) put(&u->code, "h = FMIX(h + (*(const uint64_t *const *)T[%d])[0]);\n", k);
+            else if (!v->n) put(&u->code, "h = FMIX(h + (*(const uint64_t *const *)T[%d])[w[%lld] & %lluULL]);\n", k, (long long)v->off, (unsigned long long)(v->bits < 64 ? ((uint64_t)1 << v->bits) - 1 : ~(uint64_t)0));
+            else {
+                int64_t at = v->off * 64 + 2;   /* a function's first two bits are its tag's */
+                put(&u->code, "{\nconst uint64_t *ph = *(const uint64_t *const *)T[%d];\nuint64_t sum = 0;\n", k);
+                if (v->n > nslots - used) { u->code.n = ncode, u->nln = nln; return 0; }
+                for (int j = 0; j < v->n; j++) {
+                    int slot = used + j;
+                    if (slot < 0 || slot >= nslots) { u->code.n = ncode, u->nln = nln; return 0; }
+                    int64_t width = slots[slot].bits;
+                    int first = slots[slot].first;
+                    put(&u->code, "sum += ph[%d + GET(w, %lld, %lld)];\n", first, (long long)at, (long long)width);
+                    at += width;
+                }
+                used += v->n;
+                put(&u->code, "h = FMIX(h + FMIX(sum ^ %lluULL));\n}\n", (unsigned long long)(0x06 | (uint64_t)v->n << 8));
+            }
+        }
+        put(&u->code, "return h;\n}\n");
+    }
+    if (nchecks) {
+        int64_t words = n ? vars[n - 1].off + (vars[n - 1].bits + 63) / 64 : 0;
+        put(&u->code, "int chk_step(uint64_t *__counted_by(%lld) w, int from, int to) {\nstatic uint64_t *at[%d];\n", (long long)words, n ? n : 1);
+        for (int i = 0; i < n; i++) put(&u->code, "at[%d] = w + %lld;\n", i, (long long)vars[i].off);
+        put(&u->code, "uint64_t **saved = *A->cur;\n*A->cur = at;\nA->check_begin();\nint ok = 1;\n");
+        for (int i = 0; i < nchecks; i++) {
+            if (made[i]) put(&u->code, "if (ok && from <= %d && %d < to) ok = inv%d();\n", i, i, i);
+            else put(&u->code, "if (ok && from <= %d && %d < to) ok = A->check_tree(%d);\n", i, i, i);
+        }
+        put(&u->code, "A->check_end();\n*A->cur = saved;\nreturn ok;\n}\n");
+    }
+    if (!u->code.oom) return 1;
+    u->code.n = ncode, u->nln = nln, u->code.oom = 0;
+    return 0;
+}
+
 #define STR_(...) #__VA_ARGS__
 #define STR(...) STR_(__VA_ARGS__)
 #define ADD(t, s) add(t, s, sizeof s - 1)
@@ -915,6 +965,7 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned 
             "static const Api *A;\nstatic void *const *T;\nvoid comp_init(const Api *a, void *const *t) { A = a, T = t; }\n"
             "#define CUR(v) ((*A->cur)[v])\n#define NXT(v) ((*A->next)[v])\n#define F (*A->frame)\n#define ASG (*A->assigned)\n#define CLS (*A->cls)\n"
             "#define FITS(v) (*A->wide || (v) == (int32_t)(v))\n"
+            "#ifndef __SAFE_C__\n#define __counted_by(n)\n#endif\n"
             "static inline uint64_t GET(const uint64_t *w, int64_t at, int64_t width) {\n"
             "if (!width) return 0;\nint64_t i = at >> 6, s = at & 63;\nuint64_t v = w[i] >> s;\n"
             "if (s && s + width > 64) v |= w[i + 1] << (64 - s);\nreturn width < 64 ? v & (((uint64_t)1 << width) - 1) : v;\n}\n"

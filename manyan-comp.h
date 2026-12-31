@@ -104,6 +104,7 @@ struct ManyanCompNode {
     void (*assign_to)(void *ln, uint64_t *w); int (*assign_holds)(void *ln); int (*formula)(void *ln, int by_gen); \
     int (*bool_id)(int b); int (*int_id)(int64_t v); int64_t (*dot)(void *ln, int id); int64_t (*toint_rank)(void *ln, int k); \
     int (*rank_id)(void *layout, int id); int (*rank_put)(void *layout, int id); \
+    void (*check_begin)(void); void (*check_end)(void); int (*check_tree)(int i); \
     void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
     void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is); \
     int64_t (*count)(void *ln); int64_t (*eval)(void *ln, const int64_t *key); int64_t (*read)(void *ln, uint64_t *w, int64_t at);
@@ -118,6 +119,24 @@ void manyan_comp_unit_free(ManyanCompUnit *_Owned _Nullable u);   /* one not bui
    statement it does not write is the checker's, through the api's gen. */
 int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
 int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
+/* A variable's part of a successor's fingerprint, for the step: its words
+   start at word off. An atom's is its rank's entry of a table, where the
+   checker keeps its pointer (tab is the pointer's address), n 0. A function,
+   record or tuple of n slots, each an atom, has the sum of one entry in each
+   slot's table, the slot's rank of the bits in its words, of the table at tab,
+   hashed as the checker hashes it; its slots are the next n of the slots given,
+   in the variables' order. Any other variable is the checker's (tab NULL):
+   with one, no fp_step is written, the checker's own loop being as fast. */
+typedef struct { int64_t bits, off; void *_Unchecked tab; int n; } ManyanCompVarFp;
+typedef struct { int64_t bits; int first; } ManyanCompSlot;   /* a slot's width, and where its table starts */
+/* Writes the step of a successor, from the words w of its variables, as
+   the functions
+     uint64_t fp_step(uint64_t *w)   the fingerprint, before the checker cuts it; only if each variable is the code's
+     int chk_step(uint64_t *w, int from, int to)   1 if checks from to to, of the n that follow, hold of w, 0 if one is false;
+                                     one that cannot say fails (fail), as the code's checks do
+   returning 1; 0, writing nothing, out of memory. A check is the code of
+   inv%d where made[i] is set (the unit's names, formula), else the checker's. */
+int manyan_comp_step(ManyanCompUnit *u, const ManyanCompVarFp *__counted_by(n) vars, int n, const ManyanCompSlot *__counted_by(nslots) slots, int nslots, const char *__counted_by(nchecks) made, int nchecks);
 /* T, the checker's nodes the code names, as integers (uintptr_t): at least n. */
 typedef struct { size_t n; uintptr_t *_Owned _Nullable __counted_by(n) t; } ManyanCompTable;
 

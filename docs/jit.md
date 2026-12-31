@@ -40,7 +40,20 @@ runs it. `tests/lowered.py` fails a test that says its actions lower if
 one is given up. `MANYAN_LAYOUT=compare` with `-jit` checks each lowered action's successors against the engine's. Goal and progress:
 [#1645](https://github.com/soasme/manyan/issues/1645).
 
-## Next: the whole step as code
+## The whole step as code
+
+Done so far ([specs/jit-step](../specs/jit-step)): once the code is loaded,
+a successor's constraints and invariants run as one function (`chk_step`,
+over its words, no array made at run time), and its fingerprint as one
+(`fp_step`), where each variable is an atom or a function of atoms (the
+other layouts' hashes are still the checker's). A batch of successors takes
+one jump point, not one for each check, and one found before costs no jump
+point. Measured on MCBakery, PaxosCommit and cf1s_folklore, this is no
+faster: PaxosCommit's variables are subsets and nested functions, which
+`fp_step` leaves to the checker, and MCBakery's step is a small part of its
+run. What is left is below.
+
+## Next: the rest of the step as code
 
 Today the code is the action alone: each successor's words go back to
 `ly_expand`, which fingerprints them (`ly_fp`, walking each layout),
