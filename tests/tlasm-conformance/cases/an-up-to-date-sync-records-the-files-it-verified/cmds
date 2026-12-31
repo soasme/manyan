@@ -1,0 +1,5 @@
+run sync
+sh rm -f tlasm_modules/.tlasm-installed
+run sync
+sh grep -q '"A.tla"' tlasm_modules/.tlasm-installed
+sh grep -q '"fda907504ba589e96ab78920a83535629a405158fe8a4f8e7f921b3848a209eb"' tlasm_modules/.tlasm-installed

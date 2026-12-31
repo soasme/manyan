@@ -1,0 +1,5 @@
+run sync
+sh echo garbage > tlasm_modules/.tlasm-installed
+sh echo mine > tlasm_modules/Mine.tla
+run sync
+sh test -f tlasm_modules/Mine.tla
