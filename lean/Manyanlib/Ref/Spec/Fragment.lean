@@ -885,6 +885,10 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
   /-- A name bound to a definition the fragment does not read, of `R`: nothing of it is claimed. -/
   | hide {O R x d ρ₀ u ρ ρ'} : x ∉ reserved → x ∉ O → EnvRep M ι θ Δ w N O R ρ ρ' →
       EnvRep M ι θ Δ w N O (x :: R) ((x, .expr d ρ₀) :: ρ) ((x, .exp u) :: ρ')
+  /-- A name bound to a value ref has, of `R`: nothing of it is claimed. `@` of an `EXCEPT`, bound to the value it updates, which is no
+  `Rep` where that is a function kept unevaluated. -/
+  | hideVal {O R x v u ρ ρ'} : x ∉ reserved → x ∉ O → EnvRep M ι θ Δ w N O R ρ ρ' →
+      EnvRep M ι θ Δ w N O (x :: R) ((x, .val v) :: ρ) ((x, .exp u) :: ρ')
 
 omit h in
 /-- What a name bound to an operator, `ps` its parameters, `d` its body,
@@ -915,6 +919,7 @@ theorem EnvRep.mono {w N N' O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
+  | hideVal hx hO _ ih => exact .hideVal hx hO ih
 
 omit h in
 /-- Where no operator is recursive, an operator's meaning does not depend on the depth. -/
@@ -954,6 +959,7 @@ theorem EnvRep.raise (hflat : θ.flat = true) {w N O R} {ρ : Env} {ρ' : Scope 
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
+  | hideVal hx hO _ ih => exact .hideVal hx hO ih
 
 omit h in
 /-- Where ref answers `ENABLED A` of an action of the fragment, the world answers as every model does. Ref's answer
@@ -992,7 +998,8 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
     (∃ O₀ R₀ y γ a b ρ₀ ρ₀', (ρ.lookup x <|> Δ.lookup x) = some (.expr (natRec x y γ a b) ρ₀) ∧
       ρ'.lookup x = some (.exp (M.den ρ₀' (natRec x y γ a b))) ∧ NatRecOk θ O₀ R₀ x y γ a b ∧
       EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' ∧ x ∈ O ∧ x ∈ R) ∨
-    (∃ d ρ₀, ((ρ.lookup x <|> Δ.lookup x) = some (.expr d ρ₀) ∨ ∃ ps, (ρ.lookup x <|> Δ.lookup x) = some (.op ps d ρ₀)) ∧
+    (∃ d ρ₀, ((ρ.lookup x <|> Δ.lookup x) = some (.expr d ρ₀) ∨ (∃ ps, (ρ.lookup x <|> Δ.lookup x) = some (.op ps d ρ₀)) ∨
+      ∃ v, (ρ.lookup x <|> Δ.lookup x) = some (.val v)) ∧
       (x ∈ O → ∃ ps, ps ≠ [] ∧ (ρ.lookup x <|> Δ.lookup x) = some (.op ps d ρ₀)) ∧ x ∈ R) ∨
     (∃ O₀ R₀ y s e ρ₀ ρ₀', (ρ.lookup x <|> Δ.lookup x) = some (.expr (.bind .fcn y s e) ρ₀) ∧
       ρ'.lookup x = some (.exp (M.den ρ₀' (.bind .fcn y s e))) ∧ FcnLit θ O₀ R₀ y s e ∧
@@ -1015,7 +1022,7 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
           .nil (by rw [DefsRep.eq_1]; exact hD)⟩, h6⟩)))
     · exact .inr (.inr (.inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil (by rw [DefsRep.eq_1]; exact hD), h3, hR⟩))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨OD, RD, y, γ, a, b, [], Δ', h1, h2, hn, .nil (by rw [DefsRep.eq_1]; exact hD), h3, hR⟩))))))
-    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d, [], h1, h3, hR⟩)))))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d, [], h1.elim .inl fun h => .inr (.inl h), h3, hR⟩)))))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr
         ⟨OD, RD, y, s, e, [], Δ', h1, h2, hl, .nil (by rw [DefsRep.eq_1]; exact hD), h3, h4, h5⟩)))))))
   | @val O R y v u ρ ρ' _ hR r _ ih =>
@@ -1155,6 +1162,26 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, y₁, γ₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6⟩))))))
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d₁, ρ₂, j1, j2, .tail _ j3⟩)))))))
       · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, .tail _ h7⟩)))))))
+  | @hideVal O R f v₀ u ρ ρ' hf hfO _ ih =>
+    simp only [List.lookup]
+    by_cases e : x = f
+    · subst e; exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨.int 0, [], .inr (.inr ⟨v₀, by simp⟩), fun hO => absurd hO hfO, .head _⟩))))))) 
+    · have : (x == f) = false := by simp [e]
+      simp only [this]
+      rcases ih with ⟨h1, h2, h3⟩ | ⟨v, u, h1, h2, h3, h4⟩ | ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5⟩ |
+        ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩ |
+        ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨L', F', ρ₁, h1, h2, h2', h3, h4, h5, h6⟩ |
+        ⟨O₁, R₁, y₁, γ₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6⟩ | ⟨d₁, ρ₂, j1, j2, j3⟩ |
+        ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, h7⟩
+      · exact .inl ⟨h1, h2, h3⟩
+      · exact .inr (.inl ⟨v, u, h1, h2, h3, by simp [e, h4]⟩)
+      · exact .inr (.inr (.inl ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, by simp [e, h5]⟩))
+      · exact .inr (.inr (.inr (.inl ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩)))
+      · exact .inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, d', ρ₁, ρ₁', h1, h2, h3, h4, h5, by simp [e, h6]⟩))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inl ⟨L', F', ρ₁, h1, h2, h2', h3, h4, h5, .tail _ h6.1, h6.2⟩)))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨O₁, R₁, y₁, γ₁, a₁, b₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, .tail _ h6⟩))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨d₁, ρ₂, j1, j2, .tail _ j3⟩)))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨O₁, R₁, y₁, s₁, e₁, ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, .tail _ h7⟩)))))))
 
 omit h in
 
@@ -1188,6 +1215,9 @@ theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep 
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
   | @hide _ _ y _ _ _ _ _ hy _ _ ih =>
+    have : (o == y) = false := by simp; rintro rfl; exact hy ho
+    simp only [List.lookup, this]; exact ih
+  | @hideVal _ _ y _ _ _ _ hy _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
 
@@ -1239,6 +1269,7 @@ theorem EnvRep.ops {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ 
     · exact hf
     · exact ih y hy
   | hide _ _ _ ih => exact ih
+  | hideVal _ _ _ ih => exact ih
 
 omit h in
 /-- A name of a definition ref keeps unevaluated (`θ.fcns`) is bound to the function `FcnLit` asks of, or to an
