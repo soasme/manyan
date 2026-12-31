@@ -1194,23 +1194,31 @@ Not supported, by decision, each for the reason given:
   without end: TLC makes them at its progress reports, by the clock, the
   first a few seconds in; Manyan by the states, at the first level of the
   search by which 1024 are expanded, then once 2^20 are and at each four
-  times as many (an
+  times as many. (an
   evaluation error in a property from 2^16, each time they double; a
   property's `PrintT` prints at each of those), so the
   two stop at other states, with other counts and traces, but a model gives
   Manyan the same ones each time (with `-minimize`, Manyan checks only once
   the search ends; with `-lncheck final` only a finite counterexample stops
-  it). A violation is looked for during the search only where every
+  it). A violation the first check finds is not reported there
+  but at 8192 states, so that an invariant or a deadlock failing before is
+  reported instead, as TLC reports it where no progress report has come. The 8192 is
+  measured (racknerd, `-workers 1`): of the arena's 99 models with a
+  `PROPERTY`, TLC is still running at its first check, 3 s in, on 41, and has
+  expanded by then 273 states at the tenth percentile, 2694 at the median and
+  10863 at the ninetieth; 8192 covers 4 in 5 of them. A violation is looked for during the search only where every
   property and fairness condition depends on the states alone: with one that
   reads `TLCGet` or `TLCSet`, draws a random value or prints, Manyan checks
   them once the search ends, as a state not yet expanded has no
   `TLCGet("queue")` to give. A model that violates a liveness property, and
-  an invariant in a state the search would expand later, is reported for the
-  property, as TLC does where a progress report comes first. The first
-  periodic liveness check runs at 1024 states; TLC's runs after about 3 s.
-  When a spec has both a deadlock and a liveness violation, the first error
-  reported can differ from TLC on short runs; `-lncheck final` reports the
-  same as TLC. A check that
+  an invariant or a deadlock in a state the search would expand only after the
+  report (past 8192 states, where the property breaks among the first 1024),
+  is reported for the property, where TLC ending before its first progress
+  report reports the other; `-lncheck final` reports the same as TLC. No flag
+  gives the early report of 0.38.3, on the check that finds it;
+  `MANYAN_LIVE_LEVEL=1024` in the environment does, each later check then
+  coming four times as far (4096, 16384 and on), which can cost a model that
+  holds up to half its search again. A check that
   never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
 - an invariant that fails to evaluate on an initial state under `-dfid`:
