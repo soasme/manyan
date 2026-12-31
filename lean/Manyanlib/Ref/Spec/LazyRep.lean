@@ -815,7 +815,8 @@ fragment, or of a tuple or a record of elements `lazyB?` reads at depth `d` (`tu
 `LET x == b IN body` of a `b` `lazyB?` reads at depth `1` or `2` and a `body` it reads where `x` is of that depth, no name of the fragment
 (`x` is in `R` there);
 `=` and `#` of two expressions it reads written out, or of a function literal and itself (ref answers `e = e`,
-whatever `e` is); a call of an operator of `Os`, of its value's depth `d`, each argument of the fragment where the
+whatever `e` is); `a \in b` and `a \notin b` of an `a` of the fragment and a `b` read at depth `1`, and `DOMAIN f` of a function at
+depth `1` or `2`, at a depth of at least `1`; a call of an operator of `Os`, of its value's depth `d`, each argument of the fragment where the
 operator reads it at depth `0`, else an expression read at its depth. -/
 def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (Os : List OpL)
     (d : _root_.Nat) (e : Expr) : Bool :=
@@ -835,7 +836,9 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
     match args with
     | [a, b] => if o == "app" then (lazyE? θ O R Ls Os (d + 1) a && core? θ O R b) || tupleAt? θ O R d a b || recordAt? θ O R d a b
       else if o == "/\\" || o == "\\/" || o == "=>" then lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b
+      else if o == "\\in" || o == "\\notin" then core? θ O R a && lazyE? θ O R Ls Os 1 b
       else (o == "=" || o == "#") && ((a.same b && fcnLit a) || (lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b))
+    | [f] => o == "DOMAIN" && d != 0 && (lazyE? θ O R Ls Os 1 f || lazyE? θ O R Ls Os 2 f)
     | _ => false
   | _ => false
 termination_by sizeOf e
@@ -851,6 +854,31 @@ theorem LRep.force {K d : _root_.Nat} {v : Val} {F : U} (rf : LRep M ι w K d v 
   | ground rf => exact force_ground c rf.1
   | lazySet hs r => exact r.force c
   | lazyFcn => simp [Ctx.force]
+
+/-- A value standing for a set is an `LRep` one level up. -/
+theorem LRep.of_setRep {K d : _root_.Nat} {v : Val} {S : U} (r : SetRep M ι w K v S) : LRep M ι w K (d + 1) v S := by
+  rcases r with r | ⟨⟨L, rfl⟩, hs, hm, hi⟩
+  · exact .ground r
+  · exact .lazySet (d := d) hs (.inr ⟨⟨L, rfl⟩, hs, hm, hi⟩)
+
+omit M in
+/-- ref's `a \in f` of a function kept unevaluated is not an answer. -/
+theorem mem_lazyFcn_false {k : _root_.Nat} {a : Val} {r : Bool} {L : Lazy} {x : _root_.String} {e : Expr} {ρ : Env} {σ : St} :
+    (tie Oracle.exec w k).mem a (.lazy (.fcn (.lazy L) x e ρ σ)) ≠ .ok r := by
+  intro e'
+  cases k with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e'
+  | succ j =>
+    change (tie Oracle.exec w j).member a (.lazy (.fcn (.lazy L) x e ρ σ)) = .ok r at e'
+    simp [Ctx.member, Oracle.exec, undef, throw, throwThe, MonadExceptOf.throw] at e'
+
+/-- A value of ref's an `LRep` stands for is as `\in` asks of it. -/
+theorem LRep.memRep (h : M.Axioms) (hι : M.Fresh ι) {K d : _root_.Nat} {v : Val} {u : U} (r : LRep M ι w K d v u) :
+    MemRep M ι w K v u := by
+  cases r with
+  | ground r => exact memRep_of_rep h hι r
+  | lazySet hs r => exact r.memRep h hι
+  | lazyFcn hF L x e ρ σ hx hk hS hA => exact fun n _ a r _ _ e' => absurd e' mem_lazyFcn_false
 
 /-- An argument `a` of a call, which the operator called reads at depth `k`, in the caller's environment: at depth `0` of the
 fragment and no operator; else no `LAMBDA`, a name bound to an expression (a definition of `Ls`), and where ref evaluates it,
@@ -1259,6 +1287,75 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
               have hsz : sizeOf p.1 < sizeOf args := List.sizeOf_lt_of_mem (List.of_mem_zip hp).1
               exact lazyE_rep h hι p.1 p.2 n' K N hs' hr hD hI (by omega) hKN hle ev'
         rcases args with _ | ⟨f, _ | ⟨a, _ | ⟨c, rest⟩⟩⟩ <;> try simp at hl
+        · -- `DOMAIN f` of a function at depth `1` or `2`
+          obtain ⟨⟨rfl, hd0⟩, hf⟩ := hl
+          obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
+          obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+          refine LRep.canon h (LRep.of_setRep ?_)
+          have ⟨l1, l2⟩ := hr.lookup_core (show "DOMAIN" ∈ coreOps by decide)
+          have hl : (tie Oracle.exec w j).lookup ρ "DOMAIN" = none := by rw [lookup_eq, hw, l1]
+          simp only [Ctx.eval] at e5
+          have hop : (tie Oracle.exec w j).op σ ρ "DOMAIN" [f] = Ctx.op.strictOp (tie Oracle.exec w j) σ ρ "DOMAIN" [f] := by
+            unfold Ctx.op; rw [hl]; rfl
+          rw [hop] at e5
+          have rf : ∀ vf, (tie Oracle.exec w j).ev σ ρ f = .ok vf → ∃ k, LRep M ι w K k vf (M.den ρ' f m) := fun vf ef => by
+            rcases hf with hf | hf
+            · exact ⟨1, lazyE_rep h hι f 1 j K N hs hr hD hI (by omega) hKN hf ef⟩
+            · exact ⟨2, lazyE_rep h hι f 2 j K N hs hr hD hI (by omega) hKN hf ef⟩
+          obtain ⟨vs, e2, e3⟩ := strictOp_vals (by decide) e5 fun b hb vb eb => by
+            simp only [List.mem_singleton] at hb; subst hb
+            obtain ⟨k, rk⟩ := rf vb eb
+            exact rk.force _
+          obtain ⟨vf, ef, rfl⟩ := mapM_one e2
+          have e4 : (tie Oracle.exec w j).strict1 "DOMAIN" vf = .ok v₀ := by rw [← e3]; unfold Ctx.strict; rfl
+          obtain ⟨k, rk⟩ := rf vf ef
+          have hdm : M.den ρ' (.op "DOMAIN" [f]) m = M.DOMAIN (M.den ρ' f m) := by
+            rw [den_coreOp (show "DOMAIN" ∈ coreOps by decide) l2]; rfl
+          rw [hdm]
+          exact LRep.domain h rk e4
+        by_cases hin : o = "\\in" ∨ o = "\\notin"
+        · -- `f \in a` and `f \notin a` of a set kept unevaluated, or written out
+          have hl' : core? θ O R f = true ∧ lazyE? θ O R Ls Os 1 a = true := by
+            rcases hin with rfl | rfl <;> simpa using hl
+          obtain ⟨ha, hb⟩ := hl'
+          have hoc : o ∈ coreOps := by rcases hin with rfl | rfl <;> simp [coreOps]
+          obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
+          refine LRep.canon h (.ground ?_)
+          have ⟨l1, l2⟩ := hr.lookup_core hoc
+          have hl2 : (tie Oracle.exec w j).lookup ρ o = none := by rw [lookup_eq, hw, l1]
+          simp only [Ctx.eval] at e5
+          rw [den_coreOp hoc l2]
+          simp only [List.map_cons, List.map_nil]
+          rcases op_shape (tie Oracle.exec w j) (σ := σ) (args := [f, a]) hl2 hoc with
+            e1 | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
+          rotate_left
+          · rcases hin with rfl | rfl <;> exact absurd h' (by decide)
+          · rcases hin with rfl | rfl <;> rcases h' with h' | h' <;> exact absurd h' (by decide)
+          · rcases hin with rfl | rfl <;> rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
+          rw [e1] at e5
+          have rS : ∀ vS, (tie Oracle.exec w j).ev σ ρ a = .ok vS → LRep M ι w K 1 vS (M.den ρ' a m) := fun vS eS =>
+            lazyE_rep h hι a 1 j K N hs hr hD hI (by omega) hKN hb eS
+          obtain ⟨vs, e2, e3⟩ := strictOp_vals (by rcases hin with rfl | rfl <;> decide) e5 fun b hb' vb eb => by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hb'
+            rcases hb' with rfl | rfl
+            · exact force_ground _ (ev_sound h hι hw hv hE hs hr (by omega) (core?_sound ha) eb).1
+            · exact (rS vb eb).force _
+          obtain ⟨va, vS, ea, eS, rfl⟩ := mapM_two e2
+          obtain ⟨ga, wa, ea'⟩ := ev_sound h hι hw hv hE hs hr (by omega) (core?_sound ha) ea
+          have mS := (rS vS eS).memRep h hι
+          rcases hin with rfl | rfl
+          · rw [strict_in] at e3
+            obtain ⟨b, eb, rfl⟩ := bool_map_ok e3
+            refine rep_of_holds (isBool_mem h) ?_
+            show M.holds (M.mem _ _) ↔ _
+            rw [ea']; exact (mS j (by omega) va b ga wa eb).symm
+          · rw [strict_notin] at e3
+            rcases eb : (tie Oracle.exec w j).mem va vS with _ | b
+            · rw [eb] at e3; cases e3
+            rw [eb] at e3; cases e3
+            refine rep_of_holds isBool_not ?_
+            show M.holds (M.not (M.mem _ _)) ↔ _
+            rw [holds_not, ea', ← mS j (by omega) va b ga wa eb]; cases b <;> simp
         by_cases ho : o = "app"
         · subst ho
           simp only [↓reduceIte, Bool.or_eq_true, Bool.and_eq_true] at hl
@@ -1311,7 +1408,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
             cases asBool_ok eb
             rw [((lazyE_rep h hι d 0 j K N hs hr hD hI (by omega) hKN hd ed).rep).2.2, ofVal_bool]
           exact rep_ofBool (connective_rep (by simpa using hco) (side f (by omega) ha) (side a (by omega) hb) ec)
-        · rw [if_neg ho, if_neg (by simpa [or_assoc] using hco)] at hl
+        · rw [if_neg ho, if_neg (by simpa [or_assoc] using hco), if_neg (by simpa using hin)] at hl
           obtain ⟨ho2, hab⟩ := hl
           have hoc : o ∈ coreOps := by rcases ho2 with rfl | rfl <;> simp [coreOps]
           obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev

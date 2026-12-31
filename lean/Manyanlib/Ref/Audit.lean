@@ -309,6 +309,10 @@ namespace Manyanlib.Ref
 -- (`Manyanlib/Ref/Spec/LazyRep.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
+-- The same where the assumption calls an operator whose arguments are functions kept unevaluated (`At(Id, 3) = 3`, `At(f, k) == f[k]`):
+-- the operators `lazyOps` lists, each read at the depths its body reads (`opL?`), are `OpsLRep` by induction over the list,
+-- from the operator's meaning in the module's scope (`ModOk.lookup_op`).
+#assert_axioms Spec.Model.opsLRep_of_check Spec.Model.ModOk.lookup_op Spec.Model.opsL?_lazyOps
 -- Functions whose values are sets (`Sub == [i \in Nat |-> SUBSET {i}]`), applied, `DOMAIN`'d, `EXCEPT`ed and compared, and sets named by
 -- a definition, read lazily (`Manyanlib/Ref/Spec/LazyFcn.lean`): `=` of any two values kept unevaluated or not, the definitions
 -- as `DefsLRep`, the walk's `topF?`, and the twins of the two headlines above.

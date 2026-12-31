@@ -20,12 +20,6 @@ open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ : Env} {w : World}
 
-/-- A value standing for a set is an `LRep` one level up. -/
-theorem LRep.of_setRep {K d : _root_.Nat} {v : Val} {S : U} (r : SetRep M ι w K v S) : LRep M ι w K (d + 1) v S := by
-  rcases r with r | ⟨⟨L, rfl⟩, hs, hm, hi⟩
-  · exact .ground r
-  · exact .lazySet (d := d) hs (.inr ⟨⟨L, rfl⟩, hs, hm, hi⟩)
-
 omit M in
 /-- Under `exec`, `=` of a set kept unevaluated and a function kept unevaluated answers nothing. -/
 theorem equal_lazySet_lazyFcn {k : _root_.Nat} {L L' : Lazy} {x : _root_.String} {e : Expr} {ρ : Env} {σ : St} {r : Bool}
