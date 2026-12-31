@@ -727,58 +727,85 @@ theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
 
 /-! ## `lazyE`: what the walk reads of an expression -/
 
-/-- A literal, or `{}`. -/
-def litE : Expr → Bool
+/-- The operators `plain` reads: ref evaluates each from the values of its arguments alone. -/
+def plainOps : List _root_.String :=
+  ["{}", "<<>>", "+", "-", "*", "..", "\\cup", "\\cap", "\\", "\\div", "%", "DOMAIN", "UNION", "Len"]
+
+/-- An expression of names, literals and `plainOps`: one that evaluates the same where `@` is bound to a value and
+where it is not, as long as it does not name `@`. -/
+def plain : Expr → Bool
   | .bool _ | .int _ | .str _ => true
-  | .op o args => o == "{}" && args.isEmpty
+  | .name x => x != "@"
+  | .op o args => decide (o ∈ plainOps) && args.attach.all fun ⟨a, _⟩ => plain a
   | _ => false
 
-theorem litE_core {θ : Kinds} {O R : List _root_.String} {e : Expr} (h : litE e = true) : Core θ O R e := by
-  cases e <;> simp [litE] at h
-  · exact .bool _
-  · exact .int _
-  · exact .str _
-  · obtain ⟨rfl, rfl⟩ := h; exact .op (by decide) (by simp)
+theorem plain_ops {c : Ctx} {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o ∈ plainOps) :
+    c.op σ ρ o args = Ctx.op.strictOp c σ ρ o args := by
+  simp only [plainOps, List.mem_cons, List.not_mem_nil, or_false] at ho
+  unfold Ctx.op; rw [hl]
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩ <;> rfl
 
-theorem litE_core? {θ : Kinds} {O R : List _root_.String} {e : Expr} (h : litE e = true) : core? θ O R e = true := by
-  cases e with
-  | op o args => simp only [litE, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h; obtain ⟨rfl, rfl⟩ := h; simp [core?, coreOps]
-  | bool _ => simp [core?]
-  | int _ => simp [core?]
-  | str _ => simp [core?]
-  | _ => simp [litE] at h
-
-/-- A literal means the same under `@`. -/
-theorem den_litE {e : Expr} (hl : litE e = true) {old : U} {ρ : Scope U} {m : Moment U} :
-    M.den (("@", .exp fun _ => old) :: ρ) e m = M.den ρ e m := by
-  cases e with
-  | op o args =>
-    simp only [litE, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at hl
-    obtain ⟨rfl, rfl⟩ := hl
-    simp [den, List.lookup, Model.denArgs, Model.denList]
-  | bool _ => simp [den]
-  | int _ => simp [den]
-  | str _ => simp [den]
-  | _ => simp [litE] at hl
+theorem mapM_congr {f g : Expr → Ref.M Val} : ∀ {args : List Expr}, (∀ a ∈ args, f a = g a) → args.mapM f = args.mapM g
+  | [], _ => rfl
+  | a :: args, h => by
+    rw [List.mapM_cons, List.mapM_cons, h a (.head _), mapM_congr fun b hb => h b (.tail _ hb)]
 
 omit M in
-/-- A literal is what ref gives it, with `@` bound or not. -/
-theorem litE_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ : St} {old : Val} {ρ : Env} {r : Val}
-    (ev : (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = .ok r) : (tie Oracle.exec w n).ev σ ρ e = .ok r := by
-  cases n with
-  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
-  | succ j =>
+/-- Where no name of `plainOps` is defined, a plain expression is what ref gives it with `@` bound or not. -/
+theorem plain_ev {w : World} {old : Val} {ρ : Env}
+    (hl : ∀ o ∈ plainOps, (ρ.lookup o <|> w.defs.lookup o) = none) :
+    ∀ (n : _root_.Nat) (e : Expr), plain e = true → ∀ σ,
+      (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = (tie Oracle.exec w n).ev σ ρ e := by
+  intro n
+  induction n with
+  | zero => intro e _ σ; rfl
+  | succ j ih =>
+    intro e he σ
+    rw [ev_succ, ev_succ]
+    congr 1
     cases e with
+    | bool _ => rfl
+    | int _ => rfl
+    | str _ => rfl
+    | name x =>
+      have hx : (x == "@") = false := by simpa [plain] using he
+      simp only [Ctx.eval, lookup_eq, List.lookup, hx, Bool.false_eq_true, ↓reduceIte]
     | op o args =>
-      simp only [litE, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at hl
-      obtain ⟨rfl, rfl⟩ := hl
-      have hlk : (tie Oracle.exec w j).lookup (("@", .val old) :: ρ) "{}" = (tie Oracle.exec w j).lookup ρ "{}" := by
-        simp [lookup_eq, List.lookup]
-      simpa [tie, Ctx.ev, Ctx.eval, Ctx.op, Ctx.op.strictOp, hlk] using ev
-    | bool _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
-    | int _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
-    | str _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
-    | _ => simp [litE] at hl
+      simp only [plain, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_attach, true_implies,
+        Subtype.forall] at he
+      obtain ⟨ho, ha⟩ := he
+      have hn : (o == "@") = false := by
+        simp only [beq_eq_false_iff_ne, ne_eq]; rintro rfl; revert ho; decide
+      have hl1 : (tie Oracle.exec w j).lookup (("@", .val old) :: ρ) o = none := by
+        simp only [lookup_eq, List.lookup, hn, Bool.false_eq_true, ↓reduceIte]; exact hl o ho
+      have hl2 : (tie Oracle.exec w j).lookup ρ o = none := by rw [lookup_eq]; exact hl o ho
+      simp only [Ctx.eval]
+      rw [plain_ops hl1 ho, plain_ops hl2 ho]
+      unfold Ctx.op.strictOp
+      have : args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) a)) =
+          args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ ρ a)) :=
+        mapM_congr fun a ha' => by rw [ih a (ha a ha') σ]
+      rw [this]
+    | _ => simp [plain] at he
+
+theorem plain_mentions {e : Expr} (he : plain e = true) {x : _root_.String} (hm : Mentions x e) : x ≠ "@" := by
+  induction hm with
+  | name => simpa [plain] using he
+  | @op args =>
+    simp only [plain, Bool.and_eq_true, decide_eq_true_eq] at he
+    rintro rfl; exact absurd he.1 (by decide)
+  | arg ha _ ih =>
+    simp only [plain, Bool.and_eq_true, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at he
+    exact ih (he.2 _ ha)
+  | _ => simp [plain] at he
+
+/-- A plain expression means the same under `@`. -/
+theorem den_plain {e : Expr} (he : plain e = true) {u : U} {ρ : Scope U} {m : Moment U} :
+    M.den (("@", .exp fun _ => u) :: ρ) e m = M.den ρ e m := by
+  refine congrFun (den_agree e (ρ' := ρ) fun x hx => ?_) m
+  have : (x == "@") = false := by simpa using plain_mentions he hx
+  simp [List.lookup, this]
 
 /-- A function literal `[x \in S |-> e]`. -/
 def fcnLit : Expr → Bool
@@ -811,7 +838,7 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
   match e with
   | .name x => Ls.any fun p => p.1 == x && p.2 == d
   | .except f us => lazyE? θ O R Ls d f &&
-      us.all fun q => !q.1.isEmpty && q.1.all (core? θ O R ·) && litE q.2
+      us.all fun q => !q.1.isEmpty && q.1.all (core? θ O R ·) && core? θ O R q.2 && plain q.2
   | .letIn x ps b body => ps.isEmpty && !decide (x ∈ reserved) && !O.contains x && !Ls.any (·.1 == x) &&
       ((lazyB? θ O R 1 b && lazyE? θ O (x :: R) ((x, 1) :: Ls) d body) ||
        (lazyB? θ O R 2 b && lazyE? θ O (x :: R) ((x, 2) :: Ls) d body))
@@ -1003,18 +1030,20 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
           obtain ⟨F', e1, ev'⟩ := bind_ok ev'
           obtain ⟨ks, eks, e1⟩ := bind_ok e1
           have hq := hus q (.head _)
-          obtain ⟨⟨hne, hk⟩, hlit⟩ := hq
+          obtain ⟨⟨⟨hne, hk⟩, hcq⟩, hpl⟩ := hq
           have ⟨gk, hk'⟩ := mapM_rep (g := fun k => M.den ρ' k m) (f := (tie Oracle.exec w j).ev σ ρ)
             (fun k hk0 v' e' => ihj k v' (hk k hk0) e') eks
           rcases ks with _ | ⟨k1, ks1⟩
           · exact absurd (List.map_eq_nil_iff.1 hk') hne
-          have hcq : core? θ O R q.2 = true := litE_core? hlit
+          have hpl0 : ∀ o ∈ plainOps, (ρ.lookup o <|> w.defs.lookup o) = none := fun o ho => by
+            have hc : o ∈ coreOps := by revert o; decide
+            rw [hw]; exact (hr.lookup_op (reserved_of_core hc) (core_not_prelude o hc) (core_ne_self hc)).1
           have hE : ∀ (old : Val) (r : Val), part ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) q.2) = .ok r →
-              Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (litE_ev hlit (soft_ok e'))
+              Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (by rw [← plain_ev hpl0 j q.2 hpl σ (old := old)]; exact soft_ok e')
           have rF' := LRep.update h hι hw (K := K) (n := j) (by omega) hr
             (E := fun old => M.den (("@", .exp fun _ => old) :: ρ') q.2 m)
-            (fun old _ _ r e' => by rw [den_litE hlit]; exact hE old r e')
-            (fun _ old _ _ r e' => .ground (by rw [den_litE hlit]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
+            (fun old _ _ r e' => by rw [den_plain hpl]; exact hE old r e')
+            (fun _ old _ _ r e' => .ground (by rw [den_plain hpl]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
           rw [List.map_cons, List.foldl_cons, List.map_map]
           rw [← hk'] at rF'
           exact ihu (fun q' hq' => hus q' (.tail _ hq')) F' ev' _ rF'

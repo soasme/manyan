@@ -1291,8 +1291,9 @@ or set ref keeps unevaluated (`tests/ref`):
   that ref leaves a set and a function kept unevaluated open, `equal_lazySet_lazyFcn`). `topF?` is what the second walk reads
   where a verdict is asked: `a = b` and `a # b` of operands `lazyE?` reads at depth `1` or set expressions, or of a name of a
   function of sets and a function `[x \in S |-> e]` of set expressions (`PartValRep.eq`); `a \in DOMAIN f` and `a \notin DOMAIN f`
-  of an expression `a` of the fragment and a function `lazyE?` reads (`domain_setRep`, `inTop_rep`). `lazyE?`'s `EXCEPT` takes `{}`
-  as a value too (`litE`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
+  of an expression `a` of the fragment and a function `lazyE?` reads (`domain_setRep`, `inTop_rep`). `lazyE?`'s `EXCEPT` takes as a value too a `plain` expression
+  that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`): ref evaluates it the same whatever `@` is bound to
+  (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
   `model_invariant_lazy` for it (`assumeReport` and `proofReport`'s invariant branch fall back to them after `lazyE?` and
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and

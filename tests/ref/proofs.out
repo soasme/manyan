@@ -960,6 +960,12 @@ invariant OutsideApp proved
 invariant OutsideDom proved
 invariant OutsideExcept proved
 invariant OutsideCompared proved
+ExceptSet
+invariant Excepted proved
+invariant Twice proved
+invariant InDomain proved
+invariant OutsideDomain proved
+invariant AtOld not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
 FragLetFcn
 assumption 1 proved as written
 invariant Applied proved as written
