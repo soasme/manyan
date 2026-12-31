@@ -398,6 +398,10 @@ MUTANTS = [
      'reaches ρ o 32 (namesIn S)', 'namesIn S |>.contains o'),
     ("a RECURSIVE operator with no fixed point shown answered unknown by undefined", 'Manyanlib/Ref/Check.lean',
      'unknown s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point', 'undef s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point'),
+    ("an assumption that leaves elements out of a recursive set read as one that asks for them", 'Manyanlib/Ref/Unfixed.lean',
+     '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
+    ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
+     '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
 ]
 
 def failing():

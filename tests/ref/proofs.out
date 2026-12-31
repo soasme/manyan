@@ -1202,7 +1202,9 @@ RecursiveUnfixedGuarded
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedKept
 assumption 1 proved
-assumption 2 not proved: R(n + 1) is not of the fragment
+assumption 2 proved
+RecursiveUnfixedKeptBad
+assumption 1 not proved: R(n + 1) is not of the fragment
 RecursiveUnfixedMutual
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedFcn
