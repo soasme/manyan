@@ -33747,6 +33747,15 @@ static int run_level(StateId lo, StateId hi, int per, size_t n, int job) {
     return r;
 }
 
+/* The claim table's memory, given back where no level is being expanded: as
+   large as the largest level made it, and the liveness check has no use for
+   it. The next level zeroes what it takes. */
+static void claims_release(void) {
+#ifdef MADV_REMOVE
+    if (claims) (void)madvise(claims, sizeof(Claim) * max_claims, MADV_REMOVE), (void)madvise(claim_registers, max_claims, MADV_REMOVE);
+#endif
+}
+
 /* A level in parts whose new states fit the claim table, the first by the
    last level's successors, each after it by those of the part before: the
    workers give back what does not fit, for the
@@ -43772,7 +43781,7 @@ static int tnode_admits(int n, int s) {
 /* TLC tests every tableau node's consistency on every state. */
 static void tnodes_check_all(void) {
     for (int t = 0; t < ntnodes; t++) tnode_expand(t);
-    for (int s = 0; s < nstates; s++)
+    for (int s = 0; s < nstates; s++, decoded_trim())
         for (int t = 0; t < ntnodes; t++)
             tnode_admits(t, s);
 }
@@ -45096,6 +45105,7 @@ static int live_roots(TF *negated, int **roots) {
             int t = init[i];
             if (tnode_admits(t, s)) PUSH(*roots, n, pnode_find(s, t, 1));
         }
+        decoded_trim();   /* every state may be initial, and each worker walks them all */
     }
     xfree(init);
     return n;
@@ -47674,6 +47684,7 @@ static TFList pem_filled;   /* the <>[] actions evaluated on every edge */
 
 static int pem_group(Pem *pems, int n, int i, int prune) {
     int forks = nworkers > 1 && !in_worker && !view_pem;
+    if (forks) stop_workers();   /* idle, they hold the pages this process writes to next, as copies */
     TF *tf = pem_tableau(&pems[i]);
     promises = (TFList){0};
     tf_promises(tf);
@@ -47752,6 +47763,7 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
 /* The groups the workers check, each to whether one of its error models
    is accepted: 2 one is, 1 none, 0 not known; the search goes on in order
    from them, as from pem_found. */
+#define GROUP_STATE_BYTES 256
 static Pem *group_pems;
 static int *group_first, group_npems, group_prune;
 static signed char *group_found;
@@ -47834,6 +47846,7 @@ static int pem_violated(void) {
         pems[i].aea_bits = cond_bits(conds_e, pems[i].aea);
     }
     atom_cache_reset();
+    claims_release();
     view_pem = sim_tlc || ((view_expr || nsymmetry) && view_hides());
     live_negated = f;
     pem_filled = (TFList){0};
@@ -47844,7 +47857,12 @@ static int pem_violated(void) {
         if (k == i) first[ngroups++] = i;
     }
     signed char *found = NULL;
-    if (nworkers > 1 && ngroups > 2 && !sim_n && !view_pem) {   /* two keep two workers busy, where each group's search keeps them all */
+    /* two keep two workers busy, where each group's search keeps them all;
+       and each of them at once has a product of its own, some hundred bytes a
+       state, so only where what the others add is a quarter of the memory at
+       most */
+    int at_once = ngroups < nworkers ? ngroups : nworkers;
+    if (nworkers > 1 && ngroups > 2 && !sim_n && !view_pem && (size_t)nstates <= memory_size() / 4 / GROUP_STATE_BYTES / (size_t)(at_once - 1)) {
         group_found = found = shared((size_t)ngroups);
         group_pems = pems, group_first = first, group_npems = d.n, group_prune = prune;
         stop_workers();   /* to fork with the error models */
