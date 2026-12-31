@@ -43120,7 +43120,7 @@ static int atom_in(TF *t, Value **cur, Value **next) {
     return v;
 }
 
-static int atom_holds(TF *t, int s, int to) { return atom_holds_on(t, s, state_values(to)); }
+static int atom_holds(TF *t, int s, int to) { return atom_holds_on(t, s, t->action ? state_values(to) : NULL); }   /* a state atom's is kept: no state decoded */
 
 static signed char *state_atom(TF *t, int s) { return &atom_vals[t->index][s]; }
 static signed char *step_atom(TF *t, int s, int e) { return &atom_vals[t->index][step_atoms[s] + (size_t)e]; }
