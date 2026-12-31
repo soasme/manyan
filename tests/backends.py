@@ -691,6 +691,37 @@ def registry(m):
     check(not m.leftovers(), m.leftovers())
 
 
+def registry_skipped(m):
+    """A version in registry.json's "skipped" says why it is not available, one
+    line whatever the reason holds, and exits non-zero; a version in neither
+    list is still unknown (#1998). With the registry's "latest" or without."""
+    m.index(archive(m.base, "tlc", "1.0.0"))
+    skipped = [{"checker": "tlc", "version": "0.9.0", "reason": "no upstream release file"},
+               {"checker": "tlc", "version": "0.8.0", "reason": "needs\x1b[31m red\nmanyan: fake line\x9b\u009b\x7f"},
+               {"checker": "tlc", "version": "", "reason": "an entry without a version"},
+               {"checker": "tlc", "version": "0.6.0"}]
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    for latest in ({}, {"latest": {"tlc": "1.0.0"}}):
+        (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": [], "skipped": skipped, **latest}))
+        for args in (("-backend-install", "tlc@{}"), ("-backend-pin", "tlc@{}"), ("-backend", "tlc@{}", "Spec")):
+            run = lambda version, **kw: m.run(*[a.format(version) for a in args], cwd=proj, status=255, **kw)
+            out = run("0.9.0")
+            check(out.endswith("manyan: tlc 0.9.0 is not available: no upstream release file\n"), (latest, args, out))
+            out = run("0.8.0")
+            want = "manyan: tlc 0.8.0 is not available: needs [31m red manyan: fake line     \n"
+            check(out.endswith(want) and out.count("fake line") == 1 and not any(c in out for c in "\x1b\x9b\x7f"), (latest, args, out))
+            for version in ("0.7.0", "0.6.0"):   # in neither list, or an entry not read
+                out = run(version)
+                check("not available" not in out and not (proj / "tlasm.json").exists(), (latest, args, version, out))
+    # an older client's registry has no "skipped"
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": []}))
+    out = m.run("-backend-install", "tlc@0.9.0", status=255)
+    check("not available" not in out and "no tlc 0.9.0" in out, out)
+    check(not m.leftovers(), m.leftovers())
+
+
 def net(manyan, base):
     """The real release: TLC, Apalache, tlc-rs and bbcvc-tla-rs, each on a
     good spec, a violated invariant and a deadlock, with the statuses
@@ -853,7 +884,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
