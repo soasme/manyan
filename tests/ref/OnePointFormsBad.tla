@@ -3,7 +3,7 @@
 EXTENDS Naturals
 VARIABLE x
 Init == x = 0
-Next == \E y : y = x + 1 /\ y < 3 /\ x' = y
+Next == \E y : y = x + 1 /\ y < 3 /\ x' = y'
 Point == \E v : v = x /\ v < 3
 Every == \A v : v = x => v < 2
 Only == (CHOOSE v : v = x) < 3
