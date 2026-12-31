@@ -314,7 +314,7 @@ def main():
             (feature, i), files, results = future.result()
             if n % 20 == 0:
                 print(f"{n} of {len(jobs)} models, {len(found)} kinds of difference, "
-                      f"{len([c for c in cells if cells[c]])} pairs covered", flush=True)
+                      f"{sum(1 for f, m in cells if m in MODES and cells[f, m])} pairs covered", flush=True)
             for mode, exercised, why in results:
                 cells[feature, mode] += exercised
                 if not why:
