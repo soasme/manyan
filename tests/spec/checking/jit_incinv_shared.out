@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv2 is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Up line 9, col 7 to line 9, col 40 of module jit_incinv_shared>
+/\ x = 1
+/\ y = 0
+
+State 3: <Up line 9, col 7 to line 9, col 40 of module jit_incinv_shared>
+/\ x = 2
+/\ y = 0
+
+State 4: <Up line 9, col 7 to line 9, col 40 of module jit_incinv_shared>
+/\ x = 3
+/\ y = 0
+
+11 states generated, 9 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 4.
+exit 12

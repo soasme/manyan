@@ -30702,9 +30702,11 @@ static __attribute__((noinline)) int ly_invariants_lower_now(void) {
     if (i == nconstraints + ninvariants + naction_props) {
         ly_invs_known = 1;
         ly_inv_reads = xcalloc((size_t)(nconstraints + ninvariants) + 1, sizeof *ly_inv_reads);
-        LySeen seen = {0};
-        for (int c = nconstraints; c < nconstraints + ninvariants; c++) ly_inv_reads[c] = ly_vars_read(ly_invs[c], &seen);
-        xfree(seen.at);
+        for (int c = nconstraints; c < nconstraints + ninvariants; c++) {   /* each with its own walk: invariants share the nodes of a definition they call */
+            LySeen seen = {0};
+            ly_inv_reads[c] = ly_vars_read(ly_invs[c], &seen);
+            xfree(seen.at);
+        }
     }
     return ly_invs_known == 1;
 }
