@@ -7,7 +7,7 @@
 \* so is a set that is not a subset's words (Over, of a constant set).
 \* lowered: none given up
 EXTENDS Integers
-VARIABLES s, hi, lo, top, low, tie, over, cur, ok
+VARIABLES s, hi, lo, top, low, tie, over, cur, flt, ok
 Maximum(S) == LET Max[T \in SUBSET S] ==
                     IF T = {} THEN -1
                     ELSE LET n == CHOOSE n \in T : TRUE
@@ -41,7 +41,7 @@ Tie(S) == LET Max[T \in SUBSET S] ==
 \* what the definitions say: the largest or smallest of c and the members
 Ref(S, c) == CHOOSE x \in S \cup {c} : \A y \in S \cup {c} : y <= x
 Floor(S, c) == CHOOSE x \in S \cup {c} : \A y \in S \cup {c} : x <= y
-Init == /\ s = {} /\ hi = -1 /\ lo = 7 /\ top = 2 /\ low = 6 /\ tie = 0 /\ over = 3 /\ cur = -1 /\ ok = TRUE
+Init == /\ s = {} /\ hi = -1 /\ lo = 7 /\ top = 2 /\ low = 6 /\ tie = 0 /\ over = 3 /\ cur = -1 /\ flt = -1 /\ ok = TRUE
 Next == \E i \in 4 .. 8 :
           /\ s' = s \cup {i}
           /\ hi' = Maximum(s \cup {i})
@@ -51,13 +51,15 @@ Next == \E i \in 4 .. 8 :
           /\ tie' = Tie(s \cup {i})
           /\ over' = Maximum({1, 2, 3})
           /\ cur' = Maximum(s)   \* the variable's own words
+          /\ flt' = Maximum({j \in 4 .. 8 : j < i})   \* a set made as it runs: its ids
           /\ ok' = /\ cur' = Ref(s, -1)
+                   /\ flt' = Ref({j \in 4 .. 8 : j < i}, -1)
                    /\ hi' = Ref(s \cup {i}, -1)
                    /\ lo' = Floor(s \cup {i}, 7)
                    /\ top' = Ref(s \cup {i - 4}, 2)
                    /\ low' = Floor(s \cup {i}, 6)
 TypeOK == /\ s \in SUBSET (4 .. 8) /\ hi \in -1 .. 8 /\ lo \in 4 .. 7 /\ top \in 2 .. 8 /\ low \in 4 .. 6
-          /\ tie \in 0 .. 8 /\ over \in 0 .. 8 /\ cur \in -1 .. 8 /\ ok \in BOOLEAN
+          /\ tie \in 0 .. 8 /\ over \in 0 .. 8 /\ cur \in -1 .. 8 /\ flt \in -1 .. 8 /\ ok \in BOOLEAN
 Values == ok /\ over = 3
 ====
 INIT Init
