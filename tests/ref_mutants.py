@@ -410,6 +410,10 @@ MUTANTS = [
      '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
     ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
      '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
+    ("an assumption that denies a claim of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
+     '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S\' p a\' k)', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S\' p a\' k)'),
+    ("an assumption that denies a claim of a recursive set proved only where ref finds it TRUE", 'Manyanlib/Ref/Spec/Report.lean',
+     'a >>= asBool matches .ok false then', 'a >>= asBool matches .ok true then'),
 ]
 
 def failing():

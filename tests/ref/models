@@ -320,6 +320,7 @@ RecursiveUnfixedNotVia
 RecursiveUnfixedGuarded
 RecursiveUnfixedKept
 RecursiveUnfixedKeptBad
+RecursiveUnfixedKeptNeg
 RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
