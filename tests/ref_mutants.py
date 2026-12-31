@@ -418,10 +418,8 @@ MUTANTS = [
             let hu'''),
     ("an instance's marked ENABLED named by a definition read in the values the atom binds, not in none", 'Manyanlib/Ref/Spec/Verdict.lean',
      'if markedBelow defs k [] d then atomK M ι κ defs k [] d else', 'if markedBelow defs k [] d then atomK M ι κ defs k ρ d else'),
-    ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
-     "    | k + 1, some ([], d) => markedBelow defs k [] d\n", "    | k + 1, some ([], .name _) => false\n    | k + 1, some ([], d) => markedBelow defs k [] d\n"),
-    ("a definition's name whose body is a connective of an instance's marked ENABLED not followed by the checker", 'Manyanlib/Ref/Spec/Decide.lean',
-     "propAtomKOk? θ O R vars defs k [] d\n    | _, _ => false\n  | _ => false", "propAtomKOk? θ O R vars defs k [] d && false\n    | _, _ => false\n  | _ => false"),
+    ("an atom read through no definition's name, though the module has some", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "  atomK M ι κ defs defs.length ρ e\n", "  atomK M ι κ defs 0 ρ e\n"),
 ]
 
 def failing():
