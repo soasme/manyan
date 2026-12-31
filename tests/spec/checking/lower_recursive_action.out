@@ -1,0 +1,33 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to access index 2 of tuple
+<<3>>
+which is out of bounds.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 11, column 9 to line 11, column 50 in lower_recursive_action
+1. Line 11, column 9 to line 11, column 36 in lower_recursive_action
+2. Line 11, column 9 to line 11, column 27 in lower_recursive_action
+3. Line 9, column 14 to line 9, column 61 in lower_recursive_action
+4. Line 9, column 30 to line 9, column 60 in lower_recursive_action
+5. Line 9, column 30 to line 9, column 41 in lower_recursive_action
+6. Line 9, column 46 to line 9, column 60 in lower_recursive_action
+7. Line 9, column 14 to line 9, column 61 in lower_recursive_action
+8. Line 9, column 30 to line 9, column 60 in lower_recursive_action
+9. Line 9, column 30 to line 9, column 41 in lower_recursive_action
+10. Line 9, column 46 to line 9, column 60 in lower_recursive_action
+11. Line 9, column 14 to line 9, column 61 in lower_recursive_action
+12. Line 9, column 30 to line 9, column 60 in lower_recursive_action
+13. Line 9, column 30 to line 9, column 41 in lower_recursive_action
+14. Line 9, column 38 to line 9, column 41 in lower_recursive_action
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

@@ -15,4 +15,4 @@ runs:
         path: |
           .obj/tla
           .obj/CommunityModules-*
-        key: tla-tools-${{ runner.os }}-${{ steps.pins.outputs.key }}
+        key: tla-tools-by-rev-${{ runner.os }}-${{ steps.pins.outputs.key }}
