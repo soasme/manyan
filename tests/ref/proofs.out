@@ -333,11 +333,11 @@ invariant ES proved
 deadlock proved
 property Fair proved (tsem, spec)
 BookInstance
-invariant BookG not proved: I!G(x, FALSE) is not of the fragment
+invariant BookG proved
 invariant BookC proved
 invariant BookBA proved
 invariant Weird proved
-invariant Arg not proved: I!K(x) is not of the fragment
+invariant Arg proved
 invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
 invariant Unprimed proved
 invariant Both proved
@@ -347,11 +347,11 @@ invariant Named proved
 invariant Let proved
 invariant LetIn proved
 deadlock proved
-property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
+property AlwaysBookG proved
 property AlwaysBookC proved
 property AlwaysBookBA proved (tsem)
 property AlwaysWeird proved (tsem)
-property AlwaysArg not proved: I!K(x) is not of the fragment
+property AlwaysArg proved
 property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
 property AlwaysUnprimed proved (tsem)
 property AlwaysBoth proved (tsem)
@@ -360,6 +360,26 @@ property AlwaysLambda proved
 property AlwaysNamed proved
 property AlwaysLet proved
 property AlwaysLetIn proved
+BookCall
+invariant Var proved
+invariant Const proved
+invariant ConstTrue proved
+invariant GTrue proved
+invariant GFalse proved
+invariant HAction proved
+invariant HNever proved
+invariant Conn proved
+invariant Name proved
+deadlock proved
+property AlwaysVar proved
+property AlwaysConst proved
+property AlwaysConstTrue proved
+property AlwaysGTrue proved
+property AlwaysGFalse proved
+property AlwaysHAction proved (tsem)
+property AlwaysHNever proved (tsem)
+property AlwaysConn proved
+property AlwaysName proved
 SubsetSet
 invariant Inv proved as written
 invariant Small proved as written

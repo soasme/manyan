@@ -422,6 +422,13 @@ MUTANTS = [
      "    | k + 1, some ([], d) => markedBelow defs k [] d\n", "    | k + 1, some ([], .name _) => false\n    | k + 1, some ([], d) => markedBelow defs k [] d\n"),
     ("a definition's name whose body is a connective of an instance's marked ENABLED not followed by the checker", 'Manyanlib/Ref/Spec/Decide.lean',
      "propAtomKOk? θ O R vars defs k [] d\n    | _, _ => false\n  | _ => false", "propAtomKOk? θ O R vars defs k [] d && false\n    | _, _ => false\n  | _ => false"),
+    ("a call of an instance's operator whose body is its marked ENABLED not followed by the checker", 'Manyanlib/Ref/Spec/Decide.lean',
+     "args.all (core? θ O R) &&\n      match enabledMarks y with", "args.all (core? θ O R) && false &&\n      match enabledMarks y with"),
+    ("the arguments of a call of an instance's operator read without the values the atom binds", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "M.denArgs (M.constScope ι (vals ρ) ++ M.scopeRec (κ ++ M.preludeScope) defs) args", "M.denArgs (M.constScope ι [] ++ M.scopeRec (κ ++ M.preludeScope) defs) args"),
+    ("the variables an instance's operator takes as its own valued by the current state of a call, not by the name's value", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "        | some z => semIn M ι κ defs [] (.name z) m\n        | none => m.cur x,\n      nxt := n }))\n\n/-- What an atom of a temporal formula means as `atomIn` has it, and so too an instance's marked `ENABLED` that a",
+     "        | some z => m.cur z\n        | none => m.cur x,\n      nxt := n }))\n\n/-- What an atom of a temporal formula means as `atomIn` has it, and so too an instance's marked `ENABLED` that a"),
 ]
 
 def failing():
