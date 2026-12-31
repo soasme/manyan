@@ -202,6 +202,10 @@ gave it back.
   fr_kept does. An `=` or `\in` of an atom slot and a constant is decided
   by the slot's rank, each rank's answer kept once found. `=` of values of
   other kinds is veq's, kept by the pair.
+  A successor's invariant that reads none of the variables whose words
+  differ from its state's (compared word for word) is not run: it held at
+  the state ([specs/jit-incinv](../specs/jit-incinv/JitIncInv.tla)). Not
+  with `-continue`, where the state may have had a false one.
 - **Emitting**, as next_emit does. Action properties hold of each step,
   on the state's words and the successor's, or the successor is the
   engine's. A successor whose fingerprint is known is only counted, with
