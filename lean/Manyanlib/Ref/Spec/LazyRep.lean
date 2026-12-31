@@ -828,12 +828,10 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
       ((lazyB? θ O R 1 b && lazyE? θ O (x :: R) ((x, 1) :: Ls) Os d body) ||
        (lazyB? θ O R 2 b && lazyE? θ O (x :: R) ((x, 2) :: Ls) Os d body))
   | .op o args =>
-    (match Os.lookup o with
-      | some (ds, rd) => rd == d && ds.length == args.length &&
-          (args.zip ds).attach.all fun x =>
-            (x.1.2 == 0 && core? θ O R x.1.1 && !opArgLike O x.1.1) ||
-            (x.1.2 != 0 && lazyArg? Ls x.1.1 && lazyE? θ O R Ls Os x.1.2 x.1.1)
-      | none => false) ||
+    (Os.any fun q => q.1 == o && q.2.2 == d && q.2.1.length == args.length &&
+      (args.zip q.2.1).attach.all fun x =>
+        (x.1.2 == 0 && core? θ O R x.1.1 && !opArgLike O x.1.1) ||
+        (x.1.2 != 0 && lazyArg? Ls x.1.1 && lazyE? θ O R Ls Os x.1.2 x.1.1)) ||
     match args with
     | [a, b] => if o == "app" then (lazyE? θ O R Ls Os (d + 1) a && core? θ O R b) || tupleAt? θ O R d a b || recordAt? θ O R d a b
       else if o == "/\\" || o == "\\/" || o == "=>" then lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b
@@ -880,6 +878,162 @@ def CallInv (M : Model U) (Δ : Env) (Ls : List (_root_.String × _root_.Nat)) (
     (Δ₀ : Scope U) : Prop :=
   (∀ q ∈ Os, ρ.lookup q.1 = none ∧ ρ'.lookup q.1 = Δ₀.lookup q.1) ∧
   (∀ p ∈ Ls, ∃ d' ρ₀ e, (ρ.lookup p.1 <|> Δ.lookup p.1) = some (.expr d' ρ₀) ∧ ρ'.lookup p.1 = some (.exp e))
+
+/-- The parameters of an operator read at a depth of at least `1`, each with its depth. -/
+def lazyPs (ps : List _root_.String) (ds : List _root_.Nat) : List (_root_.String × _root_.Nat) :=
+  (ps.zip ds).filter (·.2 != 0)
+
+/-- Whether `q`, an operator of the module `defs` that is not recursive, reads as `q` says, given the operators `Os` its body
+may call: its body is one `lazyE?` reads at the depth of its value, where its parameters read at a depth of at least `1`
+are definitions of that depth, and of `R`, as `LET` binds one. -/
+def opL? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (Ls : List (_root_.String × _root_.Nat)) (Os : List OpL) (q : OpL) : Bool :=
+  match defs.lookup q.1 with
+  | some (ps, body) => !ps.isEmpty && ps.length == q.2.1.length && decide ps.Nodup && !θ.recs q.1 &&
+      lazyE? θ O ((lazyPs ps q.2.1).map (·.1) ++ R) (lazyPs ps q.2.1 ++ Ls) Os q.2.2 body
+  | none => false
+
+/-- Whether each operator of `Os` is as `opL?` has it, given those after it. -/
+def opsL? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (Ls : List (_root_.String × _root_.Nat)) : List OpL → Bool
+  | [] => true
+  | q :: rest => opL? θ O R defs Ls rest q && opsL? θ O R defs Ls rest
+
+/-- Every list of `n` depths of `0`, `1` or `2`. -/
+def depthsFor : _root_.Nat → List (List _root_.Nat)
+  | 0 => [[]]
+  | n + 1 => (depthsFor n).flatMap fun t => [0, 1, 2].map (· :: t)
+
+/-- The operators of the module, each at the depths its body reads at, up to three parameters: in the order of the
+definitions, one that `opL?` accepts of those before it. -/
+def lazyOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (Ls : List (_root_.String × _root_.Nat)) : List OpL :=
+  defs.foldl (fun Os q =>
+    if q.2.1.length ≤ 3 then
+      ((depthsFor q.2.1.length).flatMap fun ds => [0, 1, 2].map fun rd => (q.1, ds, rd)).foldl
+        (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) Os
+    else Os) []
+
+theorem opsL?_lazyOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (Ls : List (_root_.String × _root_.Nat)) : opsL? θ O R defs Ls (lazyOps θ O R defs Ls) = true := by
+  have step : ∀ (cs : List OpL) (acc : List OpL), opsL? θ O R defs Ls acc = true →
+      opsL? θ O R defs Ls (cs.foldl (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) acc) = true := by
+    intro cs
+    induction cs with
+    | nil => exact fun acc h => h
+    | cons c cs ih =>
+      intro acc h
+      rw [List.foldl_cons]
+      apply ih
+      split
+      · rename_i hc; simp only [opsL?, hc, h, Bool.and_self]
+      · exact h
+  have outer : ∀ (ds : List (_root_.String × List _root_.String × Expr)) (acc : List OpL), opsL? θ O R defs Ls acc = true →
+      opsL? θ O R defs Ls (ds.foldl (fun Os q =>
+        if q.2.1.length ≤ 3 then
+          ((depthsFor q.2.1.length).flatMap fun ds => [0, 1, 2].map fun rd => (q.1, ds, rd)).foldl
+            (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) Os
+        else Os) acc) = true := by
+    intro ds
+    induction ds with
+    | nil => exact fun acc h => h
+    | cons q ds ih =>
+      intro acc h
+      rw [List.foldl_cons]
+      apply ih
+      split
+      · exact step _ _ h
+      · exact h
+  exact outer defs [] rfl
+
+/-- An argument that is no operator, read at a depth of at least `1`: ref passes it as an expression, `den` as that
+expression's meaning. -/
+theorem arg_lazy {O' w n} (hw : w.defs = Δ) {ρ : Env} {ρ' : Scope U} {a : Expr}
+    (hn : ∀ g, a = .name g → ∃ d' ρ₀ e, (ρ.lookup g <|> Δ.lookup g) = some (.expr d' ρ₀) ∧ ρ'.lookup g = some (.exp e))
+    (hl : ∀ ps b, a ≠ .lambda ps b) :
+    (tie O' w n).arg ρ a = .expr a ρ ∧ ∀ args, M.denArgs ρ' (a :: args) = .exp (M.den ρ' a) :: M.denArgs ρ' args := by
+  cases a with
+  | name g =>
+    obtain ⟨d', ρ₀, e, h1, h2⟩ := hn g rfl
+    exact ⟨arg_name_expr hw h1 (by intros; nofun), fun args => denArgs_cons_name_exp h2 args⟩
+  | lambda ps b => exact absurd rfl (hl ps b)
+  | _ => exact ⟨by simp [Ctx.arg], fun args => by simp [denArgs]⟩
+
+/-- A call's parameters bound to its arguments as ref binds them and `den` does, in the module's scope `Δ₀` (`hb`): an
+argument read at depth `0` is an expression of the fragment, one read at a greater depth is a definition `EnvRep` knows
+nothing of (`hide`), and an `LRep` where ref evaluates it. -/
+theorem callEnv (hw : w.defs = Δ) {K N n : _root_.Nat} {Om Rm : List _root_.String} {Δ₀ : Scope U}
+    (hb : EnvRep M ι θ Δ w N Om Rm [] Δ₀) {O R : List _root_.String} {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+    ∀ (ps : List _root_.String) (ds : List _root_.Nat) (args : List Expr), ps.Nodup → ps.length = ds.length →
+      args.length = ds.length → (∀ p ∈ ps, p ∉ reserved ∧ p ∉ Om ∧ p ∉ Rm) →
+      (∀ p ∈ args.zip ds, ArgLRep M ι θ Δ w K N O R ρ ρ' p.1 p.2) →
+      EnvRep M ι θ Δ w N Om ((lazyPs ps ds).map (·.1) ++ Rm) (ps.zip (args.map ((tie Oracle.exec w n).arg ρ)) ++ [])
+        (M.bindParams ps (M.denArgs ρ' args) ++ Δ₀) ∧
+      (∀ x, x ∉ ps → (ps.zip (args.map ((tie Oracle.exec w n).arg ρ)) ++ []).lookup x = none ∧
+        (M.bindParams ps (M.denArgs ρ' args) ++ Δ₀).lookup x = Δ₀.lookup x) ∧
+      (∀ p ∈ lazyPs ps ds, ∃ a, (ps.zip (args.map ((tie Oracle.exec w n).arg ρ)) ++ []).lookup p.1 = some (.expr a ρ) ∧
+        (M.bindParams ps (M.denArgs ρ' args) ++ Δ₀).lookup p.1 = some (.exp (M.den ρ' a)) ∧
+        ArgLRep M ι θ Δ w K N O R ρ ρ' a p.2 ∧ p.2 ≠ 0) := by
+  intro ps
+  induction ps with
+  | nil =>
+    intro ds args _ hl1 hl2 _ _
+    obtain rfl : ds = [] := List.length_eq_zero_iff.1 hl1.symm
+    obtain rfl : args = [] := List.length_eq_zero_iff.1 hl2
+    exact ⟨by simpa [lazyPs, bindParams, denArgs] using hb, fun x _ => by simp [bindParams, denArgs], by simp [lazyPs]⟩
+  | cons p ps ih =>
+    intro ds args hnd hl1 hl2 hp ha
+    obtain ⟨d, ds, rfl⟩ : ∃ d ds', ds = d :: ds' := by
+      cases ds with
+      | nil => simp at hl1
+      | cons d ds => exact ⟨d, ds, rfl⟩
+    obtain ⟨a, args, rfl⟩ : ∃ a args', args = a :: args' := by
+      cases args with
+      | nil => simp at hl2
+      | cons a args => exact ⟨a, args, rfl⟩
+    obtain ⟨hpn, hnd'⟩ := List.nodup_cons.1 hnd
+    obtain ⟨hrt, hlk, hlz⟩ := ih ds args hnd' (by simpa using hl1) (by simpa using hl2)
+      (fun q hq => hp q (.tail _ hq)) (fun t ht => ha t (.tail _ ht))
+    have hA := ha (a, d) (List.mem_cons_self ..)
+    obtain ⟨hp0, hpO, hpR⟩ := hp p (.head _)
+    have lazy_mem : ∀ t ∈ lazyPs ps ds, t.1 ∈ ps := fun t ht =>
+      (List.of_mem_zip (List.mem_filter.1 ht).1).1
+    have hpR' : p ∉ (lazyPs ps ds).map (·.1) ++ Rm := fun hm => by
+      rcases List.mem_append.1 hm with hm | hm
+      · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hm; exact hpn (lazy_mem t ht)
+      · exact hpR hm
+    simp only [List.map_cons, List.zip_cons_cons, List.cons_append]
+    by_cases hd : d = 0
+    · subst hd
+      obtain ⟨hc, hl⟩ := hA.1 rfl
+      rw [arg_expr' (O' := Oracle.exec) (n := n) hw hr (fun _ _ _ => hc) hl, denArgs_cons' hr (fun _ _ _ => hc) hl args,
+        bindParams_cons_exp]
+      have hz : lazyPs (p :: ps) (0 :: ds) = lazyPs ps ds := by simp [lazyPs, List.zip_cons_cons, List.filter_cons]
+      rw [hz]
+      refine ⟨.expr hp0 hpR' hc hr hrt, fun x hx => ?_, fun t ht => ?_⟩
+      · have hne : (x == p) = false := by rw [beq_eq_false_iff_ne]; rintro rfl; exact hx (List.mem_cons_self ..)
+        have := hlk x (fun h => hx (.tail _ h))
+        simpa [List.lookup, hne] using this
+      · obtain ⟨a', h1, h2, h3, h4⟩ := hlz t ht
+        have hne : (t.1 == p) = false := by rw [beq_eq_false_iff_ne]; intro h; exact hpn (h ▸ lazy_mem t ht)
+        exact ⟨a', by simpa [List.lookup, hne] using h1, by simpa [List.lookup, hne] using h2, h3, h4⟩
+    · obtain ⟨hnm, hlam, -⟩ := hA.2 hd
+      obtain ⟨e1, e2⟩ := arg_lazy (O' := Oracle.exec) (n := n) hw hnm hlam
+      rw [e1, e2 args, bindParams_cons_exp]
+      have hz : lazyPs (p :: ps) (d :: ds) = (p, d) :: lazyPs ps ds := by
+        simp [lazyPs, List.zip_cons_cons, List.filter_cons, hd]
+      rw [hz]
+      refine ⟨?_, fun x hx => ?_, fun t ht => ?_⟩
+      · exact .hide (x := p) (d := a) (ρ₀ := ρ) (u := M.den ρ' a) hp0 hpO hrt
+      · have hne : (x == p) = false := by rw [beq_eq_false_iff_ne]; rintro rfl; exact hx (List.mem_cons_self ..)
+        have := hlk x (fun h => hx (.tail _ h))
+        simpa [List.lookup, hne] using this
+      · rcases List.mem_cons.1 ht with rfl | ht
+        · exact ⟨a, by simp [List.lookup], by simp [List.lookup], hA, hd⟩
+        · obtain ⟨a', h1, h2, h3, h4⟩ := hlz t ht
+          have hne : (t.1 == p) = false := by rw [beq_eq_false_iff_ne]; intro h; exact hpn (h ▸ lazy_mem t ht)
+          exact ⟨a', by simpa [List.lookup, hne] using h1, by simpa [List.lookup, hne] using h2, h3, h4⟩
 
 section Walk
 variable {Δ : Env} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
@@ -1077,16 +1231,15 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
         simp only [Bool.or_eq_true] at hl
         rcases hl with hcall | hl
         · -- a call of an operator of `Os`
-          rcases hcl : Os.lookup o with _ | ⟨ds, rd⟩
-          · rw [hcl] at hcall; cases hcall
-          rw [hcl] at hcall
-          simp only [Bool.and_eq_true, beq_iff_eq] at hcall
-          obtain ⟨⟨hrd, hlen⟩, harg⟩ := hcall
-          have hmem : (o, (ds, rd)) ∈ Os := mem_of_lookup hcl
+          obtain ⟨q, hmem, hq⟩ := List.any_eq_true.1 hcall
+          simp only [Bool.and_eq_true, beq_iff_eq] at hq
+          obtain ⟨⟨⟨hqo, hrd⟩, hlen⟩, harg⟩ := hq
           rcases hI0 : hI with hnil | ⟨Δ₀, hOs, hρ, hLe⟩
           · rw [hnil] at hmem; cases hmem
           obtain ⟨hn1, hn2⟩ := hρ _ hmem
-          subst hrd
+          obtain ⟨q1, ds, rd⟩ := q
+          simp only at hqo hrd hlen
+          subst hqo hrd
           refine hOs _ hmem K n σ m O R ρ ρ' args hr hn1 hn2 hlen.symm ?_ hnK hKN hs v ev
           intro p hp
           have hp' := List.all_eq_true.1 harg ⟨p, hp⟩ (List.mem_attach _ _)
@@ -1274,6 +1427,118 @@ theorem lazyE_sound (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String 
 
 end Walk
 
+theorem den_name_exp {ρ : Scope U} {x : _root_.String} {e : Exp U} (hl : ρ.lookup x = some (.exp e)) :
+    M.den ρ (.name x) = e := by simp [den, hl]
+
+theorem den_name_eq {ρ ρ' : Scope U} {x : _root_.String} (hl : ρ.lookup x = ρ'.lookup x) :
+    M.den ρ (.name x) = M.den ρ' (.name x) := by simp only [den, hl]
+
+omit M in
+/-- A name is read as its binding, wherever two environments bind it alike. -/
+theorem ev_name_congr {w : World} {n : _root_.Nat} {σ : St} {ρ₁ ρ₂ : Env} {x : _root_.String}
+    (h : ρ₁.lookup x = ρ₂.lookup x) : (tie Oracle.exec w n).ev σ ρ₁ (.name x) = (tie Oracle.exec w n).ev σ ρ₂ (.name x) := by
+  cases n with
+  | zero => rfl
+  | succ i => rw [ev_succ, ev_succ]; simp only [Ctx.eval, lookup_eq, h]
+
+/-- Each operator `opsL?` accepts is one of the module. -/
+theorem opsL?_defs {θ : Kinds} {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
+    {Ls : List (_root_.String × _root_.Nat)} :
+    ∀ {Os : List OpL}, opsL? θ O R defs Ls Os = true → ∀ q ∈ Os, q.1 ∈ defs.map (·.1)
+  | [], _, q, hq => by cases hq
+  | q₀ :: rest, h, q, hq => by
+    simp only [opsL?, Bool.and_eq_true] at h
+    rcases List.mem_cons.1 hq with rfl | hq
+    · simp only [opL?] at h
+      rcases hl : defs.lookup q.1 with _ | e
+      · rw [hl] at h; cases h.1
+      · exact List.mem_map.2 ⟨(q.1, e), mem_of_lookup hl, rfl⟩
+    · exact opsL?_defs h.2 q hq
+
+/-- The operators `opsL?` accepts are `OpsLRep`: each reads its body in the module's scope, by induction on the operators it
+may call. -/
+theorem opsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
+    {Ls : List (_root_.String × _root_.Nat)} (h : M.Axioms) (hι : M.Fresh ι) (mo : ModOk θ Γ defs vars S Rs)
+    (hΓw : ∀ p ∈ Γ, M.Wf ι p.2) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+    (hE : EnabledOk M ι θ w.defs w) {N : _root_.Nat}
+    (hLd : ∀ p ∈ Ls, p.1 ∈ defs.map (·.1)) (hD : DefsLRep M ι Γ defs w Ls)
+    (hLe : ∀ p ∈ Ls, ∃ d' ρ₀ e, (([] : Env).lookup p.1 <|> w.defs.lookup p.1) = some (.expr d' ρ₀) ∧
+      (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs).lookup p.1 = some (.exp e)) :
+    ∀ Os : List OpL, opsL? θ (opsOf defs S) Rs defs Ls Os = true →
+      OpsLRep M ι θ w.defs w N (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) Os := by
+  intro Os
+  induction Os with
+  | nil => exact fun _ q hq => by cases hq
+  | cons q rest ih =>
+    intro hL
+    have hLs := hL
+    simp only [opsL?, Bool.and_eq_true] at hL
+    obtain ⟨hq, hrest⟩ := hL
+    have ih' := ih hrest
+    intro q' hq'
+    refine (List.mem_cons.1 hq').elim (fun e => ?_) (fun hq'' => ih' q' hq'')
+    subst e
+    intro K n σ m O R ρ ρ' args hr h1 h2 hlen hargs hnK hKN hs v ev
+    obtain ⟨q1, ds, rd⟩ := q'
+    simp only at h1 h2 hlen hargs ev ⊢
+    simp only [opL?] at hq
+    rcases hlk : defs.lookup q1 with _ | ⟨ps, body⟩
+    · rw [hlk] at hq; cases hq
+    rw [hlk] at hq
+    simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, decide_eq_true_eq, Bool.not_eq_eq_eq_not,
+      Bool.not_true, List.isEmpty_eq_false_iff, ne_eq] at hq
+    obtain ⟨⟨⟨⟨hps, hpl⟩, hnd⟩, hrec⟩, hbody⟩ := hq
+    have hmem : (q1, ps, body) ∈ defs := mem_of_lookup hlk
+    obtain ⟨hlkΔ, G, hlkΔ₀, hG⟩ := mo.lookup_op (M := M) hmem hps hrec (M.constScope ι Γ ++ M.preludeScope)
+    have hlkw : w.defs.lookup q1 = some (.op ps body []) := by rw [hwd, hlkΔ]
+    have hΔ := (mo.defsRep (M := M) (ι := ι) hΓw (N := N)).congr fun x => (hwd x).symm
+    have hb := EnvRep.nil (w := w) hΔ
+    have hops : ∀ x ∈ opsOf defs S, x ∈ defs.map (·.1) := fun x hx => by
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact List.mem_map_of_mem (List.mem_filter.1 hq).1
+    have hpar : ∀ p ∈ ps, p ∉ reserved ∧ p ∉ opsOf defs S ∧ p ∉ Rs := fun p hp =>
+      ⟨((mo.hr _ hmem).2 p hp).1, fun ho => mo.hpa _ hmem p hp (hops p ho), ((mo.hr _ hmem).2 p hp).2⟩
+    have hnp : ∀ x ∈ defs.map (·.1), x ∉ ps := fun x hx hxp => mo.hpa _ hmem x hxp hx
+    obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
+    refine LRep.canon h ?_
+    obtain ⟨hrb, hlkb, hlzb⟩ := callEnv (K := K) (n := j) (w := w) (M := M) (ι := ι) (θ := θ) rfl hb hr ps ds args hnd
+      (by simpa using hpl) hlen hpar hargs
+    simp only [Ctx.eval] at e5
+    have hlkc : (tie Oracle.exec w j).lookup ρ q1 = some (.op ps body []) := by
+      rw [lookup_eq, h1]; simpa using hlkw
+    unfold Ctx.op at e5
+    rw [hlkc] at e5
+    simp only [show (ps.length != args.length) = false by simp [hpl, hlen], Bool.false_eq_true, ↓reduceIte] at e5
+    have hden : M.den ρ' (.op q1 args) = M.den (M.bindParams ps (M.denArgs ρ' args) ++ M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) body := by
+      rw [den, h2, hlkΔ₀]; exact hG _
+    rw [hden]
+    refine lazyE_rep (w := w) rfl (by rw [hwv]; exact mo.hv) hE h hι body rd j K N hs hrb ?_ ?_ (by omega) hKN hbody e5
+    · intro p hp n' σ' m' hn' hs' v' ev'
+      rcases List.mem_append.1 hp with hp | hp
+      · obtain ⟨a, hl1, hl2, hA, hne⟩ := hlzb p hp
+        cases n' with
+        | zero => exact absurd ev' ev_zero
+        | succ i =>
+          rw [ev_succ] at ev'
+          simp only [Ctx.eval, lookup_eq, hl1, Option.some_or] at ev'
+          obtain ⟨v₁, e₁, e₂⟩ := bind_ok ev'
+          cases e₂
+          rw [den_name_exp hl2]
+          exact ((hA.2 hne).2.2 i σ' m' (by omega) hs' v₁ e₁).canon h
+      · obtain ⟨hn1, hn2⟩ := hlkb p.1 (hnp _ (hLd p hp))
+        rw [ev_name_congr (ρ₂ := []) (by rw [hn1]; rfl)] at ev'
+        rw [den_name_eq (ρ' := M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) hn2]
+        exact hD p hp n' K σ' m' hn' hs' v' ev'
+    · by_cases hr0 : rest = []
+      · exact .inl hr0
+      refine .inr ⟨_, ih', fun q'' hq'' => hlkb q''.1 (hnp _ (opsL?_defs hrest q'' hq'')), fun p hp => ?_⟩
+      rcases List.mem_append.1 hp with hp | hp
+      · obtain ⟨a, hl1, hl2, -⟩ := hlzb p hp
+        exact ⟨a, ρ, _, by rw [hl1]; rfl, hl2⟩
+      · obtain ⟨hn1, hn2⟩ := hlkb p.1 (hnp _ (hLd p hp))
+        obtain ⟨d', ρ₀, e, h1', h2'⟩ := hLe p hp
+        exact ⟨d', ρ₀, e, by rw [hn1]; simpa using h1', by rw [hn2]; exact h2'⟩
+
 /-! ## The headline: an assumption `lazyE?` reads -/
 
 /-- The definitions `x == [i \in S |-> e]` (of `fcnE?`) and the recursive functions over `Nat` (`natRecL?`), the walk
@@ -1292,6 +1557,27 @@ theorem defsL?_lazyDefs (θ : Kinds) (O R : List _root_.String) (defs : List (_r
   · exact .inl hp2
   · exact .inr (List.any_eq_true.2 ⟨q, hq, by simp [hp1, hp2]⟩)
 
+/-- The definitions `lazyDefs` has are the module's, each an expression there, in ref's scope and the module's. -/
+theorem lazyDefs_facts {θ : Kinds} {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs O R : List _root_.String}
+    (mo : ModOk θ Γ defs vars S Rs) {w : World}
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (ι : _root_.String → U) :
+    (∀ p ∈ lazyDefs θ O R defs, p.1 ∈ defs.map (·.1)) ∧
+    ∀ p ∈ lazyDefs θ O R defs, ∃ d' ρ₀ e, (([] : Env).lookup p.1 <|> w.defs.lookup p.1) = some (.expr d' ρ₀) ∧
+      (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs).lookup p.1 = some (.exp e) := by
+  have key : ∀ p ∈ lazyDefs θ O R defs, ∃ d, (p.1, [], d) ∈ defs := by
+    intro p hp
+    simp only [lazyDefs, List.mem_map, List.mem_filter, Bool.and_eq_true] at hp
+    obtain ⟨⟨y, ps, d⟩, ⟨hq, hq1, -⟩, rfl⟩ := hp
+    obtain rfl : ps = [] := List.isEmpty_iff.1 hq1
+    exact ⟨d, hq⟩
+  refine ⟨fun p hp => ?_, fun p hp => ?_⟩
+  · obtain ⟨d, hd⟩ := key p hp
+    exact List.mem_map.2 ⟨_, hd, rfl⟩
+  · obtain ⟨d, hd⟩ := key p hp
+    obtain ⟨h1, Δ₀, h2, -⟩ := mo.lookup_def (M := M) hd (M.constScope ι Γ ++ M.preludeScope)
+    exact ⟨d, [], _, by simp [hwd, h1], h2⟩
+
 universe u in
 /-- Where `ref model` finds an assumption of a module TRUE or FALSE, of such a configuration, and the checkers find
 the module of the fragment and the assumption one `lazyE?` reads (functions kept unevaluated, applied, `EXCEPT`ed,
@@ -1306,7 +1592,11 @@ theorem model_assume_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
     {a : Expr} (ha : lazyE? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
       (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
-        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) [] 0 a = true)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (lazyOps θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
+        (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+          (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))) 0 a = true)
     {n : _root_.Nat} {b : Bool} (ev : ((tie Oracle.exec w n).ev .empty [] a >>= asBool) = .ok b) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
@@ -1321,7 +1611,25 @@ theorem model_assume_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) hM hι mo hΓw hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) (defsL?_lazyDefs θ _ Rs _)
   have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hv]; exact mo.hv
-  exact holds_of_rep (lazyE_rep (w := w) rfl hv' (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) hM hι a 0 n n n (stRep_state (vars := m.vars) fun _ h => by cases h) hr (fun p hp n' σ m => hD p hp n' n σ m) (.inl rfl)
+  have hE : EnabledOk M ι θ w.defs w := enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2
+  obtain ⟨hLd, hLe⟩ := lazyDefs_facts (M := M) (O := opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) (R := Rs) mo hwd ι
+  have hOk := opsL?_lazyOps θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+    (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
+    (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+  generalize lazyOps θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+    (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
+    (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) = Os at ha hOk
+  have hI : Os = [] ∨ ∃ Δ₀, OpsLRep M ι θ w.defs w n Δ₀ Os ∧ CallInv M w.defs
+      (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Os []
+      (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Δ₀ := by
+    by_cases h0 : Os = []
+    · exact .inl h0
+    exact .inr ⟨_, opsLRep_of_check hM hι mo hΓw hwd hv hE hLd hD hLe _ hOk, fun q hq => ⟨rfl, rfl⟩, hLe⟩
+  exact holds_of_rep (lazyE_rep (w := w) rfl hv' hE hM hι a 0 n n n (stRep_state (vars := m.vars) fun _ h => by cases h) hr (fun p hp n' σ m => hD p hp n' n σ m) hI
     (Nat.le_refl _) (Nat.le_refl _) ha ev).rep
 
 /-! ## The headline for an invariant `lazyE?` reads -/

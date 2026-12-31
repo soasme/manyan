@@ -807,6 +807,37 @@ theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_
     simp only [List.lookup, this]
   · exact absurd rfl hps
 
+/-- An operator that is not recursive: ref reads its name as the operator, and the module's scope gives it its body's
+meaning of its arguments, in a scope that agrees with the module's on what the body mentions. -/
+theorem ModOk.lookup_op {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : _root_.String} {ps : List _root_.String} {d : Expr}
+    (hq : (y, ps, d) ∈ defs) (hps : ps ≠ []) (hrec : θ.recs y = false) (κ : Scope U) :
+    (modWorld Γ defs vars).defs.lookup y = some (.op ps d []) ∧
+      ∃ G, (M.scopeRec κ defs).lookup y = some (.op G) ∧ ∀ as, G as = M.den (M.bindParams ps as ++ M.scopeRec κ defs) d := by
+  have hg : Γ.lookup y = none := lookup_of_not_mem fun h => by
+    obtain ⟨p, hp, e⟩ := List.mem_map.1 h
+    exact (mo.hΓ p hp).2.1 (e ▸ List.mem_map_of_mem (f := (·.1)) hq)
+  refine ⟨?_, ?_⟩
+  · rw [modWorld, List.lookup_append, constEnv, lookup_map_snd _ y Γ, hg, defsEnv_some mo.hn hq]
+    cases ps with
+    | nil => exact absurd rfl hps
+    | cons => rfl
+  rcases (M.built_scopeRec (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) κ defs mo.hm mo.hpa).find hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
+    ⟨-, -, -, -, -, -, -, -, hθ, -⟩
+  · have hn' := hsplit ▸ mo.hn
+    simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
+    have ha : Agree ρ (M.scopeRec κ defs) d := fun x hx => by
+      rw [hrest.lookup fun h => hmq x (.tail _ h) hx]
+      have : (x == y) = false := by
+        rw [beq_eq_false_iff_ne]; rintro rfl; exact hmq _ (.head _) hx
+      simp only [List.lookup, this]
+    refine ⟨fun as => M.den (M.bindParams ps as ++ ρ) d, ?_, fun as => den_agree d (ha.append _)⟩
+    rw [hrest.lookup hn'.2.1.1]
+    cases ps with
+    | nil => exact absurd rfl hps
+    | cons => simp [List.lookup, plainMeaning]
+  · exact absurd hθ.1 (by simp [hrec])
+
 /-- Where ref gives a value of an expression of the fragment at a step
 from `s` to `t`, or in `s` alone, in a module of definitions `defs` and variables `vars`,
 its constants of values `Γ`, every model of TLAPS's axioms gives the
