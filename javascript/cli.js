@@ -6,8 +6,11 @@
 // The conformance suite runs it as an engine (make test-javascript).
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { run } from "./index.js";
+
+// The path from top, with the / that engine.js splits on.
+const from = (top, path) => relative(top, path).split(sep).join("/");
 
 // The files under dir, by path from the top; a link is followed where follow is set.
 function walk(dir, top, files = {}, follow = false) {
@@ -15,7 +18,7 @@ function walk(dir, top, files = {}, follow = false) {
     const path = join(dir, entry.name);
     const kind = follow && entry.isSymbolicLink() ? statSync(path, { throwIfNoEntry: false }) : entry;
     if (kind?.isDirectory()) walk(path, top, files, follow);
-    else if (kind?.isFile()) files[relative(top, path)] = readFileSync(path);
+    else if (kind?.isFile()) files[from(top, path)] = readFileSync(path);
   }
   return files;
 }
@@ -31,11 +34,11 @@ for (let d = here, up; ; d = up) {
   if (existsSync(join(d, "tlasm.json"))) projects.push(d);
   if ((up = dirname(d)) === d) break;
 }
-const top = projects.at(-1) ?? here, dir = relative(top, here);
+const top = projects.at(-1) ?? here, dir = from(top, here);
 
 const given = walk(here, top), stdin = input();
 for (const p of projects) {
-  given[relative(top, join(p, "tlasm.json"))] = readFileSync(join(p, "tlasm.json"));
+  given[from(top, join(p, "tlasm.json"))] = readFileSync(join(p, "tlasm.json"));
   if (existsSync(join(p, "tlasm_modules"))) walk(join(p, "tlasm_modules"), top, given, true);
 }
 const { status, output, files } = await run(process.argv.slice(2), { files: given, stdin, dir });
