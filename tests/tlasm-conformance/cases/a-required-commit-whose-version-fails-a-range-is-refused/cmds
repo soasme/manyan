@@ -1,0 +1,3 @@
+fail lock
+sh cp $CASE/variants/commit.json tlasm.json
+fail lock
