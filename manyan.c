@@ -2123,9 +2123,10 @@ struct Env {
    instantiation, where the substitutions are evaluated. */
 /* kept: the values of the substitutions in the state whose values are
    in state, as TLC keeps a LazyValue, for the search's scratch arena
-   while it is not reset (resets). */
+   while no arena is reset (frees). Who keeps one says so (held_by): no
+   region around it closes then, so no address in state is another's. */
 /* Values kept for a state: its variables' values when they were computed. */
-typedef struct { Value **state, **vals; unsigned resets; } Values;
+typedef struct { Value **state, **vals; unsigned frees; } Values;
 
 struct Inst {
     Def *def;
@@ -14257,9 +14258,9 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
     if (!holder) return eval(x, outer);
     read_state();
     Values *k = holder == id ? &id->kept_at[shifted] : &in->kept;
-    if (!k->state || k->resets != scratch_resets || memcmp(k->state, cur_state, sizeof(Value *) * (size_t)nvars)) {
+    if (!k->state || k->frees != value_frees || memcmp(k->state, cur_state, sizeof(Value *) * (size_t)nvars)) {
         held_by(holder);
-        k->resets = scratch_resets;
+        k->frees = value_frees;
         k->state = NEWN(Value *, nvars);
         memcpy(k->state, cur_state, sizeof(Value *) * (size_t)nvars);
         k->vals = NEWN(Value *, id->nsubst);
@@ -16315,13 +16316,13 @@ static Value *state_def(Def *d) {
         return def_body_value(d);
     read_state();
     Values *k = &d->kept_at[shifted];
-    if (k->state && k->resets == scratch_resets && !memcmp(k->state, cur_state, sizeof(Value *) * (size_t)nvars))
+    if (k->state && k->frees == value_frees && !memcmp(k->state, cur_state, sizeof(Value *) * (size_t)nvars))
         return k->vals[0];
     unsigned long seen = effects;
     Value *v = def_body_value(d);
     if (effects != seen) return v;
     held_by(d);
-    k->resets = scratch_resets;
+    k->frees = value_frees;
     k->state = memcpy(NEWN(Value *, nvars), cur_state, sizeof(Value *) * (size_t)nvars);
     k->vals = NEWN(Value *, 1);
     return k->vals[0] = v;
