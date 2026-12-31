@@ -515,6 +515,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: make test-javascript
+      - name: test.mjs 60 times, for the crash of Node 24 (#1896)
+        run: cd javascript && for i in $(seq 60); do node test.mjs > /tmp/test.log 2>&1 || { cat /tmp/test.log; exit 1; }; done
+      - name: on Node 24, no WebAssembly code GC, in the Workers either (#1896)
+        run: cd javascript && node --trace-wasm-code-gc test.mjs > /tmp/gc.log 2>&1 && ! grep -m5 '\[wasm-gc\]' /tmp/gc.log
       # test.mjs segfaults now and then (#1896): take the stack. V8 raises
       # SIGSEGV for some WebAssembly traps itself, so each is passed on, and
       # the last one printed is what ended the process.

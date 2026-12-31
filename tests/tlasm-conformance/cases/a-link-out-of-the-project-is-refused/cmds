@@ -1,0 +1,3 @@
+sh mkdir tlasm_modules ../outside
+sh ln -s ../../outside/x.tla tlasm_modules/Out.tla
+fail sync

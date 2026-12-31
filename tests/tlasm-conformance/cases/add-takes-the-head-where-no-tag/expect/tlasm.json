@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "seqs": {
+      "git": "@REPO:seqs@",
+      "commit": "@COMMIT:seqs:HEAD@"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "p": {
+      "git": "@REPO:p@",
+      "tag": "v1.0.0"
+    }
+  },
+  "packages": {
+    "p": {
+      "git": "@REPO:p@",
+      "commit": "@COMMIT:p:v1.0.0@",
+      "tag": "v1.0.0",
+      "files": ["A.tla","lib/over.jar"],
+      "hash": "sha256:adc2aa7c0df08548b68a339f223045e927aa0c713a1573de10549a6533a67d2e"
+    }
+  }
+}

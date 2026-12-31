@@ -1,12 +1,14 @@
-\* options: -coverage 60
-\* -coverage of an instance's specification: as TLC, its initial predicate
-\* is <Init ...> with the INSTANCE statement as its location, not the name
-\* of the specification.
 ---- MODULE coverage_instance_spec ----
+\* options: -coverage 1
+\* A SPECIFICATION reached through INSTANCE with parameters: TLC heads both
+\* actions with the whole statement, naming neither
+VARIABLE y
+---- MODULE Inner ----
 EXTENDS Naturals
-VARIABLE n
-I == INSTANCE CoverageHeaders
-Spec == I!Spec
+VARIABLE v
+Spec == (v = 0) /\ [][v' = (v + 1) % 3]_v
 ====
-SPECIFICATION Spec
-CHECK_DEADLOCK FALSE
+I(w) == INSTANCE Inner WITH v <- w
+Whole == I(y)!Spec
+====
+SPECIFICATION Whole
