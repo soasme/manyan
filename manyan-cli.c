@@ -3897,7 +3897,7 @@ static RegList reg_list(const char *dir) {
     if (reg_flag) reg_add_commas(&l, reg_flag);
     else if (env && *env) reg_add_commas(&l, env);
     if (reg_flag || (env && *env)) return l;
-    char *root = manyan_tlasm_root(dir), *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
+    char *root = cli_tlasm_root(dir), *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
     if (!text) return l;
     CliJson *m = tl_parse(text, path), *one = cli_json_get(m, "registry"), *all = cli_json_get(m, "registries");
     if (one && all) tl_die("%s: it has both \"registry\" and \"registries\"", path);
@@ -4159,7 +4159,7 @@ static const char *reg_latest(CliJson *j, const char *name) {
 
 /* The registry the lock of the project at dir has for name, or NULL. */
 static const char *reg_locked(const char *dir, const char *name) {
-    char *root = dir ? manyan_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.lock", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
+    char *root = dir ? cli_tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.lock", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
     return text ? cli_json_str(cli_json_get(cli_json_get(tl_parse(text, path), "backends"), name), "registry") : NULL;
 }
 
