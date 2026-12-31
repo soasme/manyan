@@ -4111,7 +4111,7 @@ static const char *unicode_symbols[][2] = {
 static int backslash_op(const char *s, int n);
 static int is_keyword(const char *s, int len) {
     for (int i = 0; keywords[i]; i++)
-        if ((int)strlen(keywords[i]) == len && memcmp(keywords[i], s, (size_t)len) == 0) return 1;
+        if (keywords[i][0] == s[0] && (int)strlen(keywords[i]) == len && memcmp(keywords[i], s, (size_t)len) == 0) return 1;
     return 0;
 }
 
@@ -4324,6 +4324,7 @@ static Tok *lex(const char *src, const char *file, int *count) {
             t->kind = T_OP;
         } else {
             for (int i = 0; symbols[i]; i++) {
+                if (symbols[i][0] != s[0]) continue;
                 int l = (int)strlen(symbols[i]);
                 if (strncmp(s, symbols[i], (size_t)l) == 0) { len = l; break; }
             }
@@ -4605,14 +4606,24 @@ static const OpInfo *fmt_op_info(int op_id, int fix) {
     return NULL;
 }
 
+static int *op_memo, nop_memo;   /* op_info by token and fix: 0 not looked up yet, 1 none, else the entry + 2 */
+
 static const OpInfo *op_info(Tok *t, int fix) {
     if (t->kind != T_OP && t->kind != T_KW) return NULL;
-    int id = canonical(t->id);
-    const char *name = S(id);
-    if (fix == PREFIX && strcmp(name, "-") == 0) name = "-.";
-    for (int i = 0; op_table[i].name; i++)
-        if (op_table[i].fix == fix && strcmp(op_table[i].name, name) == 0) return &op_table[i];
-    return NULL;
+    int k = t->id * 3 + fix, *m;
+    if (k >= nop_memo) {
+        int n = k + 1 > 2 * nop_memo ? k + 1 : 2 * nop_memo;
+        op_memo = xrealloc(op_memo, sizeof *op_memo * (size_t)n);
+        memset(op_memo + nop_memo, 0, sizeof *op_memo * (size_t)(n - nop_memo)), nop_memo = n;
+    }
+    if (!*(m = &op_memo[k])) {
+        const char *name = S(canonical(t->id));
+        if (fix == PREFIX && strcmp(name, "-") == 0) name = "-.";
+        *m = 1;
+        for (int i = 0; op_table[i].name && *m == 1; i++)
+            if (op_table[i].fix == fix && strcmp(op_table[i].name, name) == 0) *m = i + 2;
+    }
+    return *m > 1 ? &op_table[*m - 2] : NULL;
 }
 
 static Expr *parse_expr(void);
@@ -56429,6 +56440,7 @@ static void reset_check(void) {
     if (user_file) fclose(user_file);
     if (dump_file) fclose(dump_file);
 #define Z(x) memset(&(x), 0, sizeof(x))
+    Z(op_memo); Z(nop_memo);
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
