@@ -42245,11 +42245,11 @@ static int holds_from(Expr *e, Ctx c, int s, Value **next) {
    Any other a is evaluated: Next /\ P is a strengthened Next. */
 static int enabled_recorded(Expr *a, Ctx c) {
     if (enabled_at < 0 || enabled_at >= edges_whole || cur_state != enabled_cur || c.inst || !next_expr) return -1;
-    if (nconstraints || naction_constraints || npicked_explored || simulating || coverage >= 0 || expr_scan(a) & (SCAN_IMPURE | SCAN_PRINTS)) return -1;
-    Edges *r = &state_edges[enabled_at];
     int angle = a->kind == X_ANGLEACT;
     Expr *call = angle ? a->args[0] : a;
     if (call->kind != K_CALL || call->n || call->def->replacement || call->def->kind != D_OP || call->def->native || call->def->nparams) return -1;
+    if (nconstraints || naction_constraints || npicked_explored || simulating || coverage >= 0 || expr_scan(a) & (SCAN_IMPURE | SCAN_PRINTS)) return -1;
+    Edges *r = &state_edges[enabled_at];
     if (next_named() && call->def == next_expr->def) {
         if (!angle) return r->nedges > 0;
         if (nsymmetry || view_expr) return -1;   /* a step goes to the state kept for its permutation or view */

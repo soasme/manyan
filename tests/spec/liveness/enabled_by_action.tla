@@ -8,8 +8,8 @@ A == x = 0 /\ x' = 1
 B == x = 0 /\ x' = 1
 C == x = 1 /\ x' = 2
 Next == A \/ B \/ C
-Spec == Init /\ [][Next]_x
-Both == [](x = 0 => ENABLED A /\ ENABLED B)
+Spec == Init /\ [][Next]_x /\ WF_x(Next)
+Both == <>(x = 0 /\ ENABLED A /\ ENABLED B)
 ====
 SPECIFICATION Spec
 PROPERTY Both
