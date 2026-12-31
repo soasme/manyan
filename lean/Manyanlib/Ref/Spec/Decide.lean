@@ -2143,12 +2143,11 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
 
-/-- Whether the definitions a module's claims reach have an `ENABLED` and no recursive function or operator:
-`ENABLED` is then of the fragment (`Core.enabled`, `Kinds.flat`). A recursive function no claim reaches is
+/-- Whether the definitions a module's claims reach have an `ENABLED` and no recursive function: `ENABLED` is then of the
+fragment (`Core.enabled`, `Kinds.flat`), a recursive operator or not. A recursive function no claim reaches is
 kept unread (`setsOf`), as a definition outside the fragment is. -/
-def flatOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
+def flatOf (reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
   (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
-  defs.all (fun q => !recsOf defs q.1) &&
   reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
 
 /-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
@@ -2608,7 +2607,7 @@ def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _roo
   let reached := reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
       cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
       m.assumes.map fun a => ("$assume", [], a)
-  { kindsOf reached with recursive := recsOf defs, flat := flatOf defs reached }
+  { kindsOf reached with recursive := recsOf defs, flat := flatOf reached }
 
 /-- The order, sets and opaque definitions the `model_` theorems above
 take, where the module (flattened, as `ref model` reads it) and the
