@@ -106,7 +106,8 @@ struct ManyanCompNode {
     int (*rank_id)(void *layout, int id); int (*rank_put)(void *layout, int id); \
     void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
     void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is); \
-    int64_t (*count)(void *ln); int64_t (*eval)(void *ln, const int64_t *key); int64_t (*read)(void *ln, uint64_t *w, int64_t at);
+    int64_t (*count)(void *ln); int64_t (*eval)(void *ln, const int64_t *key); int64_t (*read)(void *ln, uint64_t *w, int64_t at); \
+    void (*begin)(void); void (*init_pass)(uint64_t h, const int64_t *ix);
 
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
 
@@ -118,6 +119,18 @@ void manyan_comp_unit_free(ManyanCompUnit *_Owned _Nullable u);   /* one not bui
    statement it does not write is the checker's, through the api's gen. */
 int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
 int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
+/* A table of Init's packed values for one variable (specs/init-enum): n
+   values, each nw words. */
+typedef struct { int var; int64_t n, nw; } ManyanCompInitTab;
+/* Writes the function name(from, W, H), W[k] and H[k] the table k's words and
+   hashes, as int64_t name(int64_t from, uint64_t *const *W, uint64_t *const *H): it counts Init's candidates from the
+   from-th on, the first table's index outermost, running the checks check[0 .. nfilt) (the filters: a false one drops the
+   candidate) and the rest (an invariant: false is the checker's to say) of
+   each on the words of the tables' values, as functions inv<i> written before; for a candidate
+   that passes it calls the api's init_pass with its fingerprint, the fold of its variables' hashes in
+   the order they are declared, and the tables' indexes. It returns the candidates
+   counted. 1; 0, writing nothing, out of memory or tables that do not fit. */
+int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(ntab) tab, int ntab, const int *__counted_by(ncheck) check, int ncheck, int nfilt, const char *__null_terminated name);
 /* T, the checker's nodes the code names, as integers (uintptr_t): at least n. */
 typedef struct { size_t n; uintptr_t *_Owned _Nullable __counted_by(n) t; } ManyanCompTable;
 

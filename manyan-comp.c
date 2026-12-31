@@ -900,6 +900,54 @@ int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n)
     return 0;
 }
 
+/* Init's count, from the candidate `from` (manyan_comp_init). */
+int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(ntab) tab, int ntab, const int *__counted_by(ncheck) check, int ncheck, int nfilt, const char *__null_terminated name) {
+    if (ntab < 1 || ntab != u->nvars || nfilt < 0 || nfilt > ncheck) return 0;
+    int64_t total = 1;
+    char *_Owned _Nullable seen = calloc((size_t)ntab, 1);
+    if (!seen) return 0;
+    for (int k = 0; k < ntab; k++) {
+        int v = tab[k].var;
+        if (v < 0 || v >= ntab || seen[v] || tab[k].n < 1 || tab[k].nw < 0 || total > INT64_MAX / tab[k].n) { free(seen); return 0; }
+        seen[v] = 1, total *= tab[k].n;
+    }
+    free(seen);
+    size_t ncode = u->code.n;
+    Text t = {0};
+    put(&t, "int64_t %s(int64_t from, uint64_t *const *W, uint64_t *const *H) {\n", name);
+    put(&t, "static const int64_t N[%d] = {", ntab);
+    for (int k = 0; k < ntab; k++) put(&t, "%lldLL,", (long long)tab[k].n);
+    put(&t, "}, NW[%d] = {", ntab);
+    for (int k = 0; k < ntab; k++) put(&t, "%lldLL,", (long long)tab[k].nw);
+    put(&t, "};\nstatic const int V[%d] = {", ntab);
+    for (int k = 0; k < ntab; k++) put(&t, "%d,", tab[k].var);
+    int last = ntab - 1;
+    put(&t, "};\nint64_t ix[%d], c = from, done = 0;\nif (from >= %lldLL) return 0;\n"
+            "for (int k = %d; k >= 0; k--) ix[k] = c %% N[k], c /= N[k];\n"
+            "for (int k = 0; k < %d; k++) CUR(V[k]) = W[k] + ix[k] * NW[k];\nfor (;;) {\n"
+            "for (; ix[%d] < N[%d]; ix[%d]++) {\nCUR(V[%d]) = W[%d] + ix[%d] * NW[%d];\nA->begin();\ndone++;\n",
+        ntab, (long long)total, last, ntab, last, last, last, last, last, last, last);
+    for (int i = 0; i < ncheck; i++) {
+        put(&u->protos, "int inv%d(void);\n", check[i]);
+        if (i < nfilt) put(&t, "if (!inv%d()) continue;\n", check[i]);
+        else put(&t, "if (!inv%d()) A->fail();\n", check[i]);
+    }
+    put(&t, "{\nuint64_t h = 0;\n");
+    for (int v = 0; v < ntab; v++)
+        for (int k = 0; k < ntab; k++)
+            if (tab[k].var == v) put(&t, "h = FMIX(h + H[%d][ix[%d]]);\n", k, k);
+    put(&t, "A->init_pass(h, ix);\n}\n}\nix[%d] = 0;\nint k = %d;\nwhile (k >= 0 && ++ix[k] == N[k]) ix[k] = 0, k--;\nif (k < 0) break;\n"
+            "for (int j = 0; j < %d; j++) CUR(V[j]) = W[j] + ix[j] * NW[j];\n}\nreturn done;\n}\n",
+        last, last - 1, ntab);
+    add_text(&u->code, &t);
+    u->code.oom |= t.oom;
+    free(_Take(t.s));
+    if (!u->code.oom && !u->protos.oom) return 1;
+    u->code.n = ncode;
+    u->code.oom = u->protos.oom = 0;
+    return 0;
+}
+
 #define STR_(...) #__VA_ARGS__
 #define STR(...) STR_(__VA_ARGS__)
 #define ADD(t, s) add(t, s, sizeof s - 1)
@@ -914,6 +962,7 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned 
     ADD(&c, "#include <stdint.h>\ntypedef struct { " STR(MANYAN_COMP_API_FIELDS) " } Api;\n"
             "static const Api *A;\nstatic void *const *T;\nvoid comp_init(const Api *a, void *const *t) { A = a, T = t; }\n"
             "#define CUR(v) ((*A->cur)[v])\n#define NXT(v) ((*A->next)[v])\n#define F (*A->frame)\n#define ASG (*A->assigned)\n#define CLS (*A->cls)\n"
+            "static inline uint64_t FMIX(uint64_t h) {\n__uint128_t m = (__uint128_t)(h ^ 0xa0761d6478bd642fULL) * 0xe7037ed1a0b428dbULL;\nreturn (uint64_t)m ^ (uint64_t)(m >> 64);\n}\n"
             "#define FITS(v) (*A->wide || (v) == (int32_t)(v))\n"
             "static inline uint64_t GET(const uint64_t *w, int64_t at, int64_t width) {\n"
             "if (!width) return 0;\nint64_t i = at >> 6, s = at & 63;\nuint64_t v = w[i] >> s;\n"
