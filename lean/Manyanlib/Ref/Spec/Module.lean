@@ -19,38 +19,6 @@ open Manyanlib.Ref
 variable {U : Type _} {M : Model U} {θ : Kinds}
 
 omit M in
-theorem mentions?_complete {x : _root_.String} {e : Expr} (h : Mentions x e) : mentions? x e = true := by
-  induction h with
-  | name => unfold mentions?; simp
-  | op => unfold mentions?; simp
-  | arg ha _ ih => unfold mentions?; simp only [Bool.or_eq_true, List.any_eq_true]; exact .inr ⟨⟨_, ha⟩, by simp, ih⟩
-  | bindSet _ ih => unfold mentions?; simp [ih]
-  | bindBody hne _ ih => unfold mentions?; simp [ih, hne]
-  | select hx => unfold mentions?; subst hx; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]; exact .inr ⟨by decide, trivial⟩
-  | param hx => unfold mentions?; simp [hx]
-  | letDef _ ih => unfold mentions?; simp [ih]
-  | letBody hne _ ih => unfold mentions?; simp [ih, hne]
-  | field hm _ ih => unfold mentions?; simp only [List.any_eq_true]; exact ⟨⟨_, hm⟩, by simp, ih⟩
-  | fieldSet hm _ ih => unfold mentions?; simp only [List.any_eq_true]; exact ⟨⟨_, hm⟩, by simp, ih⟩
-  | exceptFcn _ ih => unfold mentions?; simp [ih]
-  | exceptKey hq hk _ ih =>
-    unfold mentions?; simp only [Bool.or_eq_true, List.any_eq_true]
-    exact .inr ⟨⟨_, hq⟩, by simp, .inl ⟨⟨_, hk⟩, by simp, ih⟩⟩
-  | exceptVal hq _ ih =>
-    unfold mentions?; simp only [Bool.or_eq_true, List.any_eq_true]; exact .inr ⟨⟨_, hq⟩, by simp, .inr ih⟩
-  | @guard arms other a ha _ ih =>
-    have hA : (arms.attach.any fun ⟨a, _⟩ => mentions? x a.1 || mentions? x a.2) = true := by
-      simp only [List.any_eq_true]; exact ⟨⟨_, ha⟩, by simp, by simp [ih]⟩
-    cases other <;> (unfold mentions?; simp only [hA, Bool.true_or])
-  | @arm arms other a ha _ ih =>
-    have hA : (arms.attach.any fun ⟨a, _⟩ => mentions? x a.1 || mentions? x a.2) = true := by
-      simp only [List.any_eq_true]; exact ⟨⟨_, ha⟩, by simp, by simp [ih]⟩
-    cases other <;> (unfold mentions?; simp only [hA, Bool.true_or])
-  | other _ ih => unfold mentions?; simp [ih]
-  | lamParam hx => unfold mentions?; simp [hx]
-  | lamBody _ ih => unfold mentions?; simp [ih]
-
-omit M in
 /-- A name `l` makes, or one `r` and `r'` look up alike, `l` above them looks up alike. -/
 theorem lookup_append_of {α} {r r' : List (_root_.String × α)} {y : _root_.String} :
     ∀ {l : List (_root_.String × α)}, y ∈ l.map (·.1) ∨ r.lookup y = r'.lookup y → (l ++ r).lookup y = (l ++ r').lookup y
@@ -747,7 +715,7 @@ none applies, are not read); its constants, of values with nothing kept unevalua
 are named apart from them. -/
 structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Prop where
-  hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars
+  hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ vars
   hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
   /-- Each constant's functions have arguments `=` finds apart: every model has it (`ModOk.wf`). -/
   hΓa : ∀ p ∈ Γ, p.2.apart = true

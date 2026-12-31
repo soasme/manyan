@@ -305,6 +305,12 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         | _ => false
     | _ => false
   | .bind b y s body => !decide (y ∈ reserved) && !decide (y ∈ R) &&
+    if s matches .name "$any" then
+      core? θ O R body &&
+        match hu : unbindParts? b y body with
+        | some (S, el, P) => (if el then setE? θ O R S else core? θ O R S) && core? θ O R P
+        | none => false
+    else
     match b with
     | .recfcn =>
       match body with
@@ -352,6 +358,7 @@ decreasing_by
        cases q; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
+    | (apply Prod.Lex.left; have := unbindParts?_size ‹unbindParts? _ _ _ = some _›; simp at *; omega)
 
 /-- Whether `e` is a set expression of the fragment, `SetE θ O R`. -/
 def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
@@ -808,36 +815,49 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         have hs : sizeOf s < n := by simp at hn; omega
         have hb : sizeOf body < n := by simp at hn; omega
         split at h
-        · split at h
-          · rename_i f ps z b'
-            simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
-              decide_eq_false_iff_not] at h
-            obtain ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hfc⟩, hfl⟩, hcs⟩, hcb⟩ := h
-            rcases Bool.or_eq_true_iff.1 hcs with hcs | hcs
-            · exact .recfcn hy hyR hf hfc (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb) hfl
-            · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcs
-              exact .recfcnSet hy hyR hf hfc (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb) hfl
+        · simp only [↓reduceIte, Bool.and_eq_true] at h
+          obtain ⟨hcb, h⟩ := h
+          split at h
+          · rename_i S el P hu
+            simp only [Bool.and_eq_true] at h
+            have hS := unbindParts?_size hu
+            exact .unbound (unbindParts?_binder hu) hy hyR hu
+              (fun hel => by subst hel; simpa using ihs O R S (by omega) (by simpa using h.1))
+              (fun hel => by subst hel; simpa using ihc O R S (by omega) (by simpa using h.1))
+              (ihc O R P (by omega) h.2) (ihc O R body hb hcb)
           · cases h
-        · simp only [Bool.and_eq_true] at h
-          exact .select hy hyR (ihc O R s hs h.1) (ihc O R body hb h.2)
-        · rename_i hb1 hb2
-          simp only [Bool.and_eq_true, Bool.or_eq_true] at h
-          obtain ⟨h1 | h1, h2⟩ := h
-          · split at h1
-            · rename_i hq
-              have hq' : b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map := quantB_eq hq
-              exact .quant hq' hy hyR (ihs O R s hs h1) (ihc O R body hb h2)
-            · exact .bind (fun e => hb1 e) (fun e => hb2 e) hy hyR (ihc O R s hs h1) (ihc O R body hb h2)
-          · obtain ⟨hbf, h1⟩ := h1
-            obtain rfl : b = .fcn := by cases b <;> first | rfl | exact absurd hbf (by decide)
-            split at h1
-            · rename_i o Ss
-              simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
-                Subtype.forall] at h1
-              obtain ⟨rfl, h1⟩ := h1
-              exact .fcnX hy hyR (fun a ha => ihc O R a (by have := List.sizeOf_lt_of_mem ha; simp at hs; omega)
-                (h1 a ha)) (ihc O R body hb h2)
-            · cases h1
+        · simp only [Bool.false_eq_true, ↓reduceIte] at h
+          split at h
+          · split at h
+            · rename_i f ps z b'
+              simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
+                decide_eq_false_iff_not] at h
+              obtain ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hfc⟩, hfl⟩, hcs⟩, hcb⟩ := h
+              rcases Bool.or_eq_true_iff.1 hcs with hcs | hcs
+              · exact .recfcn hy hyR hf hfc (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb) hfl
+              · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcs
+                exact .recfcnSet hy hyR hf hfc (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb) hfl
+            · cases h
+          · simp only [Bool.and_eq_true] at h
+            exact .select hy hyR (ihc O R s hs h.1) (ihc O R body hb h.2)
+          · rename_i hb1 hb2
+            simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+            obtain ⟨h1 | h1, h2⟩ := h
+            · split at h1
+              · rename_i hq
+                have hq' : b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map := quantB_eq hq
+                exact .quant hq' hy hyR (ihs O R s hs h1) (ihc O R body hb h2)
+              · exact .bind (fun e => hb1 e) (fun e => hb2 e) hy hyR (ihc O R s hs h1) (ihc O R body hb h2)
+            · obtain ⟨hbf, h1⟩ := h1
+              obtain rfl : b = .fcn := by cases b <;> first | rfl | exact absurd hbf (by decide)
+              split at h1
+              · rename_i o Ss
+                simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
+                  Subtype.forall] at h1
+                obtain ⟨rfl, h1⟩ := h1
+                exact .fcnX hy hyR (fun a ha => ihc O R a (by have := List.sizeOf_lt_of_mem ha; simp at hs; omega)
+                  (h1 a ha)) (ihc O R body hb h2)
+              · cases h1
       | letIn x ps d body =>
         unfold core? at h
         simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
@@ -1333,7 +1353,7 @@ def defOk? (θ : Kinds) (defs : List (_root_.String × List _root_.String × Exp
 expressions and those `Rs` recursive functions over `Nat` (`ModOk`). -/
 def modOk? (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Bool :=
-  ["BOOLEAN", "Nat", "Int", "STRING"].all (fun x => !decide (x ∈ vars)) &&
+  ["BOOLEAN", "Nat", "Int", "STRING", "$any"].all (fun x => !decide (x ∈ vars)) &&
   Γ.all (fun p => !decide (p.1 ∈ reserved) && !decide (p.1 ∈ defs.map (·.1)) && groundCanon? p.2 && p.2.apart) &&
   decide (defs.map (·.1)).Nodup &&
   defs.all (fun q => !decide (q.1 ∈ reserved) && q.2.1.all fun p => !decide (p ∈ reserved) && !decide (p ∈ Rs)) &&
@@ -1403,7 +1423,7 @@ def propAtomOk? (θ : Kinds) (O R vars : List _root_.String)
   atomOk? θ O R e || match e with
   | .op "ENABLED" [y] => match enabledMarks y with
     | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
-        !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING"])
+        !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
     | none => false
   | .name y => (ρ.lookup y).isNone && match defs.lookup y with
     | some ([], d) => atomOk? θ O R d
@@ -1540,7 +1560,7 @@ theorem mkModel_ctx {m : Module} {cfg : Config} {md : Ref.Model} (h : mkModel m 
 theorem mkModel_enabledOk {m : Module} {cfg : Config} {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {w' : World} {n : _root_.Nat} (hc : md.c = tie Oracle.exec w' n) {V : Type _} {M : Model V} (hM : M.Axioms)
     {ι : _root_.String → V} (hι : M.Fresh ι) {θ : Kinds}
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w'.vars) : EnabledOk M ι θ w'.defs w' := by
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w'.vars) : EnabledOk M ι θ w'.defs w' := by
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   exact enabledOk_oracle hM hι (w₀ := { w₁ with states := none }) ⟨hd''.symm, hv''.symm, rfl, hen₁⟩ hv hst hen

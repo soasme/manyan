@@ -115,7 +115,7 @@ variable {θ : Kinds} {Δ : Env}
 /-- `{S1, ..., Sn}` of set expressions, where ref gives a value of it: a set of values standing for the
 sets. -/
 theorem sets_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w : World} (hw : w.defs = Δ)
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w) {n N : _root_.Nat} {O R : List _root_.String}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w) {n N : _root_.Nat} {O R : List _root_.String}
     {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {bs : List Expr} {va : Val}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : n ≤ N) (cbs : ∀ b ∈ bs, SetE θ O R b)
     (ea : (tie Oracle.exec w n).ev σ ρ (.op "{}" bs) = .ok va) :

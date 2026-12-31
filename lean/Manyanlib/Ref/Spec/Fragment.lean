@@ -167,7 +167,7 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
 def reserved : List _root_.String :=
-  "$self" :: "$in" :: "'" :: "UNCHANGED" :: "[A]_" :: "<<A>>_" :: "ENABLED" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: "\\EE" :: "\\AA" :: coreOps ++ prelude.map (·.1)
+  "$self" :: "$in" :: "$any" :: "'" :: "UNCHANGED" :: "[A]_" :: "<<A>>_" :: "ENABLED" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: "\\EE" :: "\\AA" :: coreOps ++ prelude.map (·.1)
 
 omit h in
 theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
@@ -412,7 +412,8 @@ operators), the operators `coreOps`, operators defined by `LET` applied
 to expressions, and the binders over a set but recursive functions and
 `SelectSeq`; `\A`, `\E`, `CHOOSE` and `{e : x \in S}` over set
 expressions too; recursive functions `f[x \in S] == e`, `f` applied in
-`e`; `=` and `#` of tuples, records and functions of set expressions (`PartL`), and `\in`, `\notin` of one in
+`e`; `\A`, `\E` and `CHOOSE` over all values, whose body opens with `x \in S` or `x = e` (`unbound`, as
+`unbindParts?` reads it: the quantifier over `S`, or `{e}`); `=` and `#` of tuples, records and functions of set expressions (`PartL`), and `\in`, `\notin` of one in
 `{p1, ..., pn}` of them, a `\cup`, `\cap` or `\` of such sets (`PartSetE`), or `[A -> B]` of a set `B` of sets (`PartMemE`). A name bound is no recursive function's, as TLA⁺ has no
 name bound twice. -/
 inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
@@ -436,6 +437,10 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       Core θ O R (.bind .select x s body)
   | quant {O R} {b : Binder} {x : _root_.String} {s body : Expr} : (b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map) →
       x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R body → Core θ O R (.bind b x s body)
+  | unbound {O R} {b : Binder} {x : _root_.String} {body S P : Expr} {el : Bool} :
+      (b = .all ∨ b = .ex ∨ b = .choose) → x ∉ reserved → x ∉ R → unbindParts? b x body = some (S, el, P) →
+      (el = true → SetE θ O R S) → (el = false → Core θ O R S) → Core θ O R P → Core θ O R body →
+      Core θ O R (.bind b x (.name "$any") body)
   | fcnX {O R} {x : _root_.String} {Ss : List Expr} {body : Expr} : x ∉ reserved → x ∉ R →
       (∀ s ∈ Ss, Core θ O R s) → Core θ O R body → Core θ O R (.bind .fcn x (.op "\\X" Ss) body)
   | letIn {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → Core θ O R d → Core θ O R body →
@@ -1207,6 +1212,37 @@ theorem EnvRep.lookup_core {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M �
   hr.lookup_op (reserved_of_core ho) (core_not_prelude o ho) (core_ne_self ho)
 
 omit h in
+/-- `$any` is neither a definition's name nor a variable's: the evaluator reads an unbounded quantifier. -/
+theorem EnvRep.anyFree {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hw : w.defs = Δ)
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (n : _root_.Nat) :
+    (((tie Oracle.exec w n).lookup ρ "$any").isNone && !(tie Oracle.exec w n).w.vars.contains "$any") = true := by
+  have h1 := (hr.lookup_prelude (o := "$any") (by simp [reserved]) (by decide)).1
+  have h2 := hv "$any" (by simp)
+  have hw' : (tie Oracle.exec w n).w = w := by cases n <;> rfl
+  simp only [Ctx.lookup, hw', hw, h1, Option.isNone_none, Bool.true_and, Bool.not_eq_true']
+  simpa using h2
+
+omit h in
+/-- So `$any` is no name an expression has a value of. -/
+theorem EnvRep.any_not_ok {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hw : w.defs = Δ)
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (n : _root_.Nat) (σ : St) (v : Val) :
+    (tie Oracle.exec w n).ev σ ρ (.name "$any") ≠ .ok v := by
+  intro he
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at he
+  | succ k =>
+    have hg := hr.anyFree hw hv k
+    have hg' : (((tie Oracle.exec w k).lookup ρ "$any").isNone && !(tie Oracle.exec w k).w.vars.contains "$any") = true := hg
+    change Val.canon <$> (tie Oracle.exec w k).eval σ ρ (.name "$any") = .ok v at he
+    cases hc : (tie Oracle.exec w k).eval σ ρ (.name "$any") with
+    | error => rw [hc] at he; cases he
+    | ok v' =>
+      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true'] at hg'
+      have hv' : "$any" ∉ (tie Oracle.exec w k).w.vars := by simpa using hg'.2
+      have hv2 := hv "$any" (by simp)
+      simp [Ctx.eval, hg'.1, hv', hv2, Ctx.constant, unknown, throw, throwThe, MonadExceptOf.throw] at hc
+
+omit h in
 theorem EnvRep.ops {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') : ∀ x ∈ O, x ∉ reserved := by
   induction hr with
   | nil hD => rw [DefsRep.eq_1] at hD; exact hD.2.1
@@ -1663,6 +1699,13 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
         fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
       have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
       rcases hb' with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
+  | @Core.unbound _ _ _ b y body _ _ _ hb' hy _ _ _ _ _ cb =>
+    cases hp with
+    | recfcn => rcases hb' with h | h | h <;> cases h
+    | bind h1 h2 hs hb =>
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+      rcases hb' with rfl | rfl | rfl <;> (simp only [den, ↓reduceIte]; simp only [hB])
   | @Core.fcnX _ _ _ y Ss body hy _ cs cb =>
     cases hp with
     | bind h1 h2 hs hb =>
@@ -2991,7 +3034,7 @@ end
 end
 
 section
-variable {w : World} (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+variable {w : World} (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars)
 include hι hw hv
 
 

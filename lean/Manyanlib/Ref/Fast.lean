@@ -2314,7 +2314,9 @@ def evalT (t : Std.HashMap String Def) (ns : Std.HashMap String (Def × Option V
       | some (d, none) => c.defT σ x (some d)
       | none => c.defT σ x none
   | .op o args => c.opT t k p σ ρ o args
-  | .bind b x s body => do c.binderF k σ ρ b x (← c.ev σ ρ s >>= c.force) body
+  | .bind b x s body => match c.unbind ρ b x s body with
+    | some e => c.ev σ ρ e
+    | none => do c.binderF k σ ρ b x (← c.ev σ ρ s >>= c.force) body
   | e => c.eval σ ρ e
 
 theorem evalT_eq {t ns k p} (ht : c.Table t) (hn : c.Names ns) (h : c.EqShape k)
@@ -2337,7 +2339,7 @@ theorem evalT_eq {t ns k p} (ht : c.Table t) (hn : c.Names ns) (h : c.EqShape k)
       · next hv => rw [hv]; rfl
   all_goals first
     | rfl
-    | simp [evalT, eval, opT_eq c ht h hp, binderF_eq c h]
+    | (simp [evalT, eval, opT_eq c ht h hp, binderF_eq c h] <;> rfl)
 
 end Ctx
 

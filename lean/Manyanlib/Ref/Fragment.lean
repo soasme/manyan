@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Twin
+import Manyanlib.Ref.Unbind
 import Manyanlib.Ref.Canon
 import Manyanlib.Ref.Sets
 
@@ -4145,6 +4146,18 @@ theorem allOf_known {l : List (M Bool)} (h : ∀ r ∈ l, Good r fun _ => True) 
   simp only [List.map_map, Function.comp_def, List.map_id'] at this
   exact this.imp fun _ _ => trivial
 
+/-- A set of the fragment is no unbounded quantifier's `$any`: a name `$any` bound is one of the world's. -/
+theorem Frag.unbind_none {χ w j k ρ δ κ s} (hs : Frag χ w j k ρ δ κ s) (n : Nat) (b : Binder) (x : String)
+    (body : Expr) : (tie (.classical χ) w n).unbind ρ b x s body = none := by
+  by_cases hsa : s = .name "$any"
+  · subst hsa
+    have hl : ((tie (.classical χ) w n).lookup ρ "$any").isSome = true := by
+      cases hs with
+      | val hl _ => simp [Ctx.lookup, hl]
+      | defn hl _ _ => unfold Ctx.lookup; rw [tie_w]; simp [hl]
+    cases b <;> simp [Ctx.unbind, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none.1 hl]
+  · exact Ctx.unbind_of_ne _ ρ b x body hsa
+
 /-- A case of the fragment at `(j, k)`. -/
 local macro "fragcase" : tactic =>
   `(tactic| (intro hj hk; subst hj hk; try simp only [eq_self_iff_true, true_implies] at *))
@@ -4932,10 +4945,11 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · unfold Ctx.binder
       simp only [asSet, hS.2.1 _ rfl, Bool.false_eq_true, ite_false]
       exact Good.unknown
-  | @all _ _ ρ' δ' x s p κ _ hp ihs ihp =>
+  | @all _ _ ρ' δ' x s p κ hs0 hp ihs ihp =>
     fragcase
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
+    simp only [Ctx.eval, hs0.unbind_none n .all x p]
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .all x S p) _
     refine (set_arg_good (ihs n hn σ)).bind fun S ⟨⟨P, dP, hS⟩, _hc⟩ => ?_
@@ -4952,10 +4966,11 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · exact (boolean_good (elems_allOf (Fits.elems hS) test)).map fun b hb => holds_bool dA hb
     · exact (boolean_good (all_good n (by omega) hS fun v hv => test v v ⟨hS.2.2.1 v hv, rfl⟩ hv)).map
         fun b hb => holds_bool dA hb
-  | @ex _ _ ρ' δ' x s p κ _ hp ihs ihp =>
+  | @ex _ _ ρ' δ' x s p κ hs0 hp ihs ihp =>
     fragcase
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
+    simp only [Ctx.eval, hs0.unbind_none n .ex x p]
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .ex x S p) _
     refine (set_arg_good (ihs n hn σ)).bind fun S ⟨⟨P, dP, hS⟩, _hc⟩ => ?_
@@ -4989,10 +5004,11 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         exact hb fun y hy hp => hne ⟨y, hy, hp⟩
     · simp only [Bool.not_true, Bool.false_eq_true, false_iff, not_exists, not_and]
       exact hb.1 rfl
-  | @choose _ _ ρ' δ' x s p κ hχ hδ _ hp hex hrep ihs ihp =>
+  | @choose _ _ ρ' δ' x s p κ hχ hδ hs0 hp hex hrep ihs ihp =>
     fragcase
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
+    simp only [Ctx.eval, hs0.unbind_none n .choose x p]
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .choose x S p) _
     refine (set_arg_good (ihs n hn σ)).bind fun S ⟨⟨P, dP, hS⟩, _hc⟩ => ?_
