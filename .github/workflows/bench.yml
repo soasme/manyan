@@ -5,8 +5,9 @@
 # fails the run. The release before, built here too, is timed in turn with
 # this one: a runner's speed is in both, so only that table says whether
 # Manyan got slower (#774): a program much slower than the release before's
-# fails the run too, if it is again when measured again (#1768), but one
-# allow_slower names.
+# fails the run too: one taking over 5% more instructions, one worker's, as
+# cachegrind counts them, which are the same from run to run (#1775), but one
+# allow_slower names. The times are in the report only.
 name: bench
 
 on:
@@ -40,8 +41,15 @@ jobs:
         run: |
           base=${BASE:-$(git tag --list 'v[0-9]*' --sort=-v:refname --no-contains HEAD | head -n 1)}
           git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
+          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind
+          # both without PGO first, whose profile would move the instruction counts
+          for dir in . "$RUNNER_TEMP/base"; do
+            make -C "$dir" manyan PGO_TOOLS=
+            mv "$dir/manyan" "$dir/manyan-ir"
+          done
           make -C "$RUNNER_TEMP/base" manyan
-          make bench BENCH_BASE="$RUNNER_TEMP/base/manyan" BENCH_BASE_NAME="$base" BENCH_ALLOW_SLOWER="$ALLOW_SLOWER"
+          make bench BENCH_BASE="$RUNNER_TEMP/base/manyan" BENCH_BASE_NAME="$base" BENCH_ALLOW_SLOWER="$ALLOW_SLOWER" \
+            BENCH_IR="$PWD/manyan-ir" BENCH_IR_BASE="$RUNNER_TEMP/base/manyan-ir"
       - if: always()
         run: cat docs/benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - if: always()
