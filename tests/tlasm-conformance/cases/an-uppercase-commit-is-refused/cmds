@@ -1,0 +1,3 @@
+sh printf '{"tlasm": 1, "dependencies": {"p": {"git": "@REPO:p@", "commit": "%s"}}}\n' "$(echo @COMMIT:p:t@ | tr a-f A-F)" > tlasm.json
+fail lock
+fail sync

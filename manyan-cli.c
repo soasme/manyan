@@ -3486,7 +3486,7 @@ static int tlasm_command(int argc, char **argv) {
     return 0;
 #else
     (void)argc;
-    fprintf(stderr, "manyan: %s needs a system with fork, which this build's has not\n", argv[1]);
+    fprintf(stderr, "manyan: %s needs a build that can fork, which this one cannot: pip install manyan\n", argv[1]);
     return MANYAN_ERROR;
 #endif
 }
