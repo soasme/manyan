@@ -37392,8 +37392,10 @@ static void sim_print(States *trace) {
     }
     sim_printing = 1;
     message(2121, M_ERROR, "The behavior up to this point is:\n");
-    for (int i = 0; i < trace->n; i++)
+    for (int i = 0; i < trace->n; i++) {
+        if (view_expr) fingerprint(trace->a[i], i + 1);   /* TLC evaluates the VIEW of each state it prints */
         print_numbered(i + 1, trace->act[i], trace->a[i], i ? trace->a[i - 1] : NULL, trace->a[i + (i + 1 < trace->n)]);
+    }
     sim_printing = 0;
     found_behavior(trace->a, trace->act, trace->n, 0, 0);
 }
