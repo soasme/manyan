@@ -228,12 +228,19 @@ gave it back.
   states generated count as TLC's do: the lowering counts the ways, in
   the generator's order, and continues that many times, the code the
   rest of the action (the counting is the checker's, through `count`).
+- **Whole definitions by shape.** An operator whose definition is exactly
+  the standard Maximum or Minimum of a set (PaxosCommit's: a fold of `>=`,
+  `>`, `<=` or `<` over `T \ {n}` from an integer constant c, in a LET's
+  recursive function over `SUBSET S`) is one loop over the members of S,
+  a subset's words or a set's ids, started at c: c is one of the numbers
+  compared. A member that is no integer is the engine's, to report.
+  Any other definition is lowered as below
+  ([specs/jit-shape](../specs/jit-shape/JitShape.tla)).
 - **The engine's parts.** What does not lower is the engine's, with what
   it reads lowered as its inputs: a bound name, a variable read whole, a
   LET's definition without parameters; a call whose body does not lower
-  is the engine's body over its arguments lowered, as values (PaxosCommit's
-  Maximum, a recursive function, over the image of the ballots rather
-  than over the messages), else the engine's call.
+  is the engine's body over its arguments lowered, as values (a recursive
+  function over the image of a set), else the engine's call.
 
 ## Plan
 
@@ -328,3 +335,11 @@ engine as eval cost 60G: a filter over a subset needs its own packed form
 (a bitset of the same universe) before it pays. With that form all 19
 lower (2026-12-29), at the same time as 17: Phase2a's set read as an id
 for `Maximum`, and the fingerprint, are now its cost.
+
+With `Maximum` one loop ([specs/jit-shape](../specs/jit-shape/JitShape.tla),
+2026-12-31; callgrind, `-jit -workers 1`, the code built at once), PaxosCommit
+takes 81.2 G instructions and then 81.4 G: Phase2a calls `Maximum` too seldom
+for it to show. What costs is the trees' walk (`ly_id`, 13%), the count of
+`\A`'s witnesses (`ly_count`, `ly_slots_sum`, `ly_bits_sum`, 13%) and the
+engine's `eval` of what does not lower (`ly_eval_keyed`, 6%). A model that
+calls `Maximum` of a set of 13 numbers in each step goes from 8.7 G to 0.8 G.
