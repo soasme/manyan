@@ -1292,7 +1292,7 @@ or set ref keeps unevaluated (`tests/ref`):
   where a verdict is asked: `a = b` and `a # b` of operands `lazyE?` reads at depth `1` or set expressions, or of a name of a
   function of sets and a function `[x \in S |-> e]` of set expressions (`PartValRep.eq`); `a \in DOMAIN f` and `a \notin DOMAIN f`
   of an expression `a` of the fragment and a function `lazyE?` reads (`domain_setRep`, `inTop_rep`). `lazyE?`'s `EXCEPT` takes as a value too a `plain` expression
-  that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`): ref evaluates it the same whatever `@` is bound to
+  that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`, and `{x \in {1, 2} : x > 1}`, a filter of a set written out by a plain test: `isSetLit`, `setlit_ev`): ref evaluates it the same whatever `@` is bound to
   (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). So does `[f EXCEPT ![k] = e]` of a tuple, a record or a function of set expressions (`PartE.except`, `update_partRep`), read at a key as `SetE.exceptApp` (`ExceptPart`). A value that is `@` itself (`[f EXCEPT ![k] = @]`) is the old component again: `update_partRep` and `LRep.update` carry what stands for it to what stands for the new one, so it needs no `Rep` either (`PartE.exceptAt`, `SetE.exceptAtApp`, `isAt`; `AtOld` of `ExceptPart` and `ExceptSet`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
   `model_invariant_lazy` for it (`assumeReport` and `proofReport`'s invariant branch fall back to them after `lazyE?` and
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated

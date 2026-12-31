@@ -19,7 +19,7 @@ theorem plain_ops {c : Ctx} {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o �
     c.op σ ρ o args = Ctx.op.strictOp c σ ρ o args := by
   simp only [plainOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   unfold Ctx.op; rw [hl]
-  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩ <;> rfl
 
 theorem mapM_congr {f g : Expr → Ref.M Val} : ∀ {args : List Expr}, (∀ a ∈ args, f a = g a) → args.mapM f = args.mapM g
@@ -28,16 +28,75 @@ theorem mapM_congr {f g : Expr → Ref.M Val} : ∀ {args : List Expr}, (∀ a �
     rw [List.mapM_cons, List.mapM_cons, h a (.head _), mapM_congr fun b hb => h b (.tail _ hb)]
 
 omit M in
-/-- Where no name of `plainOps` is defined, a plain expression is what ref gives it with `@` bound or not. -/
-theorem plain_ev {w : World} {old : Val} {ρ : Env}
-    (hl : ∀ o ∈ plainOps, (ρ.lookup o <|> w.defs.lookup o) = none) :
-    ∀ (n : _root_.Nat) (e : Expr), plain e = true → ∀ σ,
-      (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = (tie Oracle.exec w n).ev σ ρ e := by
+omit M in
+/-- The value of a set written out is a set. -/
+theorem setlit_ev {w : World} {j : _root_.Nat} {σ : St} {ρ : Env} {es : List Expr} {S : Val}
+    (hl : (ρ.lookup "{}" <|> w.defs.lookup "{}") = none)
+    (h : ((tie Oracle.exec w j).ev σ ρ (.op "{}" es) >>= (tie Oracle.exec w j).force) = .ok S) : ∃ l, S = .set l := by
+  cases j with
+  | zero => cases h
+  | succ j =>
+    obtain ⟨a, ea, ef⟩ := bind_ok h
+    rw [ev_succ] at ea
+    simp only [Ctx.eval] at ea
+    have hl' : (tie Oracle.exec w j).lookup ρ "{}" = none := by rw [lookup_eq]; exact hl
+    rw [plain_ops hl' (by simp [plainOps])] at ea
+    unfold Ctx.op.strictOp at ea
+    have hs : Ctx.strictOps.contains "{}" = true := by decide
+    simp only [hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte, predicate] at ea
+    have h1 : (["=", "#", "\\in", "\\notin", "\\subseteq", "~", "<=>", "/\\", "\\/", "=>"].contains "{}") = false := by decide
+    have h2 : ("{}" == "app") = false := by decide
+    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte] at ea
+    have mapok : ∀ {α β : Type} {X : Ref.M α} {f : α → β} {a}, f <$> X = .ok a → ∃ b, X = .ok b ∧ f b = a := by
+      intro α β X f a hx; cases X <;> simp_all [Functor.map, Except.map]
+    obtain ⟨b, eb, rfl⟩ := mapok ea
+    obtain ⟨vs, e1, eb⟩ := bind_ok eb
+    obtain ⟨vs', e2, eb⟩ := bind_ok eb
+    unfold Ctx.strict at eb
+    simp only [Ctx.mkSet] at eb
+    have : ∃ l, b = .set l := by
+      split at eb
+      · simp [unknown, throw, throwThe, MonadExceptOf.throw] at eb
+      · obtain ⟨l, -, eb⟩ := mapok eb
+        exact ⟨l, eb.symm⟩
+    obtain ⟨l, rfl⟩ := this
+    obtain ⟨l', e⟩ : ∃ l', (Val.set l).canon = .set l' := by unfold Val.canon; exact ⟨_, rfl⟩
+    rw [e] at ef
+    simp only [Ctx.force] at ef
+    cases ef
+    exact ⟨l', rfl⟩
+
+omit M in
+theorem filterAuxM_congr {f g : Val → Ref.M Bool} : ∀ {l : List Val} {acc : List Val},
+    (∀ a ∈ l, f a = g a) → List.filterAuxM f l acc = List.filterAuxM g l acc
+  | [], _, _ => rfl
+  | a :: l, acc, h => by
+    simp only [List.filterAuxM]
+    rw [h a (.head _)]
+    congr 1; funext b
+    exact filterAuxM_congr fun x hx => h x (.tail _ hx)
+
+theorem filterM_congr {f g : Val → Ref.M Bool} {l : List Val} (h : ∀ a ∈ l, f a = g a) :
+    l.filterM f = l.filterM g := by
+  simp only [List.filterM, filterAuxM_congr h]
+
+omit M in
+theorem binder_filter_set (c : Ctx) (σ : St) (ρ : Env) (x : _root_.String) (l : List Val) (body : Expr) :
+    c.binder σ ρ .filter x (.set l) body =
+      (do c.mkSet (← l.filterM fun v => soft "a set whose members TLA⁺ leaves open"
+        (c.ev σ ((x, .val v) :: ρ) body >>= asBool))) := rfl
+
+omit M in
+theorem plain_ev_gen {w : World} :
+    ∀ (n : _root_.Nat) (e : Expr), plain e = true → ∀ σ (ρ₁ ρ₂ : Env),
+      (∀ y, y ≠ "@" → ρ₁.lookup y = ρ₂.lookup y) →
+      (∀ o ∈ plainOps, (ρ₂.lookup o <|> w.defs.lookup o) = none) →
+      (tie Oracle.exec w n).ev σ ρ₁ e = (tie Oracle.exec w n).ev σ ρ₂ e := by
   intro n
   induction n with
-  | zero => intro e _ σ; rfl
+  | zero => intro e _ σ ρ₁ ρ₂ _ _; rfl
   | succ j ih =>
-    intro e he σ
+    intro e he σ ρ₁ ρ₂ hρ hl
     rw [ev_succ, ev_succ]
     congr 1
     cases e with
@@ -45,26 +104,62 @@ theorem plain_ev {w : World} {old : Val} {ρ : Env}
     | int _ => rfl
     | str _ => rfl
     | name x =>
-      have hx : (x == "@") = false := by simpa [plain] using he
-      simp only [Ctx.eval, lookup_eq, List.lookup, hx, Bool.false_eq_true, ↓reduceIte]
+      have hx : x ≠ "@" := by simpa [plain] using he
+      simp only [Ctx.eval, lookup_eq, hρ x hx]
     | op o args =>
       simp only [plain, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_attach, true_implies,
         Subtype.forall] at he
       obtain ⟨ho, ha⟩ := he
-      have hn : (o == "@") = false := by
-        simp only [beq_eq_false_iff_ne, ne_eq]; rintro rfl; revert ho; decide
-      have hl1 : (tie Oracle.exec w j).lookup (("@", .val old) :: ρ) o = none := by
-        simp only [lookup_eq, List.lookup, hn, Bool.false_eq_true, ↓reduceIte]; exact hl o ho
-      have hl2 : (tie Oracle.exec w j).lookup ρ o = none := by rw [lookup_eq]; exact hl o ho
+      have hn : o ≠ "@" := by rintro rfl; revert ho; decide
+      have hl2 : (tie Oracle.exec w j).lookup ρ₂ o = none := by rw [lookup_eq]; exact hl o ho
+      have hl1 : (tie Oracle.exec w j).lookup ρ₁ o = none := by rw [lookup_eq, hρ o hn]; exact hl o ho
       simp only [Ctx.eval]
       rw [plain_ops hl1 ho, plain_ops hl2 ho]
       unfold Ctx.op.strictOp
-      have : args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) a)) =
-          args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ ρ a)) :=
-        mapM_congr fun a ha' => by rw [ih a (ha a ha') σ]
+      have : args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ ρ₁ a)) =
+          args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ ρ₂ a)) :=
+        mapM_congr fun a ha' => by rw [ih a (ha a ha') σ ρ₁ ρ₂ hρ hl]
       rw [this]
-    | _ => simp [plain] at he
+    | bind b x s body =>
+      cases b <;> simp only [plain, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, Bool.false_eq_true] at he
+      obtain ⟨⟨⟨⟨hx, hxo⟩, hsl⟩, hs⟩, hb⟩ := he
+      obtain ⟨es, rfl⟩ : ∃ es, s = .op "{}" es := by
+        cases s <;> try (simp only [isSetLit, Bool.false_eq_true] at hsl; done)
+        rename_i o es
+        by_cases ho : o = "{}"
+        · subst ho; exact ⟨_, rfl⟩
+        · exfalso; revert hsl; unfold isSetLit; split <;> simp_all
+      have hls : (ρ₂.lookup "{}" <|> w.defs.lookup "{}") = none := hl "{}" (by simp [plainOps])
+      simp only [Ctx.eval]
+      rw [ih _ hs σ ρ₁ ρ₂ hρ hl]
+      rcases hS : (tie Oracle.exec w j).ev σ ρ₂ (.op "{}" es) >>= (tie Oracle.exec w j).force with _ | S
+      · rfl
+      · obtain ⟨l, rfl⟩ := setlit_ev hls hS
+        simp only [bind, Except.bind]
+        rw [binder_filter_set, binder_filter_set]
+        congr 1
+        rw [filterM_congr (g := fun v => soft "a set whose members TLA⁺ leaves open"
+          ((tie Oracle.exec w j).ev σ ((x, .val v) :: ρ₂) body >>= asBool)) (fun v _ => by
+            rw [ih body hb σ ((x, .val v) :: ρ₁) ((x, .val v) :: ρ₂) (fun y hy => by
+                by_cases hyx : y = x
+                · subst hyx; simp [List.lookup]
+                · simp [List.lookup, hyx, hρ y hy]) (fun o ho => by
+                have hox : o ≠ x := fun e => hxo (e ▸ ho)
+                have hb' : (o == x) = false := beq_eq_false_iff_ne.2 hox
+                simp only [List.lookup, hb']; exact hl o ho)])]
+    | lambda _ _ | record _ | recordSet _ | except _ _ | letIn _ _ _ _ | case _ _ => simp [plain] at he
 
+omit M in
+/-- Where no name of `plainOps` is defined, a plain expression is what ref gives it with `@` bound or not. -/
+theorem plain_ev {w : World} {old : Val} {ρ : Env}
+    (hl : ∀ o ∈ plainOps, (ρ.lookup o <|> w.defs.lookup o) = none) :
+    ∀ (n : _root_.Nat) (e : Expr), plain e = true → ∀ σ,
+      (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = (tie Oracle.exec w n).ev σ ρ e :=
+  fun n e he σ => plain_ev_gen n e he σ _ _ (fun y hy => by
+    have : (y == "@") = false := beq_eq_false_iff_ne.2 hy
+    simp [List.lookup, this]) hl
+
+omit M in
 theorem plain_mentions {e : Expr} (he : plain e = true) {x : _root_.String} (hm : Mentions x e) : x ≠ "@" := by
   induction hm with
   | name => simpa [plain] using he
@@ -74,6 +169,12 @@ theorem plain_mentions {e : Expr} (he : plain e = true) {x : _root_.String} (hm 
   | arg ha _ ih =>
     simp only [plain, Bool.and_eq_true, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at he
     exact ih (he.2 _ ha)
+  | @bindSet b y s body _ ih =>
+    cases b <;> simp only [plain, Bool.and_eq_true, Bool.false_eq_true] at he
+    exact ih he.1.2
+  | @bindBody b y s body _ _ ih =>
+    cases b <;> simp only [plain, Bool.and_eq_true, Bool.false_eq_true] at he
+    exact ih he.2
   | _ => simp [plain] at he
 
 /-- A plain expression means the same under `@`. -/

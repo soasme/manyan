@@ -397,14 +397,20 @@ def OpArgOk (θ : Kinds) (R : List _root_.String) : Expr → Prop
 
 /-- The operators `plain` reads: ref evaluates each from the values of its arguments alone. -/
 def plainOps : List _root_.String :=
-  ["{}", "<<>>", "+", "-", "*", "..", "\\cup", "\\cap", "\\", "\\div", "%", "DOMAIN", "UNION", "Len"]
+  ["{}", "<<>>", "+", "-", "*", "..", "\\cup", "\\cap", "\\", "\\div", "%", "DOMAIN", "UNION", "Len", "<", ">", "<=", ">="]
 
-/-- An expression of names, literals and `plainOps`: one that evaluates the same where `@` is bound to a value and
-where it is not, as long as it does not name `@`. -/
+/-- Whether `e` is a set written out, `{e1, ..., en}`: ref evaluates it to a set, whatever `@` is bound to. -/
+def isSetLit : Expr → Bool
+  | .op "{}" _ => true
+  | _ => false
+
+/-- An expression of names, literals and `plainOps`, and `{x \in {e1, ..., en} : p}` of them: one that evaluates the same
+where `@` is bound to a value and where it is not, as long as it does not name `@`. -/
 def plain : Expr → Bool
   | .bool _ | .int _ | .str _ => true
   | .name x => x != "@"
   | .op o args => decide (o ∈ plainOps) && args.attach.all fun ⟨a, _⟩ => plain a
+  | .bind .filter x s body => x != "@" && decide (x ∉ plainOps) && isSetLit s && plain s && plain body
   | _ => false
 
 /-- Whether `e` is `@`. -/
