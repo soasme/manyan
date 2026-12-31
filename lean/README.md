@@ -1293,7 +1293,7 @@ or set ref keeps unevaluated (`tests/ref`):
   function of sets and a function `[x \in S |-> e]` of set expressions (`PartValRep.eq`); `a \in DOMAIN f` and `a \notin DOMAIN f`
   of an expression `a` of the fragment and a function `lazyE?` reads (`domain_setRep`, `inTop_rep`). `lazyE?`'s `EXCEPT` takes as a value too a `plain` expression
   that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`): ref evaluates it the same whatever `@` is bound to
-  (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
+  (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). So does `[f EXCEPT ![k] = e]` of a tuple, a record or a function of set expressions (`PartE.except`, `update_partRep`), read at a key as `SetE.exceptApp` (`ExceptPart`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
   `model_invariant_lazy` for it (`assumeReport` and `proofReport`'s invariant branch fall back to them after `lazyE?` and
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
