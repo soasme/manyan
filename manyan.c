@@ -36645,6 +36645,7 @@ static int trace_verdict(void) {
         StateId lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
         miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], (int)lo, (int)hi);   /* the event after the last matched */
         miss_text(trace, path, n, found < 0 ? 0 : level);
+        if (nsymmetry) printf("With SYMMETRY, one state of each orbit is kept, as TLC keeps: the trace may name another. -strict checks without SYMMETRY.\n");
     }
     if (validate_report && (valid || trace->n)) miss_json(trace, path, n, found < 0 ? 0 : level, valid);
     return valid ? MANYAN_OK : MANYAN_VIOLATION_SAFETY;
@@ -56979,8 +56980,9 @@ static int check_model(const ManyanOptions *o) {
     }
     /* TLC judges fairness and a property's parts on one state of each
        orbit, which misreads what names a permuted value: -strict checks
-       liveness on the whole graph. */
-    if (strict && ntemporal_props) nsymmetry = 0;
+       liveness on the whole graph. A trace's line may name what a
+       permutation changes, so -strict matches it against every state. */
+    if (strict && (ntemporal_props || validating)) nsymmetry = 0;
     int status = symbolic_mode ? 0 : check_temporal_forms(o->simulate);   /* TLC's tableau, built as its checker starts */
     if (!status && dfid_max >= 0 && (o->workers > 1 || ntemporal_props)) {
         int many = o->workers > 1;
