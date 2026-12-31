@@ -32,6 +32,14 @@ def run(report, ours, *options):
     return status, out.getvalue()
 
 
+def count(ours):
+    """run's instruction gate: ours takes ours[log] instructions on log, the
+    base 100 on each."""
+    def instructions(engine, path):
+        return (ours if engine.endswith("ours-ir") and path.stem == "log" else 100), "as TLC\n"
+    compare.instructions = instructions
+
+
 def main():
     compare.spec_runner.metadir = lambda: "meta"
     compare.Path.resolve = lambda self, strict=False: self   # the engines' names, as they are
@@ -48,6 +56,19 @@ def main():
             named = set(re.findall(r"^(\w+) with \d+ worker\(s\) is ", output, re.M))
             if got != status or named != specs:
                 print(f"bench_gate: {name}: exit {got}, not {status}; slower {named}, not {specs}\n{output}")
+                failed = 1
+    # instructions on log, options, the exit status and the specs reported; its
+    # time, 50% up, fails nothing where instructions are counted
+    cases = [("5% more instructions", 105, (), 0, set()),
+             ("6% more instructions", 106, (), 1, {"log"}),
+             ("6% more, meant", 106, ("--allow-slower", "log"), 0, {"log"})]
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, ours, options, status, specs in cases:
+            count(ours)
+            got, output = run(Path(tmp) / "report.md", [1.5], "--ir-engine", "ours-ir", "--ir-base", "base-ir", *options)
+            named = set(re.findall(r"^(\w+) (?:takes|with)", output, re.M))
+            if got != status or named != specs:
+                print(f"bench_gate: {name}: exit {got}, not {status}; reported {named}, not {specs}\n{output}")
                 failed = 1
     print("bench_gate: " + ("failed" if failed else "passed"))
     return failed

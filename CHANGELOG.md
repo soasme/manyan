@@ -1,5 +1,25 @@
 Unreleased:
 
+2026-12-31 0.38.4:
+
+Manyan 0.38.4 reports an invariant or a deadlock before an early liveness violation, as TLC does, and parses faster. It fixes memory use in filters, -result after a signal, lazy functions and -partitions by host name. Install: https://manyan.julin.ai/install.sh
+
+Changed:
+
+- A temporal property's violation found by the check at 1024 states is now reported at 8192 states, so an invariant or a deadlock that fails before it is reported instead, as TLC does. A finite counterexample to a property is still reported where it is found, and a checkpoint keeps a violation that is waiting to be reported. `-lncheck final` still checks only at the end (#1993, #1989).
+- Without `-strict`, `EXCEPT` on `<<>>` with an index that is not an integer fails, as in TLC; it was let through as for the empty function. A stored empty function now keeps its kind instead of becoming `<<>>`. `-strict` gives the old answer (#1887, #1874).
+- Parsing is faster: a small model checks in less than half the instructions it took (HourClock 8.8M to 3.8M) (#1906).
+- `@@` no longer searches for each pair after sorting, so a model that uses it takes about 12% fewer instructions (`two_phase`); it had slowed in 0.36.2 (#1872, #1865).
+
+Fixed:
+
+- A state-level definition used inside a filter no longer keeps what each element's test made, so a model such as MCInnerSerial checks in 40 MB, where it ran out of memory after several GB (#1980, #1977).
+- `-result` no longer leaves an empty file: it is written with the counts so far after `SIGINT`, `SIGTERM` and `SIGHUP`, and is absent where a command is refused. The process still ends by the signal, and prints nothing more, as TLC. Libraries can stop a check with the new `manyan_interrupt`; the Python package takes an absent file as no result (#1932, #1922).
+- A filtered record set or product as a function's domain runs its filter once per element, as in TLC (#1890, #1870). A constant function over such a domain keeps its table once computed, so the filter is not run again at each hash or print, and applying it outside its domain after that gives TLC's `Attempted to apply function` message (#1918, #1888).
+- Selecting a field of a function written `[x \in S |-> e]`, as in `Mk(n)["s"]`, works as in TLC instead of failing with "select field from a non-record value"; over an infinite domain it gives TLC's error (#1886, #1871).
+- `-partitions`: in the Linux release, the partitions of a search joined by host name now link to each other instead of passing successors through the coordinator (#1854, #1823). Without `-coordinator` it is refused with `-simulate` and `-symbolic` too, instead of being ignored (#1869, #1747).
+- Also: tests, CI, benchmark gates, design specs and docs (#1411, #1443, #1628, #1843, #1844, #1868, #1946, #1956, #1959, #1962, #1964, #1973, #1987, #1991).
+
 2026-12-31 0.38.3:
 
 Manyan 0.38.3 checks liveness early in the search, so a violation in a slow model is found early. It fixes a Node 24 crash in the npm library and Windows timing, and matches TLC in more -coverage, -continue, -partitions and tlasm cases. Install: https://manyan.julin.ai/install.sh

@@ -62,7 +62,7 @@ where TLC throws a Java exception is intended.
 ### Oracles
 
 - TLC a121004 (`make tla-tools`) with CommunityModules, for every default
-  answer: `java -Xmx768m -cp .obj/tla/tla2tools.jar:.obj/CommunityModules-*/modules.jar tlc2.TLC -workers 1 M.tla`
+  answer: `java -Xmx768m -cp .obj/tla/<TLA_REV>/tla2tools.jar:.obj/CommunityModules-*/modules.jar tlc2.TLC -workers 1 M.tla`
   run in the model's directory.
 - `manyan-sem` (Lean) is the oracle of `-strict`; `unknown` decides nothing. Do
   not build it: a Lean build is too large for this machine now.
