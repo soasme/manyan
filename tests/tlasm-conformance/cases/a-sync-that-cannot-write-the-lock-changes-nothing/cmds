@@ -1,0 +1,5 @@
+run sync
+sh cp $CASE/variants/2.json tlasm.json
+sh chmod a-w .
+fail sync
+sh chmod u+w .

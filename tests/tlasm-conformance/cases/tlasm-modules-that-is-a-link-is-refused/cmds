@@ -1,0 +1,4 @@
+sh mkdir ../outside && echo p > ../outside/Precious.tla
+sh ln -s ../outside tlasm_modules
+fail sync
+sh test -f ../outside/Precious.tla

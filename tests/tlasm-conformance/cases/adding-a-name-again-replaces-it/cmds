@@ -1,0 +1,2 @@
+run add @REPO:seqs@@v1.0.0
+run add @REPO:seqs@@v1.1.0
