@@ -877,7 +877,7 @@ assumption 1 proved as written
 invariant Enumerated proved as written
 invariant OverNat proved as written
 invariant Pairs proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 FragTupleApp
 assumption 1 proved as written
 invariant First proved as written
