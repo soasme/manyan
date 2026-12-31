@@ -1305,7 +1305,7 @@ or set ref keeps unevaluated (`tests/ref`):
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
-  same-expression `=` is limited to a function literal (`fcnLit`): it would also prove `FragPart` OutsideMember
+  same-expression `=` is limited to a function literal and a name (`selfEq`): it would also prove `FragPart` OutsideMember
   (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
