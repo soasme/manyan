@@ -12,8 +12,11 @@ name, is the same and will go.
   search keeps packed states and runs the lowered actions and invariants on
   their words, as `MANYAN_LAYOUT=lower` does. A state or action the
   lowered code cannot take is the engine's, which reports what it reports
-  without `-jit`. Each action lowers, or none does: a model of which one
-  does not runs as the engine with the JIT below.
+  without `-jit`. An action that lowers runs as
+  code and one that does not as the engine's, from the state decoded, in
+  its place in the order, with the JIT below
+  ([specs/jit-mixed](../specs/jit-mixed/JitMixed.tla)); a model of which
+  none lowers runs as the engine.
 - The lowered actions are written as C, which cc builds in the background
   once the check has run 0.2 s (a short check builds nothing); each action
   runs as its code once it is loaded, and before that as its tree. A part
