@@ -35,7 +35,7 @@ error first, `manyan: running tlc 1.8.0`.
 | command | does |
 |---|---|
 | `-backend-list` | list the installed checkers |
-| `-backend-list -all` | list every version ever released that has a build for this system, newest first within a checker, and which are installed; without `versions.json`, the latest release's, with a note |
+| `-backend-list -all` | list every version ever released that has a build for this system, newest first within a checker, and which are installed; from `registry.json`, else `versions.json`; without either, the latest release's, with a note |
 | `-backend-install NAME[@VERSION]` | install a checker; without a version, the index's |
 | `-backend-remove NAME[@VERSION]` | delete a version, or every version of the checker |
 | `-backend-pin NAME[@VERSION]` | write the version into the project's `tlasm.json` |
@@ -65,7 +65,8 @@ The first that applies:
 4. the index's version, installed first.
 
 A version that is installed runs with no network. A version that is not is
-installed from the latest index. The index holds one version of each checker
+installed from the latest index, else from the registry (see
+[the registry](#the-registry)). The index holds one version of each checker
 per release, and a new release is made every week, so a version leaves the
 latest index. The pin therefore records the release that had it, and a version
 the latest index lacks is read from that release's index (see
@@ -75,6 +76,22 @@ lists every version ever released
 ([tlaplus-mc-standalone#27](https://github.com/soasme/tlaplus-mc-standalone/issues/27):
 until a release has it, such a version is refused). A version found nowhere is
 refused with the versions the latest index has and the command that pins one.
+
+### The registry
+
+`registry.json`, beside the latest index, lists every build of every checker
+with its SHA-256: an asset of a release of ours, or an upstream's own release
+file. A version the latest index lacks is taken from it: the last build of ours
+that is listed, else the last upstream one, which may lack the licenses and the
+runtime that our archives bundle. A pin's SHA-256 picks any build. A version the
+latest index has is taken from the index, unless the pin names another hash.
+
+An upstream build installs the program its entry names, from a `tar.gz` or as
+the bare file, and keeps its arguments in `installed.json`. Its release is
+recorded as `upstream`.
+
+Where `registry.json` cannot be had, `versions.json` and the release's index are
+read instead, as above.
 
 ### The pin
 
