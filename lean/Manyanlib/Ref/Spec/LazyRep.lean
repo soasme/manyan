@@ -954,66 +954,79 @@ def lazyPs : List _root_.String → List _root_.Nat → List (_root_.String × _
   | p :: ps, k :: ds => if k = 0 then lazyPs ps ds else (p, k - 1) :: lazyPs ps ds
   | _, _ => []
 
-/-- Whether `q`, an operator of the module `defs` that is not recursive, reads as `q` says, given the operators `Os` its body
+/-- Whether `q`, an operator of the module `defs`, reads as `q` says, given the operators `Os` its body
 may call: its body is one `lazyE?` reads at the depth of its value, where each parameter that is not of the fragment is a
 definition of the depth it is read at, and of `R`, as `LET` binds one. -/
 def opL? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (Ls : List (_root_.String × _root_.Nat)) (Os : List OpL) (q : OpL) : Bool :=
   match defs.lookup q.1 with
-  | some (ps, body) => !ps.isEmpty && ps.length == q.2.1.length && decide ps.Nodup && !θ.recs q.1 &&
+  | some (ps, body) => !ps.isEmpty && ps.length == q.2.1.length && decide ps.Nodup &&
       lazyE? θ O ((lazyPs ps q.2.1).map (·.1) ++ R) (lazyPs ps q.2.1 ++ Ls) Os q.2.2 body
   | none => false
 
-/-- Whether each operator of `Os` is as `opL?` has it, given those after it. -/
+/-- Whether each operator of `Os` is as `opL?` has it, given those after it, and is not recursive. -/
 def opsL? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (Ls : List (_root_.String × _root_.Nat)) : List OpL → Bool
   | [] => true
-  | q :: rest => opL? θ O R defs Ls rest q && opsL? θ O R defs Ls rest
+  | q :: rest => opL? θ O R defs Ls rest q && !θ.recs q.1 && opsL? θ O R defs Ls rest
 
 /-- Every list of `n` codes of `0` (an argument of the fragment) or `k + 1` (an argument read at depth `k`, of `0`, `1` or `2`). -/
 def depthsFor : _root_.Nat → List (List _root_.Nat)
   | 0 => [[]]
   | n + 1 => (depthsFor n).flatMap fun t => [0, 1, 2, 3].map (· :: t)
 
-/-- The operators of the module of up to three parameters, each as its body reads them: in the order of the definitions,
-each reading `opL?` accepts of those before it. -/
+/-- The names an expression needs of the module: those it mentions, and those the definitions of such names mention in
+turn, a definition mentioning only those before it. -/
+def neededBy (defs : List (_root_.String × List _root_.String × Expr)) (a : Expr) : List _root_.String :=
+  defs.reverse.foldl (fun ns q => if ns.contains q.1 then namesIn q.2.2 ++ ns else ns) (namesIn a)
+
+/-- The readings of the operator `q` of up to three parameters that `opL?` accepts, after those of `Os`, if the expression
+needs it and it is not recursive. -/
+def addOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (Ls : List (_root_.String × _root_.Nat)) (needed : List _root_.String) (Os : List OpL)
+    (q : _root_.String × List _root_.String × Expr) : List OpL :=
+  if q.2.1.length ≤ 3 && needed.contains q.1 && !θ.recs q.1 then
+    ((depthsFor q.2.1.length).flatMap fun ds => [0, 1, 2].map fun rd => (q.1, ds, rd)).foldl
+      (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) Os
+  else Os
+
+/-- The operators of the module that `a` needs, each as its body reads them: in the order of the definitions, each
+reading `opL?` accepts of those before it. -/
 def lazyOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
-    (Ls : List (_root_.String × _root_.Nat)) : List OpL :=
-  defs.foldl (fun Os q =>
-    if q.2.1.length ≤ 3 then
-      ((depthsFor q.2.1.length).flatMap fun ds => [0, 1, 2].map fun rd => (q.1, ds, rd)).foldl
-        (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) Os
-    else Os) []
+    (Ls : List (_root_.String × _root_.Nat)) (a : Expr) : List OpL :=
+  defs.foldl (addOps θ O R defs Ls (neededBy defs a)) []
 
 theorem opsL?_lazyOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
-    (Ls : List (_root_.String × _root_.Nat)) : opsL? θ O R defs Ls (lazyOps θ O R defs Ls) = true := by
-  have step : ∀ (cs : List OpL) (acc : List OpL), opsL? θ O R defs Ls acc = true →
+    (Ls : List (_root_.String × _root_.Nat)) (a : Expr) : opsL? θ O R defs Ls (lazyOps θ O R defs Ls a) = true := by
+  have step : ∀ (cs : List OpL), (∀ c ∈ cs, (!θ.recs c.1) = true) → ∀ (acc : List OpL), opsL? θ O R defs Ls acc = true →
       opsL? θ O R defs Ls (cs.foldl (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) acc) = true := by
     intro cs
     induction cs with
-    | nil => exact fun acc h => h
+    | nil => exact fun _ acc h => h
     | cons c cs ih =>
-      intro acc h
+      intro hr acc h
       rw [List.foldl_cons]
-      apply ih
+      apply ih fun c' hc' => hr c' (.tail _ hc')
       split
-      · rename_i hc; simp only [opsL?, hc, h, Bool.and_self]
+      · rename_i hc; simp only [opsL?, hc, hr c (.head _), h, Bool.and_self]
       · exact h
-  have outer : ∀ (ds : List (_root_.String × List _root_.String × Expr)) (acc : List OpL), opsL? θ O R defs Ls acc = true →
-      opsL? θ O R defs Ls (ds.foldl (fun Os q =>
-        if q.2.1.length ≤ 3 then
-          ((depthsFor q.2.1.length).flatMap fun ds => [0, 1, 2].map fun rd => (q.1, ds, rd)).foldl
-            (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) Os
-        else Os) acc) = true := by
-    intro ds
-    induction ds with
+  have outer : ∀ (qs : List (_root_.String × List _root_.String × Expr)) (acc : List OpL), opsL? θ O R defs Ls acc = true →
+      opsL? θ O R defs Ls (qs.foldl (addOps θ O R defs Ls (neededBy defs a)) acc) = true := by
+    intro qs
+    induction qs with
     | nil => exact fun acc h => h
-    | cons q ds ih =>
+    | cons q qs ih =>
       intro acc h
       rw [List.foldl_cons]
       apply ih
+      unfold addOps
       split
-      · exact step _ _ h
+      · rename_i hq
+        simp only [Bool.and_eq_true] at hq
+        refine step _ (fun c hc => ?_) _ h
+        obtain ⟨ds, -, hc'⟩ := List.mem_flatMap.1 hc
+        obtain ⟨rd, -, rfl⟩ := List.mem_map.1 hc'
+        exact hq.2
       · exact h
   exact outer defs [] rfl
 
@@ -1586,7 +1599,7 @@ theorem opsL?_defs {θ : Kinds} {O R : List _root_.String} {defs : List (_root_.
     rcases List.mem_cons.1 hq with rfl | hq
     · simp only [opL?] at h
       rcases hl : defs.lookup q.1 with _ | e
-      · rw [hl] at h; cases h.1
+      · rw [hl] at h; cases h.1.1
       · exact List.mem_map.2 ⟨(q.1, e), mem_of_lookup hl, rfl⟩
     · exact opsL?_defs h.2 q hq
 
@@ -1608,8 +1621,8 @@ theorem opsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
   | cons q rest ih =>
     intro hL
     have hLs := hL
-    simp only [opsL?, Bool.and_eq_true] at hL
-    obtain ⟨hq, hrest⟩ := hL
+    simp only [opsL?, Bool.and_eq_true, Bool.not_eq_true'] at hL
+    obtain ⟨⟨hq, hrec⟩, hrest⟩ := hL
     have ih' := ih hrest
     intro q' hq'
     refine (List.mem_cons.1 hq').elim (fun e => ?_) (fun hq'' => ih' q' hq'')
@@ -1623,7 +1636,7 @@ theorem opsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
     rw [hlk] at hq
     simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, decide_eq_true_eq, Bool.not_eq_eq_eq_not,
       Bool.not_true, List.isEmpty_eq_false_iff, ne_eq] at hq
-    obtain ⟨⟨⟨⟨hps, hpl⟩, hnd⟩, hrec⟩, hbody⟩ := hq
+    obtain ⟨⟨⟨hps, hpl⟩, hnd⟩, hbody⟩ := hq
     have hmem : (q1, ps, body) ∈ defs := mem_of_lookup hlk
     obtain ⟨hlkΔ, G, hlkΔ₀, hG⟩ := mo.lookup_op (M := M) hmem hps hrec (M.constScope ι Γ ++ M.preludeScope)
     have hlkw : w.defs.lookup q1 = some (.op ps body []) := by rw [hwd, hlkΔ]
@@ -1733,7 +1746,7 @@ theorem model_assume_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (lazyOps θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
         (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
-          (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))) 0 a = true)
+          (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) a) 0 a = true)
     {n : _root_.Nat} {b : Bool} (ev : ((tie Oracle.exec w n).ev .empty [] a >>= asBool) = .ok b) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
@@ -1753,11 +1766,11 @@ theorem model_assume_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   have hOk := opsL?_lazyOps θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
     (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
     (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
-      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) a
   generalize lazyOps θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
     (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
     (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
-      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) = Os at ha hOk
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) a = Os at ha hOk
   have hI : Os = [] ∨ ∃ Δ₀, OpsLRep M ι θ w.defs w n Δ₀ Os ∧ CallInv M w.defs
       (lazyDefs θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Os []
