@@ -3919,6 +3919,35 @@ static BkChecker *bk_registered(BkList *index, const char *name, const char *ver
     return &index->v[0];
 }
 
+/* The systems a version has builds for, as the lists that were read say. */
+typedef struct { const char *v[16]; int n; } BkTargets;
+
+static void bk_target_add(BkTargets *t, const char *target) {
+    for (int i = 0; target && i < t->n; i++) if (!strcmp(t->v[i], target)) return;
+    if (target && bk_word(target) && t->n < 16) t->v[t->n++] = target;
+}
+
+/* Adds those of name's version in a list of artifacts, an index's or a registry's. */
+static void bk_targets_in(BkTargets *t, CliJson *artifacts, const char *name, const char *version) {
+    for (int i = 0; artifacts && artifacts->kind == 'a' && i < artifacts->n; i++) {
+        CliJson *a = artifacts->v[i];
+        const char *c = cli_json_str(a, "checker"), *v = cli_json_str(a, "version");
+        if (c && v && !strcmp(c, name) && !strcmp(v, version)) bk_target_add(t, cli_json_str(a, "target"));
+    }
+}
+
+static int bk_by_target(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
+
+/* Ends the run where name's version has builds, and none this system can take. */
+static void bk_elsewhere(BkTargets *t, const char *name, const char *version) {
+    for (int i = 0; i < t->n; i++) if (!strcmp(t->v[i], bk_target()) || !strcmp(t->v[i], "any")) return;
+    if (!t->n) return;
+    qsort(t->v, (size_t)t->n, sizeof *t->v, bk_by_target);
+    CliBuf list = {0};
+    for (int i = 0; i < t->n; i++) put_format(&list, "%s%s", i ? ", " : "", t->v[i]);
+    bk_die("%s %s is not available for %s; it is available for %s", name, version, bk_target(), list.s);
+}
+
 /* ---- registries (docs/backend-registry.md, specs/backend-registry) ----
    Read here: the registries a project or a run names, and any registry whose
    registry.json has "latest". The default one without it is read as before,
@@ -4222,6 +4251,7 @@ static BkChecker reg_install(const RegList *l, const char *dir, const char *name
     BkChecker done = {0};
     const char *why = NULL, *locked = sha ? reg_locked(dir, name) : NULL;
     int first = -1;
+    BkTargets t = {0};
     for (int i = 0; locked && i < l->n; i++) if (!strcmp(l->v[i], locked)) first = i;
     for (int k = first < 0 ? 0 : -1; k < l->n; k++) {
         if (k >= 0 && k == first) continue;
@@ -4234,6 +4264,7 @@ static BkChecker reg_install(const RegList *l, const char *dir, const char *name
             continue;
         }
         const char *want = version ? version : sha || !reg_lists(j, name) ? NULL : reg_latest(j, name);
+        if (!sha && version) bk_targets_in(&t, cli_json_get(j, "artifacts"), name, version);
         if (!sha && !reg_lists(j, name)) continue;
         CliJson *c = reg_candidates(j, name, want, sha, &why);
         for (int i = 0; i < c->n; i++)
@@ -4241,11 +4272,13 @@ static BkChecker reg_install(const RegList *l, const char *dir, const char *name
         if (!sha) {
             if (why) bk_die("%s", why);
             if (c->n) bk_die("cannot install %s %s from %s", name, want, base);
+            bk_elsewhere(&t, name, want);
             bk_die("%s has no %s %s for %s", base, name, want, bk_target());
         }
     }
     if (why) bk_die("%s", why);
     if (sha) bk_die("no registry serves %s with the pinned SHA-256 %s; nothing installed", name, sha);
+    if (!sha && version) bk_elsewhere(&t, name, version);
     bk_die("no registry lists %s for %s", name, bk_target());
     return done;
 }
@@ -4325,6 +4358,19 @@ static BkChecker *bk_locate(BkList *index, const char *name, const char *version
         if ((c = bk_find(&old, name, version))) *index = old;
     }
     if (c) return c;
+    if (version) {
+        BkTargets t = {0};
+        int local = 0;
+        bk_targets_in(&t, index->all, name, version);
+        bk_targets_in(&t, bk_registry(&local), name, version);
+        const char *ignored = NULL;
+        CliJson *all = cli_json_get(cli_json_get(bk_versions(&ignored), name), version);
+        for (int i = 0; all && all->kind == 'a' && i < all->n; i++) {
+            CliJson *h = cli_json_get(all->v[i], "sha256");
+            for (int k = 0; h && h->kind == 'o' && k < h->n; k++) bk_target_add(&t, h->keys[k]->s);
+        }
+        bk_elsewhere(&t, name, version);
+    }
     CliBuf has = {0};
     for (int i = 0; i < index->n; i++) put_format(&has, " %s@%s", index->v[i].name, index->v[i].version);
     BkChecker *other = bk_find(index, name, NULL);
