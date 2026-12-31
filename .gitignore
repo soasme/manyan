@@ -8,3 +8,4 @@ __pycache__/
 /crates/Cargo.lock
 /.lake/
 tests/lasso/*/.lake/
+specs/**/*_TTrace_*

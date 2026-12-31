@@ -14204,6 +14204,11 @@ static Value *apply_oper(Value *op, Value **args, int n, Expr *where);
 static Value *call_def(Def *d, Expr **args, int n, Ctx c, Expr *call);
 static Value *memo_call(Def *d, Expr *e, Ctx c);
 static int enabled(Expr *a, Ctx c);
+/* The state the liveness check evaluates in, with its values, and whether the recorded steps
+   answer ENABLED there (specs/enabled-edges): -1 if not. */
+static int enabled_at = -1;
+static Value **enabled_cur;
+static int enabled_recorded(Expr *a, Ctx c);
 static Expr *synth(int kind, Expr *at, int n, Expr *a, Expr *b);
 
 /* The value of a constant or variable, through the substitutions of the
@@ -16100,7 +16105,8 @@ EVAL(ev_and) { return junction(e, c, 1); }
 EVAL(ev_or) { return junction(e, c, 0); }
 EVAL(ev_enabled) {
     read_state();
-    return BOOLV(enabled(e->args[0], c));
+    int known = enabled_recorded(e->args[0], c);
+    return BOOLV(known >= 0 ? known : enabled(e->args[0], c));
 }
 static Value *eval_cdot(Expr *e, Ctx c);
 EVAL(ev_cdot) { return eval_cdot(e, c); }
@@ -18824,6 +18830,7 @@ static EvalState eval_save(void) {
 
 static void eval_restore(EvalState s) {
     handler = s.handler; arena = s.arena;
+    enabled_at = -1;   /* a check that failed is not on its state */
     cur_state = s.cur_state; next_state = s.next_state; gen_target = s.gen_target; enabled_seen = s.enabled_seen; at_value = s.at_value;
     enabled_out = s.enabled_out; prime_inst = s.prime_inst; enabled_now = s.enabled_now;
     gen_emit = s.gen_emit; cur_level = s.cur_level; prime_now = s.prime_now;
@@ -21096,7 +21103,7 @@ static inline StateRec state_rec(uint64_t fp, int64_t parent, size_t off, int ac
     return (StateRec){(uint32_t)fp, (uint32_t)(fp >> 32), (uint32_t)p, (uint32_t)off,
                       (uint32_t)((uint64_t)off >> 32 & 0xff) | (uint32_t)(p >> 32 & 7) << PARENT_SHIFT | (uint32_t)action << ACTION_SHIFT};
 }
-typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps, (target, action) pairs */
+typedef struct { int *edges; int nedges, capedges; uint64_t acts; } Edges;   /* a state's steps, (target, action) pairs; acts: the actions (below 64) that found any, which a target kept once loses */
 
 /* The states a search can hold: with -metadir as many as an int indexes,
    in memory the 2^29 the fingerprint table holds; and the bytes of the
@@ -30345,8 +30352,15 @@ static void edges_room(Edges *r) {
     r->capedges = r->nedges + 1;
 }
 
+/* The states whose steps are all recorded, as the search expanded them in order. */
+static StateId edges_whole;
+static void edges_done(StateId idx) {
+    if (edges_whole == idx) edges_whole = idx + 1;
+}
+
 static void add_edge(StateId from, StateId to, int action) {
     Edges *r = &state_edges[from];
+    if ((unsigned)action < 64) r->acts |= (uint64_t)1 << action;
     for (int i = 0; i < r->nedges; i++) if (r->edges[2 * i] == to) return;
     if (r->nedges == r->capedges) edges_room(r);
     r->edges[2 * r->nedges] = (int)to;   /* liveness's states number from 0 */
@@ -32865,6 +32879,7 @@ static int expand_one(StateId idx) {
     }
     if (dump_text && ntemporal_props) dump_write(cur_state);   /* TLC's stuttering step, which it adds to its temporal checks */
     note_expanded(idx);
+    if (ntemporal_props) edges_done(idx);
     arena_reset(&scratch_arena);
     return 0;
 }
@@ -33660,6 +33675,7 @@ static void merge_state(StateId idx, const Found *f, int nfound) {
     expanded = idx + 1;
     merge_found(idx, f, nfound);
     note_expanded(idx);
+    if (ntemporal_props) edges_done(idx);
 }
 
 static int merge_level(StateId lo, StateId hi);
@@ -43128,10 +43144,47 @@ static signed char *step_atom(TF *t, int s, int e) { return &atom_vals[t->index]
 /* e in c, in state s or on a step from it, at the level of s. */
 static int holds_from(Expr *e, Ctx c, int s, Value **next) {
     int64_t level = cur_level;
+    int saved = enabled_at;
+    Value **cur = state_values(s), **saved_cur = enabled_cur;
     cur_level = state_depth(s);
-    int v = holds_in(e, c, state_values(s), next);
+    enabled_at = s, enabled_cur = cur;
+    int v = holds_in(e, c, cur, next);
+    enabled_at = saved, enabled_cur = saved_cur;
     cur_level = level;
     return v;
+}
+
+/* ENABLED a at the state the check is on, from the steps the search recorded
+   there (specs/enabled-edges); -1 when they cannot say, and ENABLED is
+   evaluated. They can for a state expanded whole, when no constraint cut a
+   step TLC's ENABLED counts, and a is Next (a step), <<Next>>_v (a step that
+   changes v) or an action Next has (one of its steps found it: the label an
+   edge keeps is the first to find its target, so the actions are kept apart).
+   Any other a is evaluated: Next /\ P is a strengthened Next. */
+static int enabled_recorded(Expr *a, Ctx c) {
+    if (enabled_at < 0 || enabled_at >= edges_whole || cur_state != enabled_cur || c.inst || !next_expr) return -1;
+    int angle = a->kind == X_ANGLEACT;
+    Expr *call = angle ? a->args[0] : a;
+    if (call->kind != K_CALL || call->n || call->def->replacement || call->def->kind != D_OP || call->def->native || call->def->nparams) return -1;
+    if (nconstraints || naction_constraints || npicked_explored || simulating || coverage >= 0 || expr_scan(a) & (SCAN_IMPURE | SCAN_PRINTS)) return -1;
+    Edges *r = &state_edges[enabled_at];
+    if (next_named() && call->def == next_expr->def) {
+        if (!angle) return r->nedges > 0;
+        if (nsymmetry || view_expr) return -1;   /* a step goes to the state kept for its permutation or view */
+        Value *now = eval(a->args[1], c);
+        Value **saved = next_state;
+        int changes = 0;
+        for (int e = 0; e < r->nedges && !changes; e++) {
+            next_state = state_values(r->edges[2 * e]);
+            changes = !veq(now, eval_primed(a->args[1], c));
+        }
+        next_state = saved;
+        return changes;
+    }
+    if (angle || nactions > 64 || call->def->local || call->def->scoped) return -1;
+    uint64_t mine = 0;
+    for (int i = 0; i < nactions; i++) if (actions[i].e == call->def->body && !actions[i].c.inst) mine |= (uint64_t)1 << i;
+    return mine ? (r->acts & mine) != 0 : -1;
 }
 
 static int met_value(TF *t, int s);
@@ -56868,6 +56921,9 @@ static void reset_check(void) {
     sim_traces_max = -1, sim_depth = 100;
     live_expanded = -1;
     live_cut = -1;
+    edges_whole = 0;
+    enabled_at = -1;
+    enabled_cur = NULL;
     live_watched = live_clean = 0;
     live_step = -1;
     growth = 1;
