@@ -1,9 +1,9 @@
 Warning: The EXCEPT was applied to non-existing fields of the value at
-line 8, col 16 to line 8, col 19 of module except_empty_tuple
+line 9, col 16 to line 9, col 19 of module except_empty_tuple
 (Use the -nowarning option to disable this warning.)
 <<>>
 Warning: The EXCEPT was applied to non-existing fields of the value at
-line 9, col 16 to line 9, col 19 of module except_empty_tuple
+line 10, col 16 to line 10, col 19 of module except_empty_tuple
 TRUE
 Finished computing initial states: 1 distinct state generated.
 Model checking completed. No error has been found.

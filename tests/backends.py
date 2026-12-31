@@ -147,6 +147,15 @@ def install(m):
     check(m.leftovers() == [], m.leftovers())
 
 
+def exits_zero(m):
+    """The index's violation_exit_code 0 is kept with the install and said."""
+    m.index(dict(archive(m.base, "tlc", "1.5.7"), violation_exit_code=0), archive(m.base, "tlc", "1.8.0"))
+    said = "tlc 1.5.7 exits 0 even on a violation"
+    for args in (["-backend-install", "tlc@1.5.7"], ["-backend", "tlc@1.5.7", "Spec"]):
+        m.run(*args, says=[said])
+    check("exits 0" not in m.run("-backend", "tlc@1.8.0", "Spec"), "1.8.0 is not said to")
+
+
 def tlc_family(m):
     standard(m)
     m.run("-backend-install", "tlc@1.0.0"), m.run("-backend-install", "tlc-rs")
@@ -896,7 +905,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, library, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, jars, library, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

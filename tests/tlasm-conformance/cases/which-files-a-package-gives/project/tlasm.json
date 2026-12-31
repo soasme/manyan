@@ -1,0 +1,22 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "one": {
+      "git": "@REPO:one@",
+      "tag": "t"
+    },
+    "two": {
+      "git": "@REPO:two@",
+      "tag": "t",
+      "modules": ["L.tla"]
+    },
+    "three": {
+      "git": "@REPO:three@",
+      "tag": "t"
+    },
+    "four": {
+      "git": "@REPO:four@",
+      "tag": "t"
+    }
+  }
+}

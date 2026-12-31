@@ -1,6 +1,7 @@
 """SIGTERM and SIGINT end Manyan with no scratch directory left behind (#343):
 the fetched repositories of tlasm, a backend's install and run, and -join's
-files; SIGPIPE, a check's run directory (#1471). Each case starts a command that blocks, waits for its scratch directory,
+files; SIGPIPE, a check's run directory (#1471). With -result, SIGINT, SIGTERM
+and SIGHUP leave the file whole (#1922). Each case starts a command that blocks, waits for its scratch directory,
 signals Manyan alone (as timeout(1) does), and expects TMPDIR to be empty.
 
 usage: signals.py MANYAN
@@ -74,6 +75,21 @@ def tlasm(base, sig):
     signalled(f"tlasm {sig.name}", sig, ["-add", "ssh://127.0.0.1/x"], env, tmp / "proj", tmp / "t", lambda: any((tmp / "t").glob("tlasm-*/0")))
 
 
+def writing(base, sig):
+    """A signal while git still writes in the scratch directory stops git and
+    then removes it (#1940)."""
+    tmp = base / f"writing-{sig.name}"
+    for d in "proj", "t", "bin":
+        (tmp / d).mkdir(parents=True)
+    (tmp / "proj/tlasm.json").write_text('{"tlasm": 1, "name": "p"}\n')
+    (tmp / "bin/git").write_text('#!/bin/sh\nfor a; do case $a in *tlasm-??????/*) d=${a#*=};; esac; done\n'
+                                 '[ "$d" ] || exit 1\nwhile :; do mkdir -p "$d/a"; : > "$d/a/f"; done\n')
+    (tmp / "bin/git").chmod(0o755)
+    env = dict(os.environ, TMPDIR=str(tmp / "t"), PATH=f"{tmp / 'bin'}:{os.environ['PATH']}")
+    signalled(f"tlasm writing {sig.name}", sig, ["-add", "ssh://127.0.0.1/x"], env, tmp / "proj", tmp / "t",
+              lambda: any((tmp / "t").glob("tlasm-*/*/a/f")))
+
+
 def archive(base, script):
     path = base / f"tlc-1.0.0-{TARGET}.tar.gz"
     with tarfile.open(path, "w:gz") as t:
@@ -135,6 +151,73 @@ def check(base, workers):
               dict(os.environ), base, base / "tmp", lambda: any((base / "tmp").iterdir()))
 
 
+def result(base, sig, workers, group):
+    """A signalled check writes -result, prints nothing more and ends by the signal."""
+    name = f"-result -workers {workers} {sig.name}" + (" to the group" if group else "")
+    base = base / f"result{sig.name}{workers}{group}"
+    base.mkdir()
+    big(base)
+    (base / "r.json").write_text("stale")
+    with open(base / "out", "wb") as out:
+        p = subprocess.Popen([manyan, "-result", "r.json", "-workers", str(workers), "-config", "Big.cfg", "Big"], cwd=base,
+                             stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+    try:
+        if not wait_for(lambda: not (base / "r.json").exists()):
+            failed.append(f"{name}: an earlier run's file was not removed")
+            return
+        time.sleep(2)
+        (os.killpg if group else os.kill)(p.pid, sig)
+        try:
+            p.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            failed.append(f"{name}: still running")
+            return
+        if p.returncode != -sig:
+            failed.append(f"{name}: exit {p.returncode}, not death by {sig.name}")
+        try:
+            r = json.loads((base / "r.json").read_text())
+        except (OSError, ValueError) as e:
+            failed.append(f"{name}: no result: {e}")
+            return
+        said = (base / "out").read_text()
+        if not r["distinct"] or "states generated," in said or "Error" in said or "stopped" in said:
+            failed.append(f"{name}: distinct {r['distinct']}, output:\n{said[-500:]}")
+        if sorted(x.name for x in base.glob("r.json*")) != ["r.json"]:
+            failed.append(f"{name}: left {list(base.glob('r.json*'))}")
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait()
+
+
+def building(base, options):
+    """A signal while -jit's cc still runs stops it and removes its directory."""
+    name = f"-jit {' '.join(options)} SIGTERM".replace("  ", " ")
+    base = base / f"jit{len(options)}"
+    (base / "tmp").mkdir(parents=True)
+    big(base)
+    (base / "cc").write_text(f"#!/bin/sh\necho $$ > '{base}/pid'\nexec sleep 60\n")
+    (base / "cc").chmod(0o755)
+    env = dict(os.environ, TMPDIR=str(base / "tmp"), MANYAN_JIT_CC=str(base / "cc"), MANYAN_JIT_AFTER="0")
+    signalled(name, signal.SIGTERM, ["-jit", *options, "-config", "Big.cfg", "Big"], env, base, base / "tmp",
+              lambda: (base / "pid").exists() and any((base / "tmp").iterdir()))
+    try:
+        os.kill(int((base / "pid").read_text()), signal.SIGKILL)
+        failed.append(f"{name}: cc was left running")
+    except (OSError, ValueError):
+        pass
+
+
+def refused(base):
+    """A command refused after -result leaves no file, not an empty one."""
+    (base / "r.json").write_text("stale")
+    subprocess.run([manyan, "-result", "r.json", "-nosuchflag", "M"], cwd=base, capture_output=True)
+    if list(base.glob("r.json*")):
+        failed.append(f"-result then a refused option: left {list(base.glob('r.json*'))}")
+
+
 def join(base):
     base = base / "join"
     (base / "tmp").mkdir(parents=True)
@@ -158,11 +241,19 @@ with tempfile.TemporaryDirectory() as d:
     base = Path(d).resolve()
     tlasm(base, signal.SIGTERM)
     tlasm(base, signal.SIGINT)
+    writing(base, signal.SIGTERM)
+    writing(base, signal.SIGINT)
     backend_install(base)
     backend_run(base)
     join(base)
     check(base, 1)
     check(base, 4)
+    refused(base)
+    building(base, [])
+    building(base, ["-result", "r.json"])
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        result(base, sig, 1, False)
+        result(base, sig, 4, True)   # as a terminal's Ctrl-C does
 if failed:
     sys.exit("signals.py: FAILED:\n" + "\n".join(failed))
 print("signals.py: passed")

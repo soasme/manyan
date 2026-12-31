@@ -528,6 +528,12 @@ def regress(a):
     sys.exit(bool(failed))
 
 
+def pinned_jar():
+    """make tla-tools' jar of the Makefile's TLC commit."""
+    rev = re.search(r"^TLA_REV = (\w+)", (Path(__file__).parent.parent / "Makefile").read_text(), re.M)[1]
+    return Path(".obj/tla") / rev / "tla2tools.jar"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
@@ -536,7 +542,7 @@ def main():
         p.set_defaults(function=function)
         p.add_argument("--fuzztla", type=Path, default=Path("fuzztla"))
         p.add_argument("--manyan", type=Path, default=Path("manyan"))
-        p.add_argument("--tlc", type=Path, default=Path(".obj/tla/tla2tools.jar"))
+        p.add_argument("--tlc", type=Path, default=pinned_jar())
         if function is campaign:
             p.add_argument("how", choices=["pbt", "gbt", "mt", "mt-temporal"])
             p.add_argument("corpus", type=Path)

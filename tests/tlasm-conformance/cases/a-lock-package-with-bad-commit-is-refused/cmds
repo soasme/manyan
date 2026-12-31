@@ -1,0 +1,4 @@
+fail sync
+fail sync -locked
+fail sync -frozen
+fail lock

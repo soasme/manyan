@@ -1,0 +1,4 @@
+run sync
+sh echo mine > tlasm_modules/Mine.tla
+sh echo x > tlasm_modules/Other.jar
+run sync

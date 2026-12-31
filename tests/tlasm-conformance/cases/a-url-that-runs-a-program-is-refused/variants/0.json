@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "p": {
+      "git": "ext::sh -c touch% pwned",
+      "tag": "t"
+    }
+  }
+}

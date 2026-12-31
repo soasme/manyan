@@ -42,8 +42,9 @@ OBJDIR = .obj
 # libraries the release's jar bundles, from the commit's lib/. A part may name
 # several URLs, A|B=SHA256, tried in turn: Central refuses some networks, and
 # tlaplus-mc-standalone mirrors the snapshot's bytes.
-TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
 TLA_REV = 52a6ba2d8259ab43c365cc525d4f36e4da2986c9
+# By commit, so checkouts that share .obj on other pins keep their own.
+TLA_JAR = $(OBJDIR)/tla/$(TLA_REV)/tla2tools.jar
 TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
 TLA_PARTS = \
   https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261227.015413-151.jar|https://github.com/soasme/tlaplus-mc-standalone/releases/download/tla2tools-20261227.015413-151/tla2tools-1.8.0-20261227.015413-151.jar=80ad3e6dc574d27d7596f3ac53fe973ffcb34c16d0199906856b09304ccf6060 \
@@ -138,6 +139,7 @@ test-spec: manyan
 	python3 tests/prefetch.py ./manyan
 	python3 tests/spec_runner.py ./manyan --strict --verbose
 	python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
+	MANYAN_LAYOUT=lower python3 tests/spec_runner.py ./manyan --strict --only lower_
 	rm -f $(OBJDIR)/served && mkdir -p $(OBJDIR)
 	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
@@ -200,6 +202,7 @@ $(OBJDIR)/fuzz-ir: tests/fuzz_ir.c $(SRC) $(HDR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all tests/fuzz_ir.c $(LIB_SRC) $(LDLIBS) -o $@
 
 fuzz-ir: $(OBJDIR)/fuzz-ir
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir tests/fuzz_ir/*
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir $(RUNS) $(SEED)
 
 # tlasm's parsers of the manifest and the lockfile on the seeds of
@@ -363,6 +366,11 @@ test-mcp: manyan
 test-tlasm: manyan $(COMMUNITY)
 	python3 tests/tlasm.py ./manyan --community $(COMMUNITY)
 
+# A tlasm client's conformance suite, run on Manyan's own (tests/tlasm-conformance/README.md).
+.PHONY: test-tlasm-conformance
+test-tlasm-conformance: manyan
+	MANYAN=$(abspath manyan) tests/tlasm-conformance/run.sh tests/tlasm-conformance/adapters/manyan
+
 test-tlasm-net: manyan
 	python3 tests/tlasm.py ./manyan --net
 
@@ -370,6 +378,7 @@ test-tlasm-net: manyan
 # test-backends-net also tlc-rs from the real release.
 test-backends: manyan
 	python3 tests/backends.py ./manyan
+	python3 tests/backend_registry.py ./manyan
 
 test-backends-net: manyan
 	python3 tests/backends.py ./manyan --net
@@ -512,18 +521,22 @@ test-specs: manyan
 	python3 specs/test_check.py ./manyan
 	python3 specs/check.py ./manyan
 
+# TLC with a thread stack of 16 MB: specs/init-enum's RECURSIVE counter is
+# deep, and with the default stack TLC overflows on it in a quarter to half
+# of the runs, the JIT's state deciding (#1984).
 test-specs-tlc: manyan $(TLA_JAR) $(COMMUNITY)
-	python3 specs/check.py ./manyan --tlc "$(TLC)"
+	python3 specs/check.py ./manyan --tlc "$(JAVA) -Xss16m -XX:+UseParallelGC -cp $(TLC_CP) tlc2.TLC"
 
 # Also the models named MCSlow*: minutes each, in TLC and in Manyan.
 test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/tla_check.py ./manyan --tlc "$(TLC)" --slow
 
 tla-tools: $(TLA_JAR) $(COMMUNITY)
-$(TLA_JAR):
-	mkdir -p $(dir $@)
-	python3 tests/tla_jar.py $@.tmp $(foreach part,$(TLA_PARTS),'$(part)')
-	mv $@.tmp $@
+# Checked each time: a jar left from before the pin moved is built again.
+$(TLA_JAR): FORCE
+	@mkdir -p $(dir $@)
+	@python3 tests/tla_jar.py $@ $(TLA_REV) $(foreach part,$(TLA_PARTS),'$(part)')
+FORCE:
 
 # FTLC (https://ftlc.sh), a second compiler, with plugins that analyse the
 # code as they compile it: KRAMPUS (memory trouble). Linux on x86-64 alone.
@@ -775,7 +788,8 @@ fuzz-workers: manyan
 bench: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 bench/compare.py ./manyan --tlc "$(TLC)" \
 		$(if $(BENCH_BASE),--base $(BENCH_BASE) --base-name $(BENCH_BASE_NAME)) \
-		$(if $(BENCH_ALLOW_SLOWER),--allow-slower $(BENCH_ALLOW_SLOWER))
+		$(if $(BENCH_ALLOW_SLOWER),--allow-slower $(BENCH_ALLOW_SLOWER)) \
+		$(if $(BENCH_IR_BASE),--ir-engine $(BENCH_IR) --ir-base $(BENCH_IR_BASE))
 
 # tlaplus/Examples, pinned, with the TLAPS modules its CI puts on TLC's
 # class path too. Move a pin with its date in the commit.
