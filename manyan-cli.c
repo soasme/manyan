@@ -3849,6 +3849,7 @@ static char *bk_beside(const char *file) {
 }
 
 static int bk_latest_published;   /* the one bk_registry read has "latest" */
+static CliJson *bk_skips;         /* and its "skipped" (#1998) */
 
 /* The builds of the latest release's registry.json, which lists every build of
    every checker (#1756), or NULL where it cannot be had. */
@@ -3861,7 +3862,33 @@ static CliJson *bk_registry(int *local) {
     cli_quiet_fetch = 0;
     CliJson *j = p ? cli_json_parse(&p, 0) : NULL, *a = cli_json_get(j, "artifacts");
     bk_latest_published = cli_json_get(j, "latest") != NULL;
+    bk_skips = cli_json_get(j, "skipped");
     return a && a->kind == 'a' ? a : NULL;
+}
+
+/* Text of a registry as one line to print: a control character, C1's too, is a
+   space, so it cannot move the cursor or fake a line of ours. */
+static const char *reg_line(const char *text) {
+    char *s = cli_strdup(text);
+    for (size_t i = 0; s[i]; i++) {
+        unsigned char c = (unsigned char)s[i], next = (unsigned char)s[i + 1];
+        if (c < 0x20 || c == 0x7f) s[i] = ' ';
+        else if (c == 0xc2 && next >= 0x80 && next < 0xa0) s[i] = s[i + 1] = ' ';
+    }
+    return s;
+}
+
+/* Why the "skipped" list of a registry.json, if it has one, says name's version
+   is not published (a version, not a target: #1998); NULL if it does not list it.
+   Entries without all three strings are not read. */
+static const char *reg_skipped(CliJson *skipped, const char *name, const char *version) {
+    for (int i = 0; skipped && skipped->kind == 'a' && i < skipped->n; i++) {
+        CliJson *e = skipped->v[i];
+        const char *c = cli_json_str(e, "checker"), *v = cli_json_str(e, "version"), *reason = cli_json_str(e, "reason");
+        if (c && v && reason && *c && *v && *reason && !strcmp(c, name) && !strcmp(v, version))
+            return tl_cat("%s %s is not available: %s", name, version, reg_line(reason));
+    }
+    return NULL;
 }
 
 /* The release of ours that url is an asset of; "upstream" for another's file. */
@@ -4263,6 +4290,12 @@ static BkChecker reg_install(const RegList *l, const char *dir, const char *name
             fprintf(stderr, "manyan: cannot read the registry %s\n", base);
             continue;
         }
+        const char *skip = version ? reg_skipped(cli_json_get(j, "skipped"), name, version) : NULL;
+        if (skip && !sha) bk_die("%s", skip);
+        if (skip) {   /* a later registry may serve the pinned bytes */
+            why = skip;
+            continue;
+        }
         const char *want = version ? version : sha || !reg_lists(j, name) ? NULL : reg_latest(j, name);
         if (!sha && version) bk_targets_in(&t, cli_json_get(j, "artifacts"), name, version);
         if (!sha && !reg_lists(j, name)) continue;
@@ -4358,9 +4391,11 @@ static BkChecker *bk_locate(BkList *index, const char *name, const char *version
         if ((c = bk_find(&old, name, version))) *index = old;
     }
     if (c) return c;
+    int local = 0;
+    const char *skip = version && bk_registry(&local) ? reg_skipped(bk_skips, name, version) : NULL;
+    if (skip) bk_die("%s", skip);
     if (version) {
         BkTargets t = {0};
-        int local = 0;
         bk_targets_in(&t, index->all, name, version);
         bk_targets_in(&t, bk_registry(&local), name, version);
         const char *ignored = NULL;
