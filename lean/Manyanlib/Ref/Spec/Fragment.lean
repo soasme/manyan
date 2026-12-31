@@ -26,7 +26,8 @@ structure Kinds where
   they are applied, under `DOMAIN`, `EXCEPT`ed and compared (`FcnE`). -/
   fcns : _root_.String → Bool := fun _ => false
   /-- The module has no recursive function or operator, so no depth of evaluation matters to what a name stands for:
-  `ENABLED` is of the fragment (`Core.enabled`), as ref answers it from a search at a depth of its own. -/
+  `ENABLED` and `A \cdot B` are of the fragment (`Core.enabled`, `Core.cdot`), as ref answers them from a search at a
+  depth of its own. -/
   flat : Bool := false
 
 instance : CoeFun Kinds (fun _ => _root_.String → List Bool) := ⟨Kinds.params⟩
@@ -923,14 +924,13 @@ theorem EnvRep.raise (hflat : θ.flat = true) {w N O R} {ρ : Env} {ρ' : Scope 
   | hide hx hO _ ih => exact .hide hx hO ih
 
 omit h in
-/-- Where ref answers `ENABLED A` of an action of the fragment, the world answers as every model does. Ref's answer
-is the search of a world with no answer of its own, at a depth of its own (`enabledAt`): not one `eval_rep`'s
-induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
+/-- Where ref answers `ENABLED A` or `A \cdot B` of actions of the fragment, the world answers as every model does. Ref's
+answer is the search of a world with no answer of its own, at a depth of its own (`enabledAt`, `cdotBy`): not one
+`eval_rep`'s induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
 def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
   (θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)) ∧
-  -- and `A \cdot B`, which the world's search answers the same way
   (θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →

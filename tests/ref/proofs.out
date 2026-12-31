@@ -822,13 +822,13 @@ property Moves proved as written (tsem, spec)
 OpArgRecursive
 assumption 1 proved as written
 ActCdot
-not proved: Inc \cdot Inc in the next-state action is not of the fragment
+deadlock proved as written
 ActCdotOrder
-not proved: Inc \cdot Double in the next-state action is not of the fragment
+deadlock proved as written
 ActCdotBad
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
 ActCdotOpen
-not proved: Inc \cdot (x' = x /\ y' = y + 1) in the next-state action is not of the fragment
+deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
 InstEnabledAtom
 deadlock proved
 property Both not proved: I!E is not of the fragment
