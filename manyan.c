@@ -22290,7 +22290,7 @@ static int sim_stopped;   /* TLC's simulator stopped by an exception, or a viola
 
 static int64_t replay_nexts;   /* the successors of the action replayed */
 static Value ***replay_steps;  /* if replay_keeping, the successors up to the one sought */
-static int nreplay_steps, replay_keeping;
+static int nreplay_steps, replay_keeping, replay_constraining;   /* replay_constraining: checks each action's successors against the action constraints */
 static int replay_last;        /* the last action replayed, of a successor not completely specified; 0 for all */
 static int replay_too_many;      /* a rebuild had too many successors */
 /* With -continue, the violations the replay finds: TLC reports each and goes on. */
@@ -22468,7 +22468,7 @@ static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
         next_state = NULL;
         gen(init_expr, root_ctx, NULL);
     }
-    int action = -1;
+    int action = -1, checked = 0;
     for (int a = 0; from && a < nactions && !replay_found && !(replay_last && a > replay_last - 1); a++) {
         gen_init = 0;
         cur_state = from;
@@ -22485,6 +22485,7 @@ static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
             gen_untracked(e, actions[a].c, NULL);
             nframes = n;
         } else gen(actions[a].e, actions[a].c, NULL);
+        for (; replay_constraining && checked < nreplay_steps; checked++) check_actions(action_constraints, naction_constraints, from, replay_steps[checked]);
         action = a;
     }
     cur_state = saved_cur; next_state = saved_next; gen_target = saved_target;
@@ -36134,7 +36135,26 @@ static int search(void) {
             Value **next = outside && bad < 0 && (nsymmetry || alias_name) ? memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars) : NULL;
             int found = next && alias_finds(expanding, next);
             if (!found && !nsymmetry) next = NULL;
+            /* TLC's replay of the step enumerates an action's successors
+               before it checks the constraint on them: an action that fails
+               first is the second report, in place of the constraint */
+            int replay_failed = 0, constrained = !outside && !nfp && checking(action_constraints, naction_constraints);
+            ErrorState constraint_error = error_save();
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
+                if (k && constrained) {
+                    Check *constraint = error_check;
+                    error_check = NULL;
+                    replay_keeping = replay_constraining = 1, nreplay_steps = 0;
+                    replay_failed = replay_error(decode_state(expanding), NULL);
+                    replay_keeping = replay_constraining = 0;
+                    if (replay_failed && !checking(action_constraints, naction_constraints)) {
+                        print_next_failure(expanding, NULL, 0, eval_failure_status());
+                        break;
+                    }
+                    replay_failed = 0;
+                    error_check = constraint;
+                }
+                if (k) error_restore(&constraint_error);
                 /* a constraint TLC cannot fingerprint, or a successor its ALIAS
                    printed: only the behavior again */
                 if (k && nfp && (!outside || (found && !nsymmetry))) ;
@@ -36168,7 +36188,7 @@ static int search(void) {
                 print_counts(nstates - expanded);
                 return MANYAN_ERROR;
             }
-            else replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
+            else if (!replay_failed) replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
             if (!nfp && (over || bad >= 0 || nfrozen <= 0))   /* failing again outside its evaluator, or a constraint that is no boolean, TLC has no stack */
                 print_empty_stack();
             else if (!over) print_unfingerprinted(fps, nfp);
@@ -55807,7 +55827,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_constraining); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
