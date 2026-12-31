@@ -51,7 +51,7 @@ same facts; a registry need not serve them and a client never needs them.
 | `format` (artifact) | `tar.gz`; `binary`, when the file is the program; or `file`, when it is a file the program needs, such as a `.jar` ([below](#upstream-files)) |
 | `path` | the program inside the archive, as a path from the archive's root; empty for `binary` and `file`. A client assumes no top directory |
 | `run` | the checker's arguments, with `{module}`, `{config}`, `{tmp}` and, for `file`, `{file}` in them. For `file` it is the whole command, program first |
-| `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node` |
+| `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node>=22` ([below](#upstream-files)) |
 | `glibc` | optional, Linux targets: the lowest glibc the binary runs on, as `"2.39"` |
 | `commit` | the source commit, when known |
 
@@ -91,7 +91,14 @@ makes no claim. The field is not read on macOS.
 `requires` names programs the registry does not provide. A client looks for each
 on the `PATH` before it downloads, and if one is missing refuses with the
 checker, the program, and nothing installed: `tlc 1.8.0 needs java, which is not
-on the PATH`. The registry's own archives that carry their runtime, as TLC's and
+on the PATH`.
+
+An element is a program's name, or `NAME>=VERSION`, the version being numbers
+with dots between and no spaces. For that the client also runs
+`NAME --version` before it downloads and compares the first version number it
+prints; an older one, or none, is refused the same way: `tla-ts 0.0.36 needs
+node >= 22, found 18.19.1`. A client refuses an element it cannot read. The
+registry's own archives that carry their runtime, as TLC's and
 Apalache's of tlaplus-mc-standalone do, list nothing.
 
 ## Layouts

@@ -3815,6 +3815,17 @@ static CliJson *reg_load(void) {
     return j;
 }
 
+/* Whether dotted version a is lower than b, part by part as numbers. */
+static int reg_older(const char *a, const char *b) {
+    for (;;) {
+        char *x, *y;
+        long i = strtol(a, &x, 10), k = strtol(b, &y, 10);
+        if (i != k) return i < k;
+        if (*x != '.' && *y != '.') return 0;
+        a = *x == '.' ? x + 1 : "0", b = *y == '.' ? y + 1 : "0";
+    }
+}
+
 #ifdef __linux__
 /* The system's glibc, "2.39", or NULL where the C library is another. Asked of
    the system: a static manyan would report the glibc it was built with. */
@@ -3828,21 +3839,36 @@ static const char *reg_glibc(void) {
     if (strncmp(out.s, "glibc ", 6)) return NULL;
     return version = cli_strndup(out.s + 6, strcspn(out.s + 6, " \r\n"));
 }
-
-/* Whether dotted version a is lower than b, part by part as numbers. */
-static int reg_older(const char *a, const char *b) {
-    for (;;) {
-        char *x, *y;
-        long i = strtol(a, &x, 10), k = strtol(b, &y, 10);
-        if (i != k) return i < k;
-        if (*x != '.' && *y != '.') return 0;
-        a = *x == '.' ? x + 1 : "0", b = *y == '.' ? y + 1 : "0";
-    }
-}
 #endif
 
+/* Whether s is a version floor: numbers with dots between. */
+static int reg_floor(const char *s) {
+    for (;;) {
+        size_t n = strspn(s, "0123456789");
+        if (!n) return 0;
+        if (!s[n]) return 1;
+        if (s[n] != '.') return 0;
+        s += n + 1;
+    }
+}
+
+/* The first version number that `program --version` prints, or NULL. */
+static const char *reg_version_of(const char *program) {
+    CliBuf out = {0};
+    if (run_program((char *[]){(char *)program, "--version", NULL}, &out, 1)) return NULL;
+    put(&out, "", 1);
+    for (const char *p = out.s; *p; p++) {
+        if (!isdigit((unsigned char)*p)) continue;
+        /* a word of its own, or after a "v" that is one */
+        const char *before = p > out.s && p[-1] == 'v' ? p - 1 : p;
+        if (before == out.s || !isalnum((unsigned char)before[-1])) return cli_strndup(p, strspn(p, "0123456789."));
+    }
+    return NULL;
+}
+
 /* Why this system cannot run the entry, or NULL: its glibc, or a program it
-   requires that is not on the PATH. Asked before anything is downloaded. */
+   requires that is not on the PATH, or is older than "NAME>=VERSION" asks.
+   Asked before anything is downloaded. */
 static const char *reg_cannot(CliJson *e) {
     const char *name = cli_json_str(e, "checker"), *version = cli_json_str(e, "version");
 #ifdef __linux__
@@ -3855,8 +3881,15 @@ static const char *reg_cannot(CliJson *e) {
 #endif
     CliJson *requires = cli_json_get(e, "requires");
     for (int i = 0; requires && requires->kind == 'a' && i < requires->n; i++) {
-        const char *program = requires->v[i]->kind == 's' ? requires->v[i]->s : "";
-        if (!bk_word(program) || !cli_on_path(program)) return tl_cat("%s %s needs %s, which is not on the PATH", name, version, program);
+        const char *asked = requires->v[i]->kind == 's' ? requires->v[i]->s : "", *floor = strstr(asked, ">=");
+        const char *program = floor ? cli_strndup(asked, (size_t)(floor - asked)) : asked;
+        if (floor) floor += 2;
+        if (!bk_word(program) || (floor && !reg_floor(floor))) return tl_cat("%s %s requires %s, which this manyan cannot check", name, version, asked);
+        if (!cli_on_path(program)) return tl_cat("%s %s needs %s, which is not on the PATH", name, version, program);
+        if (!floor) continue;
+        const char *has = reg_version_of(program);
+        if (!has) return tl_cat("%s %s needs %s >= %s; `%s --version` printed no version", name, version, program, floor, program);
+        if (reg_older(has, floor)) return tl_cat("%s %s needs %s >= %s, found %s", name, version, program, floor, has);
     }
     return NULL;
 }

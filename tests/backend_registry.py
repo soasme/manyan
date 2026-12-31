@@ -347,6 +347,23 @@ def entries(m, sites):
     _, got = m.argv()
     check(got[0] == "-cp" and got[1].endswith("/jarred/tool.jar") and got[2:] == ["Main", "-config", "Spec.cfg", "Spec"], got)
     wipe(m)
+    # a floor (#1999): a program too old, missing, silent about itself, and new enough
+    floored = dict(jar, requires=["fakenode>=22.1"], run=["fakenode", "{file}", "{module}"])
+    publish(a, floored)
+    refused = lambda why: m.run("-backend", "jarred", "Spec", *reg, PATH=path, status=255, says=[why])
+    a.log.clear()
+    refused("jarred 1 needs fakenode, which is not on the PATH")
+    for printed, why in (("v18.19.1", "needs fakenode >= 22.1, found 18.19.1"), ("v22.0.9", "found 22.0.9"),
+                         ("fake version unknown", "`fakenode --version` printed no version")):
+        program("fakenode", f'echo "{printed}"\n')
+        refused(why)
+    check({p for p, _ in a.log} == {"/registry.json"} and not installed_from(m, "jarred"), a.log)
+    program("fakenode", 'if [ "$1" = --version ]; then echo "node2 runtime v26.15.1"; else printf "%s\\n" "$0" "$@" > "$FAKE_LOG"; fi\n')
+    m.run("-backend", "jarred", "Spec", *reg, PATH=path)
+    wipe(m)
+    publish(a, dict(floored, requires=["fakenode<30"]))
+    p = m.run("-backend", "jarred", "Spec", *reg, PATH=path, status=255, says=["requires fakenode<30, which this manyan cannot check"])
+    (bins / "fakenode").unlink()
     if TARGET.startswith("linux"):
         program("getconf", 'echo "glibc 2.35"\n')
         new = entry(a, "g", "1", extra=b"new", glibc="2.39")
