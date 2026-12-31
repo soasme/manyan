@@ -1,0 +1,1 @@
+Passes if one command fails or waits, or both dependencies are there.

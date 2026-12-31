@@ -6,6 +6,14 @@ const NodeWorker = node ? (await import("node:worker_threads")).Worker : null;
 const WORKER = new URL("./worker.js", import.meta.url);
 const STACK_MB = 64; // evaluation nests 5000 deep before TLC's StackOverflowError, as natively
 
+// Node 24's V8 can free compiled WebAssembly that another thread still uses, and
+// the process segfaults (nodejs/node#66366): it frees none, in the whole process.
+// MANYAN_WASM_CODE_GC=1 leaves the flag alone. Drop this once Node 24 has V8's
+// fix.
+if (node && node.startsWith("24.") && !process.env.MANYAN_WASM_CODE_GC) {
+  (await import("node:v8")).setFlagsFromString("--no-wasm-code-gc");
+}
+
 let compiled;
 export function compile() {
   compiled ??= (async () => {

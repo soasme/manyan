@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property P was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 12 to line 7, col 34 of module violation_after_first_check>
+x = 2000
+
+State 3: <Next line 9, col 12 to line 9, col 30 of module violation_after_first_check>
+x = -1
+
+State 4: Stuttering
+12002 states generated, 12002 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 7.
+exit 13
