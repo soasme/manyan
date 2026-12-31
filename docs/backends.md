@@ -272,6 +272,8 @@ The `checker.json` of each archive has the arguments that check a spec, as
 no table for, Manyan runs those, with the module and `-config` (or `SPEC.cfg`,
 if it exists; else the config's argument is left out, with the flag before it),
 and refuses every other option.
+The module is `SPEC.tla` if that file exists, so `Spec` and `Spec.tla` check
+the same file; else it goes as written.
 A `run` with no `{module}` is refused, as is `-config` when it has no
 `{config}`: nothing is run, so nothing passes unchecked.
 This is untested for most of the index: whether it runs depends on the

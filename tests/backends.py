@@ -269,6 +269,11 @@ def unmapped(m):
     (m.base / "Spec.cfg").unlink()
     check(m.ran("-backend", "dive", "Spec")[1] == ["check", "Spec"], "dive with no cfg")
     check(m.ran("-backend", "dive", "--", "-x", "Spec")[1] == ["check", "-x", "Spec"], "dive with --")
+    # a bare name is its .tla file, as Manyan reads it; with no such file it goes as written (#1996)
+    (m.base / "Spec.tla").write_text("")
+    for spec in "Spec", "Spec.tla":
+        check(m.ran("-backend", "dive", spec)[1] == ["check", "Spec.tla"], f"dive given {spec}")
+    (m.base / "Spec.tla").unlink()
     m.run("-backend", "dive", "-workers", "2", "Spec", status=255, says=["no counterpart of -workers"])
     # a run that does not take the module checks nothing, and a -config it has no place for is not dropped (#323)
     for name in "nomod", "norun":
