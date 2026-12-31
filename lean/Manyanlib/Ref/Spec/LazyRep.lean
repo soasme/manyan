@@ -864,15 +864,16 @@ def emptyE : Expr → Bool
 theorem emptyE_eq {e : Expr} (h : emptyE e = true) : e = .op "{}" [] := by
   unfold emptyE at h; split at h <;> simp_all
 
+/-- A set literal of at least one element. -/
+def enumE? : Expr → Bool
+  | .op "{}" es => !es.isEmpty
+  | _ => false
+
 /-- A set literal of at least one element, whatever the elements are, or `UNION` of a set literal of such sets: ref
 writes its value out with an element, and every model has a member of what it means (`hasE_rep`). -/
 def hasE? : Expr → Bool
-  | .op "{}" es => !es.isEmpty
-  | .op "UNION" [.op "{}" ss] => !ss.isEmpty && ss.attach.all fun ⟨s, _⟩ => hasE? s
-  | _ => false
-decreasing_by
-  all_goals simp_wf
-  have := List.sizeOf_lt_of_mem ‹_ ∈ ss›; omega
+  | .op "UNION" [.op "{}" ss] => !ss.isEmpty && ss.all enumE?
+  | e => enumE? e
 
 /-- An operator the walk reads at a call: its name, how it reads each argument (`0`: an expression of the fragment, `k + 1`:
 an expression read at depth `k`), and the depth of its value. -/
@@ -1037,37 +1038,57 @@ theorem mapM_sets : ∀ {out : List Val}, (∀ m ∈ out, hasElem? m = true) →
 
 /-- The two shapes `hasE?` accepts. -/
 theorem hasE_cases {e : Expr} (hb : hasE? e = true) :
-    (∃ es, e = .op "{}" es ∧ es ≠ []) ∨ ∃ ss, e = .op "UNION" [.op "{}" ss] ∧ ss ≠ [] ∧ ∀ s ∈ ss, hasE? s = true := by
+    (∃ es, e = .op "{}" es ∧ es ≠ []) ∨ ∃ ss, e = .op "UNION" [.op "{}" ss] ∧ ss ≠ [] ∧ ∀ s ∈ ss, enumE? s = true := by
   unfold hasE? at hb
   split at hb
+  · rename_i ss
+    simp only [Bool.and_eq_true, List.all_eq_true] at hb
+    exact .inr ⟨ss, rfl, by rintro rfl; simp at hb, hb.2⟩
+  · unfold enumE? at hb
+    split at hb
+    · rename_i es _
+      refine .inl ⟨es, rfl, ?_⟩
+      rintro rfl
+      simp at hb
+    · simp at hb
+
+/-- A set literal of at least one element, whatever the elements are. -/
+theorem enumE_cases {e : Expr} (hb : enumE? e = true) : ∃ es, e = .op "{}" es ∧ es ≠ [] := by
+  unfold enumE? at hb
+  split at hb
   · rename_i es
-    refine .inl ⟨es, rfl, ?_⟩
+    refine ⟨es, rfl, ?_⟩
     rintro rfl
     simp at hb
-  · rename_i ss; exact .inr ⟨ss, rfl, by simp at hb; exact ⟨hb.1, hb.2⟩⟩
   · simp at hb
+
+/-- Where ref evaluates a set literal of at least one element, its value is a set written out with an element, and every
+model has a member of what the literal means. -/
+theorem enum_rep (h : M.Axioms) (hw : w.defs = Δ) {es : List Expr} (hne : es ≠ [])
+    {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} {ρ : Env} {ρ' : Scope U} {v : Val}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (ev : (tie Oracle.exec w n).ev σ ρ (.op "{}" es) = .ok v) :
+    2 ≤ n ∧ hasElem? v = true ∧ ∃ u, M.holds (M.mem u (M.den ρ' (.op "{}" es) m)) := by
+  have hc : ∀ o ∈ coreOps, (ρ.lookup o <|> w.defs.lookup o) = none := fun o ho => by
+    rw [hw]; exact (hr.lookup_core ho).1
+  obtain ⟨j, out, rfl, hj, rfl, hout, -, -⟩ := ev_enum hc hne ev
+  refine ⟨by omega, ?_, ?_⟩
+  · match out, hout with | _ :: _, _ => rfl
+  · have ⟨l1, l2⟩ := hr.lookup_core (show "{}" ∈ coreOps by decide)
+    rw [den_coreOp (show "{}" ∈ coreOps by decide) l2]
+    cases es with
+    | nil => exact absurd rfl hne
+    | cons e₁ es =>
+      exact ⟨_, (holds_mem_enum h).2 (List.mem_map_of_mem (f := fun a => M.den ρ' a m) (List.mem_cons_self))⟩
 
 /-- Where ref evaluates an expression `hasE?` accepts, its value is a set written out with an element, and every model
 has a member of what the expression means. -/
-theorem hasE_rep (h : M.Axioms) (hw : w.defs = Δ) (e : Expr) (hb : hasE? e = true)
+theorem hasE_rep (h : M.Axioms) (hw : w.defs = Δ) {e : Expr} (hb : hasE? e = true)
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} {ρ : Env} {ρ' : Scope U} {v : Val}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
     2 ≤ n ∧ hasElem? v = true ∧ ∃ u, M.holds (M.mem u (M.den ρ' e m)) := by
-  rcases hasE_cases hb with ⟨es, he, hne⟩ | ⟨ss, he, hne, hall⟩ <;> rw [he] at ev ⊢
-  · -- `{e1, ..., en}`
-    have hc : ∀ o ∈ coreOps, (ρ.lookup o <|> w.defs.lookup o) = none := fun o ho => by
-      rw [hw]; exact (hr.lookup_core ho).1
-    obtain ⟨j, out, rfl, hj, rfl, hout, -, -⟩ := ev_enum hc hne ev
-    refine ⟨by omega, ?_, ?_⟩
-    · match out, hout with | _ :: _, _ => rfl
-    · have ⟨l1, l2⟩ := hr.lookup_core (show "{}" ∈ coreOps by decide)
-      rw [den_coreOp (show "{}" ∈ coreOps by decide) l2]
-      cases es with
-      | nil => exact absurd rfl hne
-      | cons e₁ es =>
-        exact ⟨_, (holds_mem_enum h).2 (List.mem_map_of_mem (f := fun a => M.den ρ' a m) (List.mem_cons_self))⟩
-  · -- `UNION {s1, ..., sn}`
-    have hc : ∀ o ∈ coreOps, (ρ.lookup o <|> w.defs.lookup o) = none := fun o ho => by
+  rcases hasE_cases hb with ⟨es, rfl, hne⟩ | ⟨ss, rfl, hne, hall⟩
+  · exact enum_rep h hw hne hr ev
+  · have hc : ∀ o ∈ coreOps, (ρ.lookup o <|> w.defs.lookup o) = none := fun o ho => by
       rw [hw]; exact (hr.lookup_core ho).1
     obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
     simp only [Ctx.eval] at e5
@@ -1084,10 +1105,11 @@ theorem hasE_rep (h : M.Axioms) (hw : w.defs = Δ) (e : Expr) (hb : hasE? e = tr
     rcases e3 with ⟨h', -⟩ | ⟨vs', e3, e4⟩
     · exact absurd h' (by decide)
     obtain ⟨vin, ein, rfl⟩ := mapM_one e2
-    have ein' := operand_ok_iff.1 ein
-    obtain ⟨i, out, rfl, hi, rfl, hout, hev, hmem⟩ := ev_enum hc hne ein'
-    have hIH : ∀ s ∈ ss, ∀ x, (tie Oracle.exec w i).ev σ ρ s = .ok x → hasElem? x = true ∧ ∃ u, M.holds (M.mem u (M.den ρ' s m)) :=
-      fun s hs x ex => (hasE_rep h hw s (hall s hs) hr ex).2
+    obtain ⟨i, out, rfl, hi, rfl, hout, hev, hmem⟩ := ev_enum hc hne (operand_ok_iff.1 ein)
+    have hIH : ∀ s ∈ ss, ∀ x, (tie Oracle.exec w i).ev σ ρ s = .ok x →
+        hasElem? x = true ∧ ∃ u, M.holds (M.mem u (M.den ρ' s m)) := fun s hs x ex => by
+      obtain ⟨es', rfl, hne'⟩ := enumE_cases (hall s hs)
+      exact (enum_rep h hw hne' hr ex).2
     have hall' := hmem fun s hs x ex => (hIH s hs x ex).1
     obtain ⟨vf, ef, rfl⟩ := mapM_one e3
     have ef' : (tie Oracle.exec w (i + 1)).force (.set out) = .ok (.set out) := force_set
@@ -1097,7 +1119,6 @@ theorem hasE_rep (h : M.Axioms) (hw : w.defs = Δ) (e : Expr) (hb : hasE? e = tr
     simp only [asSet, pure, Except.pure, bind, Except.bind] at e4'
     split at e4'
     · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e4'
-    rename_i hsets
     obtain ⟨ls, hls, hlne, hor⟩ := mapM_sets hall'
     split at e4'
     · rename_i ls' hm
@@ -1131,11 +1152,6 @@ theorem hasE_rep (h : M.Axioms) (hw : w.defs = Δ) (e : Expr) (hb : hasE? e = tr
         exact ⟨_, (holds_mem_enum h).2 (List.mem_map_of_mem (f := fun a => M.den ρ' a m) (List.mem_cons_self)), hz⟩
     · rename_i hm
       exact absurd (hm.symm.trans hls) (by simp)
-termination_by sizeOf e
-decreasing_by
-  all_goals simp_wf
-  have := List.sizeOf_lt_of_mem ‹_ ∈ ss›
-  rw [he]; simp only [Expr.op.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec]; omega
 
 /-- ref's value of `{}`. -/
 theorem ev_empty {n : _root_.Nat} {σ : St} {ρ : Env} {v : Val}
@@ -1175,9 +1191,9 @@ theorem eq_set_empty {k : _root_.Nat} (hk : 2 ≤ k) {x : Val} {l : List Val} :
   obtain ⟨i, rfl⟩ : ∃ i, k = i + 2 := ⟨k - 2, by omega⟩
   refine ⟨?_, ?_⟩
   · show (tie Oracle.exec w (i + 1)).equal (.set (x :: l)) (.set []) = .ok false
-    simp [Ctx.equal, allOfLazy, allOfLazy.go, tie, Ctx.member, anyOf, pure, Except.pure]
+    rfl
   · show (tie Oracle.exec w (i + 1)).equal (.set []) (.set (x :: l)) = .ok false
-    simp [Ctx.equal, allOfLazy, allOfLazy.go, tie, Ctx.member, anyOf, pure, Except.pure]
+    rfl
 
 /-- A value of ref's an `LRep` stands for is not enumerated by `force`. -/
 theorem LRep.force {K d : _root_.Nat} {v : Val} {F : U} (rf : LRep M ι w K d v F) (c : Ctx) : c.force v = pure v := by
@@ -1872,7 +1888,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
                   ¬ M.holds (M.eq (M.den ρ' f m) (M.den ρ' a m)) := by
                 rcases hse with ⟨hf, he⟩ | ⟨he, hf⟩
                 · obtain rfl := emptyE_eq he
-                  obtain ⟨h2, hx, u, hu⟩ := hasE_rep h hw f hf hr (operand_ok_iff.1 ea)
+                  obtain ⟨h2, hx, u, hu⟩ := hasE_rep h hw hf hr (operand_ok_iff.1 ea)
                   obtain rfl := ev_empty hc (operand_ok_iff.1 eb)
                   refine ⟨h2, .inl ?_, fun hq => ?_⟩
                   · match va, hx with | .set (x :: l), _ => exact ⟨x, l, rfl, rfl⟩
@@ -1880,7 +1896,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
                     rw [holds_eq.1 hq] at hu
                     exact absurd ((holds_mem_enum h).1 hu) (by simp)
                 · obtain rfl := emptyE_eq he
-                  obtain ⟨h2, hx, u, hu⟩ := hasE_rep h hw a hf hr (operand_ok_iff.1 eb)
+                  obtain ⟨h2, hx, u, hu⟩ := hasE_rep h hw hf hr (operand_ok_iff.1 eb)
                   obtain rfl := ev_empty hc (operand_ok_iff.1 ea)
                   refine ⟨h2, .inr ?_, fun hq => ?_⟩
                   · match vb, hx with | .set (x :: l), _ => exact ⟨x, l, rfl, rfl⟩
