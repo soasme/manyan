@@ -412,6 +412,25 @@ def unreadable(manyan, base):
     p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
+def rewrite_keeps(manyan, base):
+    """A rewrite keeps the members it does not know (F2)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"L.tla": module("L")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0", "note": 1}})
+    p.run("-lock")
+    lock = p.read("tlasm.lock")
+    lock["note"], lock["packages"]["lib"]["note"] = 2, [3]
+    (p.dir / "tlasm.lock").write_text(json.dumps(lock))
+    p.run("-add", lib.url)
+    check(p.read("tlasm.json")["dependencies"]["lib"]["note"] == 1, p.read("tlasm.json"))
+    lib.commit({"L.tla": module("L", "X == 1")}, "v1.1.0")
+    p.manifest({"lib": {"git": lib.url, "version": "1.1.0"}})
+    p.run("-lock")
+    lock = p.read("tlasm.lock")
+    check(lock["note"] == 2 and lock["packages"]["lib"]["note"] == [3] and lock["packages"]["lib"]["tag"] == "v1.1.0", lock)
+
+
 def format_refusals(manyan, base):
     """What the format refuses (docs/tlasm-format.md F1, F2, F4, F12)."""
     base.mkdir()
@@ -1778,7 +1797,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, recased, at_once, unreadable, format_refusals, tag_and_range, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, failed_read, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, written_form, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, recased, at_once, unreadable, rewrite_keeps, format_refusals, tag_and_range, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, failed_read, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, written_form, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
