@@ -429,7 +429,7 @@ MUTANTS = [
      "      | .all => M.bAll (semIn M ι κ defs [] s m) B\n      | _ => M.bEx (semIn M ι κ defs [] s m) B"),
     ("an instance's marked ENABLED under a bounded \\E not read through the twin of its action", 'Manyanlib/Ref/Spec/Verdict.lean',
      "  | .all, s | .ex, s => !(s matches .name \"$any\")", "  | .all, s => !(s matches .name \"$any\")\n  | .ex, _ => false"),
-    ("a definition whose body is a quantifier read as its body where a name of one that is ENABLED stands between", 'Manyanlib/Ref/Spec/Verdict.lean',
+    ("a definition whose body is a quantifier read as its body where a name of one that is ENABLED stands between", 'Manyanlib/Ref/Spec/VerdictQuant.lean',
      "  match nameMark defs defs.length y, defs.lookup y with\n  | none, some ([], .bind b x s body) =>",
      "  match nameMark defs defs.length y, defs.lookup y with\n  | _, some ([], .bind b x s body) =>"),
 ]

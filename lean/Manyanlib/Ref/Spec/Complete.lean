@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Verdict
+import Manyanlib.Ref.Spec.VerdictQuant
 import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Validate
