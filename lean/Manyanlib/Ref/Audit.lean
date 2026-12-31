@@ -320,6 +320,10 @@ namespace Manyanlib.Ref
 -- (`Manyanlib/Ref/Spec/LazyRep.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
+-- A set literal, and `UNION` of a set literal of such sets, each with an element whatever its elements are (functions kept
+-- unevaluated, sets kept unevaluated), against `{}`: ref writes the value out with an element, and every model has a member
+-- of it (`UNION {{[i \in Nat |-> i]}} # {}`).
+#assert_axioms Spec.Model.hasE_rep Spec.Model.eq_set_empty
 -- The same where the assumption calls an operator whose arguments are functions kept unevaluated (`At(Id, 3) = 3`, `At(f, k) == f[k]`):
 -- the operators `lazyOps` lists, each read at the depths its body reads (`opL?`), are `OpsLRep` by induction over the list,
 -- from the operator's meaning in the module's scope (`ModOk.lookup_op`).
