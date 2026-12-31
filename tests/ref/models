@@ -62,6 +62,7 @@ InstanceParams
 InstanceDeclared
 ConstrainedProps
 ConstrainedFair
+SpecTrueFair U
 ConstrainedParts
 OpenEnabled
 UnboundKept
