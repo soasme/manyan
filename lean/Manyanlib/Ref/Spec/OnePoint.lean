@@ -96,7 +96,9 @@ termination_by e => sizeOf e
 decreasing_by all_goals simp_wf <;> omega
 
 /-- The form `e` is, written as its bounded form or its value, where its
-bound name is not one `d` or `S` mentions. -/
+bound name is not one `d` or `S` mentions. `CHOOSE x : x = d` is `d`, or
+`LET x == d IN x` where `d` is a name, which `den` reads as an operator's
+argument and an expression it is not. -/
 def Expr.onePointNode : Expr → Expr
   | e@(.bind .ex x (.name "$any") body) =>
     match body.lead with
