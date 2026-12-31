@@ -35169,6 +35169,12 @@ static int u64_order(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
+/* Writes n bytes of s where Print writes; a short write is said, and the
+   check does not end as successful. */
+static void print_out(FILE *out, const char *s, size_t n) {
+    if (fwrite(s, 1, n, out) != n) cannot_write(user_file ? "the -userFile" : "standard output");
+}
+
 /* Writes what a partition printed in the level, each warning where its
    worker made it, and empties both. */
 static void part_report(Buf *printed, Buf *warnings) {
@@ -35176,11 +35182,11 @@ static void part_report(Buf *printed, Buf *warnings) {
     size_t done = 0;
     for (const char *p = warnings->s, *end = p + warnings->n; warnings->n && p < end;) {
         uint32_t at = dist_get32(&p), code = dist_get32(&p), size = dist_get32(&p);
-        if (at > done) fwrite(printed->s + done, 1, at - done, out), fflush(out), done = at;
+        if (at > done) print_out(out, printed->s + done, at - done), fflush(out), done = at;
         warn_text((int)code, p);
         p += size;
     }
-    if (printed->n > done) fwrite(printed->s + done, 1, printed->n - done, out);
+    if (printed->n > done) print_out(out, printed->s + done, printed->n - done);
     printed->n = warnings->n = 0;
 }
 
