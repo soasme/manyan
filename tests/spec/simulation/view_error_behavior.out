@@ -1,0 +1,14 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: TLC encountered the non-enumerable quantifier bound
+Nat
+line 11, col 21 to line 11, col 23 of module view_error_behavior
+The set Nat contains infinitely many elements. As a result, TLC cannot evaluate expressions that
+universally (\A) or existentially (\E) quantify over Nat, because this would require checking an
+infinite number of cases. Note that TLC handles set membership like T \subseteq Nat for any finite set T.
+exit 255
