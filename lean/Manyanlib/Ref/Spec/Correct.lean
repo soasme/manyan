@@ -2227,6 +2227,80 @@ theorem eval_set_rep {n N : _root_.Nat}
       rw [cond_neg not_holds_false]; exact ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' b v hr cb ev
     · simp only [↓reduceIte] at ev ⊢
       rw [cond_pos rfl]; exact ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' a v hr ca ev
+  | @case _ _ arms other cp ce co =>
+    simp only [Ctx.eval] at ev
+    obtain ⟨gs, egs, ev⟩ := bind_ok ev
+    obtain ⟨hlen, hgs⟩ := mapM_getElem egs
+    have hg : ∀ i (hi : i < arms.length), M.holds (M.den ρ' arms[i].1 m) ↔ gs[i]'(hlen ▸ hi) = true :=
+      fun i hi => by
+        obtain ⟨r, er, eb⟩ := bind_ok (soft_ok (hgs i hi))
+        cases asBool_ok eb
+        exact holds_of_rep (ih σ m hs ρ ρ' _ _ hr (cp _ (List.getElem_mem hi)) er)
+    have htk : ∀ e, e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2) ↔
+        ∃ i, ∃ hi : i < arms.length, M.holds (M.den ρ' arms[i].1 m) ∧ arms[i].2 = e := fun e => by
+      simp only [List.mem_map, List.mem_filter]
+      constructor
+      · rintro ⟨q, ⟨hq, hb⟩, rfl⟩
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hq
+        have hi' : i < arms.length := by simp at hi; omega
+        simp only [List.getElem_zip] at hb ⊢
+        exact ⟨i, hi', (hg i hi').2 hb, rfl⟩
+      · rintro ⟨i, hi, hp, rfl⟩
+        exact ⟨(arms[i], gs[i]'(hlen ▸ hi)), ⟨List.mem_iff_getElem.2 ⟨i, by simp [hi, hlen], by simp⟩,
+          (hg i hi).1 hp⟩, rfl⟩
+    have fin : ∀ v' (X : U), SetRep M ι w (K + 1) v' X →
+        (∃ e, e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2)) →
+        (∀ e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2), M.den ρ' e m = X) →
+        SetRep M ι w (K + 1) v' (M.den ρ' (.case arms other) m) := fun v' X r ⟨e, he⟩ hu => by
+      obtain ⟨i, hi, hp, -⟩ := (htk e).1 he
+      have hl : ((M.denArms ρ' arms).map (·.1 m)).length = ((M.denArms ρ' arms).map (·.2 m)).length := by simp
+      have ht : ∃ i, ∃ hi : i < ((M.denArms ρ' arms).map (·.1 m)).length,
+          M.holds ((M.denArms ρ' arms).map (·.1 m))[i] := ⟨i, by simp [denArms_eq, hi], by simpa [denArms_eq]⟩
+      have hu' : ∀ j (hj : j < ((M.denArms ρ' arms).map (·.1 m)).length),
+          M.holds ((M.denArms ρ' arms).map (·.1 m))[j] → ((M.denArms ρ' arms).map (·.2 m))[j]'(hl ▸ hj) =
+            X := fun j hj hq => by
+        simp only [denArms_eq, List.getElem_map, List.length_map] at hq hj ⊢
+        exact hu _ ((htk _).2 ⟨j, hj, hq, rfl⟩)
+      cases other with
+      | none => simp only [den]; rw [Case_eq h hl ht hu']; exact r
+      | some o => simp only [den]; rw [CaseOther_eq h hl ht hu']; exact r
+    split at ev
+    · rename_i o heq _
+      have hn : ∀ i (hi : i < arms.length), ¬ M.holds (M.den ρ' arms[i].1 m) := fun i hi hp => by
+        have := (htk _).2 ⟨i, hi, hp, rfl⟩; rw [heq] at this; cases this
+      have r := ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' o v hr (co o rfl) ev
+      simp only [den]
+      rw [CaseOther_none h (by simp) (fun i hi hp => hn i (by simpa [denArms_eq] using hi)
+        (by simpa [denArms_eq] using hp))]
+      exact r
+    · simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
+    · rename_i e heq _
+      have he : e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2) := by rw [heq]; exact .head _
+      obtain ⟨i, hi, -, rfl⟩ := (htk _).1 he
+      have r := ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' _ v hr (ce _ (List.getElem_mem hi)) ev
+      exact fin v _ r ⟨_, he⟩ fun e' he' => by
+        rw [heq] at he'; cases List.mem_singleton.1 he'; rfl
+    · rename_i e es _ heq _
+      obtain ⟨v₀, e0, ev⟩ := bind_ok ev
+      obtain ⟨vs, evs, ev⟩ := bind_ok ev
+      obtain ⟨b, eb, ev⟩ := bind_ok ev
+      cases b
+      · simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
+      simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at ev
+      subst ev
+      have hm : ∀ e' ∈ ((arms.zip gs).filter (·.2)).map (·.1.2), SetE θ O R e' := fun e' he' => by
+        obtain ⟨i, hi, -, rfl⟩ := (htk _).1 he'
+        exact ce _ (List.getElem_mem hi)
+      have r := ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' e v₀ hr (hm e (by rw [heq]; exact .head _)) e0
+      refine fin v₀ _ r ⟨e, by rw [heq]; exact .head _⟩ fun e' he' => ?_
+      rw [heq] at he' hm
+      rcases List.mem_cons.1 he' with rfl | he'
+      · rfl
+      obtain ⟨hl, hv⟩ := mapM_getElem evs
+      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 he'
+      have rk := ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' _ _ hr (hm _ (.tail _ (List.getElem_mem hk))) (hv k hk)
+      have := allOf_true eb _ (List.mem_map_of_mem (f := (tie Oracle.exec w n).eq v₀) (List.getElem_mem (hl ▸ hk)))
+      exact (holds_eq.1 ((holds_of_rep (eq_setRep h hι r rk this)).2 rfl)).symm
   | @filter _ _ x s p hx hxR cs' cp =>
     simp only [Ctx.eval] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev

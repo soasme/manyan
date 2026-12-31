@@ -379,6 +379,11 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) &&
       (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
         setE? θ (x :: O) R body
+  | .case arms other => core? θ O R (.case arms other) ||
+      ((arms.attach.all fun ⟨a, _⟩ => core? θ O R a.1 && setE? θ O R a.2) &&
+        match other with
+        | some o => setE? θ O R o
+        | none => true)
   | e => core? θ O R e
 termination_by e => (sizeOf e, 1)
 decreasing_by
@@ -390,6 +395,7 @@ decreasing_by
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; simp at *; omega)
+    | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
 /-- Whether `e` is a function of the fragment, `FcnE θ O R`. -/
 def fcnE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
@@ -933,6 +939,17 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           exact .ite (hc O R p (by simp at hn; omega) hp) (ihs O R a (by simp at hn; omega) ha)
             (ihs O R b (by simp at hn; omega) hb)
         · cases h
+    | case arms other =>
+      unfold setE? at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, List.mem_attach, true_implies,
+        Subtype.forall] at h
+      rcases h with h | ⟨ha, ho⟩
+      · exact .core (hc O R _ hn h)
+      refine .case (fun a hm => hc O R a.1 ?_ (ha a hm).1) (fun a hm => ihs O R a.2 ?_ (ha a hm).2)
+        fun o hoo => ?_
+      · have := List.sizeOf_lt_of_mem hm; cases a; simp at *; omega
+      · have := List.sizeOf_lt_of_mem hm; cases a; simp at *; omega
+      · cases hoo; exact ihs O R o (by simp at hn; omega) ho
     | recordSet fs =>
       unfold setE? at h
       simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
