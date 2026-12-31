@@ -20894,9 +20894,9 @@ static int capedges;
 static Buf store;   /* the states' values, each state's in turn */
 static Buf vals;    /* the values states share, interned: apart from the states, so that those expanded can go */
 /* The fingerprint set: open addressing on the fingerprint, each slot its
-   state's index + 1 past those spilled (0 is an empty slot), whose record
-   holds it, under the fingerprint's top 2 bits: the table holds under
-   2^29.
+   state's whole fingerprint and its index + 1 past those spilled (0 is an
+   empty slot): a lookup reads no record, and a state of a fingerprint
+   there is that state, as TLC's. The table holds under 2^30.
 
    With -metadir, as TLC's DiskFPSet, the table holds the latest states,
    in at most -fpmem, and the older ones are in files, runs of them, each
@@ -20908,8 +20908,8 @@ static Buf vals;    /* the values states share, interned: apart from the states,
    each run, found by the first fingerprints of its blocks, which stay
    in memory. With workers the table fills while a level is merged, and
    spills as the next starts. */
-typedef struct { uint32_t state; } FpSlot;
-#define FP_INDEX(w) ((int)((w) & 0x3fffffff) - 1 + fp_spilled)
+typedef struct { uint64_t fp; uint32_t state; } FpSlot;
+#define FP_INDEX(w) ((int)(w) - 1 + fp_spilled)
 typedef struct { uint64_t fp, state; } FpEntry;
 #define FP_BLOCK 256   /* entries in a block: 4 KB */
 typedef struct { FpEntry *e; uint64_t *firsts; int n, file; } FpRun;   /* firsts: each block's first fingerprint */
@@ -20993,7 +20993,7 @@ static inline __attribute__((always_inline)) int fp_probe(uint64_t fp, Value **s
     if (!wide && fp_compact) return *compact_slot(fp) ? 0 : -1;   /* 0 for any: it keeps no index */
     if (!fp_size) return -1;
     for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
-        if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp &&
+        if (fp_table[j].fp == fp &&
             (!wide || same_wide(FP_INDEX(fp_table[j].state), st, level)))
             return FP_INDEX(fp_table[j].state);
     for (int r = nfp_runs - 1; r >= 0; r--) {   /* the latest first: a state's successors are mostly of the levels near it */
@@ -21010,24 +21010,17 @@ static int fp_find(uint64_t fp, Value **st, int64_t level) {
     return __builtin_expect(fp_more != 0, 0) ? fp_find_wide(fp, st, level) : fp_probe(fp, NULL, 0, 0);
 }
 
-/* Asks for what fp_find(fp) reads first: its slot; with record, the slot
-   at hand, the fingerprint of the state there. Always inlined: gcc drops the
+/* Asks for what fp_find(fp) reads: its slot. Always inlined: gcc drops the
    calls of one it leaves out of line, which only reads and prefetches. */
-static inline __attribute__((always_inline)) void fp_prefetch(uint64_t fp, int record) {
+static inline __attribute__((always_inline)) void fp_prefetch(uint64_t fp) {
     if (fp_compact) __builtin_prefetch(&fp_compact[(fp ? fp : ~fp) % fp_slots]);
-    if (!fp_size) return;
-    FpSlot *slot = &fp_table[fp & (uint64_t)(fp_size - 1)];
-    if (!record) __builtin_prefetch(slot);
-    else if (slot->state && slot->state >> 30 == fp >> 62) {
-        int s = FP_INDEX(slot->state);
-        __builtin_prefetch(fp_recent ? (void *)&fp_recent[s - fp_spilled] : (void *)state_at(s));
-    }
+    if (fp_size) __builtin_prefetch(&fp_table[fp & (uint64_t)(fp_size - 1)]);
 }
 
 static void fp_put(FpSlot *table, int size, uint64_t fp, int idx) {
     int j = (int)(fp & (uint64_t)(size - 1));
     while (table[j].state) j = (j + 1) & (size - 1);
-    table[j].state = (uint32_t)(idx - fp_spilled + 1) | (uint32_t)(fp >> 62) << 30;
+    table[j] = (FpSlot){fp, (uint32_t)(idx - fp_spilled + 1)};
 }
 
 #ifndef MAP_NORESERVE
@@ -21252,7 +21245,7 @@ static size_t fp_region_used, fp_region_size;
 
 static int fp_slot_cmp(const void *a, const void *b) {
     limit_poll();
-    uint64_t x = table_fp(FP_INDEX(((const FpSlot *)a)->state)), y = table_fp(FP_INDEX(((const FpSlot *)b)->state));
+    uint64_t x = ((const FpSlot *)a)->fp, y = ((const FpSlot *)b)->fp;
     return (x > y) - (x < y);
 }
 
@@ -21287,7 +21280,7 @@ static void fp_spill(void) {
     for (int j = 0; j < fp_size; j++) if (fp_table[j].state) fp_table[n++] = fp_table[j];
     qsort(fp_table, (size_t)n, sizeof *fp_table, fp_slot_cmp);
     FpRun run = fp_run_new(n);
-    for (int j = 0; j < n; j++) fp_run_put(&run, j, (FpEntry){table_fp(FP_INDEX(fp_table[j].state)), (uint64_t)FP_INDEX(fp_table[j].state)});
+    for (int j = 0; j < n; j++) fp_run_put(&run, j, (FpEntry){fp_table[j].fp, (uint64_t)FP_INDEX(fp_table[j].state)});
     fp_runs[nfp_runs++] = run;
     while (nfp_runs > 1 && fp_runs[nfp_runs - 2].n <= 2 * fp_runs[nfp_runs - 1].n) {
         FpRun *a = &fp_runs[nfp_runs - 2], *b = &fp_runs[nfp_runs - 1], m = fp_run_new(a->n + b->n);
@@ -21434,7 +21427,7 @@ static void fp_insert(StateId idx) {
         }
         for (int i = 0; i < fp_size; i++) {
             if (i % 4096 == 0) limit_poll();
-            if (fp_table[i].state) fp_put(table, size, table_fp(FP_INDEX(fp_table[i].state)), FP_INDEX(fp_table[i].state));
+            if (fp_table[i].state) fp_put(table, size, fp_table[i].fp, FP_INDEX(fp_table[i].state));
         }
         if (was_mapped) unmap(fp_table);
         else if (!fp_region) xfree(fp_table);
@@ -25511,7 +25504,7 @@ static int fg_emit(void) {
     if (fg_assigned != nvars) fg_bail();   /* the interpreter reports it */
     if (fg_nout - fg_from >= FG_HELD) fg_bail();
     uint64_t fp = 0;
-    if (seen_first()) fp = fingerprint(succ, cur_level + 1), fp_prefetch(fp, 0);   /* a failure fails the action */
+    if (seen_first()) fp = fingerprint(succ, cur_level + 1), fp_prefetch(fp);   /* a failure fails the action */
     else for (int i = 0; i < nvars; i++) if (!fg_plain_after(succ[i], cur_state[i])) fg_bail();
     if (fg_nout == fg_capout) {
         fg_capout = fg_capout ? 2 * fg_capout : 64;
@@ -26108,7 +26101,6 @@ static int fast_expand(int from) {
     }
     fast_ctx = outer;
     eval_restore(es);
-    if (seen_first()) for (int i = 0; i < fg_nout; i++) fp_prefetch(fg_fps[i], 1);
     return a < nactions ? a + 1 : a;
 }
 
