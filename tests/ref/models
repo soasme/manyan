@@ -324,3 +324,5 @@ RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
+QuantPoint
+QuantNear

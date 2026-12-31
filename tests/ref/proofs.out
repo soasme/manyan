@@ -1221,3 +1221,15 @@ assumption 1 proved as written
 assumption 2 proved as written
 RecursiveUnfixedDomain
 unknown: RECURSIVE R, whose fixed point is not shown to exist
+QuantPoint
+invariant InSet proved as written
+invariant AllIn proved as written
+invariant Point proved as written
+invariant Every proved as written
+invariant Exists proved as written
+invariant Pick proved as written
+invariant Sole proved as written
+deadlock proved as written
+QuantNear
+invariant Inv not proved: \E y : y = y + 1 /\ x >= 0 is not of the fragment
+deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values

@@ -410,6 +410,13 @@ MUTANTS = [
      '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
     ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
      '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
+    ("an unbounded \\A over x = e whose body opens with /\\, not =>", 'Manyanlib/Ref/Sem.lean',
+     '| .ex, x, .op "/\\\\" [m, p] | .choose, x, .op "/\\\\" [m, p] | .all, x, .op "=>" [m, p] =>',
+     '| .ex, x, .op "/\\\\" [m, p] | .choose, x, .op "/\\\\" [m, p] | .all, x, .op "/\\\\" [m, p] =>'),
+    ("an unbounded \\E x : x = e that holds of e whatever it is: its body read as FALSE", 'Manyanlib/Ref/Sem.lean',
+     '| some (s, false) => some (s, false, .bool true)', '| some (s, false) => some (s, false, .bool false)'),
+    ("an unbounded quantifier over x \\in S read as one over {S}, and x = e as one over e", 'Manyanlib/Ref/Sem.lean',
+     '(if el then s else .op "{}" [s]) p', '(if el then .op "{}" [s] else s) p'),
 ]
 
 def failing():
