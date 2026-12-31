@@ -182,8 +182,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .obj/deps
-          key: deps-ubuntu-latest-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+          key: deps-${{ runner.environment == 'self-hosted' && 'do' || 'ubuntu-latest' }}-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
       - run: make sanitize sanitize-net fuzz RUNS=$RUNS SEED=$SEED
-      # The workspace stays on a self-hosted runner and its disk is small: drop what this job built.
+      # The workspace stays on a self-hosted runner and its disk is small: drop what this job built, but the deps cache, which the post step saves.
       - if: always() && runner.environment == 'self-hosted'
-        run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*'
+        run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*' -e .obj/deps

@@ -34,6 +34,8 @@ import spec_runner  # noqa: E402
 # Unchanged specs moved by at most 4% between releases on the hosted runner;
 # the shortest ones, by a millisecond or two.
 SLOWER, SLOWER_SECONDS = 0.08, 0.005
+# Instructions are the same from run to run: more than this is the code's (#1775).
+MORE = 0.05
 
 COUNTS = re.compile(r"^(\d+) states generated, (\d+) distinct states found", re.M)
 
@@ -57,6 +59,20 @@ def measure(commands, path, runs):
             elapsed, output[i] = once(command, path)
             best[i] = elapsed if best[i] is None else min(best[i], elapsed)
     return list(zip(best, output))
+
+
+def instructions(engine, path):
+    """(the instructions cachegrind counts in one worker's run of engine on
+    path, what it prints); more workers do not give stable counts."""
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp).resolve()
+        spec_runner.stage(path, directory)
+        log = directory / "cachegrind.log"
+        done = subprocess.run(["valgrind", "--tool=cachegrind", "--cache-sim=no", "--cachegrind-out-file=/dev/null",
+                               f"--log-file={log}", engine, "-workers", "1", "-config", path.stem + ".cfg", path.stem],
+                              cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        count = int(re.search(r"I\s+refs:\s+([\d,]+)", log.read_text())[1].replace(",", ""))
+        return count, spec_runner.normalize(done.stdout, directory) + f"exit {done.returncode}\n"
 
 
 def machine():
@@ -89,10 +105,16 @@ def main():
     parser.add_argument("--base")
     parser.add_argument("--base-name", default="base")
     parser.add_argument("--allow-slower", default="")
+    parser.add_argument("--ir-engine", help="engine built for counting, without PGO")
+    parser.add_argument("--ir-base", help="base built the same way: instructions then fail a run, not times")
     parser.add_argument("--report", type=Path, default=ROOT / "docs/benchmark.md")
     args = parser.parse_args()
     engine = str(Path(args.engine).resolve())
     base = str(Path(args.base).resolve()) if args.base else None
+    ir = [str(Path(p).resolve()) for p in (args.ir_engine, args.ir_base) if p]
+    if len(ir) == 1:
+        parser.error("--ir-engine and --ir-base go together")
+    counted, grown = [], []
     cores = os.cpu_count()
     rows, changes, failed = [], [], False
     slowed, allowed = [], set(filter(None, args.allow_slower.split(",")))
@@ -112,13 +134,22 @@ def main():
         rows.append(f"| {path.stem} | {distinct} | {tlc1:.2f} | {ours1:.2f} | {tlc1 / ours1:.1f}x "
                     f"| {tlcn:.2f} | {oursn:.2f} | {tlcn / oursn:.1f}x |" + ("" if same else " output differs |"))
         print(rows[-1], flush=True)
+        if ir:
+            (now, now_out), (was, was_out) = (instructions(e, path) for e in ir)
+            failed |= now_out != reference
+            comparable = was_out == reference
+            counted.append(f"| {path.stem} | {was if comparable else '-'} | {now} | "
+                           + (f"{(now / was - 1) * 100:+.1f}% |" if comparable else "- |"))
+            print(counted[-1], flush=True)
+            if comparable and now > was * (1 + MORE):
+                grown.append((path.stem, (now / was - 1) * 100))
         if base:
             (was1, was1_out), (wasn, wasn_out) = base1[0], basen[0]
             changes.append(f"| {path.stem} | {change(was1, ours1, was1_out, reference)} "
                            f"| {change(wasn, oursn, wasn_out, reference)} |")
             print(changes[-1], flush=True)
             for workers, was, now, output in ((1, was1, ours1, was1_out), (cores, wasn, oursn, wasn_out)):
-                if output != reference or not slower(was, now):
+                if ir or output != reference or not slower(was, now):
                     continue
                 flags = ["-workers", str(cores)] if workers > 1 else []
                 (again, _), (base_again, _) = measure([[e, *flags] for e in engines], path, args.runs)
@@ -134,6 +165,10 @@ def main():
         against = (f"\nAgainst {name}, the two run in turn on the same machine:\n\n"
                    f"| spec | {name} | this | change | {name} ({cores}) | this ({cores}) | change |\n"
                    "|---|---:|---:|---:|---:|---:|---:|\n" + "\n".join(changes) + "\n")
+    if ir:
+        against += (f"\nInstructions (cachegrind, one worker, builds without PGO); more than {MORE:.0%} above "
+                    f"{args.base_name}'s fails the run:\n\n| spec | {args.base_name} | this | change |\n"
+                    "|---|---:|---:|---:|\n" + "\n".join(counted) + "\n")
     report.write_text(head + "<!-- results -->\n\n"
                       f"Measured on {platform.machine()} {platform.system()} {platform.release()}{machine()}, "
                       f"best of {args.runs} runs, wall-clock seconds, with 1 worker and with {cores}.\n\n"
@@ -145,6 +180,10 @@ def main():
         failed |= not meant
         print(f"{name} with {workers} worker(s) is {percent:.0f}% slower than {args.base_name}, {again:.0f}% measured again"
               + (", allowed" if meant else ""))
+    for name, percent in grown:
+        meant = name in allowed
+        failed |= not meant
+        print(f"{name} takes {percent:.0f}% more instructions than {args.base_name}" + (", allowed" if meant else ""))
     return 1 if failed else 0
 
 

@@ -196,10 +196,11 @@ requirements and the day do not change the result.
   a requirement wrote it: the first, in the order of the resolution, that is
   a `tag` or a `commit`, else the first that has the selected version;
   `commit`, the full name; `tag`, if one was used: a requirement's `tag`
-  (the first in byte order, if several name the commit), else the selected
-  version tag of the commit: of those that satisfy the ranges, the lowest
-  version, and of tags of one version the one that starts with `v`, then the
-  first in byte order; `files`, the package's files (modules, then those of
+  (the first in byte order, if several name the commit), else, if a requirement
+  of the package is a range, the selected version tag of the commit: of those
+  that satisfy the ranges, the lowest version, and of tags of one version the
+  one that starts with `v`, then the first in byte order; with no `tag`
+  requirement and no range (every requirement a `commit`), no `tag`; `files`, the package's files (modules, then those of
   `files`) as paths in the repository; `hash`.
 
 **[F10]** The order is fixed: `tlasm`, `requires`, `devRequires`, `packages`;

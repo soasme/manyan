@@ -1,8 +1,10 @@
 # Backend registries
 
 A registry is a place that lists builds of TLA⁺ model checkers, so that
-`manyan -backend`, `-backend-install`, `-backend-list -all` and `-sync`
-([backends.md](backends.md), [tlasm.md](tlasm.md)) can install them. The default
+`manyan -backend-install`, and a `-backend` run that needs a build not yet
+installed, can install them, and `-backend-list -all` can list them
+([backends.md](backends.md)). `-sync` installs packages, not backends
+([#1931](https://github.com/soasme/manyan/issues/1931)). The default
 is [soasme/tlaplus-mc-standalone](https://github.com/soasme/tlaplus-mc-standalone).
 Anyone can serve another: a GitHub repository's releases, or files on a web
 server. This page is the contract. A registry that follows it works with every
@@ -49,9 +51,10 @@ same facts; a registry need not serve them and a client never needs them.
 | `format` (artifact) | `tar.gz`; `binary`, when the file is the program; or `file`, when it is a file the program needs, such as a `.jar` ([below](#upstream-files)) |
 | `path` | the program inside the archive, as a path from the archive's root; empty for `binary` and `file`. A client assumes no top directory |
 | `run` | the checker's arguments, with `{module}`, `{config}`, `{tmp}` and, for `file`, `{file}` in them. For `file` it is the whole command, program first |
-| `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node` |
+| `requires` | optional: programs the checker needs on the user's `PATH` and the registry does not provide, such as `java` or `node>=22` ([below](#upstream-files)) |
 | `glibc` | optional, Linux targets: the lowest glibc the binary runs on, as `"2.39"` |
 | `commit` | the source commit, when known |
+| `violation_exit_code` | optional: `0` on a build that exits 0 even where it finds a violation, as TLC 1.5.6 and 1.5.7 do. A client says to read its output. Absent from every other build |
 
 A client ignores members it does not know, at every level. It skips an entry
 whose `format` or `target` it does not know, or whose `target` is another system,
@@ -89,7 +92,14 @@ makes no claim. The field is not read on macOS.
 `requires` names programs the registry does not provide. A client looks for each
 on the `PATH` before it downloads, and if one is missing refuses with the
 checker, the program, and nothing installed: `tlc 1.8.0 needs java, which is not
-on the PATH`. The registry's own archives that carry their runtime, as TLC's and
+on the PATH`.
+
+An element is a program's name, or `NAME>=VERSION`, the version being numbers
+with dots between and no spaces. For that the client also runs
+`NAME --version` before it downloads and compares the first version number it
+prints; an older one, or none, is refused the same way: `tla-ts 0.0.36 needs
+node >= 22, found 18.19.1`. A client refuses an element it cannot read. The
+registry's own archives that carry their runtime, as TLC's and
 Apalache's of tlaplus-mc-standalone do, list nothing.
 
 ## Layouts
@@ -99,7 +109,7 @@ Both serve `registry.json` at the base, and nothing else differs.
 | | base |
 |---|---|
 | GitHub release | `https://github.com/OWNER/REPO/releases/latest/download/` (the newest release), or `.../releases/download/TAG/` (one release) |
-| static site | any `https` URL ending in `/`, such as `https://example.org/registry/` |
+| static site | any `https` URL ending in `/`, such as `https://example.org/registry/`; or an `http` one, without credentials, since `sha256` still checks every download |
 
 A GitHub release sends asset downloads on to another host
 (`objects.githubusercontent.com`); a client follows that, to `https` only, and
@@ -129,6 +139,12 @@ clients can ignore keeps the number; one they cannot raises it.
 * **A bare name** (`-backend tlc`) gets the version in `latest`. With no `latest`
   for it, it gets the one version the registry lists for that checker; where there
   are several, the client refuses, lists them, and asks for `NAME@VERSION` or a pin.
+  One exception, for now: the **default** registry with no `latest` member at
+  all is read as Manyan 0.38 read it. A bare name is the version of its
+  `index.json`, and of one version's builds the index's comes first, then
+  tlaplus-mc-standalone's own before an upstream's. Once it serves `latest`,
+  and in any registry you name, the rules above are the whole of it: the last
+  listed build wins, and `index.json` and `versions.json` are never read.
 * **A pin is a digest**: the `sha256` of the file `url` serves, which is the
   archive's own bytes, or the program's for `binary`, and not of anything
   unpacked. A pin picks its build by that digest: an entry with that `sha256` for
@@ -158,7 +174,10 @@ clients can ignore keeps the number; one they cannot raises it.
 `registry` is the same with one base. With neither, the default registry. The
 environment variable `MANYAN_BACKENDS_REGISTRY` and the flag `-backend-registry
 URL` replace the project's list for one run; they take URLs with a comma
-between. For an unpinned install:
+between. A build already installed runs with no network, whichever registry it came from
+([backends.md](backends.md#which-version-runs)); `-backend-install` asks the
+registries again. A pin is made only of a build that one of them lists. For an
+unpinned install:
 
 * the registry is the first in the order that lists the checker. One that is
   unreachable is not passed over: the install stops and says which, since a
@@ -176,14 +195,18 @@ For a private registry, HTTP Basic.
 
 * Credentials are never in `tlasm.json` or `tlasm.lock`. They come from the
   environment variable `MANYAN_BACKENDS_AUTH_<NAME>` (`user:password`; `NAME` is
-  the base URL's host in upper case, with `.`, `-` and `:` as `_`), or from
-  `~/.netrc`, or from a file of the user's outside the project, with mode
-  `0600`; a more open one is refused.
+  the base URL's host, and port if it has one, in upper case, with `.`, `-` and
+  `:` as `_`), or else from `~/.netrc`, or else from
+  `$XDG_CONFIG_HOME/manyan/backends-auth` (`~/.config/manyan/backends-auth` when
+  that is unset), which has netrc's syntax (`machine HOST login USER password
+  PASSWORD`). The last is refused, by its path, if anyone but its owner can read
+  it: `chmod 600`, as for an ssh key.
 * They go to the registry's own host only, and only over `https`: not to the host
   a redirect names, and not to a host in an artifact's `url` that is not the
   registry's. **(model: `CredsHome`)**
-* With `http://` and credentials the command is refused, unless
-  `-backend-insecure` is given.
+* With `http://` and credentials the command is refused, and says to use
+  `https://`, unless `-backend-insecure` is given.
+* A URL with a user name or password in it is refused.
 * They are never printed: not in an error, not in `-v` output, not in a trace,
   and not in a URL.
 

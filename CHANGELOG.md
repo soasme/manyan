@@ -1,5 +1,53 @@
 Unreleased:
 
+2027-01-01 0.39.0:
+
+Manyan 0.39.0 installs checkers from backend registries a project names, private ones too, and keeps -fpstop's fingerprints in less memory. tlasm refuses malformed locks; -coverage and POSTCONDITIONs match TLC. Install: https://manyan.julin.ai/install.sh
+
+Added:
+
+- `-backend` installs from backend registries: `registry` or `registries` in `tlasm.json`, `MANYAN_BACKENDS_REGISTRY` and `-backend-registry`. A private registry's password comes from `MANYAN_BACKENDS_AUTH_<HOST>`, `~/.netrc` or `~/.config/manyan/backends-auth` (refused if others can read it), and is sent only to that registry's host over https. `-backend-pin` records the registry in `tlasm.lock`, and `-lock` and `-sync` keep it. See `docs/backend-registry.md` (#1947, #1898).
+- `-backend` reads `registry.json`: a pin's SHA-256 picks the build, and without one Manyan's own build comes before an upstream's. An upstream's `tar.gz` or bare binary installs the program its entry names (#1930, #1756).
+- A registry entry can require a program's version, as `node>=22`; a lower one is refused before anything is downloaded (#2002, #1999).
+- `-backend-list -all` lists every version with a build for this system, newest first, and marks the installed ones (#1894, #1873).
+- `-backend`, `-backend-install` and `-backend-pin` say when a build exits 0 even on a violation, so its verdict is read from its output (#1981, #1975).
+- `docs/tlasm-for-checkers.md`, a guide for checker authors who adopt tlasm, and `tests/tlasm-conformance`, a suite other tlasm clients can run (#2006, #2005, #1792, #1786, #1809, #2008, #1810).
+
+Changed:
+
+- `-fpstop` keeps each fingerprint as its quotient and its distance from the home slot: 8.75 bytes a state from about 1.7M states and 7.5 bytes from about 430M, where it took 10. No fingerprint is lost (#1778).
+- `-strict` checks `-validateTrace` without the configuration's `SYMMETRY`, under which a behavior of the specification could be rejected; the default is unchanged, as TLC (#1921, #1908).
+- `-partitions`: a partition sends its steps' warnings with its level's results, so a state whose steps warn is no longer expanded again by the coordinator alone (a model that warns at each step, 2.15 s to 0.014 s) (#2019, #1950).
+
+Fixed:
+
+- tlasm refuses a lock entry whose `hash`, `commit`, `tag`, `version` or `files` is malformed, a bad `modules` or `files` list in any package, a member named twice in one object, more than 64 nested arrays and objects, and `"tlasm"` written as `1.0` (#1826, #1794, #1797, #1804).
+- tlasm keeps the members it does not know when `-add` or a rewrite of `tlasm.lock` replaces an entry (#1827, #1798).
+- A sync whose `tlasm_modules/.tlasm-installed` cannot be written ends 0 with one warning, instead of failing (#1859, #1858).
+- After a violation with POSTCONDITIONs, steps from a drawn initial state are no longer replayed, so `-coverage` and `Print` count each step once, as TLC (#1891, #1850).
+- `-coverage` charges an operator's primed argument once, as TLC, not once for each use (#1866, #1851).
+- Also: tests, CI and docs (#2007, #1802, #1803, #1806, #1808, #2043, #1838, #2048, #2047).
+
+2026-12-31 0.38.4:
+
+Manyan 0.38.4 reports an invariant or a deadlock before an early liveness violation, as TLC does, and parses faster. It fixes memory use in filters, -result after a signal, lazy functions and -partitions by host name. Install: https://manyan.julin.ai/install.sh
+
+Changed:
+
+- A temporal property's violation found by the check at 1024 states is now reported at 8192 states, so an invariant or a deadlock that fails before it is reported instead, as TLC does. A finite counterexample to a property is still reported where it is found, and a checkpoint keeps a violation that is waiting to be reported. `-lncheck final` still checks only at the end (#1993, #1989).
+- Without `-strict`, `EXCEPT` on `<<>>` with an index that is not an integer fails, as in TLC; it was let through as for the empty function. A stored empty function now keeps its kind instead of becoming `<<>>`. `-strict` gives the old answer (#1887, #1874).
+- Parsing is faster: a small model checks in less than half the instructions it took (HourClock 8.8M to 3.8M) (#1906).
+- `@@` no longer searches for each pair after sorting, so a model that uses it takes about 12% fewer instructions (`two_phase`); it had slowed in 0.36.2 (#1872, #1865).
+
+Fixed:
+
+- A state-level definition used inside a filter no longer keeps what each element's test made, so a model such as MCInnerSerial checks in 40 MB, where it ran out of memory after several GB (#1980, #1977).
+- `-result` no longer leaves an empty file: it is written with the counts so far after `SIGINT`, `SIGTERM` and `SIGHUP`, and is absent where a command is refused. The process still ends by the signal, and prints nothing more, as TLC. Libraries can stop a check with the new `manyan_interrupt`; the Python package takes an absent file as no result (#1932, #1922).
+- A filtered record set or product as a function's domain runs its filter once per element, as in TLC (#1890, #1870). A constant function over such a domain keeps its table once computed, so the filter is not run again at each hash or print, and applying it outside its domain after that gives TLC's `Attempted to apply function` message (#1918, #1888).
+- Selecting a field of a function written `[x \in S |-> e]`, as in `Mk(n)["s"]`, works as in TLC instead of failing with "select field from a non-record value"; over an infinite domain it gives TLC's error (#1886, #1871).
+- `-partitions`: in the Linux release, the partitions of a search joined by host name now link to each other instead of passing successors through the coordinator (#1854, #1823). Without `-coordinator` it is refused with `-simulate` and `-symbolic` too, instead of being ignored (#1869, #1747).
+- Also: tests, CI, benchmark gates, design specs and docs (#1411, #1443, #1628, #1843, #1844, #1868, #1946, #1956, #1959, #1962, #1964, #1973, #1987, #1991).
+
 2026-12-31 0.38.3:
 
 Manyan 0.38.3 checks liveness early in the search, so a violation in a slow model is found early. It fixes a Node 24 crash in the npm library and Windows timing, and matches TLC in more -coverage, -continue, -partitions and tlasm cases. Install: https://manyan.julin.ai/install.sh

@@ -1,0 +1,18 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "seqs": {
+      "git": "@REPO:seqs@",
+      "version": "^1.0.0"
+    }
+  },
+  "packages": {
+    "seqs": {
+      "git": "@REPO:seqs@",
+      "commit": "@COMMIT:seqs:v1.0.0@",
+      "tag": "v1.0.0",
+      "files": ["modules/A.tla"],
+      "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }
+}

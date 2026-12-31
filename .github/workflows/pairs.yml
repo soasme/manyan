@@ -58,7 +58,7 @@ jobs:
           path: bin
       - run: chmod +x bin/* && make tla-tools
       - run: |
-          TLC="java -cp $PWD/.obj/tla/tla2tools.jar:$(echo $PWD/.obj/CommunityModules-*)/modules.jar tlc2.TLC"
+          TLC="java -cp $(find $PWD/.obj/tla -name tla2tools.jar | head -1):$(echo $PWD/.obj/CommunityModules-*)/modules.jar tlc2.TLC"
           python3 tests/pairs/pairs.py run --tlc "$TLC" --manyan bin/manyan --parallel bin/manyan-parallel --again bin/manyan-again --sem bin/manyan-sem \
             --shard ${{ matrix.shard }}/10 --out shard-${{ matrix.shard }}.json
       - if: always()

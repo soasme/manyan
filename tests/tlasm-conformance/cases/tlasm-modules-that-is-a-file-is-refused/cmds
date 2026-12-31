@@ -1,0 +1,2 @@
+sh echo x > tlasm_modules
+fail sync

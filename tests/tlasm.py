@@ -412,6 +412,62 @@ def unreadable(manyan, base):
     p.run("-lock", status=255, says=["tlasm.json is not valid JSON"])
 
 
+def rewrite_keeps(manyan, base):
+    """A rewrite keeps the members it does not know (F2)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"L.tla": module("L")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0", "note": 1}})
+    p.run("-lock")
+    lock = p.read("tlasm.lock")
+    lock["note"], lock["packages"]["lib"]["note"] = 2, [3]
+    (p.dir / "tlasm.lock").write_text(json.dumps(lock))
+    p.run("-add", lib.url)
+    check(p.read("tlasm.json")["dependencies"]["lib"]["note"] == 1, p.read("tlasm.json"))
+    lib.commit({"L.tla": module("L", "X == 1")}, "v1.1.0")
+    p.manifest({"lib": {"git": lib.url, "version": "1.1.0"}})
+    p.run("-lock")
+    lock = p.read("tlasm.lock")
+    check(lock["note"] == 2 and lock["packages"]["lib"]["note"] == [3] and lock["packages"]["lib"]["tag"] == "v1.1.0", lock)
+
+
+def format_refusals(manyan, base):
+    """What the format refuses (docs/tlasm-format.md F1, F2, F4, F12)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"L.tla": module("L")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+    p.run("-lock")
+    lock = p.dir / "tlasm.lock"
+    good = lock.read_text()
+    entry = json.loads(good)["packages"]["lib"]
+    for field, bad in (("hash", "x" * 71), ("hash", "sha256:" + "g" * 64), ("commit", entry["commit"] + "0"),
+                       ("tag", 1), ("files", [])):
+        d = json.loads(good)
+        d["packages"]["lib"][field] = bad
+        lock.write_text(json.dumps(d))
+        p.fails("-lock", says=["tlasm.lock: a bad entry for lib"])
+    lock.write_text(good)
+
+    manifest = p.dir / "tlasm.json"
+    for text, says in (('{"tlasm": 1.0}', 'has no "tlasm": 1'),
+                       ('{"tlasm": 1, "dependencies": {}, "dependencies": {}}', 'has "dependencies" twice'),
+                       ('{"tlasm": 1, "x": ' + "[" * 64 + "]" * 64 + "}", "is not valid JSON"),
+                       ('{"tlasm": 1, "modules": ["../x.tla"]}', "not a module's path: ../x.tla"),
+                       ('{"tlasm": 1, "files": true}', "it is not an array"),
+                       ('{"tlasm": 1, "files": ["A.tla"]}', "lists what is not a module's")):
+        manifest.write_text(text)
+        p.fails("-lock", says=[says])
+    manifest.write_text('{"tlasm": 1, "x": ' + "[" * 63 + "]" * 63 + "}")
+    p.run("-lock")
+
+    # a package's own list, though the dependency's stands in its place
+    odd = Repo(base, "odd")
+    odd.commit({"M.tla": module("M")}, "v1.0.0", modules=["../x.tla"])
+    q = Project(manyan, base, "q", {"odd": {"git": odd.url, "version": "^1.0.0", "modules": ["M.tla"]}})
+    q.fails("-lock", says=["not a module's path: ../x.tla"])
+
+
 def at_once(manyan, base):
     """Two commands on one project: the second waits, and neither loses the other's change (#1650)."""
     if SHIM:
@@ -976,6 +1032,12 @@ def installed_record(manyan, base):
     record.parent.chmod(0o755)
 
 
+    # a directory where the record goes: neither write of it, before the files nor after, fails the sync
+    g = Project(manyan, base, "g", {"jar": {"git": jar.url, "version": "^1.0.0"}})
+    (g.dir / "tlasm_modules/.tlasm-installed").mkdir(parents=True)
+    g.run("-sync", says=["tlasm: could not write tlasm_modules/.tlasm-installed", "installed 1 package"])
+    check(sorted(x.name for x in (g.dir / "tlasm_modules").iterdir()) == [".tlasm-installed", "J.tla", "over.jar"], "-sync not done")
+
     # the record is written last: when that write fails, the command is done, and says so.
     # Members taken by path: no git, whose own writes the limit would fail
     f = Project(manyan, base, "f")
@@ -1490,10 +1552,10 @@ WRONG_TYPES = [
     ("plain", "tlasm.lock", ("packages", "lib"), None, "a bad entry for lib"),
     ("plain", "tlasm.lock", ("packages", "lib", "files"), "x", "a bad entry for lib"),
     ("plain", "tlasm.lock", ("packages", "lib", "files"), [1], "not a file's path"),
-    ("plain", "tlasm.lock", ("packages", "lib", "tag"), 1, "up to date"),
+    ("plain", "tlasm.lock", ("packages", "lib", "tag"), 1, "tlasm.lock: a bad entry for lib"),   # F12
     ("plain", "tlasm.lock", ("packages", "lib", "path"), 1, "up to date"),
     ("paths", "tlasm.lock", ("packages", "a", "path"), 1, "a bad entry for a"),
-    ("paths", "tlasm.lock", ("packages", "a", "version"), 1, None),
+    ("paths", "tlasm.lock", ("packages", "a", "version"), 1, "a bad entry for a"),
 ]
 
 
@@ -1821,7 +1883,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, recased, at_once, unreadable, tag_and_range, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, failed_sync, interrupted_sync, emptied_lock, failed_read, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, written_form, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, recased, at_once, unreadable, rewrite_keeps, format_refusals, tag_and_range, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, failed_sync, interrupted_sync, emptied_lock, failed_read, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, written_form, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:

@@ -67,7 +67,7 @@ each with its `Specular D-n` or `CR-n`), the bindings except `ManyanResult`,
 
 - TLC at 8650790 (the v1.8.0 jar rebuilt 2026-12-24; `make tla-tools`) with
   CommunityModules, for every default answer:
-  `java -cp .obj/tla/tla2tools.jar:.obj/CommunityModules-*/modules.jar tlc2.TLC -workers 1 M.tla`
+  `java -cp .obj/tla/<TLA_REV>/tla2tools.jar:.obj/CommunityModules-*/modules.jar tlc2.TLC -workers 1 M.tla`
   run in the model's directory, under a heap cap (`-Xmx1g`).
 - `manyan-sem` (Lean) is the oracle of `-strict`; `unknown` decides nothing.
 - Do not report: anything `tests/spec` pins, what a `make fuzz-*` target

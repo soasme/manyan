@@ -1,0 +1,24 @@
+Finished computing initial states: 3 distinct states generated.
+<<"next", 0>>
+<<"next", 0>>
+<<"next", 0>>
+<<"next", 1>>
+Error: Invariant Stays is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 13583
+/\ z = 0
+
+<<"next", 0>>
+State 2: <Next line 9, col 9 to line 9, col 58 of module replay_drawn_init>
+/\ x = 13583
+/\ z = 1
+
+<<"next", 1>>
+State 3: <Next line 9, col 9 to line 9, col 58 of module replay_drawn_init>
+/\ x = 13583
+/\ z = 2
+
+7 states generated, 7 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12

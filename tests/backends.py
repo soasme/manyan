@@ -144,6 +144,15 @@ def install(m):
     check(m.leftovers() == [], m.leftovers())
 
 
+def exits_zero(m):
+    """The index's violation_exit_code 0 is kept with the install and said."""
+    m.index(dict(archive(m.base, "tlc", "1.5.7"), violation_exit_code=0), archive(m.base, "tlc", "1.8.0"))
+    said = "tlc 1.5.7 exits 0 even on a violation"
+    for args in (["-backend-install", "tlc@1.5.7"], ["-backend", "tlc@1.5.7", "Spec"]):
+        m.run(*args, says=[said])
+    check("exits 0" not in m.run("-backend", "tlc@1.8.0", "Spec"), "1.8.0 is not said to")
+
+
 def tlc_family(m):
     standard(m)
     m.run("-backend-install", "tlc@1.0.0"), m.run("-backend-install", "tlc-rs")
@@ -595,6 +604,102 @@ def versions_file(m):
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["no tlc 0.9.0", "cannot read file://"])
 
 
+def list_all(m):
+    """-backend-list -all lists every version versions.json has for this
+    system, newest first, and marks the installed ones (#1873)."""
+    m.index(archive(m.base, "tlc", "1.10.0"))
+    built = lambda *targets: [{"release": "20261201", "sha256": {t: "a" * 64 for t in targets}}]
+    versions = {"1.10.0": built(TARGET), "1.9.0": built(TARGET), "1.8.0": built(TARGET), "1.8.0-pre+26dcc43": built(TARGET, "other-os"),
+                "0.1.0": built("other-os")}
+    (m.base / "versions.json").write_text(json.dumps({"format": 1, "checkers": {"tlc": versions, "none-here": {"1.0.0": built("other-os")}}}))
+    m.run("-backend-install", "tlc")
+    out = m.run("-backend-list", "-all")
+    check(out == "tlc 1.10.0 (installed)\ntlc 1.9.0\ntlc 1.8.0\ntlc 1.8.0-pre+26dcc43\n", out)
+    (m.base / "versions.json").unlink()
+    out = m.run("-backend-list", "-all", says=["versions.json", "latest release's versions only", "tlc 1.10.0 (installed)"])
+    check("1.9.0" not in out, out)
+
+
+def registry(m):
+    """registry.json lists every build (#1756): a version the latest index lacks
+    is taken from it, a build of our own before an upstream's listed later; a
+    pin's SHA-256 picks any; an upstream's tarball or binary installs and runs."""
+    releases = m.base / "releases"
+
+    def hosted(release, version, extra=b""):
+        where = releases / release
+        where.mkdir(parents=True, exist_ok=True)
+        e = archive(where, "tlc", version, extra=extra)
+        return {**e, "format": "tar.gz", "path": "tlc/bin/tlc", "run": ["{module}"]}
+
+    def upstream(name, version, path, extra=(), binary=False, run=("-up", "{module}")):
+        file = m.base / f"up-{name}-{version}"
+        if binary:
+            file.write_bytes(FAKE.encode())
+        else:
+            with tarfile.open(file, "w:gz") as tar:
+                for member, data in [(path, FAKE.encode()), *extra]:
+                    info = tarfile.TarInfo(member)
+                    info.size, info.mode = len(data), 0o755
+                    tar.addfile(info, io.BytesIO(data))
+        return {"checker": name, "version": version, "target": TARGET, "url": f"file://{file}",
+                "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+                "format": "binary" if binary else "tar.gz", "path": "" if binary else path, "run": list(run)}
+
+    old, rebuilt = hosted("20261101", "1.0.0"), hosted("20261102", "1.0.0", extra=b"rebuilt")
+    theirs = upstream("tlc", "1.0.0", "tlc-up/tlc")
+    latest = hosted("20261223", "2.0.0")
+    root = upstream("warp", "0.1.0", "warp", extra=[("LICENSE", b"l")])
+    bare = upstream("bare", "0.2.0", "", binary=True)
+    other = {**theirs, "target": "other-os", "sha256": "a" * 64}
+    builds = [old, rebuilt, theirs, other, latest, root, bare, {**hosted("20261224", "2.0.0", extra=b"later"), "version": "2.0.0"}]
+    m.index(latest)
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": builds}))
+    installed = lambda name, version: json.loads((m.home / f"backends/{name}/{version}-{TARGET}/installed.json").read_text())
+
+    # the latest index's build, though the registry lists a later one
+    m.run("-backend-install", "tlc@2.0.0")
+    check(installed("tlc", "2.0.0")["sha256"] == latest["sha256"], "not the latest index's build")
+    # one it lacks: the last of our own, not the upstream's after it
+    m.run("-backend-install", "tlc@1.0.0")
+    got = installed("tlc", "1.0.0")
+    check((got["sha256"], got["release"]) == (rebuilt["sha256"], "20261102"), got)
+    out = m.run("-backend-list", "-all")
+    check(out == "bare 0.2.0\ntlc 2.0.0 (installed)\ntlc 1.0.0 (installed)\nwarp 0.1.0\n", out)
+
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    pin = lambda e, release: (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "1.0.0", "release": release, "sha256": {TARGET: e["sha256"]}}}}))
+    # a pin's hash picks an older build, or an upstream's
+    for e, release in ((old, "20261101"), (theirs, "upstream")):
+        m.run("-backend-remove", "tlc")
+        pin(e, release)
+        m.run("-backend", "tlc", "Spec", cwd=proj, says=["installing tlc 1.0.0", "running tlc 1.0.0"])
+        got = installed("tlc", "1.0.0")
+        check((got["sha256"], got["release"]) == (e["sha256"], release), got)
+    path, args = m.ran("-backend", "tlc", "Spec", cwd=proj)
+    check(path.endswith("/tlc/tlc-up/tlc") and "Spec" in args, (path, args))
+    # pinned again, with the other system's upstream hash
+    m.run("-backend-pin", "tlc@1.0.0", cwd=proj)
+    got = json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
+    check(got == {"version": "1.0.0", "release": "upstream", "sha256": {TARGET: theirs["sha256"], "other-os": "a" * 64}}, got)
+
+    # a file at the archive's root, and a bare binary; installed, they run with no network
+    for name, version, program in (("warp", "0.1.0", "warp"), ("bare", "0.2.0", "program")):
+        m.run("-backend-install", f"{name}@{version}")
+        offline = {"MANYAN_BACKENDS_INDEX": f"file://{m.base}/none.json", "MANYAN_BACKENDS_RELEASES": f"file://{m.base}/none"}
+        path, args = m.ran("-backend", f"{name}@{version}", "Spec", cwd=proj, **offline)
+        check(path.endswith(f"/{name}/{program}") and args[0] == "-up", (path, args))
+
+    # a path or a member that leaves its directory
+    for i, bad in enumerate([{**upstream("out", "1", "out"), "path": "../out"}, upstream("out", "2", "p", extra=[("../escape", b"x")])]):
+        (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": [bad]}))
+        m.run("-backend-install", f"out@{i + 1}", status=255)
+        check(not (m.home / "backends/out").exists() and not list(m.home.rglob("escape")), "installed past its directory")
+    check(not m.leftovers(), m.leftovers())
+
+
 def net(manyan, base):
     """The real release: TLC, Apalache, tlc-rs and bbcvc-tla-rs, each on a
     good spec, a violated invariant and a deadlock, with the statuses
@@ -757,7 +862,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

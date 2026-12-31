@@ -1,0 +1,4 @@
+#!/bin/sh
+# The conformance commands as Manyan spells them: `sync -locked` is `manyan -sync -locked`.
+cmd=$1; shift
+exec "${MANYAN:-manyan}" "-$cmd" "$@"
