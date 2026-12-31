@@ -23445,10 +23445,10 @@ static int check_posts(int after_error) {
    by its rebuilding the behavior for its POSTCONDITIONs, which evaluates
    Init and Next again, then checking them; after an error evaluating
    (erred), their CounterExample is empty. */
-static void rebuild_for_posts(StateId s1, Value **s2, int action, int erred) {
+static int rebuild_for_posts(StateId s1, Value **s2, int action, int erred) {
     trace_states(s1, s2, action, 0);
     if (erred) post_trace.n = 0;
-    check_posts(1);
+    return check_posts(1);
 }
 
 static int reported_trace(StateId s1, Value **s2, int action) {
@@ -36885,7 +36885,7 @@ static int search(void) {
             message(2114, M_ERROR, "Deadlock reached.\n");
             print_trace(expanding, NULL, 0);
         }
-        if (deadlocked) rebuild_for_posts(expanding, NULL, 0, 1);
+        int unresolved = deadlocked && rebuild_for_posts(expanding, NULL, 0, 1) < 0;   /* a postcondition TLC cannot resolve: it goes on to replay the error */
         /* It adds the state to its temporal checks, which may stop at a
            finite counterexample there, as [][]P false on it: printed. */
         if (!keep_going && ntemporal_props) note_expanded(expanding), live_cut_in(expanding + 1);
@@ -36902,7 +36902,7 @@ static int search(void) {
         ErrorState first = error_save();
         /* With -continue TLC reports an error of the properties on the state
            too, then replays the step and reports the first again. */
-        int replayed = keep_going ? live_fails_from((int)expanding, 1) : 0;
+        int replayed = keep_going && !unresolved ? live_fails_from((int)expanding, 1) : 0;
         if (replayed) {
             if (replayed == 1) {
                 Expr **f = frozen;   /* the step's, to report it again */
@@ -36912,7 +36912,7 @@ static int search(void) {
             }
             live_print(replayed == 2);
         }
-        else if (deadlocked && keep_going) {
+        else if (deadlocked && keep_going && !unresolved) {
             xfree(first.msg.s);
             print_counts(nstates - expanded);
             return MANYAN_VIOLATION_DEADLOCK;
@@ -36921,7 +36921,7 @@ static int search(void) {
            the model or of a failing action property violating again: those of
            the actions before the one that fails (#1694). */
         if (keep_going) nreplay_bad = 0, replay_dumped = 0, replay_counting = 1;
-        int graphs = keep_going && !replayed && !nfp ? tlc_next_again(expanding) : 0;
+        int graphs = keep_going && !replayed && !nfp && !unresolved ? tlc_next_again(expanding) : 0;
         int threw = replay_error(from, NULL);
         replay_counting = 0;
         if (graphs) {   /* TLC's graphs add the state again, Next failing there: its call stack, where the second time too, then the error, ahead of the replay's */
