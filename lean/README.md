@@ -223,9 +223,12 @@ instantiated module declares are not checked.
 `I!D` is `D` with the
 substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
 `I(k) == INSTANCE N WITH v <- e` with `p` for `k`. A standard
-module's operator `N` uses is `unknown` where the instancing module
-defines or declares one of that name, which `I!D` would take for it
-(`InstStd`). But an `ENABLED`,
+module's operator `N` uses is still that operator where the root module
+defines or declares one of that name (`InstStd`, `InstStdConst`,
+`InstStdExt`): the root's is read as `$user!x`, as `userOps` reads a definition of one,
+and the configuration's `x <- D` as `$user!x <- D`. It is `unknown` where an instanced
+module has such a name itself, or the configuration names it `[M] x`, or an earlier
+instance defines it. But an `ENABLED`,
 `WF_v` or `SF_v` of `N` is as Specifying Systems (§17.5.3, §17.8) has
 `I!(ENABLED A)`: `N`'s definitions expanded, each *primed* occurrence of
 `v` in `A` (under `'`, `UNCHANGED`, or `[A]_v`'s `v`) is a next value
@@ -387,10 +390,12 @@ model, `F` and `G` read by `tden`, where `whileOk?` covers them;
 `tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`). Where that gives no
 answer (another form, a `CONSTRAINT`, an `F` no state satisfies), an
 unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
-`model_whilePlus_of_property`), and is unknown otherwise.
+`model_whilePlus_of_property`; a `CASE` of temporal formulas in `G`, its guards found to leave no value
+open at each step the search reaches, `tests/ref/ArrowCase`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
-of a specification is of its own conjuncts (`mkModel_fairness`), so of
+of a specification is of the conjuncts of the parts TLC splits it into at `/\`
+(`mkModel_fairness`), so of
 every behavior that satisfies the specification, so defined, where
 `tsemOk?` covers the specification too (`model_property_holds_spec`).
 And where the model's initial atoms and actions have no `ENABLED` at
@@ -516,7 +521,7 @@ strong fairness (`Weak`, `Strong`), fairness for each of a set
 shows (`Flip`), each form TLC enumerates (`Gen`), a condition TLC cannot
 enumerate, which manyan-sem decides once the state is whole (`Ungen`,
 `Guarded`, and `Undecided` for `IF` and `CASE`), an initial predicate that reads a variable before giving it
-(`Order`), `(ENABLED A)'` (`PrimedEnabled`), state and action
+(`Order`), `(ENABLED A)'` (`PrimedEnabled`, `PrimedEnabledRec`), state and action
 constraints (`Constrained`, `ConstrainedProps`, `ConstrainedFair`), stuttering forever (`Stutter`), a function
 applied outside its domain (`Partial`), an operator of a module not
 extended (`NoExt`), and traces with a wrong initial state, step, loop or
@@ -1132,9 +1137,17 @@ all the model's: where none is, the action is FALSE, so FALSE at each
 expansion and fixed so (`states_none`). Open: of
 `R(n) == {x \in Nat : x = n \/ x \in R(n + 1)}`, no finite expansion
 fixes `R(0)`, yet TLC and `manyan-sem model` find `3 \in R(0)`, and the guide
-leaves its precise definition unpublished. Until that is settled, `manyan-sem
-model` keeps TLC's answer and `manyan-sem proof` does not prove it
-(`tests/ref/RecursiveUnfixed`). Definitions may apply each other
+leaves its precise definition unpublished. A fixed point exists there (the
+least one: `Mono.exists`), so `R` means one in every model, and `manyan-sem`
+keeps TLC's answer (`tests/ref/RecursiveUnfixed`). Of a recursive operator
+that uses itself, or one that comes back to it, in a set or function formed
+from the elements of `Nat` or another set it may keep unevaluated, and is not
+such a set `{y \in S : p}` that only grows by itself (`unf?`), no fixed point
+is shown: of `R(n) == {x \in Nat : x = n \/ ~(x \in R(n + 1))}`, a non-number
+`v` with `v + 1 = v` leaves `R(v)` without a solution, and no answer holds in
+every model. `flatten` answers `unknown: RECURSIVE R, whose fixed point is not
+shown to exist` (`unfixed?`, `Manyanlib/Ref/Unfixed.lean`;
+`tests/ref/RecursiveUnfixedNot`, `NotVia`, `Guarded`, `Mutual`, `Fcn`). Definitions may apply each other
 (`RECURSIVE` declaring more than one): `Den.lean` cuts a module's
 definitions and instances into runs, each as short as it can be with no
 unit mentioning a definition of a later run (`runsBy`); a run none of
@@ -1146,14 +1159,15 @@ to one at or after it that it mentions is of operators each applying
 itself through the others (`spanOk?`, `cyclic?`; `built_scopeRec`), a
 run's operators the one function `knot` fixes (`tests/ref/MutualRecursive`,
 `LetRecursive`). Such an operator manyan-sem does not take for a
-constant (`constLevel`): what it means is fixed where expanding it ends,
-which reading it alone does not show. Read as written, through `EXTENDS`
+constant (`constLevel`), nor a call of one whose body names such an
+operator: what it means is fixed where expanding it ends, which reading
+it alone does not show. Read as written, through `EXTENDS`
 and `INSTANCE`, the theorems are of modules whose runs are each one unit
 (`scopeRec_flat`, `defined_seq`; `laterOk?`, `unitsLater?`), and recursive
 functions that apply each other are not of the fragment (`tlc/test202`,
 `tlc/test203`). An operator may take operators: a `LAMBDA` or the name
-of one with no operator parameter, where the operator's parameter is
-one (`OpArg`).
+of one with no operator parameter, recursive or not, where the operator's
+parameter is one (`OpArg`, `OpArgRecursive`).
 
 `model_invariant_holds`: where `manyan-sem model` reports an invariant not
 violated, of such a module and configuration, the invariant holds at
@@ -1176,6 +1190,16 @@ model allows a step from each state of each behavior, its states those
 `enabled_iff`: `ENABLED A`, where `manyan-sem` answers it without a universe,
 `A` of the fragment, is TLAPS's: some next state, of any values, `A`
 allows, in every model.
+
+`Core.enabled`: `ENABLED A` of an action of the fragment, as a conjunct of the next-state action or
+anywhere an expression of the fragment is, `(ENABLED A)'` too (`PrimedEnabled`, `Primed`), where the
+module has no recursive function or operator (`Kinds.flat`, `flatOf`). `ref` answers it from a search in
+another world, `w₀`, with no answer of its own, at a depth of its own (`enabledAt`), which `eval_rep`'s
+induction on depth does not reach: `eval_rep` asks the world for it (`EnabledOk`, the answer is what `den`
+has `ENABLED A` mean), and `enabledOk_blind` (a world with no universe and no answer: vacuous) and
+`enabledOk_oracle` (`w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `w₀.Blind w`: `enabled_rep` of `w₀`,
+whose `EnvRep` is raised to the search's depth, `EnvRep.raise`) give it. Each theorem about a world
+the search runs in has it (`BoxOk.enabledOk`, `mkModel_enabledOk`).
 
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
@@ -1204,6 +1228,14 @@ the specification satisfies that formula, its atoms meaning what
 `atomIn` has them mean in the model. `WF_v(A)` and `SF_v(A)` are so read as TLAPS reads them
 (`enabled_iff`).
 
+Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, or named by a definition
+(`I!E`, `E == I!E`: `nameMark` follows a chain of names to it), `atomM` reads each part as `atomIn` does and
+the marked one through the twin of its action (`markedAtom`): `PropAtomM`, `propAtomM_den` and `model_property_holds_modelM`,
+`model_property_violated_modelM` say that of a property, and `InvM`, `invariantM_den` and `model_invariant_holdsM`,
+`model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`). Where such an atom is
+under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`). `tsemOk?` and
+the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
+
 `model_property_violated_model`: where `manyan-sem model` reports a property
 violated, of such a module with no constraints, its counterexample is a
 lasso of states that, in every such model, is a behavior of the
@@ -1218,15 +1250,12 @@ Not proved there yet:
 - An atom of a temporal formula TLA⁺ leaves open is not yet read as each
   value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
-  universe, nor an instance's `ENABLED` in an invariant (`atomIn` reads
-  only a property's atoms).
-- `(ENABLED A)'` as a conjunct of the next-state action (`PrimedEnabled`, deadlock
-  2): `manyan-sem proof` says "ENABLED A in the next-state action is not of the fragment".
-  `specOk?` requires the box's head (the action `Gen` enumerates next states from) and
-  `md.next` to be `Core`, which has no `ENABLED` (it is an `AtomE` constructor only), so
-  `ENABLED` would have to join `Core`, read at the primed state, with `Gen`'s enumeration
-  and the correspondence with `den` proved for it: a change to the fragment, not a case of
-  `BoxOk.atoms`.
+  universe, nor an instance's `ENABLED` under a quantifier or in an operator's argument.
+- `ENABLED` in the next-state action of a module with a recursive operator or function
+  (`recprimed/RecActionArg`, `PrimedEnabledRec`): `Core.enabled` needs `Kinds.flat`, which
+  `flatOf` sets only of a module that has an `ENABLED` and no recursion. A recursive function's
+  body is proved at a depth below the one `ENABLED`'s search runs at, so what `ENABLED A` reads of
+  a name is only as the depth `EnvRep.raise` can give it where the module has none.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
@@ -1252,8 +1281,9 @@ or set ref keeps unevaluated (`tests/ref`):
   and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
   `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
-  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == ...`,
-  `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values), and
+  itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == IF n = 0 ...`, or by strong recursion,
+  `fib[n \in Nat] == IF n < 2 THEN n ELSE fib[n - 1] + fib[n - 2]`: `f` applied only at `n - j`, `1 <= j <= c`, below
+  `IF n < c`; `natRec_lrep`: the function `CHOOSE` picks is one over `Nat`, as `natRec_rep` has its values, `natRecK_fix`), and
   `model_assume_lazy` is `model_assume_holds` for it (`assumeReport`'s second branch, a plain `proved`, not `as
   written`: the module as written is not read). `model_invariant_lazy` is `model_invariant_holds` for an invariant
   `invL?` accepts (`lazyE?` of it, or of the body of a name for it), the same conclusion, differing only in that premise;
@@ -1274,15 +1304,34 @@ or set ref keeps unevaluated (`tests/ref`):
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
-  Open: an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  `<<e1, ..., en>>[a]` and `[a1 |-> e1, ..., an |-> en].a` of elements that are functions kept unevaluated (`tupleAt?`,
+  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `app_keyed_lrep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
+  is `LET x == b IN body` of a `b` at depth `1` or `2` (`lazyE_rep` is stated over any environment; `EnvRep.hide` binds `x`,
+  a name of `R`, without a claim of its value; `FragLetFcn` Nested). Open: a definition of the module of depth `2` (`F[n][1]`
+  with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
-  definition's or `f[a]`'s (only `\in DOMAIN f`); `=` of a function kept unevaluated and a tuple (`FragPartLazy` OutsideApart): `LRep.eq_fcn` has it, but
-  needs both operands known to be functions, which an `LRep` of a value written out does not say. The
+  definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
+  (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
   same-expression `=` is limited to a function literal (`fcnLit`): it would also prove `FragPart` OutsideMember
   (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
+- One guess of kinds `θ` for the module (`kindsAt`): `kindsOf` of the definitions its claims (assumptions,
+  `INIT`, `NEXT`, `SPECIFICATION`, `INVARIANT`, `PROPERTY`, constraints) reach, through definitions, `LET`
+  operators and parameters, and the mangled names of `LOCAL`, `INSTANCE` and recursive operators. A `LET`
+  of an unreached definition no longer decides the kinds of a reached one (`KindsScopeOrder`). Two claims
+  that reach `LET`s of one name needing different kinds still share one guess, the first's, but a
+  module configured by `INIT` and `NEXT` is also tried with each `LET` its own name (`Module.uniq`,
+  `Expr.uniq` in `Manyanlib/Ref/Spec/Uniq.lean`: `den_uniq` says that keeps what an expression means): where
+  that module is of the fragment, `ref model` is run on it, and `model_invariant_holds_uniq` and
+  `model_invariant_violated_uniq` (`Manyanlib/Ref/Spec/UniqModule.lean`) say of the module as written what
+  `model_invariant_holds` and `_violated` say of the renamed one, by `den_uniq` and `sem_uniq`; `KindsScopeSame`,
+  `KindsScopeReach` and `KindsScopeClaims B` are `proved`, not `proved as written`. Not carried back: nothing
+  says `ev` on the renamed module is `ev` on the module as written, so the verdict the theorems are about is the
+  renamed module's, and so are the constants' values (`w'`); neither is checked against the module as written. It
+  is for an invariant, not yet an assumption, deadlock or property, nor a `SPECIFICATION` (whose formulas
+  `toLtl` reads off the bodies); both modules must have no definition mention one after it (`laterOk?`).
 
 `manyan-sem proof M.tla M.cfg` says which of `manyan-sem model`'s verdicts (with no
 universe) these theorems cover, one line for each assumption, which it
@@ -1432,7 +1481,10 @@ A step `BY PTL` that reads `[]P` of a hypothesis as `P` stays open where its cla
 (`tests/prove/PtlBox`). Any other step is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 2000000
-thousand heartbeats (ten times Lean's default); a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
+thousand heartbeats (ten times Lean's default); a step that runs out stays open.
+`set_option tla.wallSecs N` also caps a step at N seconds (default 0: no cap), for a `grind` that loops without counting
+heartbeats; a capped step fails like any alternative, so the cap can lose a proof, never gain one. With it on, which steps
+close depends on the machine's speed: make no golden and no `tests/prove` result with it on. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
 `Append` and `\o` give (`Spec/TlaSeq.lean`; `tests/prove/SeqFacts`). Where `grind` fails,
 integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 `*`, `\div` and `%` (by a literal divisor), the orders and `IF`, and
@@ -1530,6 +1582,10 @@ checks, which reject a module and change no definition
 (`flattenParts_unchecked`), so that the kernel computes it; `sem_eq`
 gives the module as written that meaning by `flatOk?` (`modSem_flatOk`),
 of each expression that names none of the names the flattening makes.
+Where the instantiated module's twin (`twinOf`) is not the module, the
+instance is read as written only where the twin defines each name as the
+module does but for writing `WF_v(A)` as `[](...)`, which `den` reads as `default`,
+as it does `WF_` (`twinReads?`, `FlatOf.plainTw`): `tests/ref/InstEn`.
 `DEF I!D` unfolds an instance's definition, as in TLAPS, and what it
 substitutes for a constant or variable is always unfolded: it is no
 definition. `MutexLockI` refines `Lock` through
@@ -1654,9 +1710,10 @@ What the proofs rest on but do not cover, each checked another way:
   (`Manyanlib/Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
   in it, and an `ENABLED` in an instantiated module's own definitions, are
   as Specifying Systems §17.8 has them (`twinOf`: each primed variable
-  under it renamed apart). Not yet: an `ENABLED` in a module the
+  under it renamed apart), a `WF_v` or `SF_v` read as its definition so
+  that its `ENABLED` is renamed so too. Not yet: an `ENABLED` in a module the
   instantiated one `EXTENDS` (`prove` refuses it), one reached through a
-  nested instance's arguments, and `WF_` and `SF_` (#898).
+  nested instance's arguments (#898).
   `prove` replaces each instantiated module with its twin first
   (`modSem_twin`), and proves of the result where flattening then renames
   nothing. `manyan-sem model` marks `ENABLED` instead; `modSem` is proved
@@ -1718,7 +1775,9 @@ What the proofs rest on but do not cover, each checked another way:
   mentions such a constant. Where `N` is a definition of the module,
   `N <- D` or `N = e`, the module as written is read without that
   definition, its name such a constant (`asWritten`,
-  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). An override of an operator of the language
+  `tests/ref/DefReplaced`, `tests/ref/DefValueInst`). A definition of an operator of the language or
+  of a standard module, `-. a == a + 100`, `IsFiniteSet(S) == ...`, is checked as the operator
+  `$user!-.` and each use of it that (`userOps`, `tests/ref/OpConst`). An override of an operator of the language
   with arguments, `Seq <- LimitedSeq`, is not yet. `manyan-sem proof` runs it, with or without a trace, on
   each assumption, invariant and next-state action and each expression
   of the model, and of each atom of a property and its

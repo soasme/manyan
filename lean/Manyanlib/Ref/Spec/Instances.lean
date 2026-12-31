@@ -120,6 +120,9 @@ theorem flatten_decl {mods : List Module} : ∀ {n N fN}, flattenParts mods N []
     simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
     obtain ⟨_, -, h⟩ := ok_bind h
     obtain ⟨out, hf, h⟩ := ok_bind h
+    obtain ⟨sh, hsh, h⟩ := ok_bind h
+    cases hsh
+    simp only [Module.renameOwn_nil] at h
     obtain ⟨out', ho, h⟩ := ok_bind h
     have hi := forIn_decl (V := fun _ _ => False) (fun i _ s r hr => by
       split at hr
@@ -180,6 +183,30 @@ theorem flatten_decl {mods : List Module} : ∀ {n N fN}, flattenParts mods N []
         · next e hfind => simpa [hfind] using hc
         · exact hc.elim
 
+/-- A plain module is as an instance's proof takes it (`FlatAt`), where its twin `K` (`twinMod`),
+a plain module of the same names that runs as a sequence, defines what it does where the
+instance's substitutions are. -/
+theorem FlatAt.ofPlainK {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module}
+    (hN : Plain mods n N) (hs : Scoped mods ((flatPlain mods n N).map (·.1)) n N)
+    (hfN : flattenParts mods N [] n false = .ok fN) (hnd : ((hideLocals fN).defs.map (·.1)).Nodup)
+    (hK : Plain mods n (twinMod mods n N)) (hu : UnitsFlat mods n (twinMod mods n N))
+    (hfp : (flatPlain mods n (twinMod mods n N)).map (·.1) = (flatPlain mods n N).map (·.1))
+    (hσ : ∀ ρ : Scope U, M.definedSeq mods n (twinMod mods n N) (M.σN mods n i N ρ) =
+      M.definedSeq mods n N (M.σN mods n i N ρ)) : M.FlatAt mods n i N (hideLocals fN) [] := by
+  obtain ⟨hd, hloc⟩ := flatten_plain hN hfN
+  have hdefs : (hideLocals fN).defs = flatPlain mods n N := by rw [(hideLocals_plain hloc).1, hd]
+  have hfiltK : ∀ σ : Scope U, (M.definedSeq mods n (twinMod mods n N) σ).filter (·.1) =
+      M.definedSeq mods n (twinMod mods n N) σ := fun σ =>
+    List.filter_eq_self.2 fun q hq => by simpa using (defined_plain (M := M) (σ := σ) hK).1 q hq
+  rw [hdefs] at hnd
+  refine ⟨hu, fun c => (flatten_decl hfN c).trans Iff.rfl, fun σ x => ?_, fun ρ x hx => ?_⟩
+  · rw [hfiltK, hdefs]; simpa [hfp] using (defined_plain (M := M) (σ := σ) hK).2 x
+  · intro _
+    rw [hfiltK, hσ ρ]
+    rw [hdefs] at hx ⊢
+    exact (flat_lookup (M := M) (σ := M.σN mods n i N ρ) hN hs hnd (fun _ h => h) (fun _ _ => rfl)
+      (fun _ _ => rfl) x hx).symm
+
 /-- A plain module is as an instance's proof takes it (`FlatAt`). -/
 theorem FlatAt.ofPlain {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module}
     (hN : Plain mods n N) (hs : Scoped mods ((flatPlain mods n N).map (·.1)) n N)
@@ -187,17 +214,9 @@ theorem FlatAt.ofPlain {mods : List Module} {n : _root_.Nat} {i : Instance} {N f
     (hl : Later (hideLocals fN).defs) (htw : twinMod mods n N = N) : M.FlatAt mods n i N (hideLocals fN) [] := by
   obtain ⟨hd, hloc⟩ := flatten_plain hN hfN
   have hdefs : (hideLocals fN).defs = flatPlain mods n N := by rw [(hideLocals_plain hloc).1, hd]
-  have hfilt : ∀ σ : Scope U, (M.definedSeq mods n N σ).filter (·.1) = M.definedSeq mods n N σ := fun σ =>
-    List.filter_eq_self.2 fun q hq => by simpa using (defined_plain (M := M) (σ := σ) hN).1 q hq
-  rw [hdefs] at hnd hl
-  refine ⟨by rw [htw]; exact unitsFlat_plain hN hl, fun c => (flatten_decl hfN c).trans Iff.rfl, fun σ x => ?_, fun ρ x hx => ?_⟩
-  · rw [htw, hfilt, hdefs]; simpa using (defined_plain hN).2 x
-  · intro _
-    rw [htw]
-    rw [hdefs] at hx ⊢
-    rw [hfilt]
-    exact (flat_lookup (M := M) (σ := M.σN mods n i N ρ) hN hs hnd (fun _ h => h) (fun _ _ => rfl)
-      (fun _ _ => rfl) x hx).symm
+  rw [hdefs] at hl
+  exact FlatAt.ofPlainK hN hs hfN hnd (by rw [htw]; exact hN) (by rw [htw]; exact unitsFlat_plain hN hl) (by rw [htw])
+    fun _ => by rw [htw]
 
 
 theorem exportsOf_eq {mods : List Module} {n : _root_.Nat} {N : Module} (σ : Scope U) :
@@ -265,6 +284,18 @@ theorem FlatOf.plainL {mods : List Module} {n : _root_.Nat} {i : Instance} {N n'
   intro fN hfN e
   subst e
   exact FlatAt.ofPlainL hN hfN hnd hl htw
+
+theorem FlatOf.plainK {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module}
+    (hN : Plain mods n N) (hs : Scoped mods ((flatPlain mods n N).map (·.1)) n N)
+    (hnd : (n'.defs.map (·.1)).Nodup) (hK : Plain mods n (twinMod mods n N))
+    (hu : UnitsFlat mods n (twinMod mods n N))
+    (hfp : (flatPlain mods n (twinMod mods n N)).map (·.1) = (flatPlain mods n N).map (·.1))
+    (hσ : ∀ ρ : Scope U, M.definedSeq mods n (twinMod mods n N) (M.σN mods n i N ρ) =
+      M.definedSeq mods n N (M.σN mods n i N ρ)) : M.FlatOf mods n i N n' := by
+  intro fN hfN e
+  subst e
+  have h := FlatAt.ofPlainK (M := M) (i := i) hN hs hfN hnd hK hu hfp hσ
+  rwa [h.hidden_nil]
 
 /-- What an instance adds is named `instPre i ++ x`, `x` a definition of
 its module's flattening. -/
@@ -790,6 +821,9 @@ theorem flatten_parts {mods : List Module} {k : _root_.Nat} {m fm : Module}
   simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
   obtain ⟨_, -, h⟩ := ok_bind h
   obtain ⟨s0, hs0, h⟩ := ok_bind h
+  obtain ⟨sh, hsh, h⟩ := ok_bind h
+  cases hsh
+  simp only [Module.renameOwn_nil] at h
   have he := forIn_defs' (D := extPart mods k m) (fun x hx s r hr => by
         split at hr
         · next e hfind =>

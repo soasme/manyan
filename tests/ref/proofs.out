@@ -68,9 +68,10 @@ Table
 invariant Inv proved
 deadlock proved
 Primed
-not proved: Next in the next-state action is not of the fragment
+invariant Ok proved as written
+deadlock proved as written
 Forms
-invariant Inv not proved: h is not of the fragment
+invariant Inv proved as written
 invariant Small proved as written
 scope/Trailing
 invariant Two proved as written
@@ -82,7 +83,8 @@ scope/Deep
 invariant Three proved as written
 deadlock proved as written
 localstd/LocalStd
-not proved: the override of IsFiniteSet is not of the fragment
+invariant Inv not proved: CS is not of the fragment
+deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 recprimed/RecFrame
 undefined: argument 1 of the recursive operator Frame is primed, which SANY rejects
 recprimed/RecCall
@@ -117,12 +119,17 @@ property P proved as written (tsem, spec)
 Order
 deadlock not proved: manyan-sem model says unknown: the variable z in a state that does not give it
 PrimedEnabled
+deadlock proved as written
+PrimedEnabledRec
+deadlock proved as written
+PrimedEnabledRecBad
 not proved: ENABLED A in the next-state action is not of the fragment
 Undecided
 invariant Inv proved as written
 deadlock proved as written
 OpConst
-not proved: the override of -. is not of the fragment
+invariant Inv proved
+deadlock proved
 Preamble
 deadlock proved as written
 LetInstance
@@ -178,6 +185,25 @@ undefined: c, which UnboundKept does not define
 AssumeNamedFalse
 assumption 1 proved as written
 deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
+AssumeOp
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+AssumeOpBad
+assumption 1 proved as written
+assumption 2 proved as written
+AssumeChoose
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+AssumeChooseBad
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
 Keeps
 deadlock proved as written
 OverrideIn
@@ -232,7 +258,7 @@ LetRecursive
 assumption 1 proved
 assumption 2 proved
 assumption 3 proved
-assumption 4 not proved: Op(v) is not of the fragment
+assumption 4 proved
 assumption 5 proved
 CfgNames
 assumption 1 proved
@@ -295,43 +321,43 @@ property Two not proved: a CASE in a temporal formula whose guards are not const
 property None not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
 property Oth proved as written (tsem)
 InstEnabled
-invariant E not proved: I!E is not of the fragment
-invariant EU not proved: I!EU is not of the fragment
-invariant EA not proved: I!EA is not of the fragment
-invariant Nested not proved: K!E2 is not of the fragment
-invariant Try not proved: I!Try(F) is not of the fragment
+invariant E proved
+invariant EU proved
+invariant EA proved
+invariant Nested proved
+invariant Try proved
 invariant Direct proved
 invariant Outer proved
-invariant EP not proved: I!EP is not of the fragment
-invariant ES not proved: I!ES is not of the fragment
+invariant EP proved
+invariant ES proved
 deadlock proved
 property Fair proved (tsem, spec)
 BookInstance
 invariant BookG not proved: I!G(x, FALSE) is not of the fragment
-invariant BookC not proved: I!C is not of the fragment
-invariant BookBA not proved: ENABLED d is not of the fragment
-invariant Weird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
+invariant BookC proved
+invariant BookBA proved
+invariant Weird proved
 invariant Arg not proved: I!K(x) is not of the fragment
 invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
-invariant Unprimed not proved: I!Q(LAMBDA y : y' = TRUE) is not of the fragment
-invariant Both not proved: I!Try(LAMBDA y : y' = TRUE /\ y' = FALSE) is not of the fragment
+invariant Unprimed proved
+invariant Both proved
 invariant FromModule not proved: I!H9 is not of the fragment
 invariant Lambda not proved: I!H3 is not of the fragment
-invariant Named not proved: I!H4 is not of the fragment
+invariant Named proved
 invariant Let not proved: I!L is not of the fragment
 invariant LetIn not proved: I!L2 is not of the fragment
 deadlock proved
 property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
-property AlwaysBookC not proved: I!C is not of the fragment
-property AlwaysBookBA not proved: ENABLED d is not of the fragment
-property AlwaysWeird not proved: I!Try(LAMBDA y : x' = FALSE /\ y' = TRUE) is not of the fragment
+property AlwaysBookC proved
+property AlwaysBookBA proved (tsem)
+property AlwaysWeird proved (tsem)
 property AlwaysArg not proved: I!K(x) is not of the fragment
 property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
-property AlwaysUnprimed not proved: I!Q(LAMBDA y : y' = TRUE) is not of the fragment
-property AlwaysBoth not proved: I!Try(LAMBDA y : y' = TRUE /\ y' = FALSE) is not of the fragment
+property AlwaysUnprimed proved (tsem)
+property AlwaysBoth proved (tsem)
 property AlwaysFromModule not proved: I!H9 is not of the fragment
 property AlwaysLambda not proved: I!H3 is not of the fragment
-property AlwaysNamed not proved: I!H4 is not of the fragment
+property AlwaysNamed proved
 property AlwaysLet not proved: I!L is not of the fragment
 property AlwaysLetIn not proved: I!L2 is not of the fragment
 SubsetSet
@@ -459,7 +485,17 @@ error: B used before it is defined
 FwdInst
 error: K used before it is defined
 InstStd
-unknown: INSTANCE InstStdN in InstStd, where InstStdN's Len is a standard module's and InstStd has its own
+invariant Inv proved
+deadlock proved
+InstStdConst
+invariant Inv proved
+invariant Bad proved
+deadlock proved
+InstStdExt
+invariant Inv proved
+deadlock proved
+InstStdDeep
+unknown: INSTANCE InstStdN in InstStdDeepA, where InstStdN's Len is a standard module's and InstStdDeepA has its own
 InstEarlier
 invariant I2 proved as written
 invariant I7 proved as written
@@ -711,6 +747,11 @@ property Longer proved (tsem)
 property Live proved (tsem)
 property NoValF not proved: the temporal operator -+->
 property NoValG not proved: the temporal operator -+->
+ArrowCase
+deadlock proved as written
+property Total proved (tsem)
+property Arms proved (tsem)
+property Gap not proved: the temporal operator -+->
 OpenUnfair
 deadlock proved as written
 property P proved (tsem)
@@ -761,13 +802,13 @@ assumption 7 proved as written
 InstLocal
 invariant Inv proved as written
 InstLocalHidden
-assumption 1 not proved: I!Helper(1) is not of the fragment
+undefined: I!Helper, which InstLocalLib does not define
 InstLocalNest
 assumption 1 proved as written
 assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
-assumption 1 not proved: I!Helper(1) is not of the fragment
+undefined: I!Helper, which InstLocalNestLib does not define
 ExtOwnInst
 invariant Inv proved as written
 deadlock proved as written
@@ -780,14 +821,21 @@ deadlock proved as written
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
+OpArgRecursive
+assumption 1 proved as written
 ActCdot
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
 InstEnabledAtom
 deadlock proved
-property Both not proved: I!E is not of the fragment
-property NotE not proved: I!E is not of the fragment
-property Impl not proved: I!E is not of the fragment
-property Iff not proved: I!E is not of the fragment
+property Both proved
+property NotE proved
+property Impl proved
+property Iff proved
+InstEnabledAtomBad
+invariant Some not proved: I!E is not of the fragment
+deadlock proved
+property Quant not proved: I!E is not of the fragment
+property Nested not proved: I!E is not of the fragment
 CaseAgree
 deadlock proved as written
 property Agree proved as written (tsem)
@@ -840,13 +888,13 @@ assumption 1 proved as written
 invariant First proved as written
 invariant Second proved as written
 invariant Member proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 FragRecApp
 assumption 1 proved as written
 invariant Field proved as written
 invariant Other proved as written
 invariant Member proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 module_override_constraint
 invariant C2 proved as written
 deadlock proved as written
@@ -925,6 +973,7 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 FragPart
 assumption 1 proved as written
 assumption 2 proved as written
@@ -969,7 +1018,7 @@ invariant ApartMember proved as written
 invariant ApartInt proved as written
 invariant Equal proved as written
 invariant OutsideBody proved
-invariant OutsideApart not proved: [j \in Nat |-> j] is not of the fragment
+invariant OutsideApart proved
 FragPartCup
 assumption 1 proved as written
 assumption 2 proved as written
@@ -997,8 +1046,8 @@ invariant Fun6 proved as written
 invariant Fun7 proved as written
 invariant Fun8 proved as written
 invariant Fun9 proved as written
-invariant OutsideSeq not proved: <<SUBSET {n}>> is not of the fragment
-invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideSeq proved as written
+invariant OutsideDomain proved as written
 FragPartCap
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1012,7 +1061,29 @@ invariant Minus2 proved as written
 invariant Minus3 proved as written
 invariant Minus4 proved as written
 invariant Minus5 proved as written
-invariant OutsideCapFun not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideCapFun proved as written
+invariant InsideCapFun proved as written
+invariant OutsideMinusFun proved as written
+invariant InsideMinusFun proved as written
+FragSetsEq
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Subset proved as written
+invariant FunSet proved as written
+invariant RecordSet proved as written
+invariant Product proved as written
+invariant Apart proved as written
+invariant Same proved as written
+invariant Wrong proved as written
+FragSetOps
+invariant Subset proved as written
+invariant FunSet proved as written
+invariant RecordSet proved as written
+invariant Product proved as written
+invariant ProductArg proved as written
+invariant IdProduct proved as written
+invariant IdRecord proved as written
+invariant Wrong proved as written
 CfgRows
 invariant Inv proved
 invariant Bad proved
@@ -1030,7 +1101,7 @@ InstRec
 invariant Inv proved as written
 invariant Ok proved as written
 RecursiveUnfixedNot
-assumption 1 not proved: R(n + 1) is not of the fragment
+unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedMany
 assumption 1 proved
 assumption 2 proved
@@ -1043,6 +1114,115 @@ invariant Applied proved as written
 invariant Domain proved as written
 invariant Excepted proved as written
 invariant Compared proved as written
+invariant Nested proved
 Bad
 invariant Bad proved
 invariant Good proved
+KindsScope
+invariant A proved as written
+KindsScopeSame
+invariant A proved as written
+KindsScopeOrder
+invariant A proved as written
+KindsScopeReach
+invariant A proved as written
+KindsScopeClaims
+invariant A proved as written
+invariant B proved
+KindsLoc
+assumption 1 proved as written
+KindsLocInst
+assumption 1 proved as written
+SetArgs
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+assumption 6 proved as written
+SetArgsBad
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+HigherOrder2
+invariant Inv proved as written
+deadlock proved as written
+HigherOrder2Bad
+invariant Inv proved as written
+deadlock proved as written
+LambdaLet
+invariant Inv proved as written
+deadlock proved as written
+LambdaLetBad
+invariant Inv proved as written
+deadlock proved as written
+FcnLazyArg
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+assumption 5 proved
+FcnLazyArgBad
+assumption 1 proved
+FcnLazyCall
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyCallBad
+assumption 1 proved
+FcnLazyEq
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyEqBad
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyEqOpen
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyRcd
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 6 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyRcdBad
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+InstAssumeUndef
+undefined: K!Nope, which InstAssumeUndefK does not define
+InstAssumeUndefEmpty
+undefined: K!Nope, which InstAssumeUndefE does not define
+InstAssumeDef
+assumption 1 proved as written
+InstAssumeLocal
+undefined: Nope, which InstAssumeLocal does not define
+SpecFalseConjunct
+property OK proved as written (tsem, spec)
+Fib
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Inv proved as written
+FibBadZero
+not proved: the definition f, of a part is not of the fragment
+FibBadFar
+not proved: the definition f, of a part is not of the fragment
+FibBadGuard
+not proved: the definition f, of a part is not of the fragment
+RecursiveUnfixedNotVia
+unknown: RECURSIVE R, whose fixed point is not shown to exist
+RecursiveUnfixedGuarded
+unknown: RECURSIVE R, whose fixed point is not shown to exist
+RecursiveUnfixedKept
+assumption 1 proved
+assumption 2 proved
+RecursiveUnfixedKeptBad
+assumption 1 not proved: R(n + 1) is not of the fragment
+RecursiveUnfixedMutual
+unknown: RECURSIVE R, whose fixed point is not shown to exist
+RecursiveUnfixedFcn
+unknown: RECURSIVE F, whose fixed point is not shown to exist
+RecursiveFiniteDomain
+assumption 1 proved as written
+assumption 2 proved as written
+RecursiveUnfixedDomain
+unknown: RECURSIVE R, whose fixed point is not shown to exist

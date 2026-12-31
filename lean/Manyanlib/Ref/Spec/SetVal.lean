@@ -30,11 +30,6 @@ variable {U : Type _} {M : Model U} {ι : _root_.String → U} {w : World} {K : 
 
 /-! ## A value ref keeps no set unevaluated in -/
 
-/-- A value standing for a set that has nothing kept unevaluated is as every
-model has it. -/
-theorem SetRep.rep_of_ground {v : Val} {S : U} (r : SetRep M ι w K v S) (g : Ground v) : Rep M ι v S :=
-  r.resolve_right fun ⟨⟨_, e⟩, _⟩ => by subst e; cases g
-
 /-- What a tuple of ground values holds is ground. -/
 theorem ground_tuple {vs : List Val} (g : Ground (Manyanlib.Ref.tuple vs)) : ∀ v ∈ vs, Ground v := fun v hv => by
   unfold Manyanlib.Ref.tuple at g

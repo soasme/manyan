@@ -18,6 +18,60 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("the chunks of the names after a long definition start one name late", 'Manyanlib/Ref/Proof.lean',
+     '(List.range ((n + c - 1) / c)).map (· * c)', '(List.range ((n + c - 1) / c)).map (· * c + 1)'),
+    ("a kernel check of ten times the budget", 'Manyanlib/Ref/Proof.lean',
+     'def checkBudget : Nat := 600000', 'def checkBudget : Nat := 6000000'),
+    ("a LET operator that is a set not one in a module: kinds of the module's definitions alone", 'Manyanlib/Ref/Spec/Decide.lean',
+     'let sets (Ss : List _root_.String) := (all.filter fun', 'let sets (Ss : List _root_.String) := (defs.filter fun'),
+    ("a record's field of a function kept unevaluated read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a',
+      '  obtain ⟨cfs, ca⟩ := ht'],
+     ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a && d == 0',
+      '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
+    ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
+     'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
+     '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
+    ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
+     'y == x && 1 ≤ k && k ≤ c', 'y == x && 0 ≤ k && k ≤ c'),
+    ("a recursive function over Nat applied further back than its guard's bound", 'Manyanlib/Ref/Sem.lean',
+     'y == x && 1 ≤ k && k ≤ c', 'y == x && 1 ≤ k'),
+    ("IF x < c read as bound c + 1", 'Manyanlib/Ref/Sem.lean',
+     '| .op "<" [.name y, .int k] => if y == x then some k else none', '| .op "<" [.name y, .int k] => if y == x then some (k + 1) else none'),
+    ("IF x = 0 read as bound 2", 'Manyanlib/Ref/Sem.lean',
+     'if y == x && k == 0 then some 1 else none', 'if y == x && k == 0 then some 2 else none'),
+    ("unfold_defs' names joined by a comma, not split", 'Manyanlib/Ref/Proof.lean',
+     '{" ".intercalate lemmas}', '{",".intercalate lemmas}'),
+    ("unfold_defs' names not split at the space", 'Manyanlib/Ref/Proof.lean',
+     '.splitOn \\" \\").toArray.mapM', '.splitOn \\"  \\").toArray.mapM'),
+    ("unfold_defs' names read as one component, not parsed as dotted", 'Manyanlib/Ref/Proof.lean',
+     'Lean.mkIdent n.toName', 'Lean.mkIdent (Lean.Name.mkSimple n)'),
+    ("unfold_defs' first name dropped", 'Manyanlib/Ref/Proof.lean',
+     '{" ".intercalate lemmas}', '{" ".intercalate lemmas.tail}'),
+    ("the root's own name an instance's module uses of a standard module not renamed", 'Manyanlib/Ref/Check.lean',
+     '  let m := m.renameOwn shadow\n', '  let m := m.renameOwn []\n'),
+    ("the instance's substitutions not renamed with the root's names", 'Manyanlib/Ref/Check.lean',
+     '(v, e.rename (userRen xs) i.params)', '(v, e)'),
+    ("a configuration's name not renamed where the root's is", 'Manyanlib/Ref/Check.lean',
+     'substs := cfg.substs.map fun (x, y) => (r x, r y) }', 'substs := cfg.substs.map fun (x, y) => (x, r y) }'),
+    ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
+     'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)\n', 'm.assumes.flatMap namesIn)\n'),
+    ("a parameter passed a set-valued lambda not read as a set", 'Manyanlib/Ref/Spec/Decide.lean',
+     "fixpoint (fun Ss => sets Ss ++ setParams) (defs.length + 1) []", "fixpoint (fun Ss => sets Ss) (defs.length + 1) []"),
+    ("a parameter passed a set-valued lambda not read as one that may be", 'Manyanlib/Ref/Spec/Decide.lean',
+     "| .lambda _ b => !core? { params := fun _ => [] } (vis named c) [] b && setE?",
+     "| .lambda _ b => false && setE?"),
+    ("a parameter passed a lambda read as one that may be set-valued where the lambda is Core", 'Manyanlib/Ref/Spec/Decide.lean',
+     "| .lambda _ b => !core? { params := fun _ => [] } (vis named c) [] b && setE?",
+     "| .lambda _ b => setE?"),
+    ("ENABLED of an action in the fragment where an operator is recursive", 'Manyanlib/Ref/Spec/Decide.lean',
+     "  defs.all (fun q => !recsOf defs q.1) &&\n", ""),
+    ("ENABLED of an action in the fragment where a function a claim reads is recursive", 'Manyanlib/Ref/Spec/Decide.lean',
+     "  reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true",
+     "  true"),
+    ("a recursive function no claim reads kept as a set where ENABLED is of the fragment", 'Manyanlib/Ref/Spec/Decide.lean',
+     "(θ.fcns q.1 || !θ.flat && match", "(θ.fcns q.1 || match"),
     ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
      '{ m with defs := m.defs.filter keep, instances', '{ m with defs := m.defs, instances'),
     ("an instance after a dropped definition not moved up", 'Manyanlib/Ref/Check.lean',
@@ -25,6 +79,8 @@ MUTANTS = [
      'instances := m.instances,\n           declAt := m.declAt.map fun (x, k) => (x, shift k) }\n\n/-- The modules as written'),
     ("a conjunction's parts not checked", 'Manyanlib/Ref/Check.lean',
      '| .and f g => f.boxes ++ g.boxes', '| .and _ _ => []'),
+    ("a temporal conjunct folded to FALSE taken as the initial predicate", 'Manyanlib/Ref/Check.lean',
+     'if t && g matches .ff then none else Ltl.initPart g', 'Ltl.initPart g'),
     ("an initial predicate checked at each state", 'Manyanlib/Ref/Check.lean',
      '| (p, ρ, .init), (none, t, 1) |', '| (p, ρ, .init), (_, t, _) |'),
     ("SF read as WF", 'Manyanlib/Ref/Check.lean',
@@ -49,8 +105,11 @@ MUTANTS = [
     ("sets of the same size taken to differ", 'Manyanlib/Ref/Sem.lean',
      'if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true',
      'if !(x.all Val.ground && y.all Val.ground) then pure true'),
-    ("operators that apply each other taken as of constant level", 'Manyanlib/Ref/Sem.lean',
-     'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d && !cyclic? c.w.defs o', 'constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ\') d'),
+    ("a call of an operator whose body names a recursive one taken as of constant level", 'Manyanlib/Ref/Sem.lean',
+     ' d &&\n        !(namesIn d).any (loops? c.w.defs)', ' d'),
+    ("a recursive function's pattern parts bound outside its own name", 'Manyanlib/Ref/Parse.lean',
+     'let (x, s, e) := product .recfcn bs body; .bind .recfcn x s (.letIn f [] (.name "$self") e)',
+     'over .recfcn (.letIn f [] (.name "$self") body)'),
     ("an operator argument's operands swapped", 'Manyanlib/Ref/Parse.lean',
      '.op o [.name "$a", .name "$b"]', '.op o [.name "$b", .name "$a"]'),
     ("a subexpression's >> read as its first part", 'Manyanlib/Ref/Parse.lean',
@@ -221,6 +280,12 @@ MUTANTS = [
     ("LOCAL after a RECURSIVE: not LOCAL, as SANY", 'Manyanlib/Ref/Parse.lean',
      '      else if let .id x ← peek then m := { m with locals := m.locals ++ [x] }\n',
      '      else if let .id x ← peek then if !recursive.contains x then m := { m with locals := m.locals ++ [x] }\n'),
+    ("I!x of a name some module has LOCAL: not undefined", 'Manyanlib/Ref/Check.lean',
+     '!exported.any (fun p => p.1 == x) && !recLocal x then', '!exported.any (fun p => p.1 == x) && !mods.any (·.locals.contains x) then'),
+    ("I!x of a module that exports nothing: not undefined", 'Manyanlib/Ref/Check.lean',
+     '(!exported.isEmpty || mods.any (·.name == i.module)) &&', '!exported.isEmpty &&'),
+    ("a name some module has LOCAL: not undefined", 'Manyanlib/Ref/Check.lean',
+     'language.contains x || recLocal x\n', 'language.contains x || mods.any (·.locals.contains x)\n'),
     ("INSTANCE N WITH c <- e without a name: c one name for all", 'Manyanlib/Ref/Check.lean',
      '    else (if p.isEmpty then i.module else p) ++ "$" ++ x\n', '    else p ++ "$" ++ x\n'),
     ("LET instance: the names bound around it not passed", 'Manyanlib/Ref/Parse.lean',
@@ -318,8 +383,44 @@ MUTANTS = [
      'pure ((← show_ p).shut, ← show_ a)', 'pure ((← show_ p).s, ← show_ a)'),
     ("a parameter named as a definition not named apart", 'Manyanlib/Ref/Check.lean',
      'if clash.isEmpty then (x, ps, e) else', 'if true then (x, ps, e) else'),
+    ("a definition of an operator of the language renamed, not its uses", 'Manyanlib/Check.lean',
+     '(if xs.contains x then new x else x, ps, r ps e)', '(if xs.contains x then new x else x, ps, e)'),
     ("STRING not of constant level", 'Manyanlib/Ref/Sem.lean',
      '!c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x', '!c.w.vars.contains x && ["Nat", "Int", "BOOLEAN"].contains x'),
+    ("-+-> of a property: the CASE of its right side read as if its guards leave no value open at each step", 'Manyanlib/Ref/Check.lean',
+     '| .error _ => toLtl md.c [] false e 0 (Graph.settledAt md.c g)', '| .error _ => toLtl md.c [] false e 0 Calm.assumed'),
+    ("a recursive set that uses itself inside its predicate not cut", 'Manyanlib/Ref/Unfixed.lean',
+     '!(ps.drop k).isEmpty && !back.isEmpty &&', '!(ps.drop k).isEmpty && false &&'),
+    ("a recursive set that only grows not kept", 'Manyanlib/Ref/Unfixed.lean',
+     '| .bind .filter y S p => unf? x (x ++ "!1") (x ++ "!2") y ps S p && back.all (· == x)', '| .bind .filter y S p => false'),
+    ("a recursive set that comes back to itself through another operator kept", 'Manyanlib/Ref/Unfixed.lean',
+     'back.all (· == x)', 'true'),
+    ("a recursive set that uses itself through a helper taken as not using itself", 'Manyanlib/Ref/Unfixed.lean',
+     '(lazyNames ρ d).filter fun y => reaches ρ x 32 [y]', '(lazyNames ρ d).filter fun y => y == x'),
+    ("a function formed from elements, or a set's map, read as one that expands finitely", 'Manyanlib/Ref/Unfixed.lean',
+     '| .bind .filter _ S b | .bind .map _ S b | .bind .fcn _ S b | .bind .recfcn _ S b => if lazySet ρ S then namesIn b else []',
+     '| .bind .filter _ S b => if lazySet ρ S then namesIn b else []'),
+    ("a set formed from the elements of a finite set read as one that may be kept unevaluated", 'Manyanlib/Ref/Unfixed.lean',
+     'if lazySet ρ S then namesIn b else []', 'namesIn b'),
+    ("a set that may be kept unevaluated not followed through the definitions that name it", 'Manyanlib/Ref/Unfixed.lean',
+     'reaches ρ o 32 (namesIn S)', 'namesIn S |>.contains o'),
+    ("a RECURSIVE operator with no fixed point shown answered unknown by undefined", 'Manyanlib/Ref/Check.lean',
+     'unknown s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point', 'undef s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point'),
+    ("an assumption that leaves elements out of a recursive set read as one that asks for them", 'Manyanlib/Ref/Unfixed.lean',
+     '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
+    ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
+     '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
+    ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
+     '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu''', '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1 && false)) with
+          | none =>
+            let hu'''),
+    ("an instance's marked ENABLED named by a definition read in the values the atom binds, not in none", 'Manyanlib/Ref/Spec/Verdict.lean',
+     '    | none, some (xs, t) => markedAtom M ι κ defs [] xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow',
+     '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
+    ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
 ]
 
 def failing():
@@ -350,6 +451,10 @@ def failing():
                                                           capture_output=True, text=True).stdout for c in ('validate', 'next'))
                      for m, t in map(str.split, open('validates')))
     if proofs != open('validate-proofs.out').read(): bad.append('validate proofs')
+    # `manyan-sem prove` writes the committed file of each module of tests/prove
+    for l in sorted(pathlib.Path(root, 'tests', 'prove').glob('*.lean')):
+        t = l.with_suffix('.tla')
+        if t.exists() and subprocess.run([R, 'prove', str(t)], capture_output=True, text=True).stdout != l.read_text(): bad.append(f'prove {t.stem}'); break
     got = subprocess.run([R], stdin=open('exprs'), capture_output=True, text=True).stdout
     if got != open('exprs.out').read(): bad.append('exprs')
     got = subprocess.run([R, 'proof', '-values'], stdin=open('exprs'), capture_output=True, text=True).stdout
@@ -357,6 +462,9 @@ def failing():
     got = subprocess.run([R, 'print'], stdin=open('prints'), capture_output=True, text=True).stdout
     if got != open('prints.out').read(): bad.append('prints')
     if subprocess.run([R, 'print'] + specs, cwd=root, capture_output=True).returncode: bad.append('the specs read back')
+    # the chunks of a long definition's checks (tests/prove/ChunkBig.tla), as the generator writes them
+    got = subprocess.run([R, 'prove', 'tests/prove/ChunkBig.tla'], cwd=root, capture_output=True, text=True).stdout
+    if got != open(root / 'tests/prove/ChunkBig.lean').read(): bad.append('prove ChunkBig')
     # SANY's own cases, slower: only for a mutant nothing else catches
     if not bad and subprocess.run(['python3', 'tests/ref_sany.py', R], cwd=root, capture_output=True).returncode:
         bad.append("SANY's parse cases")

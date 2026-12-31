@@ -8,6 +8,7 @@ import Manyanlib.Ref.Gen
 import Manyanlib.Ref.Mono
 import Manyanlib.Ref.Const
 import Manyanlib.Ref.Guide
+import Manyanlib.Ref.Unfixed
 
 /-!
 # What a model's verdict is
@@ -590,9 +591,9 @@ def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
   let ident (x : String) := x.all (fun c => c.isAlphanum || c == '_') && x.any Char.isAlpha
   let language := ["app", "IF", "ENABLED", "UNCHANGED", "SUBSET", "UNION", "DOMAIN", "BOOLEAN", "STRING",
     "TRUE", "FALSE", "WF_", "SF_", "SelectSeq"]
-  -- a `LOCAL` definition of an operator declared `RECURSIVE` is the module's to see, as SANY has it, and
-  -- the parser keeps no such declaration: a name `LOCAL` in some module is left alone
-  let defined (x : String) := known.contains x || language.contains x || mods.any (·.locals.contains x)
+  -- a `LOCAL` definition of an operator declared `RECURSIVE` is the module's to see, as SANY has it
+  let recLocal (x : String) := mods.any fun n => n.locals.contains x && n.recursive.any (·.1 == x)
+  let defined (x : String) := known.contains x || language.contains x || recLocal x
   if names then for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
     let bound := ps ++ e.binds
     for o in e.uses do
@@ -602,7 +603,7 @@ def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
       | d :: x :: _ =>   -- `I!x` of an instance: `x` a definition of its module
         if let some i := m.instances.find? (·.name == d) then
           let exported := exportsOf mods [m.name] i.module false
-          if !exported.isEmpty && ident x && !exported.any (fun p => p.1 == x) && !mods.any (·.locals.contains x) then
+          if (!exported.isEmpty || mods.any (·.name == i.module)) && ident x && !exported.any (fun p => p.1 == x) && !recLocal x then
             undef s!"{o}, which {i.module} does not define"
       | [] => pure ()
 
@@ -759,6 +760,22 @@ def checkClashes (name : String) (a b : Module) : M Unit := do
           (b.defs.any (fun (_, qs, u) => !qs.contains d && u.uses.contains d) || b.assumes.any (·.uses.contains d)) then
         unknown s!"{d}, which modules {name} extends define differently, the later using its own"
 
+/-- What renames each name of `xs` to `$user!x`, as `Expr.rename` takes it. -/
+def userRen (xs : List String) (z : String) : Option (Option (List Expr) → Expr) :=
+  if !xs.contains z then none else some fun
+    | some args => .op s!"$user!{z}" args
+    | none => .name s!"$user!{z}"
+
+/-- `k` with each name of `xs` that it defines or declares, and each use of one in it, as `$user!x`. -/
+def Module.renameOwn (k : Module) (xs : List String) : Module :=
+  let n (x : String) := if xs.contains x then s!"$user!{x}" else x
+  { k with consts := k.consts.map n, vars := k.vars.map n, arities := k.arities.map fun (x, a) => (n x, a),
+           defs := k.defs.map fun (d, ps, e) => (n d, ps, e.rename (userRen xs) ps),
+           assumes := k.assumes.map (·.rename (userRen xs)),
+           instances := k.instances.map fun i => { i with substs := i.substs.map fun (v, e) => (v, e.rename (userRen xs) i.params) },
+           locals := k.locals.map n, declAt := k.declAt.map fun (x, a) => (n x, a),
+           recursive := k.recursive.map fun (x, a) => (n x, a) }
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
@@ -770,7 +787,7 @@ modules nest: past it, a module extends or instantiates itself. Without
 `check`, it skips the static checks, which reject a module and change no
 definition (`flattenParts_unchecked`): what the kernel can compute. -/
 def flattenParts (mods : List Module) (m : Module) (over : List (String × String) := [])
-    (fuel := mods.length + 1) (check := true) : M Module :=
+    (fuel := mods.length + 1) (check := true) (root := false) : M Module :=
   match fuel with
   | 0 => undef s!"{m.name}, a module that extends or instantiates itself"
   | fuel + 1 => do
@@ -791,6 +808,22 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
       if check then checkClashes m.name out e
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
+  -- the root's own name an instance's module uses of a standard module, which the root's
+  -- would take: the root's is `$user!x` instead (as `userOps` does), nothing else reads it
+  let shadow ← if !root then pure [] else do
+    let own := (out.defs ++ m.defs).map (·.1) ++ out.consts ++ out.vars
+    let mut xs : List String := []
+    for i in m.instances do
+      let some n := find i.module | continue
+      let n := hideLocals (← flattenParts mods n over fuel check)
+      let its := n.defs.map (·.1) ++ n.consts ++ n.vars
+      for (_, ps, e) in n.defs do
+        for x in e.uses do
+          if !its.contains x && !ps.contains x && own.contains x && !over.any (·.2 == x) && !xs.contains x then
+            xs := xs ++ [x]
+    pure xs
+  let m := m.renameOwn shadow
+  out := out.renameOwn shadow
   let ext := out.defs
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
@@ -899,22 +932,25 @@ where
 
 /-- No parameter of a recursive operator primed, as SANY checks: its
 level checking assumes none is ("Argument 1 of recursive operator R is
-primed"). The operators are those `m` and the modules it extends declare
-`RECURSIVE` (`recs`), `fm` the module flattened. -/
+primed"); and a fixed point shown of each (`unfixed?`), else `unknown`. The
+operators are those `m` and the modules it extends declare `RECURSIVE`
+(`recs`), `fm` the module flattened. -/
 def checkRecursive (fm : Module) (recs : List (String × Nat)) : M Unit := do
   for (x, k) in recs do
     let some (_, ps, d) := fm.defs.find? (·.1 == x) | continue
     for (p, i) in (ps.drop k).zipIdx do
       if primedIn fm.defs [x] p d then
         undef s!"argument {i + 1} of the recursive operator {(x.splitOn "$").head!} is primed, which SANY rejects"
+    if unfixed? fm.defs x k then
+      unknown s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point is not shown to exist"
 
 /-- `flattenParts` of the modules with the parts of definitions they
 name (`withParts`), parameters named apart (`paramsApart`); no
 parameter of a recursive operator primed (`checkRecursive`). -/
 def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) : M Module := do
   let fm ← match withParts (m :: mods) with
-    | m :: mods => flattenParts mods m over
-    | [] => flattenParts mods m over
+    | m :: mods => flattenParts mods m over (root := true)
+    | [] => flattenParts mods m over (root := true)
   -- the modules `m` extends, whose definitions keep their names
   let rec ext (fuel : Nat) (k : Module) : List Module := match fuel with
     | 0 => []
@@ -928,6 +964,13 @@ name is one, a definition's too, as TLC reads it. -/
 def modelValues (defs : Env) (e : Expr) : Env :=
   (e.names.filter fun n => (defs.lookup n).isNone && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).map
     fun n => (n, .val (.model n))
+
+/-- `cfg` with each name `x` of a constant, a definition or an operator it gives that `flatten` read as
+`$user!x` of `fm` (`flattenParts`, where an instance's module uses a standard operator `x` that the root has its own of): that. -/
+def Config.userNames (cfg : Config) (fm : Module) : Config :=
+  let r (x : String) := if (fm.consts ++ fm.defs.map (·.1)).contains s!"$user!{x}" then s!"$user!{x}" else x
+  { cfg with consts := cfg.consts.map fun (x, e) => (r x, e), rows := cfg.rows.map fun (x, a, e) => (r x, a, e),
+             substs := cfg.substs.map fun (x, y) => (r x, r y) }
 
 /-- The configuration's substitutions `C <- D`, and `C <- [N] D` as one
 for `$cfg!N!C`, the name `flattenParts` gives `N`'s `C`. -/
@@ -2172,6 +2215,112 @@ def enabledAt (c : Ctx) (s : State) (ρ : Env) (e : Expr) : M Bool :=
     let own ← xs.mapM fun (x, y) => do pure (x, ← c.ev (.mk s none false) [] (.name y))
     enabledBy (world .exec { c.w with vars := c.w.vars ++ xs.map (·.1) }) (s ++ own) ρ t
 
+/-- The parts of a property as TLC splits it (`processConfigProps`): at
+`/\`, a definition, `LET` and `\A x \in S`, and nowhere else. `~`, `\/`,
+`=>`, `IF`, `CASE` and `\E` it leaves whole, though `toLtl` sees through
+a constant side: `TRUE => []P` is one temporal part, not `[]P`. Each part
+with the depth `toLtl` reads it at. -/
+def tlcParts (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat := 0) : M (List (Expr × Env × Nat)) := do
+  if !temporal c ρ 64 e then return [(e, ρ, depth)]
+  if h : depth > 1000 then unknown "a temporal formula nested too deep" else
+  match e with
+  | .op "~" [_] | .op "\\/" [_, _] | .op "=>" [_, _] | .op "<=>" [_, _] | .op "[]" [_] | .op "<>" [_]
+  | .op "~>" [_, _] | .op "WF_" [_, _] | .op "SF_" [_, _] | .op "IF" [_, _, _] | .case _ _ =>
+    pure [(e, ρ, depth)]
+  | .op "/\\" [a, b] => do pure ((← tlcParts c ρ a depth) ++ (← tlcParts c ρ b depth))
+  | .letIn x ps d b => tlcParts c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) b depth
+  | .bind .all x s b => do
+    let vs ← asSet (← c.ev .empty ρ s)
+    pure (← vs.mapM fun v => tlcParts c ((x, .val v) :: ρ) b depth).flatten
+  | .name x => match c.lookup ρ x with
+    | some (.expr d ρ') | some (.op [] d ρ') => tlcParts c ρ' d (depth + 1)
+    | _ => pure [(e, ρ, depth)]
+  | .op f args => match c.lookup ρ f with
+    | some (.op ps body ρ') =>
+      if ps.length != args.length then pure [(e, ρ, depth)]
+      else tlcParts c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') body (depth + 1)
+    | _ => pure [(e, ρ, depth)]
+  | _ => pure [(e, ρ, depth)]
+termination_by (1001 - depth, sizeOf e)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; simp; omega)
+
+/-- The conjuncts of a specification, each with whether its part is temporal:
+the parts `tlcParts` splits it into, each read by `toLtl`. -/
+def specParts (c : Ctx) (s : _root_.String) : M (List (Formula × Bool)) := do
+  (← tlcParts c [] (.name s)).flatMapM fun (e, ρ, d) => do
+    let t := temporal c ρ 64 e
+    pure ((← toLtl c ρ true e d).conjuncts.map (·, t))
+
+theorem flatMapM_mem {α β} {f : α → M (List β)} : ∀ {l : List α} {r : List β},
+    l.flatMapM f = .ok r → ∀ x ∈ r, ∃ a ∈ l, ∃ y, f a = .ok y ∧ x ∈ y
+  | [], r, h, x, hx => by simp [List.flatMapM_nil, pure, Except.pure] at h; subst h; simp at hx
+  | a :: l, r, h, x, hx => by
+    simp only [List.flatMapM_cons, bind, Except.bind] at h
+    split at h <;> try contradiction
+    rename_i y hy
+    split at h <;> try contradiction
+    rename_i z hz
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rcases List.mem_append.1 hx with hx | hx
+    · exact ⟨a, by simp, y, hy, hx⟩
+    · obtain ⟨b, hb, w⟩ := flatMapM_mem hz x hx
+      exact ⟨b, by simp [hb], w⟩
+
+theorem flatMapM_ok_mem {α β} {f : α → M (List β)} : ∀ {l : List α} {r : List β},
+    l.flatMapM f = .ok r → ∀ a ∈ l, ∃ y, f a = .ok y ∧ ∀ z ∈ y, z ∈ r
+  | [], r, h, a, ha => by simp at ha
+  | a :: l, r, h, x, hx => by
+    simp only [List.flatMapM_cons, bind, Except.bind] at h
+    split at h <;> try contradiction
+    rename_i y hy
+    split at h <;> try contradiction
+    rename_i z hz
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact ⟨y, hy, fun w hw => List.mem_append_left _ hw⟩
+    · obtain ⟨w, hw, hsub⟩ := flatMapM_ok_mem hz x hx
+      exact ⟨w, hw, fun u hu => List.mem_append_right _ (hsub u hu)⟩
+
+/-- Each of `tlcParts`' parts reads as a formula, whose conjuncts `specParts` has, with whether the
+part is temporal. -/
+theorem specParts_ok {c s parts} (h : specParts c s = .ok parts) :
+    ∃ ps, tlcParts c [] (.name s) = .ok ps ∧
+      ∀ p ∈ ps, ∃ F, toLtl c p.2.1 true p.1 p.2.2 = .ok F ∧
+        ∀ g ∈ F.conjuncts, (g, temporal c p.2.1 64 p.1) ∈ parts := by
+  unfold specParts at h
+  simp only [bind, Except.bind] at h
+  split at h <;> try contradiction
+  rename_i ps hps
+  refine ⟨ps, hps, fun p hp => ?_⟩
+  obtain ⟨y, hy, hsub⟩ := flatMapM_ok_mem h p hp
+  obtain ⟨e, ρ, d⟩ := p
+  simp only [bind, Except.bind] at hy
+  split at hy <;> try contradiction
+  rename_i F hF
+  simp only [pure, Except.pure, Except.ok.injEq] at hy
+  subst hy
+  exact ⟨F, hF, fun g hg => hsub _ (List.mem_map.2 ⟨g, hg, rfl⟩)⟩
+
+/-- Each conjunct of `specParts` is of one of `tlcParts`' parts. -/
+theorem specParts_mem {c s parts} (h : specParts c s = .ok parts) :
+    ∃ ps, tlcParts c [] (.name s) = .ok ps ∧
+      ∀ q ∈ parts, ∃ p ∈ ps, ∃ F, toLtl c p.2.1 true p.1 p.2.2 = .ok F ∧ q.1 ∈ F.conjuncts := by
+  unfold specParts at h
+  simp only [bind, Except.bind] at h
+  split at h <;> try contradiction
+  rename_i ps hps
+  refine ⟨ps, hps, fun q hq => ?_⟩
+  obtain ⟨⟨e, ρ, d⟩, hp, y, hy, hqy⟩ := flatMapM_mem h q hq
+  simp only [bind, Except.bind] at hy
+  split at hy <;> try contradiction
+  rename_i F hF
+  simp only [pure, Except.pure, Except.ok.injEq] at hy
+  subst hy
+  obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hqy
+  exact ⟨(e, ρ, d), hp, F, hF, hg⟩
+
 /-- The model a module, its configuration and a universe give: with no
 universe, one whose behaviors can be checked but not searched. -/
 def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
@@ -2187,7 +2336,12 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
     | some s, _, _ => do
-      let parts := (← toLtl c [] true (.name s)).conjuncts
+      -- split as TLC does (`processConfigSpec`), then read each part: a temporal part
+      -- folded to FALSE is a fairness conjunct, as TLC has it, not the initial predicate
+      let parts ← specParts c s
+      let init := parts.filterMap fun (g, t) => if t && g matches .ff then none else Ltl.initPart g
+      let fairness := parts.filter fun (g, t) => (t && g matches .ff) || ((Ltl.initPart g).isNone && (Ltl.boxPart g).isNone)
+      let parts := parts.map (·.1)
       let box := parts.filterMap Ltl.boxPart
       let nexts := box.filterMap fun (e, ρ) => match e with | .op "[A]_" [a, v] => some (a, v, ρ) | _ => none
       -- [A]_v /\ [B]_v is [A /\ B]_v (Specifying Systems 8.2): its steps are the
@@ -2199,8 +2353,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
           if rest.all fun (_, v', ρ') => v'.same v && ρ'.isEmpty && ρ.isEmpty then
             some (rest.foldl (fun e (b, _, _) => Expr.op "/\\" [e, b]) a, ρ)
           else some (.op "a next-state action of [][A]_v /\\ [][B]_w, two subscripts" [], ρ)
-      pure (parts.filterMap Ltl.initPart, box, next,
-            parts.filter fun p => (Ltl.initPart p).isNone && (Ltl.boxPart p).isNone)
+      pure (init, box, next, fairness.map (·.1))
     | none, some i, some n =>
       pure ([Ltl.atom (.name i, []) true], [(Expr.op "[A]_" [.name n, vars], ([] : Env))], some (Expr.name n, ([] : Env)), [])
     | _, _, _ => undef "a configuration without SPECIFICATION or INIT and NEXT"
@@ -2394,35 +2547,6 @@ def graph (levels : List (List (Visit State (List State)))) : Graph :=
 /-- Where TLC checks a part of a property as it finds states: at an
 initial state, at each state, or on each step. -/
 inductive Place | init | state | step
-
-/-- The parts of a property as TLC splits it (`processConfigProps`): at
-`/\`, a definition, `LET` and `\A x \in S`, and nowhere else. `~`, `\/`,
-`=>`, `IF`, `CASE` and `\E` it leaves whole, though `toLtl` sees through
-a constant side: `TRUE => []P` is one temporal part, not `[]P`. Each part
-with the depth `toLtl` reads it at. -/
-def tlcParts (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat := 0) : M (List (Expr × Env × Nat)) := do
-  if !temporal c ρ 64 e then return [(e, ρ, depth)]
-  if h : depth > 1000 then unknown "a temporal formula nested too deep" else
-  match e with
-  | .op "~" [_] | .op "\\/" [_, _] | .op "=>" [_, _] | .op "<=>" [_, _] | .op "[]" [_] | .op "<>" [_]
-  | .op "~>" [_, _] | .op "WF_" [_, _] | .op "SF_" [_, _] | .op "IF" [_, _, _] | .case _ _ =>
-    pure [(e, ρ, depth)]
-  | .op "/\\" [a, b] => do pure ((← tlcParts c ρ a depth) ++ (← tlcParts c ρ b depth))
-  | .letIn x ps d b => tlcParts c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) b depth
-  | .bind .all x s b => do
-    let vs ← asSet (← c.ev .empty ρ s)
-    pure (← vs.mapM fun v => tlcParts c ((x, .val v) :: ρ) b depth).flatten
-  | .name x => match c.lookup ρ x with
-    | some (.expr d ρ') | some (.op [] d ρ') => tlcParts c ρ' d (depth + 1)
-    | _ => pure [(e, ρ, depth)]
-  | .op f args => match c.lookup ρ f with
-    | some (.op ps body ρ') =>
-      if ps.length != args.length then pure [(e, ρ, depth)]
-      else tlcParts c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') body (depth + 1)
-    | _ => pure [(e, ρ, depth)]
-  | _ => pure [(e, ρ, depth)]
-termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; simp; omega)
 
 /-- Whether TLC checks a part as it finds states: one not temporal, or
 `[]P` of a `P` not temporal. -/

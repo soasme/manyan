@@ -705,6 +705,12 @@ theorem less_ofInt (a b : _root_.Int) : M.less (M.ofInt a) (M.ofInt b) = if a < 
   · rintro ⟨h1, h2⟩; have : a ≠ b := fun e => h2 (by rw [e]); omega
   · intro h3; exact ⟨by omega, fun e => by have := ofInt_inj h e; omega⟩
 
+omit hι in
+theorem holds_less_ofInt {a b : _root_.Int} : M.holds (M.less (M.ofInt a) (M.ofInt b)) ↔ a < b := by
+  rw [less_ofInt h]; split
+  · exact ⟨fun _ => by assumption, fun _ => rfl⟩
+  · exact ⟨fun e => absurd e M.falseE, fun e => absurd e ‹_›⟩
+
 omit h hι in
 theorem rep_ofBool {X : U} {b : Bool} (hX : X = if b then M.TRUE else M.FALSE) : Rep M ι (.bool b) X := by
   subst hX; exact rep_bool b

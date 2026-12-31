@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.Instances
 import Manyanlib.Ref.Spec.Free
 import Manyanlib.Ref.Spec.Decide
+import Manyanlib.Ref.Spec.TwinDen
 
 /-!
 # Flattening, checked
@@ -48,6 +49,41 @@ def laterAt? (l : List (_root_.String × List _root_.String × Expr)) (i : _root
   | [] => true
   | q :: post => (post.map (·.1)).all (fun y => !mentions? y q.2.2 || q.2.1.contains y) &&
       (!q.2.1.isEmpty || !mentions? q.1 q.2.2)
+
+/-- `P` of each of `l` from the `j`th: `c` of them, then the rest. -/
+theorem all_take {α : Type _} {P : α → Bool} {l : List α} {j c : _root_.Nat} (h : ((l.drop j).take c).all P = true)
+    (h' : (l.drop (j + c)).all P = true) : (l.drop j).all P = true := by
+  have := List.take_append_drop c (l.drop j)
+  rw [List.drop_drop] at this
+  rw [← this, List.all_append, Bool.and_eq_true]
+  exact ⟨h, h'⟩
+
+/-- `laterAt?`'s check of definition `i` against the name `y` of one after it. -/
+def laterName? (l : List (_root_.String × List _root_.String × Expr)) (i : _root_.Nat) (y : _root_.String) : Bool :=
+  ((l.drop i).head?).all fun q => !mentions? y q.2.2 || q.2.1.contains y
+
+/-- `laterAt?`'s check of definition `i` against its own name. -/
+def laterSelf? (l : List (_root_.String × List _root_.String × Expr)) (i : _root_.Nat) : Bool :=
+  ((l.drop i).head?).all fun q => !q.2.1.isEmpty || !mentions? q.1 q.2.2
+
+/-- The names of the definitions after `i`. -/
+def laterNames (l : List (_root_.String × List _root_.String × Expr)) (i : _root_.Nat) : List _root_.String :=
+  (l.drop (i + 1)).map (·.1)
+
+/-- `laterAt?` from its parts, so that the names after a definition as long as a kernel check
+can hold (`all_take`) are each a check of their own. -/
+theorem laterAt?_of {l : List (_root_.String × List _root_.String × Expr)} {i : _root_.Nat}
+    (hs : laterSelf? l i = true) (hn : (laterNames l i).all (laterName? l i) = true) : laterAt? l i = true := by
+  unfold laterSelf? at hs
+  unfold laterNames laterName? at hn
+  rw [← List.tail_drop] at hn
+  unfold laterAt?
+  cases e : l.drop i with
+  | nil => rfl
+  | cons q post =>
+    rw [e] at hs hn
+    simp only [List.tail_cons, List.head?_cons, Option.all_some] at hs hn
+    simp only [hn, hs, Bool.and_self]
 
 /-- `laterUses?` a definition at a time, each a kernel check of its own: one
 check of every pair runs out of memory past some two hundred definitions. -/
@@ -135,14 +171,26 @@ theorem scoped?_sound {mods : List Module} {N : List _root_.String} : ∀ {n m},
       simp only [hf] at this
       exact this
 
+/-- The names of `N` a module with the names `own` lacks, and none where it lacks none, as a
+root module. -/
+def scopedFresh (N own : List _root_.String) : List _root_.String :=
+  if N == own then [] else N.filter (!own.contains ·)
+
+/-- Of a definition: it mentions none of the names `F`. -/
+def scopedDef? (F : List _root_.String) (q : _root_.String × List _root_.String × Expr) : Bool :=
+  F.all fun y => !mentions? y q.2.2
+
+/-- What `scopedFast?` checks of `m` alone, not of what it extends. -/
+def scopedHere? (mods : List Module) (N : List _root_.String) (n : _root_.Nat) (m : Module) : Bool :=
+  m.defs.all (scopedDef? (scopedFresh N ((flatPlain mods n m).map (·.1))))
+
 /-- `scoped?` as the kernel can run it: only the names of `N` the module
 lacks are looked for, and where it lacks none, as a root module, no body is
 read. -/
 def scopedFast? (mods : List Module) (N : List _root_.String) : _root_.Nat → Module → Bool
   | 0, _ => false
   | n + 1, m =>
-      let own := (flatPlain mods (n + 1) m).map (·.1)
-      ((if N == own then [] else N.filter (!own.contains ·)).all fun y => m.defs.all fun q => !mentions? y q.2.2) &&
+      scopedHere? mods N (n + 1) m &&
       m.extends_.all fun x => match mods.find? (·.name == x) with
         | some e => scopedFast? mods N n e
         | none => true
@@ -152,6 +200,7 @@ theorem scoped?_fast (mods : List Module) (N : List _root_.String) : ∀ n m, sc
   | n + 1, m => by
     simp only [scoped?, scopedFast?, scoped?_fast mods N n]
     congr 1
+    unfold scopedHere? scopedDef? scopedFresh
     generalize (flatPlain mods (n + 1) m).map (·.1) = own
     have e : (if N == own then [] else N.filter (!own.contains ·)) = N.filter (!own.contains ·) := by
       split
@@ -163,12 +212,12 @@ theorem scoped?_fast (mods : List Module) (N : List _root_.String) : ∀ n m, sc
     simp only [List.all_eq_true, List.mem_filter, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true',
       List.contains_eq_mem, decide_eq_false_iff_not]
     constructor
-    · intro h y ⟨hy, hn⟩ q hq
+    · intro h q hq y ⟨hy, hn⟩
       exact (h q hq y hy).resolve_right hn
     · intro h q hq y hy
       by_cases ho : y ∈ own
       · exact .inr ho
-      · exact .inl (h y ⟨hy, ho⟩ q hq)
+      · exact .inl (h q hq y ⟨hy, ho⟩)
 
 /-- Whether instance `i` of `n` renames none of `S` and makes no name of it. -/
 def untouched? (i : Instance) (n : Module) (S : List _root_.String) : Bool :=
@@ -589,6 +638,15 @@ theorem untwinned?_sound {mods : List Module} {n : _root_.Nat} {N : Module} (h :
   rw [e, sameDefs?_sound h]
 
 omit M in
+/-- Whether the twin of `N` (§17.8) reads as `N` written (`FlatOf.plainTw`): `N` extends no module of
+`mods` and is plain, so is its twin, which runs as a sequence and defines each as `N` does but for
+`WF_v(A)` written `[](...)` (`twDefs?`), and none of them, nor what `N` declares, is `WF_` or `[]`. -/
+def twinReads? (mods : List Module) (n : _root_.Nat) (N : Module) : Bool :=
+  plain? mods n (twinMod mods n N) && laterUses? (flatPlain mods n (twinMod mods n N)) &&
+  N.extends_.all (fun x => (mods.find? (·.name == x)).isNone) &&
+  twDefs? N.defs (twinMod mods n N).defs && twApart? N.defs && (declared mods n N).all (!twNames.contains ·)
+
+omit M in
 /-- Whether instance `i` of `N` (`n'` flattened) is as `InstOk` takes it,
 where definitions `D` are in scope over constants `Γ` and operator constants `Θ`. -/
 def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N n' : Module)
@@ -597,7 +655,7 @@ def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N 
   let dn := n'.defs.map (·.1)
   let own := decl ++ dn
   let rest := decl.filter (!instKept i ·)
-  i.params.isEmpty && ((plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N || plainL? mods n N) && untwinned? mods n N || nt) &&
+  i.params.isEmpty && (plain? mods n N && scoped? mods ((flatPlain mods n N).map (·.1)) n N && (untwinned? mods n N || twinReads? mods n N) || plainL? mods n N && untwinned? mods n N || nt) &&
   sameDefs? (instEnabledAll i.module (instXs i n') n'.defs n'.defs) n'.defs && decide decl.Nodup &&
   decide dn.Nodup &&
   decl.all (fun c => !dn.contains c) && decl.all (fun c => dn.all fun x => instInner i n' c != instPre i ++ x) &&
@@ -612,6 +670,14 @@ def instOk? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N 
   n'.defs.all fun q => untouched? i n' q.2.2.binders && untouched? i n' q.2.1 &&
     (allNames q.2.2).all fun z => !mentions? z q.2.2 || own.contains z || own.all fun y => instInner i n' y != z
 
+theorem twinReads?_flatOf {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module}
+    (hp : plain? mods n N = true) (hs : scoped? mods ((flatPlain mods n N).map (·.1)) n N = true)
+    (hnd : (n'.defs.map (·.1)).Nodup) (h : twinReads? mods n N = true) : M.FlatOf mods n i N n' := by
+  simp only [twinReads?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨⟨⟨hK, hl⟩, hx⟩, hd⟩, ha⟩, hc⟩ := h
+  exact FlatOf.plainTw (plain?_sound hp) (scoped?_sound hs) hnd (plain?_sound hK) (laterUses?_sound hl)
+    (fun x hx' => by simpa using hx x hx') hd ha fun c hc' => not_mem_iff_contains.1 (hc c hc')
+
 theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module}
     {D : List (_root_.String × List _root_.String × Expr)} {κ : Scope U} {Γ Θ : List _root_.String}
     {nt : Bool} (hnt : nt = true → M.FlatOf mods n i N n')
@@ -622,8 +688,9 @@ theorem instOk?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' :
   obtain ⟨hp, hsrc, hen, hdn, hdfn, hdis, hap, hkp, hka, hsub, hval, hlat, hfree, hspec, hbind⟩ := h
   have hflat : M.FlatOf mods n i N n' := by
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hsrc
-    rcases hsrc with ⟨h | h, htw⟩ | h
-    · exact FlatOf.plain (plain?_sound h.1) (scoped?_sound h.2) hdfn (laterUses?_sound hlat) (untwinned?_sound htw)
+    rcases hsrc with (⟨⟨hp', hs'⟩, htw | htw⟩ | ⟨h, htw⟩) | h
+    · exact FlatOf.plain (plain?_sound hp') (scoped?_sound hs') hdfn (laterUses?_sound hlat) (untwinned?_sound htw)
+    · exact twinReads?_flatOf hp' hs' hdfn htw
     · exact FlatOf.plainL (plainL?_sound h) hdfn (laterUses?_sound hlat) (untwinned?_sound htw)
     · exact hnt h
   refine ⟨hp, hflat,

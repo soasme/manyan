@@ -3,7 +3,8 @@ import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Spec.LazyRep
 import Manyanlib.Ref.Spec.LazyFcn
-import Manyanlib.Ref.Spec.MonoAssume
+import Manyanlib.Ref.Spec.MonoNeg
+import Manyanlib.Ref.Spec.UniqModule
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -146,6 +147,40 @@ theorem lasso_of {T : Prop} {C : (trace : List State) → (j : _root_.Nat) → j
     ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C trace j hj :=
   let ⟨trace, j, hj, k⟩ := h; ⟨trace, j, hj, k ht⟩
 
+/-- Of the invariant `x` that `ref model` checks of `m` by its name, its line where the module with each
+`LET` its own name (`Module.uniq`) is of the fragment, `ref` is run on it, and the theorems of
+`UniqModule.lean` say of `m` what theirs say of it: `none` where it is not, or `m` is not
+configured by `INIT` and `NEXT`. -/
+def uniqInvariant (m : Module) (cfg : Config) (md : Ref.Model) (hmd : mkModel m cfg none = .ok md)
+    {x e} (hxe : (x, e) ∈ md.invariants) : Option _root_.String :=
+  if hs : cfg.spec = none then
+    match hw' : mkWorld m.uniq cfg with
+    | .error _ => none
+    | .ok w' =>
+      match hmd' : mkModel m.uniq cfg none with
+      | .error _ => none
+      | .ok md' =>
+        match hf : fragmentOf? m.uniq cfg w' md' with
+        | none => none
+        | some (order, S, Rs) =>
+          let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
+          let defs' := readDefs m.uniq cfg order
+          let O' := opsOf defs' S
+          if hinv : invOk? (kindsAt m.uniq cfg defs') O' Rs defs' e then
+            if hl : laterOk? (readDefs m cfg order) = true ∧ laterOk? defs' = true then
+              let hinv' : ∀ e', (x, e') ∈ md'.invariants → invOk? (kindsAt m.uniq cfg defs') O' Rs defs' e' = true :=
+                fun e' he' => by
+                  rw [(mkModel_names hmd').1 x e' he', ← (mkModel_names hmd).1 x e hxe]; exact hinv
+              some (claim (P := _ ∧ _)
+                ⟨fun r h hx => model_invariant_holds_uniq.{0} hs h3 hsub hw' hmd' hmd hord hok hspec hl.1 hl.2
+                    (r := r) h hxe hinv hx,
+                 fun d h => model_invariant_violated_uniq.{0} hs h3 hsub hw' hmd' hmd hord hok hspec hl.1 hl.2
+                    (d := d) h hinv'⟩
+                s!"invariant {x} proved")
+            else none
+          else none
+  else none
+
 /-- Why `ref model` answers nothing, where it gives `e`. -/
 def says : Err → _root_.String
   | .unknown why => s!"manyan-sem model says unknown: {why}"
@@ -168,7 +203,7 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok⟩ := moduleOf?_sound hm
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let val := worldVal? θ O' Rs w fuel
@@ -191,15 +226,29 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
         -- functions kept unevaluated, applied, `EXCEPT`ed and compared (`LazyRep.lean`), functions of sets and
         -- `\in DOMAIN` (`LazyFcn.lean`): not written out, so not "as written"; tried where nothing above proves it
         let notProved :=
-          if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) 0 a then
+          if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) (lazyOps θ O' Rs defs (lazyDefs θ O' Rs defs) a) 0 a then
             claim (fun n b ev => model_assume_lazy.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
               s!"assumption {i + 1} proved"
           else if hl : topF? θ O' Rs (lazyDefsAll θ O' Rs defs) a then
             claim (fun n b ev => model_assume_lazyF.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
               s!"assumption {i + 1} proved"
           else notProved0
-        -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
         if hlat : laterOk? defs = true then
+          -- a recursive set that only grows, the assumption leaving elements out of it: `ref` finds the
+          -- expansion of its upper bound TRUE (`model_assume_holds_unfoldN`)
+          let leftOut :=
+            match hq : defs.find? (unfCandN? a) with
+            | some (x, ps, .bind .filter y S' p) =>
+              match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldN x (x ++ "!1") (x ++ "!2") y ps S' p a k) &&
+                  okTrue? ((tie Oracle.exec w fuel).ev .empty [] (unfoldN x (x ++ "!1") (x ++ "!2") y ps S' p a k) >>= asBool)) with
+              | some k =>
+                claim (have hk' := List.find?_some hk
+                  model_assume_holds_unfoldN.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
+                    (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
+                  s!"assumption {i + 1} proved"
+              | none => notProved
+            | _ => notProved
+          -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
           match hq : defs.find? (unfCand? a) with
           | some (x, ps, .bind .filter y S' p) =>
             match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) &&
@@ -209,8 +258,8 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
                 model_assume_holds_unfold.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
                   (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
                 s!"assumption {i + 1} proved"
-            | none => notProved
-          | _ => notProved
+            | none => leftOut
+          | _ => leftOut
         else notProved
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
@@ -228,7 +277,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let ⟨hinvs, hprops⟩ := mkModel_names hmd
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ
@@ -302,7 +351,16 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           ⟨fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
            fun d h => model_invariant_violated_lazyF.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
-      else s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
+      else if hm : invMOk? θ O' Rs m.vars defs e then
+        -- an instance's marked `ENABLED` named by the invariant's definition: `atomM` reads it (`invariantM_holds`)
+        let hinv' : ∀ e', (x, e') ∈ md.invariants → invMOk? θ O' Rs m.vars defs e' = true := fun e' he' => by
+          rw [hinvs x e' he', ← hinvs x e hxe]; exact hm
+        claim (P := _ ∧ _)
+          ⟨fun r h hx => model_invariant_holdsM.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hm hx,
+           fun d h => model_invariant_violatedM.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
+          s!"invariant {x} proved"
+      else (uniqInvariant m cfg md hmd hxe).getD
+        s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
       [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
       | none => "deadlock not proved: there is no next-state action"
@@ -405,9 +463,25 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               else line
             | none => line
           else out
-        | some (e, ρ) => s!"property {x} not proved: " ++
-          if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
-          else "a value it is evaluated with is not of the fragment"
+        | some (e', ρ) =>
+          -- where an instance's marked `ENABLED` is in an atom of the formula, under a connective or by the name of a definition
+          match hfaM : (md.fairness.foldl .and f).atoms.find?
+              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu : ∀ e', (x, e') ∈ md.properties → e' = e := fun e' he' => (hprops x e' he').trans (hprops x e hxe).symm
+            let ha := (Ltl.All_of_find hfaM).imp fun a h => by simpa using h
+            let A₀ : Formula → Prop := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+              propAtomMOk? θ O' Rs m.vars defs a.2 a.1 = true
+            let holds := fun r h hx => pick_calm (A := A₀)
+              (model_property_holds_modelM.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha
+            if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+              claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_violated (A := A₀) (model_property_violated_modelM.{0}
+                (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
+                (r := r) (x := x) h hx) hu hf ha⟩ s!"property {x} proved"
+            else s!"{claim holds s!"property {x} proved"} where it holds"
+          | some _ => s!"property {x} not proved: " ++
+            if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e')} is not of the fragment"
+            else "a value it is evaluated with is not of the fragment"
       | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
       -- `F -+-> G`, as `While.solve` answers it
       match While.arrow md.c 100 [] e with
@@ -415,7 +489,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         -- where `G` holds of the specification, as a property of its own does, whatever `F` is
         let viaG := match hp : While.propertyHolds md g with
           | .ok true =>
-            match hG : toLtl md.c [] false g with
+            match hG : toLtl md.c [] false g 0 Calm.assumed with
             | .ok G =>
               match hfa : (md.fairness.foldl .and G).atoms.find?
                   (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with
@@ -463,7 +537,7 @@ def traceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.S
     let htr : ∀ s ∈ trace, (s.plain m.vars && s.canonical && s.apart) = true := List.all_eq_true.1 htr'
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ
@@ -559,7 +633,7 @@ def onTraceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
+    let θ := kindsAt m cfg defs
     let O' := opsOf defs S
     let Γ := constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length
     let W? := written? mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ

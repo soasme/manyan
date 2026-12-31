@@ -1,1 +1,3 @@
-unknown: INSTANCE InstStdN in InstStd, where InstStdN's Len is a standard module's and InstStd has its own
+states 1
+init 1
+depth 1

@@ -596,9 +596,10 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
     (hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
       q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
         (θ.recs q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
-      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
+      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧
+      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recs p = false) ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-      (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
+      (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y γ a b, q.2.2 = natRec q.1 y γ a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y γ a b) ∨
       (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ θ.fcns q.1 = true ∧
         ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)) :
@@ -674,7 +675,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       have : (y == x') = false := by
         rw [beq_eq_false_iff_ne]; rintro rfl; exact hmq _ (.head _) hy
       simp only [List.lookup, this]
-    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hxR, hS⟩ |
+    rcases hc _ hq with ⟨cd, hfo, hsl, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, γ, a, b, hdq, hnr⟩ | ⟨hxR, hS⟩ |
         ⟨hps, hS, hxR, hfc, y, s, e, hdq, hl'⟩
     · by_cases hps : ps = []
       · subst hps
@@ -687,13 +688,13 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
         refine .inr (.inr (.inr (.inl ⟨ps, d, fun as => M.den (M.bindParams ps as ++ ρ) d,
           by rw [defsEnv_some hn hq, hne]; rfl, by rw [hl, plainMeaning, hne]; rfl,
           .inl fun as => den_agree _ (agree.append _), hps, fun p hp => ((hr _ hq).2 p hp).1,
-          fun p hp => ((hr _ hq).2 p hp).2, hfo, cd, inOD hps⟩)))
+          fun p hp => ((hr _ hq).2 p hp).2, hfo, hsl, cd, inOD hps⟩)))
     · simp only at hps hS cd hxR; subst hps
       refine .inr (.inr (.inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_, hxR⟩))))
       · rw [hl]; simp only [plainMeaning, List.isEmpty_nil, ↓reduceIte, den_agree _ agree]
       · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
     · simp only at hps hS hxR hdq hnr; subst hps hdq
-      refine .inr (.inr (.inr (.inr (.inr (.inl ⟨y, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, hnr, ?_, hxR⟩)))))
+      refine .inr (.inr (.inr (.inr (.inr (.inl ⟨y, γ, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, hnr, ?_, hxR⟩)))))
       · rw [hl]; simp only [plainMeaning, List.isEmpty_nil, ↓reduceIte, den_agree _ agree]
       · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
     · exact absurd ⟨hxR, hS⟩ hu
@@ -721,7 +722,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
         rw [M.knotScope_names, List.mem_reverse]
         rw [M.runMean_names, List.mem_reverse] at hz
         simp only [List.map_append, List.mem_append]; exact .inl hz)]
-    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps', -, -, -⟩ | ⟨hps', -⟩ | ⟨hxR, hS⟩ | ⟨hps', -⟩
+    rcases hc _ hq with ⟨cd, hfo, hsl, hxR⟩ | ⟨hps', -, -, -⟩ | ⟨hps', -⟩ | ⟨hxR, hS⟩ | ⟨hps', -⟩
     · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
       replace cd : OpBody θ x' (opsIn ps (θ x') ++ opsOf defs S) Rs d :=
         cd.elim .of_core fun ⟨_, hs, c, cf⟩ => by unfold OpBody; simp only [hs, ↓reduceIte]; exact ⟨c, cf⟩
@@ -729,7 +730,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
         by rw [defsEnv_some hn hq, hne]; rfl, hl,
         .inr ⟨hθ, g2.length, M.knotBody (M.runMean ρ (g1 ++ (x', ps, d) :: g2)), H, fun _ => rfl,
           body H hrest, hH, fun j hj H' hH' => ?_⟩, hps, fun p hp => ((hr _ hq).2 p hp).1,
-        fun p hp => ((hr _ hq).2 p hp).2, hfo, cd, inOD hps⟩)))
+        fun p hp => ((hr _ hq).2 p hp).2, hfo, hsl, cd, inOD hps⟩)))
       obtain ⟨Δ'', b1, b2⟩ := hstage j (Nat.le_of_lt hj) H' hH'
       exact ⟨Δ'', IH j hj b1, body H' b2⟩
     · exact absurd hps' hps
@@ -758,9 +759,10 @@ structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_r
   hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
       q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
         (θ.recs q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
-      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
+      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧
+      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recs p = false) ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-    (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
+    (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y γ a b, q.2.2 = natRec q.1 y γ a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y γ a b) ∨
     (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ θ.fcns q.1 = true ∧
       ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)
@@ -807,6 +809,37 @@ theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_
     simp only [List.lookup, this]
   · exact absurd rfl hps
 
+/-- An operator that is not recursive: ref reads its name as the operator, and the module's scope gives it its body's
+meaning of its arguments, in a scope that agrees with the module's on what the body mentions. -/
+theorem ModOk.lookup_op {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : _root_.String} {ps : List _root_.String} {d : Expr}
+    (hq : (y, ps, d) ∈ defs) (hps : ps ≠ []) (hrec : θ.recs y = false) (κ : Scope U) :
+    (modWorld Γ defs vars).defs.lookup y = some (.op ps d []) ∧
+      ∃ G, (M.scopeRec κ defs).lookup y = some (.op G) ∧ ∀ as, G as = M.den (M.bindParams ps as ++ M.scopeRec κ defs) d := by
+  have hg : Γ.lookup y = none := lookup_of_not_mem fun h => by
+    obtain ⟨p, hp, e⟩ := List.mem_map.1 h
+    exact (mo.hΓ p hp).2.1 (e ▸ List.mem_map_of_mem (f := (·.1)) hq)
+  refine ⟨?_, ?_⟩
+  · rw [modWorld, List.lookup_append, constEnv, lookup_map_snd _ y Γ, hg, defsEnv_some mo.hn hq]
+    cases ps with
+    | nil => exact absurd rfl hps
+    | cons => rfl
+  rcases (M.built_scopeRec (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) κ defs mo.hm mo.hpa).find hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
+    ⟨-, -, -, -, -, -, -, -, hθ, -⟩
+  · have hn' := hsplit ▸ mo.hn
+    simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
+    have ha : Agree ρ (M.scopeRec κ defs) d := fun x hx => by
+      rw [hrest.lookup fun h => hmq x (.tail _ h) hx]
+      have : (x == y) = false := by
+        rw [beq_eq_false_iff_ne]; rintro rfl; exact hmq _ (.head _) hx
+      simp only [List.lookup, this]
+    refine ⟨fun as => M.den (M.bindParams ps as ++ ρ) d, ?_, fun as => den_agree d (ha.append _)⟩
+    rw [hrest.lookup hn'.2.1.1]
+    cases ps with
+    | nil => exact absurd rfl hps
+    | cons => simp [List.lookup, plainMeaning]
+  · exact absurd hθ.1 (by simp [hrec])
+
 /-- Where ref gives a value of an expression of the fragment at a step
 from `s` to `t`, or in `s` alone, in a module of definitions `defs` and variables `vars`,
 its constants of values `Γ`, every model of TLAPS's axioms gives the
@@ -822,6 +855,6 @@ theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec (modWorld Γ defs vars) n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
-  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (mo.defsRep hw) hs ht ce ev
+  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (enabledOk_blind rfl rfl rfl) (mo.defsRep hw) hs ht ce ev
 
 end Manyanlib.Ref.Spec.Model
