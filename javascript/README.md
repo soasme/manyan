@@ -77,6 +77,16 @@ parameters (`\E v \in S : Send(v)` calls `Send({ v })`), or else its
 variables, and each must be the spec's. `model.simulate({ n, depth, seed })`
 gives random behaviors, and `fromItf` reads a test back.
 
+## Node 24
+
+Node 24 can segfault where a process runs WebAssembly in threads which end
+([nodejs/node#66366](https://github.com/nodejs/node/issues/66366)). On Node 24,
+importing the package sets V8's `--no-wasm-code-gc` for the whole process:
+the memory of compiled code V8 replaces, your own WebAssembly's too, is not
+reclaimed until its module goes. To leave the flag alone, and take the risk of
+the crash, set the environment variable `MANYAN_WASM_CODE_GC=1`. Node 22 and 26
+are unaffected, and nothing is set there.
+
 ## Differences from the executable
 
 - One worker: WebAssembly cannot fork. `-workers` is accepted and the

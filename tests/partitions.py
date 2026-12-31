@@ -9,6 +9,7 @@ a trace, and what each side held.
 import difflib
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -52,7 +53,7 @@ def alone(d, name, *options):
     return r.returncode, r.stdout
 
 
-def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
+def partitioned(d, name, n, *options, joins=None, kill=False, env=None, stall=False):
     for tries in range(5):
         port = free_port()   # which another may take before the coordinator does
         c = subprocess.Popen([manyan, "-coordinator", str(port), "-partitions", str(n), *options, name], cwd=d,
@@ -60,6 +61,9 @@ def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
         join = [manyan, "-join", f"127.0.0.1:{port}"]
         ws = [subprocess.Popen(join + extra, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
               for extra in (joins or [[]] * n)]
+        if stall:   # one more, which stops itself before it ends its first level
+            ws.append(subprocess.Popen(join, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       env={**os.environ, "MANYAN_STALL_LINK": "1"}))
         try:
             said = ""
             if kill:   # once the partitions are set, and the check well under way
@@ -72,8 +76,14 @@ def partitioned(d, name, n, *options, joins=None, kill=False, env=None):
             out, err = c.communicate(timeout=300)
             err = said + err
             if "cannot listen" not in err:
+                if stall:   # the others end with the coordinator; then it goes on, to find the same
+                    for w in ws[:-1]:
+                        w.wait(timeout=30)
+                    ws[-1].send_signal(signal.SIGCONT)
                 for w in ws:
                     w.wait(timeout=60)
+                if stall:
+                    check([w.returncode for w in ws] == [c.returncode] * len(ws), f"{name}: the workers' exits {[w.returncode for w in ws]}")
                 if c.returncode == 0:   # none takes another's leaving for a loss
                     check([w.returncode for w in ws] == [0] * len(ws), f"{name}: the workers' exits {[w.returncode for w in ws]}")
                 break
@@ -93,6 +103,10 @@ def trace(out):
     return len(re.findall(r"^State \d+:", out, re.M))
 
 
+def estimates(out):
+    return re.findall(r"^  (?:calculated|based on).*", out, re.M)
+
+
 def held(err):
     return [int(x) for x in re.findall(r"partition \d+ of \d+ held (\d+) states", err)]
 
@@ -101,9 +115,12 @@ with tempfile.TemporaryDirectory() as d:
     model(d, "Full", "a + b + c < 1000")
     status, out = alone(d, "Full")
     check(status == 0 and "32768 distinct" in out, out)
+    check(len(estimates(out)) == 2, out)   # the closest two fingerprints too (#1661)
     for n in (1, 2, 3, 4):
         s, o, e = partitioned(d, "Full", n)
         check(s == 0 and counts(o) == counts(out), f"{n} partitions: {s}\n{o}{e}")
+        # the closest two are in different partitions for some n, which are no ranges of fp
+        check(estimates(o) == estimates(out), f"{n} partitions: {estimates(o)}, not {estimates(out)}")
         check(sum(held(e)) == 32768 and len(held(e)) == n and "coordinator held 1 states" in e, e)
         check(n == 1 or max(held(e)) < 32768 // n * 2, f"uneven: {held(e)}")
     s, o, e = partitioned(d, "Full", 3, joins=[["-workers", "3"]])
@@ -113,6 +130,12 @@ with tempfile.TemporaryDirectory() as d:
     check(s == 123 and "partition 1 of 1 is full" in e and "No error" not in o, f"full: {s}\n{o}{e}")
     s, o, e = partitioned(d, "Full", 4, "-fpmem", "262144")
     check(s == 0 and counts(o) == counts(out), f"four in budget: {s}\n{o}{e}")
+    # stopped by -timeout: the partitions' states are counted, as of the last level (#1670)
+    model(d, "Big", "TRUE", top=200)
+    s, o, e = partitioned(d, "Big", 2, "-timeout", "3")
+    found = re.search(r"(\d+) distinct states found, (\d+) states left on queue", o)
+    check(s != 0 and "ran out of time" in o and found, f"-timeout: {s}\n{o}{e}")
+    check(int(found[1]) > 1000 and int(found[2]) < int(found[1]), f"-timeout counts {found[0]}")
     # errors: the plain run's status and trace length, the same each run
     wrong = {
         "Invariant": dict(inv="a + b + c < 25"),
@@ -222,6 +245,10 @@ Inv == {inv}
     model(d, "Big", "a + b + c < 1000000", top=200)
     s, o, e = partitioned(d, "Big", 2, kill=True)
     check(s == 255 and "is lost" in e, f"lost partition: {s}\n{e}")
+    # a partition that hangs: the one waiting for it ends too (#1746)
+    if hasattr(signal, "SIGCONT"):
+        s, o, e = partitioned(d, "Full", 2, joins=[[]], stall=True)
+        check(s == 255 and "is lost" in e, f"hung partition: {s}\n{e}")
     for mode in ([], ["-simulate", "num=1", "-depth", "3"], ["-symbolic"]):   # #1747
         r = subprocess.run([manyan, "-partitions", "2", *mode, "Full"], cwd=d, capture_output=True, text=True)
         check(r.returncode == 255 and "without -coordinator" in r.stderr, f"{mode}: {r.returncode} {r.stderr}")

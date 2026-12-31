@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<door line 5, col 17 to line 5, col 20 of module coverage_enabled_porch>: 0
+<lamp line 5, col 11 to line 5, col 14 of module coverage_enabled_porch>: 0
+<Init line 6, col 1 to line 6, col 4 of module coverage_enabled_porch>: 1:1
+  line 6, col 9 to line 6, col 37 of module coverage_enabled_porch: 1
+<Idle line 7, col 1 to line 7, col 4 of module coverage_enabled_porch>: 0:1
+  line 7, col 12 to line 7, col 25 of module coverage_enabled_porch: 1
+  line 8, col 12 to line 8, col 29 of module coverage_enabled_porch: 1
+<CanIdle line 9, col 1 to line 9, col 7 of module coverage_enabled_porch>
+  line 9, col 12 to line 9, col 23 of module coverage_enabled_porch: 1
+  |line 7, col 12 to line 7, col 25 of module coverage_enabled_porch: 1
+  |line 8, col 12 to line 8, col 29 of module coverage_enabled_porch: 1
+End of statistics.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0
