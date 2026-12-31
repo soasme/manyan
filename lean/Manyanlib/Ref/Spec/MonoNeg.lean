@@ -164,7 +164,7 @@ theorem RelU.atom (h : M.Axioms) {x Q z : _root_.String} (hzQ : z ≠ Q) {σ σ'
     rw [e3, ← ea]
     exact h3 _ _ _ hd
 
-theorem Pos.fold (h : M.Axioms) {x Q z : _root_.String} (hx : x ∉ posOps) (hzQ : z ≠ Q) (hzx : z ≠ x)
+theorem Pos.fold (h : M.Axioms) {x Q z : _root_.String} (hzQ : z ≠ Q)
     {e : Expr} (pe : Pos x [Q, z] e) :
     ∀ {σ σ' : Scope U}, RelU M x Q σ σ' → Clean σ → Clean σ' → ¬ Mentions Q e → ¬ Mentions z e →
       ∀ m, M.holds (M.den σ e m) → M.holds (M.den σ' (rep x Q z e) m) := by
@@ -293,7 +293,7 @@ def unfoldN (x Q z y : _root_.String) (ps : List _root_.String) (S p a : Expr) (
 
 /-- A member `v` of the fixed point `G` at `as` is in `S`. -/
 theorem fold_mem_S (h : M.Axioms) {x Q z y : _root_.String} {ps S p} (u : Unf x Q z y ps S p) {Δ β : Scope U}
-    (hc : Clean Δ) (hcβ : Clean β) (hβ : ∀ w, w ≠ Q → β.lookup w = Δ.lookup w) {G : List (Arg U) → Exp U}
+    (hcβ : Clean β) (hβ : ∀ w, w ≠ Q → β.lookup w = Δ.lookup w) {G : List (Arg U) → Exp U}
     (hfix : ∀ as m, G as m = M.den (M.bindParams ps as ++ Δ) (.bind .filter y S p) m)
     (as : List (Arg U)) (m : Moment U) (v : U) (hv : M.holds (M.mem v (G as m))) :
     M.holds (M.den ((y, Meaning.exp fun _ => v) :: (M.bindParams ps as ++ β)) (.op "\\in" [.name y, S]) m) := by
@@ -343,8 +343,8 @@ theorem chain_foldU (h : M.Axioms) {x Q z y : _root_.String} {ps S p} (u : Unf x
       have hv' := hv
       rw [hfix as m', mf_den_filter, holds_mem_subsetOf h] at hv'
       rw [qBody, mf_den_conn (c1 _ (by simp [posOps])) _ _ (by decide)]
-      refine holds_conj.2 ⟨fold_mem_S h u hc hcβ hβ hfix as m' v hv, ?_⟩
-      refine Pos.fold h u.hx u.hzQ u.hzx u.hp ?_ c0 c1 u.hpQ u.hpz m' hv'.2
+      refine holds_conj.2 ⟨fold_mem_S h u hcβ hβ hfix as m' v hv, ?_⟩
+      refine Pos.fold h u.hzQ u.hp ?_ c0 c1 u.hpQ u.hpz m' hv'.2
       refine ⟨⟨G, FQ, ?_, ?_, hP⟩, fun w hw => ?_⟩
       · simp only [List.lookup, beq_false_of_ne (Ne.symm u.hyx)]
         rw [mf_append_none (mf_params_none u.hxp)]; exact hG
@@ -373,7 +373,7 @@ theorem unfoldN_sound (h : M.Axioms) {x Q z y : _root_.String} {ps S p} (u : Unf
   · simp only [List.lookup, beq_false_of_ne hw]
   · simp only
     rw [mf_params_cons, List.cons_append]
-    exact fold_mem_S h u hc hc (fun w _ => rfl) hfix as m' v hv
+    exact fold_mem_S h u hc (fun w _ => rfl) hfix as m' v hv
 
 /-- Where `ref` finds the expansion of an assumption TRUE of the upper bound, the assumption
 holds in every model: `a` of `x` used only negated (`Neg`), `x(ps) == {y \in S : p}` a definition of the
