@@ -780,9 +780,11 @@ theorem litE_ev {w : World} {e : Expr} (hl : litE e = true) {n : _root_.Nat} {σ
     | str _ => simpa [tie, Ctx.ev, Ctx.eval] using ev
     | _ => simp [litE] at hl
 
+/-- A name bound to an expression means it. -/
 theorem den_name_exp {ρ : Scope U} {x : _root_.String} {e : Exp U} (hl : ρ.lookup x = some (.exp e)) :
     M.den ρ (.name x) = e := by simp [den, hl]
 
+/-- A name means the same where two scopes bind it alike. -/
 theorem den_name_eq {ρ ρ' : Scope U} {x : _root_.String} (hl : ρ.lookup x = ρ'.lookup x) :
     M.den ρ (.name x) = M.den ρ' (.name x) := by simp only [den, hl]
 
@@ -839,11 +841,11 @@ def recordAt? (θ : Kinds) (O R : List _root_.String) (d : _root_.Nat) (f a : Ex
   | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a
   | _ => false
 
-/-- An operator the walk reads at a call: its name, the depths its arguments are read at (`0`: an expression of the
-fragment), and the depth of its value. -/
+/-- An operator the walk reads at a call: its name, how it reads each argument (`0`: an expression of the fragment, `k + 1`:
+an expression read at depth `k`), and the depth of its value. -/
 abbrev OpL := _root_.String × List _root_.Nat × _root_.Nat
 
-/-- An argument at a depth of at least `1` that is passed on as it is written: no `LAMBDA`, and a name only of `Ls`. -/
+/-- An argument that is not of the fragment, passed on as it is written: no `LAMBDA`, and a name only of `Ls`. -/
 def lazyArg? (Ls : List (_root_.String × _root_.Nat)) : Expr → Bool
   | .lambda .. => false
   | .name g => Ls.any (·.1 == g)
@@ -851,13 +853,13 @@ def lazyArg? (Ls : List (_root_.String × _root_.Nat)) : Expr → Bool
 
 /-- Whether `e` is an expression the walk reads, at depth `d`: of the fragment or a function `[x \in Nat |-> e']`
 (`lazyB?`); a definition of `Ls` of the depth; `f[a]` of a function at depth `d + 1` and an argument of the
-fragment, or of a tuple or a record of elements `lazyB?` reads at depth `d` (`tupleAt?`, `recordAt?`); `[f EXCEPT ![k1]..[kn] = c, ...]` of a function at depth `d`, keys of the fragment and `c` a literal;
+fragment, or of a tuple or a record of elements `lazyB?` reads at depth `d` (`tupleAt?`, `recordAt?`); `[f EXCEPT ![k1]..[kn] = c, ...]` of a function at depth `d`, keys of the fragment and `c` of the fragment, a literal or a name but `@`;
 `LET x == b IN body` of a `b` `lazyB?` reads at depth `1` or `2` and a `body` it reads where `x` is of that depth, no name of the fragment
 (`x` is in `R` there);
 `=` and `#` of two expressions it reads written out, or of a function literal and itself (ref answers `e = e`,
 whatever `e` is); `a \in b` and `a \notin b` of an `a` of the fragment and a `b` read at depth `1`, and `DOMAIN f` of a function at
 depth `1` or `2`, at a depth of at least `1`; a call of an operator of `Os`, of its value's depth `d`, each argument of the fragment where the
-operator reads it at depth `0`, else an expression read at its depth. -/
+operator reads it as `0`, else an expression read at the depth one less. -/
 def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (Os : List OpL)
     (d : _root_.Nat) (e : Expr) : Bool :=
   lazyB? θ O R d e ||
@@ -920,9 +922,9 @@ theorem LRep.memRep (h : M.Axioms) (hι : M.Fresh ι) {K d : _root_.Nat} {v : Va
   | lazySet hs r => exact r.memRep h hι
   | lazyFcn hF L x e ρ σ hx hk hS hA => exact fun n _ a r _ _ e' => absurd e' mem_lazyFcn_false
 
-/-- An argument `a` of a call, which the operator called reads at depth `k`, in the caller's environment: at depth `0` of the
-fragment and no operator; else no `LAMBDA`, a name bound to an expression (a definition of `Ls`), and where ref evaluates it,
-at any state, an `LRep` of depth `k`. -/
+/-- An argument `a` of a call, which the operator called reads as `k`, in the caller's environment: `0`, of the fragment and
+no operator; else no `LAMBDA`, a name bound to an expression (a definition of `Ls`), and where ref evaluates it, at any
+state, an `LRep` of depth `k - 1`. -/
 def ArgLRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) (K N : _root_.Nat)
     (O R : List _root_.String) (ρ : Env) (ρ' : Scope U) (a : Expr) (k : _root_.Nat) : Prop :=
   (k = 0 → Core θ O R a ∧ opArgLike O a = false) ∧
@@ -953,8 +955,8 @@ def lazyPs : List _root_.String → List _root_.Nat → List (_root_.String × _
   | _, _ => []
 
 /-- Whether `q`, an operator of the module `defs` that is not recursive, reads as `q` says, given the operators `Os` its body
-may call: its body is one `lazyE?` reads at the depth of its value, where its parameters read at a depth of at least `1`
-are definitions of that depth, and of `R`, as `LET` binds one. -/
+may call: its body is one `lazyE?` reads at the depth of its value, where each parameter that is not of the fragment is a
+definition of the depth it is read at, and of `R`, as `LET` binds one. -/
 def opL? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (Ls : List (_root_.String × _root_.Nat)) (Os : List OpL) (q : OpL) : Bool :=
   match defs.lookup q.1 with
@@ -973,8 +975,8 @@ def depthsFor : _root_.Nat → List (List _root_.Nat)
   | 0 => [[]]
   | n + 1 => (depthsFor n).flatMap fun t => [0, 1, 2, 3].map (· :: t)
 
-/-- The operators of the module, each at the depths its body reads at, up to three parameters: in the order of the
-definitions, one that `opL?` accepts of those before it. -/
+/-- The operators of the module of up to three parameters, each as its body reads them: in the order of the definitions,
+each reading `opL?` accepts of those before it. -/
 def lazyOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (Ls : List (_root_.String × _root_.Nat)) : List OpL :=
   defs.foldl (fun Os q =>
