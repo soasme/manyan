@@ -967,7 +967,7 @@ invariant Excepted proved
 invariant Twice proved
 invariant InDomain proved
 invariant OutsideDomain proved
-invariant AtOld not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
+invariant AtOld proved
 FragLetFcn
 assumption 1 proved as written
 invariant Applied proved as written
@@ -1226,5 +1226,5 @@ invariant RecSet proved as written
 invariant Fcn proved as written
 invariant Kept proved as written
 invariant Other proved as written
-invariant AtOld not proved: <<{n} \X {2}>> is not of the fragment
+invariant AtOld proved as written
 invariant Filter not proved: <<{n} \X {2}>> is not of the fragment

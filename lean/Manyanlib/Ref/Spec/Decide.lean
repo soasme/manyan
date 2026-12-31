@@ -366,7 +366,7 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
             setE? θ O R body && !mentions? "$self" body && core? θ O R b
         | .op "<<>>" bs => o == "app" && (bs.attach.all fun ⟨e, _⟩ => setE? θ O R e) && core? θ O R b
         | .record fs => o == "app" && (fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2) && core? θ O R b
-        | .except f [([k], c)] => o == "app" && partE? θ O R f && core? θ O R k && setE? θ O R c && plain c &&
+        | .except f [([k], c)] => o == "app" && partE? θ O R f && core? θ O R k && (isAt c || setE? θ O R c && plain c) &&
             core? θ O R b
         | _ => false
     | [p, a, b] => o == "IF" && core? θ O R p && setE? θ O R a && setE? θ O R b
@@ -432,7 +432,7 @@ def partE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .op "<<>>" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
   | .record fs => fs.attach.all fun ⟨fe, _⟩ => setE? θ O R fe.2
   | .bind .fcn y s body => !decide (y ∈ reserved) && !decide (y ∈ R) && core? θ O R s && setE? θ O R body
-  | .except f [([k], c)] => partE? θ O R f && core? θ O R k && setE? θ O R c && plain c
+  | .except f [([k], c)] => partE? θ O R f && core? θ O R k && (isAt c || setE? θ O R c && plain c)
   | _ => false
 termination_by e => (sizeOf e, 3)
 decreasing_by
@@ -931,9 +931,15 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 (hfs fe hm)) (hc O R b (by simp at hn; omega) hb)
             · rename_i f k c
               simp only [Bool.and_eq_true, beq_iff_eq] at h
-              obtain ⟨⟨⟨⟨⟨rfl, hf⟩, hk⟩, hcc⟩, hpl⟩, hb⟩ := h
-              exact .exceptApp (ihp O R f (by simp at hn; omega) hf) (hc O R k (by simp at hn; omega) hk)
-                (ihs O R c (by simp at hn; omega) hcc) hpl (hc O R b (by simp at hn; omega) hb)
+              obtain ⟨⟨⟨⟨rfl, hf⟩, hk⟩, hcc⟩, hb⟩ := h
+              rcases hat : isAt c with _ | _
+              · rw [hat] at hcc
+                simp only [Bool.false_or, Bool.and_eq_true] at hcc
+                exact .exceptApp (ihp O R f (by simp at hn; omega) hf) (hc O R k (by simp at hn; omega) hk)
+                  (ihs O R c (by simp at hn; omega) hcc.1) hcc.2 (hc O R b (by simp at hn; omega) hb)
+              · obtain rfl := eq_at hat
+                exact .exceptAtApp (ihp O R f (by simp at hn; omega) hf) (hc O R k (by simp at hn; omega) hk)
+                  (hc O R b (by simp at hn; omega) hb)
             · cases h
         · rename_i p a b
           simp only [Bool.and_eq_true, beq_iff_eq] at h
@@ -1024,9 +1030,14 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
       · simp [partE?] at h
       · rcases ks with _ | ⟨k, _ | ⟨k', ks⟩⟩ <;> try (simp [partE?] at h; done)
         simp only [partE?, Bool.and_eq_true] at h
-        obtain ⟨⟨⟨hf, hk⟩, hcc⟩, hp⟩ := h
-        exact .except (ihp O R f (by simp at hn; omega) hf) (hc O R k (by simp at hn; omega) hk)
-          (ihs O R c (by simp at hn; omega) hcc) hp
+        obtain ⟨⟨hf, hk⟩, hcc⟩ := h
+        rcases hat : isAt c with _ | _
+        · rw [hat] at hcc
+          simp only [Bool.false_or, Bool.and_eq_true] at hcc
+          exact .except (ihp O R f (by simp at hn; omega) hf) (hc O R k (by simp at hn; omega) hk)
+            (ihs O R c (by simp at hn; omega) hcc.1) hcc.2
+        · obtain rfl := eq_at hat
+          exact .exceptAt (ihp O R f (by simp at hn; omega) hf) (hc O R k (by simp at hn; omega) hk)
       · simp [partE?] at h
     | _ => simp [partE?] at h
 

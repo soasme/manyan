@@ -407,6 +407,15 @@ def plain : Expr → Bool
   | .op o args => decide (o ∈ plainOps) && args.attach.all fun ⟨a, _⟩ => plain a
   | _ => false
 
+/-- Whether `e` is `@`. -/
+def isAt : Expr → Bool
+  | .name x => x == "@"
+  | _ => false
+
+omit h in
+theorem eq_at {e : Expr} (h : isAt e = true) : e = .name "@" := by
+  cases e <;> simp_all [isAt]
+
 /-- The names ref's `EXCEPT` binds in the function it makes. -/
 def exceptNames : List _root_.String := ["$k", "$v", "$f"]
 
@@ -512,6 +521,8 @@ inductive PartE (θ : Kinds) : List _root_.String → List _root_.String → Exp
   /-- `[f EXCEPT ![k] = c]` of one of them, `c` a set expression that does not name `@`. -/
   | except {O R} {f k c : Expr} : PartE θ O R f → Core θ O R k → SetE θ O R c → plain c = true →
       PartE θ O R (.except f [([k], c)])
+  /-- `[f EXCEPT ![k] = @]`: the function again. -/
+  | exceptAt {O R} {f k : Expr} : PartE θ O R f → Core θ O R k → PartE θ O R (.except f [([k], .name "@")])
 
 /-- The tuples, records and functions of set expressions, compared: `PartE`, or a function `[x \in S |-> e]`
 of set expressions `S` and `e` that ref keeps unevaluated where `S` is a set it does not enumerate (`Nat`,
@@ -592,6 +603,8 @@ inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr
       SetE θ O R (.op "app" [.op "<<>>" bs, a])
   | exceptApp {O R} {f k c a : Expr} : PartE θ O R f → Core θ O R k → SetE θ O R c → plain c = true → Core θ O R a →
       SetE θ O R (.op "app" [.except f [([k], c)], a])
+  | exceptAtApp {O R} {f k a : Expr} : PartE θ O R f → Core θ O R k → Core θ O R a →
+      SetE θ O R (.op "app" [.except f [([k], .name "@")], a])
   | prime {O R e} : SetE θ O R e → SetE θ O R (.op "'" [e])
   | letIn {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → Core θ O R d → SetE θ O R body →
       SetE θ O R (.letIn x [] d body)
@@ -1826,6 +1839,13 @@ theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) 
         exact den_except1 (den_pred_part cf hg a) (den_pred ck (hk _ (.head _) _ (.head _)) a)
           fun u => den_pred_set cc (hv _ (.head _)) (a.cons _ h1 h2 (by decide) (by decide)))
       (fun h' => den_pred ca h' a) nofun ca.not_lambda
+  | .exceptAtApp cf ck ca =>
+    exact den_pred_op2 a hp (fun h' => by
+      cases h' with
+      | except h1 h2 hg hk hv =>
+        exact den_except1 (den_pred_part cf hg a) (den_pred ck (hk _ (.head _) _ (.head _)) a)
+          fun u => by simp [den, List.lookup])
+      (fun h' => den_pred ca h' a) nofun ca.not_lambda
   | .name .. | .nat | .int | .string => cases hp with | name h1 h2 => rw [den, den, a.other _ h1 h2]
   | .subset ca | .seq ca => exact den_pred_op1 a hp (fun h' => den_pred_set ca h' a) ca.not_lambda
   | .funSet ca cb =>
@@ -1957,6 +1977,11 @@ theorem den_pred_part {O R : List _root_.String} {e : Expr} (cp : PartE θ O R e
     | except h1 h2 hg hk hv =>
       exact den_except1 (den_pred_part cf hg a) (den_pred ck (hk _ (.head _) kk (.head _)) a)
         fun u => den_pred_set cv (hv _ (.head _)) (a.cons _ h1 h2 (by decide) (by decide))
+  | @PartE.exceptAt _ _ _ _ kk cf ck =>
+    cases hp with
+    | except h1 h2 hg hk hv =>
+      exact den_except1 (den_pred_part cf hg a) (den_pred ck (hk _ (.head _) kk (.head _)) a)
+        fun u => by simp [den, List.lookup]
 
 /-- So does a tuple's, a record's or a function's of set expressions, or one kept unevaluated. -/
 theorem den_pred_partL {O R : List _root_.String} {e : Expr} (cp : PartL θ O R e) {k f x} (hp : PredOnly f x k e)
@@ -2714,7 +2739,7 @@ theorem const_den_part {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : 
       rw [den_coreOp (by decide) t2, den_coreOp (by decide) t2]
       congr 1
       exact List.map_congr_left fun b hb => const_den_set n' hr (cbs b hb) (hk.2 b hb) m₁ m₂
-  | record _ | fcn _ _ _ _ | except _ _ _ _ => cases n <;> simp [Ctx.constLevel] at hk
+  | record _ | fcn _ _ _ _ | except _ _ _ _ | exceptAt _ _ => cases n <;> simp [Ctx.constLevel] at hk
 termination_by (n, 2)
 
 /-- So does one kept unevaluated too. -/
@@ -2866,7 +2891,7 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
   | n + 1, hk, .recApp .. =>
     obtain ⟨l1, -⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
     cases n <;> simp [Ctx.constLevel, lookup_eq, hw, l1] at hk
-  | n + 1, hk, .exceptApp .. =>
+  | n + 1, hk, .exceptApp .. | n + 1, hk, .exceptAtApp .. =>
     obtain ⟨l1, -⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
     cases n <;> simp [Ctx.constLevel, lookup_eq, hw, l1] at hk
   | n + 1, hk, .tupleApp cbs ca =>

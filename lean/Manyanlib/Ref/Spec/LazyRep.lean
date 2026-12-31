@@ -758,7 +758,7 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
   match e with
   | .name x => Ls.any fun p => p.1 == x && p.2 == d
   | .except f us => lazyE? θ O R Ls d f &&
-      us.all fun q => !q.1.isEmpty && q.1.all (core? θ O R ·) && core? θ O R q.2 && plain q.2
+      us.all fun q => !q.1.isEmpty && q.1.all (core? θ O R ·) && (isAt q.2 || core? θ O R q.2 && plain q.2)
   | .letIn x ps b body => ps.isEmpty && !decide (x ∈ reserved) && !O.contains x && !Ls.any (·.1 == x) &&
       ((lazyB? θ O R 1 b && lazyE? θ O (x :: R) ((x, 1) :: Ls) d body) ||
        (lazyB? θ O R 2 b && lazyE? θ O (x :: R) ((x, 2) :: Ls) d body))
@@ -950,7 +950,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
           obtain ⟨F', e1, ev'⟩ := bind_ok ev'
           obtain ⟨ks, eks, e1⟩ := bind_ok e1
           have hq := hus q (.head _)
-          obtain ⟨⟨⟨hne, hk⟩, hcq⟩, hpl⟩ := hq
+          obtain ⟨⟨hne, hk⟩, hq2⟩ := hq
           have ⟨gk, hk'⟩ := mapM_rep (g := fun k => M.den ρ' k m) (f := (tie Oracle.exec w j).ev σ ρ)
             (fun k hk0 v' e' => ihj k v' (hk k hk0) e') eks
           rcases ks with _ | ⟨k1, ks1⟩
@@ -958,12 +958,33 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
           have hpl0 : ∀ o ∈ plainOps, (ρ.lookup o <|> w.defs.lookup o) = none := fun o ho => by
             have hc : o ∈ coreOps := by revert o; decide
             rw [hw]; exact (hr.lookup_op (reserved_of_core hc) (core_not_prelude o hc) (core_ne_self hc)).1
-          have hE : ∀ (old : Val) (r : Val), part ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) q.2) = .ok r →
-              Rep M ι r (M.den ρ' q.2 m) := fun old r e' => ihj q.2 r hcq (by rw [← plain_ev hpl0 j q.2 hpl σ (old := old)]; exact soft_ok e')
+          have hPl : isAt q.2 = false → ∀ old u r, part ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) q.2) = .ok r →
+              Rep M ι r (M.den (("@", .exp fun _ => u) :: ρ') q.2 m) := fun hat old u r e' => by
+            rw [hat, Bool.false_or, Bool.and_eq_true] at hq2
+            rw [den_plain hq2.2]
+            exact ihj q.2 r hq2.1 (by rw [← plain_ev hpl0 j q.2 hq2.2 σ (old := old)]; exact soft_ok e')
+          have hAt : isAt q.2 = true → ∀ old r, part ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) q.2) = .ok r →
+              r = old.canon := fun hat old r e' => by
+            rw [eq_at hat] at e'
+            cases j with
+            | zero => simp [tie, soft, unknown, throw, throwThe, MonadExceptOf.throw] at e'
+            | succ j' =>
+              rw [ev_succ] at e'
+              simp only [Ctx.eval, lookup_eq, List.lookup, beq_self_eq_true, ↓reduceIte, Option.some_or, Functor.map,
+                Except.map] at e'
+              cases soft_ok e'; rfl
           have rF' := LRep.update h hι hw (K := K) (n := j) (by omega) hr
             (E := fun old => M.den (("@", .exp fun _ => old) :: ρ') q.2 m)
-            (fun old _ _ r e' => by rw [den_plain hpl]; exact hE old r e')
-            (fun _ old _ _ r e' => .ground (by rw [den_plain hpl]; exact hE old r e')) d (k1 :: ks1) F F' u gk rF e1
+            (fun old u ro r e' => by
+              cases hat : isAt q.2
+              · exact hPl hat old u r e'
+              · rw [hAt hat old r e', eq_at hat]; simp only [den, List.lookup, beq_self_eq_true, ↓reduceIte]
+                exact rep_canon h ro)
+            (fun d old u lo r e' => by
+              cases hat : isAt q.2
+              · exact .ground (hPl hat old u r e')
+              · rw [hAt hat old r e', eq_at hat]; simp only [den, List.lookup, beq_self_eq_true, ↓reduceIte]
+                exact lo.canon h) d (k1 :: ks1) F F' u gk rF e1
           rw [List.map_cons, List.foldl_cons, List.map_map]
           rw [← hk'] at rF'
           exact ihu (fun q' hq' => hus q' (.tail _ hq')) F' ev' _ rF'

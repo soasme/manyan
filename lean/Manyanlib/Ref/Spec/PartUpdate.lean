@@ -83,25 +83,26 @@ theorem den_plain {e : Expr} (he : plain e = true) {u : U} {ρ : Scope U} {m : M
   have : (x == "@") = false := by simpa using plain_mentions he hx
   simp [List.lookup, this]
 
-/-- `[F EXCEPT ![k] = C]` at `k`, in `F`'s domain. -/
-theorem fapply_update_at (h : M.Axioms) {F k C : U} (hk : M.holds (M.mem k (M.DOMAIN F))) :
-    M.fapply (M.update F [k] fun _ => C) k = C := by
+/-- `[F EXCEPT ![k] = E(@)]` at `k`, in `F`'s domain. -/
+theorem fapply_update_at (h : M.Axioms) {F k : U} {E : U → U} (hk : M.holds (M.mem k (M.DOMAIN F))) :
+    M.fapply (M.update F [k] E) k = E (M.fapply F k) := by
   show M.fapply (M.Fcn _ _) k = _
   rw [Fcn_apply h hk]; exact cond_pos (holds_eq.2 rfl) _ _
 
 /-- Elsewhere in the domain, `F`'s value. -/
-theorem fapply_update_other (h : M.Axioms) {F k x C : U} (hx : M.holds (M.mem x (M.DOMAIN F))) (ne : x ≠ k) :
-    M.fapply (M.update F [k] fun _ => C) x = M.fapply F x := by
+theorem fapply_update_other (h : M.Axioms) {F k x : U} {E : U → U} (hx : M.holds (M.mem x (M.DOMAIN F))) (ne : x ≠ k) :
+    M.fapply (M.update F [k] E) x = M.fapply F x := by
   show M.fapply (M.Fcn _ _) x = _
   rw [Fcn_apply h hx]; exact cond_neg (fun e => ne (holds_eq.1 e)) _ _
 
 /-- `[f EXCEPT ![k] = e]` of a function ref has written out, standing for `F`, whose values are sets kept
-unevaluated or not, and of an `e` whose value is a set `C` wherever `@` is bound. -/
+unevaluated or not, and of an `e` whose value is a set `E u` wherever `@` is bound to a set standing for `u`. -/
 theorem update_partRep (h : M.Axioms) (hι : M.Fresh ι) {n : _root_.Nat} {c : Ctx} (hc : c = tie Oracle.exec w n)
-    {σ : St} {ρ : Env} {e : Expr} {C : U}
-    (hE : ∀ old r, part (c.ev σ (("@", .val old) :: ρ) e) = .ok r → SetRep M ι w K r C)
+    {σ : St} {ρ : Env} {e : Expr} {E : U → U}
+    (hE : ∀ old u, SetRep M ι w K old u → ∀ r, part (c.ev σ (("@", .val old) :: ρ) e) = .ok r →
+      SetRep M ι w K r (E u))
     {k f r : Val} {F : U} (hk : Ground k ∧ M.Wf ι k) (rf : PartRep M ι w K f F)
-    (ev : c.update σ ρ f [k] e = .ok r) : PartRep M ι w K r (M.update F [M.ofVal ι k] fun _ => C) := by
+    (ev : c.update σ ρ f [k] e = .ok r) : PartRep M ι w K r (M.update F [M.ofVal ι k] E) := by
   obtain ⟨g, rfl, wf, gk, hF, hd, hv⟩ := rf
   rw [Ctx.update] at ev
   change Val.fcn <$> g.mapM (updStep c σ ρ k [] e) = .ok r at ev
@@ -114,7 +115,7 @@ theorem update_partRep (h : M.Axioms) (hι : M.Fresh ι) {n : _root_.Nat} {c : C
     rw [hd]; exact (holds_mem_enum h).2 (List.mem_map_of_mem (List.getElem_mem hi))
   -- each pair: its key kept, its value `C`'s where the key is `k`, as it was elsewhere
   have step : ∀ i (hi : i < g.length), (g'[i]'(hlen ▸ hi)).1 = g[i].1 ∧
-      SetRep M ι w K (g'[i]'(hlen ▸ hi)).2 (M.fapply (M.update F [M.ofVal ι k] fun _ => C) (M.ofVal ι g[i].1)) :=
+      SetRep M ι w K (g'[i]'(hlen ▸ hi)).2 (M.fapply (M.update F [M.ofVal ι k] E) (M.ofVal ι g[i].1)) :=
     fun i hi => by
     have hgi := hst i hi
     unfold updStep at hgi
@@ -133,7 +134,7 @@ theorem update_partRep (h : M.Axioms) (hι : M.Fresh ι) {n : _root_.Nat} {c : C
       refine ⟨rfl, ?_⟩
       have ek : M.ofVal ι k = M.ofVal ι g[i].1 := hb.1 rfl
       rw [← ek, fapply_update_at h (ek ▸ hdom i hi)]
-      exact hE _ r' er'
+      exact hE _ _ (ek ▸ hv _ (List.getElem_mem hi)) r' er'
   have hkeys : g'.map Prod.fst = g.map Prod.fst :=
     List.ext_getElem (by simp [hlen]) fun i h1 h2 => by simpa using (step i (by simpa using h2)).1
   have hkeys' : (g'.map fun p => M.ofVal ι p.1) = g.map fun p => M.ofVal ι p.1 := by
@@ -150,7 +151,7 @@ theorem update_partRep (h : M.Axioms) (hι : M.Fresh ι) {n : _root_.Nat} {c : C
   · obtain ⟨i, hi, rfl⟩ := mem' p hp
     rw [(step i hi).1]
     exact gk _ (List.getElem_mem hi)
-  · rw [show M.DOMAIN (M.update F [M.ofVal ι k] fun _ => C) = M.DOMAIN F from DOMAIN_Fcn h _ _, hd, hkeys']
+  · rw [show M.DOMAIN (M.update F [M.ofVal ι k] E) = M.DOMAIN F from DOMAIN_Fcn h _ _, hd, hkeys']
   · obtain ⟨i, hi, rfl⟩ := mem' p hp
     rw [(step i hi).1]
     exact (step i hi).2
