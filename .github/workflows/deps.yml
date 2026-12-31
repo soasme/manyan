@@ -26,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        # a pull request to main builds x86-64 only (a next-*/release-* rehearsal keeps all); main, tags and dispatches add arm64
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["ubuntu-24.04"]' || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +41,7 @@ jobs:
           make CLI_DEPS=1 LDFLAGS="-static -Wl,-Map=manyan.map"
           sh scripts/notices.sh manyan.map .obj/deps/*/THIRD-PARTY-NOTICES > /dev/null
           python3 tests/tlasm.py ./manyan
+          python3 tests/backends.py ./manyan --deps
           sh tests/join_lookup.sh ./manyan
       - name: Static, and trusting what the system trusts
         run: |
@@ -82,6 +84,8 @@ jobs:
 
   # one runner for both architectures: macOS runners are few
   macos:
+    # not on a pull request to main; a next-*/release-* rehearsal, main, tags and dispatch run it
+    if: github.event_name != 'pull_request' || github.base_ref != 'main'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -98,6 +102,7 @@ jobs:
           sh scripts/notices.sh manyan.map .obj/deps/Darwin-arm64-*/THIRD-PARTY-NOTICES > /dev/null
           if otool -L manyan | tail -n +2 | grep -v -e '^[[:space:]]/usr/lib/' -e '^[[:space:]]/System/'; then exit 1; fi
           python3 tests/tlasm.py ./manyan
+          python3 tests/backends.py ./manyan --deps
       - name: Only the system's libraries, and trusting what the system trusts
         run: |
           for t in .obj/deps/*/link_test; do
@@ -114,6 +119,7 @@ jobs:
 
   # the release's Windows executable is Cygwin's
   windows:
+    if: github.event_name != 'pull_request' || github.base_ref != 'main'
     runs-on: windows-latest
     defaults:
       run:
@@ -145,6 +151,10 @@ jobs:
           d=$(dirname .obj/deps/*/link_test.exe)
           mkdir fresh
           cp $d/link_test.exe $d/cacert.pem /usr/bin/cygwin1.dll fresh/
+          # Some hosted runners have not started Docker's engine by now.
+          docker version > /dev/null 2>&1 || powershell -Command 'Start-Service docker' || true
+          for i in $(seq 30); do docker version > /dev/null 2>&1 && break; sleep 2; done
+          docker version > /dev/null || { echo "::error::Docker's engine did not start, so the fresh Windows check cannot run"; exit 1; }
           for url in https://github.com https://www.actalis.com https://www.harica.gr; do
             $d/link_test.exe $url
             docker run --rm -v "$(cygpath -w $PWD/fresh):C:\\t" mcr.microsoft.com/windows/servercore:ltsc2025 'C:\t\link_test.exe' $url

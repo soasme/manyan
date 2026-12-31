@@ -7,10 +7,13 @@ standard. Any tool may implement it. Manyan is one client.
 There is no registry. A package is a git repository, and its versions are
 its tags.
 
+The format a client must read and write, as numbered requirements that
+`tests/tlasm-conformance` checks, is
+[tlasm-format.md](tlasm-format.md).
+
 The intended design of manyan's commands, through crashes, failures and
 commands run at once, is in [specs/tlasm](../specs/tlasm/Tlasm.tla). manyan
 does not keep all of it yet: see
-[#1650](https://github.com/soasme/manyan/issues/1650),
 [#1653](https://github.com/soasme/manyan/issues/1653),
 [#1654](https://github.com/soasme/manyan/issues/1654),
 [#1664](https://github.com/soasme/manyan/issues/1664),
@@ -326,6 +329,10 @@ A client has four commands, and manyan has `-test` besides. Their names and mean
 | lock | `manyan -lock` | write `tlasm.lock` from `tlasm.json`, install nothing |
 | sync | `manyan -sync` | lock, then make `tlasm_modules/` match the lock |
 
+manyan's four commands, and its `-backend-pin`, hold a lock of the project's
+directory (`flock`, which adds no file) while they run. Other clients may not. A second one on the same project
+prints `tlasm: waiting for another command on this project` and waits.
+
 `--locked` and `--frozen` are uv's, written `-locked` and `-frozen`:
 
 - `-sync -locked` and `-lock -locked` fail, changing nothing, if the lock is
@@ -358,22 +365,42 @@ moved. Deleting `tlasm.lock` and syncing accepts the move.
 
 ### Sync
 
-A sync leaves `tlasm_modules/` holding exactly the lock's files.
+A sync puts the lock's files in `tlasm_modules/` and takes out the files it
+installed that the lock no longer has. It removes nothing else.
 
-1. If every file is there with the lock's hash and there is no other `.tla`
-   file, do nothing. This needs no network, and works offline.
+1. If every file is there with the lock's hash and there is nothing to take
+   out, do nothing. This needs no network, and works offline.
 2. Otherwise fetch each locked commit and check its files against the
-   lock's hash. Only when all match, write the files that differ and delete
-   every other `.tla` file. The client names each file it restores that the
+   lock's hash. Only when all match, write the files that differ, then delete
+   the files to take out. The client names each file it restores that the
    lock already pinned, and each file it deletes that no lock had.
+
+A client records what it installs in `tlasm_modules/.tlasm-installed`:
+
+```json
+{"tlasm": 1, "files": {"Lib.tla": ["<sha256 of the file>"],
+                       "Common.tla": ["link:../specs/common/Common.tla"]}}
+```
+
+A sync that finds nothing to do records the files it has just checked
+against the lock's hashes, so an install that an older client left with no
+record gets one. A command writes its record last: one that cannot be written is
+a warning on standard error, not a failure. A record that cannot be read as
+above is likewise a warning, and is taken as no record.
+
+A file that the lock does not have is taken out only if it is still what the
+record says, or if the old lock lists it and the files of its package still
+have the old lock's hash. Any other module, jar or listed file stays, and the
+client names it: one of your own, one you edited, or one that an older client
+installed and the lock dropped before any sync recorded it.
 
 A `tlasm_modules/` that is not a directory, such as a link to one, or that
 holds a link leading out of the project, is refused: nothing is written or
 removed through a link.
 
-A failed command changes nothing. `tlasm_modules/` is generated: an edit in
-it is lost at the next sync. To change a dependency, change its repository
-and depend on the change.
+A failed command changes nothing. `tlasm_modules/` is generated: an edit to a
+file of the lock is lost at the next sync. To change a dependency, change its
+repository and depend on the change.
 
 A locked commit is fetched by its name, so a tag that moves or is deleted
 does not affect a sync. A commit that its repository no longer has is an
@@ -438,7 +465,8 @@ What must be the same:
   ` - NAME TAG` for each it drops (the first 12 characters of the commit
   where there is no tag), and `tlasm: restored PATH, which did not match
   tlasm.lock` and `tlasm: removed PATH, which is not in tlasm.lock` as a
-  sync does them.
+  sync does them, and `tlasm: kept PATH, which is not in tlasm.lock: tlasm
+  cannot show that it installed it`.
 - **Reading JSON**: RFC 8259, to a depth of 64. A byte order mark, anything
   after the value, or a value that is not an object is an error.
 - **Writing JSON**: `tlasm.json` and `tlasm.lock` are written with two
@@ -504,7 +532,8 @@ The lock file is the same either way.
 Every other source (`ssh://`, `user@host:path`, `file://`, any other host)
 is read by running `git`, with its configuration: credential helpers,
 `url.insteadOf`, proxies. So is a package on those two hosts when its
-archive will not do: the request fails, a file is not in it, or a
+archive will not do: the request fails, the archive is not whole (a tar
+ends in two blocks of zeros), a file is not in it, or a
 `.gitattributes` of the commit would change what an archive holds
 (`export-subst`, `export-ignore`, `eol`, `ident`,
 `working-tree-encoding`). A `.gitattributes` may leave itself out of the

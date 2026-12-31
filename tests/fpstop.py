@@ -50,7 +50,7 @@ def main():
 
         def run(*args):
             model = [] if args and args[-1] == "Cube" else ["Grid"]
-            p = subprocess.run([manyan, *args, *model], cwd=d, capture_output=True, text=True)
+            p = subprocess.run([manyan, *args, *model], cwd=d, capture_output=True, text=True, timeout=600)
             return p.returncode, p.stdout + p.stderr
 
         for workers in "1", "4":
@@ -81,7 +81,10 @@ def main():
         # -fpwidth: its further bits are in the set's bytes, and stop as it does
         status, out = run("-metadir", "m", "-fpmem", str(64 << 20), "-fpstop", "-fpwidth", "128")
         wide = re.search(r"the fingerprint set held (\d+) states, at ([\d.]+) bytes a state", out)
-        check(status == 0 and same(out) == same(plain), f"-fpwidth: exit {status}:\n{out[-2000:]}")
+        # the same states; the collision estimates are smaller, by the further bits (#1662)
+        counts = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*", t, re.M)
+        estimate = lambda t: float(re.search(r"calculated \(optimistic\):  val = (\S+)", t)[1])
+        check(status == 0 and counts(out) == counts(plain) and estimate(out) < estimate(plain) * 1e-15, f"-fpwidth: exit {status}:\n{out[-2000:]}")
         check(wide and float(wide[2]) >= 24, f"-fpwidth: size {wide and wide[2]}")   # a slot's 8 bytes, 8 of its fingerprint, 8 more
         status, out = run("-metadir", "m2", "-fpmem", str(2 << 20), "-fpstop", "-fpwidth", "128")
         full = re.search(FULL, out)
@@ -122,7 +125,19 @@ def main():
         check(len(left) == 1, f"no checkpoint: {left}")
         status, out = run("-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "-recover", str(left[0].parent))
         check(status == 123 and left[0].exists(), f"resumed too small: {status}, {left[0].exists()}:\n{out[-2000:]}")
+        # resumed with less room than the checkpoint's states take: its counts (#1677)
+        found = re.search(r"(\d+) states generated, (\d+) distinct states found", out)
+        status, out = run("-metadir", "m", "-fpmem", str(1 << 20), "-fpstop", "-recover", str(left[0].parent))
+        counts = re.search(r"(\d+) states generated, (\d+) distinct states found, (\d+) states left", out)
+        depth = re.search(r"The depth of the complete state graph search is (\d+)", out)
+        check(status == 123 and left[0].exists() and counts and int(counts[1]) > 0 and int(counts[2]) > (1 << 20) // 10
+              and int(counts[3]) < int(counts[2]) and depth and int(depth[1]) > 0, f"resumed far too small: {status}:\n{out[-2000:]}")
         shutil.rmtree(Path(d, "m"))
+        # -fpmem below the set's least still fills it, and stops (#1678)
+        status, out = run("-metadir", "m", "-fpmem", "5", "-fpstop")
+        said = re.search(FULL, out)
+        check(status == 123 and said and int(said[1]) == (256 << 10) // 10 - 1, f"-fpmem 5: exit {status}:\n{out[-2000:]}")
+        shutil.rmtree(Path(d, "m"), ignore_errors=True)
         if based and sys.platform == "linux":
             # a set of more states than an int counts, mapped and hardly touched; and no more than 2^30 with coverage, which counts them with one
             Path(d, "Tiny.tla").write_text("---- MODULE Tiny ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 100\n====\n")
@@ -137,6 +152,26 @@ def main():
         Path(d, "Live.cfg").write_text("SPECIFICATION Spec\nPROPERTY Back\n")
         p = subprocess.run([manyan, "-metadir", "m", "-fpstop", "Live"], cwd=d, capture_output=True, text=True)
         check(p.returncode == 0 and "1000 distinct states found" in p.stdout, f"liveness: {p.returncode}:\n{p.stdout}{p.stderr}")
+        # a property that prints: the stop writes its checkpoint too, and -recover prints the rest (#1691)
+        Path(d, "Says.tla").write_text("---- MODULE Says ----\nEXTENDS Naturals, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n"
+                                       "Next == (x < 400 /\\ x' = x + 1 /\\ y' = y) \\/ (y < 400 /\\ y' = y + 1 /\\ x' = x)\n"
+                                       "Spec == Init /\\ [][Next]_<<x, y>> /\\ WF_<<x, y>>(Next)\n"
+                                       "Live == <>[](x >= 0 /\\ ((x + y) % 97 # 0 \\/ PrintT(<<x, y>>)))\n====\n")
+        Path(d, "Says.cfg").write_text("SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE\n")
+
+        def says(*args):
+            p = subprocess.run([manyan, "-metadir", "m", "-fp", "0", *args, "Says"], cwd=d, capture_output=True, text=True, timeout=600)
+            return p.returncode, set(re.findall(r"^<<.*", p.stdout, re.M)), re.findall(r"^\d+ states generated.*|^The depth.*", p.stdout, re.M), p.stdout
+
+        status, printed, counts, out = says("-fpmem", str(64 << 20))
+        check(status == 0 and printed, f"Says: exit {status}:\n{out[-2000:]}")
+        shutil.rmtree(Path(d, "m"))
+        status, before, _, out = says("-fpstop", "-fpmem", str(1 << 20))
+        left = [p for p in Path(d, "m").rglob("checkpoint")]
+        check(status == 123 and len(left) == 1, f"Says, over the budget: exit {status}, {left}:\n{out[-2000:]}")
+        status, after, resumed, out = says("-fpstop", "-fpmem", str(64 << 20), "-recover", str(left[0].parent))
+        check(status == 0 and resumed == counts and before | after == printed, f"Says, resumed: exit {status}, {resumed} not {counts}:\n{out[-2000:]}")
+        shutil.rmtree(Path(d, "m"))
         # a violation: the same behavior with and without -fpstop
         Path(d, "Bad.tla").write_text("---- MODULE Bad ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n"
                                       "Next == x < 30 /\\ x' = x + 1 /\\ y' = y \\/ y < 30 /\\ y' = y + 1 /\\ x' = x\n"
