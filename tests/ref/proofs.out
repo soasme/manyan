@@ -1042,7 +1042,7 @@ invariant Fun7 proved as written
 invariant Fun8 proved as written
 invariant Fun9 proved as written
 invariant OutsideSeq proved as written
-invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideDomain proved as written
 FragPartCap
 assumption 1 proved as written
 assumption 2 proved as written

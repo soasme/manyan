@@ -517,8 +517,8 @@ inductive PartSetE (θ : Kinds) : List _root_.String → List _root_.String → 
 /-- `[A -> B]` of an enumerated `A` and a set `B` of sets, or `Seq(B)`, which ref may keep unevaluated and
 asks `\in` of a value standing for a set (`SetMemRep`): `B` a ground set (`Core`) or `SUBSET T` of a set expression `T`, as `<<SUBSET {n}>> \in [{1} -> SUBSET (SUBSET {n, 2})]`. -/
 inductive PartFunE (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
-  | funCore {O R a b} : Core θ O R a → Core θ O R b → PartFunE θ O R (.op "->" [a, b])
-  | funSubset {O R a t} : Core θ O R a → SetE θ O R t → PartFunE θ O R (.op "->" [a, .op "SUBSET" [t]])
+  | funCore {O R a b} : SetE θ O R a → Core θ O R b → PartFunE θ O R (.op "->" [a, b])
+  | funSubset {O R a t} : SetE θ O R a → SetE θ O R t → PartFunE θ O R (.op "->" [a, .op "SUBSET" [t]])
   | seqCore {O R b} : Core θ O R b → PartFunE θ O R (.op "Seq" [b])
   | seqSubset {O R t} : SetE θ O R t → PartFunE θ O R (.op "Seq" [.op "SUBSET" [t]])
 
@@ -555,6 +555,8 @@ inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | setBin {O R o a b} : o ∈ ["\\cup", "\\cap", "\\"] → SetE θ O R a → SetE θ O R b → SetE θ O R (.op o [a, b])
   | filter {O R x s p} : x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R p → SetE θ O R (.bind .filter x s p)
   | ite {O R p a b} : Core θ O R p → SetE θ O R a → SetE θ O R b → SetE θ O R (.op "IF" [p, a, b])
+  | case {O R} {arms : List (Expr × Expr)} {other : Option Expr} : (∀ a ∈ arms, Core θ O R a.1) →
+      (∀ a ∈ arms, SetE θ O R a.2) → (∀ o ∈ other, SetE θ O R o) → SetE θ O R (.case arms other)
   | call {O R o} {args : List Expr} : o ∈ O →
       (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = false → Core θ O R a) →
       (∀ j a, args[j]? = some a → opArgLike O a = false → kindAt θ o j = true → SetE θ O R a) →
@@ -1810,6 +1812,16 @@ theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) 
   | .ite cp ca cb =>
     exact den_pred_op3 a hp (fun h' => den_pred cp h' a) (fun h' => den_pred_set ca h' a)
       (fun h' => den_pred_set cb h' a) cp.not_lambda ca.not_lambda cb.not_lambda
+  | @SetE.case _ _ _ arms other cg ca co =>
+    cases hp with
+    | case hg ha ho =>
+      have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
+        (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by
+          rw [den_pred (cg q hq) (hg q hq) a, den_pred_set (ca q hq) (ha q hq) a]
+      have hO : ∀ o (ho' : o ∈ other), M.den ρ o = M.den ρ' o := fun o ho' => den_pred_set (co o ho') (ho o ho') a
+      cases other with
+      | none => rw [den, den, denArms_eq, denArms_eq, hA]
+      | some o => rw [den, den, denArms_eq, denArms_eq, hA, hO o rfl]
   | @SetE.filter _ _ _ y s body hy _ cs cb =>
     cases hp with
     | bind h1 h2 hs hb =>
@@ -1957,9 +1969,9 @@ theorem den_pred_partFun {O R : List _root_.String} {e : Expr} (cs : PartFunE θ
     {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') : M.den ρ e = M.den ρ' e := by
   match cs with
   | .funCore ca cb =>
-    exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cb h' a) ca.not_lambda cb.not_lambda
+    exact den_pred_op2 a hp (fun h' => den_pred_set ca h' a) (fun h' => den_pred cb h' a) ca.not_lambda cb.not_lambda
   | .funSubset ca ct =>
-    exact den_pred_op2 a hp (fun h' => den_pred ca h' a)
+    exact den_pred_op2 a hp (fun h' => den_pred_set ca h' a)
       (fun h' => den_pred_op1 a h' (fun h'' => den_pred_set ct h'' a) ct.not_lambda) ca.not_lambda nofun
   | .seqCore cb => exact den_pred_op1 a hp (fun h' => den_pred cb h' a) cb.not_lambda
   | .seqSubset ct =>
@@ -2728,7 +2740,7 @@ theorem const_den_partFun {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr
       refine const_set_args hw hr (show "->" ∈ setOps by decide) hk fun d hd hd'' => ?_
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
       rcases hd with rfl | rfl
-      · exact const_den n' hr ca hd'' m₁ m₂
+      · exact const_den_set n' hr ca hd'' m₁ m₂
       · exact const_den n' hr cb hd'' m₁ m₂
   | funSubset ca ct =>
     cases n with
@@ -2737,7 +2749,7 @@ theorem const_den_partFun {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr
       refine const_set_args hw hr (show "->" ∈ setOps by decide) hk fun d hd hd'' => ?_
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
       rcases hd with rfl | rfl
-      · exact const_den n' hr ca hd'' m₁ m₂
+      · exact const_den_set n' hr ca hd'' m₁ m₂
       · exact const_den_set n' hr (.subset ct) hd'' m₁ m₂
   | seqCore cb =>
     cases n with
@@ -2874,7 +2886,7 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
     rw [den_coreOp (show "IF" ∈ coreOps by decide) l2, den_coreOp (show "IF" ∈ coreOps by decide) l2]
     simp only [List.map_cons, List.map_nil, const_den n hr cp hp m₁ m₂, const_den_set n hr ca ha m₁ m₂,
       const_den_set n hr cb hb m₁ m₂]
-  | n + 1, hk, .filter .. => simp [Ctx.constLevel] at hk
+  | n + 1, hk, .filter .. | n + 1, hk, .case .. => simp [Ctx.constLevel] at hk
   | n + 1, hk, .letIn .. | n + 1, hk, .letSet .. | n + 1, hk, .letOp .. => simp [Ctx.constLevel] at hk
   | n + 1, hk, .prime _ =>
     obtain ⟨l1, -⟩ := hr.lookup_op (show "'" ∈ reserved by simp [reserved]) (by decide) (by decide)
