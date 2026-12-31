@@ -448,6 +448,10 @@ proofs-sem: $(TLA_JAR)
 # the axioms (proofs-sem). Lake's package has no other module than these two roots.
 check-kernel:
 	lake build Manyanlib Manyanlib.Ref.Audit
+	# the .lake CI restores keeps a removed module's .olean, which leanchecker would load:
+	# set aside each one with no source
+	find .lake/build/lib -name '*.olean' -path '*/Manyanlib/*' | while read -r f; do \
+	  s=$${f#*/Manyanlib/}; [ -f "lean/Manyanlib/$${s%.olean}.lean" ] || mv -v "$$f" "$$f.stale"; done
 	lake env leanchecker Manyanlib
 	lake env leanchecker Manyanlib.Ref.Audit
 
