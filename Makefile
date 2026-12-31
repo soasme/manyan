@@ -42,8 +42,9 @@ OBJDIR = .obj
 # libraries the release's jar bundles, from the commit's lib/. A part may name
 # several URLs, A|B=SHA256, tried in turn: Central refuses some networks, and
 # tlaplus-mc-standalone mirrors the snapshot's bytes.
-TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
 TLA_REV = 52a6ba2d8259ab43c365cc525d4f36e4da2986c9
+# By commit, so checkouts that share .obj on other pins keep their own.
+TLA_JAR = $(OBJDIR)/tla/$(TLA_REV)/tla2tools.jar
 TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
 TLA_PARTS = \
   https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261227.015413-151.jar|https://github.com/soasme/tlaplus-mc-standalone/releases/download/tla2tools-20261227.015413-151/tla2tools-1.8.0-20261227.015413-151.jar=80ad3e6dc574d27d7596f3ac53fe973ffcb34c16d0199906856b09304ccf6060 \
@@ -524,10 +525,11 @@ test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/tla_check.py ./manyan --tlc "$(TLC)" --slow
 
 tla-tools: $(TLA_JAR) $(COMMUNITY)
-$(TLA_JAR):
-	mkdir -p $(dir $@)
-	python3 tests/tla_jar.py $@.tmp $(foreach part,$(TLA_PARTS),'$(part)')
-	mv $@.tmp $@
+# Checked each time: a jar left from before the pin moved is built again.
+$(TLA_JAR): FORCE
+	@mkdir -p $(dir $@)
+	@python3 tests/tla_jar.py $@ $(TLA_REV) $(foreach part,$(TLA_PARTS),'$(part)')
+FORCE:
 
 # FTLC (https://ftlc.sh), a second compiler, with plugins that analyse the
 # code as they compile it: KRAMPUS (memory trouble). Linux on x86-64 alone.
