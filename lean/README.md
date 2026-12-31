@@ -1229,11 +1229,13 @@ the specification satisfies that formula, its atoms meaning what
 (`enabled_iff`).
 
 Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, or named by a definition
-(`I!E`, `E == I!E`: `nameMark` follows a chain of names to it), `atomM` reads each part as `atomIn` does and
-the marked one through the twin of its action (`markedAtom`): `PropAtomM`, `propAtomM_den` and `model_property_holds_modelM`,
+(`I!E`, `E == I!E`, `F == ~I!E`: `atomM` follows a definition's name, as many as the module has, to the body that has
+one, `markedBelow`), `atomM` reads each part as `atomIn` does and
+the marked one through the twin of its action (`markedAtom`): `PropAtomM` (`PropAtomK`, through `k` names), `propAtomK_den` and `model_property_holds_modelM`,
 `model_property_violated_modelM` say that of a property, and `InvM`, `invariantM_den` and `model_invariant_holdsM`,
 `model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`). Where such an atom is
-under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`). `tsemOk?` and
+under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`; `BookInstance`'s `BookG`, `Arg`,
+`OwnPrime`: a call of an instance's operator that takes the twin's `ENABLED` with an argument). `tsemOk?` and
 the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
 
 `model_property_violated_model`: where `manyan-sem model` reports a property
