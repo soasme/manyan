@@ -30,6 +30,7 @@ TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm6
 FAKE = """#!/bin/sh
 printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$FAKE_OUT" ] && echo "$FAKE_OUT"
+[ -n "$TLA_LIBRARY" ] && echo "$TLA_LIBRARY" > "$FAKE_LOG.lib"
 [ -n "$FAKE_SIGNAL" ] && kill -$FAKE_SIGNAL $$
 [ -n "$FAKE_SLEEP" ] && echo $$ > "$FAKE_LOG.pid" && exec sleep "$FAKE_SLEEP"
 exit ${FAKE_STATUS:-0}
@@ -39,7 +40,9 @@ RUNS = {"tlc": ["-metadir", "{tmp}", "-config", "{config}", "{module}"],
         "apalache": ["check", "--config={config}", "--length=10", "{module}"],
         "dive": ["check", "{module}", "--config", "{config}"], "nocfg": ["check", "{module}"], "nomod": ["check"], "norun": None,
         "posit": ["check", "{module}", "{config}"], "joint": ["check", "--files={module},{config}"],
-        "glued": ["check", "-s{module}", "{config}"]}
+        "glued": ["check", "-s{module}", "{config}"],
+        "stla": ["tlc", "{module}"], "taehoon-tla-rs": ["tlc", "{module}"], "tlx": ["check", "-tlc", "{module}"],
+        "warpspec": ["check", "{module}"], "diodor": ["{module}"]}
 
 
 def check(cond, what):
@@ -233,6 +236,46 @@ def jars(m):
     m.run("-backend", "tlc", "Spec", cwd=p)
     check(m.argv()[1][1:4] == [library, "-cp", f"{root}/lib/tla2tools.jar"], m.argv())
     check(m.ran("-backend", "tlc", "Spec", cwd=p, JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0].endswith("tlc/bin/tlc"), "the user's TLA-Library was replaced")
+
+
+def library(m):
+    """Every checker gets the project's tlasm_modules as its README or --help
+    says, or Manyan says it has no way to (#2004)."""
+    names = ["bbcvc-tla-rs", "diodor", "dive", "everystate", "manyan", "stla", "taehoon-tla-rs", "tla-lean", "tla-mc", "tlac",
+             "tlago", "tlc-rs", "tlx", "warpspec", "apalache"]
+    m.index(*(archive(m.base, name, "1.0.0") for name in names))
+    for name in names:
+        m.run("-backend-install", name)
+    p = m.base / "project"
+    (p / "tlasm_modules").mkdir(parents=True)
+    (p / "tlasm.json").write_text(json.dumps({"tlasm": 1}))
+    (p / "Spec.tla").write_text("")
+    given = lambda name, **env: m.ran("-backend", name, "Spec.tla", cwd=p, **env)[1]
+    notice = "has no library path: the modules of tlasm_modules are not visible to it"
+    check(given("diodor") == ["Spec.tla"], "no module, no option")
+    check(notice not in m.run("-backend", "apalache", "Spec.tla", cwd=p), "no module, no notice")
+    (p / "tlasm_modules" / "Helper.tla").write_text("")
+    at, joined = "tlasm_modules", "-DTLA-Library=tlasm_modules"
+    for name, want in [
+            ("bbcvc-tla-rs", ["--library", at, "-metadir", "TMP", "Spec.tla"]), ("diodor", ["--library", at, "Spec.tla"]),
+            ("dive", ["check", "--library-path", at, "Spec.tla"]), ("everystate", [joined, "Spec.tla"]),
+            ("stla", [joined, "tlc", "Spec.tla"]), ("taehoon-tla-rs", ["--lib", at, "tlc", "Spec.tla"]),
+            ("tla-lean", ["-I", at, "Spec.tla"]), ("tla-mc", ["-lib", at, "Spec.tla"]), ("tlago", ["-I", at, "Spec.tla"]),
+            ("tlx", ["check", "-I", at, "-tlc", "Spec.tla"]), ("warpspec", ["check", "--lib", at, "Spec.tla"])]:
+        got = given(name)
+        check(got == want, f"{name}: {got}, not {want}")
+    # TLC and the two like it find no module from outside the spec's directory
+    for name, noted in ("stla", True), ("tlac", True), ("diodor", False):
+        out = m.run("-backend", name, "project/Spec.tla")
+        check(("named without a directory: run it from project/" in out) == noted, f"{name} from outside: {out}")
+    lib = Path(f"{m.log}.lib")
+    check(given("tlac") == ["Spec.tla"] and lib.read_text() == at + "\n", "tlac: TLA_LIBRARY")
+    given("tlac", TLA_LIBRARY="mine")
+    check(lib.read_text() == "mine\n", "the user's TLA_LIBRARY was replaced")
+    check(given("stla", JAVA_TOOL_OPTIONS="-DTLA-Library=mine") == ["tlc", "Spec.tla"], "the user's TLA-Library was replaced")
+    for name in "apalache", "tlc-rs":
+        check(notice in m.run("-backend", name, "Spec.tla", cwd=p), f"{name}: no notice")
+    check(notice not in m.run("-backend", "manyan", "Spec.tla", cwd=p) and m.argv()[1] == ["Spec.tla"], "manyan reads them itself")
 
 
 def apalache(m):
@@ -892,7 +935,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, exits_zero, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, jars, library, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

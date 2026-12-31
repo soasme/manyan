@@ -239,9 +239,8 @@ two steps away adds no Java code unseen. The jars must be as `tlasm.lock`
 pins them. They run with your privileges. With jars to add, Manyan starts
 the archive's Java itself, with the flags its `tlc` script gives.
 
-`-backend tlc` also has TLC search the project's `tlasm_modules/`, unless
-`JAVA_TOOL_OPTIONS` gives a `TLA-Library`. tlc-rs and bbcvc-tla-rs get
-neither.
+Jars go to TLC alone. For the modules of `tlasm_modules/`, see
+[Installed modules](#installed-modules).
 
 An option TLC has that Manyan does not is passed on, and the checker answers
 for it. A checker may refuse an option that TLC takes: tlc-rs
@@ -288,6 +287,33 @@ exits 0 on a passing spec and 12 on an invariant violation, as TLC, and
 
 SIGTERM or SIGHUP sent to Manyan is passed on to the checker, which is killed if
 it has not ended in 10 seconds.
+
+## Installed modules
+
+In a project with a `tlasm_modules/` ([tlasm.md](tlasm.md)), `-backend` has
+the checker search it, in the way the checker's README or `--help` gives.
+Manyan reads it itself. TLC, stla and tlac search it only for a module named
+without a directory, so run them from the spec's directory; Manyan says so.
+
+| checker | how Manyan gives it `tlasm_modules/` |
+|---|---|
+| TLC | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| stla | `-DTLA-Library=` before `tlc`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| everystate | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| tlac | the variable `TLA_LIBRARY`, unless you set it |
+| bbcvc-tla-rs, diodor | `--library DIR` |
+| dive | `--library-path DIR` |
+| taehoon-tla-rs, warpspec | `--lib DIR` |
+| tla-lean, tlago, tlx | `-I DIR` |
+| tla-mc | `-lib DIR` |
+
+For any other checker (aemiformal, Apalache, fasttlc, irontla, moon-tla,
+statehound, tla-rs, tla-ts, tlaplusplus, tlc-rs, tlc-static and any new one),
+neither text gives a library directory: Manyan says on standard error that the
+modules are not visible to it, and runs it. It copies no file beside the spec.
+
+The table follows each checker's current version. An older build may refuse
+the option, and then says so.
 
 ## Exit statuses
 

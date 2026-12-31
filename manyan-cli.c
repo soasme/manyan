@@ -4611,6 +4611,64 @@ static char *bk_library(const char *dir) {
     return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
 }
 
+/* How each checker but TLC takes a directory of modules, as its README or
+   --help says (#2004): an option, joined to the directory when it ends in '=',
+   before the run's own leading words when first; or else a variable. */
+static const struct { const char *checker, *flag, *variable; int first; } bk_libraries[] = {
+    {"bbcvc-tla-rs", "--library", NULL, 0}, {"diodor", "--library", NULL, 0}, {"dive", "--library-path", NULL, 0},
+    {"everystate", "-DTLA-Library=", NULL, 0}, {"stla", "-DTLA-Library=", NULL, 1}, {"taehoon-tla-rs", "--lib", NULL, 1},
+    {"tla-lean", "-I", NULL, 0}, {"tla-mc", "-lib", NULL, 0}, {"tlac", NULL, "TLA_LIBRARY", 0},
+    {"tlago", "-I", NULL, 0}, {"tlx", "-I", NULL, 0}, {"warpspec", "--lib", NULL, 0}};
+
+/* TLC, and stla and tlac as it, search a library only for a module named
+   without a directory: says so for one named with dir (#2004). */
+static void bk_note_dir(const char *name, const char *dir) {
+    if (*dir && (!strcmp(name, "tlc") || !strcmp(name, "stla") || !strcmp(name, "tlac")))
+        fprintf(stderr, "manyan: %s searches tlasm_modules only for a module named without a directory: run it from %s\n", name, dir);
+}
+
+/* Whether the project of the spec in dir has a module in tlasm_modules. */
+static int bk_has_modules(const char *dir) {
+    char *root = cli_tlasm_root(dir);
+    DIR *d = root ? opendir(tl_cat("%stlasm_modules", root)) : NULL;
+    int has = 0;
+    for (struct dirent *e; d && !has && (e = readdir(d));) has = tl_ends(e->d_name, ".tla");
+    if (d) closedir(d);
+    return has;
+}
+
+/* Gives a checker but TLC the project's tlasm_modules, in a or in its
+   environment, or says that it cannot see them; prefix is how many of a are
+   the run's own leading words. */
+static void bk_give_library(const char *name, const char *dir, BkArgs *a, int prefix) {
+    if (!strcmp(name, "manyan") || !bk_has_modules(dir)) return;   /* Manyan reads them itself */
+    int i = 0, n = (int)(sizeof bk_libraries / sizeof *bk_libraries);
+    while (i < n && strcmp(bk_libraries[i].checker, name)) i++;
+    if (i == n) {
+        fprintf(stderr, "manyan: %s has no library path: the modules of tlasm_modules are not visible to it\n", name);
+        return;
+    }
+    const char *flag = bk_libraries[i].flag, *variable = bk_libraries[i].variable;
+    char *library = tl_cat("%stlasm_modules", cli_tlasm_root(dir));
+    bk_note_dir(name, dir);
+    if (variable) {
+#if FORKS
+        if (!getenv(variable)) setenv(variable, library, 1);
+#endif
+        return;
+    }
+    int joined = flag[strlen(flag) - 1] == '=';
+    if (joined) {
+        if (!bk_library(dir)) return;   /* the user's TLA-Library stands */
+        if (strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
+    }
+    int at = bk_libraries[i].first ? 0 : prefix, added = joined ? 1 : 2, had = a->n;
+    for (int k = 0; k < added; k++) bk_push(a, "");
+    memmove(a->v + at + added, a->v + at, sizeof *a->v * (size_t)(had - at));
+    if (joined) a->v[at] = tl_cat("%s%s", flag, library);
+    else a->v[at] = cli_strdup(flag), a->v[at + 1] = library;
+}
+
 static int bk_run(int argc, char **argv) {
     if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
     char *name = cli_strdup(argv[2]), *version = strchr(name, '@');
@@ -4649,7 +4707,12 @@ static int bk_run(int argc, char **argv) {
         }
         tl_set(command, NULL, tl_string(at ? tl_cat("%.*s%s%s%s", (int)(at - w), w, exe, jars, at + 6) : w));
     }
-    BkArgs a = bk_translate(name, family, single && !family ? command : !single && run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
+    CliJson *words = single && !family ? command : !single && run && run->kind == 'a' ? run : NULL;
+    BkArgs a = bk_translate(name, family, words, argc - 3, argv + 3, tmp, &scan);
+    int prefix = 0;   /* the run's leading words, as bk_translate puts them first */
+    for (int i = 0; !family && words && i < words->n && words->v[i]->kind == 's' && words->v[i]->s[0] != '-' && !strchr(words->v[i]->s, '{'); i++) prefix++;
+    if (strcmp(name, "tlc")) bk_give_library(name, dir, &a, prefix);
+    if (library && bk_has_modules(dir)) bk_note_dir(name, dir);
     char *args[a.n + command->n + 7];
     int n = 0;
     if (single) {
