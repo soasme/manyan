@@ -417,6 +417,17 @@ MUTANTS = [
      '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
     ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
      '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
+    ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
+     '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu''', '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1 && false)) with
+          | none =>
+            let hu'''),
+    ("an instance's marked ENABLED named by a definition read in the values the atom binds, not in none", 'Manyanlib/Ref/Spec/Verdict.lean',
+     '    | none, some (xs, t) => markedAtom M ι κ defs [] xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow',
+     '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
+    ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
 ]
 
 def failing():
