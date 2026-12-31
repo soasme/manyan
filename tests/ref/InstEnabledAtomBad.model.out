@@ -1,0 +1,5 @@
+states 2
+init 1
+depth 2
+property Quant holds
+property Nested holds

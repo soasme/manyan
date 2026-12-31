@@ -1228,6 +1228,14 @@ the specification satisfies that formula, its atoms meaning what
 `atomIn` has them mean in the model. `WF_v(A)` and `SF_v(A)` are so read as TLAPS reads them
 (`enabled_iff`).
 
+Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, or named by a definition
+(`I!E`, `E == I!E`: `nameMark` follows a chain of names to it), `atomM` reads each part as `atomIn` does and
+the marked one through the twin of its action (`markedAtom`): `PropAtomM`, `propAtomM_den` and `model_property_holds_modelM`,
+`model_property_violated_modelM` say that of a property, and `InvM`, `invariantM_den` and `model_invariant_holdsM`,
+`model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`). Where such an atom is
+under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`). `tsemOk?` and
+the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
+
 `model_property_violated_model`: where `manyan-sem model` reports a property
 violated, of such a module with no constraints, its counterexample is a
 lasso of states that, in every such model, is a behavior of the
@@ -1242,8 +1250,7 @@ Not proved there yet:
 - An atom of a temporal formula TLA⁺ leaves open is not yet read as each
   value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
-  universe, nor an instance's `ENABLED` in an invariant (`atomIn` reads
-  only a property's atoms).
+  universe, nor an instance's `ENABLED` under a quantifier or in an operator's argument.
 - `ENABLED` in the next-state action of a module with a recursive operator or function
   (`recprimed/RecActionArg`, `PrimedEnabledRec`): `Core.enabled` needs `Kinds.flat`, which
   `flatOf` sets only of a module that has an `ENABLED` and no recursion. A recursive function's
