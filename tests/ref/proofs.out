@@ -1226,3 +1226,18 @@ assumption 1 proved as written
 assumption 2 proved as written
 RecursiveUnfixedDomain
 unknown: RECURSIVE R, whose fixed point is not shown to exist
+OnePointForms
+invariant Inv proved
+deadlock proved
+OnePointFormsBad
+invariant Inv proved
+deadlock proved
+OnePointNear
+invariant Inv not proved: CHOOSE v : v \in 0 .. 2 /\ v >= x is not of the fragment
+deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+OnePointAssume
+assumption 1 proved
+deadlock proved as written
+OnePointAssumeBad
+assumption 1 proved
+deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more

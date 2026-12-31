@@ -224,3 +224,21 @@ unknown: CASE among true arms of different values: that is the choice function's
 TRUE
 {{}, {1}}
 <a set or function not enumerated>
+TRUE
+FALSE
+TRUE
+TRUE
+TRUE
+TRUE
+FALSE
+5
+{1, 2}
+2
+8
+TRUE
+FALSE
+TRUE
+FALSE
+unknown: a quantifier or CHOOSE over all values
+unknown: a quantifier or CHOOSE over all values
+undefined: a Boolean operand that is not a Boolean

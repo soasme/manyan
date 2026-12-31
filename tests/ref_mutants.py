@@ -421,6 +421,14 @@ MUTANTS = [
      '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
     ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
      "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+    ("a module's definitions not read with a quantifier over all values written as its bounded form", 'Manyanlib/Check.lean',
+     'pure (m.rewriteForms, cfg)', 'pure (m, cfg)'),
+    ("an expression's quantifier over all values not written as its bounded form before it is evaluated", 'Main.lean',
+     'answer (Val.show <$> evalE e.rewriteForms)', 'answer (Val.show <$> evalE e)'),
+    ("a module's assumptions not read with a quantifier over all values written as its bounded form", 'Manyanlib/Ref/Spec/OnePoint.lean',
+     'assumes := m.assumes.map Expr.rewriteForms', 'assumes := m.assumes'),
+    ("an assumption written another way proved as written", 'Manyanlib/Ref/Spec/Report.lean',
+     'if (m₀.assumes ++ mods₀.flatMap (·.assumes)).any (·.same a) then', 'if true then'),
 ]
 
 def failing():

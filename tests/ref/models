@@ -325,3 +325,8 @@ RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
+OnePointForms
+OnePointFormsBad
+OnePointNear
+OnePointAssume
+OnePointAssumeBad
