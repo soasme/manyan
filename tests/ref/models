@@ -284,6 +284,9 @@ InstRec
 RecursiveUnfixedNot
 RecursiveUnfixedMany
 MutualFcn
+MutualFib
+MutualFcnBad
+MutualFcnFar
 FragLetFcn
 Bad
 KindsScope

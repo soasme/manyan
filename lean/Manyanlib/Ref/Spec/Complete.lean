@@ -2124,7 +2124,7 @@ theorem genStates_open {w : World} (n : _root_.Nat) {s0 : State} {ρ e us}
     · simp [unknown, throw, throwThe, MonadExceptOf.throw]
 
 /-- Of `ENABLED`, TLAPS's meaning: some next state the action allows. -/
-theorem sem_enabled {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+theorem sem_enabled (h : M.Axioms) {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {ι : _root_.String → U}
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2){ρ : Env} (hρ : ValsIn M ι Rs ρ)
     (a : Expr) (m : Moment U) :
@@ -2321,7 +2321,7 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       rw [ev]; rfl
     have hiff := enabled_iff mo (fun x => by rw [hd₀]; exact hwd x) (hv₀.trans hwv) hM hι hE₀ hΓw hs hρ cy
       (by rw [← enabledAt_core mo cy]; exact ev_enabled hst hen hl ev')
-    rw [sem_enabled mo hΓw hρ]
+    rw [sem_enabled hM mo hΓw hρ]
     rw [hmc]
     unfold ofProp
     split <;> rename_i hP

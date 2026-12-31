@@ -847,10 +847,10 @@ theorem defsRep_built (h : M.Axioms) {ι : _root_.String → U} {Γ : List (_roo
     have hgn : ((g1 ++ (x', ps, d) :: g2).map (·.1)).Nodup := by
       simpa only [List.map_append, List.map_cons, List.nodup_append] using hn'.1.2.1
     have hpost : x' ∉ post.map (·.1) := fun h => hn'.2.2 x' (by simp) x' h rfl
-    obtain ⟨f1, f2, n', y', γ, a, b, hg, hf1, hf2, hn1, hy1, h12, hnf, hyf1, hyf2, fa, fb, nro, fcl, hfc, hf1O, hf1R, hf2O, hf2R⟩ := fx
+    obtain ⟨f1, f2, n', y', γ, a, b, hg, hf1, hf2, hn1, hy1, h12, hnf, hyf1, hyf2, fa, fb, fcb, fcl, hfc1, hfc2, hf1O, hf1R, hf2O, hf2R⟩ := fx
     -- which of the two it is
-    have hwhich : ((x', ps, d) = (f1, [], fixFcn f2 n') ∧ g1 = [] ∧ g2 = [(f2, [], natRec f2 y' γ a b)]) ∨
-        ((x', ps, d) = (f2, [], natRec f2 y' γ a b) ∧ g1 = [(f1, [], fixFcn f2 n')] ∧ g2 = []) := by
+    have hwhich : ((x', ps, d) = (f1, [], fixFcn f2 n') ∧ g1 = [] ∧ g2 = [(f2, [], fixLit y' γ a b)]) ∨
+        ((x', ps, d) = (f2, [], fixLit y' γ a b) ∧ g1 = [(f1, [], fixFcn f2 n')] ∧ g2 = []) := by
       simp only [fixRunDefs] at hg
       rcases g1 with _ | ⟨u, g1⟩
       · simp only [List.nil_append, List.cons.injEq] at hg
@@ -867,11 +867,12 @@ theorem defsRep_built (h : M.Axioms) {ι : _root_.String → U} {Γ : List (_roo
     rcases hwhich with ⟨hqq, -, -⟩ | ⟨hqq, -, -⟩
     · simp only [Prod.mk.injEq] at hqq; obtain ⟨rfl, rfl, rfl⟩ := hqq
       refine .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨n', .name "Nat", .op "app" [.name f2, .name n'],
-        by rw [defsEnv_some hn hq]; rfl, ?_, fcl, hfc, hf1O, hf1R⟩))))))
+        by rw [defsEnv_some hn hq]; rfl, ?_, fcl, hfc1, hf1O, hf1R⟩))))))
       rw [(hfm rfl).1]
       exact congrArg some (congrArg Meaning.exp (funext fun m => ((hfm rfl).2 m).symm))
     · simp only [Prod.mk.injEq] at hqq; obtain ⟨rfl, rfl, rfl⟩ := hqq
-      refine .inr (.inr (.inr (.inr (.inr (.inl ⟨y', γ, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, nro, hf2O, hf2R⟩)))))
+      refine .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨y', .name "Nat", natIf y' γ a b,
+        by rw [defsEnv_some hn hq]; rfl, ?_, fcb, hfc2, hf2O, hf2R⟩))))))
       rw [(hfm rfl).1]
       exact congrArg some (congrArg Meaning.exp (funext fun m => ((hfm rfl).2 m).symm))
 

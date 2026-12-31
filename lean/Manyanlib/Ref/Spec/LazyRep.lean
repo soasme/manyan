@@ -1711,7 +1711,8 @@ theorem defsL?_lazyDefs (θ : Kinds) (O R : List _root_.String) (defs : List (_r
 theorem lazyDefs_facts {θ : Kinds} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs O R : List _root_.String}
     (mo : ModOk θ Γ defs vars S Rs) {w : World}
-    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (ι : _root_.String → U) :
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (ι : _root_.String → U)
+    (h : M.Axioms := by assumption) :
     (∀ p ∈ lazyDefs θ O R defs, p.1 ∈ defs.map (·.1)) ∧
     ∀ p ∈ lazyDefs θ O R defs, ∃ d' ρ₀ e, (([] : Env).lookup p.1 <|> w.defs.lookup p.1) = some (.expr d' ρ₀) ∧
       (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs).lookup p.1 = some (.exp e) := by

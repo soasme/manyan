@@ -1177,10 +1177,12 @@ theorem spanFrom_sound {ok : _root_.String × List _root_.String × Expr → Boo
         ∃ s, seen.reverse ++ l.take k = [s] ∧ fx s l[k] = true
   | _, [], _, k, hk, _ => by simp at hk
   | seen, r :: rest, h, k, hk, hm => by
-    simp only [spanFrom, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.all_eq_true] at h
+    simp only [spanFrom, Bool.and_eq_true] at h
     cases k with
     | zero =>
-      have h1 := h.1.resolve_left (by simp only [List.getElem_cons_zero] at hm; rw [mentions?_complete hm]; decide)
+      have hm' : mentions? r.1 body = true := mentions?_complete (by simpa using hm)
+      have h1 := h.1
+      simp only [hm', Bool.not_true, Bool.false_or, Bool.or_eq_true, List.all_eq_true] at h1
       rcases h1 with hall | hfx
       · refine .inl ⟨fun p hp => hall p (.tail _ hp), fun k' hk' => ?_⟩
         obtain rfl : k' = 0 := by omega
@@ -1216,7 +1218,9 @@ theorem spanOk?_sound {ok : _root_.String × List _root_.String × Expr → Bool
       · right
         have hlen := congrArg List.length hs
         simp only [List.reverse_nil, List.nil_append, List.length_take, List.length_singleton] at hlen
-        obtain rfl : j = 1 := by simp at hj; omega
+        simp only [List.reverse_nil, List.nil_append, List.length_take, List.length_singleton, List.length_cons] at hlen
+        simp only [List.length_cons] at hj
+        obtain rfl : j = 1 := by omega
         have : s = q := by simpa using hs.symm
         subst this
         exact ⟨rfl, hfx⟩
@@ -1341,6 +1345,111 @@ theorem fcnLit?_sound {θ : Kinds} {O R : List _root_.String} {d : Expr} (h : fc
       rw [mentions?_complete h'] at h6; cases h6⟩
   · cases h
 
+/-- Whether `e` is of `FixE`: integers, `y`, `+`, `-` and `*` of them, and `f[y - j]`, `1 <= j <= k`. -/
+def fixE? (f y : _root_.String) (k : _root_.Nat) : Expr → Bool
+  | .int _ => true
+  | .name z => z == y
+  | .op o [a, b] => (["+", "-", "*"].contains o && fixE? f y k a && fixE? f y k b) || isPred f y k (.op o [a, b])
+  | _ => false
+
+theorem fixE?_sound {f y : _root_.String} {k : _root_.Nat} : ∀ {e : Expr}, fixE? f y k e = true → FixE f y k e
+  | .int n, _ => .int n
+  | .name z, h => by simp only [fixE?, beq_iff_eq] at h; subst h; exact .name
+  | .op o [a, b], h => by
+    simp only [fixE?, Bool.or_eq_true, Bool.and_eq_true, List.contains_eq_any_beq, List.any_eq_true, beq_iff_eq] at h
+    rcases h with ⟨⟨⟨o', ho', rfl⟩, ha⟩, hb⟩ | hp
+    · exact .arith (by simpa using ho') (fixE?_sound ha) (fixE?_sound hb)
+    · obtain ⟨j, hj1, hjk, e⟩ := isPred_eq hp
+      simp only [Expr.op.injEq] at e
+      obtain ⟨rfl, e⟩ := e
+      rw [e]
+      exact .app hj1 hjk
+  | .bool _, h | .str _, h | .op _ [], h | .op _ [_], h | .op _ (_ :: _ :: _ :: _), h | .bind .., h | .lambda .., h
+    | .record _, h | .recordSet _, h | .except .., h | .letIn .., h | .case .., h => by simp [fixE?] at h
+
+/-- The names `n`, `f2` of `f1[n \in Nat] == f2[n]` that `fixFcn` writes. -/
+def fixFcnOf? : Expr → Option (_root_.String × _root_.String)
+  | .bind .fcn n (.name "Nat") (.op "app" [.name f2, .name n']) => if n == n' then some (n, f2) else none
+  | _ => none
+
+theorem fixFcnOf?_eq {d : Expr} {n f2 : _root_.String} (h : fixFcnOf? d = some (n, f2)) : d = fixFcn f2 n := by
+  unfold fixFcnOf? at h
+  split at h
+  · rename_i n0 f0 n'
+    split at h
+    · rename_i e
+      simp only [beq_iff_eq] at e
+      cases h; subst e; rfl
+    · cases h
+  · cases h
+
+/-- The parts `y`, the guard `γ`, `a` and `b` of `fixLit y γ a b`. -/
+def fixLitOf? : Expr → Option (_root_.String × NatGuard × Expr × Expr)
+  | .bind .fcn y (.name "Nat") (.op "IF" [gd, a, b]) => (natGuard? y gd).map fun γ => (y, γ, a, b)
+  | _ => none
+
+theorem fixLitOf?_eq {d : Expr} {y : _root_.String} {γ : NatGuard} {a b : Expr}
+    (h : fixLitOf? d = some (y, γ, a, b)) : d = fixLit y γ a b := by
+  unfold fixLitOf? at h
+  split at h
+  · rename_i y0 gd a0 b0
+    cases hg : natGuard? y0 gd with
+    | none => simp [hg] at h
+    | some γ0 =>
+      simp only [hg, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+      rw [natGuard?_eq hg]; rfl
+  · cases h
+
+/-- Whether `A` and `B` are `f1[n \in Nat] == f2[n]` and `f2[y \in Nat] == IF guard THEN a ELSE b` as `FixRun` asks. -/
+def fixPair? (θ : Kinds) (O R : List _root_.String) (A B : _root_.String × List _root_.String × Expr) : Bool :=
+  A.2.1.isEmpty && B.2.1.isEmpty &&
+  match fixFcnOf? A.2.2 with
+  | some (n, f2) =>
+    match fixLitOf? B.2.2 with
+    | some (y, γ, a, b) =>
+      f2 == B.1 && fcnLit? θ O R B.2.2 && fcnLit? θ O R A.2.2 && fixE? A.1 y 0 a && fixE? A.1 y γ.bound b &&
+        !decide (A.1 ∈ reserved) && !decide (B.1 ∈ reserved) && !decide (n ∈ reserved) && !decide (y ∈ reserved) &&
+        A.1 != B.1 && n != B.1 && y != A.1 && y != B.1 && θ.fcns A.1 && θ.fcns B.1 && decide (A.1 ∈ O) &&
+        decide (A.1 ∈ R) && decide (B.1 ∈ O) && decide (B.1 ∈ R)
+    | none => false
+  | none => false
+
+theorem fixPair?_sound {O R : List _root_.String} {A B : _root_.String × List _root_.String × Expr}
+    (h : fixPair? θ O R A B = true) : FixRun θ O R [A, B] := by
+  obtain ⟨f1, ps1, d1⟩ := A
+  obtain ⟨f2', ps2, d2⟩ := B
+  unfold fixPair? at h
+  simp only [Bool.and_eq_true, List.isEmpty_iff] at h
+  obtain ⟨⟨hp1, hp2⟩, h⟩ := h
+  subst hp1 hp2
+  cases hf : fixFcnOf? d1 with
+  | none => simp [hf] at h
+  | some nf =>
+    obtain ⟨n, f2⟩ := nf
+    simp only [hf] at h
+    cases hq : fixLitOf? d2 with
+    | none => simp [hq] at h
+    | some yab =>
+      obtain ⟨y, γ, a, b⟩ := yab
+      simp only [hq] at h
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_false_iff_not, bne_iff_ne, ne_eq,
+        decide_eq_true_eq] at h
+      obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hf2, hfl2⟩, hfl⟩, hfa⟩, hfb⟩, hr1⟩, hr2⟩, hr3⟩, hr4⟩, h12⟩, hnf⟩, hy1⟩, hy2⟩, hfc1⟩, hfc2⟩,
+        o1⟩, r1⟩, o2⟩, r2⟩ := h
+      subst hf2
+      have e1 := fixFcnOf?_eq hf
+      have e2 := fixLitOf?_eq hq
+      subst e1 e2
+      obtain ⟨y'', s, e, hd', fl⟩ := fcnLit?_sound hfl
+      simp only [fixFcn, Expr.bind.injEq, true_and] at hd'
+      obtain ⟨rfl, rfl, rfl⟩ := hd'
+      obtain ⟨y3, s3, e3, hd3, fl3⟩ := fcnLit?_sound hfl2
+      simp only [fixLit, Expr.bind.injEq, true_and] at hd3
+      obtain ⟨rfl, rfl, rfl⟩ := hd3
+      exact ⟨f1, f2, n, y, γ, a, b, rfl, hr1, hr2, hr3, hr4, h12, hnf, hy1, hy2, fixE?_sound hfa, fixE?_sound hfb, fl3, fl,
+        hfc1, hfc2, o1, r1, o2, r2⟩
+
 /-- Whether a definition is of the fragment: an operator of it, a set,
 `Nat`'s recursive function, a function kept unevaluated, or opaque. -/
 def defOk? (θ : Kinds) (defs : List (_root_.String × List _root_.String × Expr))
@@ -1365,18 +1474,42 @@ def modOk? (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_root_.
   defs.all (fun q => q.2.1.all fun p => !decide (p ∈ defs.map (·.1))) &&
   Rs.all (fun x => decide (x ∈ defs.map (·.1))) &&
   defs.all (defOk? θ defs S Rs) &&
-  spanOk? (fun x => θ.recs x && cyclic? (constEnv Γ ++ defsEnv defs) x) defs
+  spanOk? (fun p => !p.2.1.isEmpty && θ.recs p.1 && cyclic? (constEnv Γ ++ defsEnv defs) p.1) (fixPair? θ (opsOf defs S) Rs) defs
 
 theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (h : modOk? θ Γ defs vars S Rs = true) : ModOk θ Γ defs vars S Rs := by
   simp only [modOk?, defOk?, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, Bool.not_eq_true',
     decide_eq_false_iff_not, decide_eq_true_eq, List.isEmpty_iff] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨hv, hΓ⟩, hn⟩, hr⟩, hpa⟩, hRs⟩, hc⟩, hm⟩ := h
+  have hmm : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs,
+    (∃ q ∈ g, ∃ y ∈ g.flatMap (fun q : _root_.String × List _root_.String × Expr => [q.1]), Mentions y q.2.2) →
+      (∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true) ∨
+        FixRun θ (opsOf defs S) Rs g := by
+    intro g hg hrun
+    have hok1 : ∀ A B, fixPair? θ (opsOf defs S) Rs A B = true → A.2.1 = [] ∧ B.2.1 = [] := fun A B hAB => by
+      obtain ⟨f1, f2, n, y, γ, a, b, hg', -⟩ := fixPair?_sound hAB
+      simp only [fixRunDefs, List.cons.injEq, and_true] at hg'
+      rw [hg'.1, hg'.2]; exact ⟨rfl, rfl⟩
+    rcases span_runs (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2)
+      (fun p => (!p.2.1.isEmpty && θ.recs p.1 && cyclic? (constEnv Γ ++ defsEnv defs) p.1) = true)
+      (fun A B => fixPair? θ (opsOf defs S) Rs A B = true)
+      (fun A B hAB => by obtain ⟨h1, h2⟩ := hok1 A B hAB; simp [h1, h2])
+      (fun u v w huv hvw => by
+        obtain ⟨f1, f2, n, y, γ, a, b, hg1, -⟩ := fixPair?_sound huv
+        obtain ⟨f1', f2', n', y', γ', a', b', hg2, -⟩ := fixPair?_sound hvw
+        simp only [fixRunDefs, List.cons.injEq] at hg1 hg2
+        have := hg1.2.1.symm.trans hg2.1
+        simp [fixLit, natIf, fixFcn] at this)
+      defs (fun i j hj hij hm' => spanOk?_sound hm i j hj hij hm') g hg hrun with hall | ⟨A, B, rfl, hAB⟩
+    · left
+      intro q hq
+      have := hall q hq
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at this
+      exact ⟨this.1.1, this.1.2, this.2⟩
+    · right; exact fixPair?_sound hAB
   refine ⟨hv, fun p hp => ⟨(hΓ p hp).1.1.1, (hΓ p hp).1.1.2, groundCanon?_sound (hΓ p hp).1.2⟩, fun p hp => (hΓ p hp).2, hn,
     fun q hq => ⟨(hr q hq).1, fun p hp => (hr q hq).2 p hp⟩, hpa, hRs, fun q hq => ?_,
-    fun g hg hrun q hq => (runsBy_span _ _ (fun q => q.2.1 ≠ [] ∧
-      (θ.recs q.1 && cyclic? (constEnv Γ ++ defsEnv defs) q.1) = true) defs (spanOk?_sound hm) g hg hrun q hq).imp_right
-        Bool.and_eq_true_iff.1⟩
+    hmm⟩
   rcases hc q hq with (((⟨⟨⟨h1, hfo⟩, hsl⟩, h2⟩ | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨h1, h2⟩) |
     ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩
   · refine .inl ⟨?_, fun p hp => firstOrder?_sound (hfo p hp), parSets?_sound hsl, h2⟩
@@ -2086,6 +2219,15 @@ def recsOf (defs : List (_root_.String × List _root_.String × Expr)) : _root_.
   let spans := spanNames defs
   fun x => defs.any (fun q => q.1 == x && !q.2.1.isEmpty) && spans.contains x
 
+/-- The adjacent pairs of definitions that are written as `fixPair?` asks, but for what it checks of them. -/
+def fixShapes : List (_root_.String × List _root_.String × Expr) →
+    List ((_root_.String × List _root_.String × Expr) × (_root_.String × List _root_.String × Expr))
+  | A :: B :: rest =>
+    (if A.2.1.isEmpty && B.2.1.isEmpty && (match fixFcnOf? A.2.2 with
+        | some (_, f2) => f2 == B.1 && (fixLitOf? B.2.2).isSome
+        | none => false) then [(A, B)] else []) ++ fixShapes (B :: rest)
+  | _ => []
+
 /-- Each operator's parameters, whether each is an operator, and whether
 it is a set, its body a set expression but not `Core`: guessed again until
 no more become one, as one may through another. A parameter is an
@@ -2164,9 +2306,17 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
   let isFcn := fun (q : _root_.String × List _root_.String × Expr) => q.2.1.isEmpty && match q.2.2 with
     | .bind .fcn .. => true
     | _ => false
-  { θ with fcns := fun x => (defs.any fun q => q.1 == x && q.2.1.isEmpty && !core? θ O Rs q.2.2 && fcnLit? θ O Rs q.2.2) ||
+  let θ0 : Kinds := { θ with fcns := fun x => (defs.any fun q => q.1 == x && q.2.1.isEmpty && !core? θ O Rs q.2.2 && fcnLit? θ O Rs q.2.2) ||
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
+  -- and two functions that apply each other, `f1[n \in Nat] == f2[n]` before `f2[y \in Nat] == IF ...` (`fixPair?`),
+  -- each a function where both are (`FixRun`)
+  let cand := fixShapes defs
+  let θ1 : Kinds := { θ0 with fcns := fun x => θ0.fcns x || cand.any fun (A, B) => A.1 == x || B.1 == x }
+  let (S1, Rs1) := setsOf θ1 defs
+  let O1 := opsOf defs S1
+  let good := cand.filter fun (A, B) => fcnLit? θ1 O1 Rs1 A.2.2 && fcnLit? θ1 O1 Rs1 B.2.2
+  { θ0 with fcns := fun x => θ0.fcns x || good.any fun (A, B) => A.1 == x || B.1 == x }
 
 /-- Whether the definitions a module's claims reach have an `ENABLED` and no recursive function or operator:
 `ENABLED` is then of the fragment (`Core.enabled`, `Kinds.flat`). A recursive function no claim reaches is
@@ -2883,7 +3033,7 @@ def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Option Ref.Model) 
     | q :: post =>
       let l := q :: post
       match (List.range l.length).find? (fun k => mentions? (l.getD k q).1 q.2.2 &&
-          !((l.take (k + 1)).all fun p => !p.2.1.isEmpty && ok p.1)) with
+          !(((l.take (k + 1)).all fun p => !p.2.1.isEmpty && ok p.1) || (k == 1 && fixPair? θ O Rs (l.getD 0 q) (l.getD 1 q)))) with
       | some 0 => some s!"{q.1}, which mentions itself"
       | some k => some s!"{q.1}, which mentions {(l.getD k q).1} defined after it"
       | none => later post

@@ -2234,7 +2234,7 @@ theorem ClEnv.params {ρ : Env} {σ : Scope U} {τ : TScope U} {τo : TScope U}
       exact ClEnv.expr hc ih h1 h2
 
 /-- Arguments `stayArg?` accepts are neither `LAMBDA`s nor names that the scope reads as operators. -/
-theorem stay_args_plain {θ : Kinds} {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {c : Ctx} {ρ : Env}
+theorem stay_args_plain {θ : Kinds} {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hM : M.Axioms) {c : Ctx} {ρ : Env}
     {σ : Scope U} {τ : TScope U}
     (hc : ClEnv M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs T Mb ρ σ τ) {args : List Expr}
     (hs : ∀ a ∈ args, stayArg? c defs Mb ρ a = true) :
@@ -2273,7 +2273,7 @@ theorem stay_args_plain {θ : Kinds} {vars S Rs : List _root_.String} (mo : ModO
       simp only [hl, Option.any_some, List.isEmpty_iff] at hC
       subst hC
       have hm : (g, [], d') ∈ defs := mem_of_lookup hl
-      obtain ⟨-, Δ₀, hlk, -⟩ := mo.lookup_def hm (M.constScope ι Γ ++ M.preludeScope)
+      obtain ⟨-, Δ₀, hlk, -⟩ := mo.lookup_def hm (M.constScope ι Γ ++ M.preludeScope) hM
       obtain ⟨τb, -, hσ, -⟩ := hc.lookup_none hn
       rw [hσ, hlk] at hf; cases hf
 
@@ -2855,7 +2855,7 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
           have he := hent o ps body hm hTf hfl
           have hstay : ∀ a ∈ args, stayArg? (tie Oracle.exec w n) defs Mb ρ a = true := fun a ha =>
             List.all_eq_true.1 hargs a ha
-          have hplain := stay_args_plain mo hc hstay
+          have hplain := stay_args_plain mo hM hc hstay
           have hds : args.map (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) =
               args.map fun a => Def.expr a ρ := by
             refine List.map_congr_left fun a ha => ?_
@@ -3025,7 +3025,7 @@ def orderOk? (Ts : List _root_.String) : List _root_.String → List (_root_.Str
 `tscopeOf` gives them: no definition is a connective, and each found
 temporal uses only those found temporal before it. -/
 def worldOk? (defs : List (_root_.String × List _root_.String × Expr)) : Bool :=
-  connectives.all (fun o => !(defs.map (·.1)).contains o) && orderOk? (worldKinds P defs).1 [] defs
+  (connectives.all (fun o => !(defs.map (·.1)).contains o) && orderOk? (worldKinds P defs).1 [] defs) && !adjFix? defs
 
 theorem worldStep_sub {D st q} : (∀ z ∈ (worldStep P D st q).1, z = q.1 ∨ z ∈ st.1) ∧
     ∀ z ∈ (worldStep P D st q).2, z = q.1 ∨ z ∈ st.2 := by
@@ -3138,8 +3138,8 @@ theorem tbuilt_wscope (hn : (defs.map (·.1)).Nodup) (hwo : worldOk? P defs = tr
       (fun y => (defs.map (·.1)).contains y && !(worldKinds P defs).2.contains y) τ := by
   have hcn : ∀ o ∈ connectives, o ∉ defs.map (·.1) := fun o ho => by
     unfold worldOk? at hwo; simp only [Bool.and_eq_true, List.all_eq_true] at hwo
-    simpa using hwo.1 o ho
-  have hord := by unfold worldOk? at hwo; simp only [Bool.and_eq_true] at hwo; exact hwo.2
+    simpa using hwo.1.1 o ho
+  have hord := by unfold worldOk? at hwo; simp only [Bool.and_eq_true] at hwo; exact hwo.1.2
   induction h with
   | nil =>
     intro rest _
@@ -3311,8 +3311,12 @@ theorem tscopeOf_wscope {θ : Kinds} {Γ : List (_root_.String × Val)} {vars S 
     intro g hg hc q hq
     rw [hr] at hg
     obtain ⟨q', hq', y, hy, hu⟩ := hc
-    have := mo.hm g hg ⟨q', hq', y, by simpa using hy, hu.1⟩ q hq
-    exact ⟨this.1, this.2.1⟩
+    rcases mo.hm g hg ⟨q', hq', y, by simpa using hy, hu.1⟩ with this | fr
+    · exact ⟨(this q hq).1, (this q hq).2.1⟩
+    · unfold worldOk? at hwo
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwo
+      rw [fr.adj hg] at hwo
+      exact absurd hwo.2 (by simp)
   obtain ⟨h1, -, hW⟩ := tbuilt_wscope M ρ0 mo.hn hwo (tscopeOf_built M ρ0 defs hP) [] (by simp)
   exact ⟨hW, fun y hy => (h1 y (by simpa [worldKinds] using hy)).2⟩
 

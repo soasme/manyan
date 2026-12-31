@@ -1158,14 +1158,21 @@ module's own definitions take runs as `sem` does: each from a definition
 to one at or after it that it mentions is of operators each applying
 itself through the others (`spanOk?`, `cyclic?`; `built_scopeRec`), a
 run's operators the one function `knot` fixes (`tests/ref/MutualRecursive`,
-`LetRecursive`). Such an operator manyan-sem does not take for a
+`LetRecursive`), or a pair of functions, `f1[n \\in Nat] == f2[n]` before
+`f2[y \\in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`), `a` and `b` of integers,
+`y`, `+`, `-`, `*` and `f1[y - j]`, `1 <= j <= c` (`FixRun`, `fixPair?`): the run
+has a fixed point, the function `CHOOSE` picks where `f1` is applied only below
+`y` (`fixRun_exists`, `FixRun.lean`), and `Built.fix` binds both to it
+(`tests/ref/MutualFcn`, `MutualFib`; `MutualFcnBad` and `MutualFcnFar`, which
+no expansion computes, stay `unknown`). Such an operator manyan-sem does not take for a
 constant (`constLevel`), nor a call of one whose body names such an
 operator: what it means is fixed where expanding it ends, which reading
 it alone does not show. Read as written, through `EXTENDS`
 and `INSTANCE`, the theorems are of modules whose runs are each one unit
 (`scopeRec_flat`, `defined_seq`; `laterOk?`, `unitsLater?`), and recursive
-functions that apply each other are not of the fragment (`tlc/test202`,
-`tlc/test203`). An operator may take operators: a `LAMBDA` or the name
+functions that apply each other, but that pair, are not of the fragment (`tlc/test202`,
+`tlc/test203`); a module with that pair is proved, not proved as written, and
+the bridge of temporal formulas leaves it out (`adjFix?` in `worldOk?`). An operator may take operators: a `LAMBDA` or the name
 of one with no operator parameter, recursive or not, where the operator's
 parameter is one (`OpArg`, `OpArgRecursive`).
 

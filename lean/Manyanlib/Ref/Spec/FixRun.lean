@@ -204,10 +204,13 @@ theorem fixRun_fun (h : M.Axioms) {ρ : Scope U} (gd : GoodScope M ρ) {f y : _r
 /-- `f1[n \in Nat] == f2[n]`. -/
 def fixFcn (f2 n : _root_.String) : Expr := .bind .fcn n (.name "Nat") (.op "app" [.name f2, .name n])
 
+/-- `f2[y \in Nat] == IF guard THEN a ELSE b`, as a function the module writes down. -/
+def fixLit (y : _root_.String) (γ : NatGuard) (a b : Expr) : Expr := .bind .fcn y (.name "Nat") (natIf y γ a b)
+
 /-- The run `f1[n \in Nat] == f2[n]`, `f2[y \in Nat] == IF guard THEN a ELSE b`. -/
 def fixRunDefs (f1 f2 n y : _root_.String) (γ : NatGuard) (a b : Expr) :
     List (_root_.String × List _root_.String × Expr) :=
-  [(f1, [], fixFcn f2 n), (f2, [], natRec f2 y γ a b)]
+  [(f1, [], fixFcn f2 n), (f2, [], fixLit y γ a b)]
 
 theorem lookup_cons_ne {z x : _root_.String} (h : z ≠ x) (μ : Meaning U) (r : Scope U) :
     ((x, μ) :: r).lookup z = r.lookup z := by
@@ -239,32 +242,20 @@ theorem fixRun_exists (h : M.Axioms) {ρ : Scope U} (gd : GoodScope M ρ) {f1 f2
   have hself' : ("$self" : _root_.String) ∈ reserved := by simp [reserved]
   -- `f2` in any scope that reads `f1` as `F`
   have dnat : ∀ σ : Scope U, (∀ o ∈ coreOps, σ.lookup o = none) → σ.lookup "Nat" = none →
-      σ.lookup f1 = some (.exp F) → M.den σ (natRec f2 y γ a b) m = F m := by
+      σ.lookup f1 = some (.exp F) → M.den σ (fixLit y γ a b) m = F m := by
     intro σ l lN lf
     have hNat : M.den σ (.name "Nat") m = M.Nat := by simp [den, lN, free]
-    have hbody : ∀ f u, M.den ((y, Meaning.exp fun _ => u) :: ("$self", Meaning.exp fun _ => f) :: σ)
-        (.letIn f2 [] (.name "$self") (natIf y γ a b)) m = M.fixGv ρ f1 y γ a b F u m := fun f u => by
-      have e1 : M.den ((y, Meaning.exp fun _ => u) :: ("$self", Meaning.exp fun _ => f) :: σ) (.name "$self") =
-          fun _ => f := by
-        rw [den, lookup_cons_ne (hself "$self" hself').2.2.2 _ _]
-        simp [List.lookup]
-      rw [den]
-      simp only [List.isEmpty_nil, ↓reduceIte, e1]
+    have hbody : ∀ u, M.den ((y, Meaning.exp fun _ => u) :: σ) (natIf y γ a b) m = M.fixGv ρ f1 y γ a b F u m := fun u => by
       refine fixGv_den gd hf1 hy hyf1 fa fb (fun o ho => ?_) ?_ ?_ m
-      · have := hself o (reserved_of_core ho)
-        rw [lookup_cons_ne this.2.1, lookup_cons_ne (by rintro rfl; exact hy (reserved_of_core ho)),
-          lookup_cons_ne (core_ne_self ho)]
+      · rw [lookup_cons_ne (by rintro rfl; exact hy (reserved_of_core ho))]
         exact l o ho
-      · rw [lookup_cons_ne h12, lookup_cons_ne hyf1.symm, lookup_cons_ne (hself "$self" hself').1.symm]; exact lf
-      · rw [lookup_cons_ne hyf2]; simp [List.lookup]
-    have hD : M.den σ (natRec f2 y γ a b) m = M.Choice fun f => M.eq f (M.Fcn M.Nat fun u =>
-        M.den ((y, Meaning.exp fun _ => u) :: ("$self", Meaning.exp fun _ => f) :: σ)
-          (.letIn f2 [] (.name "$self") (natIf y γ a b)) m) := by
-      unfold natRec; rw [den]; simp only [hNat]
+      · rw [lookup_cons_ne hyf1.symm]; exact lf
+      · simp [List.lookup]
+    have hD : M.den σ (fixLit y γ a b) m = M.Fcn M.Nat fun u => M.den ((y, Meaning.exp fun _ => u) :: σ) (natIf y γ a b) m := by
+      unfold fixLit; rw [den]; simp only [hNat]
     rw [hD]
     simp only [hbody]
-    rw [← hFA m]
-    exact holds_eq.1 (M.chooseI (fun f => M.eq f (F m)) (F m) (holds_eq.2 rfl))
+    exact (hFA m).symm
   rcases i with _ | _ | i
   · -- `f2`
     simp only [Nat.zero_lt_succ, ↓reduceIte, List.getElem?_cons_zero, Option.map_some, Meaning.at, Option.getD_some]
@@ -386,8 +377,8 @@ theorem knotBody_at_exp (M : Model U) (ρ : Scope U) {g1 g2 : List (_root_.Strin
 def FixRun (θ : Kinds) (O R : List _root_.String) (g : List (_root_.String × List _root_.String × Expr)) : Prop :=
   ∃ (f1 f2 n y : _root_.String) (γ : NatGuard) (a b : Expr), g = fixRunDefs f1 f2 n y γ a b ∧
     f1 ∉ reserved ∧ f2 ∉ reserved ∧ n ∉ reserved ∧ y ∉ reserved ∧ f1 ≠ f2 ∧ n ≠ f2 ∧ y ≠ f1 ∧ y ≠ f2 ∧
-    FixE f1 y 0 a ∧ FixE f1 y γ.bound b ∧ NatRecOk θ O R f2 y γ a b ∧
-    FcnLit θ O R n (.name "Nat") (.op "app" [.name f2, .name n]) ∧ θ.fcns f1 = true ∧
+    FixE f1 y 0 a ∧ FixE f1 y γ.bound b ∧ FcnLit θ O R y (.name "Nat") (natIf y γ a b) ∧
+    FcnLit θ O R n (.name "Nat") (.op "app" [.name f2, .name n]) ∧ θ.fcns f1 = true ∧ θ.fcns f2 = true ∧
     f1 ∈ O ∧ f1 ∈ R ∧ f2 ∈ O ∧ f2 ∈ R
 
 theorem FixRun.data {θ : Kinds} {O R : List _root_.String} {g : List (_root_.String × List _root_.String × Expr)}
@@ -537,5 +528,46 @@ theorem span_runs {τ : Type v} (d : τ → List _root_.String) (m : _root_.Stri
       · rcases edge k (by omega) hk with ⟨-, hb⟩ | hf
         · exact hb
         · exact absurd ⟨k, by omega, hk, hf⟩ hex
+
+/-- Whether a definition without parameters, `f1[n \in Nat] == f2[n]`, is followed by `f2[y \in Nat] == IF ...`:
+the shape of a run `FixRun` asks of. -/
+def adjFix? : List (_root_.String × List _root_.String × Expr) → Bool
+  | A :: B :: rest => (A.2.1.isEmpty && B.2.1.isEmpty && (match A.2.2, B.2.2 with
+      | .bind .fcn n (.name "Nat") (.op "app" [.name f2, .name n']),
+        .bind .fcn _ (.name "Nat") (.op "IF" [_, _, _]) => n == n' && f2 == B.1
+      | _, _ => false)) || adjFix? (B :: rest)
+  | _ => false
+
+theorem adjFix?_of_at {A B : _root_.String × List _root_.String × Expr} (hA : A.2.1.isEmpty = true) (hB : B.2.1.isEmpty = true)
+    (hs : (match A.2.2, B.2.2 with
+      | .bind .fcn n (.name "Nat") (.op "app" [.name f2, .name n']),
+        .bind .fcn _ (.name "Nat") (.op "IF" [_, _, _]) => n == n' && f2 == B.1
+      | _, _ => false) = true) :
+    ∀ (defs : List (_root_.String × List _root_.String × Expr)) (s : _root_.Nat), defs[s]? = some A → defs[s + 1]? = some B →
+      adjFix? defs = true
+  | [], s, h, _ => by simp at h
+  | [_], s, _, h => by simp at h
+  | C :: D :: rest, s, h1, h2 => by
+    cases s with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at h1
+      simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq, Nat.zero_add] at h2
+      subst h1 h2
+      simp [adjFix?, hA, hB, hs]
+    | succ s =>
+      have := adjFix?_of_at hA hB hs (D :: rest) s (by simpa using h1) (by simpa using h2)
+      simp [adjFix?, this]
+
+theorem FixRun.adj {θ : Kinds} {O R : List _root_.String} {g : List (_root_.String × List _root_.String × Expr)}
+    (fr : FixRun θ O R g) {d : (_root_.String × List _root_.String × Expr) → List _root_.String}
+    {m : _root_.String → (_root_.String × List _root_.String × Expr) → Prop}
+    {defs : List (_root_.String × List _root_.String × Expr)} (hg : g ∈ runsBy d m defs) : adjFix? defs = true := by
+  obtain ⟨s, hs, -⟩ := runsBy_conn d m defs g hg
+  obtain ⟨f1, f2, n, y, γ, a, b, rfl, -⟩ := fr
+  have h0 := hs 0 (by simp [fixRunDefs])
+  have h1 := hs 1 (by simp [fixRunDefs])
+  simp only [fixRunDefs, Nat.add_zero] at h0 h1
+  exact adjFix?_of_at (A := (f1, [], fixFcn f2 n)) (B := (f2, [], fixLit y γ a b)) rfl rfl
+    (by simp [fixFcn, fixLit, natIf]) defs s (by simpa using h0) (by simpa using h1)
 
 end Manyanlib.Ref.Spec.Model
