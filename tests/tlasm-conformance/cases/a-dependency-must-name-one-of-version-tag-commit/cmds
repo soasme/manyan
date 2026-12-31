@@ -1,0 +1,14 @@
+sh cp $CASE/variants/0.json tlasm.json
+fail lock
+sh cp $CASE/variants/1.json tlasm.json
+fail lock
+sh cp $CASE/variants/2.json tlasm.json
+fail lock
+sh cp $CASE/variants/3.json tlasm.json
+fail lock
+sh cp $CASE/variants/4.json tlasm.json
+fail lock
+sh cp $CASE/variants/5.json tlasm.json
+fail lock
+sh cp $CASE/variants/6.json tlasm.json
+fail lock

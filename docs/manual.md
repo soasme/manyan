@@ -1184,7 +1184,8 @@ Not supported, by decision, each for the reason given:
 - the checks of temporal properties during the search on a state space
   without end: TLC makes them at its progress reports, by the clock, the
   first a few seconds in; Manyan by the states, at the first level of the
-  search by which 1024 are expanded and at each four times as many (an
+  search by which 1024 are expanded, then once 2^20 are and at each four
+  times as many (an
   evaluation error in a property from 2^16, each time they double; a
   property's `PrintT` prints at each of those), so the
   two stop at other states, with other counts and traces, but a model gives

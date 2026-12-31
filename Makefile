@@ -39,12 +39,14 @@ OBJDIR = .obj
 # in place at upstream commits, so tests/tla_jar.py assembles it from parts
 # at fixed URLs, each pinned by checksum: Central's snapshot of the commit
 # (TLC's classes; kept until 2027-03-27, 90 days from its timestamp) and the
-# libraries the release's jar bundles, from the commit's lib/.
+# libraries the release's jar bundles, from the commit's lib/. A part may name
+# several URLs, A|B=SHA256, tried in turn: Central refuses some networks, and
+# tlaplus-mc-standalone mirrors the snapshot's bytes.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
 TLA_REV = 52a6ba2d8259ab43c365cc525d4f36e4da2986c9
 TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
 TLA_PARTS = \
-  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261227.015413-151.jar=80ad3e6dc574d27d7596f3ac53fe973ffcb34c16d0199906856b09304ccf6060 \
+  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261227.015413-151.jar|https://github.com/soasme/tlaplus-mc-standalone/releases/download/tla2tools-20261227.015413-151/tla2tools-1.8.0-20261227.015413-151.jar=80ad3e6dc574d27d7596f3ac53fe973ffcb34c16d0199906856b09304ccf6060 \
   $(TLA_LIB)/gson/gson-2.14.0.jar=2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f \
   $(TLA_LIB)/javax.mail/mailapi-1.6.8.jar=7e48062979926440efc304514035bff83199d9fbb34470fbc6355f0827755914 \
   $(TLA_LIB)/javax.mail/smtp-1.6.8.jar=a4279756e05745caf682e89079516056d2be4fd4199590a508e498a4e8da9379 \
@@ -128,7 +130,7 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs
+test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs test-workers
 
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
@@ -198,6 +200,7 @@ $(OBJDIR)/fuzz-ir: tests/fuzz_ir.c $(SRC) $(HDR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all tests/fuzz_ir.c $(LIB_SRC) $(LDLIBS) -o $@
 
 fuzz-ir: $(OBJDIR)/fuzz-ir
+	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir tests/fuzz_ir/*
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-ir $(RUNS) $(SEED)
 
 # tlasm's parsers of the manifest and the lockfile on the seeds of
@@ -361,6 +364,11 @@ test-mcp: manyan
 test-tlasm: manyan $(COMMUNITY)
 	python3 tests/tlasm.py ./manyan --community $(COMMUNITY)
 
+# A tlasm client's conformance suite, run on Manyan's own (tests/tlasm-conformance/README.md).
+.PHONY: test-tlasm-conformance
+test-tlasm-conformance: manyan
+	MANYAN=$(abspath manyan) tests/tlasm-conformance/run.sh tests/tlasm-conformance/adapters/manyan
+
 test-tlasm-net: manyan
 	python3 tests/tlasm.py ./manyan --net
 
@@ -510,8 +518,11 @@ test-specs: manyan
 	python3 specs/test_check.py ./manyan
 	python3 specs/check.py ./manyan
 
+# TLC with a thread stack of 16 MB: specs/init-enum's RECURSIVE counter is
+# deep, and with the default stack TLC overflows on it in a quarter to half
+# of the runs, the JIT's state deciding (#1984).
 test-specs-tlc: manyan $(TLA_JAR) $(COMMUNITY)
-	python3 specs/check.py ./manyan --tlc "$(TLC)"
+	python3 specs/check.py ./manyan --tlc "$(JAVA) -Xss16m -XX:+UseParallelGC -cp $(TLC_CP) tlc2.TLC"
 
 # Also the models named MCSlow*: minutes each, in TLC and in Manyan.
 test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
@@ -520,7 +531,7 @@ test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
 tla-tools: $(TLA_JAR) $(COMMUNITY)
 $(TLA_JAR):
 	mkdir -p $(dir $@)
-	python3 tests/tla_jar.py $@.tmp $(TLA_PARTS)
+	python3 tests/tla_jar.py $@.tmp $(foreach part,$(TLA_PARTS),'$(part)')
 	mv $@.tmp $@
 
 # FTLC (https://ftlc.sh), a second compiler, with plugins that analyse the
@@ -983,6 +994,10 @@ test-docs:
 
 test-tmpdirs:
 	python3 tests/tmpdirs_runner.py
+
+# The runners size what they run at once by the memory there is, a cgroup's too.
+test-workers:
+	python3 tests/workers_runner.py
 
 clean:
 	rm -f manyan libmanyan.so libmanyan.dylib javascript/manyan.mjs javascript/manyan.wasm

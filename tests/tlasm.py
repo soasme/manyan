@@ -935,7 +935,8 @@ def installed_record(manyan, base):
 
 
 def kept_link_and_mode(manyan, base):
-    """A rewritten manifest keeps its symlink and its permissions."""
+    """A rewritten manifest or lock keeps its symlink and its permissions
+    (F3)."""
     base.mkdir()
     lib = Repo(base, "lib")
     lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
@@ -948,6 +949,39 @@ def kept_link_and_mode(manyan, base):
     check((p.dir / "tlasm.json").is_symlink(), "the manifest's symlink was replaced")
     check(json.loads(shared.read_text())["dependencies"], "the shared manifest was not written")
     check(shared.stat().st_mode & 0o7777 == 0o600, f"the manifest's mode: {oct(shared.stat().st_mode)}")
+    lock = base / "shared.lock"
+    shutil.move(p.dir / "tlasm.lock", lock)
+    lock.chmod(0o600)
+    (p.dir / "tlasm.lock").symlink_to("../shared.lock")
+    had = lock.read_bytes()
+    lib.commit({"Lib.tla": module("Lib", "A == 1")}, "v2.0.0")
+    p.manifest({"lib": {"git": lib.url, "version": "^2.0.0"}})
+    p.run("-sync")
+    check((p.dir / "tlasm.lock").is_symlink(), "the lock's symlink was replaced")
+    check(lock.read_bytes() != had, "the shared lock was not written")
+    check(lock.stat().st_mode & 0o7777 == 0o600, f"the lock's mode: {oct(lock.stat().st_mode)}")
+
+
+def written_form(manyan, base):
+    """A control character is rewritten as \\u00xx in lowercase hex (F3), and
+    requirements in another order leave the lock as it is (F11)."""
+    base.mkdir()
+    for name in "a", "b":
+        Repo(base, name).commit({f"{name.title()}.tla": module(name.title())}, "v1.0.0", name=name)
+    deps = {n: {"git": f"file://{base}/{n}.git", "version": "^1.0.0"} for n in ("a", "b")}
+    p = Project(manyan, base, "p")
+    (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"a": deps["a"]}, "note": "x\x1by"}))
+    p.run("-add", deps["b"]["git"])
+    written = (p.dir / "tlasm.json").read_bytes()
+    check(rb"x\u001by" in written, f"the control character was written as {written}")
+    lock = (p.dir / "tlasm.lock").read_bytes()
+    manifest = p.read("tlasm.json")
+    manifest["dependencies"] = dict(reversed(list(manifest["dependencies"].items())))
+    check(list(manifest["dependencies"]) == ["b", "a"], f"not reordered: {manifest}")
+    (p.dir / "tlasm.json").write_text(json.dumps(manifest))
+    p.run("-sync", "-locked")
+    p.run("-sync")
+    check((p.dir / "tlasm.lock").read_bytes() == lock, "reordered dependencies rewrote the lock")
 
 
 def pinned_order(manyan, base):
@@ -1707,7 +1741,7 @@ def main():
         standard_example(tmp)
         if args.impl != "c":
             use_shim(args.impl, tmp)
-        tests = [packages, sync, recased, at_once, unreadable, tag_and_range, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, failed_read, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
+        tests = [packages, sync, recased, at_once, unreadable, tag_and_range, undeletable, linked_modules, shared_name, failed_rename, numbers, full_disk, failed_read, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, written_form, malformed, refused, standard_name, models, dev_dependencies, package_files, installed_record, other_hands, ssh_sources, lock_without_packages, workspaces, wrong_types, own_modules, forge]
         unknown = set(args.only or []) - {t.__name__ for t in tests}
         check(not unknown, f"no test {' '.join(sorted(unknown))}: there are {' '.join(t.__name__ for t in tests)}")
         for test in tests:
