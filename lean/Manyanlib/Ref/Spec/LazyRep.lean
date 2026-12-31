@@ -483,6 +483,61 @@ theorem KRep.eq (h : M.Axioms) (hι : M.Fresh ι) {K k d d' : _root_.Nat} {a b :
         obtain ⟨-, rq⟩ := step p hp true (hall _ (List.mem_map_of_mem hp))
         exact holds_eq.2 ((holds_eq.1 ((holds_of_rep rq).2 rfl)))
 
+/-- `[f EXCEPT ![k] = e]` of a record or a tuple ref has written out, whose values are an `LRep` of depth `d`, and a value `e` that is
+a `Rep` wherever it is read, whatever `@` is bound to. -/
+theorem KRep.update (h : M.Axioms) (hι : M.Fresh ι) {K n d : _root_.Nat} {σ : St} {ρ : Env} {e : Expr} {E : U → U}
+    (hE : ∀ (old : Val) (u : U) (r : Val), part ((tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e) = .ok r → Rep M ι r (E u))
+    {k : Val} (gk : Ground k) (wk : M.Wf ι k) {v r : Val} {F : U}
+    (rf : KRep M ι w K d v F) (ev : (tie Oracle.exec w n).update σ ρ v [k] e = .ok r) :
+    KRep M ι w K d r (M.update F [M.ofVal ι k] E) := by
+  obtain ⟨g, rfl, hkeys, hF, hD, hv⟩ := rf
+  rw [Ctx.update] at ev
+  change Val.fcn <$> g.mapM (updStep (tie Oracle.exec w n) σ ρ k [] e) = .ok r at ev
+  obtain ⟨g', eg', ev⟩ := bind_ok (show (g.mapM (updStep (tie Oracle.exec w n) σ ρ k [] e) >>= fun g' => pure (Val.fcn g')) = .ok r
+    from ev)
+  cases ev
+  obtain ⟨hlen, hst⟩ := mapM_getElem eg'
+  have hupd : M.update F [M.ofVal ι k] E = M.except F (M.ofVal ι k) (E (M.fapply F (M.ofVal ι k))) := rfl
+  have step : ∀ i (hi : i < g.length), (g'[i]'(hlen ▸ hi)).1 = g[i].1 ∧
+      LRep M ι w K d (g'[i]'(hlen ▸ hi)).2 (M.fapply (M.update F [M.ofVal ι k] E) (M.ofVal ι g[i].1)) := fun i hi => by
+    have hgi := hst i hi
+    unfold updStep at hgi
+    obtain ⟨b, eb, hgi⟩ := bind_ok hgi
+    have gq := hkeys _ (List.getElem_mem hi)
+    have hb := eq_sound h hι w n gk gq.1 wk gq.2 eb
+    have haD : M.holds (M.mem (M.ofVal ι g[i].1) (M.DOMAIN F)) := by
+      rw [hD, holds_mem_enum h]; exact List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) (List.getElem_mem hi)
+    rw [hupd, fapply_except h haD]
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hgi
+      rw [← hgi]
+      refine ⟨rfl, ?_⟩
+      rw [cond_neg (fun e' => absurd (hb.2 (holds_eq.1 e').symm) Bool.false_ne_true)]
+      exact hv _ (List.getElem_mem hi)
+    · simp only [↓reduceIte] at hgi
+      obtain ⟨r', er', hgi⟩ := bind_ok hgi
+      simp only [pure, Except.pure, Except.ok.injEq] at hgi
+      rw [← hgi]
+      have ek : M.ofVal ι k = M.ofVal ι g[i].1 := hb.1 rfl
+      refine ⟨rfl, ?_⟩
+      rw [cond_pos (holds_eq.2 ek.symm)]
+      rw [Ctx.update] at er'
+      exact .ground (hE _ (M.fapply F (M.ofVal ι k)) r' er')
+  have hkg : g'.map Prod.fst = g.map Prod.fst :=
+    List.ext_getElem (by simp [hlen]) fun i h1 h2 => by simpa using (step i (by simpa using h2)).1
+  have hkg' : (g'.map fun p => M.ofVal ι p.1) = g.map fun p => M.ofVal ι p.1 := by
+    rw [show (fun p : Val × Val => M.ofVal ι p.1) = M.ofVal ι ∘ Prod.fst from rfl, ← List.map_map, hkg, List.map_map]
+  refine ⟨g', rfl, fun p hp => ?_, ?_, ?_, fun p hp => ?_⟩
+  · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+    have hi' : i < g.length := hlen ▸ hi
+    rw [(step i hi').1]; exact hkeys _ (List.getElem_mem hi')
+  · rw [hupd]; unfold except; exact h.fcnIsAFcn _ _
+  · rw [hupd]; unfold except; rw [DOMAIN_Fcn h, hD, hkg']
+  · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+    have hi' : i < g.length := hlen ▸ hi
+    rw [(step i hi').1]
+    exact (step i hi').2
+
 /-- `[x \in S |-> body]` ref keeps unevaluated over a set it does not enumerate, whatever its body
 is: where `ihB` says the body's value at each argument is an `LRep` (as `fcn_lazyRep` has it of a
 `Core` body, `Rep`). -/

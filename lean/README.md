@@ -1310,8 +1310,9 @@ or set ref keeps unevaluated (`tests/ref`):
   (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`) is read as two tuples (`KRep.eq`). A record or a tuple the module defines of such
   elements (`R == [f |-> Id, g |-> Sq]`, `T == <<Id, Sq>>`; `lazyDefsK`, which `lazyE?` finds at `1000 + k` in `Ls` for elements of
   depth `k`, `defsKRep_of_check`, `KRep`) is applied (`R.f[3]`, `T[2]`, `DOMAIN R.f`, `lazyE_keyed_rep`) and compared with a record
-  or a tuple (`kOp?`, `KRep.eq`), `FcnLazyRcd`. Open: `[R EXCEPT !.f = e]` of such a record, whose `@`-bound value is no `Rep`
-  (`FcnLazyRcd` assumption 4); a record that holds a record. The violated half
+  or a tuple (`kOp?`, `KRep.eq`), `FcnLazyRcd`; and `[R EXCEPT !.f = e]` of one, for a key and a value `e` of the fragment, which does not
+  mention `@` (`keyedF?`, `KRep.update`): ref binds `@` to the old element, a function kept unevaluated, which is no `Rep`, so `EnvRep.hideVal`
+  binds it, a name of `R`, without a claim of its value (`FcnLazyRcd` assumption 4). Open: a record that holds a record. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.

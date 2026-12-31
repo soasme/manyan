@@ -312,7 +312,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
 -- A record or a tuple a module defines, whose elements are functions kept unevaluated (`KRep`), applied and read through its name.
 #assert_axioms Spec.Model.KRep.canon Spec.Model.KRep.app Spec.Model.record_krep Spec.Model.tuple_krep Spec.Model.lazyE_keyed_rep
-#assert_axioms Spec.Model.defsKRep_of_check Spec.Model.defsLRep_lazyDefs Spec.Model.LRep.eq_any Spec.Model.KRep.eq Spec.Model.kOp_krep
+#assert_axioms Spec.Model.defsKRep_of_check Spec.Model.defsLRep_lazyDefs Spec.Model.LRep.eq_any Spec.Model.KRep.eq Spec.Model.kOp_krep Spec.Model.KRep.update Spec.Model.keyedF_krep
 -- The same where the assumption calls an operator whose arguments are functions kept unevaluated (`At(Id, 3) = 3`, `At(f, k) == f[k]`):
 -- the operators `lazyOps` lists, each read at the depths its body reads (`opL?`), are `OpsLRep` by induction over the list,
 -- from the operator's meaning in the module's scope (`ModOk.lookup_op`).

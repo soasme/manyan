@@ -144,12 +144,18 @@ def recordAt? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String 
   | .record fs => fs.all (fun fe => lazyBL? θ O R Ls d fe.2) && core? θ O R a
   | _ => false
 
-/-- `f[a]` of a record or a tuple the module defines, whose elements are of depth `d`, which `Ls` has as `1000 + d`: ref's value
-of `f` is a function written out, `KRep` has it. -/
+/-- A record or a tuple the module defines, whose elements are of depth `d`, which `Ls` has as `1000 + d`, or `[f EXCEPT ![k] = e]` of
+one, for a key `k` of the fragment and a value `e` of it, where `@` is none of the names it reads: ref's value is a function written out,
+`KRep` has it. -/
+def keyedF? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (d : _root_.Nat) : Expr → Bool
+  | .name x => Ls.any fun p => p.1 == x && p.2 == 1000 + d
+  | .except (.name x) [([k], e)] =>
+    (Ls.any fun p => p.1 == x && p.2 == 1000 + d) && core? θ O R k && core? θ O ("@" :: R) e && !O.contains "@"
+  | _ => false
+
+/-- `f[a]` of such a function `f` and an argument of the fragment. -/
 def keyedAt? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (d : _root_.Nat) (f a : Expr) : Bool :=
-  (match f with
-    | .name x => Ls.any fun p => p.1 == x && p.2 == 1000 + d
-    | _ => false) && core? θ O R a
+  keyedF? θ O R Ls d f && core? θ O R a
 
 /-- An operator the walk reads at a call: its name, how it reads each argument (`0`: an expression of the fragment, `k + 1`:
 an expression read at depth `k`), and the depth of its value. -/
@@ -670,8 +676,63 @@ theorem kOp_krep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × 
       · simp [keyShape?, ho] at hl
     | _ => simp [keyShape?] at hl
 
-/-- `f[a]` of what `keyedAt?` reads, `f` a record or a tuple the module defines: ref's value is the element at `a`, an `LRep` of
-depth `d`. -/
+/-- Where ref evaluates a function `keyedF?` reads, a record or a tuple the module defines or an `EXCEPT` of one, its value is a `KRep`. -/
+theorem keyedF_krep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)} {d n K N : _root_.Nat}
+    {O R : List _root_.String}
+    {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    (hD : ∀ p ∈ Ls, ∀ n σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ ρ (.name p.1) = .ok v →
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+    {f : Expr} {v : Val} (hnK : n ≤ K) (hKN : K ≤ N) (hf : keyedF? θ O R Ls d f = true)
+    (ev : (tie Oracle.exec w n).ev σ ρ f = .ok v) : KRep M ι w K d v (M.den ρ' f m) := by
+  have byName : ∀ (x : _root_.String) (n : _root_.Nat) (v : Val), n ≤ K → (Ls.any fun p => p.1 == x && p.2 == 1000 + d) = true →
+      (tie Oracle.exec w n).ev σ ρ (.name x) = .ok v → KRep M ι w K d v (M.den ρ' (.name x) m) := by
+    intro x n v hn hx ev
+    obtain ⟨p, hp, hx⟩ := List.any_eq_true.1 hx
+    simp only [Bool.and_eq_true, beq_iff_eq] at hx
+    obtain ⟨rfl, hp2⟩ := hx
+    have := (hD p hp n σ m hn hs v ev).2 (by omega)
+    rwa [hp2, show 1000 + d - 1000 = d by omega] at this
+  cases f with
+  | name x => exact byName x n v hnK hf ev
+  | except g us =>
+    cases g with
+    | name x =>
+      obtain ⟨k, e, rfl⟩ : ∃ k e, us = [([k], e)] := by
+        rcases us with _ | ⟨⟨path, e⟩, _ | ⟨_, _⟩⟩ <;> try simp [keyedF?] at hf
+        rcases path with _ | ⟨k, _ | ⟨_, _⟩⟩ <;> try simp [keyedF?] at hf
+        exact ⟨k, e, rfl⟩
+      simp only [keyedF?, Bool.and_eq_true, Bool.not_eq_true'] at hf
+      obtain ⟨⟨⟨hx, hk⟩, he⟩, hO⟩ := hf
+      obtain ⟨j, v₁, rfl, e5, rfl⟩ := ev_eval ev
+      refine KRep.canon h ?_
+      simp only [Ctx.eval] at e5
+      obtain ⟨F, eF, ev'⟩ := bind_ok e5
+      obtain ⟨F₀, eF₀, ef⟩ := bind_ok eF
+      have rF := byName x j F₀ (by omega) hx eF₀
+      rw [rF.force] at ef; cases ef
+      rw [List.foldlM_cons] at ev'
+      obtain ⟨F', e1, ev'⟩ := bind_ok ev'
+      obtain ⟨ks, eks, e1⟩ := bind_ok e1
+      obtain ⟨vk, ek, rfl⟩ := mapM_one eks
+      simp only [List.foldlM_nil] at ev'
+      cases ev'
+      have rk := ev_sound h hι hw hv hE hs hr (by omega) (core?_sound hk) ek
+      have hE0 : ∀ (old : Val) (u : U) (r : Val), part ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) e) = .ok r →
+          Rep M ι r (M.den (("@", .exp fun _ => u) :: ρ') e m) := fun old u r er => by
+        have hxr : "@" ∉ reserved := by decide
+        have hOa : "@" ∉ O := by simpa using hO
+        have hr' := EnvRep.hideVal (x := "@") (v := old) (u := fun _ => u) hxr hOa hr
+        exact ev_sound h hι hw hv hE hs hr' (by omega) (core?_sound he) (soft_ok er)
+      have hrel : M.den ρ' (.except (.name x) [([k], e)]) m =
+          M.update (M.den ρ' (.name x) m) [M.ofVal ι vk] (fun old => M.den (("@", .exp fun _ => old) :: ρ') e m) := by
+        simp only [den, denUpdates_eq, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil, rk.2.2]
+      rw [hrel]
+      exact KRep.update h hι (n := j) (E := fun old => M.den (("@", .exp fun _ => old) :: ρ') e m) hE0 rk.1 rk.2.1 rF e1
+    | _ => simp [keyedF?] at hf
+  | _ => simp [keyedF?] at hf
+
+/-- `f[a]` of what `keyedAt?` reads, `f` a record or a tuple the module defines, or an `EXCEPT` of one: ref's value is the element at
+`a`, an `LRep` of depth `d`. -/
 theorem lazyE_keyed_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)} {d n K N : _root_.Nat}
     (hd : d < 500) {O R : List _root_.String}
     {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
@@ -679,18 +740,15 @@ theorem lazyE_keyed_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Str
       DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     {f a : Expr} {v : Val} (hnK : n ≤ K) (hKN : K ≤ N) (ht : keyedAt? θ O R Ls d f a = true)
     (ev : (tie Oracle.exec w n).ev σ ρ (.op "app" [f, a]) = .ok v) : LRep M ι w K d v (M.den ρ' (.op "app" [f, a]) m) := by
-  obtain ⟨x, rfl⟩ : ∃ x, f = .name x := by
-    unfold keyedAt? at ht; split at ht <;> simp_all
-  simp only [keyedAt?, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at ht
-  obtain ⟨⟨p, hp, hp1, hp2⟩, ca⟩ := ht
-  subst hp1
+  simp only [keyedAt?, Bool.and_eq_true] at ht
+  obtain ⟨hf, ca⟩ := ht
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   refine LRep.canon h ?_
   have ⟨l1, l2⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
   have hl : (tie Oracle.exec w j).lookup ρ "app" = none := by rw [lookup_eq, hw, l1]
   simp only [Ctx.eval] at e5
   rw [den_coreOp (show "app" ∈ coreOps by decide) l2]
-  rcases op_shape (tie Oracle.exec w j) (σ := σ) (args := [.name p.1, a]) hl (by decide) with
+  rcases op_shape (tie Oracle.exec w j) (σ := σ) (args := [f, a]) hl (by decide) with
     e1 | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
   rotate_left
   · exact absurd h' (by decide)
@@ -702,10 +760,7 @@ theorem lazyE_keyed_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Str
   have e4 : (tie Oracle.exec w j).app vf va = .ok v₀ := by rw [← e3]; unfold Ctx.strict Ctx.strict2; rfl
   have ra := ev_sound h hι hw hv hE hs hr (by omega) (core?_sound ca) ea
   simp only [List.map_cons, List.map_nil]
-  have rf : KRep M ι w K d vf (M.den ρ' (.name p.1) m) := by
-    have := (hD p hp j σ m (by omega) hs vf ef).2 (by omega)
-    rwa [hp2, show 1000 + d - 1000 = d by omega] at this
-  exact KRep.app h hι rf ra e4
+  exact KRep.app h hι (keyedF_krep hw hv hE h hι hs hr hD (by omega) hKN hf ef) ra e4
 
 /-- Where ref evaluates an expression `lazyE?` accepts, at depth `n`, its value is an `LRep` of depth `d`, standing
 for the expression's meaning, in every model; the definitions it names (`Ls`) are as `hD` has them. -/
