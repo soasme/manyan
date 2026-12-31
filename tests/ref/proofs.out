@@ -1218,3 +1218,13 @@ assumption 1 proved as written
 assumption 2 proved as written
 RecursiveUnfixedDomain
 unknown: RECURSIVE R, whose fixed point is not shown to exist
+ExceptPart
+invariant Tuple proved as written
+invariant Record proved as written
+invariant FcnSet proved as written
+invariant RecSet proved as written
+invariant Fcn proved as written
+invariant Kept proved as written
+invariant Other proved as written
+invariant AtOld not proved: <<{n} \X {2}>> is not of the fragment
+invariant Filter not proved: <<{n} \X {2}>> is not of the fragment

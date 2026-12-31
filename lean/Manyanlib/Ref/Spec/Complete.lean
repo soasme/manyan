@@ -381,7 +381,7 @@ theorem PartE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : S
     rw [hw, (hr.lookup_core (show "<<>>" ∈ coreOps by decide)).1] at hl
     rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
   | record _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
-  | fcn _ _ _ _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
+  | fcn _ _ _ _ | except _ _ _ _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
 
 omit h hι hv hE in
 /-- A set of set expressions names no variable. -/
@@ -460,7 +460,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         (rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg)
     | ite => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | recordSet | filter => simp [Gen.var] at hg
-    | unionMap | unionEnum | unionSet _ | domMap | domFcn | mapApp | tupleApp | recApp => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
+    | unionMap | unionEnum | unionSet _ | domMap | domFcn | mapApp | tupleApp | recApp | exceptApp => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | prime => rw [viaOp (by simp [reserved]) (by decide) (by decide)] at hg; cases hg
     | letIn | letSet | letOp => simp [Gen.var] at hg
     | @call _ _ f args _ hargs hsets hnames hlam hka hfR =>
@@ -620,6 +620,7 @@ theorem target_M_set {cr : _root_.String → U} {n} {s : Option State} {m : _roo
     | mapApp h1 h2 c1 c2 hs ca => unfold Gen.target at hg; exact viaVar (.mapApp h1 h2 c1 c2 hs ca) hg
     | tupleApp cbs ca => unfold Gen.target at hg; exact viaVar (.tupleApp cbs ca) hg
     | recApp cfs ca => unfold Gen.target at hg; exact viaVar (.recApp cfs ca) hg
+    | exceptApp cf ck cc hpl ca => unfold Gen.target at hg; exact viaVar (.exceptApp cf ck cc hpl ca) hg
     | letIn hx hR cd cb =>
       simp only [Gen.target, List.isEmpty_nil, ↓reduceIte] at hg
       rw [den]; exact target_M_set fuel _ x (by omega) (.expr hx hR cd hr hr) cb hg

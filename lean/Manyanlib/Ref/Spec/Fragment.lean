@@ -395,6 +395,18 @@ def OpArgOk (θ : Kinds) (R : List _root_.String) : Expr → Prop
   | .name g => g ∉ reserved ∧ g ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] ∧ g ∉ R ∧ θ.sets g = false
   | _ => False
 
+/-- The operators `plain` reads: ref evaluates each from the values of its arguments alone. -/
+def plainOps : List _root_.String :=
+  ["{}", "<<>>", "+", "-", "*", "..", "\\cup", "\\cap", "\\", "\\div", "%", "DOMAIN", "UNION", "Len"]
+
+/-- An expression of names, literals and `plainOps`: one that evaluates the same where `@` is bound to a value and
+where it is not, as long as it does not name `@`. -/
+def plain : Expr → Bool
+  | .bool _ | .int _ | .str _ => true
+  | .name x => x != "@"
+  | .op o args => decide (o ∈ plainOps) && args.attach.all fun ⟨a, _⟩ => plain a
+  | _ => false
+
 /-- The names ref's `EXCEPT` binds in the function it makes. -/
 def exceptNames : List _root_.String := ["$k", "$v", "$f"]
 
@@ -497,6 +509,9 @@ inductive PartE (θ : Kinds) : List _root_.String → List _root_.String → Exp
   | record {O R} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, SetE θ O R fe.2) → PartE θ O R (.record fs)
   | fcn {O R} {x : _root_.String} {s body : Expr} : x ∉ reserved → x ∉ R → Core θ O R s → SetE θ O R body →
       PartE θ O R (.bind .fcn x s body)
+  /-- `[f EXCEPT ![k] = c]` of one of them, `c` a set expression that does not name `@`. -/
+  | except {O R} {f k c : Expr} : PartE θ O R f → Core θ O R k → SetE θ O R c → plain c = true →
+      PartE θ O R (.except f [([k], c)])
 
 /-- The tuples, records and functions of set expressions, compared: `PartE`, or a function `[x \in S |-> e]`
 of set expressions `S` and `e` that ref keeps unevaluated where `S` is a set it does not enumerate (`Nat`,
@@ -575,6 +590,8 @@ inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr
       SetE θ O R (.op "app" [.record fs, a])
   | tupleApp {O R} {bs : List Expr} {a : Expr} : (∀ b ∈ bs, SetE θ O R b) → Core θ O R a →
       SetE θ O R (.op "app" [.op "<<>>" bs, a])
+  | exceptApp {O R} {f k c a : Expr} : PartE θ O R f → Core θ O R k → SetE θ O R c → plain c = true → Core θ O R a →
+      SetE θ O R (.op "app" [.except f [([k], c)], a])
   | prime {O R e} : SetE θ O R e → SetE θ O R (.op "'" [e])
   | letIn {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → Core θ O R d → SetE θ O R body →
       SetE θ O R (.letIn x [] d body)
@@ -1533,6 +1550,15 @@ theorem den_pred_op2 {k f x} {ρ ρ' : Scope U} {o : _root_.String} {e₁ e₂ :
       · exact hn₂
 
 omit h in
+/-- `[g EXCEPT ![kk] = cc]` means the same where its parts do. -/
+theorem den_except1 {ρ ρ' : Scope U} {g kk cc : Expr} (hg : M.den ρ g = M.den ρ' g) (hk : M.den ρ kk = M.den ρ' kk)
+    (hc : ∀ u, M.den (("@", .exp fun _ => u) :: ρ) cc = M.den (("@", .exp fun _ => u) :: ρ') cc) :
+    M.den ρ (.except g [([kk], cc)]) = M.den ρ' (.except g [([kk], cc)]) := by
+  rw [den, den, denUpdates_eq, denUpdates_eq, hg]
+  simp only [List.map_cons, List.map_nil, hk, hc]
+
+set_option maxHeartbeats 400000 in
+omit h in
 mutual
 /-- Where `f` is applied only at `x - 1`, its meaning reads of `f` only
 its value there. -/
@@ -1794,6 +1820,13 @@ theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) 
   | .tupleApp cbs ca =>
     exact den_pred_op2 a hp (fun h' => den_pred_op a h' (fun hps e he => den_pred_set (cbs e he) (hps e he) a)
       fun e he => (cbs e he).not_lambda) (fun h' => den_pred ca h' a) nofun ca.not_lambda
+  | .exceptApp cf ck cc _ ca =>
+    exact den_pred_op2 a hp (fun h' => by
+      cases h' with
+      | except h1 h2 hg hk hv =>
+        exact den_except1 (den_pred_part cf hg a) (den_pred ck (hk _ (.head _) _ (.head _)) a)
+          fun u => den_pred_set cc (hv _ (.head _)) (a.cons _ h1 h2 (by decide) (by decide)))
+      (fun h' => den_pred ca h' a) nofun ca.not_lambda
   | .name .. | .nat | .int | .string => cases hp with | name h1 h2 => rw [den, den, a.other _ h1 h2]
   | .subset ca | .seq ca => exact den_pred_op1 a hp (fun h' => den_pred_set ca h' a) ca.not_lambda
   | .funSet ca cb =>
@@ -1920,6 +1953,11 @@ theorem den_pred_part {O R : List _root_.String} {e : Expr} (cp : PartE θ O R e
       have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
         fun u => den_pred_set cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
       rw [den, den]; simp only [hS, hB]
+  | @PartE.except _ _ _ _ kk cc cf ck cv _ =>
+    cases hp with
+    | except h1 h2 hg hk hv =>
+      exact den_except1 (den_pred_part cf hg a) (den_pred ck (hk _ (.head _) kk (.head _)) a)
+        fun u => den_pred_set cv (hv _ (.head _)) (a.cons _ h1 h2 (by decide) (by decide))
 
 /-- So does a tuple's, a record's or a function's of set expressions, or one kept unevaluated. -/
 theorem den_pred_partL {O R : List _root_.String} {e : Expr} (cp : PartL θ O R e) {k f x} (hp : PredOnly f x k e)
@@ -2677,7 +2715,7 @@ theorem const_den_part {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : 
       rw [den_coreOp (by decide) t2, den_coreOp (by decide) t2]
       congr 1
       exact List.map_congr_left fun b hb => const_den_set n' hr (cbs b hb) (hk.2 b hb) m₁ m₂
-  | record _ | fcn _ _ _ _ => cases n <;> simp [Ctx.constLevel] at hk
+  | record _ | fcn _ _ _ _ | except _ _ _ _ => cases n <;> simp [Ctx.constLevel] at hk
 termination_by (n, 2)
 
 /-- So does one kept unevaluated too. -/
@@ -2827,6 +2865,9 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
     obtain ⟨l1, -⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
     cases n <;> simp [Ctx.constLevel, lookup_eq, hw, l1] at hk
   | n + 1, hk, .recApp .. =>
+    obtain ⟨l1, -⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
+    cases n <;> simp [Ctx.constLevel, lookup_eq, hw, l1] at hk
+  | n + 1, hk, .exceptApp .. =>
     obtain ⟨l1, -⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
     cases n <;> simp [Ctx.constLevel, lookup_eq, hw, l1] at hk
   | n + 1, hk, .tupleApp cbs ca =>
