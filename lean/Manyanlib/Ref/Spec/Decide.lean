@@ -1428,14 +1428,46 @@ theorem propAtomOk?_sound {O R vars : List _root_.String} {defs : List (_root_.S
     · cases h
   · cases h
 
+/-- Whether `o` applied to `args`, with `ρ` bound, is of `PropAtomK.call`: `o` is a definition of parameters, one for each
+argument, whose body is an instance's marked `ENABLED`, its twin and arguments of the fragment. -/
+def propCallOk? (θ : Kinds) (O R vars : List _root_.String)
+    (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) (o : _root_.String) (args : List Expr) : Bool :=
+  (ρ.lookup o).isNone && match defs.lookup o with
+  | some (ps, .op "ENABLED" [y]) => !ps.isEmpty && ps.length == args.length && args.all (core? θ O R) &&
+      match enabledMarks y with
+      | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
+          !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING"])
+      | none => false
+  | _ => false
+
+theorem propCallOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
+    {ρ : Env} {o : _root_.String} {args : List Expr} (k : _root_.Nat)
+    (h : propCallOk? θ O R vars defs ρ o args = true) : PropAtomK θ O R vars defs k ρ (.op o args) := by
+  unfold propCallOk? at h
+  simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+  obtain ⟨hρ, h⟩ := h
+  split at h
+  · rename_i ps y hl
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, beq_iff_eq, List.all_eq_true] at h
+    obtain ⟨⟨⟨hps, hlen⟩, hargs⟩, h⟩ := h
+    split at h
+    · rename_i xs t hm
+      simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      exact .call hρ (mem_of_lookup hl) hm hps hlen (core?_sound h.1)
+        (fun a ha => core?_sound (hargs a ha))
+        fun p hp => ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
+    · cases h
+  · cases h
+
 /-- Whether a property's atom, evaluated with `ρ`, is of `PropAtomK`, through `k` names of definitions. -/
 def propAtomKOk? (θ : Kinds) (O R vars : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Env → Expr → Bool
   | k, ρ, e => propAtomOk? θ O R vars defs ρ e || match h : e with
   | .op "~" [a] => propAtomKOk? θ O R vars defs k ρ a
   | .op "<=>" [a, b] => propAtomKOk? θ O R vars defs k ρ a && propAtomKOk? θ O R vars defs k ρ b
-  | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && propAtomKOk? θ O R vars defs k ρ a &&
-      propAtomKOk? θ O R vars defs k ρ b
+  | .op o [a, b] => ((o == "/\\" || o == "\\/" || o == "=>") && propAtomKOk? θ O R vars defs k ρ a &&
+      propAtomKOk? θ O R vars defs k ρ b) || propCallOk? θ O R vars defs ρ o [a, b]
+  | .op o args => propCallOk? θ O R vars defs ρ o args
   | .name y => (ρ.lookup y).isNone && match k, defs.lookup y with
     | k + 1, some ([], d) => propAtomKOk? θ O R vars defs k [] d
     | _, _ => false
@@ -1469,9 +1501,13 @@ theorem propAtomKOk?_sound_of {O R vars : List _root_.String} {defs : List (_roo
       simp only [Bool.and_eq_true] at h
       exact .iff (ih (by simp at he; omega) h.1) (ih (by simp at he; omega) h.2)
     · rename_i o a b _
-      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨ho, ha⟩, hb⟩ := h
-      exact .conn (by rcases ho with (h | h) | h <;> simp [h]) (ih (by simp at he; omega) ha) (ih (by simp at he; omega) hb)
+      rcases Bool.or_eq_true_iff.1 h with h | h
+      · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨ho, ha⟩, hb⟩ := h
+        exact .conn (by rcases ho with (h | h) | h <;> simp [h]) (ih (by simp at he; omega) ha) (ih (by simp at he; omega) hb)
+      · exact propCallOk?_sound k h
+    · rename_i o args _ _ _ _
+      exact propCallOk?_sound k h
     · rename_i y _
       exact nm ρ y h
     · cases h
