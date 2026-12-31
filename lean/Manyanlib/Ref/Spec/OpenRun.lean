@@ -461,7 +461,7 @@ theorem whileBy_violated_model {Γ : List (_root_.String × Val)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀))) (hk₀ : k₀ + 1000 ≤ θ.depth)
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : BoxOk θ (opsOf defs S) Rs md w)
@@ -503,7 +503,7 @@ theorem whileBy_violated_model {Γ : List (_root_.String × Val)}
       fun e he => (rs i).2.2 i (by omega) e he,
       fun e he => (by rw [hcon] at he; cases he), fun e he => (by rw [hacon] at he; cases he)⟩, ?_, ?_⟩
   · refine Ltl.sat_mono (I := evalAtoms md.atom) (M.ofState ι) _ hfc (fun a ha i pos hp => ?_) hfair
-    exact propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw (ok i) (ok (i + 1))
+    exact propAtom_holds mo hc hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw (ok i) (ok (i + 1))
       ⟨⟨ha.1, ha.1.wf hM hι ha.2.1⟩, ha.2.2⟩ hp
   · intro Q hQ
     rw [whileBy_congr (fun b => parts_tsem hM hι mo hΓw hwd hwv hE hf (fun a ha => ⟨(aF a ha).2.2, by rw [(aF a ha).1]; rfl⟩) htf b)
@@ -528,7 +528,7 @@ theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀))) (hk₀ : k₀ + 1000 ≤ θ.depth)
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : BoxOk θ (opsOf defs S) Rs md w)
@@ -542,7 +542,7 @@ theorem whilePlus_violated_model {Γ : List (_root_.String × Val)}
       (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ∧
       ¬ M.WhilePlus vars (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
         (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs) f g b) := by
-  obtain ⟨hj, hn⟩ := whileBy_violated_model mo hc hwd hwv hu hst hen hd₀ hv₀ hst₀ hen₀ hi hb hck hok
+  obtain ⟨hj, hn⟩ := whileBy_violated_model mo hc hwd hwv hu hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hi hb hck hok
   exact ⟨hj, fun hfc V M hM ι hι hΓw => by
     obtain ⟨h1, h2, h3, h4⟩ := hn hfc V M hM ι hι hΓw
     exact ⟨h1, h2, h3, (not_congr (whilePlus_iff (Φ := M.tsem (M.constScope ι Γ) defs f)
@@ -556,7 +556,7 @@ theorem tWhile_violated_model {Γ : List (_root_.String × Val)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀))) (hk₀ : k₀ + 1000 ≤ θ.depth)
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : BoxOk θ (opsOf defs S) Rs md w)
@@ -570,7 +570,7 @@ theorem tWhile_violated_model {Γ : List (_root_.String × Val)}
       (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ∧
       ¬ M.tden (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
         (M.tscopeOf (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) defs) (.op "-+->" [f, g]) b) := by
-  obtain ⟨hj, hn⟩ := whileBy_violated_model mo hc hwd hwv hu hst hen hd₀ hv₀ hst₀ hen₀ hi hb hck hok
+  obtain ⟨hj, hn⟩ := whileBy_violated_model mo hc hwd hwv hu hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hi hb hck hok
   exact ⟨hj, fun hfc V M hM ι hι hΓw => by
     obtain ⟨h1, h2, h3, h4⟩ := hn hfc V M hM ι hι hΓw
     exact ⟨h1, h2, h3, (not_congr (tdenWhile_iff (tscopeOf_while (M := M) ι mo (whileOk?_tsem hok).1)
@@ -587,7 +587,7 @@ theorem property_tsem_model {Γ : List (_root_.String × Val)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀))) (hk₀ : k₀ + 1000 ≤ θ.depth)
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none)
     (hk : ∀ e ∈ md.constraints, InvE θ (opsOf defs S) Rs defs e) (hak : ∀ e ∈ md.actionConstraints, InvE θ (opsOf defs S) Rs defs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
@@ -612,7 +612,7 @@ theorem property_tsem_model {Γ : List (_root_.String × Val)}
     · exact ⟨_, hf, fun _ _ _ hz => hz⟩
   refine ⟨G, Z, hGZ, fun hfc V M hM ι hι hΓw b hb0 hbs hfair => ?_⟩
   have hE := hb.enabledOk hM hι (by rw [hwv]; exact mo.hv)
-  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hd₀ hv₀ hst₀ hen₀ hk hak hM hι hE hΓw
+  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hk hak hM hι hE hΓw
   obtain ⟨run, h0, hs, hrun⟩ := behavior_run mo hc hwd hwv hu hi hb hin
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hE hΓw hkM hakM hb0 hbs
   have hbr : b = fun k => M.ofState ι (run k) := funext fun k => (hrun k).2
@@ -627,7 +627,7 @@ theorem property_tsem_model {Γ : List (_root_.String × Val)}
       (M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨b j, b (j + 1), false⟩) ↔ pos = true)
     have hm : M.moment ι (run j) (run (j + 1)) = ⟨b j, b (j + 1), false⟩ := by
       rw [(hrun j).2, (hrun (j + 1)).2]; rfl
-    rw [ev, ← hm, propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw (hrun j).1 (hrun (j + 1)).1 ⟨⟨ha2, ha2.wf hM hι hap⟩, ca⟩ ev]
+    rw [ev, ← hm, propAtom_holds mo hc hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw (hrun j).1 (hrun (j + 1)).1 ⟨⟨ha2, ha2.wf hM hι hap⟩, ca⟩ ev]
     cases v <;> cases pos <;> simp
   -- the `CASE`s the search read leave no value open at any moment of the behavior
   have hCalm : CalmIn M ι Γ defs md.c (AtomOkP θ (opsOf defs S) Rs vars defs) Z b := by
@@ -675,7 +675,7 @@ theorem model_whilePlus_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
   exact fun V M hM ι hι => whilePlus_holds_model (modOk?_sound hok) hc hwd hv hu hi hb h hck hwk V M hM ι hι
     ((modOk?_sound hok).wf hM hι)
 
@@ -700,7 +700,7 @@ theorem model_tWhile_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.ro
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
   exact fun V M hM ι hι => tWhile_holds_model (modOk?_sound hok) hc hwd hv hu hi hb h hck hwk V M hM ι hι
     ((modOk?_sound hok).wf hM hι)
 
@@ -733,8 +733,8 @@ theorem model_whilePlus_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
-  obtain ⟨hj, hn⟩ := whilePlus_violated_model (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hi hb hck hwk
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
+  obtain ⟨hj, hn⟩ := whilePlus_violated_model (modOk?_sound hok) hc hwd hv hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hi hb hck hwk
   exact ⟨hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
@@ -763,8 +763,8 @@ theorem model_tWhile_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
-  obtain ⟨hj, hn⟩ := tWhile_violated_model (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hi hb hck hwk
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
+  obtain ⟨hj, hn⟩ := tWhile_violated_model (modOk?_sound hok) hc hwd hv hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hi hb hck hwk
   exact ⟨hj, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
@@ -798,9 +798,9 @@ theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
   have mo := modOk?_sound hok
-  obtain ⟨G', Z, hG', k⟩ := property_tsem_model mo hc hwd hv' hu hst hen hd''.symm hv''.symm rfl hen₁ hk hak hi hb hp ht
+  obtain ⟨G', Z, hG', k⟩ := property_tsem_model mo hc hwd hv' hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hk hak hi hb hp ht
   -- `toLtl` writes the same formula with each `CASE` taken to leave no value open
   have hle := toLtl_mono (c := md.c) (Z₁ := Z) (Z₂ := Calm.assumed) (fun _ _ _ _ => rfl) [] false g 0 G' hG'
   rw [hG] at hle; cases hle
@@ -833,9 +833,9 @@ theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
   have mo := modOk?_sound hok
-  obtain ⟨G', Z, hG', k⟩ := property_tsem_model mo hc hwd hv' hu hst hen hd''.symm hv''.symm rfl hen₁ hk hak hi hb hp ht
+  obtain ⟨G', Z, hG', k⟩ := property_tsem_model mo hc hwd hv' hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hk hak hi hb hp ht
   -- `toLtl` writes the same formula with each `CASE` taken to leave no value open
   have hle := toLtl_mono (c := md.c) (Z₁ := Z) (Z₂ := Calm.assumed) (fun _ _ _ _ => rfl) [] false g 0 G' hG'
   rw [hG] at hle; cases hle

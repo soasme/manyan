@@ -3441,7 +3441,7 @@ theorem model_property_holds_tsem {θ : Kinds} {m : Module} {cfg : Config} (h3 :
     (hn ha V M hM ι hι b hb0 hbs).2 ((foldl_and_sat _ _).2 ⟨?_, hfair⟩)⟩
   have hcalm := (hn ha V M hM ι hι b hb0 hbs).1
   rw [hc] at hf hb hcalm
-  exact (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hf hb b hcalm).2 (by simpa using ht)
+  exact (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (modOk?_sound hok).depth (by rw [hv]; exact (modOk?_sound hok).hv)) hf hb b hcalm).2 (by simpa using ht)
 
 /-- Where `ref model` reports a property holds, of a configuration with a
 `SPECIFICATION` and as `model_property_holds_tsem` asks, and `tsemOk?`
@@ -3479,7 +3479,7 @@ theorem model_property_holds_spec {θ : Kinds} {m : Module} {cfg : Config} (h3 :
   refine ⟨e, f, Z, hxe, hf, fun ha hb hS V M hM ι hι b hb0 hbs hsb => hn ha hb V M hM ι hι b hb0 hbs fun g hg => ?_⟩
   have hF' := hF
   rw [hc] at hF' hS
-  have hFs := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hF' hS b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hsb)
+  have hFs := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (modOk?_sound hok).depth (by rw [hv]; exact (modOk?_sound hok).hv)) hF' hS b (CalmIn.never _ _ _ _ _ _ _)).2 (by simpa using hsb)
   obtain ⟨p, hp, G, hG, hgG⟩ := hmem g hg
   exact conjuncts_sat G (tlcParts_sat [] (.name s) 0 hps hF hFs p hp G hG) g hgG
 
@@ -3521,7 +3521,7 @@ theorem model_property_violated_tsem {θ : Kinds} {m : Module} {cfg : Config} (h
   rw [foldl_and_sat] at hsat
   refine ⟨h0, hs, hsat.2, fun ht => ?_⟩
   rw [hc] at hf hb hcalm
-  have := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) hf hb _ hcalm).1 hsat.1
+  have := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (modOk?_sound hok).depth (by rw [hv]; exact (modOk?_sound hok).hv)) hf hb _ hcalm).1 hsat.1
   simp only [Bool.false_eq_true, iff_false] at this
   exact this ht
 
@@ -3557,9 +3557,9 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := property_violated_model_init (modOk?_sound hok) hc hwd hv hcon hacon
-    hst hen hd''.symm hv''.symm rfl hen₁ hi hb h hx
+    hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hi hb h hx
   obtain ⟨parts, hparts, hinit, hbox, hfair⟩ := mkModel_spec hmd hs
   obtain ⟨ps, hps, hpok⟩ := specParts_ok hparts
   obtain ⟨F, hF, hconv⟩ := tlcParts_conv.{u} [] (.name s) 0 hps fun p hp => (hpok p hp).imp fun _ h => h.1
@@ -3569,7 +3569,7 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
   rw [foldl_and_sat] at hsat
   rw [hc] at hf he hF hS hcalm
   have bridge := fun {pos e f Z} (h : toLtl (tie Oracle.exec w' n) [] pos e 0 Z = .ok f) hb b hZ =>
-    toLtl_tsem (pos := pos) (e := e) hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (by rw [hv]; exact (modOk?_sound hok).hv)) h hb b hZ
+    toLtl_tsem (pos := pos) (e := e) hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (mkModel_enabledOk hmd hc hM hι (modOk?_sound hok).depth (by rw [hv]; exact (modOk?_sound hok).hv)) h hb b hZ
   simp only [initPlain?, Bool.and_eq_true, List.all_eq_true] at hpl
   -- an atom of the initial predicate or an action reads as `sem` does
   have plain : ∀ {e' : Expr}, marksFree e' = true → ∀ μ,

@@ -747,6 +747,8 @@ none applies, are not read); its constants, of values with nothing kept unevalua
 are named apart from them. -/
 structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Prop where
+  /-- The depth `ENABLED` is searched at is within that of the environments (`Kinds.depth`). -/
+  depth : fuel + 1000 ≤ θ.depth
   hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars
   hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
   /-- Each constant's functions have arguments `=` finds apart: every model has it (`ModOk.wf`). -/

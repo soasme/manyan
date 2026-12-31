@@ -107,7 +107,7 @@ def domLazy (e : Expr) : String :=
       | .ok v, .ok v' =>
         if v.code == v'.code then
           Spec.Model.claim (Spec.Model.model_domain_same.{0} (θ := Spec.Model.letKinds e) (s := .name n) (b := b)
-            (by simpa using hx.1)) "proved"
+            (Spec.Model.letKinds_depth e) (by simpa using hx.1)) "proved"
         else "not proved: not of the fragment"
       | .error (.undef _), _ => "not proved: manyan-sem leaves it open"
       | _, _ => open_
@@ -134,7 +134,7 @@ def proofLine (s : String) : String :=
         match ha : evalE e₁, hb : evalE e₂ with
         | .ok a, .ok b =>
           match hr : (world .exec {}).eq a b with
-          | .ok _ => Spec.Model.claim (Spec.Model.model_same.{0} h₁ h₂ ha hb hr) "proved"
+          | .ok _ => Spec.Model.claim (Spec.Model.model_same.{0} (θ := θ) (Spec.Model.letKinds_depth _) h₁ h₂ ha hb hr) "proved"
           | .error _ => open_
         | _, _ => open_
       else "not proved: not of the fragment" else "not proved: not of the fragment"
@@ -144,7 +144,7 @@ def proofLine (s : String) : String :=
     | .ok e =>
       if hc : core (Spec.Model.letKinds e) e then
         match hv : evalE e with
-        | .ok _ => Spec.Model.claim (Spec.Model.model_value.{0} hc hv) "proved"
+        | .ok _ => Spec.Model.claim (Spec.Model.model_value.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hc hv) "proved"
         | .error (.undef _) => undef e
         | .error _ => open_
       -- a set expression, or a tuple, record or function of set expressions, whose value ref writes out
@@ -152,7 +152,7 @@ def proofLine (s : String) : String :=
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
-            Spec.Model.claim (Spec.Model.model_setvalue.{0} hs hv hg) "proved"
+            Spec.Model.claim (Spec.Model.model_setvalue.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hs hv hg) "proved"
           else domLazy e
         | .error (.undef _) => undef e
         | .error _ => open_
@@ -160,7 +160,7 @@ def proofLine (s : String) : String :=
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
-            Spec.Model.claim (Spec.Model.model_partvalue.{0} hp hv hg) "proved"
+            Spec.Model.claim (Spec.Model.model_partvalue.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hp hv hg) "proved"
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
@@ -168,7 +168,7 @@ def proofLine (s : String) : String :=
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
-            Spec.Model.claim (Spec.Model.model_setsvalue.{0} hq hv hg) "proved"
+            Spec.Model.claim (Spec.Model.model_setsvalue.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hq hv hg) "proved"
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
