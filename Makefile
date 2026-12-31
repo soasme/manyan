@@ -882,6 +882,7 @@ javascript/manyan.mjs: $(SRC) $(HDR)
 # the native build, so it needs the network.
 test-javascript: javascript/manyan.mjs manyan
 	python3 tests/spec_runner.py "node $(abspath javascript/cli.js)" --strict --no-exec
+	cd javascript && node test-paths.mjs
 	cd javascript && node test.mjs
 	cd javascript && MANYAN=$(abspath manyan) node test-tlasm.mjs
 

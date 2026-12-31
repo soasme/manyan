@@ -6,11 +6,13 @@
 // The conformance suite runs it as an engine (make test-javascript).
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import * as nodePath from "node:path";
+import { dirname, join } from "node:path";
 import { run } from "./index.js";
+import { slash } from "./paths.js";
 
 // The path from top, with the / that engine.js splits on.
-const from = (top, path) => relative(top, path).split(sep).join("/");
+const from = (top, path) => slash(nodePath, top, path);
 
 // The files under dir, by path from the top; a link is followed where follow is set.
 function walk(dir, top, files = {}, follow = false) {
