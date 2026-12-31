@@ -1151,58 +1151,83 @@ decreasing_by all_goals (simp_wf; subst hargs; simp; omega)
 
 /-- Of the definitions `seen` (reversed) and `rest` after the one of body
 `body`: whether, where `body` mentions one, each from it to that one is an
-operator `ok` takes. -/
-def spanFrom (ok : _root_.String → Bool) (body : Expr) :
+operator `ok` takes, or the one it mentions is the next, which `fx` takes of it. -/
+def spanFrom (ok : _root_.String × List _root_.String × Expr → Bool)
+    (fx : (_root_.String × List _root_.String × Expr) → (_root_.String × List _root_.String × Expr) → Bool) (body : Expr) :
     List (_root_.String × List _root_.String × Expr) → List (_root_.String × List _root_.String × Expr) → Bool
   | _, [] => true
-  | seen, r :: rest => (!mentions? r.1 body || (r :: seen).all fun p => !p.2.1.isEmpty && ok p.1) &&
-      spanFrom ok body (r :: seen) rest
+  | seen, r :: rest => (!mentions? r.1 body || (r :: seen).all ok || (match seen with
+      | [s] => fx s r
+      | _ => false)) && spanFrom ok fx body (r :: seen) rest
 
 /-- Whether each definition from one that mentions a definition at or
 after it to that definition is an operator `ok` takes: definitions that
-apply each other, as `RECURSIVE` lets them. -/
-def spanOk? (ok : _root_.String → Bool) : List (_root_.String × List _root_.String × Expr) → Bool
+apply each other, as `RECURSIVE` lets them; or the one it mentions is the next, which `fx` takes of it. -/
+def spanOk? (ok : _root_.String × List _root_.String × Expr → Bool)
+    (fx : (_root_.String × List _root_.String × Expr) → (_root_.String × List _root_.String × Expr) → Bool) :
+    List (_root_.String × List _root_.String × Expr) → Bool
   | [] => true
-  | q :: post => spanFrom ok q.2.2 [] (q :: post) && spanOk? ok post
+  | q :: post => spanFrom ok fx q.2.2 [] (q :: post) && spanOk? ok fx post
 
-theorem spanFrom_sound {ok : _root_.String → Bool} {body : Expr} :
-    ∀ {seen l : List (_root_.String × List _root_.String × Expr)}, spanFrom ok body seen l = true →
+theorem spanFrom_sound {ok : _root_.String × List _root_.String × Expr → Bool}
+    {fx : (_root_.String × List _root_.String × Expr) → (_root_.String × List _root_.String × Expr) → Bool} {body : Expr} :
+    ∀ {seen l : List (_root_.String × List _root_.String × Expr)}, spanFrom ok fx body seen l = true →
       ∀ k (hk : k < l.length), Mentions l[k].1 body →
-        (∀ p ∈ seen, p.2.1 ≠ [] ∧ ok p.1 = true) ∧ ∀ k' (hk' : k' ≤ k), (l[k']'(by omega)).2.1 ≠ [] ∧
-          ok (l[k']'(by omega)).1 = true
+        ((∀ p ∈ seen, ok p = true) ∧ ∀ k' (hk' : k' ≤ k), ok (l[k']'(by omega)) = true) ∨
+        ∃ s, seen.reverse ++ l.take k = [s] ∧ fx s l[k] = true
   | _, [], _, k, hk, _ => by simp at hk
   | seen, r :: rest, h, k, hk, hm => by
-    simp only [spanFrom, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.all_eq_true,
-      List.isEmpty_eq_false_iff] at h
+    simp only [spanFrom, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.all_eq_true] at h
     cases k with
     | zero =>
-      have hall := h.1.resolve_left (by simp only [List.getElem_cons_zero] at hm; rw [mentions?_complete hm]; decide)
-      refine ⟨fun p hp => hall p (.tail _ hp), fun k' hk' => ?_⟩
-      obtain rfl : k' = 0 := by omega
-      exact hall r (.head _)
+      have h1 := h.1.resolve_left (by simp only [List.getElem_cons_zero] at hm; rw [mentions?_complete hm]; decide)
+      rcases h1 with hall | hfx
+      · refine .inl ⟨fun p hp => hall p (.tail _ hp), fun k' hk' => ?_⟩
+        obtain rfl : k' = 0 := by omega
+        exact hall r (.head _)
+      · right
+        rcases seen with _ | ⟨s, _ | ⟨s', seen⟩⟩
+        · simp at hfx
+        · exact ⟨s, by simp, by simpa using hfx⟩
+        · simp at hfx
     | succ k =>
-      obtain ⟨hs, hr⟩ := spanFrom_sound h.2 k (by simpa using hk) (by simpa using hm)
-      refine ⟨fun p hp => hs p (.tail _ hp), fun k' hk' => ?_⟩
-      cases k' with
-      | zero => exact hs r (.head _)
-      | succ k' => exact hr k' (by omega)
+      rcases spanFrom_sound h.2 k (by simpa using hk) (by simpa using hm) with ⟨hs, hr⟩ | ⟨s, hs, hfx⟩
+      · refine .inl ⟨fun p hp => hs p (.tail _ hp), fun k' hk' => ?_⟩
+        cases k' with
+        | zero => exact hs r (.head _)
+        | succ k' => exact hr k' (by omega)
+      · right
+        exact ⟨s, by simpa [List.take_succ_cons, List.reverse_cons, List.append_assoc] using hs, by simpa using hfx⟩
 
-theorem spanOk?_sound {ok : _root_.String → Bool} :
-    ∀ {l : List (_root_.String × List _root_.String × Expr)}, spanOk? ok l = true →
+theorem spanOk?_sound {ok : _root_.String × List _root_.String × Expr → Bool}
+    {fx : (_root_.String × List _root_.String × Expr) → (_root_.String × List _root_.String × Expr) → Bool} :
+    ∀ {l : List (_root_.String × List _root_.String × Expr)}, spanOk? ok fx l = true →
       ∀ i j (hj : j < l.length) (hij : i ≤ j), (∃ y ∈ [l[j].1], Mentions y (l[i]'(by omega)).2.2) →
-        ∀ k (hk : k ≤ j), i ≤ k → (l[k]'(by omega)).2.1 ≠ [] ∧ ok (l[k]'(by omega)).1 = true
-  | [], _, _, j, hj, _, _, _, _, _ => by simp at hj
-  | q :: post, h, i, j, hj, hij, hm, k, hk, hik => by
+        (∀ k (hk : k < l.length), i ≤ k → k ≤ j → ok l[k] = true) ∨ (j = i + 1 ∧ fx (l[i]'(by omega)) l[j] = true)
+  | [], _, _, j, hj, _, _ => by simp at hj
+  | q :: post, h, i, j, hj, hij, hm => by
     simp only [spanOk?, Bool.and_eq_true] at h
     obtain ⟨y, hy, hm⟩ := hm
     rw [List.mem_singleton] at hy; subst hy
     cases i with
-    | zero => exact (spanFrom_sound h.1 j hj hm).2 k hk
+    | zero =>
+      rcases spanFrom_sound h.1 j hj hm with ⟨-, hr⟩ | ⟨s, hs, hfx⟩
+      · exact .inl fun k hk _ hkj => hr k hkj
+      · right
+        have hlen := congrArg List.length hs
+        simp only [List.reverse_nil, List.nil_append, List.length_take, List.length_singleton] at hlen
+        obtain rfl : j = 1 := by simp at hj; omega
+        have : s = q := by simpa using hs.symm
+        subst this
+        exact ⟨rfl, hfx⟩
     | succ i =>
       obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
-      obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
-      exact spanOk?_sound h.2 i j (by simpa using hj) (by omega) ⟨_, List.mem_singleton_self _, by simpa using hm⟩ k
-        (by omega) (by omega)
+      rcases spanOk?_sound h.2 i j (by simpa using hj) (by omega) ⟨_, List.mem_singleton_self _, by simpa using hm⟩ with hr | ⟨hj1, hfx⟩
+      · exact .inl fun k hk hik hkj => by
+          cases k with
+          | zero => omega
+          | succ k => exact hr k (by simpa using hk) (by omega) (by omega)
+      · exact .inr ⟨by omega, by simpa using hfx⟩
 
 /-- Of `seen` (reversed) and `rest` after a definition of body `body`, the
 names from it to each it mentions. -/
