@@ -1153,7 +1153,7 @@ FcnLazyArg
 assumption 1 proved
 assumption 2 proved
 assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 4 proved
 assumption 5 proved
 FcnLazyArgBad
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
