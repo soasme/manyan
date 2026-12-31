@@ -15700,9 +15700,15 @@ static _Noreturn void uncountable(Value *s) {
     count_infinite(s);
 }
 
+/* A lazy function a field is selected from, which TLC makes whole first. */
+static __attribute__((cold, noinline)) Value *lambda_record(Value *f) {
+    if (set_is_infinite(f->u.l.a)) uncountable(f->u.l.a);
+    return realize_lambda(f);
+}
+
 static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     Value *r = eval(e->args[0], c);
-    if (r->kind == V_LAMBDA && set_is_infinite(r->u.l.a)) uncountable(r->u.l.a);   /* TLC makes a record of it */
+    if (r->kind == V_LAMBDA) r = lambda_record(r);
     if (!is_fcn(r)) fail_at(e, "Attempted to select field \"%s\" from a non-record value %s", S(e->op), pretty(r));
     Value *field = mk_str(e->op);
     if (r->made == MADE_RECORD) {
