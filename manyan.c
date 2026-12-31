@@ -3634,15 +3634,25 @@ static Value *select_members(Value *s, Value *t, int in) {
 }
 
 /* As TLC: S \cap T and S \ T of an enumerated set are its elements in T,
-   or not; others are kept as their definitions. */
-static Value *set_inter(Value *a, Value *b) {
-    if (reducible(a)) return select_members(a, b, 1);
-    if (reducible(b)) return select_members(b, a, 1);
+   or not; others are kept as their definitions. An error testing them is
+   one TLC finds fingerprinting the operation, naming it and the set. */
+static Value *members_of(Expr *src, Value *s, Value *t, int in) {
+    fp_enter(src);
+    fp_enter(value_source(s));
+    Value *r = select_members(s, t, in);
+    fp_leave(value_source(s));
+    fp_leave(src);
+    return r;
+}
+
+static Value *set_inter(Expr *src, Value *a, Value *b) {
+    if (reducible(a)) return members_of(src, a, b, 1);
+    if (reducible(b)) return members_of(src, b, a, 1);
     return lazy_op(L_CAP, a, b);
 }
 
-static Value *set_minus(Value *a, Value *b) {
-    return reducible(a) ? select_members(a, b, 0) : lazy_op(L_DIFF, a, b);
+static Value *set_minus(Expr *src, Value *a, Value *b) {
+    return reducible(a) ? members_of(src, a, b, 0) : lazy_op(L_DIFF, a, b);
 }
 
 /* ---------------------------------------------------------------- functions */
@@ -15313,7 +15323,7 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
     if (e->kind == K_CUP && reducible(a) && a->n && reducible(b)) cov_enumerate(b, b->n + 1);
     int ka = e->kind == K_CUP && s ? held_kind(a) : -1;
     Value *r = ka == V_FCN || ka == V_SET || ka == V_TUPLE ? cup_written(e, a, b, c)
-             : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(a, b) : set_minus(a, b);
+             : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(source(e), a, b) : set_minus(source(e), a, b);
     if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(e);
     return r;
 }
@@ -24206,7 +24216,7 @@ FRUN(fr_setenum) {
 FRUN(fr_setop) {
     Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
     if (!b) return NULL;
-    Value *r = f->i == K_CAP ? set_inter(a, b) : set_minus(a, b);
+    Value *r = f->i == K_CAP ? set_inter(source(f->e), a, b) : set_minus(source(f->e), a, b);
     if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(f->e);
     return r;
 }
