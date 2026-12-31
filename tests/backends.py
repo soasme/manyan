@@ -30,6 +30,7 @@ TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm6
 FAKE = """#!/bin/sh
 printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$FAKE_OUT" ] && echo "$FAKE_OUT"
+[ -n "$TLA_LIBRARY" ] && echo "$TLA_LIBRARY" > "$FAKE_LOG.lib"
 [ -n "$FAKE_SIGNAL" ] && kill -$FAKE_SIGNAL $$
 [ -n "$FAKE_SLEEP" ] && echo $$ > "$FAKE_LOG.pid" && exec sleep "$FAKE_SLEEP"
 exit ${FAKE_STATUS:-0}
@@ -39,7 +40,9 @@ RUNS = {"tlc": ["-metadir", "{tmp}", "-config", "{config}", "{module}"],
         "apalache": ["check", "--config={config}", "--length=10", "{module}"],
         "dive": ["check", "{module}", "--config", "{config}"], "nocfg": ["check", "{module}"], "nomod": ["check"], "norun": None,
         "posit": ["check", "{module}", "{config}"], "joint": ["check", "--files={module},{config}"],
-        "glued": ["check", "-s{module}", "{config}"]}
+        "glued": ["check", "-s{module}", "{config}"],
+        "stla": ["tlc", "{module}"], "taehoon-tla-rs": ["tlc", "{module}"], "tlx": ["check", "-tlc", "{module}"],
+        "warpspec": ["check", "{module}"], "diodor": ["{module}"]}
 
 
 def check(cond, what):
@@ -235,6 +238,46 @@ def jars(m):
     check(m.ran("-backend", "tlc", "Spec", cwd=p, JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0].endswith("tlc/bin/tlc"), "the user's TLA-Library was replaced")
 
 
+def library(m):
+    """Every checker gets the project's tlasm_modules as its README or --help
+    says, or Manyan says it has no way to (#2004)."""
+    names = ["bbcvc-tla-rs", "diodor", "dive", "everystate", "manyan", "stla", "taehoon-tla-rs", "tla-lean", "tla-mc", "tlac",
+             "tlago", "tlc-rs", "tlx", "warpspec", "apalache"]
+    m.index(*(archive(m.base, name, "1.0.0") for name in names))
+    for name in names:
+        m.run("-backend-install", name)
+    p = m.base / "project"
+    (p / "tlasm_modules").mkdir(parents=True)
+    (p / "tlasm.json").write_text(json.dumps({"tlasm": 1}))
+    (p / "Spec.tla").write_text("")
+    given = lambda name, **env: m.ran("-backend", name, "Spec.tla", cwd=p, **env)[1]
+    notice = "has no library path: the modules of tlasm_modules are not visible to it"
+    check(given("diodor") == ["Spec.tla"], "no module, no option")
+    check(notice not in m.run("-backend", "apalache", "Spec.tla", cwd=p), "no module, no notice")
+    (p / "tlasm_modules" / "Helper.tla").write_text("")
+    at, joined = "tlasm_modules", "-DTLA-Library=tlasm_modules"
+    for name, want in [
+            ("bbcvc-tla-rs", ["--library", at, "-metadir", "TMP", "Spec.tla"]), ("diodor", ["--library", at, "Spec.tla"]),
+            ("dive", ["check", "--library-path", at, "Spec.tla"]), ("everystate", [joined, "Spec.tla"]),
+            ("stla", [joined, "tlc", "Spec.tla"]), ("taehoon-tla-rs", ["--lib", at, "tlc", "Spec.tla"]),
+            ("tla-lean", ["-I", at, "Spec.tla"]), ("tla-mc", ["-lib", at, "Spec.tla"]), ("tlago", ["-I", at, "Spec.tla"]),
+            ("tlx", ["check", "-I", at, "-tlc", "Spec.tla"]), ("warpspec", ["check", "--lib", at, "Spec.tla"])]:
+        got = given(name)
+        check(got == want, f"{name}: {got}, not {want}")
+    # TLC and the two like it find no module from outside the spec's directory
+    for name, noted in ("stla", True), ("tlac", True), ("diodor", False):
+        out = m.run("-backend", name, "project/Spec.tla")
+        check(("named without a directory: run it from project/" in out) == noted, f"{name} from outside: {out}")
+    lib = Path(f"{m.log}.lib")
+    check(given("tlac") == ["Spec.tla"] and lib.read_text() == at + "\n", "tlac: TLA_LIBRARY")
+    given("tlac", TLA_LIBRARY="mine")
+    check(lib.read_text() == "mine\n", "the user's TLA_LIBRARY was replaced")
+    check(given("stla", JAVA_TOOL_OPTIONS="-DTLA-Library=mine") == ["tlc", "Spec.tla"], "the user's TLA-Library was replaced")
+    for name in "apalache", "tlc-rs":
+        check(notice in m.run("-backend", name, "Spec.tla", cwd=p), f"{name}: no notice")
+    check(notice not in m.run("-backend", "manyan", "Spec.tla", cwd=p) and m.argv()[1] == ["Spec.tla"], "manyan reads them itself")
+
+
 def apalache(m):
     standard(m)
     m.run("-backend-install", "apalache")
@@ -269,6 +312,11 @@ def unmapped(m):
     (m.base / "Spec.cfg").unlink()
     check(m.ran("-backend", "dive", "Spec")[1] == ["check", "Spec"], "dive with no cfg")
     check(m.ran("-backend", "dive", "--", "-x", "Spec")[1] == ["check", "-x", "Spec"], "dive with --")
+    # a bare name is its .tla file, as Manyan reads it; with no such file it goes as written (#1996)
+    (m.base / "Spec.tla").write_text("")
+    for spec in "Spec", "Spec.tla":
+        check(m.ran("-backend", "dive", spec)[1] == ["check", "Spec.tla"], f"dive given {spec}")
+    (m.base / "Spec.tla").unlink()
     m.run("-backend", "dive", "-workers", "2", "Spec", status=255, says=["no counterpart of -workers"])
     # a run that does not take the module checks nothing, and a -config it has no place for is not dropped (#323)
     for name in "nomod", "norun":
@@ -620,6 +668,31 @@ def list_all(m):
     check("1.9.0" not in out, out)
 
 
+def other_systems(m):
+    """A version with builds for other systems only says which (#1986), by the
+    index, versions.json, registry.json or a named registry, and installs nothing."""
+    theirs = archive(m.base, "tlc", "1.0.0")
+    mine = archive(m.base, "tlc", "2.0.0")
+    builds = [{**theirs, "target": t} for t in ("other-b", "other-a")]
+    says = [f"tlc 1.0.0 is not available for {TARGET}; it is available for other-a, other-b\n"]
+    m.index(mine, *builds)
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says)
+    m.index(mine)
+    listed = {"release": "20261201", "sha256": {b["target"]: b["sha256"] for b in builds}}
+    (m.base / "versions.json").write_text(json.dumps({"format": 1, "checkers": {"tlc": {"1.0.0": [listed]}}}))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says)
+    (m.base / "versions.json").unlink()
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": builds}))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says)
+    (m.base / "reg").mkdir()
+    named = [{**b, "format": "tar.gz", "path": "tlc/bin/tlc", "run": ["{module}"]} for b in builds]
+    (m.base / "reg/registry.json").write_text(json.dumps({"format": 1, "artifacts": named}))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=says, MANYAN_BACKENDS_REGISTRY=f"file://{m.base}/reg/")
+    check(not (m.home / "backends/tlc").exists(), "something was installed")
+    # a version nobody has is still said as before
+    m.run("-backend-install", "tlc@0.1.0", status=255, says=["0.1.0"])
+
+
 def registry(m):
     """registry.json lists every build (#1756): a version the latest index lacks
     is taken from it, a build of our own before an upstream's listed later; a
@@ -697,6 +770,37 @@ def registry(m):
         (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": [bad]}))
         m.run("-backend-install", f"out@{i + 1}", status=255)
         check(not (m.home / "backends/out").exists() and not list(m.home.rglob("escape")), "installed past its directory")
+    check(not m.leftovers(), m.leftovers())
+
+
+def registry_skipped(m):
+    """A version in registry.json's "skipped" says why it is not available, one
+    line whatever the reason holds, and exits non-zero; a version in neither
+    list is still unknown (#1998). With the registry's "latest" or without."""
+    m.index(archive(m.base, "tlc", "1.0.0"))
+    skipped = [{"checker": "tlc", "version": "0.9.0", "reason": "no upstream release file"},
+               {"checker": "tlc", "version": "0.8.0", "reason": "needs\x1b[31m red\nmanyan: fake line\x9b\u009b\x7f"},
+               {"checker": "tlc", "version": "", "reason": "an entry without a version"},
+               {"checker": "tlc", "version": "0.6.0"}]
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    for latest in ({}, {"latest": {"tlc": "1.0.0"}}):
+        (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": [], "skipped": skipped, **latest}))
+        for args in (("-backend-install", "tlc@{}"), ("-backend-pin", "tlc@{}"), ("-backend", "tlc@{}", "Spec")):
+            run = lambda version, **kw: m.run(*[a.format(version) for a in args], cwd=proj, status=255, **kw)
+            out = run("0.9.0")
+            check(out.endswith("manyan: tlc 0.9.0 is not available: no upstream release file\n"), (latest, args, out))
+            out = run("0.8.0")
+            want = "manyan: tlc 0.8.0 is not available: needs [31m red manyan: fake line     \n"
+            check(out.endswith(want) and out.count("fake line") == 1 and not any(c in out for c in "\x1b\x9b\x7f"), (latest, args, out))
+            for version in ("0.7.0", "0.6.0"):   # in neither list, or an entry not read
+                out = run(version)
+                check("not available" not in out and not (proj / "tlasm.json").exists(), (latest, args, version, out))
+    # an older client's registry has no "skipped"
+    (m.base / "registry.json").write_text(json.dumps({"format": 1, "artifacts": []}))
+    out = m.run("-backend-install", "tlc@0.9.0", status=255)
+    check("not available" not in out and "no tlc 0.9.0" in out, out)
     check(not m.leftovers(), m.leftovers())
 
 
@@ -862,7 +966,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, exits_zero, tlc_family, jars, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, jars, library, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

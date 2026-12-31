@@ -1,10 +1,10 @@
 # Backend registries
 
 A registry is a place that lists builds of TLA⁺ model checkers, so that
-`manyan -backend-install`, and a `-backend` run that needs a build not yet
+`manyan -backend-install`, `-sync` for a project's pins
+([tlasm.md](tlasm.md#backends)), and a `-backend` run that needs a build not yet
 installed, can install them, and `-backend-list -all` can list them
-([backends.md](backends.md)). `-sync` installs packages, not backends
-([#1931](https://github.com/soasme/manyan/issues/1931)). The default
+([backends.md](backends.md)). The default
 is [soasme/tlaplus-mc-standalone](https://github.com/soasme/tlaplus-mc-standalone).
 Anyone can serve another: a GitHub repository's releases, or files on a web
 server. This page is the contract. A registry that follows it works with every
@@ -43,6 +43,7 @@ same facts; a registry need not serve them and a client never needs them.
 | `format` (top level) | integer, `1` today |
 | `artifacts` | the builds, a list |
 | `latest` | optional: checker id to the version a bare name gets |
+| `skipped` | optional: versions that are not published, a list of `{"checker", "version", "reason"}`, all non-empty strings. Per version, not per target; a version is never also in `artifacts`. Asked for one, a client exits non-zero printing `NAME VERSION is not available: REASON`, and prints the reason as one line of text with its control characters replaced. A version in neither list is unknown |
 | `checker` | the checker's id, such as `tlc`, `apalache` |
 | `version` | a string, as the checker's maker writes it. Versions do not sort, and two may name the same bytes (`1.8.0` and `1.8.0-pre+26dcc43`) |
 | `target` | `linux-x86_64`, `linux-arm64`, `macos-arm64` or `macos-x86_64` |

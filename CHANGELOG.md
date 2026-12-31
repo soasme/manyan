@@ -1,5 +1,27 @@
 Unreleased:
 
+2027-01-01 0.39.1:
+
+Manyan 0.39.1 checks liveness with -workers 4 in about one worker's memory, and faster. tlasm -sync installs pinned backends, and -backend says more when it can't install. -continue, -simulate and -coverage report errors as TLC does. Install: https://manyan.julin.ai/install.sh
+
+Changed:
+
+- A liveness check with `-workers 4` takes about the memory of one worker's: CoffeeCan3000Beans checks in 2.5 GB, where it was killed at 8 GB (#2020, #2009).
+- A liveness check is faster: a state atom answered from its cache no longer decodes its state, and `ENABLED` in fairness or a property is answered from the steps the search recorded where they can say (CoffeeCan1000Beans 10.07 s to 6.83 s; 73 arena models with properties 39.4 s to 35.9 s of CPU) (#2013, #2036).
+- `tlasm -sync` installs the project's pinned backends, each by its hash for this system, before it writes `tlasm.lock` or `tlasm_modules/`; `-sync -locked` installs the lock's (#1983, #1931).
+- `-backend` gives the project's `tlasm_modules/` to every checker that has a library path, not to TLC only, and says so for the others; the table is in `docs/backends.md` (#2017, #2004).
+- `-strict` reports a constant-level invariant that is `FALSE` as violated by the initial state (exit 12), as manyan-sem does; without `-strict` it is refused as TLC refuses it (#1863, #1248).
+
+Fixed:
+
+- `-backend` on a version with no build for this system says which systems it has builds for, and on a version in the registry's `skipped` list says why it is not available (#1997, #1986, #2022, #1998).
+- `-backend` passes `Spec.tla` for a bare module name `Spec` to a checker with no option table, when that file exists (#2001, #1996).
+- `-continue` reports a next-state error as often as TLC with a temporal property, again when a POSTCONDITION cannot be resolved on a deadlocked state (exit 255), and no longer repeats an `ACTION_CONSTRAINT`'s error for a step that has both (#2031, #2015, #2042, #2026, #2044, #2028).
+- `-simulate` evaluates the `VIEW` of each state of a behavior it prints, so a view error replaces the verdict, and reports a property's error rather than the fairness's when both fail, as TLC (#2040, #2024, #2041, #2025).
+- `-coverage` exits 255 on an evaluation error, as TLC and plain Manyan, not 75 (#2039, #2016).
+- After an error in `Init`, the positions listed for `[f EXCEPT !.a = @]` match TLC's (#2030, #223), and `S \cap T` and `S \ T` that TLC cannot fingerprint get TLC's report and its stack (#2037, #1255).
+- Also: tests and CI (a macOS race in `tests/signals.py`).
+
 2027-01-01 0.39.0:
 
 Manyan 0.39.0 installs checkers from backend registries a project names, private ones too, and keeps -fpstop's fingerprints in less memory. tlasm refuses malformed locks; -coverage and POSTCONDITIONs match TLC. Install: https://manyan.julin.ai/install.sh

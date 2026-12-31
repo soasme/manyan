@@ -311,6 +311,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 62 | Strings alike in the low byte of each UTF-16 unit, as `"é"` and `"ǩ"`, in a state † | not equal, but one fingerprint: states that differ only by them are one, so an invariant false in one of them can pass | as TLC | two states | they are two strings; #1416 |
 | 63 | `TLCEval` of a constant where TLC's context binds no parameter, bound name or `LET` definition, as `C == TLCEval(TLCGet("level")) < 3` † | computed once and kept: `C` passes in the state of level 3 | as TLC | evaluated each time | `TLC.tla` defines `TLCEval(v) == v`; #1293 |
 | 64 | `-validateTrace` under `SYMMETRY` † | keeps one state of each orbit, so a line that names a permuted value may miss its behavior: a behavior of the specification is rejected | as a trace specification in TLC (it has no `-validateTrace`) | checks every state, `SYMMETRY` left out | the behavior exists; #1908 |
+| 65 | A constant-level invariant that is `FALSE`, as `T` with `CONSTANT T <- F` † | "The invariant of T is equal to FALSE", exit 151, no states | as TLC | violated by the initial state | it is false in every state; #1248 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's

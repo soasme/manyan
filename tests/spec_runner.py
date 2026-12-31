@@ -25,6 +25,10 @@ where) and it must differ. The oracle does not run a test with an option
 in ORACLE_SKIPS, nor a test in NO_ORACLE.
 A test with a line `\\* needs: fork` checks what only forked workers do, and
 is left out for an engine that cannot fork (native Windows, WebAssembly).
+A test with a line `\\* needs: shared memory` checks a bound on what workers
+share, counted once: it is left out on Cygwin, where each process counts all
+its pages resident and a mapping gives none back, and for a build with ASan,
+whose shadow memory is resident too.
 With --strict the exit status is nonzero when the engine fails any test.
 A failing test is followed by how what it printed differs from NAME.out,
 or with --verbose by all it printed.
@@ -117,6 +121,7 @@ ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
 # Tests the oracle cannot run whatever their options, and why.
 NO_ORACLE = {
     "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
+    "checking/coverage_step_error.tla": "TLC counts its replay of the failing step in -coverage, which Manyan leaves out (docs/manual.md)",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
 
@@ -589,6 +594,15 @@ def main():
     if forked and not forks(engine):
         tests = [p for p in tests if p not in forked]
         print(f"left out, as this build cannot fork: {', '.join(p.stem for p in forked)}")
+
+    # A line `\* needs: shared memory` names a test of a bound on the memory workers share.
+    asan = Path(engine[0]).is_file() and b"__asan_init" in Path(engine[0]).read_bytes()
+    if sys.platform == "cygwin" or asan:
+        counted = [p for p in tests if re.search(r"^\\\* needs: shared memory$", p.read_text(), flags=re.M)]
+        tests = [p for p in tests if p not in counted]
+        if counted:
+            why = "ASan's shadow is resident too" if asan else "this build counts each process's resident pages"
+            print(f"left out, as {why}: {', '.join(p.stem for p in counted)}")
 
     def check(path):
         expected_path = path.with_suffix(".out")
