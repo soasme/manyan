@@ -30,7 +30,7 @@ import Manyanlib.Ref.Behavior
 import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Tableau
 import Manyanlib.Ref.Spec.Frame
-import Manyanlib.Ref.Spec.LazyRep
+import Manyanlib.Ref.Spec.LazyWalk
 import Manyanlib.Ref.Spec.LazyFcn
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
@@ -304,10 +304,10 @@ namespace Manyanlib.Ref
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
 -- The same of an assumption of functions kept unevaluated (applied, `EXCEPT`ed, compared, as `[[i \in Nat |-> [j \in Nat |-> i + j]] EXCEPT ![1][2] = 0][1][3] = 4`), where `lazyE?` reads it
--- and not the fragment (`Manyanlib/Ref/Spec/LazyRep.lean`); with the soundness of `lazyE?` and the premise of `=` of a function kept
+-- and not the fragment (`Manyanlib/Ref/Spec/LazyWalk.lean`); with the soundness of `lazyE?` and the premise of `=` of a function kept
 -- unevaluated against one written out.
 -- The same of an invariant `lazyE?` reads: functions kept unevaluated, a recursive function over `Nat`
--- (`Manyanlib/Ref/Spec/LazyRep.lean`).
+-- (`Manyanlib/Ref/Spec/LazyWalk.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
 -- A record or a tuple a module defines, whose elements are functions kept unevaluated (`KRep`), applied and read through its name.

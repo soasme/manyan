@@ -1,4 +1,4 @@
-import Manyanlib.Ref.Spec.LazyRep
+import Manyanlib.Ref.Spec.LazyWalk
 import Manyanlib.Ref.Spec.PartLazy
 import Manyanlib.Ref.Spec.SetValue
 

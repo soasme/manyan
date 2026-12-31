@@ -1271,7 +1271,7 @@ or set ref keeps unevaluated (`tests/ref`):
   `Spec/LazyRep.lean` gives such a value a rep, `LRep M ι w K d v u` (a value written out,
   a set kept unevaluated, or a function kept unevaluated whose values are an `LRep` of depth
   `d - 1`), and its closure under `f[x]`, `DOMAIN`, `EXCEPT` (nested keys, a literal value)
-  and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
+  and `=`. `Spec/LazyWalk.lean`'s `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
   `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
   itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == IF n = 0 ...`, or by strong recursion,
