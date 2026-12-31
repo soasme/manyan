@@ -28281,7 +28281,12 @@ static Ln *ly_bool(Ln *x) {
     if (x->t == LT_ID) {   /* a Boolean, as it runs, or the engine's */
         Ln *b = ln_new(LN_TOBOOL, LT_B, 1);
         b->a[0] = x;
-        return b;
+        if (x->op != LN_READ || x->l->kind != LY_ATOM) return b;
+        Ln *r = ln_new(LN_RANK, LT_B, 2);   /* an atom read: by its rank, each answer kept, as ly_by_rank's */
+        r->a[0] = x, r->a[1] = b, r->l = x->l;
+        r->ntab = x->l->n;
+        r->tab = xcalloc((size_t)r->ntab + 1, sizeof(int));
+        return r;
     }
     if (x->t != LT_B) ly_fail();
     return x;
