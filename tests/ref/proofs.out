@@ -121,6 +121,8 @@ deadlock not proved: manyan-sem model says unknown: the variable z in a state th
 PrimedEnabled
 deadlock proved as written
 PrimedEnabledRec
+deadlock proved as written
+PrimedEnabledRecBad
 not proved: ENABLED A in the next-state action is not of the fragment
 Undecided
 invariant Inv proved as written
@@ -1045,7 +1047,7 @@ invariant Fun7 proved as written
 invariant Fun8 proved as written
 invariant Fun9 proved as written
 invariant OutsideSeq proved as written
-invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideDomain proved as written
 FragPartCap
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1205,7 +1207,9 @@ RecursiveUnfixedGuarded
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedKept
 assumption 1 proved
-assumption 2 not proved: R(n + 1) is not of the fragment
+assumption 2 proved
+RecursiveUnfixedKeptBad
+assumption 1 not proved: R(n + 1) is not of the fragment
 RecursiveUnfixedMutual
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedFcn

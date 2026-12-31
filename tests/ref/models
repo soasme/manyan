@@ -49,6 +49,7 @@ Order
 PrimedEnabled
 PrimedEnabled U
 PrimedEnabledRec
+PrimedEnabledRecBad
 Undecided
 Undecided U
 Lazy U
@@ -317,6 +318,7 @@ FibBadGuard
 RecursiveUnfixedNotVia
 RecursiveUnfixedGuarded
 RecursiveUnfixedKept
+RecursiveUnfixedKeptBad
 RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain

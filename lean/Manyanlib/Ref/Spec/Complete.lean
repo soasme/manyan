@@ -60,7 +60,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {w : World} {N O R
   | nil hD => rw [DefsRep] at hD; rw [show ([] : Env).lookup "$self" = none from rfl, (hD.1 "$self" (by simp [reserved])).1] at e; cases e
   | val hx _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
   | expr hx _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
-  | op hx _ _ _ _ _ _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
+  | op hx _ _ _ _ _ _ _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
   | setExpr hx _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
   | self _ ih => simp only [List.lookup, beq_self_eq_true] at e; cases e; exact ⟨_, rfl⟩
   | fcn hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
@@ -79,12 +79,12 @@ theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {w : World} {N O R}
 
 /-- The arguments of a call of what no name ref reserves are of the fragment. -/
 theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args)) (hf : f ∉ reserved) :
-    ArgFit θ O R f args ∧ (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) ∧
+    ArgFit θ O R f args ∧ LamFit θ O R f args ∧
     (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ f j = true ∧ OpArgOk θ R a) ∧ f ∉ R ∧
     θ.sets f = false := by
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
-  | call _ hargs hsets hnames hlam hk hfR hfs => exact ⟨⟨hargs, hsets, hnames⟩, hlam, hk, hfR, hfs⟩
+  | call _ hargs hsets hnames hlam1 hlam2 hk hfR hfs => exact ⟨⟨hargs, hsets, hnames⟩, ⟨hlam1, hlam2⟩, hk, hfR, hfs⟩
   | memSet ho _ _ | eqSet ho _ _ | eqFcn ho _ _ | eqPart ho _ _ | memPart ho _ _ | eqSets ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
   | subSet => exact absurd (reserved_of_core (by decide)) hf
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
@@ -309,10 +309,10 @@ theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N
   | letSet hx hR cd cb => exact ⟨_, _, _, .setExpr hx hR cd hr hr, cb, by rw [den]; rfl⟩
   | letFcn hx hfc hR hy hyk hyR cs cd hself cb =>
     exact ⟨_, _, _, .fcnLit hx hfc hR ⟨hy, hyk, hyR, cs, cd, hself⟩ hr hr, cb, by rw [den]; rfl⟩
-  | letOp hx hps hp hpR hfo cd cr cs cb =>
+  | letOp hx hps hp hpR hfo hsl cd cr cs cb =>
     have e : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     refine ⟨_, _, _, ?_, cb, by rw [den, e]; rfl⟩
-    rw [e]; exact .op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr
+    rw [e]; exact .op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo hsl (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr
   | letRecNat hf hfc hx hxR hxf cn pa pb cb hfl =>
     exact ⟨_, _, _, .recNat ⟨hf, hfc, hfl, hx, hxR, hxf, cn, pa, pb⟩ hr hr, cb, by rw [den]; rfl⟩
 
@@ -375,13 +375,20 @@ omit h hι hv hE in
 theorem PartE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : Scope U} {e : Expr} {x : _root_.String}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cp : PartE θ O R e)
     (hg : (Gen.mk (tie Oracle.exec w n) s).target fuel ρ e = some x) : False := by
-  cases cp with
-  | tuple _ =>
-    have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ "<<>>"
-    rw [hw, (hr.lookup_core (show "<<>>" ∈ coreOps by decide)).1] at hl
-    rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
-  | record _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
-  | fcn _ _ _ _ => rcases fuel with _ | _ | fuel <;> simp [Gen.target] at hg
+  induction fuel generalizing N O R ρ ρ' e with
+  | zero => simp [Gen.target] at hg
+  | succ fuel ih =>
+    cases cp with
+    | tuple _ =>
+      have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ "<<>>"
+      rw [hw, (hr.lookup_core (show "<<>>" ∈ coreOps by decide)).1] at hl
+      rcases fuel with _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
+    | record _ => rcases fuel with _ | fuel <;> simp [Gen.target] at hg
+    | fcn _ _ _ _ => rcases fuel with _ | fuel <;> simp [Gen.target] at hg
+    | @letOp _ _ y ps d body hx hps hp hpR hfo hsl cd cr cs cb =>
+      have e : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
+      simp only [Gen.target, e, Bool.false_eq_true, ↓reduceIte] at hg
+      exact ih (.op hx hps hp hpR (ks := θ y) (kf := θ y) (fun _ h => ⟨h, h⟩) hfo hsl (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr) cb hg
 
 omit h hι hv hE in
 /-- A set of set expressions names no variable. -/
@@ -459,11 +466,11 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
       rcases ho with rfl | rfl | rfl <;>
         (rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg)
     | ite => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
-    | recordSet | filter => simp [Gen.var] at hg
+    | recordSet | filter | case => simp [Gen.var] at hg
     | unionMap | unionEnum | unionSet _ | domMap | domFcn | mapApp | tupleApp | recApp => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | prime => rw [viaOp (by simp [reserved]) (by decide) (by decide)] at hg; cases hg
     | letIn | letSet | letOp => simp [Gen.var] at hg
-    | @call _ _ f args _ hargs hsets hnames hlam hka hfR =>
+    | @call _ _ f args _ hargs hsets hnames hlam1 hlam2 hka hfR =>
       simp only [Gen.var] at hg
       split at hg
       · rename_i ps d ρ₀ hlk
@@ -476,7 +483,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
             ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩
           all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
-          obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ hlam hka h2 hb
+          obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw ⟨hargs, hsets, hnames⟩ ⟨hlam1, hlam2⟩ hka h2 hb
             (by simpa using hlen)
           rcases e with e | ⟨-, -, -, i, T, H, hc, hf, hvs⟩
           · rw [e]
@@ -611,7 +618,7 @@ theorem target_M_set {cr : _root_.String → U} {n} {s : Option State} {m : _roo
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
       rcases ho with rfl | rfl | rfl <;> (unfold Gen.target at hg; exact viaVar (.setBin (by simp) ca cb) hg)
     | ite cp ca cb => unfold Gen.target at hg; exact viaVar (.ite cp ca cb) hg
-    | recordSet | filter => simp [Gen.target] at hg
+    | recordSet | filter | case => simp [Gen.target] at hg
     | unionMap h1 h2 c1 c2 => unfold Gen.target at hg; exact viaVar (.unionMap h1 h2 c1 c2) hg
     | unionEnum cbs => unfold Gen.target at hg; exact viaVar (.unionEnum cbs) hg
     | unionSet ca => unfold Gen.target at hg; exact viaVar (.unionSet ca) hg
@@ -626,12 +633,12 @@ theorem target_M_set {cr : _root_.String → U} {n} {s : Option State} {m : _roo
     | letSet hx hR cd cb =>
       simp only [Gen.target, List.isEmpty_nil, ↓reduceIte] at hg
       rw [den]; exact target_M_set fuel _ x (by omega) (.setExpr hx hR cd hr hr) cb hg
-    | @letOp _ _ y ps d body hx hps hp hpR hfo cd cr cs cb =>
+    | @letOp _ _ y ps d body hx hps hp hpR hfo hsl cd cr cs cb =>
       have e : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
       simp only [Gen.target, e, Bool.false_eq_true, ↓reduceIte] at hg
       rw [den, e]
       exact target_M_set fuel _ x (by omega)
-        (.op hx hps hp hpR (ks := θ y) (kf := θ y) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr) cb hg
+        (.op hx hps hp hpR (ks := θ y) (kf := θ y) (fun _ h => ⟨h, h⟩) hfo hsl (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr) cb hg
     | @prime _ _ e ce =>
       simp only [Gen.target, Bool.and_eq_true, Option.isNone_iff_eq_none] at hg
       split at hg
@@ -647,8 +654,8 @@ theorem target_M_set {cr : _root_.String → U} {n} {s : Option State} {m : _roo
           simp only [mom, Bool.false_eq_true, ↓reduceIte]
           exact var_M_set hw hv hE fuel e x (by omega) hr ce hg _
       · cases hg
-    | @call _ _ f args ho hargs hsets hnames hlam hka hfR =>
-      have cs : SetE θ O R (.op f args) := .call ho hargs hsets hnames hlam hka hfR
+    | @call _ _ f args ho hargs hsets hnames hlam1 hlam2 hka hfR =>
+      have cs : SetE θ O R (.op f args) := .call ho hargs hsets hnames hlam1 hlam2 hka hfR
       unfold Gen.target at hg
       split at hg
       next => cases hg
@@ -1860,7 +1867,7 @@ theorem EnvRep.blind {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb 
   | nil hD => exact .nil hD
   | val hx hR r _ ih => exact .val hx hR r ih
   | expr hx hR cd _ _ ih0 ih => exact .expr hx hR cd ih0 ih
-  | op hx hps hp hpR hks hfo hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hG cd ih0 ih
+  | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl hG cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
   | fcn hf hfc hfl hL hc hF _ ih => exact .fcn hf hfc hfl hL hc (hF.blind hb) ih

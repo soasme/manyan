@@ -596,7 +596,8 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
     (hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
       q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
         (θ.recs q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
-      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
+      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧
+      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recs p = false) ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y γ a b, q.2.2 = natRec q.1 y γ a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y γ a b) ∨
       (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
@@ -674,7 +675,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       have : (y == x') = false := by
         rw [beq_eq_false_iff_ne]; rintro rfl; exact hmq _ (.head _) hy
       simp only [List.lookup, this]
-    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, γ, a, b, hdq, hnr⟩ | ⟨hxR, hS⟩ |
+    rcases hc _ hq with ⟨cd, hfo, hsl, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, γ, a, b, hdq, hnr⟩ | ⟨hxR, hS⟩ |
         ⟨hps, hS, hxR, hfc, y, s, e, hdq, hl'⟩
     · by_cases hps : ps = []
       · subst hps
@@ -687,7 +688,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
         refine .inr (.inr (.inr (.inl ⟨ps, d, fun as => M.den (M.bindParams ps as ++ ρ) d,
           by rw [defsEnv_some hn hq, hne]; rfl, by rw [hl, plainMeaning, hne]; rfl,
           .inl fun as => den_agree _ (agree.append _), hps, fun p hp => ((hr _ hq).2 p hp).1,
-          fun p hp => ((hr _ hq).2 p hp).2, hfo, cd, inOD hps⟩)))
+          fun p hp => ((hr _ hq).2 p hp).2, hfo, hsl, cd, inOD hps⟩)))
     · simp only at hps hS cd hxR; subst hps
       refine .inr (.inr (.inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_, hxR⟩))))
       · rw [hl]; simp only [plainMeaning, List.isEmpty_nil, ↓reduceIte, den_agree _ agree]
@@ -721,7 +722,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
         rw [M.knotScope_names, List.mem_reverse]
         rw [M.runMean_names, List.mem_reverse] at hz
         simp only [List.map_append, List.mem_append]; exact .inl hz)]
-    rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps', -, -, -⟩ | ⟨hps', -⟩ | ⟨hxR, hS⟩ | ⟨hps', -⟩
+    rcases hc _ hq with ⟨cd, hfo, hsl, hxR⟩ | ⟨hps', -, -, -⟩ | ⟨hps', -⟩ | ⟨hxR, hS⟩ | ⟨hps', -⟩
     · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
       replace cd : OpBody θ x' (opsIn ps (θ x') ++ opsOf defs S) Rs d :=
         cd.elim .of_core fun ⟨_, hs, c, cf⟩ => by unfold OpBody; simp only [hs, ↓reduceIte]; exact ⟨c, cf⟩
@@ -729,7 +730,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
         by rw [defsEnv_some hn hq, hne]; rfl, hl,
         .inr ⟨hθ, g2.length, M.knotBody (M.runMean ρ (g1 ++ (x', ps, d) :: g2)), H, fun _ => rfl,
           body H hrest, hH, fun j hj H' hH' => ?_⟩, hps, fun p hp => ((hr _ hq).2 p hp).1,
-        fun p hp => ((hr _ hq).2 p hp).2, hfo, cd, inOD hps⟩)))
+        fun p hp => ((hr _ hq).2 p hp).2, hfo, hsl, cd, inOD hps⟩)))
       obtain ⟨Δ'', b1, b2⟩ := hstage j (Nat.le_of_lt hj) H' hH'
       exact ⟨Δ'', IH j hj b1, body H' b2⟩
     · exact absurd hps' hps
@@ -758,7 +759,8 @@ structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_r
   hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
       q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
         (θ.recs q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
-      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
+      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧
+      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recs p = false) ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y γ a b, q.2.2 = natRec q.1 y γ a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y γ a b) ∨
     (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
