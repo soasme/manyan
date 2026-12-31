@@ -27,7 +27,8 @@ A test with a line `\\* needs: fork` checks what only forked workers do, and
 is left out for an engine that cannot fork (native Windows, WebAssembly).
 A test with a line `\\* needs: shared memory` checks a bound on what workers
 share, counted once: it is left out on Cygwin, where each process counts all
-its pages resident and a mapping gives none back.
+its pages resident and a mapping gives none back, and for a build with ASan,
+whose shadow memory is resident too.
 With --strict the exit status is nonzero when the engine fails any test.
 A failing test is followed by how what it printed differs from NAME.out,
 or with --verbose by all it printed.
@@ -595,11 +596,13 @@ def main():
         print(f"left out, as this build cannot fork: {', '.join(p.stem for p in forked)}")
 
     # A line `\* needs: shared memory` names a test of a bound on the memory workers share.
-    if sys.platform == "cygwin":
+    asan = Path(engine[0]).is_file() and b"__asan_init" in Path(engine[0]).read_bytes()
+    if sys.platform == "cygwin" or asan:
         counted = [p for p in tests if re.search(r"^\\\* needs: shared memory$", p.read_text(), flags=re.M)]
         tests = [p for p in tests if p not in counted]
         if counted:
-            print(f"left out, as this build counts each process's resident pages: {', '.join(p.stem for p in counted)}")
+            why = "ASan's shadow is resident too" if asan else "this build counts each process's resident pages"
+            print(f"left out, as {why}: {', '.join(p.stem for p in counted)}")
 
     def check(path):
         expected_path = path.with_suffix(".out")
