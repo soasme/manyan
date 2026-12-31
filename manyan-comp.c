@@ -83,11 +83,11 @@ __unsafe static int cache_dir(char *__counted_by(n) dir, size_t n) {
     else if (home && *home) {
         w = snprintf(dir, n, "%s/.cache", home);
         if (w < 0 || (size_t)w >= n) return 0;
-        mkdir(dir, 0700);
+        (void)mkdir(dir, 0700);
         w = snprintf(dir, n, "%s/.cache/manyan-jit", home);
     } else return 0;
     if (w < 0 || (size_t)w >= n) return 0;
-    mkdir(dir, 0700);
+    (void)mkdir(dir, 0700);
     struct stat st;
     return lstat(dir, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 077);
 }
@@ -126,7 +126,7 @@ __unsafe static int cache_has(ManyanCompBuild *b, const char *__counted_by(n) sr
     if (!f) return 0;
     size_t hn = strlen(PATH(head));
     int same = next_same(f, head, hn) && next_same(f, src, n) && fgetc(f) == EOF;
-    fclose(f);
+    (void)fclose(f);   /* read only */
     return same && access(PATH(b->lib), R_OK) == 0;
 }
 
