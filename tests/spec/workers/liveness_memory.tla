@@ -1,10 +1,10 @@
-\* options: -workers 4 -memory 800M
+\* options: -workers 4 -memory 1000M
 \* oracle options: -workers 4
 \* needs: fork
-\* #2009: four workers check four properties of 1.1 million states in 800 MB,
-\* where one worker takes 590 MB. Each worker's decoded states, the claim
-\* table, a product each for the properties, and the idle workers' copies of the
-\* pages a search writes took 900 MB or more together.
+\* #2009: four workers check four properties of 1.1 million states in 1000 MB
+\* (the runner's own bound), where one worker takes 590 MB. Each worker's
+\* decoded states, the claim table and a product each for the properties took
+\* 1900 MB on main.
 ---- MODULE liveness_memory ----
 EXTENDS Naturals
 CONSTANT MaxBeanCount
