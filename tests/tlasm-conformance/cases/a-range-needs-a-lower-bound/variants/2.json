@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "p": {
+      "git": "@REPO:p@",
+      "version": "~1"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+run sync
+sh cp $CASE/variants/2.json tlasm.json
+fail sync
+fail lock

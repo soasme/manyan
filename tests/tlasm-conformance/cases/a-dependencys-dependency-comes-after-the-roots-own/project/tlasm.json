@@ -1,0 +1,13 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "b": {
+      "git": "@REPO:b@",
+      "tag": "v1.0.0"
+    },
+    "c": {
+      "git": "@REPO:c@",
+      "tag": "v1.0.0"
+    }
+  }
+}

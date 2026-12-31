@@ -1,0 +1,18 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "p": {
+      "git": "@REPO:p@",
+      "tag": "t"
+    }
+  },
+  "packages": {
+    "p": {
+      "git": "@REPO:p@",
+      "commit": "@COMMIT:p:t@",
+      "tag": "t",
+      "files": ["a#b?c%20d/X.tla"],
+      "hash": "sha256:a4bbfc7925c63bbed98487fe35f58ea7442088882d557d8e7690756fe353c747"
+    }
+  }
+}

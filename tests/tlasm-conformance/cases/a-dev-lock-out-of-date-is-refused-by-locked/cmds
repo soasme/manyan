@@ -1,0 +1,2 @@
+fail sync -locked
+fail lock -locked

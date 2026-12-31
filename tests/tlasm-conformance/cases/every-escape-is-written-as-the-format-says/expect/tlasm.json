@@ -1,0 +1,15 @@
+{
+  "tlasm": 1,
+  "x": [
+    "\b\t\n\f\r\"\\\u001fé\u0000",
+    "",
+    []
+  ],
+  "y": {},
+  "dependencies": {
+    "seqs": {
+      "git": "@REPO:seqs@",
+      "version": "^1.0.0"
+    }
+  }
+}
