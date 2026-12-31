@@ -822,9 +822,11 @@ theorem valE_ev {w : World} {e : Expr} (hl : valE e = true) {n : _root_.Nat} {σ
     rwa [← ev_name_congr hk]
   | _ => exact litE_ev (by simpa [valE] using hl) ev
 
-/-- A function literal `[x \in S |-> e]`. -/
+/-- A function literal `[x \in S |-> e]`, or a tuple or a record, which ref writes out with such a function in it. -/
 def fcnLit : Expr → Bool
   | .bind .fcn .. => true
+  | .op "<<>>" _ => true
+  | .record _ => true
   | _ => false
 
 /-- `<<e1, ..., en>>[a]` of elements `lazyB?` reads at depth `d` and an argument of the fragment: ref writes the tuple
@@ -856,7 +858,7 @@ def lazyArg? (Ls : List (_root_.String × _root_.Nat)) : Expr → Bool
 fragment, or of a tuple or a record of elements `lazyB?` reads at depth `d` (`tupleAt?`, `recordAt?`); `[f EXCEPT ![k1]..[kn] = c, ...]` of a function at depth `d`, keys of the fragment and `c` of the fragment, a literal or a name but `@`;
 `LET x == b IN body` of a `b` `lazyB?` reads at depth `1` or `2` and a `body` it reads where `x` is of that depth, no name of the fragment
 (`x` is in `R` there);
-`=` and `#` of two expressions it reads written out, or of a function literal and itself (ref answers `e = e`,
+`=` and `#` of two expressions it reads written out, or of a function literal, a tuple or a record and itself (ref answers `e = e`,
 whatever `e` is); `a \in b` and `a \notin b` of an `a` of the fragment and a `b` read at depth `1`, and `DOMAIN f` of a function at
 depth `1` or `2`, at a depth of at least `1`; a call of an operator of `Os`, of its value's depth `d`, each argument of the fragment where the
 operator reads it as `0`, else an expression read at the depth one less. -/

@@ -976,7 +976,7 @@ invariant SameTuple proved as written
 invariant SameRecord proved as written
 invariant OtherTuple proved as written
 invariant Unevaluated proved as written
-invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
+invariant OutsideMember proved
 invariant OutsideIn proved as written
 FragPartFcn
 assumption 1 proved as written
