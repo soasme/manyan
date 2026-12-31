@@ -15,6 +15,11 @@ typedef struct ManyanCompBuild ManyanCompBuild;
    group of its own, which manyan_comp_stop ends whole. */
 ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n);
 
+/* The cache's library of the C, as a build cc is done with; NULL if there is none
+   (MANYAN_JIT_CACHE: a directory, or off; else the user's cache directory):
+   manyan_comp_build gives one too where it has. */
+ManyanCompBuild *_Owned _Nullable manyan_comp_cached(const char *__counted_by(n) src, size_t n);
+
 /* Whether cc is done with b (wait: until it is). */
 int manyan_comp_done(ManyanCompBuild *b, int wait);
 
@@ -120,6 +125,9 @@ int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) 
 int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name);
 /* T, the checker's nodes the code names, as integers (uintptr_t): at least n. */
 typedef struct { size_t n; uintptr_t *_Owned _Nullable __counted_by(n) t; } ManyanCompTable;
+
+/* Whether the cache has the library of u's C (manyan_comp_cached): u is not changed. */
+int manyan_comp_unit_cached(const ManyanCompUnit *u);
 
 /* Starts cc on the unit's C, as manyan_comp_build does, freeing the unit;
    NULL if out of memory or not started. The C has comp_init(const

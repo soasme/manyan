@@ -14,6 +14,7 @@
 
 ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n) { (void)src, (void)n; return NULL; }
 int manyan_comp_done(ManyanCompBuild *b, int wait) { (void)b, (void)wait; return 1; }
+ManyanCompBuild *_Owned _Nullable manyan_comp_cached(const char *__counted_by(n) src, size_t n) { (void)src, (void)n; return NULL; }
 void *_Owned _Nullable manyan_comp_load(ManyanCompBuild *_Owned b) { free(b); return NULL; }
 void manyan_comp_abandon(ManyanCompBuild *_Owned b) { free(b); }
 void manyan_comp_stop(ManyanCompBuild *_Nullable b) { (void)b; }
@@ -22,13 +23,14 @@ void *_Nullable manyan_comp_symbol(void *lib, const char *__null_terminated name
 #else
 #include <dlfcn.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 struct ManyanCompBuild {
     pid_t pid, owner;
-    int status, done;
-    char dir[4096], src[4200], lib[4200];
+    int status, done, cached;   /* cached: the cache's library, which cc did not make and which stays */
+    char dir[4096], src[4200], lib[4200], key[4096];   /* key: the cache's path for this C, less its extension; empty if no cache */
 };
 
 /* What safecc takes on trust of libc: a path snprintf or mkdtemp wrote in
@@ -47,12 +49,133 @@ __unsafe static void *__single _Owned _Nullable library(const char *__null_termi
 __unsafe static void *_Nullable symbol(void *lib, const char *__null_terminated name) { return dlsym(lib, name); }
 
 static void files_gone(ManyanCompBuild *b) {
-    if (!getenv("MANYAN_JIT_KEEP")) unlink(PATH(b->src)), unlink(PATH(b->lib)), rmdir(PATH(b->dir));
+    if (!b->cached && !getenv("MANYAN_JIT_KEEP")) unlink(PATH(b->src)), unlink(PATH(b->lib)), rmdir(PATH(b->dir));
+}
+
+/* The cache of what cc built: in MANYAN_JIT_CACHE, or off; else under
+   XDG_CACHE_HOME or ~/.cache, a directory of the user's own that no one else
+   can write. A library is there by the hash of its C, with that C beside it:
+   it is used when that C is the one asked for, byte for byte, and cc's name,
+   so that a hash alone is never trusted. */
+static const char stamp[] = "manyan-jit "
+#if defined(__x86_64__)
+    "x86_64"
+#elif defined(__aarch64__)
+    "aarch64"
+#else
+    "other"
+#endif
+    "\n";
+
+/* What the cache's C begins with: what the library depends on besides it. */
+__unsafe static void cache_head(char *__counted_by(n) head, size_t n) {
+    const char *_Nullable cc = getenv("MANYAN_JIT_CC");
+    snprintf(head, n, "%s%s\n", stamp, cc && *cc ? cc : "cc");
+}
+
+/* The directory of the cache, made if it is not there; whether it is the user's own. */
+__unsafe static int cache_dir(char *__counted_by(n) dir, size_t n) {
+    const char *_Nullable own = getenv("MANYAN_JIT_CACHE"), *_Nullable xdg = getenv("XDG_CACHE_HOME"), *_Nullable home = getenv("HOME");
+    int w;
+    if (own && !strcmp(own, "off")) return 0;
+    if (own && *own) w = snprintf(dir, n, "%s", own);
+    else if (xdg && *xdg) w = snprintf(dir, n, "%s/manyan-jit", xdg);
+    else if (home && *home) {
+        w = snprintf(dir, n, "%s/.cache", home);
+        if (w < 0 || (size_t)w >= n) return 0;
+        mkdir(dir, 0700);
+        w = snprintf(dir, n, "%s/.cache/manyan-jit", home);
+    } else return 0;
+    if (w < 0 || (size_t)w >= n) return 0;
+    mkdir(dir, 0700);
+    struct stat st;
+    return lstat(dir, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 077);
+}
+
+/* b->key for the n bytes of src, FNV-1a of what the cache's C is. */
+static void cache_key(ManyanCompBuild *b, const char *__counted_by(n) src, size_t n) {
+    char head[4200], dir[4000];
+    b->key[0] = 0;
+    if (!cache_dir(dir, sizeof dir)) return;
+    cache_head(head, sizeof head);
+    uint64_t h = 14695981039346656037ULL;
+    size_t hn = strlen(PATH(head));
+    for (size_t i = 0; i < hn; i++) h = (h ^ (unsigned char)head[i]) * 1099511628211ULL;
+    for (size_t i = 0; i < n; i++) h = (h ^ (unsigned char)src[i]) * 1099511628211ULL;
+    snprintf(b->key, sizeof b->key, "%s/%016llx", PATH(dir), (unsigned long long)h);
+}
+
+/* Whether the next n bytes of f are those of s. */
+static int next_same(FILE *f, const char *__counted_by(n) s, size_t n) {
+    char buf[4096];
+    for (size_t at = 0; at < n;) {
+        size_t m = n - at < sizeof buf ? n - at : sizeof buf;
+        if (fread(buf, 1, m, f) != m || memcmp(buf, &s[at], m)) return 0;
+        at += m;
+    }
+    return 1;
+}
+
+/* Whether the cache's C of b is head and the n bytes of src, and nothing more, and its library is there. */
+static int cache_has(ManyanCompBuild *b, const char *__counted_by(n) src, size_t n) {
+    char head[4200], c[4220];
+    cache_head(head, sizeof head);
+    snprintf(c, sizeof c, "%s.c", PATH(b->key));
+    snprintf(b->lib, sizeof b->lib, "%s.so", PATH(b->key));
+    FILE *_Nullable f = fopen(PATH(c), "rb");
+    if (!f) return 0;
+    size_t hn = strlen(PATH(head));
+    int same = next_same(f, head, hn) && next_same(f, src, n) && fgetc(f) == EOF;
+    fclose(f);
+    return same && access(PATH(b->lib), R_OK) == 0;
+}
+
+/* The bytes of file from, after head, written as to; whether it was. */
+static int copy_file(const char *__null_terminated from, const char *__null_terminated to, const char *__counted_by(hn) head, size_t hn) {
+    FILE *_Nullable in = fopen(from, "rb"), *_Nullable out = in ? fopen(to, "wb") : NULL;
+    char buf[4096];
+    int ok = in && out && fwrite(head, 1, hn, out) == hn;
+    for (size_t m; ok && (m = fread(buf, 1, sizeof buf, in)) > 0;) ok = fwrite(buf, 1, m, out) == m;
+    if (in) ok = ok && !ferror(in), fclose(in);
+    if (out && fclose(out)) ok = 0;
+    return ok;
+}
+
+/* The library cc built in the cache, then its C, whose presence says the library is whole;
+   each by a name of this process's and a rename, so that no other reads half of one. */
+static void cache_store(ManyanCompBuild *b) {
+    char head[4200], so[4300], c[4300], so_tmp[4400], c_tmp[4400];
+    cache_head(head, sizeof head);
+    snprintf(so, sizeof so, "%s.so", PATH(b->key));
+    snprintf(c, sizeof c, "%s.c", PATH(b->key));
+    snprintf(so_tmp, sizeof so_tmp, "%s.%ld", PATH(so), (long)getpid());
+    snprintf(c_tmp, sizeof c_tmp, "%s.%ld", PATH(c), (long)getpid());
+    if (copy_file(PATH(b->lib), PATH(so_tmp), "", 0) && rename(PATH(so_tmp), PATH(so)) == 0) {
+        if (copy_file(PATH(b->src), PATH(c_tmp), head, strlen(PATH(head))) && rename(PATH(c_tmp), PATH(c)) == 0) return;
+    }
+    unlink(PATH(so_tmp)), unlink(PATH(c_tmp));
+}
+
+/* Whether the cache has the library of the n bytes of src: b is then done, its library the cache's. */
+static int cache_hit(ManyanCompBuild *b, const char *__counted_by(n) src, size_t n) {
+    cache_key(b, src, n);
+    if (!b->key[0] || !cache_has(b, src, n)) return 0;
+    b->cached = b->done = 1;
+    return 1;
+}
+
+ManyanCompBuild *_Owned _Nullable manyan_comp_cached(const char *__counted_by(n) src, size_t n) {
+    ManyanCompBuild *_Owned _Nullable b = calloc(1, sizeof *b);
+    if (!b) return NULL;
+    if (cache_hit(b, src, n)) return b;
+    free(b);
+    return NULL;
 }
 
 ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n) {
     ManyanCompBuild *_Owned _Nullable b = calloc(1, sizeof *b);
     if (!b) return NULL;
+    if (cache_hit(b, src, n)) return b;
     const char *_Nullable tmp = getenv("TMPDIR");
     snprintf(b->dir, sizeof b->dir, "%s/manyan-jit-XXXXXX", tmp && *tmp ? tmp : "/tmp");
     if (!made_dir(b->dir, sizeof b->dir)) { free(b); return NULL; }
@@ -84,6 +207,7 @@ int manyan_comp_done(ManyanCompBuild *b, int wait) {
 void *_Owned _Nullable manyan_comp_load(ManyanCompBuild *_Owned b) {
     void *__single _Owned _Nullable lib = NULL;
     if (manyan_comp_done(b, 1) && WIFEXITED(b->status) && !WEXITSTATUS(b->status)) lib = library(PATH(b->lib));
+    if (lib && !b->cached && b->key[0]) cache_store(b);
     files_gone(b);
     free(b);
     return lib;
@@ -909,9 +1033,9 @@ static ManyanCompBuild *_Owned _Nullable build(const Text *c) {
     return manyan_comp_build(c->s, c->n);
 }
 
-ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned u, ManyanCompTable *t) {
-    Text c = {0};
-    ADD(&c, "#include <stdint.h>\ntypedef struct { " STR(MANYAN_COMP_API_FIELDS) " } Api;\n"
+/* The C of u, as cc is given it. */
+static void unit_c(const ManyanCompUnit *u, Text *c) {
+    ADD(c, "#include <stdint.h>\ntypedef struct { " STR(MANYAN_COMP_API_FIELDS) " } Api;\n"
             "static const Api *A;\nstatic void *const *T;\nvoid comp_init(const Api *a, void *const *t) { A = a, T = t; }\n"
             "#define CUR(v) ((*A->cur)[v])\n#define NXT(v) ((*A->next)[v])\n#define F (*A->frame)\n#define ASG (*A->assigned)\n#define CLS (*A->cls)\n"
             "#define FITS(v) (*A->wide || (v) == (int32_t)(v))\n"
@@ -929,9 +1053,24 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned 
             "static inline int NEXTR(const uint64_t *w, int64_t at, int n, int r) {\n"
             "for (int64_t q = at + 1 + r + 1, end = at + 1 + n; q < end;) {\nint64_t s = q & 63;\nuint64_t word = w[q >> 6] >> s;\n"
             "if (word) { int64_t b = q + __builtin_ctzll(word); return b < end ? (int)(b - at - 1) : -1; }\nq += 64 - s;\n}\nreturn -1;\n}\n");
-    add_text(&c, &u->protos);
-    add_text(&c, &u->code);
-    c.oom |= u->code.oom || u->protos.oom;
+    add_text(c, &u->protos);
+    add_text(c, &u->code);
+    c->oom |= u->code.oom || u->protos.oom;
+}
+
+int manyan_comp_unit_cached(const ManyanCompUnit *u) {
+    Text c = {0};
+    unit_c(u, &c);
+    ManyanCompBuild *_Owned _Nullable b = c.oom || !c.s || c.n > c.cap ? NULL : manyan_comp_cached(c.s, c.n);
+    free(_Take(c.s));
+    int hit = b != NULL;
+    free(b);
+    return hit;
+}
+
+ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned u, ManyanCompTable *t) {
+    Text c = {0};
+    unit_c(u, &c);
     int n = u->nln < INT_MAX ? (int)u->nln + 1 : 1;   /* not 0, which calloc may not give; an int, as tnum's */
     if (u->nln >= INT_MAX) c.oom = 1;
     uintptr_t *_Owned _Nullable table = calloc((size_t)n, sizeof *table);

@@ -415,9 +415,10 @@ test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY
 # semantics line says it is wrong (docs/standards/output.md, 2).
 # The suite with -jit, each check compiled as it starts: the same reports.
 test-jit: manyan
-	MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict
-	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict --memory 3000
-	python3 tests/lowered.py "./manyan -jit"
+	MANYAN_JIT_CACHE=off MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict
+	MANYAN_JIT_CACHE=off MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict --memory 3000
+	MANYAN_JIT_CACHE=off python3 tests/lowered.py "./manyan -jit"
+	python3 tests/jit_cache.py "./manyan"
 
 # -jit's suite by its old name, until -comp goes.
 test-comp: test-jit

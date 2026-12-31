@@ -30,13 +30,33 @@ manyan-comp.c builds the generated C with the system's C compiler (`cc`, or
 compiler, or where Manyan cannot fork (Windows without Cygwin,
 WebAssembly), it warns and checks as without it.
 
+What cc built is kept, by a hash of the C and cc's name, in
+`MANYAN_JIT_CACHE` (a directory; `off` for none), else in `manyan-jit` under
+`XDG_CACHE_HOME` or `~/.cache`, if that directory is the user's own and no
+one else can write it. The same C asked for again, byte for byte (not only
+its hash: the C is kept beside the library and compared), loads the library
+at once: no cc, and with the packed search its code from the 0.2 s mark, not
+after twice cc's time. Delete the directory to clear it; nothing prunes it.
+[specs/comp-build](../specs/comp-build/CompUnits.tla) models it.
+
+The start and the delay were measured, and left as they are. cc takes about
+0.07 s and 6 us a byte of C (`-O0` half that or less); the code it makes
+took PaxosCommit to 6.4 s from 9.6 s, so that on a check of seconds a build
+pays, and `-O0` costs more than it saves (cf1s_folklore 12.9 s at `-O1`,
+16.7 s at `-O0`). On 28 arena models of 0.3 to 12 s, a start at 0.05 s, or a delay of
+half or of once cc's estimate, moved the total by less than the noise
+between two runs (3 %), gaining on some (MCPaxosSmall, 11 %) and losing as
+much on others (MCBakery, SimplifiedFastPaxos: a build for a check that ends
+before it pays). Every action of PaxosCommit runs from every state, so that
+a unit for each action, hottest first, would cost cc's 12 ms start again for each and gain nothing.
+
 ## Testing
 
 `make test-jit` runs the conformance suite with `-jit`, which must report
 what the suite expects without it: with `MANYAN_JIT_AFTER=0`, the JIT's
 code built at once, and again with `MANYAN_COMP_WAIT=1` as well, the
 lowered code built at the first state and waited for, so that a short test
-runs it. `tests/lowered.py` fails a test that says its actions lower if
+runs it, and `tests/jit_cache.py` its cache. `tests/lowered.py` fails a test that says its actions lower if
 one is given up. `MANYAN_LAYOUT=compare` with `-jit` checks each lowered action's successors against the engine's. Goal and progress:
 [#1645](https://github.com/soasme/manyan/issues/1645).
 

@@ -31334,6 +31334,7 @@ static void ly_comp_write(void) {
     }
     ly_unit = u, ly_build_made = made, ly_build_imade = imade, ly_build_ninv = ninv;
     ly_unit_due = ly_comp_from + 2 * (CLOCKS_PER_SEC / 16 + (clock_t)(manyan_comp_unit_size(u) * CLOCKS_PER_SEC / 125000));
+    if (manyan_comp_unit_cached(u)) ly_unit_due = 0;   /* the cache has its library: no cc to wait for */
 }
 
 /* The C written, given to cc in the background. */
