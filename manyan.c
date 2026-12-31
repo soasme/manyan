@@ -106,9 +106,14 @@ static int munmap(void *p, size_t n) { (void)n; return VirtualFree(p, 0, MEM_REL
 #define CLOCK_REALTIME 0
 #define CLOCK_MONOTONIC 1
 #endif
-static int clock_now(int clock, struct timespec *t) {   /* FILETIME: 100 ns since 1601 */
-    FILETIME f;
-    (void)clock;
+static int clock_now(int clock, struct timespec *t) {
+    if (clock == CLOCK_MONOTONIC) {   /* the system's time moves each 15.6 ms or so, and can be set (#1895) */
+        LARGE_INTEGER n, per;
+        QueryPerformanceCounter(&n), QueryPerformanceFrequency(&per);
+        t->tv_sec = (time_t)(n.QuadPart / per.QuadPart), t->tv_nsec = (long)(n.QuadPart % per.QuadPart * 1000000000 / per.QuadPart);
+        return 0;
+    }
+    FILETIME f;   /* 100 ns since 1601 */
     GetSystemTimeAsFileTime(&f);
     uint64_t n = ((uint64_t)f.dwHighDateTime << 32 | f.dwLowDateTime) - 116444736000000000u;
     t->tv_sec = (time_t)(n / 10000000), t->tv_nsec = (long)(n % 10000000 * 100);
@@ -1193,8 +1198,9 @@ struct ManyanValue {
     union {
         int64_t i;           /* V_BOOL, V_INT, V_STR, V_MODEL (string id) */
         struct { int neg; uint32_t w[15]; } big;   /* V_BIG: its magnitude in n limbs, least first, the last not 0 */
-        struct { Value **elems; uint64_t hash; Expr *source; Value *product; } set;   /* V_SET, sorted, distinct */
-        /* product: the s1 \X ... \X sn TLC keeps, held enumerated */
+        struct { Value **elems; uint64_t hash; Expr *source; Value *product; int64_t *cost; } set;   /* V_SET, sorted, distinct */
+        /* product: the s1 \X ... \X sn TLC keeps, held enumerated; cost: with
+           -coverage, that of the {...} that made it (cov_enumerate) */
         struct { Value **keys, **vals; uint64_t hash; Expr *source; int *kept; } fcn;
         /* kept: for a function @@ made, the place in keys of each pair as written, the order TLC
            keeps until it normalizes the function; else NULL */
@@ -1203,7 +1209,9 @@ struct ManyanValue {
            fails, until the state holding it is stored */
         /* hash: the sum of the elements' or pairs' hashes, once known; else 0 */
         struct { int64_t lo, hi; } range;            /* V_INTERVAL */
-        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; Def *binder; MadeIn *made_in; } l;
+        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; union { Def *binder; void *cov; }; MadeIn *made_in; } l;
+        /* cov: with -coverage, a SUBSET's, [S -> T]'s, record set's or \X's node, until
+           a state holds it (cov_stored) */
         /* set: an L_CUP, L_CAP or L_DIFF's elements, once enumerated */
         /* V_LAMBDA: [x \in a |-> expr] in env, with b for @, then n EXCEPT pairs (key, value);
            made_in: in a simulation or under a shifted state, the current and next state it was made in */
@@ -2104,6 +2112,7 @@ struct Env {
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
     unsigned char unbound;   /* a LET's name in an action walked: TLC binds nothing for it (#843) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
+    unsigned char tlc_empty;   /* TLC's context here binds nothing yet (tlc_binds) */
 };
 
 /* An instance: the module instance definition and the context of the
@@ -2522,6 +2531,14 @@ static int veq(Value *a, Value *b) {
 }
 
 /* ---------------------------------------------------------------- sets */
+
+static inline void cov_inc(int64_t *at, int64_t by);
+
+/* TLC's cost of a set written out, {...}: one for each element an
+   enumeration takes, and one for coming to its end. */
+static inline void cov_enumerate(Value *s, int64_t taken) {
+    if (cov_at && s->kind == V_SET && s->u.set.cost) cov_inc(s->u.set.cost, taken);   /* not as liveness enumerates it */
+}
 
 static Value *mk_set(int n) {
     Value *v = NEW(Value);
@@ -3867,6 +3884,7 @@ struct Expr {
     unsigned char apure;  /* arg_pure: 1 no effect but what its names are bound to (anames), 2 may have one, 0 unknown */
     unsigned char noisy;  /* evaluating it prints or has an effect (is_noisy): 2 yes, 1 no, 0 unknown */
     unsigned char ksubset; /* the body of FiniteSetsExt's kSubset (k_subset_count) */
+    unsigned char assigns; /* x' = e or x' \in S that TLC takes for an assignment (cov_assigns) */
     int nanames;
     int op;               /* operator or name; field of X_DOT */
     int n;
@@ -3907,6 +3925,7 @@ struct Def {
     int kind;
     int name;
     char selected;        /* a subexpression, made by a selector */
+    char assigns;         /* -coverage, of cov_assigns: an operator whose body it walked, or a parameter standing where an x' = e is an assignment */
     struct CovArg *cov_arg;   /* -coverage, a parameter's in the call under way: what its first read counts */
     int arity;            /* of an operator parameter or declared constant: F(_, _) */
     int nparams;
@@ -3948,6 +3967,7 @@ struct Def {
     char state_kept;      /* of state level and no effect, kept for a state (state_def): 1 yes, 2 no, 0 unknown */
     int effectful;        /* one that had an effect as it was computed */
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
+    unsigned char tlceval;   /* def_tlceval: 0 not asked, 1 no, 2 yes */
     int scan_depth;       /* while def_scan scans it: its depth in the scan */
     unsigned scan_act;    /* while def_scan scans it: that scan's number */
     struct Def *scan_of;  /* a scan not whole: the definition, further out, it reached */
@@ -13463,6 +13483,7 @@ static Value *bounds_domain(Bound *bs, int nb, Ctx c) {
     dom->u.l.names = NEWN(Value *, 2 * total);
     for (int i = 0; i < nb; i++) {
         Value *set = eval(bs[i].set, c);
+        if (!keep_lazy) cov_enumerate(set, set->n + 1);   /* a function TLC only applies lists no domain */
         for (int j = 0; j < (bs[i].tuple ? 1 : bs[i].n); j++) dom->u.l.names[total + k++] = set;
     }
     return total == 1 ? dom->u.l.names[1] : dom;
@@ -13576,6 +13597,8 @@ static int bind_arg(Bound *bs, int nb, Value *dom, Value *a, Expr *body, Env **e
 static _Noreturn void lambda_outside(Value *f, Value *a, int why, int argno, Expr *where);
 
 static Value *lambda_body(Value *f, Value *a);
+static void *cov_enter(Expr *fcn);
+static void cov_leave(void *at);
 
 /* Lazy functions applied, with their values: a lambda is a value, its
    body pure where kept, so applied again it is the same, while the memory
@@ -13678,7 +13701,9 @@ static Value *lambda_body(Value *f, Value *a) {
     Expr *body = lambda_bind(f, a, &c, NULL);
     Value *saved = at_value;
     at_value = f->u.l.b;
+    void *at = coverage >= 0 ? cov_enter(f->u.l.expr) : NULL;
     Value *v = eval_body(body, c);
+    if (at) cov_leave(at);
     at_value = saved;
     return v;
 }
@@ -13726,6 +13751,31 @@ static Env *env_find(Env *env, Def *d) {
 }
 
 static int level_in(Expr *e, Ctx c);
+
+/* A context that binds something, for a definition without parameters
+   evaluated in one. */
+static const Env tlc_bound = {.perm = 1};
+
+/* Whether TLC's context at env binds anything, which decides if TLCEval
+   keeps a value: a parameter, a bound name, or a LET's definition without
+   parameters. TLC evaluates a definition without parameters in its
+   caller's context, and the first such one of a LET in the LET's. */
+static int tlc_binds(const Env *env) {
+    while (env && env->unbound) env = env->next;
+    return env && !env->tlc_empty;
+}
+
+static int expr_tlceval(Expr *e);
+
+/* Whether evaluating d, which takes no parameters, may reach a TLCEval in
+   the context d is evaluated in. */
+static int def_tlceval(Def *d) {
+    if (!d->tlceval) {
+        d->tlceval = 1;   /* also of a recursion met again */
+        if (expr_tlceval(d->body)) d->tlceval = 2;
+    }
+    return d->tlceval == 2;
+}
 static int level_in_bound(Expr *e, Ctx c);
 
 /* The level of a parameter op applied to args in c: that of the operator
@@ -13917,27 +13967,47 @@ static int in_instanced(Inst *in) {
     return in != NULL;
 }
 
+static unsigned long effects;
+static unsigned long register_reads;   /* those of the effects that read an integer register */
+static unsigned long host_calls;       /* of a host's natives not MANYAN_PURE, and PickSuccessor's */
+/* What has shown: the effects but the register reads, and what a host did. */
+static unsigned long acts(void) { return effects - register_reads + host_calls; }
+
 /* The value of a binding whose evaluation prints or has an effect, as often
    as TLC evaluates it (#843): each time it is read in a primed expression;
    else kept while the variables assigned when it was computed have the
-   values they had. A LET's name in Init or an action walked it never
-   keeps. */
+   values they had. A LET's name in Init or an action walked TLC never
+   keeps, but to evaluate it again shows nothing where it did nothing but
+   read registers and nothing has since (#1697): a print made once by a
+   register it sets is such. */
 static Value *force_impure(Env *b) {
     Ctx c = {b->ctx_env, b->ctx_inst};
     int keeps = !b->unbound && !shifted;
-    if (keeps && b->v && b->stateful == ACTED) {
+    /* kept while its evaluation shows nothing: not in Init, whose lazy values
+       lazies_made does not count, in simulation, which TLCDefer acts in
+       unseen, or where evaluations are counted */
+    int quiet = b->unbound && !shifted && !b->perm && !gen_init && !simulating && !tracking && coverage < 0;
+    if ((keeps || quiet) && b->v && b->stateful == ACTED) {
         Value **was = b->state;
         int same = 1;
         for (int i = 0; i < nvars && same; i++)
             same = (!was[i] || (cur_state && cur_state[i] && veq(was[i], cur_state[i]))) &&
                 (!was[nvars + i] || (next_state && next_state[i] && veq(was[nvars + i], next_state[i])));
-        if (same) { read_state(); return b->v; }
+        if (same && (keeps || (uintptr_t)was[2 * nvars] == acts() + 1)) {
+            if (quiet) effects++, register_reads++;   /* what is around it still reads them */
+            read_state();
+            return b->v;
+        }
     }
     Arena *saved = keeping(b->perm);
+    unsigned long acted = acts(), lazies = lazies_made;
     Value *v = eval(b->e, c);
-    if (keeps && b->perm == (arena == &perm_arena)) {
+    /* a lazy value made anew would evaluate its own again */
+    if (quiet) quiet = acted == acts() && lazies == lazies_made;
+    if ((keeps || quiet) && b->perm == (arena == &perm_arena)) {
         held_by(b);
-        Value **was = NEWN(Value *, 2 * nvars);
+        Value **was = NEWN(Value *, 2 * nvars + 1);
+        was[2 * nvars] = quiet ? (Value *)(uintptr_t)(acted + 1) : NULL;
         for (int i = 0; i < nvars; i++) was[i] = cur_state ? cur_state[i] : NULL, was[nvars + i] = next_state ? next_state[i] : NULL;
         b->v = v, b->stateful = ACTED, b->state = was;
     }
@@ -14376,11 +14446,14 @@ static int for_bindings(Bound *bs, int nb, Ctx c, Expr *map, BindFn fn, void *da
             return each_subset(base, subset_bind_fn, &b);
         }
         s = enumerate(s);
-        for (int i = 0; i < s->n; i++) {
+        int i = 0, stop = 0;
+        for (; i < s->n && !stop; i++) {
             limit_poll();
-            if (fn((Ctx){mk_binding(bs[0].defs[0], s->u.set.elems[i], c.env), c.inst}, data)) return 1;
+            stop = fn((Ctx){mk_binding(bs[0].defs[0], s->u.set.elems[i], c.env), c.inst}, data);
         }
-        return 0;
+        /* As TLC's: a quantifier's enumeration is one element ahead of it. */
+        cov_enumerate(s, (fn == exists_fn || fn == forall_fn) && i < s->n ? i + 1 : s->n + 1);
+        return stop;
     }
     int total = bounds_total(bs, nb);
     if (total == 0) return fn(c, data);
@@ -14397,6 +14470,13 @@ static int for_bindings(Bound *bs, int nb, Ctx c, Expr *map, BindFn fn, void *da
         }
     }
     if (empty) return 0;
+    /* As TLC's, each name's set is enumerated once for every binding of the
+       names after it: the cost of coming to it, then of each pass. */
+    int64_t passes = 1;
+    for (k = total - 1; coverage >= 0 && k >= 0; k--) {
+        cov_enumerate(sets[k], passes * (sets[k]->n + 1) + (k < total - 1));
+        passes = passes * sets[k]->n > INT32_MAX ? INT32_MAX : passes * sets[k]->n;
+    }
     for (;;) {
         limit_poll();
         Env *env = c.env;
@@ -14878,6 +14958,10 @@ static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     if (d->kind == D_VAR && !d->replacement) return decl_value(d, c, e);
     if (__builtin_expect(d->value != NULL, 0) && d->native && !d->replacement) return call_own(d, e->args, e->n, c, e);   /* the configuration's, D = v */
     if (d->intop && e->n == 2 && !d->replacement) return int_call(d, e, c);
+    /* One that reaches a TLCEval is of its caller's context: no kept value of it serves. */
+    if (__builtin_expect(d->tlceval != 1, 0) && !e->n && !strict && d->kind == D_OP && !d->native && !d->replacement &&
+        !d->value && d->local != 2 && !d->scoped && def_tlceval(d) && !constant_def(d))
+        return eval_body(d->body, (Ctx){tlc_binds(c.env) ? (Env *)&tlc_bound : NULL, c.inst});
     Value *vals[4];
     if (!d->replacement && plain_args(d, e, c, vals)) return call_native(d, e, vals, c);
     if (c.inst && d->cache && d->mod == root && !d->replacement) return d->cache;   /* the root module's, the same inside an instance */
@@ -14932,7 +15016,15 @@ static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
         if (v) return v;   /* NULL: as TLC's evaluation methods, it leaves this call to the definition */
         if (e->n && e->n == d->nparams) return native_left(d, e->args, e->n, c, NULL, inst);
     }
-    if (e->n == 0) { Ctx bare = {NULL, inst}; return call_own(d, NULL, 0, bare, e); }
+    if (e->n == 0) {
+        Ctx bare = {NULL, inst};
+        /* TLC's context binds an instance's parameters, and what the caller's does */
+        int bound = tlc_binds(c.env);
+        for (int i = 0; i < e->ndefs; i++) bound |= e->segs[i].n > 0;
+        if (bound && !strict && d->kind == D_OP && !d->native && !d->value && def_tlceval(d))
+            return eval_body(d->body, (Ctx){(Env *)&tlc_bound, inst});
+        return call_own(d, NULL, 0, bare, e);
+    }
     /* The arguments are evaluated in the caller's context. */
     Value *few[4], **vals = e->n <= 4 ? few : NEWN(Value *, e->n);
     if (plain_args(d, e, c, vals)) return call_native(d, e, vals, ic);
@@ -15209,8 +15301,16 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
         for (int i = 0; i < a->u.l.a->n; i++) member_as_held(a->u.l.a->u.set.elems[i], e->args[1], b, &c);
     if (e->kind == K_SUBSETEQ) {
         if (!is_set(a) || user_set(a)) fail_at(e, "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.");
-        return BOOLV(subseteq(a, b));
+        int in = subseteq(a, b);
+        if (a->kind == V_SET && a->u.set.cost) {   /* as TLC, up to the first not in T */
+            int i = 0;
+            while (i < a->n && (in || set_member(a->u.set.elems[i], b))) i++;
+            cov_enumerate(a, i + 1);
+        }
+        return BOOLV(in);
     }
+    /* As TLC, a union of two sets held takes T's elements one by one. */
+    if (e->kind == K_CUP && reducible(a) && a->n && reducible(b)) cov_enumerate(b, b->n + 1);
     int ka = e->kind == K_CUP && s ? held_kind(a) : -1;
     Value *r = ka == V_FCN || ka == V_SET || ka == V_TUPLE ? cup_written(e, a, b, c)
              : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(a, b) : set_minus(a, b);
@@ -15564,8 +15664,18 @@ static __attribute__((noinline)) Value *ev_apply(Expr *e, Ctx c) {
     return f ? fcn_apply(f, key, e) : fcndef_apply(e->args[0]->def, dom, key, c);
 }
 
+static _Noreturn void count_infinite(Value *s);
+
+/* TLC's error where it needs every element of the infinite set s: counting
+   it, or for a filter or a union enumerating it. */
+static _Noreturn void uncountable(Value *s) {
+    if (s->kind == V_LAZY && (s->lazy == L_FILTER || s->lazy == L_CUP)) enumerate(s);
+    count_infinite(s);
+}
+
 static __attribute__((noinline)) Value *ev_dot(Expr *e, Ctx c) {
     Value *r = eval(e->args[0], c);
+    if (r->kind == V_LAMBDA && set_is_infinite(r->u.l.a)) uncountable(r->u.l.a);   /* TLC makes a record of it */
     if (!is_fcn(r)) fail_at(e, "Attempted to select field \"%s\" from a non-record value %s", S(e->op), pretty(r));
     Value *field = mk_str(e->op);
     if (r->made == MADE_RECORD) {
@@ -15643,6 +15753,7 @@ static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     l->u.l.env = c.env;
     l->u.l.inst = c.inst;
     l->u.l.made_in = reducible(s) ? NULL : made_in();
+    cov_enumerate(s, s->n + 1);
     /* As in TLC, a filter of a set of its elements or an interval is
        computed at once; another is lazy, membership evaluating the
        predicate on that element only. */
@@ -15778,8 +15889,12 @@ static __attribute__((noinline)) Value *ev_choose(Expr *e, Ctx c) {
             if (!fit) continue;
             for (int j = 0; j < b->n; j++) env = mk_binding(b->defs[j], x->u.fcn.vals[j], env);
         }
-        if (expected_bool(eval(e->args[0], (Ctx){env, c.inst}), e)) return x;
+        if (expected_bool(eval(e->args[0], (Ctx){env, c.inst}), e)) {
+            cov_enumerate(s, i + 1);
+            return x;
+        }
     }
+    cov_enumerate(s, s->n + 1);
     GenValue *any = NULL;   /* Apalache's: some element, the one symbolic checking chose, in this step if it chose one */
     for (int i = 0; i < ngen_values; i++)
         if (gen_values[i].e == e && (!any || gen_values[i].step == gen_step)) any = &gen_values[i];
@@ -15807,10 +15922,20 @@ static __attribute__((noinline)) Value *ev_case(Expr *e, Ctx c) {
 
 /* The context of a LET's body. */
 static Ctx let_env(Expr *e, Ctx c) {
-    Env *env = c.env;
-    for (int i = 0; i < e->ndefs; i++) env = mk_thunk(e->defs[i], e->defs[i]->body, c, env);
+    Env *env = c.env, *first = NULL;   /* the first without parameters */
+    int empty = !tlc_binds(c.env);
+    for (int i = 0; i < e->ndefs; i++) {
+        env = mk_thunk(e->defs[i], e->defs[i]->body, c, env);
+        if (empty && !e->defs[i]->nparams) first = env, empty = 0;
+        env->tlc_empty = (unsigned char)empty;
+    }
     /* The definitions see each other: close them over the new environment. */
     for (Env *b = env; b != c.env; b = b->next) b->ctx_env = env;
+    if (first && !strict && def_tlceval(first->def)) {   /* TLC evaluates it in the LET's context */
+        Env *m = NEW(Env);
+        m->next = env, m->tlc_empty = 1, m->perm = lasting();
+        first->ctx_env = m;
+    }
     return (Ctx){env, c.inst};
 }
 
@@ -16273,6 +16398,7 @@ static Value *native_left(Def *d, Expr **args, int n, Ctx c, Env *env, Inst *ins
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c) {
     if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth, java_applying[java_depth] = 0;
     java_depth++;
+    if (d->api && !d->api_pure) host_calls++;
     Value *v = d->api ? api_call(d, call, args, c) : d->native(call, args, c);
     java_depth--;
     return v;
@@ -17207,6 +17333,7 @@ NATIVE(n_tlcget) {
     effects++;
     if (cur_state) read_state();   /* its level, or its action */
     Value *k = a ? a[0] : eval(call->args[0], c);
+    if (k->kind == V_INT) register_reads++;
     if (k->kind == V_STR) {
         const char *key = S(k->u.i);
         int *p = prop(key);
@@ -17827,8 +17954,18 @@ NATIVE(n_tostring) {
    becomes a function of its pairs. */
 static Value *tlceval_convert(Value *v) {
     if (ill_formed(v)) tlc_empty(v);   /* TLC makes it a set of its elements */
+    if (v->kind == V_LAZY && (v->lazy == L_CUP || v->lazy == L_FILTER) && set_is_infinite(v)) {
+        if (strict) return v;   /* TLCEval(v) == v */
+        enumerate(v);   /* which fails */
+    }
     if (v->kind == V_INTERVAL) return enumerate(v);
-    if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
+    if (v->kind == V_LAMBDA) {   /* TLC makes it a table of its values */
+        if (set_is_infinite(v->u.l.a)) {
+            if (strict) return v;
+            uncountable(v->u.l.a);
+        }
+        v = realize(v);
+    }
     if (v->kind != V_TUPLE && (v->kind != V_FCN || v->made == MADE_PLAIN)) return v;
     Value *f = mk_fcn(v->n);
     for (int i = 0; i < v->n; i++) {
@@ -17877,7 +18014,7 @@ static void tlc_cache_behavior(Value **st) {
 static Value *tlceval_value(Expr *call, Value **a, Ctx c) {
     if (a) return tlceval_convert(a[0]);
     Expr *x = call->args[0];
-    if (strict || c.env || expr_level(x)) return tlceval_convert(eval(x, c));
+    if (strict || tlc_binds(c.env) || expr_level(x)) return tlceval_convert(eval(x, c));
     for (int i = 0; i < ntlc_cache; i++) if (tlc_cache[i].e == x) return tlc_cache[i].value;
     if (in_worker) worker_cannot();
     Value **st = cur_state, **next = next_state;
@@ -17903,6 +18040,20 @@ NATIVE(n_tlceval) {
     Value *v = tlceval_value(call, a, c);
     evaled_effects = evaled + (effects - seen);
     return v;
+}
+
+/* Whether e has a TLCEval, or a reference to a definition without
+   parameters that may reach one. */
+static int expr_tlceval(Expr *e) {
+    if (!e) return 0;
+    if ((e->kind == K_CALL || e->kind == K_INSTCALL) && e->def) {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        if (d->native == n_tlceval || (!e->n && d->kind == D_OP && !d->native && def_tlceval(d))) return 1;
+    }
+    if (e->kind == X_LET) for (int i = 0; i < e->ndefs; i++) if (def_tlceval(e->defs[i])) return 1;
+    for (int i = 0; i < e->n; i++) if (expr_tlceval(e->args[i])) return 1;
+    for (int i = 0; i < e->nb; i++) if (expr_tlceval(e->bounds[i].set)) return 1;
+    return 0;
 }
 
 NATIVE(n_tlccache) {
@@ -17944,6 +18095,7 @@ NATIVE(n_tlcgetordefault) {
     UNUSED;
     effects++;
     Value *v = (a[0]->kind == V_INT && a[0]->u.i >= 0) || (a[0]->kind == V_STR && !strncmp(S(a[0]->u.i), "s:", 2)) ? register_get(a[0]) : NULL;
+    if (a[0]->kind == V_INT) register_reads++;
     return v ? v : a[1];
 }
 
@@ -19047,6 +19199,8 @@ static int gen_unchanged(Expr *e, Ctx c, Cont *k, Inst *pc) {
     return found;
 }
 
+static Expr *unchanged_subst;   /* the substitute UNCHANGED last resolved a variable to */
+
 static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
     if (!pc) pc = c.inst;
     if (e->kind == X_TUPLE) {
@@ -19089,18 +19243,23 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
         else if (sub && gen_emit == enabled_emit)
             for (Inst *in = c.inst; in; in = in->parent)
                 if (in->def != &enabled_mark && subst_index(in->def, e->def) >= 0) { named = enabled_owns(in, e->def, pc); break; }
-        if (sub && sub->kind != X_OPREF && !named) return gen_unchanged(sub, outer, k, pc);
+        if (sub && sub->kind != X_OPREF && !named) {
+            unchanged_subst = sub;
+            return gen_unchanged(sub, outer, k, pc);
+        }
         Expr prime;
         memset(&prime, 0, sizeof prime);
         prime.kind = K_PRIME;
         prime.n = 1;
         prime.args = &e;
         int var = assignable(&prime, c, pc);
-        if (var >= 0 && !gen_target[var]) {
-            Value *v = eval(e, c);
-            return gen_assign(var, v, k);
-        }
-        if (var >= 0 && !veq(gen_target[var], eval(e, c))) {   /* as TLC's processUnchangedImplVar */
+        /* TLC resolves a substituted variable it keeps without counting the substitute */
+        Cov *at = cov_at;
+        if (e == unchanged_subst) cov_at = NULL;
+        Value *v = var >= 0 ? eval(e, c) : NULL;
+        cov_at = at;
+        if (var >= 0 && !gen_target[var]) return gen_assign(var, v, k);
+        if (var >= 0 && !veq(gen_target[var], v)) {   /* as TLC's processUnchangedImplVar */
             warn_unchanged(e);
             return 0;
         }
@@ -19244,8 +19403,11 @@ static int last_emit(void) {
     return r;
 }
 
+static Expr *cov_composed;   /* the last A \cdot B evaluated */
+
 static int gen_cdot(Expr *e, Ctx c, Cont *k) {
     cdot_enabled();
+    cov_composed = e;
     Value **s = cur_state, **t = NEWN(Value *, nvars);
     for (int i = 0; i < nvars; i++) t[i] = gen_target[i] ? s[i] : NULL;
     int enabling = gen_emit == enabled_emit;
@@ -19396,6 +19558,7 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     if (choosing()) {
         Order o;
         order_begin(&o, s);
+        cov_enumerate(s, s->n + 1);
         for (Big i = 0; i < o.size; i++) {
             int r = gen_assign(var, order_next(&o), k);
             if (r || sim_kept()) return r;
@@ -19417,7 +19580,9 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
         r = gen_member_large(var, s, k);
     } else {
         s = elements(s);
-        for (int i = 0; i < s->n && !r; i++) if (!slicing || choice_take()) r = gen_assign(var, s->u.set.elems[i], k);
+        int i = 0;
+        for (; i < s->n && !r; i++) if (!slicing || choice_take()) r = gen_assign(var, s->u.set.elems[i], k);
+        cov_enumerate(s, r ? i : s->n + 1);
     }
     if (slicing) choice_depth--;
     return r;
@@ -21306,6 +21471,7 @@ static int fp_full(void) { return fp_cap && (state_count() - fp_spilled + 1) * 2
 
 static void print_counts(StateId queued);
 static StateId expanded;
+static StateId recovering_to;   /* the states of the checkpoint recover() fills the set with */
 
 /* The bytes of fingerprint set a state found takes. */
 static int fp_sorted;   /* the table's size, once least_fp_distance has put its fingerprints in order */
@@ -21318,13 +21484,13 @@ static double fp_bytes_each(void) {
    the levels l[0..n), fitted over the later two thirds: a bell curve, its
    tail past level n summed. 0 where the growth has not fallen off enough to
    say: the last three ratios of a level to the one before each less than the
-   one before, the last under 1.25, and the sum within 5 times the states. */
+   one before, the last under 1.1, and the sum within 3 times the states. */
 static double levels_projection(const StateId *l, int n) {
     if (n < 8) return 0;
     double r[4], seen = 0;
     for (int i = 0; i < n; i++) seen += l[i];
     for (int i = 0; i < 4; i++) r[i] = (double)l[n - 4 + i] / (l[n - 5 + i] ? l[n - 5 + i] : 1);
-    if (!(r[1] < r[0] && r[2] < r[1] && r[3] < r[2] && r[3] < 1.25)) return 0;
+    if (!(r[1] < r[0] && r[2] < r[1] && r[3] < r[2] && r[3] < 1.1)) return 0;
     int from = n / 3;
     double m[3][4] = {{0}}, c[3];
     for (int i = from; i < n; i++) {
@@ -21349,7 +21515,7 @@ static double levels_projection(const StateId *l, int n) {
     for (int i = n; i < n + 100000; i++) {
         double x = i - from, v = exp(c[0] + c[1] * x + c[2] * x * x);
         total += v;
-        if (!(total <= 5 * seen)) return 0;
+        if (!(total <= 3 * seen)) return 0;
         if (v < 0.5) break;
     }
     return total;
@@ -21375,6 +21541,7 @@ static void fp_overflow(void) {
     if (!fp_stop) { fp_spill(); return; }
     message(MANYAN_FPSET_FULL, M_ERROR, "The fingerprint set is full: -fpmem holds %" PRId64 " states, at %.1f bytes a state.\n", state_count(), fp_bytes_each());
     fp_project();
+    if (recovering_to) nstates = recovering_to;   /* the counts are the checkpoint's, not how far the set got (#1677) */
     print_counts(nstates - expanded);
     stop(MANYAN_FPSET_FULL);
 }
@@ -21400,7 +21567,9 @@ static void fp_insert(StateId idx) {
        moves nothing, ends the check at the first state past its budget */
     if ((fp_stop || nworkers == 1 || !intern_frozen) && fp_full()) fp_overflow();
     if (!fp_compact && !fp_size && compact_set()) {
-        double states_held = fp_budget / 10;   /* the records end at MAX_RECORDS */
+        /* the records end at MAX_RECORDS; no fewer than 256 KB's, as without
+           -fpstop: of none, no set would ever be full (#1678) */
+        double states_held = (fp_budget > (256 << 10) ? fp_budget : 256 << 10) / 10;
         double most = big_search() ? (double)MAX_RECORDS : (double)(MAX_STATES / 2);
         fp_cap = 2 * (int64_t)(states_held < most ? states_held : most);
 #ifdef MANYAN_STATE_BASE
@@ -22215,8 +22384,13 @@ static int print_shown(Value **st) {
 static void action_signature(Buf *b, const Action *a) {
     buf_puts(b, S(a->name));
     const char *sep = "(";
-    for (int i = 0; a->op && i < a->op->nparams; i++)   /* an operator argument as <Operator F>, as TLC */
-        buf_puts(b, sep), pp_format(b, force(env_find(a->c.env, a->op->params[i])), INT_MAX, 0, ""), sep = ",";   /* unwrapped */
+    for (int i = 0; a->op && i < a->op->nparams; i++) {   /* an operator argument as <Operator F>, as TLC */
+        Value *v = force(env_find(a->c.env, a->op->params[i]));
+        buf_puts(b, sep), sep = ",";
+        Def *d = v->kind == V_OPER && !v->u.op.table ? v->u.op.def : NULL;
+        if (d && d->java && d->native && !d->api) buf_printf(b, "<Java Method: %s>", d->java);   /* a standard module's, as TLC names it */
+        else pp_format(b, v, INT_MAX, 0, "");   /* unwrapped */
+    }
     if (*sep == ',') buf_puts(b, ")");
 }
 
@@ -22440,6 +22614,27 @@ static int64_t count_initial(void) {
     return initial_count;
 }
 
+/* The successors of the first action of `from` that has one, only counted:
+   an error of Next is raised. */
+static void count_successors(Value **from) {
+    Value **saved_cur = cur_state, **saved_next = next_state, **saved_target = gen_target;
+    int (*saved_emit)(void) = gen_emit;
+    int saved_init = gen_init;
+    Value **st = NEWN(Value *, nvars);
+    gen_target = st;
+    gen_emit = initial_emit;
+    gen_init = 0;
+    initial_count = 0;
+    for (int a = 0; a < nactions && !initial_count; a++) {
+        cur_state = from;
+        memset(st, 0, sizeof(Value *) * (size_t)nvars);
+        next_state = st;
+        gen(actions[a].e, actions[a].c, NULL);
+    }
+    cur_state = saved_cur; next_state = saved_next; gen_target = saved_target;
+    gen_emit = saved_emit; gen_init = saved_init;
+}
+
 /* The step from `from`, at level `level` (Init's 0 if from is NULL), to
    the first state of fingerprint fp, if find. */
 static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
@@ -22495,6 +22690,27 @@ static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
     return action;   /* the action that yields the state, the last tried if none */
 }
 
+/* The fingerprint of a successor to find from `from`. TLC generates an
+   action's successors before it fingerprints the state sought, so of an
+   error of each, Next's is the one it reports. */
+static uint64_t replay_sought(Value **from, Value **to, int64_t level) {
+    if (!from) return fingerprint(to, level + 1);
+    EvalState es = eval_save();
+    sigjmp_buf *outer = handler, here;
+    handler = &here;
+    if (!sigsetjmp(here, 0)) {
+        uint64_t fp = fingerprint(to, level + 1);
+        handler = outer;
+        return fp;
+    }
+    handler = outer;
+    eval_restore(es);
+    ErrorState er = error_save();
+    count_successors(from);   /* returns where Next does not fail */
+    error_restore(&er);
+    raise_error();
+}
+
 /* The step from `from` to `to`, which replay_match is if it is not found. */
 static int replay(Value **from, Value **to, int64_t level) {
     /* A successor not completely specified is no state to find. */
@@ -22502,7 +22718,7 @@ static int replay(Value **from, Value **to, int64_t level) {
     for (int i = 0; i < nvars && find; i++) find = to[i] != NULL;
     /* TLC runs the actions as far as the one a successor not completely specified is of */
     replay_last = from && to && !find ? cur_action + 1 : 0;
-    int action = replay_to(from, find ? fingerprint(to, level + 1) : 0, find, level);
+    int action = replay_to(from, find ? replay_sought(from, to, level) : 0, find, level);
     replay_last = 0;
     if (!replay_found) replay_match = to;
     return action;
@@ -23018,7 +23234,9 @@ static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     if (print) print_numbered(n, acts[n - 1], st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : n == 1 && lost_next ? lost_next : st[n - 1]);
     alias_name = saved_alias;
     if (s2) {
-        if (!next_as_made) {
+        /* A successor the VIEW fails on, as one an invariant is broken by
+           outside the model may be: TLC finds it again by its ALIAS record. */
+        if (!next_as_made && !(view_expr && !fingerprints(s2, state_depth(s1) + 1) && alias_finds(s1, s2))) {
             replay(st[n - 1], s2, n);
             if (!replay_found && replay_target && print == 1) unrecovered(5, -1, s2);   /* a whole state, not found */
         }
@@ -23366,6 +23584,10 @@ static uint64_t least_fp_distance(void) {
     }
 }
 
+#if FORKS
+static uint64_t part_least_distance(void);   /* -partitions' states are the partitions' */
+#endif
+
 /* TLC's report of success, with its estimates that two of the distinct
    states had one fingerprint: from their number, and, where that is not
    below 1E-10, or with -dfid, from the closest two found. */
@@ -23373,15 +23595,21 @@ static void report_success(int64_t generated, int64_t distinct) {
     limits_stop();   /* the verdict is in */
     begin_message(2193, M_INFO);
     printf("Model checking completed. No error has been found.\n");
-    double p = distinct * ((generated - distinct) / 18446744073709551616.0);
+    /* each of -fpwidth's further bits halves both */
+    double p = ldexp(distinct * ((generated - distinct) / 18446744073709551616.0), -32 * fp_more);
     char text[64];
     probability_text(p, text);
     printf("  Estimates of the probability that TLC did not check all reachable states\n"
            "  because two distinct states had the same fingerprint:\n"
            "  calculated (optimistic):  val = %s\n", text);
     if (p >= 1e-10 || (dfid_max >= 0 && generated)) {
-        uint64_t least = least_fp_distance();
-        snprintf(text, sizeof text, "%.1e", 1.0 / (double)(least ? least : 1));
+        uint64_t least;
+#if FORKS
+        if (partitions) least = part_least_distance();
+        else
+#endif
+            least = least_fp_distance();
+        snprintf(text, sizeof text, "%.1e", ldexp(1.0 / (double)(least ? least : 1), -32 * fp_more));
         probability_text(strtod(text, NULL), text);
         printf("  based on the actual fingerprints:  val = %s\n", text);
     } else if (dfid_max >= 0)
@@ -30277,6 +30505,8 @@ static void print_unspecified(Value **st) {
     end_message(2109);
 }
 
+static void cov_successor(Value **st);
+
 static int init_emit(void) {
     for (int i = 0; i < nvars; i++)
         if (!succ[i]) {
@@ -30292,6 +30522,7 @@ static int init_emit(void) {
         violation = check_initial(st);
         return violation != 0;
     }
+    if (coverage >= 0) cov_successor(st);
     error_state = st;
     uint64_t fp = fingerprint(st, cur_level + 1);
     error_state = NULL;
@@ -30320,6 +30551,7 @@ static int picked_seen(uint64_t fp) {
     return 0;
 }
 NATIVE(n_picksuccessor) {
+    host_calls++;
     if (partitions) {   /* it marks states the partitions keep */
         fputs("manyan: -partitions cannot check a model that calls PickSuccessor\n", stderr);
         stop(MANYAN_ERROR);
@@ -30382,6 +30614,9 @@ static void print_unfingerprinted(Expr **fps, int n);
 static const char OUT_OF_MEMORY[] = "Java ran out of memory.  Running Java with a larger memory allocation\n"
     "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
     "number of successor states, or if TLC must compute the value of a huge set.\n";
+static int report_replay_bad(int stops);
+static int reporting_again;   /* report_replay_bad's: TLC's replay is under way */
+
 static int continued_trace(const char *check, int name, Value **st) {
     int failed = trace_states(expanding, st, cur_action, 2);
     if (!failed) return 0;
@@ -30402,33 +30637,57 @@ static int continued_trace(const char *check, int name, Value **st) {
     violation = MANYAN_ERROR;
     /* TLC replays the step, which may now fail: an error of the step, or
        one it cannot fingerprint, with only the behavior before it. */
+    if (reporting_again) return failed;
+    /* and, Next not failing, checks its successors again: one outside the
+       model, or any step under an action property, violates again */
     fp_depth = 0;
-    if (replay_error(expanding_state, NULL)) {
-        int nfp = fp_depth < 64 ? fp_depth : 64;
-        Expr *fps[64];
-        memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
-        fp_depth = 0;
-        violation = nfp ? MANYAN_FAILURE_EVAL : eval_failure_status();
+    nreplay_bad = 0;
+    replay_counting = 1;
+    replay_dumped = 0;   /* the replay writes each step it finds */
+    int threw = replay_error(expanding_state, NULL);
+    replay_counting = 0;
+    int nfp = fp_depth < 64 ? fp_depth : 64;
+    Expr *fps[64];
+    memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
+    fp_depth = 0;
+    /* TLC checks an action's successors once it has them all: where Next
+       fails, only the violations of the actions before come first */
+    for (int i = 0; threw && i < nreplay_bad; i++)
+        if (replay_bad[i].action == replay_action) nreplay_bad = i;
+    ErrorState next = error_save();
+    if (report_replay_bad(1)) {   /* thrown out of TLC's replay, with no call stack */
+        print_empty_stack();
+        /* TLC's status is that error's: a failing Assert's, an
+           evaluation's own exception's, or a Java method's */
+        violation = failed == MANYAN_VIOLATION_ASSERT ? failed : strcmp(java, "tlc2.tool.EvalException") ? MANYAN_FAILURE_EVAL : MANYAN_ERROR;
+    } else if (threw) {
+        error_restore(&next);
+        violation = nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
         if (nfp) print_trace(expanding, NULL, 0);
-        else print_next_failure(expanding, NULL, 0, violation);
+        else print_next_failure(expanding, NULL, 0, eval_failure_status());
         print_unfingerprinted(fps, nfp);
     }
     return failed;
 }
 
-/* The violations the replay found, reported in the order it found them. */
-static void report_replay_bad(void) {
-    int action = cur_action, n = nreplay_bad;
+/* The violations the replay found, reported in the order it found them;
+   if stops, only up to one whose behavior fails to print, returning
+   whether one did. */
+static int report_replay_bad(int stops) {
+    int action = cur_action, n = nreplay_bad, failed = 0;
     nreplay_bad = 0;
-    for (int i = 0; i < n; i++) {
+    reporting_again = stops;
+    for (int i = 0; i < n && !(stops && failed); i++) {
         Rebad b = replay_bad[i];
         int name = b.property ? action_props[b.check].name : invariants[b.check].name;
         message(b.property ? 2112 : 2110, M_ERROR, b.property ? "Action property %s is violated.\n" : "Invariant %s is violated.\n", S(name));
         found_violated(name);
         cur_action = b.action;
-        continued_trace(b.property ? "action property" : "invariant", name, b.st);
+        failed = continued_trace(b.property ? "action property" : "invariant", name, b.st);
     }
+    reporting_again = 0;
     cur_action = action;
+    return failed;
 }
 
 static int live_fails(int own);
@@ -30518,13 +30777,7 @@ static int action_violated(Value **st) {
     live_first();
     message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
     if (keep_going) {
-        if (!continued_trace("action property", action_props[bad].name, st)) return 0;
-        /* TLC checks the step again as it replays it, to the same error. */
-        message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
-        violation = continued_trace("action property", action_props[bad].name, st);
-        /* thrown out of TLC's replay, as by an ALIAS failing to format, with no call stack */
-        if (violation && trace_failure_java && !strcmp(trace_failure_java, "java.util.IllegalFormatConversionException")) print_empty_stack();
-        return 1;
+        return continued_trace("action property", action_props[bad].name, st) != 0;
     }
     reported_trace(expanding, st, cur_action);
     print_mapping(&action_props[bad], cur_state, st);
@@ -30707,6 +30960,7 @@ static int next_emit(void) {
     if (have_fp) {
         int found = fp_find(fp, st, cur_level + 1);
         if (found >= 0) {
+            if (coverage >= 0) cov_successor(st);
             if (ntemporal_props) add_edge(expanding, found, cur_action);
             if (dump_file) dump_edge(expanding, state_fp(found), cur_action);
             violation_fresh = 0;
@@ -30741,6 +30995,7 @@ static int next_emit(void) {
         }
         return action_violated(st);
     }
+    if (coverage >= 0) cov_successor(st);
     if (!have_fp) {
         fingerprinting = 1;
         fp = fingerprint(st, cur_level + 1);
@@ -31007,13 +31262,57 @@ static int cov_lazy(Cov *n, Expr *e) {
     return of && of->kind == K_CALL && of->def->native && expr_level(e) < 2;
 }
 
+/* Marks the x' = e and x' \in S of e that TLC takes for assignments, and so
+   prints though never evaluated: those Spec.collectPrimedLocs walks to from
+   the next-state action. An argument counts where its parameter stands in
+   such a place (#1300). Each body is walked once, marking its parameters
+   that do, so that calls of calls take no longer than the text. */
+static void cov_assigns(Expr *e, int depth) {
+    if (!e || depth > 1000) return;
+    switch (e->kind) {
+    case K_EQ: case K_IN:
+        if (e->args[0]->kind == K_PRIME && cov_var(e->args[0]->args[0])) e->assigns = 1;
+        return;
+    case K_AND: case K_OR: case K_IMPLIES: case X_FORALL: case X_EXISTS:
+        for (int i = 0; i < e->n; i++) cov_assigns(e->args[i], depth + 1);
+        return;
+    case X_IF:
+        cov_assigns(e->args[1], depth + 1), cov_assigns(e->args[2], depth + 1);
+        return;
+    case X_CASE:
+        for (int i = 1; i < e->n; i += 2) cov_assigns(e->args[i], depth + 1);
+        return;
+    case X_APPLY: case X_LET: case X_SQACT: case X_ANGLEACT:
+        cov_assigns(e->args[0], depth + 1);
+        return;
+    case X_LAMBDA:
+        cov_assigns(e->def->body, depth + 1);
+        return;
+    case K_CALL: case K_INSTCALL: {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        if (d->kind != D_OP || d->native || !d->body || d->recursive) return;
+        if (!d->assigns) d->assigns = 1, cov_assigns(d->body, depth + 1);
+        for (int i = 0; i < e->n && i < d->nparams; i++)
+            if (d->params[i]->assigns) cov_assigns(e->args[i], depth + 1);
+        return;
+    }
+    case K_BOUND: case K_PARAMCALL:
+        if (e->def->kind == D_PARAM) e->def->assigns = 1;
+        return;
+    }
+}
+
+/* Whether TLC reads the substitute x once a state in a property: a variable's
+   name or an operator's application. */
+static int cov_cached_subst(Expr *x) { return x->kind == K_DECL || x->kind == K_CALL; }
+
 static void cov_walk(Expr *e, Cov *up, int kept) {
     if (!e || ncov > COV_MOST) return;
     Cov *n = up;
     if (!cov_out(e)) {
         n = cov_add(up, e);
         Expr *x = e->kind == K_EQ || e->kind == K_IN ? e->args[0] : NULL;
-        n->primed = n->root->rel == 'N' && ((x && x->kind == K_PRIME && cov_var(x->args[0])) || (kept == 1 && cov_var(e)) || kept == 2);
+        n->primed = (x && e->assigns) || (n->root->rel == 'N' && ((kept == 1 && cov_var(e)) || kept == 2));
         n->unchanged = e->kind == K_UNCHANGED;
         n->kept = kept && cov_var(e);
     }
@@ -31034,7 +31333,7 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
                 cov_walk(x, n, 0);
                 /* a compound substitute is kept by its value; a name is evaluated here at each use */
                 if (x->kind == K_DECL && n->last != before && cov_lazy(n, e)) n->last->once = 1;
-                if (x->kind == K_DECL && n->last != before && n->root->rel == 'P') n->last->cached = 1;
+                if (cov_cached_subst(x) && n->last != before && n->root->rel == 'P') n->last->cached = 1;
             }
         /* fall through */
     case K_CALL: {
@@ -31056,6 +31355,8 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
             break;
         }
         break;
+    case K_CDOT:   /* TLC counts A \cdot B as one, nothing in A or B */
+        return;
     case X_SQACT:
         cov_walk(e->args[0], n, 0);
         cov_walk(e->args[1], n, 2);
@@ -31096,18 +31397,19 @@ static void cov_walk(Expr *e, Cov *up, int kept) {
 }
 
 /* A root of TLC's for pred: a definition called with no arguments as its
-   body, which is what TLC checks. */
-static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name) {
+   body, which is what TLC checks; but as written for []P's internal
+   invariant (whole). */
+static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name, int whole) {
     Cov *r = cov_add(up, NULL);
     r->root = r, r->rel = rel, r->def = def, r->name = name;
-    if ((pred->kind == K_CALL || pred->kind == K_INSTCALL) && !pred->n && pred->def->kind == D_OP && !pred->def->native && pred->def->body) {
+    if (!whole && (pred->kind == K_CALL || pred->kind == K_INSTCALL) && !pred->n && pred->def->kind == D_OP && !pred->def->native && pred->def->body) {
         if (pred->kind == K_INSTCALL)
             for (int i = 0; i < pred->ndefs; i++)
                 for (int j = 0; j < pred->defs[i]->nsubst; j++) {
                     Expr *x = pred->defs[i]->subst_expr[j];
                     Cov *before = r->last;
                     cov_walk(x, r, 0);
-                    if (rel == 'P' && x->kind == K_DECL && r->last != before) r->last->cached = 1;
+                    if (rel == 'P' && cov_cached_subst(x) && r->last != before) r->last->cached = 1;
                 }
         if (!r->def && rel != 'P') r->def = pred->def, r->name = pred->def->name;
         pred = pred->def->body;
@@ -31142,7 +31444,8 @@ static void cov_add_checks(Check *list, int n, char rel) {
         if (!list[i].possible || list[i].tracked) {
             /* TLC names no implied property, nor PROPERTY []P's internal invariant */
             int unnamed = rel == 'P' && (list != invariants || list[i].where);
-            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name));
+            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, unnamed ? NULL : list[i].def, unnamed ? 0 : list[i].name,
+                                              list == invariants && list[i].where && list[i].expr->kind == K_CALL));
             /* []P's at P as the property writes it; through an instance, at its INSTANCE */
             if (rel == 'P' && ((list == invariants && list[i].where) || (list[i].expr->made && list[i].expr->kind == K_INSTCALL))) list[i].cov->at = list[i].where;
             if (!unnamed && !list[i].where) cov_at_instance(list[i].cov, list[i].expr);
@@ -31168,6 +31471,7 @@ static void cov_build(void) {
     Arena *saved = arena;
     arena = &perm_arena;
     cov_inits = cov_add(NULL, NULL);
+    cov_assigns(next_expr, 0);
     Expr **inits = init_expr && init_expr->made && init_expr->kind == K_AND ? init_expr->args : &init_expr;
     int n = init_expr ? inits == &init_expr ? 1 : init_expr->n : 0;
     for (int i = 0; i < n; i++) {
@@ -31180,12 +31484,15 @@ static void cov_build(void) {
             e = NEW(Expr);
             e->kind = K_CALL, e->def = d, e->mod = d->mod;
         }
-        Cov *r = cov_root(cov_inits, 'I', e, d, d ? d->name : 0);
+        Cov *r = cov_root(cov_inits, 'I', e, d, d ? d->name : 0, 0);
         /* through a substituting instance: TLC's suffix is its INSTANCE statement */
         if (d && init_wheres[i] && init_wheres[i]->mod != r->pred->mod) r->pred = init_wheres[i];
         if (!spec_def) cov_at_instance(r, inits[i]);   /* INIT's own name */
         if (!d && ninits == n && init_names[i] && strchr(S(init_names[i]), '!'))
             r->at = r->pred = init_wheres[i], r->name = init_names[i];   /* a specification's B!Init, as B!Next */
+        /* a specification's, through an instance that renames: TLC names none */
+        if (spec_def && !d && !init_names[i] && inits[i]->kind == K_INSTCALL && init_wheres[i])
+            r->def = NULL, r->name = 0, r->at = r->pred = init_wheres[i];
         cov_add_root(r);
     }
     int first = ncov_roots;
@@ -31193,7 +31500,7 @@ static void cov_build(void) {
         for (int b = 0; b < a && !actions[a].cov; b++) if (actions[b].e == actions[a].e) actions[a].cov = actions[b].cov;
         if (actions[a].cov) continue;
         Def *d = actions[a].op && actions[a].op->name == actions[a].name ? actions[a].op : cov_named(actions[a].name);
-        Cov *r = actions[a].cov = cov_root(NULL, 'N', actions[a].e, d, d ? actions[a].name : 0);
+        Cov *r = actions[a].cov = cov_root(NULL, 'N', actions[a].e, d, d ? actions[a].name : 0, 0);
         if (actions[a].e->kind == K_INSTCALL && actions[a].loc != actions[a].e) r->at = actions[a].loc, r->name = actions[a].name;
         int at = ncov_roots;
         for (; at > first && cov_loc_cmp(cov_where(cov_roots[at - 1]), cov_where(r)) > 0; at--) ;
@@ -31229,6 +31536,24 @@ static Cov *cov_find(Cov *n, Expr *e) {
     return NULL;
 }
 
+static Cov *cov_under(Cov *n, Expr *e) {
+    if (n->e == e) return n;
+    for (Cov *k = n->kids, *f; k; k = k->next)
+        if ((f = cov_under(k, e))) return f;
+    return NULL;
+}
+
+/* As TLC, the body of a lazy function applied counts under its constructor,
+   fcn, where that is under the application. */
+static void *cov_enter(Expr *fcn) {
+    Cov *at = cov_at, *n = at && fcn ? cov_under(at, fcn) : NULL;
+    if (!n) return NULL;
+    cov_at = n;
+    return at;
+}
+
+static void cov_leave(void *at) { cov_at = at; }
+
 /* An operator's argument that is a bound name, which TLC evaluates when the
    operator first uses it and Manyan bound at once: cov_arg_used counts its
    node then. One passed on counts its caller's too. A stack, as a recursive
@@ -31246,6 +31571,11 @@ static int ncov_args;
 
 static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     Def *d = e->def->replacement ? e->def->replacement : e->def;
+    if (e->kind == K_PARAMCALL && d->kind == D_PARAM) {   /* an operator passed in: its own parameters */
+        Env *op = env_find(c.env, d);
+        if (!op || !op->v || op->v->kind != V_OPER) return;
+        d = op->v->u.op.def;
+    }
     if (d->kind != D_OP || d->native) return;
     int first = ncov_args;
     for (int i = 0; i < e->n && i < d->nparams && ncov_args < (int)(sizeof cov_args / sizeof *cov_args); i++) {
@@ -31271,33 +31601,86 @@ static void cov_arg_used(CovArg *a) {
 
 static int cov_rest(Cov *leaf, Cont *k);
 
-/* Whether s is the set of one of e's bounds. */
-static int cov_bound_set(Expr *e, Expr *s) {
-    for (int i = 0; e && i < e->nb; i++) if (e->bounds[i].set == s) return 1;
-    return 0;
-}
-
 /* As TLC's enumeration of [S -> T], v, at n: each function it makes costs
    one for each of S, and T's enumerations, one for each of S, as written
    an odometer, cost T's set one for each step of each. */
-static void cov_fcnset(Cov *n, Expr *e, Value *v) {
+static void cov_fcnset(Cov *n, Value *v) {
     if (!enumerable(v->u.l.a) || !enumerable(v->u.l.b)) return;   /* TLC fails enumerating it */
     int64_t d = set_size(v->u.l.a), r = set_size(v->u.l.b), p = 1;
     if (d < 0 || r < 0) return;
     if (!d) { cov_inc(&n->cost, 1); return; }
     if (!r) return;
-    Cov *t = e->args[1]->kind == X_SETENUM ? cov_find(n, e->args[1]) : NULL;
+    int64_t *t = v->u.l.b->kind == V_SET ? v->u.l.b->u.set.cost : NULL;
     for (int64_t i = 0; i < d; i++) {
-        if (t) cov_inc(&t->cost, 1 + p * r + (i ? p : 0));   /* the first, the steps, the steps after a reset */
+        if (t) cov_inc(t, 1 + p * r + (i ? p : 0));   /* the first, the steps, the steps after a reset */
         p = p * r > INT32_MAX ? INT32_MAX : p * r;
     }
     cov_inc(&n->cost, d * p);
 }
 
+/* What TLC's enumeration of v, a set it keeps lazy, costs v and its parts. */
+static void cov_expand(Value *v) {
+    if (v->kind != V_LAZY) return;
+    Cov *n = v->u.l.cov;
+    if (v->lazy == L_FILTER) {
+        Value *of = v->u.l.a;
+        if (of->kind == V_SET && of->u.set.product) of = of->u.set.product;   /* S \X T, kept */
+        if (of->kind != V_LAZY) return;
+        int64_t tested = set_size(of);
+        if (n && tested >= 0) cov_inc(&n->cost, tested);
+        cov_expand(of);
+    } else if (!n) {
+        return;
+    } else if (v->lazy == L_FCNSET) {
+        cov_fcnset(n, v);
+    } else if (v->lazy == L_RCDSET || v->lazy == L_TIMES) {   /* an odometer, the last fastest */
+        int64_t size = set_size(v), upto = 1;
+        if (size <= 0) return;
+        cov_inc(&n->cost, size * v->n);
+        for (int i = 0; i < v->n; i++) {
+            Value *part = v->u.l.names[v->n + i];
+            int64_t m = set_size(part);
+            upto *= m;
+            if (part->kind == V_SET && part->u.set.cost) cov_inc(part->u.set.cost, 1 + upto + (i ? upto / m : 0));
+        }
+    }
+}
+
+/* As TLC, a successor that holds v expands each set it keeps lazy, once:
+   that costs its enumeration and one for each of its elements. */
+static void cov_stored(Value *v) {
+    switch (v->kind) {
+    case V_TUPLE: case V_FCN:
+        for (int i = 0; i < v->n; i++) cov_stored(v->u.fcn.vals[i]);
+        return;
+    case V_SET:
+        if (v->u.set.product) cov_stored(v->u.set.product);
+        else for (int i = 0; i < v->n; i++) cov_stored(v->u.set.elems[i]);
+        return;
+    case V_LAZY: break;
+    default: return;
+    }
+    if (v->lazy != L_SUBSET && v->lazy != L_FCNSET && v->lazy != L_RCDSET && v->lazy != L_TIMES && v->lazy != L_FILTER) return;
+    Cov *n = v->u.l.cov, *at = cov_at;
+    if (!n) return;
+    cov_at = n;   /* a filter's predicate, evaluated here, counts under it */
+    int64_t size = v->lazy == L_FILTER ? enumerate(v)->n : set_size(v);
+    if (size >= 0) {   /* else TLC fails enumerating it */
+        cov_expand(v);
+        cov_inc(&n->cost, size);
+        v->u.l.cov = NULL;
+    }
+    cov_at = at;
+}
+
+static void cov_successor(Value **st) {
+    for (int i = 0; i < nvars; i++) cov_stored(st[i]);
+}
+
 /* A LET definition's value, as TLC's, at a reference e made from n: of a
    LET of an action, the definition's evaluated each time, there; of
    another, evaluated once where the LET is. Returns 0 if neither. */
-static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
+static int cov_let(Expr *e, Ctx c, Cov *at, Cov *n, Value **v) {
     Env *b = env_find(c.env, e->def);
     if (!b || !b->e || e->def->kind == D_FCN) return 0;   /* a function: made of its bounds, not its body */
     for (int i = 0; i < ncov_lets; i++) {
@@ -31309,6 +31692,7 @@ static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
         }
     }
     Cov *let = cov_find(at, b->e);
+    if (!let && n) let = cov_find(n, b->e);   /* of a LET split apart into actions: under the reference */
     cov_at = let && let->up ? let->up : at;
     *v = force(b);
     return 1;
@@ -31353,7 +31737,7 @@ static Value *eval_cov(Expr *e, Ctx c) {
     int held = ncov_args;
     switch (e->kind) {
     case K_CALL:
-        if (e->def->local == 2 && !e->n && cov_let(e, c, at, &v)) {
+        if (e->def->local == 2 && !e->n && cov_let(e, c, at, n, &v)) {
             cov_at = at;
             return v;
         }
@@ -31377,9 +31761,12 @@ static Value *eval_cov(Expr *e, Ctx c) {
     if (tested) cov_looked_up = NULL;
     if (error_check && e == error_check->tracked) possible_held = 1;
     if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
-    if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
-        cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end */
-    if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, e, v);
+    if (n && n != at && e->kind == X_SETENUM && v->kind == V_SET) v->u.set.cost = &n->cost;
+    if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, v);
+    if (n && n != at && (e->kind == K_TIMES || e->kind == K_SUBSET || e->kind == X_FCNSET || e->kind == X_RCDSET || e->kind == X_FILTER)) {
+        Value *l = v->kind == V_SET ? v->u.set.product : v;
+        if (l && l->kind == V_LAZY) l->u.l.cov = n;
+    }
     cov_at = at;
     return v;
 }
@@ -31418,15 +31805,19 @@ static int64_t cov_hll_count(const unsigned char *m) {
 
 /* A complete assignment, reached by a step through leaf: TLC's root counts
    it, and a new state of the model found by an action, and its values. */
+static int middle_emit(void);
+static int64_t cov_middles;   /* the states of A found in evaluating A \cdot B */
+
 static int cov_emit(Cov *leaf) {
     Cov *r = leaf->root, *at = cov_at;
     StateId was = nstates;
     cov_reached++;
+    if (gen_emit == middle_emit) cov_middles++;
     if (gen_init) cov_inc(&leaf->count, 1), cov_inc(&r->count, r->rel == 'I');
     cov_at = NULL;
     int stop = gen_emit();
     cov_at = at;
-    if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit) {
+    if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit && gen_emit != middle_emit) {   /* nor A's states in A \cdot B */
         cov_inc(&r->count, 1);
         if (simulating) r->cost += !stop;   /* as TLC, not one a check stopped at */
         else if (nstates > was) {   /* a worker's new states are counted as the search merges them */
@@ -31469,13 +31860,19 @@ static void cov_count_kept(Cov *n) {
 /* The rest after a step through leaf: in an action it counts the steps
    that reached a state. */
 static int cov_rest(Cov *leaf, Cont *k) {
-    int64_t was = cov_reached;
+    int64_t was = cov_reached, middles = cov_middles;
     Cov *at = cov_at;
+    int first = gen_emit == middle_emit;   /* in the A of A \cdot B, which the composition counts with its B */
     int stop = cov_cont(leaf, k);
     cov_at = at;
+    /* TLC counts no conjunct before an A \cdot B, only what is in it and after */
+    if (cov_middles != middles && leaf->e && leaf->e->mod == cov_composed->mod && leaf->e->pos < cov_composed->pos) return stop;
+    if (first && leaf->e && leaf->e->kind == K_CDOT) return stop;
     /* TLC counts a conjunct once the step through it comes back, which the
        error found in its state ends the search before. */
-    if (!gen_init && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
+    /* ENABLED counts only the steps that keep a variable: a conjunct else is
+       counted as it is evaluated */
+    if (!gen_init && (gen_emit != enabled_emit || leaf->unchanged || (leaf->e && leaf->e->kind == X_SQACT)) && cov_reached != was && !(stop && (gen_emit == next_emit || gen_emit == worker_emit || gen_emit == sim_succ_emit))) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
             for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
@@ -31488,6 +31885,15 @@ static int worker_emit(void);
 
 /* gen with coverage: a step through e is at its node, its continuation
    after its mark; one that reaches the mark goes on as TLC's. */
+/* Whether n is a call under a call of the same definition, where the walk
+   stopped: it has no body below it, so as TLC it is counted at each step
+   into it, which in Init no leaf does. */
+static int cov_recursive(Cov *n) {
+    for (Cov *a = n->up; a; a = a->up)
+        if (a->e && a->e->kind == K_CALL && a->e->def == n->e->def) return 1;
+    return 0;
+}
+
 static int gen_cov(Expr *e, Ctx c, Cont *k) {
     if (e->made == COV_MARK) return cov_rest((Cov *)((char *)e - offsetof(Cov, mark)), k);
     if (e->kind == X_LET && ncov_lets < 256) {   /* its definitions evaluated as they are referred to */
@@ -31503,6 +31909,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
     int held = ncov_args;
     if (!n) n = p;
     else if (e->kind >= K_CALL && e->kind <= K_INSTCALL) cov_bound_args(e, c, n);
+    if (gen_init && n->e == e && e->kind == K_CALL && cov_recursive(n)) cov_inc(&n->count, 1);
     if (e->kind == K_IN || e->kind == K_EQ) {
         int var = assignable(e->args[0], c, NULL);
         /* as TLC, which looks an assigned variable up and compares, evaluating only the right side */
@@ -31523,6 +31930,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
    checked is if not its whole body. */
 static void cov_label(Buf *b, Cov *r) {
     Expr *p = r->pred, *w = r->at && r->name ? r->at : r->def ? r->def->where : NULL;   /* an instance's action: at its name */
+    if (r->at && r->name && !strcmp(S(r->name), "Action")) w = NULL;   /* unnamed: all of its INSTANCE statement */
     if (!w) {
         buf_puts(b, "<Action ");
         loc_text(b, r->at ? r->at : p);
@@ -32635,6 +33043,7 @@ static int worker_emit(void) {
     Found f = {cur_action, CONSTRAINED};
     if (check_list(constraints, nconstraints, succ) < 0 &&
         (gen_init || check_actions(action_constraints, naction_constraints, cur_state, succ) < 0)) {
+        if (coverage >= 0) cov_successor(succ);
         uint64_t fp = emit_fp_known ? emit_fp : fingerprint(succ, cur_level + 1);   /* fast_emit's */
         if (!fp || (!gen_init && check_actions(action_props, naction_props, cur_state, succ) >= 0)) { w_clean = 0; return 1; }
         f.seen = fp_find(fp, NULL, 0);
@@ -33259,12 +33668,14 @@ static int merge_atoms(void) {
 #endif
 
 enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DIST_DONE = 'D', DIST_ALIVE = 'A', DIST_END = 'E',
+       DIST_REFUSE = '!',   /* a worker's: why it cannot load the model */
        /* with -partitions: states to add, expand some, end the level, a state's parent; and the replies */
-       DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P',
+       DIST_ADD = 'N', DIST_NEXT = 'X', DIST_CLOSE = 'C', DIST_ASK = 'Q', DIST_OUT = 'O', DIST_COUNT = 'K', DIST_PARENT = 'P', DIST_GAP = 'F',
        /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
           whether to use the links; a link's greeting; a level's end on a link */
        DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
 #define DIST_BATCH_STATES 512   /* states a worker is sent at once */
+#define GAP_CHUNK 4096   /* a partition's fingerprints sent at once, for the estimate */
 #define DIST_HELD 2             /* batches a worker holds at once, the next sent as it works */
 #define DIST_SILENCE 60         /* seconds a worker holding batches may say nothing: then it is taken for gone */
 
@@ -33351,6 +33762,7 @@ typedef struct {
     time_t last;          /* when bytes last went either way */
     Buf in, out;          /* what it sent that is not yet a whole message; what is still to send it */
     size_t out_at;
+    int sent;             /* it was sent the model */
     int part, got;        /* with -partitions: its partition + 1; the type of its reply, kept in reply */
     int port;             /* with -partitions: the port it listens on for the others + 1; 0 not yet said */
     Buf reply;
@@ -33363,6 +33775,11 @@ static int ndist_batches, dist_serial;   /* serial: the level being merged, as t
 static int64_t dist_counts[5];          /* the counts as the level began, which a worker reads, if [0] */
 static int dist_level_min = 256;        /* smaller levels the search expands alone */
 static int part_started;                /* the partitions are set: none may join */
+/* The workers that joined and could not load the model: once every one that
+   joined has, and none has joined for a while since, the check ends (#1676). */
+static Buf dist_refusals;               /* why, a line each */
+static time_t dist_refused_at;
+static int dist_loaded;                 /* one has loaded it */
 
 static int dist_listen(void) {
     signal(SIGPIPE, SIG_IGN);
@@ -33404,6 +33821,13 @@ static void dist_flush(Peer *w) {
 static void dist_drop(int i, const char *why) {
     Peer *w = &peers[i];
     if (why) fprintf(stderr, "manyan: warning: a worker %s\n", why);
+    if (why && w->sent && !w->ready) {   /* its reason, if it gave one, is in reply */
+        if (w->reply.n) buf_add(&dist_refusals, w->reply.s, w->reply.n);
+        else buf_puts(&dist_refusals, why);
+        if (!dist_refusals.n || dist_refusals.s[dist_refusals.n - 1] != '\n') buf_add(&dist_refusals, "\n", 1);
+        dist_refused_at = time(NULL);
+    }
+    if (!w->ready) xfree(w->reply.s);
     if (why && part_started && w->part) {
         fprintf(stderr, "manyan: partition %d of %d is lost, and its states with it\n", w->part, partitions);
         stop(MANYAN_ERROR);
@@ -33449,6 +33873,7 @@ static void dist_stop(void) {
     dist_listener = -1;
     npeers = ndist_batches = dist_serial = dist_clash = part_started = 0;
     dist_files.n = 0;
+    dist_refusals.n = 0, dist_loaded = 0;
     dist_level_min = 256;
 }
 
@@ -33468,10 +33893,13 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         }
         buf_add(&w->out, dist_files.s, dist_files.n);
         dist_end(&w->out, at);
+        w->sent = 1;
+    } else if (type == DIST_REFUSE && !w->ready) {
+        buf_add(&w->reply, p, n);
     } else if (type == DIST_READY) {
         uint32_t ns = dist_get32(&p);
         if (ns > (uint32_t)nstrs || dist_get64(&p) != strs_hash((int)ns)) { dist_drop(i, "read the model otherwise and left"); return; }
-        w->strs = (int)ns, w->ready = 1;
+        w->strs = (int)ns, w->ready = dist_loaded = 1;
     } else if (type == DIST_DONE) {
         uint32_t serial = 0, b = 0;
         if (n >= 2 * sizeof(uint32_t)) serial = dist_get32(&p), b = dist_get32(&p);
@@ -33487,7 +33915,7 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         dist_batches[b].peer = -2;
     } else if (partitions && type == DIST_PORT && n == 4) {
         w->port = (int)dist_get32(&p) + 1;
-    } else if (partitions && (type == DIST_OUT || type == DIST_COUNT || type == DIST_PARENT || type == DIST_LINKED)) {
+    } else if (partitions && (type == DIST_OUT || type == DIST_COUNT || type == DIST_PARENT || type == DIST_GAP || type == DIST_LINKED)) {
         w->reply.n = 0;
         buf_add(&w->reply, p, n);
         w->got = type, w->held = 0;
@@ -33528,12 +33956,13 @@ static void dist_poll(int ms) {
         if (w->fd < 0 || !fds[i + 1].revents) continue;
         if (fds[i + 1].revents & POLLOUT) dist_flush(w);
         if (!(fds[i + 1].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+        int gone = 0;   /* dropped once what it last sent is read */
         for (;;) {
             buf_room(&w->in, 1 << 16);
             ssize_t k = read(w->fd, w->in.s + w->in.n, 1 << 16);
             if (k > 0) { w->in.n += (size_t)k, w->last = time(NULL); continue; }
             if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) break;
-            dist_drop(i, w->ready ? "left" : "left before it loaded the model");
+            gone = 1;
             break;
         }
         size_t at = 0;
@@ -33546,10 +33975,22 @@ static void dist_poll(int ms) {
             at += 9 + len;
         }
         if (w->fd >= 0 && at) memmove(w->in.s, w->in.s + at, w->in.n -= at);
+        if (w->fd >= 0 && gone) dist_drop(i, w->ready ? "left" : "left before it loaded the model");
         if (w->fd >= 0) dist_flush(w);
     }
     for (int i = 0; i < n; i++)   /* stopped, or its machine gone without a word: its batches sent again */
         if (peers[i].fd >= 0 && peers[i].held && time(NULL) - peers[i].last > DIST_SILENCE) dist_drop(i, "stopped answering");
+}
+
+/* Where none could load the model the check would wait for ever: a minute
+   after the last refusal it says why each refused and fails. */
+static void dist_give_up(void) {
+    const char *grace = getenv("MANYAN_DIST_GRACE");   /* a test's, in seconds */
+    if (!dist_refusals.n || dist_loaded || time(NULL) - dist_refused_at < (grace ? atoi(grace) : 60)) return;
+    for (int i = 0; i < npeers; i++) if (peers[i].fd >= 0) return;   /* one has joined since */
+    fputs("manyan: no worker that joined could load the model:\n", stderr);
+    (void)fwrite(dist_refusals.s, 1, dist_refusals.n, stderr);
+    stop(MANYAN_ERROR);
 }
 
 /* The search waits for a worker, as TLC's server does. */
@@ -33557,6 +33998,7 @@ static void dist_wait(void) {
     for (;;) {
         for (int i = 0; i < npeers; i++) if (peers[i].ready) return;
         dist_poll(1000);
+        dist_give_up();
     }
 }
 
@@ -33715,6 +34157,41 @@ static uint64_t *dist_order;          /* those sent, in order, to undo a state's
 static size_t ndist_order, capdist_order;
 static Buf dist_found;                /* the successors of the state expanded, as they are sent */
 static uint32_t dist_count, dist_new;
+
+/* A worker's loading of the model: what it prints is held, its errors to
+   send the coordinator if the model does not load. */
+static FILE *dist_said[2];              /* what it wrote to stdout and stderr */
+static int dist_stderr = -1;            /* standard error, meanwhile */
+
+static void dist_hold(void) {
+    fflush(stdout), fflush(stderr);
+    dist_said[0] = tmpfile(), dist_said[1] = tmpfile();
+    if (!dist_said[0] || !dist_said[1] || (dist_stderr = dup(2)) < 0) return;
+    (void)dup2(fileno(dist_said[0]), 1);
+    (void)dup2(fileno(dist_said[1]), 2);
+}
+
+/* Ends the holding, writing the errors where they were to go; what it printed
+   is added to why, if that is wanted. */
+static void dist_release(Buf *why) {
+    if (dist_stderr < 0) return;
+    fflush(stdout), fflush(stderr);
+    dup2(dist_stderr, 2), close(dist_stderr), dist_stderr = -1;
+    int null = open("/dev/null", O_WRONLY);
+    if (null >= 0) dup2(null, 1), close(null);   /* the search prints */
+    for (int i = 1; i >= 0; i--) {
+        char some[4096];
+        size_t k;
+        rewind(dist_said[i]);
+        while ((k = fread(some, 1, sizeof some, dist_said[i])) > 0) {
+            if (i) (void)fwrite(some, 1, k, stderr);
+            if (why) buf_add(why, some, k);
+        }
+        (void)fclose(dist_said[i]);
+    }
+}
+
+static void dist_exiting(void) { dist_release(NULL); }   /* an exit() while held */
 
 static int dist_write(const char *p, size_t n) {
     while (n) {
@@ -34050,6 +34527,9 @@ static int link_poll(int coordinator, int ms) {
    once each link's end mark has. */
 static void link_close(void) {
     if (!part_direct) return;
+#ifdef SIGSTOP
+    if (getenv("MANYAN_STALL_LINK")) raise(SIGSTOP);   /* a peer that hangs, for tests/partitions.py */
+#endif
     for (int k = 0; k < nlinks; k++) {
         if (k == self_part) continue;
         link_adds(k);
@@ -34070,7 +34550,9 @@ static void link_close(void) {
             fputs("manyan: a link to another partition is lost\n", stderr);
             stop(MANYAN_ERROR);
         }
-        link_poll(0, 200);
+        /* the coordinator sends nothing here but the end, its own or the
+           connection's: a peer that hangs says neither */
+        if (link_poll(1, 200)) break;
         part_alive();
     }
     for (int k = 0; k < nlinks; k++) links[k].marked = 0;
@@ -34249,8 +34731,7 @@ static void part_expand(int level, Buf *out) {
     for (;;) {   /* no more until the links have taken most of it */
         size_t queued = 0;
         for (int k = 0; k < nlinks; k++) queued += links[k].out.n - links[k].out_at;
-        if (queued <= PART_QUEUE) break;
-        link_poll(0, 200);
+        if (queued <= PART_QUEUE || link_poll(1, 200)) break;   /* or it is the end */
         part_alive();
     }
     dist_u32(out, part_at < part_now.n);
@@ -34277,6 +34758,7 @@ static int part_serve(Buf *msg, Buf *out) {
     dist_end(&port, pat);
     if (!dist_write(port.s, port.n)) return MANYAN_ERROR;
     xfree(port.s);
+    size_t sorted = 0;   /* DIST_GAP's fingerprints */
     for (;;) {
         while (part_direct && !link_poll(1, 1000)) {}
         if (!dist_recv(&type, msg) || type == DIST_END) break;
@@ -34312,6 +34794,22 @@ static int part_serve(Buf *msg, Buf *out) {
             dist_u64(out, part_turn());
             dist_u64(out, part_n);
             dist_u32(out, (uint32_t)part_full);
+        } else if (type == DIST_GAP) {
+            /* the search is over: the set becomes its fingerprints in order,
+               sent from the one asked for */
+            uint64_t from = dist_get64(&p), *fps = (uint64_t *)part_set;
+            if (part_cap) {
+                size_t n = 0;
+                for (size_t j = 0; j < part_cap; j++) {
+                    if (j % 4096 == 0) part_alive();
+                    if (part_set[j].fp) fps[n++] = part_set[j].fp;
+                }
+                part_cap = 0, sorted = n;
+                if (n) sort_fps(fps, n, 56);
+            }
+            size_t m = from < sorted ? sorted - (size_t)from : 0;
+            at = dist_begin(out, DIST_GAP);
+            if (m) buf_add(out, (const char *)(fps + from), (m < GAP_CHUNK ? m : GAP_CHUNK) * sizeof *fps);
         } else if (type == DIST_ASK) {
             uint64_t fp = dist_get64(&p);
             at = dist_begin(out, DIST_PARENT);
@@ -34493,6 +34991,52 @@ static int64_t part_close(int64_t *held) {
     return added;
 }
 
+/* Asks partition k for its fingerprints from the from-th, and takes them. */
+static void gap_ask(int k, uint64_t from) {
+    size_t at = part_begin(k, DIST_GAP);
+    dist_u64(&peers[part_peer[k]].out, from);
+    part_ask(k, at);
+}
+
+static size_t gap_take(int k, uint64_t *fps) {
+    part_await(k);
+    Buf *reply = &peers[part_peer[k]].reply;
+    if (reply->n) memcpy(fps, reply->s, reply->n);
+    return reply->n / sizeof *fps;
+}
+
+/* least_fp_distance, over the partitions' sets, which are not ranges of the
+   fingerprints (part_of): each sends its own in order, GAP_CHUNK at a time,
+   and they are merged here. */
+static uint64_t part_least_distance(void) {
+    uint64_t least = INT64_MAX, last = 0;
+    int any = 0;
+    uint64_t *fps = xmalloc(sizeof *fps * GAP_CHUNK * (size_t)partitions);
+    size_t *n = xmalloc(sizeof *n * (size_t)partitions), *at = xcalloc((size_t)partitions, sizeof *at);
+    uint64_t *taken = xcalloc((size_t)partitions, sizeof *taken);
+    for (int k = 0; k < partitions; k++) gap_ask(k, 0);
+    for (int k = 0; k < partitions; k++) n[k] = gap_take(k, fps + (size_t)k * GAP_CHUNK);
+    for (;;) {
+        int from = -1;
+        uint64_t next = 0;
+        for (int k = 0; k < partitions; k++) {
+            if (at[k] == n[k]) continue;
+            uint64_t fp = fps[(size_t)k * GAP_CHUNK + at[k]];
+            if (from < 0 || fp < next) from = k, next = fp;
+        }
+        if (from < 0) break;
+        if (any && next - last < least) least = next - last;
+        last = next, any = 1;
+        if (++at[from] == GAP_CHUNK) {
+            gap_ask(from, taken[from] += GAP_CHUNK);
+            n[from] = gap_take(from, fps + (size_t)from * GAP_CHUNK);
+            at[from] = 0;
+        }
+    }
+    xfree(fps), xfree(n), xfree(at), xfree(taken);
+    return least;
+}
+
 /* The search's store as it was with the initial states, n of them: what it
    holds of a behavior, and of an expansion, is dropped, as a state found
    again in another may be deeper here than where its partition has it. */
@@ -34595,6 +35139,7 @@ static int part_search(void) {
         for (int i = 0; i < npeers; i++) ready += peers[i].ready && peers[i].port;
         if (ready >= partitions) break;
         dist_poll(1000);
+        dist_give_up();
     }
     part_peer = xmalloc(sizeof *part_peer * (size_t)partitions);
     part_adds = xcalloc((size_t)partitions, sizeof *part_adds);
@@ -34611,6 +35156,8 @@ static int part_search(void) {
     int initial = (int)nstates;
     part_route_new(0);
     int64_t level_new = part_close(held), total = level_new;
+    /* what a report that stops the search counts, a limit's among them */
+    part_states = total, part_left = level_new;
     int64_t said = run_ms();
     for (int level = 1; level_new && !exit_requested; level++) {
         int status = 0, left = partitions;
@@ -34659,7 +35206,6 @@ static int part_search(void) {
             part_printed[k].n = 0;
         }
         if (npart_unclean) qsort(part_unclean, npart_unclean, sizeof *part_unclean, u64_order);
-        part_states = total, part_left = level_new;
         for (size_t i = 0; i < npart_unclean && !status && !exit_requested; i++) {
             PartMark mark = {(int)nstates, fp_size, nlevels, store.n};
             int idx = part_behavior(part_unclean[i]), had = (int)nstates;
@@ -34671,9 +35217,9 @@ static int part_search(void) {
             }
         }
         if (status) return status;
-        part_states = 0;
         level_new = part_close(held);
         total += level_new;
+        part_states = total, part_left = level_new;
         if (run_ms() - said >= 60000) {   /* as TLC, each minute */
             char g[32], d[32], l[32];
             said = run_ms();
@@ -34700,6 +35246,7 @@ static int dist_serve(void) {
     dist_u64(&out, strs_hash(nstrs));
     dist_end(&out, at);
     if (!dist_write(out.s, out.n)) return MANYAN_ERROR;
+    dist_release(NULL);
     in_worker = dist_frozen = 1;
     gen_init = 0;
     gen_emit = dist_emit;
@@ -34753,6 +35300,7 @@ static char join_dir[4096];   /* the model the coordinator sent, here */
    c-ares (MANYAN_CARES): a static glibc's getaddrinfo loads the host's NSS
    modules, and crashes on some, Fedora's among them (#1576). */
 #ifdef MANYAN_CARES
+#include <arpa/inet.h>
 #include <ares.h>
 typedef struct ares_addrinfo_node JoinAddr;
 static void join_found(void *found, int status, int timeouts, struct ares_addrinfo *res) {
@@ -34774,6 +35322,13 @@ static int join_first(const JoinAddr *a) {
 static int join_connect(const char *host, const char *port) {
     int fd = -1;
 #ifdef MANYAN_CARES
+    /* c-ares asks DNS for 127.1 and 0x7f000001, which getaddrinfo reads as
+       addresses (#1663); inet_aton takes text after a blank, getaddrinfo none */
+    struct sockaddr_in v4 = {.sin_family = AF_INET, .sin_port = htons((uint16_t)atoi(port))};
+    if (!strpbrk(host, " \t\n\v\f\r") && inet_aton(host, &v4.sin_addr)) {
+        JoinAddr one = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM, .ai_addr = (struct sockaddr *)&v4, .ai_addrlen = sizeof v4};
+        return join_first(&one);
+    }
     struct ares_addrinfo *found = NULL;
     struct ares_addrinfo_hints hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
     struct ares_options options = {0};
@@ -34807,6 +35362,9 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
         else { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
     const char *colon = addr ? strrchr(addr, ':') : NULL;
     if (!colon || n < 1) { fputs("usage: manyan -join HOST:PORT [-workers N|auto] [-allow-io]\n", stderr); return MANYAN_ERROR; }
+    char *end;
+    long port = strtol(colon + 1, &end, 10);
+    if (!colon[1] || *end || port < 1 || port > 65535) { fprintf(stderr, "manyan: -join takes a port, not %s\n", colon + 1); return MANYAN_ERROR; }
     char *host = xmalloc((size_t)(colon - addr) + 1);
     memcpy(host, addr, (size_t)(colon - addr));
     host[colon - addr] = 0;
@@ -34883,6 +35441,8 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
             p += size;
             if (f) buf_add(&names, name, len + 1);
         }
+        atexit(dist_exiting);
+        dist_hold();
         if (!whole) fputs("manyan: the coordinator's model is cut short\n", stderr);
         ManyanOptions o;
         int parsed = ok && options(m, args, &o) < 0;
@@ -34894,14 +35454,24 @@ static int dist_join(int argc, char **argv, int (*options)(int, char **, ManyanO
             dist_workers = o.workers, o.workers = 1;
             o.dump = o.user_file = o.metadir = o.run_dir = o.recover = NULL;
             o.checkpoint = 0;
+            fp_stop = 0;   /* the search's set: a worker keeps none, and has no -metadir for it */
             o.coverage_given = 0;
             o.timeout = 0, o.memory = 0;
             dist_remote = 1;
-            int null = open("/dev/null", O_WRONLY);
-            if (null >= 0) dup2(null, 1), close(null);   /* the search prints */
             status = manyan_check(&o);
         }
-        if (!dist_frozen) fputs("manyan: this worker cannot load the model\n", stderr);
+        if (!dist_frozen) {
+            Buf why = {0}, out = {0};
+            dist_release(&why);
+            fputs("manyan: this worker cannot load the model\n", stderr);
+            if (why.n) {   /* its end, where the error is, within what a coordinator takes */
+                size_t from = why.n > 2000 ? why.n - 2000 : 0, at = dist_begin(&out, DIST_REFUSE);
+                buf_add(&out, why.s + from, why.n - from);
+                dist_end(&out, at);
+                dist_write(out.s, out.n);
+            }
+            xfree(why.s), xfree(out.s);
+        }
         for (const char *q = names.s; q && q < names.s + names.n; q += strlen(q) + 1) remove(q);
         if (chdir("/") == 0) rmdir(join_dir);
     }
@@ -35142,7 +35712,7 @@ static void print_unfingerprinted(Expr **fps, int n) {
    as they were: what each state's bytes refer to, the strings and the
    interned values, is in it too. With workers it is written between
    levels; the store's halves are put together. -gzip compresses it. */
-static int live_clean, live_watched;   /* liveness's, as the search goes */
+static int live_clean, live_watched, live_checked;   /* liveness's, as the search goes: the states expanded at its checks */
 static double checkpoint_minutes;
 static int checkpoint_gzip;
 static const char *recover_from;
@@ -35153,7 +35723,7 @@ static struct timespec checkpoint_last;
 typedef struct {
     char version[32];
     int64_t nstates, expanded;
-    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched;
+    int nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked;
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
     int64_t gone_states;
@@ -35207,7 +35777,7 @@ static void checkpoint_write(StateId next) {
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
-    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
+    Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, generated, initials,
                     rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
@@ -35311,7 +35881,8 @@ static int fp_nearly_full(void) {
 static void checkpoint_due(StateId next) {
     if (coverage >= 0) cov_tick();
     int stopping = fp_nearly_full();
-    if ((nprint_groups && !groups_for_coverage) || (!checkpoint_minutes && !stopping)) return;
+    /* but for the stop's, the only one there may be: its graphs it keeps (#1691) */
+    if (!stopping && ((nprint_groups && !groups_for_coverage) || !checkpoint_minutes)) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     if (!stopping && (double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
@@ -35401,7 +35972,10 @@ static StateId recover(void) {
     checkpoint_read(f, vals.s, h.vals_n, path);
     vals.n = h.vals_n;
     vals.s[vals.n] = 0;
+    /* what a set too small for them reports */
+    max_depth = h.max_depth, generated = h.generated, expanded = state_base + h.expanded, recovering_to = state_base + h.nstates;
     for (nstates = state_base; state_count() < h.nstates; nstates++) fp_insert(nstates);
+    recovering_to = 0;
     if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof *level_at * (size_t)(caplevels = h.nlevels));
     checkpoint_read(f, level_at, sizeof *level_at * (size_t)h.nlevels, path);
     for (int i = 0; i < h.nlevels; i++) level_at[i] += state_base;
@@ -35472,7 +36046,7 @@ static StateId recover(void) {
     checkpoint_read(f, picked_explored, sizeof *picked_explored * (size_t)npicked_explored, path);
     if (gzip ? pclose(f) : fclose(f)) checkpoint_bad(path, "it is damaged");
     xfree(path);
-    live_clean = h.live_clean, live_watched = h.live_watched;
+    live_clean = h.live_clean, live_watched = h.live_watched, live_checked = h.live_checked;
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
     gone_states = state_base + h.gone_states, recovered_states = nstates, expanded = state_base + h.expanded;
     memcpy(dist_counts, h.dist_counts, sizeof dist_counts);
@@ -36088,7 +36662,7 @@ static int search(void) {
             else if (!live_init_failed) print_general_error();
             /* After an error in a property TLC went on as it replays Init. */
             /* A constraint that is a literal is TLC's ClassCastException. */
-            Expr *body = error_check >= constraints && error_check < constraints + nconstraints && error_check->def ? error_check->def->body : NULL;
+            Expr *body = checking(constraints, nconstraints) && error_check->def ? error_check->def->body : NULL;
             int cast = body && (body->kind == X_NUM || body->kind == X_STR);
             ErrorState first = error_save();
             init_goes_on = nfp > 0;
@@ -36266,7 +36840,7 @@ static int search(void) {
                     Check *check = error_check;
                     Value **state = error_state;
                     int status = violation;
-                    report_replay_bad();
+                    report_replay_bad(0);
                     error_restore(&first), error_check = check, error_state = state, violation = status;
                 }
                 if (again) cur_action = replay_action;   /* the successor it failed on is this action's */
@@ -36342,7 +36916,22 @@ static int search(void) {
             print_counts(nstates - expanded);
             return MANYAN_VIOLATION_DEADLOCK;
         }
-        replay_error(decode_state(expanding), NULL);   /* decoded now: the checks above reset the scratch arena it lives in */
+        /* With -continue the replay checks the successors again, one outside
+           the model or of a failing action property violating again: those of
+           the actions before the one that fails (#1694). */
+        if (keep_going) nreplay_bad = 0, replay_dumped = 0, replay_counting = 1;
+        int threw = replay_error(decode_state(expanding), NULL);   /* decoded now: the checks above reset the scratch arena it lives in */
+        replay_counting = 0;
+        if (keep_going) {
+            for (int i = 0; threw && i < nreplay_bad; i++)
+                if (replay_bad[i].action == replay_action) nreplay_bad = i;
+            ErrorState last = error_save();
+            Expr **f = frozen;
+            int nf = nfrozen;
+            report_replay_bad(1);
+            frozen = f, nfrozen = nf;
+            error_restore(&last);
+        }
         if (keep_going) {   /* the error first found, as TLC reports it again */
             ErrorState again = error_save();
             error_restore(&first);
@@ -36428,7 +37017,7 @@ static int search(void) {
         if (exit_requested) break;
         growth = (double)(generated - generated_before) / (hi - lo);
         lo = hi;
-        live_watch((int)lo);   /* liveness's states number from 0, under 2^31 */
+        if (ntemporal_props) live_watch((int)lo);   /* its states number from 0, under 2^31; -fpstop's past that have none */
         let_go(lo);
         checkpoint_due(lo);
     }
@@ -44745,7 +45334,6 @@ static void live_first(void) {
    each time they double: at an error in the last state expanded it finds the first as
    TLC does, and a violation among the states expanded, their steps all
    known, is one of the whole graph. */
-static int live_watched, live_checked;   /* the states expanded at the last of each */
 /* Set while a variant's successors are generated: an error then is one of
    the next-state action, which the search, keeping one state of each
    symmetry class, did not meet. */
@@ -44812,11 +45400,14 @@ static int live_by_states(void) {
     return !(f & (SCAN_IMPURE | SCAN_PRINTS));
 }
 
-/* The states expanded from which the violations are looked for during the
-   search; MANYAN_LIVE_LEVEL changes it for the tests. */
-static int64_t live_level(void) {
+/* The states expanded at which the violations are next looked for during the
+   search: 1024, then from 2^20 at each four times as many. MANYAN_LIVE_LEVEL,
+   for the tests, is the first instead, then each four times as many. */
+static int64_t live_due(void) {
     const char *level = getenv("MANYAN_LIVE_LEVEL");
-    return level && atoll(level) > 0 ? atoll(level) : 1024;
+    int64_t set = level ? atoll(level) : 0, next = 4 * (int64_t)live_checked;
+    if (!live_checked) return set > 0 ? set : 1024;
+    return set > 0 || next > 1 << 20 ? next : 1 << 20;
 }
 
 static void live_watch(int n) {
@@ -44827,13 +45418,13 @@ static void live_watch(int n) {
             stop(live_report(failed == 2));
         }
     }
-    /* The violations from 1024 states, as TLC's first progress report finds
-       one long before a slow search ends, then at each four times as many,
-       the checks costing together a third of the last. By the states and
-       not the clock, so that a model reports the same violation each time.
-       Not with -minimize, whose shortest counterexample is the whole
-       graph's. */
-    if (ntemporal_props && !minimize && n >= live_level() && n >= 4 * (int64_t)live_checked && live_by_states()) {
+    /* The violations once at 1024 states, as TLC's first progress report
+       finds one long before a slow search ends, then from 2^20: a check at
+       4096 or 16384 costs a small model that holds up to half its search
+       again (#1963). By the states and not the clock, so that a model reports
+       the same violation each time. Not with -minimize, whose shortest
+       counterexample is the whole graph's. */
+    if (ntemporal_props && !minimize && n >= live_due() && live_by_states()) {
         live_checked = expanding = n;
         live_prefix(n);
     }
@@ -55781,7 +56372,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
+    Z(eval_tracking); Z(effects); Z(register_reads); Z(host_calls); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
@@ -55795,7 +56386,7 @@ static void reset_check(void) {
 #ifdef MANYAN_STATE_BASE
     Z(state_base);
 #endif
-    Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_budget); Z(fp_compact); Z(fp_slots); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(recovering_to); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_sorted); Z(fp_cap); Z(fp_budget); Z(fp_compact); Z(fp_slots); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(act_stats); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_def); Z(init_defs); Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
@@ -55806,7 +56397,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(reporting_again); Z(replay_bad); Z(nreplay_bad); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(next_as_made); Z(lost_next); Z(numbered_text); Z(ready_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
@@ -55855,7 +56446,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_located); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(strings_wide); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals);
+    Z(level_open); Z(die_claimed); Z(cov_at); Z(cov_args); Z(ncov_args); Z(cov_tested); Z(cov_looked_up); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking); cov_again = -1; Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(unchanged_subst); Z(cov_middles); Z(cov_composed); Z(ncov); Z(eval_cov_fns); Z(exception_buf); Z(cov_ops); Z(ncov_ops); Z(cov_waits); Z(ncov_waits); Z(capcov_waits); Z(possible_held); Z(cov_evals); Z(strings_wide);
     /* raised and lowered around a walk, which an error can leave raised */
     Z(printing_kept); Z(printing_held); Z(alias_stutters); Z(tlc_subbag); Z(scan_depth); Z(semantic_code); Z(live_replaying); Z(variant_failing); Z(merged_fps); Z(nmerged_fps); Z(xp_procedure);
     Z(post_initial); Z(stutter_number);
@@ -56885,8 +57476,18 @@ void manyan_child_on_signal(long pid) {
 }
 
 char *manyan_tlasm_root(const char *dir) {
-    char *root = tlasm_root(dir), *copy = root ? strdup(root) : NULL;
-    xfree(root);
+    /* what reading the manifests allocates is linked as in a check, and freed
+       here: outside one, nothing else would */
+    sigjmp_buf out, *was = quit;
+    Block *mark = blocks.link.next;
+    char *volatile copy = NULL;
+    if (!sigsetjmp(out, 0)) {
+        quit = &out;
+        char *root = tlasm_root(dir);
+        copy = root ? strdup(root) : NULL;
+    }
+    while (blocks.link.next != mark) free(unlinked(blocks.link.next));
+    quit = was;
     return copy;
 }
 

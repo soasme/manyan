@@ -1,0 +1,36 @@
+# Compile and link for the two targets that only the release built (#1971):
+# Windows without Cygwin (MinGW-w64, cross compiled here) and WebAssembly.
+# Nothing is run: release.yml tests both before a tag.
+name: crossbuild
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["manyan*.c", "manyan*.h", "src/**", "deps/**", Makefile, .github/workflows/crossbuild.yml]
+
+concurrency:
+  group: crossbuild-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  mingw:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64-posix
+      # The Makefile's flags for MinGW go by uname, which is Linux's here.
+      - run: make manyan PGO_TOOLS= CC=x86_64-w64-mingw32-gcc-posix LDLIBS="-lm -pthread -Wl,--stack,67108864 -static-libgcc"
+  wasm:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    container: emscripten/emsdk:7.0.0   # as release.yml's
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: make wasm

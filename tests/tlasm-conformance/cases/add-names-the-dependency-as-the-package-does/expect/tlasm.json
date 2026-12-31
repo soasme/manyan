@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "paxos": {
+      "git": "@REPO:libdir@",
+      "version": "^1.0.0"
+    }
+  }
+}
