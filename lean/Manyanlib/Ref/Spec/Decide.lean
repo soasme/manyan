@@ -486,9 +486,9 @@ decreasing_by
     | (apply Prod.Lex.left; omega)
     | (apply Prod.Lex.left; simp at *; omega)
 
-/-- Whether `e` is of `PartFunE θ O R`: `[A -> B]` of a `core?` set `A` and an `elemSet?` `B`, or `Seq(B)` of one. -/
+/-- Whether `e` is of `PartFunE θ O R`: `[A -> B]` of a `setE?` set `A` and an `elemSet?` `B`, or `Seq(B)` of one. -/
 def partFun? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
-  | .op "->" [a, b] => core? θ O R a && elemSet? θ O R b
+  | .op "->" [a, b] => setE? θ O R a && elemSet? θ O R b
   | .op "Seq" [b] => elemSet? θ O R b
   | _ => false
 termination_by e => (sizeOf e, 6)
@@ -607,7 +607,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           | [a, b], h =>
             rw [partFun?] at h
             simp only [Bool.and_eq_true] at h
-            have ca := ihc O R a (by simp at hn; omega) h.1
+            have ca := ihs O R a (by simp at hn; omega) h.1
             rcases hel b (by simp at hn; omega) h.2 with cb | ⟨t, rfl, ct⟩
             · exact .funCore ca cb
             · exact .funSubset ca ct

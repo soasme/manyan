@@ -588,7 +588,7 @@ omit hv in
 `\in` answers of a function ref has written out, standing for a function whose values may be kept unevaluated. -/
 theorem partMem_fun {n N : _root_.Nat} {O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U}
     {a b : Expr} {v : Val} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
-    (ihA : ∀ va, (tie Oracle.exec w n).ev σ ρ a = .ok va → Rep M ι va (M.den ρ' a m))
+    (ihA : ∀ va, (tie Oracle.exec w n).ev σ ρ a = .ok va → SetRep M ι w n va (M.den ρ' a m))
     (hB : ∀ vb, (tie Oracle.exec w n).ev σ ρ b = .ok vb → SetRep M ι w n vb (M.den ρ' b m) ∧
       (vb.isSet = true → SetMemRep M ι w n vb (M.den ρ' b m)))
     (ev : (tie Oracle.exec w (n + 1)).ev σ ρ (.op "->" [a, b]) = .ok v) :
@@ -600,7 +600,7 @@ theorem partMem_fun {n N : _root_.Nat} {O R} {σ : St} {m : Moment U} (hs : StRe
   obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "->" ∈ setOps by decide) e1 fun d hd vd ed => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
     rcases hd with rfl | rfl
-    · exact force_ground _ (ihA vd ed).1
+    · exact (ihA vd ed).force _
     · exact (hB vd ed).1.force _
   obtain ⟨va, vb, ea, eb, rfl⟩ := mapM_two e2
   rw [den_setOp (show "->" ∈ setOps by decide) l2]
@@ -637,10 +637,10 @@ theorem partFun_rep {N : _root_.Nat} (n : _root_.Nat)
     | succ j => exact ⟨j, rfl⟩
   cases cs with
   | @funCore _ _ a b ca cb =>
-    exact partMem_fun h hι hw hs hr (fun va ea => ihC a va ca ea) (fun vb eb =>
+    exact partMem_fun h hι hw hs hr (fun va ea => ihB a va ca ea) (fun vb eb =>
       ⟨.inl (ihC b vb cb eb), fun hs => SetMemRep.of_repSet h hι (ihC b vb cb eb) hs⟩) ev
   | @funSubset _ _ a t ca ct =>
-    exact partMem_fun h hι hw hs hr (fun va ea => ihC a va ca ea) (fun vb eb =>
+    exact partMem_fun h hι hw hs hr (fun va ea => ihB a va ca ea) (fun vb eb =>
       ⟨ihB _ vb (.subset ct) eb, fun _ => by
         obtain ⟨j, hj⟩ := succ_of eb
         subst hj
