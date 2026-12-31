@@ -248,7 +248,7 @@ include hw hv hE
 /-- The value of an operand the walk reads stands for the expression's meaning, at some depth. -/
 theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n K N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R [] ρ')
+    (hr : EnvRep M ι θ Δ w N O R [] ρ') (hm : θ.enab = true → fcnMark ∉ R)
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hnK : n ≤ K) (hKN : K ≤ N) {x : Expr} {v : Val} (hx : operand? θ O R Ls x = true)
@@ -256,8 +256,8 @@ theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String
   unfold operand? at hx
   rcases Bool.or_eq_true_iff.1 hx with hx | hx
   · rcases Bool.or_eq_true_iff.1 hx with hx | hx
-    · exact ⟨1, lazyE_rep hw hv hE h hι x 1 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) hnK hKN hx ev⟩
-    · exact ⟨2, lazyE_rep hw hv hE h hι x 2 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) hnK hKN hx ev⟩
+    · exact ⟨1, lazyE_rep hw hv hE h hι x 1 n K N hs hr hm (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) hnK hKN hx ev⟩
+    · exact ⟨2, lazyE_rep hw hv hE h hι x 2 n K N hs hr hm (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) hnK hKN hx ev⟩
   · exact ⟨1, LRep.of_setRep ((ev_both h hι hw hv hE n).2 N K O R σ m hs [] ρ' x v hr hnK hKN
       (soundBelow_all hw hv hE h hι K) (setE?_sound hx) ev)⟩
 
@@ -289,7 +289,7 @@ include hw hv hE
 /-- `a = b` and `a # b` of what `topF?` reads: where ref answers, the model has the answer. -/
 theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R [] ρ')
+    (hr : EnvRep M ι θ Δ w N O R [] ρ') (hm : θ.enab = true → fcnMark ∉ R)
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hF : ∀ p ∈ Ls, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
@@ -331,8 +331,8 @@ theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
         (∀ {r : Bool}, (tie Oracle.exec w j).eq va vb = .ok r →
           Rep M ι (.bool r) (M.eq (M.den ρ' a m) (M.den ρ' b m))) := by
       rcases hab with (⟨ha, hb⟩ | ⟨ha, hb⟩) | ⟨ha, hb⟩
-      · obtain ⟨_, ra⟩ := operand_lrep hw hv hE h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) ha ea'
-        obtain ⟨_, rb⟩ := operand_lrep hw hv hE h hι (n := j) (K := j) hs hr hD (Nat.le_refl j) (by omega) hb eb'
+      · obtain ⟨_, ra⟩ := operand_lrep hw hv hE h hι (n := j) (K := j) hs hr hm hD (Nat.le_refl j) (by omega) ha ea'
+        obtain ⟨_, rb⟩ := operand_lrep hw hv hE h hι (n := j) (K := j) hs hr hm hD (Nat.le_refl j) (by omega) hb eb'
         exact ⟨ra.force _, rb.force _, fun e => LRep.eq_any h hι ra rb e⟩
       · have ra := fcnName_part h hs hD hF ha ea'
         have rb := ev_part_sound h hι hw hv hE hs hr (by omega : j ≤ N) (.part (partE?_sound' hb)) eb'
@@ -347,7 +347,7 @@ theorem eqTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
 /-- `DOMAIN f` of a function kept unevaluated, or written out, that `lazyE?` reads. -/
 theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n K N d : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R [] ρ')
+    (hr : EnvRep M ι θ Δ w N O R [] ρ') (hm : θ.enab = true → fcnMark ∉ R)
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hnK : n ≤ K) (hKN : K ≤ N) {f : Expr} {vS : Val} (hf : lazyE? θ O R Ls [] d f = true)
@@ -361,7 +361,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Strin
     unfold Ctx.op; rw [hl]; rfl
   rw [hop] at e5
   have rf : ∀ vf, (tie Oracle.exec w j).ev σ [] f = .ok vf → LRep M ι w K d vf (M.den ρ' f m) := fun vf ef =>
-    lazyE_rep hw hv hE h hι f d j K N hs hr (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) (by omega) hKN hf ef
+    lazyE_rep hw hv hE h hι f d j K N hs hr hm (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) (by omega) hKN hf ef
   obtain ⟨vs, e2, e3⟩ := strictOp_vals (by decide) e5 fun b hb vb eb => by
     simp only [List.mem_singleton] at hb; subst hb
     exact (rf vb eb).force _
@@ -372,7 +372,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Strin
 /-- `a \in DOMAIN f` and `a \notin DOMAIN f` of an expression `a` of the fragment and a function `lazyE?` reads. -/
 theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R [] ρ')
+    (hr : EnvRep M ι θ Δ w N O R [] ρ') (hm : θ.enab = true → fcnMark ∉ R)
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hn : n ≤ N) {o : _root_.String} (ho : o = "\\in" ∨ o = "\\notin") {a f : Expr} {v : Val}
@@ -397,8 +397,8 @@ theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
   have rS : ∀ vS, (tie Oracle.exec w j).ev σ [] (.op "DOMAIN" [f]) = .ok vS →
       SetRep M ι w j vS (M.DOMAIN (M.den ρ' f m)) := fun vS eS => by
     rcases hf with hf | hf
-    · exact domain_setRep hw hv hE h hι hs hr hD (Nat.le_refl _) (by omega) hf eS
-    · exact domain_setRep hw hv hE h hι hs hr hD (Nat.le_refl _) (by omega) hf eS
+    · exact domain_setRep hw hv hE h hι hs hr hm hD (Nat.le_refl _) (by omega) hf eS
+    · exact domain_setRep hw hv hE h hι hs hr hm hD (Nat.le_refl _) (by omega) hf eS
   obtain ⟨vs, e2, e3⟩ := strictOp_vals (by rcases ho with rfl | rfl <;> decide) e5 fun b hb vb eb => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
     rcases hb with rfl | rfl
@@ -428,7 +428,7 @@ theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
 /-- Where ref evaluates an expression `topF?` reads, its value is what the model has: in every model. -/
 theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)}
     {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R [] ρ')
+    (hr : EnvRep M ι θ Δ w N O R [] ρ') (hm : θ.enab = true → fcnMark ∉ R)
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hF : ∀ p ∈ Ls, p.2 = 2 → ∀ n σ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
@@ -441,7 +441,7 @@ theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × 
     by_cases ho : (o == "=" || o == "#") = true
     · simp only [ho, ↓reduceIte] at ht
       simp only [Bool.or_eq_true, beq_iff_eq] at ho
-      exact eqTop_rep hw hv hE h hι hs hr hD hF hn ho ht ev
+      exact eqTop_rep hw hv hE h hι hs hr hm hD hF hn ho ht ev
     · simp only [ho, Bool.false_eq_true, ↓reduceIte] at ht
       by_cases ho' : (o == "\\in" || o == "\\notin") = true
       · simp only [ho', ↓reduceIte, Bool.and_eq_true] at ht
@@ -452,7 +452,7 @@ theorem topF_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × 
         | some f =>
           rw [hf] at hb
           cases domArg?_eq hf
-          exact inTop_rep hw hv hE h hι hs hr hD hn ho' ha (by simpa using hb) ev
+          exact inTop_rep hw hv hE h hι hs hr hm hD hn ho' ha (by simpa using hb) ev
       · simp [ho'] at ht
   | .bool _, ht | .int _, ht | .str _, ht | .name _, ht | .op _ [], ht | .op _ [_], ht | .op _ (_ :: _ :: _ :: _), ht
   | .record _, ht | .bind .., ht | .letIn .., ht | .except .., ht | .lambda .., ht => simp [topF?] at ht
@@ -556,7 +556,7 @@ theorem model_assume_lazyF {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   obtain ⟨hD, hF⟩ := defsAll (w := w) hM hι mo hΓw hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2)
   have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hv]; exact mo.hv
-  exact holds_of_rep (topF_rep (w := w) rfl hv' (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) hM hι (stRep_state (vars := m.vars) fun _ h => by cases h) hr hD hF
+  exact holds_of_rep (topF_rep (w := w) rfl hv' (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) hM hι (stRep_state (vars := m.vars) fun _ h => by cases h) hr (fun _ => mo.fcnMark_notMem) hD hF
     (Nat.le_refl _) ha ev)
 
 /-- Whether an invariant is one `topF?` reads, or a name for one. -/
@@ -590,7 +590,7 @@ theorem invariant_den_lazyF {M : Model U} {Γ : List (_root_.String × Val)} {de
   have key : ∀ d k, k ≤ n → topF? θ (opsOf defs S) Rs (lazyDefsAll θ (opsOf defs S) Rs defs) d = true →
       (tie Oracle.exec w k).ev (.mk s none false) [] d = .ok (.bool b) →
       M.sem (M.constScope ι Γ) defs d (M.moment ι s s) = if b then M.TRUE else M.FALSE := fun d k hk hd ev' => by
-    have := topF_rep (w := w) rfl hv' hE hM hι (stRep_state hs) hr hD hF hk hd ev'
+    have := topF_rep (w := w) rfl hv' hE hM hι (stRep_state hs) hr (fun _ => mo.fcnMark_notMem) hD hF hk hd ev'
     unfold Model.sem
     rw [this.2.2, ofVal_bool]
   suffices hh : M.sem (M.constScope ι Γ) defs e (M.moment ι s s) = if b then M.TRUE else M.FALSE by

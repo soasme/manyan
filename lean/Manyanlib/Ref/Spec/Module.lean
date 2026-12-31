@@ -778,6 +778,11 @@ def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × L
     (vars : List _root_.String) : World :=
   { defs := constEnv Γ ++ defsEnv defs, vars }
 
+theorem ModOk.fcnMark_notMem {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) : fcnMark ∉ Rs := fun hm => by
+  obtain ⟨q, hq, e⟩ := List.mem_map.1 (mo.hRs _ hm)
+  exact (mo.hr q hq).1 (e ▸ fcnMark_reserved)
+
 theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {N : _root_.Nat} :

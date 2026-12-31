@@ -1193,12 +1193,13 @@ allows, in every model.
 
 `Core.enabled`: `ENABLED A` of an action of the fragment, as a conjunct of the next-state action or
 anywhere an expression of the fragment is, `(ENABLED A)'` too (`PrimedEnabled`, `Primed`), where the
-module has no recursive function or operator (`Kinds.flat`, `flatOf`). `ref` answers it from a search in
+module has no recursive operator (`Kinds.enab`, `enabOf`), and not inside the body of a recursive function (`fcnMark`: no
+`ENABLED` and no call of an operator is there, `PrimedEnabledRecBad`). `ref` answers it from a search in
 another world, `w₀`, with no answer of its own, at a depth of its own (`enabledAt`), which `eval_rep`'s
 induction on depth does not reach: `eval_rep` asks the world for it (`EnabledOk`, the answer is what `den`
 has `ENABLED A` mean), and `enabledOk_blind` (a world with no universe and no answer: vacuous) and
 `enabledOk_oracle` (`w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `w₀.Blind w`: `enabled_rep` of `w₀`,
-whose `EnvRep` is raised to the search's depth, `EnvRep.raise`) give it. Each theorem about a world
+whose `EnvRep` is raised to the search's depth, `EnvRep.raise`, where no recursive function's body is in scope) give it. Each theorem about a world
 the search runs in has it (`BoxOk.enabledOk`, `mkModel_enabledOk`).
 
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
@@ -1251,11 +1252,11 @@ Not proved there yet:
   value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` under a quantifier or in an operator's argument.
-- `ENABLED` in the next-state action of a module with a recursive operator or function
-  (`recprimed/RecActionArg`, `PrimedEnabledRec`): `Core.enabled` needs `Kinds.flat`, which
-  `flatOf` sets only of a module that has an `ENABLED` and no recursion. A recursive function's
-  body is proved at a depth below the one `ENABLED`'s search runs at, so what `ENABLED A` reads of
-  a name is only as the depth `EnvRep.raise` can give it where the module has none.
+- `ENABLED` in the next-state action of a module with a recursive operator (`recprimed/RecActionArg`):
+  `Core.enabled` needs `Kinds.enab`, which `enabOf` sets only of a module that has an `ENABLED` and no
+  recursive operator. A recursive operator's meaning depends on the depth `ENABLED`'s search runs at, which
+  `EnvRep.raise` cannot give it. `ENABLED` inside a recursive function's body, or in an operator a body calls, is not
+  proved either: the function is proved at a depth below the search's.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
