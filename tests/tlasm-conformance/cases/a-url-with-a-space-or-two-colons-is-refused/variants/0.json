@@ -1,0 +1,9 @@
+{
+  "tlasm": 1,
+  "dependencies": {
+    "p": {
+      "git": "https://example.org/a b",
+      "tag": "t"
+    }
+  }
+}
