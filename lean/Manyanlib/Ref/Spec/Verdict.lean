@@ -158,13 +158,22 @@ theorem atomIn_marked_eq {ι : _root_.String → U} {κ : Scope U} {defs : List 
   rfl
 
 omit M in
+/-- What an instance marks of `ENABLED A` where the name `y` is a definition of no parameters whose body is one, or
+another name that is, within `k` definitions. -/
+def nameMark (defs : List (_root_.String × List _root_.String × Expr)) :
+    _root_.Nat → _root_.String → Option (List (_root_.String × _root_.String) × Expr)
+  | 0, _ => none
+  | k + 1, y => match defs.lookup y with
+    | some ([], .op "ENABLED" [y']) => enabledMarks y'
+    | some ([], .name y') => nameMark defs k y'
+    | _ => none
+
+omit M in
 /-- Whether `e`, read with `ρ` bound, has an instance's marked `ENABLED` of its own below its top: in the name of a
 definition that is one, or under `~`, `/\\`, `\\/`, `=>` and `<=>`. -/
 def markedBelow (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Bool
   | .op "ENABLED" [y] => (enabledMarks y).isSome
-  | .name y => match ρ.lookup y, defs.lookup y with
-    | none, some ([], .op "ENABLED" [y']) => (enabledMarks y').isSome
-    | _, _ => false
+  | .name y => (ρ.lookup y).isNone && (nameMark defs defs.length y).isSome
   | .op o args => ["~", "/\\", "\\/", "=>", "<=>"].contains o && args.attach.any fun ⟨a, _⟩ => markedBelow defs ρ a
   | _ => false
 termination_by e => sizeOf e
@@ -175,10 +184,8 @@ definition names, or that is under `~`, `/\\`, `\\/`, `=>` or `<=>`. -/
 noncomputable def atomM (M : Model U) (ι : _root_.String → U) (κ : Scope U)
     (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Exp U
   | .op "ENABLED" [y] => atomIn M ι κ defs ρ (.op "ENABLED" [y])
-  | .name y => match ρ.lookup y, defs.lookup y with
-    | none, some ([], .op "ENABLED" [y']) => match enabledMarks y' with
-      | some (xs, t) => markedAtom M ι κ defs [] xs t
-      | none => atomIn M ι κ defs ρ (.name y)
+  | .name y => match ρ.lookup y, nameMark defs defs.length y with
+    | none, some (xs, t) => markedAtom M ι κ defs [] xs t
     | _, _ => atomIn M ι κ defs ρ (.name y)
   | .op o args =>
     if markedBelow defs ρ (.op o args) then fun m => M.op o (args.attach.map fun ⟨a, _⟩ => atomM M ι κ defs ρ a m)
@@ -201,16 +208,6 @@ theorem defs_lookup_of_mem {α : Type _} {y : _root_.String} : ∀ {l : List (_r
       simp only [List.lookup, hk]
       exact defs_lookup_of_mem hn.2 h
 
-omit M in
-theorem markedBelow_name_of {defs : List (_root_.String × List _root_.String × Expr)} {ρ : Env} {y : _root_.String} {d : Expr}
-    (hlk : defs.lookup y = some ([], d)) (h : markedBelow defs ρ d = false) : markedBelow defs ρ (.name y) = false := by
-  rw [markedBelow.eq_2, hlk]
-  split
-  · next _ _ y' _ hd =>
-    have hd' : d = .op "ENABLED" [y'] := by simpa using hd
-    subst hd'; simpa [markedBelow.eq_1] using h
-  · rfl
-
 /-- An expression with no marked `ENABLED` below its top is read by `atomIn` as by `semIn`. -/
 theorem atomIn_of_clean {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
     {ρ : Env} {e : Expr} (h : markedBelow defs ρ e = false) :
@@ -227,10 +224,9 @@ theorem atomM_of_clean {ι : _root_.String → U} {κ : Scope U} {defs : List (_
   · rename_i y
     simp only [markedBelow] at h
     split
-    · rename_i y' hρ hl
-      rw [hρ, hl] at h
-      have h' : enabledMarks y' = none := by simpa using h
-      rw [h']
+    · rename_i xs t hρ hn
+      rw [hρ, hn] at h
+      simp at h
     · rfl
   · rename_i o args hne
     rw [if_neg (by rw [h]; simp)]

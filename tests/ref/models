@@ -237,6 +237,7 @@ OpArgHigher
 OpArgRecursive
 ActCdot
 InstEnabledAtom
+InstEnabledAtomBad
 CaseAgree
 UndefInstName
 UndefName

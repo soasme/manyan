@@ -337,6 +337,14 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           ⟨fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
            fun d h => model_invariant_violated_lazyF.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
+      else if hm : invMOk? θ O' Rs m.vars defs e then
+        -- an instance's marked `ENABLED` named by the invariant's definition: `atomM` reads it (`invariantM_holds`)
+        let hinv' : ∀ e', (x, e') ∈ md.invariants → invMOk? θ O' Rs m.vars defs e' = true := fun e' he' => by
+          rw [hinvs x e' he', ← hinvs x e hxe]; exact hm
+        claim (P := _ ∧ _)
+          ⟨fun r h hx => model_invariant_holdsM.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hm hx,
+           fun d h => model_invariant_violatedM.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
+          s!"invariant {x} proved"
       else (uniqInvariant m cfg md hmd hxe).getD
         s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
