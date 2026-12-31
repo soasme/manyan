@@ -421,6 +421,11 @@ MUTANTS = [
      '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
     ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
      "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+    ("the second function of two that apply each other not read as a function", 'Manyanlib/Ref/Spec/Decide.lean',
+     '{ θ0 with fcns := fun x => θ0.fcns x || good.any fun (A, B) => A.1 == x || B.1 == x }',
+     '{ θ0 with fcns := fun x => θ0.fcns x || good.any fun (A, _) => A.1 == x }'),
+    ("two functions that apply each other found where the first is named by the second, not the second by the first", 'Manyanlib/Ref/Spec/Decide.lean',
+     '| some (_, f2) => f2 == B.1 && (fixLitOf? B.2.2).isSome', '| some (_, f2) => f2 == A.1 && (fixLitOf? B.2.2).isSome'),
 ]
 
 def failing():

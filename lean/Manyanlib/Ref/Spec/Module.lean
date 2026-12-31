@@ -847,7 +847,7 @@ theorem defsRep_built (h : M.Axioms) {ι : _root_.String → U} {Γ : List (_roo
     have hgn : ((g1 ++ (x', ps, d) :: g2).map (·.1)).Nodup := by
       simpa only [List.map_append, List.map_cons, List.nodup_append] using hn'.1.2.1
     have hpost : x' ∉ post.map (·.1) := fun h => hn'.2.2 x' (by simp) x' h rfl
-    obtain ⟨f1, f2, n', y', γ, a, b, hg, hf1, hf2, hn1, hy1, h12, hnf, hyf1, hyf2, fa, fb, fcb, fcl, hfc1, hfc2, hf1O, hf1R, hf2O, hf2R⟩ := fx
+    obtain ⟨f1, f2, n', y', γ, a, b, hg, hf1, hf2, hn1, hy1, h12, hnf, hyf1, fa, fb, fcb, fcl, hfc1, hfc2, hf1O, hf1R, hf2O, hf2R⟩ := fx
     -- which of the two it is
     have hwhich : ((x', ps, d) = (f1, [], fixFcn f2 n') ∧ g1 = [] ∧ g2 = [(f2, [], fixLit y' γ a b)]) ∨
         ((x', ps, d) = (f2, [], fixLit y' γ a b) ∧ g1 = [(f1, [], fixFcn f2 n')] ∧ g2 = []) := by

@@ -219,7 +219,7 @@ theorem lookup_cons_ne {z x : _root_.String} (h : z ≠ x) (μ : Meaning U) (r :
 
 theorem fixRun_exists (h : M.Axioms) {ρ : Scope U} (gd : GoodScope M ρ) {f1 f2 n y : _root_.String}
     (hf1 : f1 ∉ reserved) (hf2 : f2 ∉ reserved) (hn : n ∉ reserved) (hy : y ∉ reserved)
-    (h12 : f1 ≠ f2) (hnf : n ≠ f2) (hyf1 : y ≠ f1) (hyf2 : y ≠ f2) {γ : NatGuard} {a b : Expr}
+    (h12 : f1 ≠ f2) (hnf : n ≠ f2) (hyf1 : y ≠ f1) {γ : NatGuard} {a b : Expr}
     (fa : FixE f1 y 0 a) (fb : FixE f1 y γ.bound b) :
     ∃ H, ∀ c, H c = M.knotBody (M.runMean ρ (fixRunDefs f1 f2 n y γ a b)) H c := by
   obtain ⟨F, hF⟩ := fixRun_fun h gd hf1 hy hyf1 fa fb
@@ -303,7 +303,7 @@ theorem fixRun_exists (h : M.Axioms) {ρ : Scope U} (gd : GoodScope M ρ) {f1 f2
 (none reserved, `y` neither function's, `n` not `f2`), `a` and `b` of `FixE`. -/
 def FixData (g : List (_root_.String × List _root_.String × Expr)) : Prop :=
   ∃ (f1 f2 n y : _root_.String) (γ : NatGuard) (a b : Expr), g = fixRunDefs f1 f2 n y γ a b ∧
-    f1 ∉ reserved ∧ f2 ∉ reserved ∧ n ∉ reserved ∧ y ∉ reserved ∧ f1 ≠ f2 ∧ n ≠ f2 ∧ y ≠ f1 ∧ y ≠ f2 ∧
+    f1 ∉ reserved ∧ f2 ∉ reserved ∧ n ∉ reserved ∧ y ∉ reserved ∧ f1 ≠ f2 ∧ n ≠ f2 ∧ y ≠ f1 ∧
     FixE f1 y 0 a ∧ FixE f1 y γ.bound b
 
 theorem FixData.names {g : List (_root_.String × List _root_.String × Expr)} (fd : FixData g) :
@@ -322,8 +322,8 @@ theorem FixData.nil {g : List (_root_.String × List _root_.String × Expr)} (fd
 
 theorem fixData_exists (h : M.Axioms) {ρ : Scope U} (gd : GoodScope M ρ) {g : List (_root_.String × List _root_.String × Expr)}
     (fd : FixData g) : ∃ H, ∀ c, H c = M.knotBody (M.runMean ρ g) H c := by
-  obtain ⟨f1, f2, n, y, γ, a, b, rfl, hf1, hf2, hn, hy, h12, hnf, hyf1, hyf2, fa, fb⟩ := fd
-  exact fixRun_exists h gd hf1 hf2 hn hy h12 hnf hyf1 hyf2 fa fb
+  obtain ⟨f1, f2, n, y, γ, a, b, rfl, hf1, hf2, hn, hy, h12, hnf, hyf1, fa, fb⟩ := fd
+  exact fixRun_exists h gd hf1 hf2 hn hy h12 hnf hyf1 fa fb
 
 theorem readOffAt_lookup_exp (G : _root_.Nat × List (Arg U) × Moment U → U) (x : _root_.String)
     (B : List (_root_.String × Bool)) : ∀ (i : _root_.Nat) (A : List (_root_.String × Bool)), x ∉ A.map (·.1) →
@@ -376,15 +376,15 @@ theorem knotBody_at_exp (M : Model U) (ρ : Scope U) {g1 g2 : List (_root_.Strin
 `DefsRep` asks of each function. -/
 def FixRun (θ : Kinds) (O R : List _root_.String) (g : List (_root_.String × List _root_.String × Expr)) : Prop :=
   ∃ (f1 f2 n y : _root_.String) (γ : NatGuard) (a b : Expr), g = fixRunDefs f1 f2 n y γ a b ∧
-    f1 ∉ reserved ∧ f2 ∉ reserved ∧ n ∉ reserved ∧ y ∉ reserved ∧ f1 ≠ f2 ∧ n ≠ f2 ∧ y ≠ f1 ∧ y ≠ f2 ∧
+    f1 ∉ reserved ∧ f2 ∉ reserved ∧ n ∉ reserved ∧ y ∉ reserved ∧ f1 ≠ f2 ∧ n ≠ f2 ∧ y ≠ f1 ∧
     FixE f1 y 0 a ∧ FixE f1 y γ.bound b ∧ FcnLit θ O R y (.name "Nat") (natIf y γ a b) ∧
     FcnLit θ O R n (.name "Nat") (.op "app" [.name f2, .name n]) ∧ θ.fcns f1 = true ∧ θ.fcns f2 = true ∧
     f1 ∈ O ∧ f1 ∈ R ∧ f2 ∈ O ∧ f2 ∈ R
 
 theorem FixRun.data {θ : Kinds} {O R : List _root_.String} {g : List (_root_.String × List _root_.String × Expr)}
     (fr : FixRun θ O R g) : FixData g := by
-  obtain ⟨f1, f2, n, y, γ, a, b, rfl, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, -⟩ := fr
-  exact ⟨f1, f2, n, y, γ, a, b, rfl, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
+  obtain ⟨f1, f2, n, y, γ, a, b, rfl, h1, h2, h3, h4, h5, h6, h7, h8, h9, -⟩ := fr
+  exact ⟨f1, f2, n, y, γ, a, b, rfl, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
 
 /-- Each unit of a run but its first, at `p`, is joined to the unit before it: some unit before `p` mentions
 a definition at or after `p`, all within the run, which sits in `l` from `s`. -/

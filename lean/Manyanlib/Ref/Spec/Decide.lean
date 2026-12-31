@@ -1410,7 +1410,7 @@ def fixPair? (θ : Kinds) (O R : List _root_.String) (A B : _root_.String × Lis
     | some (y, γ, a, b) =>
       f2 == B.1 && fcnLit? θ O R B.2.2 && fcnLit? θ O R A.2.2 && fixE? A.1 y 0 a && fixE? A.1 y γ.bound b &&
         !decide (A.1 ∈ reserved) && !decide (B.1 ∈ reserved) && !decide (n ∈ reserved) && !decide (y ∈ reserved) &&
-        A.1 != B.1 && n != B.1 && y != A.1 && y != B.1 && θ.fcns A.1 && θ.fcns B.1 && decide (A.1 ∈ O) &&
+        A.1 != B.1 && n != B.1 && y != A.1 && θ.fcns A.1 && θ.fcns B.1 && decide (A.1 ∈ O) &&
         decide (A.1 ∈ R) && decide (B.1 ∈ O) && decide (B.1 ∈ R)
     | none => false
   | none => false
@@ -1435,7 +1435,7 @@ theorem fixPair?_sound {O R : List _root_.String} {A B : _root_.String × List _
       simp only [hq] at h
       simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_false_iff_not, bne_iff_ne, ne_eq,
         decide_eq_true_eq] at h
-      obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hf2, hfl2⟩, hfl⟩, hfa⟩, hfb⟩, hr1⟩, hr2⟩, hr3⟩, hr4⟩, h12⟩, hnf⟩, hy1⟩, hy2⟩, hfc1⟩, hfc2⟩,
+      obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hf2, hfl2⟩, hfl⟩, hfa⟩, hfb⟩, hr1⟩, hr2⟩, hr3⟩, hr4⟩, h12⟩, hnf⟩, hy1⟩, hfc1⟩, hfc2⟩,
         o1⟩, r1⟩, o2⟩, r2⟩ := h
       subst hf2
       have e1 := fixFcnOf?_eq hf
@@ -1447,7 +1447,7 @@ theorem fixPair?_sound {O R : List _root_.String} {A B : _root_.String × List _
       obtain ⟨y3, s3, e3, hd3, fl3⟩ := fcnLit?_sound hfl2
       simp only [fixLit, Expr.bind.injEq, true_and] at hd3
       obtain ⟨rfl, rfl, rfl⟩ := hd3
-      exact ⟨f1, f2, n, y, γ, a, b, rfl, hr1, hr2, hr3, hr4, h12, hnf, hy1, hy2, fixE?_sound hfa, fixE?_sound hfb, fl3, fl,
+      exact ⟨f1, f2, n, y, γ, a, b, rfl, hr1, hr2, hr3, hr4, h12, hnf, hy1, fixE?_sound hfa, fixE?_sound hfb, fl3, fl,
         hfc1, hfc2, o1, r1, o2, r2⟩
 
 /-- Whether a definition is of the fragment: an operator of it, a set,
