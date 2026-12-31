@@ -1345,6 +1345,46 @@ theorem propAtomOk?_sound {O R vars : List _root_.String} {defs : List (_root_.S
     · cases h
   · cases h
 
+/-- Whether a property's atom, evaluated with `ρ`, is of `PropAtomM`. -/
+def propAtomMOk? (θ : Kinds) (O R vars : List _root_.String)
+    (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) (e : Expr) : Bool :=
+  propAtomOk? θ O R vars defs ρ e || match e with
+  | .op "~" [a] => propAtomMOk? θ O R vars defs ρ a
+  | .op "<=>" [a, b] => propAtomMOk? θ O R vars defs ρ a && propAtomMOk? θ O R vars defs ρ b
+  | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && propAtomMOk? θ O R vars defs ρ a &&
+      propAtomMOk? θ O R vars defs ρ b
+  | .name y => (ρ.lookup y).isNone && match defs.lookup y with
+    | some ([], .op "ENABLED" [y']) => match enabledMarks y' with
+      | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
+          !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING"])
+      | none => false
+    | _ => false
+  | _ => false
+
+theorem propAtomMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
+    {ρ : Env} {e : Expr} (h : propAtomMOk? θ O R vars defs ρ e = true) : PropAtomM θ O R vars defs ρ e := by
+  unfold propAtomMOk? at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact (propAtomOk?_sound h).toM
+  split at h
+  · exact .not (propAtomMOk?_sound h)
+  · simp only [Bool.and_eq_true] at h
+    exact .iff (propAtomMOk?_sound h.1) (propAtomMOk?_sound h.2)
+  · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨ho, ha⟩, hb⟩ := h
+    exact .conn (by rcases ho with (h | h) | h <;> simp [h]) (propAtomMOk?_sound ha) (propAtomMOk?_sound hb)
+  · simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+    obtain ⟨hρ, h⟩ := h
+    split at h
+    · split at h
+      · rename_i hm
+        simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+        exact .markedName hρ (mem_of_lookup ‹_›) hm (core?_sound h.1) fun p hp =>
+          ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
+      · cases h
+    · cases h
+  · cases h
+
 /-- Whether an invariant is of `InvE`. -/
 def invOk? (θ : Kinds) (O R : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
@@ -1711,6 +1751,85 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows
     hd''.symm hv''.symm rfl hen₁ hi hb h hx
   exact ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
     ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
+
+universe u in
+/-- Where `ref model` reports a property holds, of such a configuration
+and the checkers find the module, what `ref model`
+checks of it, and the atoms of the formula it searched for (the
+fairness and the property's negation, as `toLtl` writes them) of
+`PropAtom`: no behavior of the specification in a model of TLAPS's
+axioms, where the constants are as ref has them, satisfies that formula, its atoms meaning what
+`atomM` has them mean in the model; and the guards of each `CASE` the
+formula was written with leave no value open at any moment of it (`CalmIn`). -/
+theorem model_property_holds_modelM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
+    ∃ e f Z, (x, e) ∈ md.properties ∧ toLtl md.c [] false e 0 Z = .ok f ∧
+      ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
+          propAtomMOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
+            (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
+      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  obtain ⟨e, f, Z, hxe, hf, hn⟩ := propertyM_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
+    hd''.symm hv''.symm rfl hen₁ hi hb h hx
+  exact ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
+    ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomMOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
+
+universe u in
+/-- Where `ref model` reports a property violated, of such a
+configuration with no constraints, and the checkers find the module,
+what `ref model` checks of it, and the atoms of the formula it searched
+for (the fairness and the property's negation, as `toLtl` writes them)
+of `PropAtomM`: it has a lasso of states that, in every model of TLAPS's
+axioms where the constants are as ref has them, draws a behavior of the
+specification satisfying that formula, its atoms meaning what `atomM` has them mean
+in the model. -/
+theorem model_property_violated_modelM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
+    ∃ e f, (x, e) ∈ md.properties ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), toLtl md.c [] false e 0 (md.settledOn trace j hj) = .ok f ∧
+      ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
+          propAtomMOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
+            (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
+      modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) ∧
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
+      CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
+        (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
+      (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
+  obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := propertyM_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
+    hd''.symm hv''.symm rfl hen₁ hi hb h hx
+  exact ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => hn (ha.imp fun _ ⟨h1, h2⟩ =>
+    ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomMOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
 /-- An order of `defs` putting each after those it mentions, where one
 does, but operators that apply each other (`cyclic?`), which it keeps
