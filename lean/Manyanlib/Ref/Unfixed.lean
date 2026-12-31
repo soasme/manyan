@@ -18,8 +18,8 @@ leaves `R(v)` without a solution: no answer holds in every model, so `flatten` a
 -/
 namespace Manyanlib.Ref
 
-/-- The connectives `Pos` reads. -/
-def posOps : List _root_.String := ["/\\", "\\/", "\\in", "{}"]
+/-- The connectives `Pos` and `Neg` read. -/
+def posOps : List _root_.String := ["/\\", "\\/", "\\in", "\\notin", "~", "{}"]
 
 /-- Whether `e` is of `Pos x av`. -/
 def pos? (x : _root_.String) (av : List _root_.String) : Expr → Bool
@@ -32,6 +32,19 @@ def pos? (x : _root_.String) (av : List _root_.String) : Expr → Bool
        else false)
   | .bind .ex y s b => !mentions? x (.bind .ex y s b) ||
       (!decide (y ∈ posOps) && !decide (y ∈ av) && y != x && !mentions? x s && pos? x av b)
+  | e => !mentions? x e
+termination_by e => sizeOf e
+decreasing_by all_goals (simp_wf; omega)
+
+/-- Whether `e` is of `Neg x`. -/
+def neg? (x : _root_.String) : Expr → Bool
+  | .op o [a, b] => !mentions? x (.op o [a, b]) ||
+      (if o == "/\\" || o == "\\/" then neg? x a && neg? x b
+       else if o == "\\notin" then
+         match b with
+         | .op x' args => x' == x && !mentions? x a && args.all fun c => !mentions? x c
+         | _ => false
+       else false)
   | e => !mentions? x e
 termination_by e => sizeOf e
 decreasing_by all_goals (simp_wf; omega)

@@ -70,7 +70,7 @@ theorem posOps_reserved : ∀ o ∈ posOps, o ∈ reserved := by
   intro o ho
   simp only [posOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   simp only [reserved, List.mem_cons, List.mem_append, coreOps]
-  rcases ho with rfl | rfl | rfl | rfl <;> simp
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl <;> simp
 
 theorem posOps_not_prelude : ∀ o ∈ posOps, o ∉ prelude.map (·.1) := by decide
 

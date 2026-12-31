@@ -72,23 +72,8 @@ theorem recordSet_valRep (hι : M.Fresh ι) {fields : List (_root_.String × Val
 omit h in
 /-- A tuple, record or function of set expressions, `PartE`. -/
 theorem partE?_sound' {θ : Kinds} {O R : List _root_.String} {e : Expr} (hp : partE? θ O R e = true) :
-    PartE θ O R e := by
-  cases e with
-  | op o bs =>
-    by_cases ho : o = "<<>>"
-    · subst ho
-      simp only [partE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at hp
-      exact .tuple fun b hb => setE?_sound (hp b hb)
-    · simp [partE?, ho] at hp
-  | record fs =>
-    simp only [partE?, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at hp
-    exact .record fun fe hfe => setE?_sound (hp fe hfe)
-  | bind b y s body =>
-    cases b <;> try (simp [partE?] at hp; done)
-    simp only [partE?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hp
-    obtain ⟨⟨⟨h1, h2⟩, hs⟩, hb⟩ := hp
-    exact .fcn h1 h2 (core?_sound hs) (setE?_sound hb)
-  | _ => simp [partE?] at hp
+    PartE θ O R e :=
+  (fragment?_sound_n _).2.2.2 O R e (Nat.lt_succ_self _) hp
 
 end
 

@@ -49,6 +49,7 @@ Order
 PrimedEnabled
 PrimedEnabled U
 PrimedEnabledRec
+PrimedEnabledRecBad
 Undecided
 Undecided U
 Lazy U
@@ -240,6 +241,7 @@ ActCdotOrder
 ActCdotBad
 ActCdotOpen
 InstEnabledAtom
+InstEnabledAtomBad
 CaseAgree
 UndefInstName
 UndefName
@@ -302,6 +304,8 @@ LambdaLet
 LambdaLetBad
 FcnLazyArg
 FcnLazyArgBad
+FcnLazyCall
+FcnLazyCallBad
 FcnLazyEq
 FcnLazyEqBad
 FcnLazyEqOpen
@@ -319,6 +323,7 @@ FibBadGuard
 RecursiveUnfixedNotVia
 RecursiveUnfixedGuarded
 RecursiveUnfixedKept
+RecursiveUnfixedKeptBad
 RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
