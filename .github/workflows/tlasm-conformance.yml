@@ -1,0 +1,49 @@
+# Manyan's tlasm against the conformance suite other clients run (tests/tlasm-conformance),
+# on the three systems a client has to work on. Windows is Cygwin's build, the one with tlasm.
+name: tlasm-conformance
+
+on:
+  pull_request:
+    branches: [main]
+    paths: [manyan-cli.c, "tests/tlasm-conformance/**", docs/tlasm-format.md, .github/workflows/tlasm-conformance.yml]
+  push:
+    branches: [main]
+    paths: [manyan-cli.c, "tests/tlasm-conformance/**", docs/tlasm-format.md]
+
+concurrency:
+  group: tlasm-conformance-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: cc -O1 -w manyan-cli.c manyan.c manyan-std.c -lm -lpthread -o manyan
+      - run: MANYAN=$PWD/manyan tests/tlasm-conformance/run.sh tests/tlasm-conformance/adapters/manyan
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: C:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
+    env:
+      CHERE_INVOKING: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@v7
+      - uses: cygwin/cygwin-install-action@v4
+        with:
+          packages: gcc-core make git
+      - run: make manyan
+      - run: MANYAN=$PWD/manyan tests/tlasm-conformance/run.sh tests/tlasm-conformance/adapters/manyan

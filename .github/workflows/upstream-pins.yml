@@ -42,14 +42,17 @@ jobs:
           parts=$(sed -n '/^TLA_PARTS = /,/[^\\]$/p' Makefile | grep -o '[^ ]*=[0-9a-f]\{64\}' | sed "s|\$(TLA_LIB)|$lib|")
           [ -n "$rev" ] && [ -n "$parts" ] || { echo "TLA_REV or TLA_PARTS not found."; exit 1; }
           for part in $parts; do
-            url=${part%=*}
             want=${part##*=}
-            if curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/part" "$url"; then
-              got=$(sha256sum "$RUNNER_TEMP/part" | cut -d' ' -f1)
-            else
-              got="no download"
-            fi
-            [ "$got" = "$want" ] || note "TLC part \`$url\`: pinned sha256 \`$want\`, now \`$got\`."
+            urls=${part%=*}
+            # Every URL of a part is checked: a fallback that rotted is no fallback.
+            for url in ${urls//|/ }; do
+              if curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/part" "$url"; then
+                got=$(sha256sum "$RUNNER_TEMP/part" | cut -d' ' -f1)
+              else
+                got="no download"
+              fi
+              [ "$got" = "$want" ] || note "TLC part \`$url\`: pinned sha256 \`$want\`, now \`$got\`."
+            done
           done
 
           # 2. No newer 1.8.x snapshot on Central.
