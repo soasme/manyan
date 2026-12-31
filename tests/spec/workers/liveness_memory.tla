@@ -1,6 +1,7 @@
 \* options: -workers 4 -memory 1000M
 \* oracle options: -workers 4
 \* needs: fork
+\* needs: shared memory
 \* #2009: four workers check four properties of 1.1 million states in 1000 MB
 \* (the runner's own bound), where one worker takes 590 MB. Each worker's
 \* decoded states, the claim table and a product each for the properties took
