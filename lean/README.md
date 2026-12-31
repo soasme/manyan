@@ -1891,6 +1891,10 @@ What the proofs rest on but do not cover, each checked another way:
   knows one does where it computes every value. So
   `LET f[x \in {1, 2}] == IF x = 1 THEN 7 ELSE 1 + f[2] IN f[1]` is
   unknown, where TLC says 7.
+- `A \cdot B`, the composition of actions (§16.2.3): `manyan-sem` answers it, and TLC does not: TLC refuses it, and
+  its `-Dtlc2.tool.impl.Tool.cdot=true` is incomplete. So there is no TLC check of it: `tests/ref/ActCdot`,
+  `ActCdotOrder` and `law_cdot` are its reference. Where `A` leaves a variable with no value, or a state of its
+  has a value kept unevaluated, it is `unknown`, as `ENABLED` is.
 - Where the semantics is exact and TLC is stricter, the reference gives
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`

@@ -178,7 +178,7 @@ theorem model_setvalue {θ : Kinds} {e : Expr} (hc : setE? θ [] [] e = true) {v
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have r : SetRep M ι {} _ v (M.sem [] [] e m) := fragment_set_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (setE?_sound hc) ev
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hs (setE?_sound hc) ev
   have r' := r.rep_of_ground (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
 
@@ -196,7 +196,7 @@ theorem model_partvalue {θ : Kinds} {e : Expr} (hc : partE? θ [] [] e = true) 
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have r : PartValRep M ι {} _ v (M.sem [] [] e m) := fragment_part_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (.part (partE?_sound' hc)) ev
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hs (.part (partE?_sound' hc)) ev
   have r' := r.rep hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
 
@@ -227,7 +227,7 @@ theorem model_setsvalue {θ : Kinds} {e : Expr} (hc : setsE? θ [] [] e = true) 
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
-  obtain ⟨out, K, rfl, rs⟩ := sets_rep hM hι (w := {}) (Δ := []) (N := _) rfl mo.hv (enabledOk_blind rfl rfl rfl) hs
+  obtain ⟨out, K, rfl, rs⟩ := sets_rep hM hι (w := {}) (Δ := []) (N := _) rfl mo.hv (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hs
     (.nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)) (Nat.le_refl _) cbs ev
   have r' := rs.rep_of_ground hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩

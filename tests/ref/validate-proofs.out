@@ -16,3 +16,9 @@ next proved as written
 ValidateCount validate_count_wrong.itf.json
 not a behavior 3 proved as written
 next proved as written
+ActCdot act_cdot.itf.json
+not proved: Inc \cdot Inc in the next-state action is not of the fragment
+not proved: Inc \cdot Inc in the next-state action is not of the fragment
+ActCdot act_cdot_wrong.itf.json
+not proved: Inc \cdot Inc in the next-state action is not of the fragment
+not proved: Inc \cdot Inc in the next-state action is not of the fragment

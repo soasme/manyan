@@ -1,7 +1,7 @@
 ---- MODULE ActCdot ----
-\* A \cdot B: two increments in one step. manyan-sem has no composition of
-\* actions, so it says unknown rather than guess (TLC without its cdot
-\* property refuses it too).
+\* A \cdot B: two increments in one step: 0, 2, 4, and no step from 4. TLC does
+\* not support \cdot (without its incomplete -Dtlc2.tool.impl.Tool.cdot), so
+\* only manyan-sem answers it.
 EXTENDS Naturals
 VARIABLE x
 Inc == x' = x + 1
