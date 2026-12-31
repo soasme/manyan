@@ -1305,7 +1305,8 @@ or set ref keeps unevaluated (`tests/ref`):
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
-  same-expression `=` is limited to a function literal and a name (`selfEq`); `FragPart` OutsideMember
+  same-expression `=` is limited to a function literal and a name (`selfEq`: `Same(f) == f = f` called on `Id`, `FcnLazyCall`); `=` and `#` of two
+  expressions `lazyE?` reads at depth `1` or `2`, as in the body of `Same(f, g) == f = g`, and `~` of one it reads written out (`FcnLazyEq`), are read too; `FragPart` OutsideMember
   (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`) is read as two tuples (`KRep.eq`). A record or a tuple the module defines of such
   elements (`R == [f |-> Id, g |-> Sq]`, `T == <<Id, Sq>>`; `lazyDefsK`, which `lazyE?` finds at `1000 + k` in `Ls` for elements of
   depth `k`, `defsKRep_of_check`, `KRep`) is applied (`R.f[3]`, `T[2]`, `DOMAIN R.f`, `lazyE_keyed_rep`) and compared with a record
