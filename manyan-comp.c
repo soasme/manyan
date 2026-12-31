@@ -521,6 +521,19 @@ static void w_toint(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanComp
         (long long)r->bits, tnum(u, x->ival), tnum(u, x->ntab), tnum(u, x->tab), tnum(u, x->ln));
 }
 
+/* LN_MAX over a subset: one loop over its members, each rank's integer kept by the checker (w_toint's) */
+static void w_max(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
+    const ManyanCompNode *d = arg(tr, x, 0);
+    put(t, "uint64_t *w; int64_t at;\nint64_t best = (int64_t)%lldLL;\n", (long long)x->k);
+    place(u, tr, t, d);
+    put(t, "if (w[at >> 6] >> (at & 63) & 1) A->fail();\n"
+           "for (int r = NEXTR(w, at, %d, -1); r >= 0; r = NEXTR(w, at, %d, r)) {\n"
+           "int64_t *iv = *(int64_t **)T[%d];\n"
+           "int64_t v = iv && r < *(int *)T[%d] && (*(int **)T[%d])[r] ? iv[r] : A->toint_rank(T[%d], r);\n"
+           "if (v %c best) best = v;\n}\nreturn best;\n",
+        d->nelems, d->nelems, tnum(u, x->ival), tnum(u, x->ntab), tnum(u, x->tab), tnum(u, x->ln), x->intop == 'g' ? '>' : '<');
+}
+
 static void w_in(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     put(t, "int id = ");
     value_id(u, tr, t, arg(tr, x, 0));
@@ -553,7 +566,7 @@ static void w_kept(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
 static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     int fn = u->nfn++;
     Text body = {0};
-    if (x->op == LN_INT || x->op == LN_DOT || x->op == LN_TOINT || x->op == LN_EVAL || (x->op == LN_READ && !x->atom)) fn_start(&body, "int64_t", 'e', fn);
+    if (x->op == LN_INT || x->op == LN_DOT || x->op == LN_TOINT || x->op == LN_MAX || x->op == LN_EVAL || (x->op == LN_READ && !x->atom)) fn_start(&body, "int64_t", 'e', fn);
     else fn_start(&body, "int", 'e', fn);
     switch (x->op) {
     case LN_READ: w_read(u, tr, &body, x); break;
@@ -563,6 +576,7 @@ static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
     case LN_EXISTS: case LN_FORALL: w_quant(u, tr, &body, x); break;
     case LN_DOT: w_dot(u, tr, &body, x); break;
     case LN_TOINT: w_toint(u, tr, &body, x); break;
+    case LN_MAX: w_max(u, tr, &body, x); break;
     case LN_IN: w_in(u, tr, &body, x); break;
     case LN_RANK: w_rank(u, tr, &body, x); break;
     case LN_KEPT: w_kept(u, tr, &body, x); break;
@@ -608,6 +622,7 @@ static void expr_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanComp
         if (arg(tr, x, 0)->op != LN_VAR && x->n <= 15) { helper(u, tr, t, x); return; }   /* a variable's: the checker keeps its id for the state */
         break;
     case LN_INT: helper(u, tr, t, x); return;
+    case LN_MAX: if (arg(tr, x, 0)->t == LT_P) { helper(u, tr, t, x); return; } break;   /* a domain's ids: the checker's */
     case LN_IF: put(t, "("); expr_b(u, tr, t, arg(tr, x, 0)); put(t, " ? "); expr_id(u, tr, t, arg(tr, x, 1)); put(t, " : "); expr_id(u, tr, t, arg(tr, x, 2)); put(t, ")"); return;
     case LN_DOT: helper(u, tr, t, x); return;
     case LN_TOINT:

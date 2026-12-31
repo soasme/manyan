@@ -28318,8 +28318,56 @@ static Ln **ly_shared;
 static int ly_nshared, ly_sharing;
 static unsigned ly_stamp;   /* the successor the checks run on */
 
+/* Whole definitions lowered by their shape (specs/jit-shape). */
+
+static int ly_names(Expr *e, Def *d) { return e->def == d && !e->n && (e->kind == K_BOUND || e->kind == K_CALL); }
+
+/* d is exactly the standard Maximum or Minimum of a set, PaxosCommit's:
+
+     d(S) == LET f[T \in SUBSET S] ==
+                   IF T = {} THEN c
+                   ELSE LET n == CHOOSE n \in T : TRUE
+                            r == f[T \ {n}]
+                        IN IF n >= r THEN n ELSE r
+             IN f[S]
+
+   with c a constant integer, and the comparison >=, > (a Maximum, 'g') or
+   <=, < (a Minimum, 'l'). It is then the comparison folded over S's members,
+   started at c, which is one of the numbers compared. c is in *c. 0: not. */
+static char ly_max_shape(Def *d, Ctx ctx, int64_t *c) {
+    Expr *let = d->body;
+    if (d->nparams != 1 || d->recursive || !let || let->kind != X_LET || let->ndefs != 1 || let->n != 1) return 0;
+    Def *f = let->defs[0], *s = d->params[0];
+    if (f->kind != D_FCN || f->nparams || f->nb != 1 || !f->body || f->bounds[0].n != 1 || f->bounds[0].tuple) return 0;
+    Expr *set = f->bounds[0].set, *call = let->args[0];
+    Def *t = f->bounds[0].defs[0];
+    if (!set || set->kind != K_SUBSET || !ly_names(set->args[0], s)) return 0;
+    if (call->kind != X_APPLY || call->n != 2 || !ly_names(call->args[0], f) || !ly_names(call->args[1], s)) return 0;
+    Expr *i = f->body;   /* IF T = {} THEN c ELSE LET ... */
+    if (i->kind != X_IF || i->args[0]->kind != K_EQ || !ly_names(i->args[0]->args[0], t)) return 0;
+    Expr *none = i->args[0]->args[1], *in = i->args[2];
+    if (none->kind != X_SETENUM || none->n || in->kind != X_LET || in->ndefs != 2 || in->n != 1) return 0;
+    Def *n = in->defs[0], *r = in->defs[1];
+    Expr *pick = n->body, *rest = r->body;   /* CHOOSE n \in T : TRUE; f[T \ {n}] */
+    if (n->kind != D_OP || n->nparams || pick->kind != X_CHOOSE || pick->nb != 1 || pick->bounds[0].n != 1 || pick->bounds[0].tuple
+        || !pick->bounds[0].set || !ly_names(pick->bounds[0].set, t) || pick->args[0]->kind != X_BOOL || !pick->args[0]->num) return 0;
+    if (r->kind != D_OP || r->nparams || rest->kind != X_APPLY || rest->n != 2 || !ly_names(rest->args[0], f)
+        || rest->args[1]->kind != K_SETMINUS || !ly_names(rest->args[1]->args[0], t)
+        || rest->args[1]->args[1]->kind != X_SETENUM || rest->args[1]->args[1]->n != 1 || !ly_names(rest->args[1]->args[1]->args[0], n)) return 0;
+    Expr *w = in->args[0];   /* IF n >= r THEN n ELSE r */
+    if (w->kind != X_IF || !ly_names(w->args[1], n) || !ly_names(w->args[2], r)) return 0;
+    Expr *cmp = w->args[0];
+    if (cmp->kind != K_CALL || cmp->n != 2 || cmp->def->replacement || !strchr("<l>g", cmp->def->intop ? cmp->def->intop : '?')
+        || !ly_names(cmp->args[0], n) || !ly_names(cmp->args[1], r)) return 0;
+    Ln *k = ly_known(i->args[1], ctx, NULL);
+    if (!k || (k->t != LT_I && !(k->t == LT_ID && lid_v[k->k]->kind == V_INT))) return 0;
+    *c = k->t == LT_I ? k->k : lid_v[k->k]->u.i;
+    return cmp->def->intop == '>' || cmp->def->intop == 'g' ? 'g' : 'l';
+}
+
 static Def *ly_fcndef(Expr *f, Ctx *c, LyEnv **env);
 static int ly_unrollable(Expr **args, int n, Ctx c, LyEnv *env);
+static Ln *ly_domain_of(Ln *s);
 static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
     if (d->kind != D_OP || d->native || d->nparams != n || !d->body || (d->recursive && !ly_unrollable(args, n, c, env))) return ly_generic(e, c, env);
     if (ly_sharing && !ly_priming && !n && !c.inst && d->local != 2) {
@@ -28333,6 +28381,17 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
         ly_shared_defs = xrealloc(ly_shared_defs, sizeof *ly_shared_defs * (size_t)(ly_nshared + 1));
         ly_shared = xrealloc(ly_shared, sizeof *ly_shared * (size_t)(ly_nshared + 1));
         ly_shared_defs[ly_nshared] = d, ly_shared[ly_nshared++] = x;
+        return x;
+    }
+    int64_t empty;
+    char shape = ly_max_shape(d, c, &empty);
+    if (shape) {   /* one loop over the members, which the engine's recursion over SUBSET S never builds */
+        Ln *a = ly_lower(args[0], c, env);
+        if (!(a->t == LT_P && a->l->kind == LY_SUBSET)) a = ly_val(a);
+        if (a->t == LT_P && a->l->sub[0]->kind != LY_ATOM) ly_fail();
+        Ln *x = ln_new(LN_MAX, LT_I, 1);
+        x->a[0] = ly_domain_of(a), x->k = empty, x->intop = shape;
+        if (x->a[0]->t == LT_P) x->l = x->a[0]->l->sub[0];
         return x;
     }
     for (int i = 0; i < n; i++) if (d->params[i]->arity) ly_fail();
@@ -29417,12 +29476,13 @@ static int64_t ly_dot(Ln *x, int id) {
     return x->tab[id] - 1;
 }
 
-/* x, LN_TOINT of an atom read, at rank k: its integer, kept in x's tables. */
+/* x, LN_TOINT of an atom read or LN_MAX of a subset (the layout of its
+   elements, l), at rank k: its integer, kept in x's tables. */
 static int64_t ly_toint_rank(Ln *x, int k) {
-    Ln *r = x->a[0];
-    if (!x->z->ival) x->z->ival = xcalloc((size_t)r->l->n + 1, sizeof *x->z->ival), x->tab = xcalloc((size_t)r->l->n + 1, sizeof(int)), x->ntab = r->l->n;
+    Layout *l = x->op == LN_MAX ? x->l : x->a[0]->l;
+    if (!x->z->ival) x->z->ival = xcalloc((size_t)l->n + 1, sizeof *x->z->ival), x->tab = xcalloc((size_t)l->n + 1, sizeof(int)), x->ntab = l->n;
     if (k < x->ntab && x->tab[k]) return x->z->ival[k];
-    int id = ly_rid(r->l, k);   /* first: it may intern, moving lid_v */
+    int id = ly_rid(l, k);   /* first: it may intern, moving lid_v */
     Value *v = lid_v[id];
     if (v->kind != V_INT || k >= x->ntab) ly_fail();
     x->tab[k] = 1, x->z->ival[k] = v->u.i;
@@ -29456,6 +29516,26 @@ static int64_t ly_id(Ln *x) {
             if (ly_b(x->a[1])) return dom[i];
         }
         ly_fail();
+    }
+    case LN_MAX: {   /* the largest or smallest of the members' integers and k; another member is the engine's, to report */
+        Ln *d = x->a[0];
+        int64_t best = x->k;
+        if (d->t == LT_P) {
+            LyPlace p = ly_place(d);
+            if (p.w[p.at >> 6] >> (p.at & 63) & 1) ly_fail();   /* an interval: the engine's */
+            for (int r = ly_next_rank(p, d->l->n, -1); r >= 0; r = ly_next_rank(p, d->l->n, r)) {
+                int64_t v = x->z->ival && r < x->ntab && x->tab[r] ? x->z->ival[r] : ly_toint_rank(x, r);
+                if (x->intop == 'g' ? v > best : v < best) best = v;
+            }
+            return best;
+        }
+        int *ids, n = ly_dom_list(d, &ids);
+        for (int i = 0; i < n; i++) {
+            Value *v = lid_v[ids[i]];
+            if (v->kind != V_INT) ly_fail();
+            if (x->intop == 'g' ? v->u.i > best : v->u.i < best) best = v->u.i;
+        }
+        return best;
     }
     case LN_READ: {
         Ln *v = x->a[0];

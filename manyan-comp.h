@@ -67,7 +67,8 @@ enum {
     LN_SEQLEN,   /* Len(a[0]), a[0] a sequence's place: an integer */
     LN_SEQAT,    /* a[0][a[1]], a[0] a sequence's place, a[1] an integer (none: 1): the element's place */
     LN_APPEND,   /* Append(a[0], a[1]), a[0] a sequence's place: only what an x' = writes */
-    LN_TAIL      /* Tail(a[0]), a[0] a sequence's place: only what an x' = writes */
+    LN_TAIL,     /* Tail(a[0]), a[0] a sequence's place: only what an x' = writes */
+    LN_MAX       /* the largest (intop 'g') or smallest ('l') of k and the integers of a[0]'s members, a subset's place or a domain: an integer (specs/jit-shape) */
 };
 /* Statements: the generator's ways (gen_untracked), in its order. */
 enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };
