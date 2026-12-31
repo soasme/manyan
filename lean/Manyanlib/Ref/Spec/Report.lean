@@ -3,7 +3,7 @@ import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Spec.LazyRep
 import Manyanlib.Ref.Spec.LazyFcn
-import Manyanlib.Ref.Spec.MonoAssume
+import Manyanlib.Ref.Spec.MonoNeg
 import Manyanlib.Ref.Spec.UniqModule
 
 /-!
@@ -233,8 +233,22 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
             claim (fun n b ev => model_assume_lazyF.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
               s!"assumption {i + 1} proved"
           else notProved0
-        -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
         if hlat : laterOk? defs = true then
+          -- a recursive set that only grows, the assumption leaving elements out of it: `ref` finds the
+          -- expansion of its upper bound TRUE (`model_assume_holds_unfoldN`)
+          let leftOut :=
+            match hq : defs.find? (unfCandN? a) with
+            | some (x, ps, .bind .filter y S' p) =>
+              match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldN x (x ++ "!1") (x ++ "!2") y ps S' p a k) &&
+                  okTrue? ((tie Oracle.exec w fuel).ev .empty [] (unfoldN x (x ++ "!1") (x ++ "!2") y ps S' p a k) >>= asBool)) with
+              | some k =>
+                claim (have hk' := List.find?_some hk
+                  model_assume_holds_unfoldN.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
+                    (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
+                  s!"assumption {i + 1} proved"
+              | none => notProved
+            | _ => notProved
+          -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
           match hq : defs.find? (unfCand? a) with
           | some (x, ps, .bind .filter y S' p) =>
             match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a k) &&
@@ -244,8 +258,8 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
                 model_assume_holds_unfold.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
                   (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
                 s!"assumption {i + 1} proved"
-            | none => notProved
-          | _ => notProved
+            | none => leftOut
+          | _ => leftOut
         else notProved
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem

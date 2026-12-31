@@ -73,6 +73,7 @@ import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.MonoAssume
+import Manyanlib.Ref.Spec.MonoNeg
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
@@ -469,6 +470,11 @@ namespace Manyanlib.Ref
 -- (`Pos.mono`, `Pos.unfold`, `mono_assume`, `model_assume_holds_unfold`; `Manyanlib/Ref/Spec/Monotone.lean`, `MonoAssume.lean`).
 #assert_axioms Spec.Model.Mono.exists Spec.Model.Pos.mono Spec.Model.Pos.unfold Spec.Model.mono_assume
   Spec.Model.scopeRec_fix Spec.Model.opOf_fix Spec.Model.model_assume_holds_unfold
+-- Whichever fixed point `R` is, it lies in the finite expansions of its upper bound (`Q(y) == y \in S`, each
+-- level `y \in S /\ p` with `Q` read for `R`: `Pos.fold`, `chain_foldU`), so an assumption that uses `R` only
+-- as `t \notin R(a)` holds in every model where `ref` finds its expansion TRUE (`Neg.fold`, `mono_assume_neg`,
+-- `model_assume_holds_unfoldN`; `Manyanlib/Ref/Spec/MonoNeg.lean`).
+#assert_axioms Spec.Model.Pos.fold Spec.Model.Neg.fold Spec.Model.mono_assume_neg Spec.Model.model_assume_holds_unfoldN
 
 
 -- A module that extends one with an instance of a module of its own, as written: read with that module in its place.

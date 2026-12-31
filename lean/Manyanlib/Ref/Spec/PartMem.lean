@@ -283,7 +283,7 @@ theorem PartRep.app {g : List (Val × Val)} {F : U} (pf : PartRep M ι w K (.fcn
 
 /-- `\in [A -> B]` of a function ref has written out: its keys are `A`'s, and the value at each is
 in `B`, as `\in` answers of `B` of a value standing for a set. -/
-theorem PartMemRep.funSet {a b : Val} {A B : U} (ra : Rep M ι a A) (rb : SetMemRep M ι w K b B) :
+theorem PartMemRep.funSet {a b : Val} {A B : U} (ra : SetRep M ι w K a A) (rb : SetMemRep M ι w K b B) :
     PartMemRep M ι w (K + 1) (.lazy (.funSet a b)) (M.FuncSet A B) := fun n hn f r F pf e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
@@ -298,10 +298,10 @@ theorem PartMemRep.funSet {a b : Val} {A B : U} (ra : Rep M ι a A) (rb : SetMem
     rw [et] at e
     have gkeys : Ground (.set (g.map Prod.fst)) := .set fun u hu => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact gk p hp
-    have hdom := eq_sound h hι w k gkeys ra.1 (wf_keys wf) ra.2.1 et
+    have hdom := (holds_of_rep (eq_setRep h hι (.inl ⟨gkeys, wf_keys wf, rfl⟩) ra et)).symm
     have hkeys : M.ofVal ι (.set (g.map Prod.fst)) = M.DOMAIN F := by
       rw [hd, ofVal_set, List.map_map]; rfl
-    rw [hkeys, ← ra.2.2] at hdom
+    rw [hkeys, holds_eq] at hdom
     rw [holds_mem_FuncSet h]
     cases t
     · simp only [Bool.not_false, ↓reduceIte, Except.ok.injEq] at e; subst e
@@ -309,7 +309,9 @@ theorem PartMemRep.funSet {a b : Val} {A B : U} (ra : Rep M ι a A) (rb : SetMem
       intro hm; exact absurd hm.2.1 (by simpa using hdom)
     simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at e
     have hdA : M.DOMAIN F = A := hdom.1 rfl
-    obtain ⟨ga, wa, rfl⟩ := ra
+    rcases ra with ⟨ga, wa, rfl⟩ | ⟨⟨L, rfl⟩, -⟩
+    rotate_left
+    · cases L <;> simp [Ctx.all, Oracle.exec, unknown, throw, throwThe, MonadExceptOf.throw] at e
     cases ga with
     | @set l gl =>
       simp only [Ctx.all] at e
@@ -474,11 +476,11 @@ theorem funSet_shape {c : Ctx} {a b r : Val} (e : c.funSet a b = .ok r) :
 /-- `[A -> B]` of ref's, where `A` is enumerated: a set of functions ref enumerates, whose members stand for
 the members of the set of functions, or kept unevaluated, where `\in` of a function ref has written out
 answers as every model has it (`PartMemRep.funSet`). -/
-theorem funSet_partRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb : SetRep M ι w K b B)
+theorem funSet_partRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : SetRep M ι w K a A) (rb : SetRep M ι w K b B)
     (rm : b.isSet = true → SetMemRep M ι w K b B) (e : (tie Oracle.exec w k).strict "->" [a, b] = .ok r) :
     (∃ out, r = .set out ∧ PartsRep M ι w (K + 1) out (M.FuncSet A B)) ∨
       (r = .lazy (.funSet a b) ∧ PartMemRep M ι w (K + 1) r (M.FuncSet A B)) := by
-  have rr := funSet_setRep h hι (.inl ra) rb e
+  have rr := funSet_setRep h hι ra rb e
   rw [strict_funSet] at e
   have hb : b.isSet = true := by
     unfold Ctx.funSet at e
