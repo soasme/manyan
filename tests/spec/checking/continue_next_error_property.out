@@ -1,0 +1,31 @@
+Finished computing initial states: 2 distinct states generated.
+Error: Attempted to check if the value:
+<<1>>
+is an element of STRING.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+Error: Attempted to check if the value:
+<<1>>
+is an element of STRING.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+Error: Attempted to check if the value:
+<<1>>
+is an element of STRING.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 11, column 9 to line 11, column 41 in continue_next_error_property
+1. Line 11, column 9 to line 11, column 21 in continue_next_error_property
+2. Line 11, column 26 to line 11, column 41 in continue_next_error_property
+
+2 states generated, 2 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 255

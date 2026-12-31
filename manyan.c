@@ -978,7 +978,7 @@ static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
 static void print_empty_stack(void);
 static void print_evaluating(void);
-static int tlc_fails_twice(StateId s);
+static int tlc_next_again(StateId s);
 static void live_replay(void);
 static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
 
@@ -37197,8 +37197,17 @@ static int search(void) {
            the model or of a failing action property violating again: those of
            the actions before the one that fails (#1694). */
         if (keep_going) nreplay_bad = 0, replay_dumped = 0, replay_counting = 1;
+        int graphs = keep_going && !replayed && !nfp ? tlc_next_again(expanding) : 0;
         int threw = replay_error(from, NULL);
         replay_counting = 0;
+        if (graphs) {   /* TLC's graphs add the state again, Next failing there: its call stack, where the second time too, then the error, ahead of the replay's */
+            ErrorState last = error_save();
+            error_restore(&first);
+            if (graphs == 2) print_evaluating();
+            print_next_failure(expanding, NULL, 0, status);
+            first = error_save();
+            error_restore(&last);
+        }
         if (keep_going) {
             for (int i = 0; threw && i < nreplay_bad; i++)
                 if (replay_bad[i].action == replay_action) nreplay_bad = i;
@@ -37220,7 +37229,7 @@ static int search(void) {
         print_counts(nstates - expanded);
         if (status == MANYAN_FAILURE_EVAL && error_module == 1 && !nfp) status = MANYAN_ERROR;
         if (status == MANYAN_FAILURE_EVAL && !keep_going && ntemporal_props && !property_fails && !nfp && dfid_max < 0 &&
-            state_parent(expanding) == -1 && tlc_fails_twice(expanding))
+            state_parent(expanding) == -1 && tlc_next_again(expanding) == 2)
             return MANYAN_ERROR;
         return status;
     }
@@ -45433,7 +45442,7 @@ static int neval_groups;
    it meets no call stack, and prints no nested expressions. */
 static char *graph_seen;   /* group_has's, by state and node; freed as live_graph_has ends */
 
-static int group_has(LiveGroup *x, int s) {
+static int group_has(LiveGroup *x, int s, Ints *nodes) {
     size_t n = (size_t)nstates * (size_t)x->nnodes;
     char *seen = graph_seen = xrealloc(graph_seen, n);
     memset(seen, 0, n);
@@ -45443,12 +45452,15 @@ static int group_has(LiveGroup *x, int s) {
             for (int k = 0; k < x->ninit; k++) {
                 int u = x->init[k], ok = 1;
                 for (int l = 0; l < x->nodes[u].n && ok; l++) ok = !lit_fails(x->nodes[u].v[l], state_values(i));
-                if (ok && !seen[(size_t)i * x->nnodes + u]) seen[(size_t)i * x->nnodes + u] = 1, PUSH(todo.v, todo.n, i * x->nnodes + u);
+                if (ok && !seen[(size_t)i * x->nnodes + u]) {
+                    seen[(size_t)i * x->nnodes + u] = 1, PUSH(todo.v, todo.n, i * x->nnodes + u);
+                    if (nodes && i == s) PUSH(nodes->v, nodes->n, u);
+                }
             }
     while (todo.n) {
         int at = todo.v[--todo.n], q = at / x->nnodes, u = at % x->nnodes;
-        if (q == s) return 1;
-        if (q > s) continue;   /* not expanded before s */
+        if (q == s && !nodes) return 1;
+        if (q >= s) continue;   /* not expanded before s */
         Edges *r = &state_edges[q];
         for (int e = 0; e <= r->nedges; e++) {
             int to = e < r->nedges ? r->edges[2 * e] : q;
@@ -45456,11 +45468,14 @@ static int group_has(LiveGroup *x, int s) {
                 int w = x->next[u].v[k], ok = 1;
                 if (seen[(size_t)to * x->nnodes + w]) continue;
                 for (int l = 0; l < x->nodes[w].n && ok; l++) ok = !lit_fails(x->nodes[w].v[l], state_values(to));
-                if (ok) seen[(size_t)to * x->nnodes + w] = 1, PUSH(todo.v, todo.n, to * x->nnodes + w);
+                if (ok) {
+                    seen[(size_t)to * x->nnodes + w] = 1, PUSH(todo.v, todo.n, to * x->nnodes + w);
+                    if (nodes && to == s) PUSH(nodes->v, nodes->n, w);
+                }
             }
         }
     }
-    return 0;
+    return nodes && nodes->n;
 }
 
 static int live_graph_has(int g, int s) {
@@ -45471,7 +45486,7 @@ static int live_graph_has(int g, int s) {
     sigjmp_buf here, *outer = handler;
     handler = &here;
     if (sigsetjmp(here, 0)) found = 1;   /* TLC met no error there */
-    for (; h < g && !found; h++) found = !eval_groups[h].nnodes || group_has(&eval_groups[h], s);   /* no tableau: each state reached is a node */
+    for (; h < g && !found; h++) found = !eval_groups[h].nnodes || group_has(&eval_groups[h], s, NULL);   /* no tableau: each state reached is a node */
     handler = outer;
     eval_restore(es);
     error_restore(&er);
@@ -46213,13 +46228,15 @@ static int tlc_takes_next(LiveGroup *x, Value **v, int t, char *met, int *list, 
     return 1;
 }
 
-/* Whether Next fails twice as TLC adds the initial state s, on which it
-   fails, to its graphs: it adds it, and on the error adds it again for the
-   call stack. It meets a node's successors only anew, so the second time
+/* How often Next fails again as TLC adds the state s, on which it fails, to
+   its graphs: it adds it, and on the error adds it again for the call
+   stack. It meets a node's successors only anew, so the second time
    fails only where the first left one unmet; then TLC keeps the first
    error's status, 255, and replays nothing. A node it added whole the
-   first time it cannot add again: that error, its own, it drops. */
-static int tlc_fails_twice(StateId s) {
+   first time it cannot add again: that error, its own, it drops. TLC
+   starts from the nodes s has in its graphs, those the states expanded
+   before reach it with. */
+static int tlc_next_again(StateId s) {
     LiveGroup *groups;
     int n = live_groups(&groups), threw = 0, quiet = reprinting;
     if (!n) return 0;
@@ -46233,12 +46250,16 @@ static int tlc_fails_twice(StateId s) {
         whole[g] = memset(NEWN(char, x->ntab + 1), 0, (size_t)x->ntab + 1);
         list[g] = NEWN(int, x->ntab + 1);
         nmet[g] = cut[g] = 0;
-        for (int i = 0; i < x->ninit; i++) {
-            int u = x->init[i];
+        Ints reached = {0};
+        group_has(x, (int)s, &reached);
+        for (int i = 0; i < reached.n; i++) {
+            int u = reached.v[i];
             if (!met[g][u] && lits_hold(x->tab[u], v)) met[g][u] = 1, list[g][nmet[g]++] = u;
         }
     }
-    int twice = 0;
+    xfree(graph_seen);
+    graph_seen = NULL;
+    int again = 0;
     for (int pass = 0; pass < 2; pass++) {
         threw = 0;
         for (int g = 0; g < n && !threw; g++) {
@@ -46265,11 +46286,11 @@ static int tlc_fails_twice(StateId s) {
             if (!threw && cut[g]) goto done;   /* the counterexample, reported instead */
         }
         if (!threw) goto done;
+        again++;
     }
-    twice = 1;
 done:
     reprinting = quiet;
-    return twice;
+    return again;
 }
 
 /* TLC's graph of each print group with a tableau, as the search builds
