@@ -3986,12 +3986,12 @@ static int bk_run(int argc, char **argv) {
     int prefix = 0;   /* the run's leading words, as bk_translate puts them first */
     for (int i = 0; !family && run && run->kind == 'a' && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) prefix++;
     if (strcmp(name, "tlc")) bk_give_library(name, dir, &a, prefix);
-    else if (library && bk_has_modules(dir)) bk_note_dir(name, dir);
     char *exe = program ? tl_cat("%s/%s", c.where, program) : tl_cat("%s/%s/bin/%s", c.where, name, name);
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
     const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir) : NULL;
+    if (library && bk_has_modules(dir)) bk_note_dir(name, dir);
     char *args[a.n + 7];
     int n = 0;
     if (*jars || library) {
