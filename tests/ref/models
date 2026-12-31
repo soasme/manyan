@@ -316,6 +316,7 @@ FibBadGuard
 RecursiveUnfixedNotVia
 RecursiveUnfixedGuarded
 RecursiveUnfixedKept
+RecursiveUnfixedKeptBad
 RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
