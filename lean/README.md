@@ -1298,15 +1298,19 @@ or set ref keeps unevaluated (`tests/ref`):
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
   `<<e1, ..., en>>[a]` and `[a1 |-> e1, ..., an |-> en].a` of elements that are functions kept unevaluated (`tupleAt?`,
-  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `app_keyed_lrep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
+  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `tuple_krep`, `record_krep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
   is `LET x == b IN body` of a `b` at depth `1` or `2` (`lazyE_rep` is stated over any environment; `EnvRep.hide` binds `x`,
   a name of `R`, without a claim of its value; `FragLetFcn` Nested). Open: a definition of the module of depth `2` (`F[n][1]`
   with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
-  same-expression `=` is limited to a function literal and a name (`selfEq`): it would also prove `FragPart` OutsideMember
-  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`. The violated half
+  same-expression `=` is limited to a function literal and a name (`selfEq`); `FragPart` OutsideMember
+  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`) is read as two tuples (`KRep.eq`). A record or a tuple the module defines of such
+  elements (`R == [f |-> Id, g |-> Sq]`, `T == <<Id, Sq>>`; `lazyDefsK`, which `lazyE?` finds at `1000 + k` in `Ls` for elements of
+  depth `k`, `defsKRep_of_check`, `KRep`) is applied (`R.f[3]`, `T[2]`, `DOMAIN R.f`, `lazyE_keyed_rep`) and compared with a record
+  or a tuple (`kOp?`, `KRep.eq`), `FcnLazyRcd`. Open: `[R EXCEPT !.f = e]` of such a record, whose `@`-bound value is no `Rep`
+  (`FcnLazyRcd` assumption 4); a record that holds a record. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.

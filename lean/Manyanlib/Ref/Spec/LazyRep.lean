@@ -73,27 +73,6 @@ theorem LRep.canon (h : M.Axioms) {K d : _root_.Nat} {v : Val} {u : U} (r : LRep
       unfold Val.canon; rfl
     rw [hc]; exact .lazyFcn hF L x e ρ σ hx hk hS hA
 
-/-- `f[a]` of a function ref has written out, whose value at each key is an `LRep` of depth `d`. -/
-theorem app_keyed_lrep (h : M.Axioms) (hι : M.Fresh ι) {k K d : _root_.Nat} {g : List (Val × Val)} {F A : U} {va r : Val}
-    (hk : ∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1)
-    (hv : ∀ p ∈ g, LRep M ι w K d p.2 (M.fapply F (M.ofVal ι p.1))) (ra : Rep M ι va A)
-    (e : (tie Oracle.exec w k).app (Val.fcn g).canon va = .ok r) : LRep M ι w K d r (M.fapply F A) := by
-  have hg : ∃ g', (Val.fcn g).canon = .fcn g' ∧ (∀ p ∈ g', Ground p.1 ∧ M.Wf ι p.1) ∧
-      ∀ p ∈ g', LRep M ι w K d p.2 (M.fapply F (M.ofVal ι p.1)) := by
-    refine ⟨_, by unfold Val.canon; rfl, fun p hp => ?_, fun p hp => ?_⟩ <;>
-    · obtain ⟨⟨q, hq⟩, -, rfl⟩ := List.mem_map.1 (mem_sortBy _ hp)
-      have rk := rep_canon h (u := M.ofVal ι q.1) ⟨(hk q hq).1, (hk q hq).2, rfl⟩
-      first | exact ⟨rk.1, rk.2.1⟩ | (simp only [← rk.2.2]; exact (hv q hq).canon h)
-  obtain ⟨g', hg', hk', hv'⟩ := hg
-  rw [hg'] at e
-  cases k with
-  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
-  | succ j =>
-    change (tie Oracle.exec w j).apply (.fcn g') va = .ok r at e
-    unfold Ctx.apply at e
-    obtain ⟨p, hp, ea, rfl⟩ := lookupIn_rep h hι (n := j) rfl ra.1 ra.2.1 g' hk' e
-    rw [ra.2.2, ea]; exact hv' p hp
-
 /-- `v` is a function ref has written out, a record or a tuple, whose keys are written out and whose value at each key is an
 `LRep` of depth `d`, one of a function kept unevaluated among them: `F` is a function of the keys it has. -/
 def KRep (M : Model U) (ι : _root_.String → U) (w : World) (K d : _root_.Nat) (v : Val) (F : U) : Prop :=
@@ -423,6 +402,86 @@ theorem eqop_rep (h : M.Axioms) {k : _root_.Nat} {o : _root_.String} (ho : o = "
     have := heq ee
     show Rep M ι _ (M.not _)
     exact rep_of_holds isBool_not (by rw [holds_not, holds_of_rep this]; cases x <;> simp)
+
+/-- `=` of two functions ref has written out, a record or a tuple of values an `LRep` stands for each: it answers whether they are
+one, of the keys and of the values at each. -/
+theorem KRep.eq (h : M.Axioms) (hι : M.Fresh ι) {K k d d' : _root_.Nat} {a b : Val} {F G : U} {r : Bool}
+    (ra : KRep M ι w K d a F) (rb : KRep M ι w K d' b G) (e : (tie Oracle.exec w k).eq a b = .ok r) :
+    Rep M ι (.bool r) (M.eq F G) := by
+  obtain ⟨x, rfl, gx, hF, hdF, hvF⟩ := ra
+  obtain ⟨y, rfl, gy, hG, hdG, hvG⟩ := rb
+  cases k with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+  | succ j =>
+  change (tie Oracle.exec w j).equal (.fcn x) (.fcn y) = .ok r at e
+  unfold Ctx.equal at e
+  dsimp only at e
+  have gkx := Ctx.keys_ground (fun p hp => (gx p hp).1)
+  have gky := Ctx.keys_ground (fun p hp => (gy p hp).1)
+  have wfk : ∀ {g : List (Val × Val)}, (∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1) → M.Wf ι (.set (g.map Prod.fst)) := fun {g} hg =>
+    wf_set.2 fun a ha => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; exact (hg p hp).2
+  have dX : M.ofVal ι (.set (x.map Prod.fst)) = M.DOMAIN F := by
+    rw [hdF, ofVal_set, List.map_map]; rfl
+  have dY : M.ofVal ι (.set (y.map Prod.fst)) = M.DOMAIN G := by
+    rw [hdG, ofVal_set, List.map_map]; rfl
+  cases hk : (tie Oracle.exec w j).eq (.set (x.map Prod.fst)) (.set (y.map Prod.fst)) with
+  | error => rw [hk] at e; cases e
+  | ok kb =>
+    rw [hk] at e
+    have kq := eq_sound h hι w j gkx gky (wfk gx) (wfk gy) hk
+    cases kb
+    · simp only [bind, Except.bind, Bool.not_false, ↓reduceIte] at e
+      obtain rfl : false = r := Except.ok.inj e
+      refine rep_of_holds isBool_eq ?_
+      simp only [Bool.false_eq_true, iff_false]
+      intro hq
+      have := kq.2
+      rw [dX, dY, holds_eq.1 hq] at this
+      simpa using this rfl
+    · simp only [bind, Except.bind, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at e
+      rw [dX, dY] at kq
+      have hdom : M.DOMAIN F = M.DOMAIN G := kq.1 rfl
+      -- at each key of `x`, `=` of the values `y` has at it says whether `F` and `G` agree there
+      have step : ∀ p ∈ x, ∀ t : Bool,
+          (do let v' ← part ((tie Oracle.exec w j).app (.fcn y) p.1); (tie Oracle.exec w j).eq p.2 v') = .ok t →
+          M.ofVal ι p.1 ∈ y.map (fun q => M.ofVal ι q.1) ∧
+          Rep M ι (.bool t) (M.eq (M.fapply F (M.ofVal ι p.1)) (M.fapply G (M.ofVal ι p.1))) := by
+        intro p hp t ep
+        cases hv' : part ((tie Oracle.exec w j).app (.fcn y) p.1) with
+        | error => rw [hv'] at ep; cases ep
+        | ok v' =>
+          rw [hv'] at ep
+          have ea := soft_ok hv'
+          cases j with
+          | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
+          | succ j' =>
+            change (tie Oracle.exec w j').apply (.fcn y) p.1 = .ok v' at ea
+            unfold Ctx.apply at ea
+            obtain ⟨q, hq, ek, rfl⟩ := lookupIn_rep h hι (n := j') rfl (gx p hp).1 (gx p hp).2 y gy ea
+            have rq := LRep.eq_any h hι (k := j' + 1) (hvF p hp) (hvG q hq) ep
+            rw [← ek] at rq
+            exact ⟨ek ▸ List.mem_map_of_mem (f := fun q => M.ofVal ι q.1) hq, rq⟩
+      cases r
+      · obtain ⟨m, hm, em⟩ := allOf_false e
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
+        obtain ⟨-, rq⟩ := step p hp false em
+        refine rep_of_holds isBool_eq ?_
+        simp only [Bool.false_eq_true, iff_false]
+        intro hq
+        have := (holds_of_rep rq)
+        rw [holds_eq.1 hq] at this
+        exact absurd (this.1 (holds_eq.2 rfl) |> fun hh => hh) (by simp)
+      · have hall := allOf_true e
+        refine rep_of_holds isBool_eq ⟨fun _ => rfl, fun _ => ?_⟩
+        apply holds_eq.2
+        apply h.fcnEqual _ _ hF hG (holds_eq.2 hdom)
+        rw [holds_bAll]
+        intro z hz
+        have hz' := hz
+        rw [← hdom, hdF, holds_mem_enum h] at hz'
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hz'
+        obtain ⟨-, rq⟩ := step p hp true (hall _ (List.mem_map_of_mem hp))
+        exact holds_eq.2 ((holds_eq.1 ((holds_of_rep rq).2 rfl)))
 
 /-- `[x \in S |-> body]` ref keeps unevaluated over a set it does not enumerate, whatever its body
 is: where `ihB` says the body's value at each argument is an `LRep` (as `fcn_lazyRep` has it of a
@@ -992,6 +1051,13 @@ def keyShape? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String 
   | .op "<<>>" es => es.all (lazyBL? θ O R Ls k)
   | _ => false
 
+/-- Whether `e` is a record or a tuple the walk reads at depth `k`: the name of a definition `Ls` has as `1000 + k`, or one written
+out (`keyShape?`). -/
+def kOp? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (k : _root_.Nat) (e : Expr) : Bool :=
+  (match e with
+    | .name x => Ls.any fun p => p.1 == x && p.2 == 1000 + k
+    | _ => false) || keyShape? θ O R Ls k e
+
 /-- `<<e1, ..., en>>[a]` of elements `lazyBL?` reads at depth `d` and an argument of the fragment: ref writes the tuple
 out, its elements functions kept unevaluated or not, and `f[a]` is one of them. -/
 def tupleAt? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (d : _root_.Nat) (f a : Expr) : Bool :=
@@ -1053,7 +1119,8 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
       else if o == "/\\" || o == "\\/" || o == "=>" then lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b
       else if o == "\\in" || o == "\\notin" then core? θ O R a && lazyE? θ O R Ls Os 1 b
       else (o == "=" || o == "#") && ((a.same b && selfEq a) || (lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b) ||
-        ((lazyE? θ O R Ls Os 1 a || lazyE? θ O R Ls Os 2 a) && (lazyE? θ O R Ls Os 1 b || lazyE? θ O R Ls Os 2 b)))
+        ((lazyE? θ O R Ls Os 1 a || lazyE? θ O R Ls Os 2 a) && (lazyE? θ O R Ls Os 1 b || lazyE? θ O R Ls Os 2 b)) ||
+        ((kOp? θ O R Ls 1 a || kOp? θ O R Ls 2 a) && (kOp? θ O R Ls 1 b || kOp? θ O R Ls 2 b)))
     | [f] => (o == "DOMAIN" && d != 0 && (lazyE? θ O R Ls Os 1 f || lazyE? θ O R Ls Os 2 f)) ||
       (o == "~" && lazyE? θ O R Ls Os 0 f)
     | _ => false
@@ -1492,6 +1559,45 @@ theorem lazyE_record_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.St
   exact KRep.app h hι (KRep.canon h (record_krep h hι (d := d) (K := K) (j := j') (σ := σ) (m := m) (ρ := ρ) (ρ' := ρ') (fs := fs)
     (fun fe hfe vb eb => lazyBL_rep hw hv hE h hι hd hs hr hD (by omega) hKN (cfs fe hfe) eb) e5')) ra e4
 
+omit hw hv hE in
+/-- A record or a tuple ref has written out is not enumerated by `force`. -/
+theorem KRep.force {K d : _root_.Nat} {v : Val} {F : U} (r : KRep M ι w K d v F) (c : Ctx) : c.force v = pure v := by
+  obtain ⟨g, rfl, -⟩ := r
+  simp [Ctx.force]
+
+/-- Where ref evaluates a record or a tuple `kOp?` reads at depth `k` below `500`, its value is a `KRep` of depth `k`. -/
+theorem kOp_krep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)} {k n K N : _root_.Nat}
+    (hk : k < 500) {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    (hD : ∀ p ∈ Ls, ∀ n σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ ρ (.name p.1) = .ok v →
+      DRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
+    {e : Expr} {v : Val} (hnK : n ≤ K) (hKN : K ≤ N) (hl : kOp? θ O R Ls k e = true)
+    (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) : KRep M ι w K k v (M.den ρ' e m) := by
+  simp only [kOp?, Bool.or_eq_true] at hl
+  rcases hl with hl | hl
+  · cases e <;> simp only [Bool.false_eq_true] at hl
+    rename_i x
+    obtain ⟨p, hp, hx⟩ := List.any_eq_true.1 hl
+    simp only [Bool.and_eq_true, beq_iff_eq] at hx
+    obtain ⟨rfl, hx2⟩ := hx
+    have := (hD p hp n σ m hnK hs v ev).2 (by omega)
+    rwa [hx2, show 1000 + k - 1000 = k by omega] at this
+  · obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
+    refine KRep.canon h ?_
+    cases e with
+    | record fs =>
+      simp only [keyShape?, List.all_eq_true] at hl
+      exact record_krep h hι (d := k) (K := K) (j := j) (σ := σ) (m := m) (ρ := ρ) (fs := fs)
+        (fun fe hfe vb eb => lazyBL_rep hw hv hE h hι hk hs hr hD (by omega) hKN (hl fe hfe) eb) e5
+    | op o args =>
+      by_cases ho : o = "<<>>"
+      · subst ho
+        simp only [keyShape?, List.all_eq_true] at hl
+        exact tuple_krep hw hv hE h hι hr (d := k) (K := K) (j := j) (σ := σ) (m := m) (bs := args)
+          (fun b hb vb eb => lazyBL_rep hw hv hE h hι hk hs hr hD (by omega) hKN (hl b hb) eb) e5
+      · simp [keyShape?, ho] at hl
+    | _ => simp [keyShape?] at hl
+
 /-- `f[a]` of what `keyedAt?` reads, `f` a record or a tuple the module defines: ref's value is the element at `a`, an `LRep` of
 depth `d`. -/
 theorem lazyE_keyed_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String × _root_.Nat)} {d n K N : _root_.Nat}
@@ -1791,7 +1897,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
             · show Rep M ι _ (M.not (M.eq _ _)); rw [M.refl, not, cond_pos rfl]; exact rep_ofBool (by simp)
           rename_i hns
           replace e5 := predicate_ok e5
-          rcases hab with (⟨hs', -⟩ | ⟨ha, hb⟩) | ⟨ha, hb⟩
+          rcases hab with ((⟨hs', -⟩ | ⟨ha, hb⟩) | ⟨ha, hb⟩) | ⟨ha, hb⟩
           · exact absurd hs' hns
           rotate_left
           · -- two functions read at depth `1` or `2`, kept unevaluated or not
@@ -1815,6 +1921,28 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
                 · exact ⟨2, lazyE_rep h hι a 2 j K N hs hr hD hI (by omega) hKN hb eb'⟩
               simp only [List.mapM_cons, List.mapM_nil, ra.force _, rb.force _, bind, Except.bind, pure, Except.pure] at e5
               exact eqop_rep h ho2 (fun e => LRep.eq_any h hι ra rb e) e5
+            · rw [e2] at e5; cases e5
+          · -- two records or tuples
+            rcases bothOpen_eq (operand o ((tie Oracle.exec w j).ev σ ρ f)) (operand o ((tie Oracle.exec w j).ev σ ρ a))
+              (fun x y => do (tie Oracle.exec w j).strict o (← [x, y].mapM (tie Oracle.exec w j).force)) with e2 | ⟨why, e2⟩
+            · rw [e2] at e5
+              rcases ea : operand o ((tie Oracle.exec w j).ev σ ρ f) with _ | va
+              · rw [ea] at e5; cases e5
+              rcases eb : operand o ((tie Oracle.exec w j).ev σ ρ a) with _ | vb
+              · rw [ea, eb] at e5; cases e5
+              rw [ea, eb] at e5; simp only [bind, Except.bind] at e5
+              have ea' := operand_ok_iff.1 ea
+              have eb' := operand_ok_iff.1 eb
+              obtain ⟨ka, rka⟩ : ∃ k, KRep M ι w K k va (M.den ρ' f m) := by
+                rcases ha with ha | ha
+                · exact ⟨1, kOp_krep hw hv hE h hι (by decide) hs hr hD (by omega) hKN ha ea'⟩
+                · exact ⟨2, kOp_krep hw hv hE h hι (by decide) hs hr hD (by omega) hKN ha ea'⟩
+              obtain ⟨kb, rkb⟩ : ∃ k, KRep M ι w K k vb (M.den ρ' a m) := by
+                rcases hb with hb | hb
+                · exact ⟨1, kOp_krep hw hv hE h hι (by decide) hs hr hD (by omega) hKN hb eb'⟩
+                · exact ⟨2, kOp_krep hw hv hE h hι (by decide) hs hr hD (by omega) hKN hb eb'⟩
+              simp only [List.mapM_cons, List.mapM_nil, rka.force _, rkb.force _, bind, Except.bind, pure, Except.pure] at e5
+              exact eqop_rep h ho2 (fun e => KRep.eq h hι rka rkb e) e5
             · rw [e2] at e5; cases e5
           rcases bothOpen_eq (operand o ((tie Oracle.exec w j).ev σ ρ f)) (operand o ((tie Oracle.exec w j).ev σ ρ a))
             (fun x y => do (tie Oracle.exec w j).strict o (← [x, y].mapM (tie Oracle.exec w j).force)) with e2 | ⟨why, e2⟩
