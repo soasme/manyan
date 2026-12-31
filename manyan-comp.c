@@ -167,6 +167,7 @@ static const ManyanCompNode *arg(const Tree *tr, const ManyanCompNode *x, int i)
 typedef struct { int s, i; } Kont;
 
 typedef struct { size_t at, n; int fn; } Made;   /* a function written, by its key in keys */
+typedef struct { size_t at, n, hash; int fn; } Body;   /* a function's text in code, by what it does: its number apart */
 typedef struct { int64_t bits; char assigned; } Var;   /* assigned where the code being written is */
 
 struct ManyanCompUnit {
@@ -177,6 +178,8 @@ struct ManyanCompUnit {
     size_t nln;
     size_t capmade, nmade;
     Made *_Owned _Nullable __counted_by(capmade) made;
+    size_t capbody, nbody;
+    Body *_Owned _Nullable __counted_by(capbody) bodies;
     int nfn;
 };
 
@@ -196,7 +199,7 @@ size_t manyan_comp_unit_size(const ManyanCompUnit *u) { return u->code.n + u->pr
 
 void manyan_comp_unit_free(ManyanCompUnit *_Owned _Nullable u) {
     if (!u) return;
-    free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
+    free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->bodies)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
     free(u);
 }
 
@@ -266,6 +269,12 @@ static int made(ManyanCompUnit *u, size_t at, int *fn) {
     return -1;
 }
 
+/* The function the key's entry, the one made before its body, stands for: the one its text was found to be. */
+static int made_as(ManyanCompUnit *u, size_t entry, int fn) {
+    if (!u->code.oom && u->made && entry < u->nmade && entry < u->capmade) u->made[entry].fn = fn;
+    return fn;
+}
+
 /* The key of what a function runs, put at the end of keys: where it starts. */
 static size_t key_of(ManyanCompUnit *u, const Tree *tr, char kind, const ManyanCompNode *_Nullable s, int by_gen, const Kont *__counted_by(nk) k, int nk) {
     size_t at = u->keys.n;
@@ -282,17 +291,98 @@ static int gen_fn(ManyanCompUnit *u, const Tree *tr, int s, const Kont *__counte
 static int cont_fn(ManyanCompUnit *u, const Tree *tr, const Kont *__counted_by(nk) k, int nk);
 static int formula_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s, int by_gen);
 
-/* A function of its own: its prototype, and its body in body, put once whole. */
-static void fn_start(ManyanCompUnit *u, Text *body, const char *type, char kind, int fn) {
-    put(&u->protos, "static %s %c%d(void);\n", type, kind, fn);
+/* A function of its own: its header, then its body in body, put once whole. */
+static void fn_start(Text *body, const char *type, char kind, int fn) {
     put(body, "static %s %c%d(void) {\n", type, kind, fn);
 }
 
-static void fn_end(ManyanCompUnit *u, Text *_Empties body) {
-    put(body, "}\n");
+/* Byte i of t's text, or -1 past it. */
+static int ch(const Text *t, size_t i) { return t->s && i < t->n && i < t->cap ? (unsigned char)t->s[i] : -1; }
+
+/* The bytes of the n of t's from at, a function's text, before its number, and from its parameters on: from and to. */
+static void number_of(const Text *t, size_t at, size_t n, size_t *from, size_t *to) {
+    size_t p = 0;
+    while (p < n && ch(t, at + p) != '(' && ch(t, at + p) >= 0) p++;
+    size_t d = p;
+    while (d > 0 && ch(t, at + d - 1) >= '0' && ch(t, at + d - 1) <= '9') d--;
+    *from = d, *to = p;
+}
+
+/* Whether t's text is only a call of a g, which the call can be of: its number, or -1. */
+static int forwards(const Text *t) {
+    size_t at = 0;
+    while (at < t->n && ch(t, at) != '\n' && ch(t, at) >= 0) at++;
+    if (ch(t, at + 1) != 'g') return -1;
+    long fn = 0;
+    size_t i = at + 2;
+    for (; ch(t, i) >= '0' && ch(t, i) <= '9' && fn < INT_MAX / 10; i++) fn = fn * 10 + (ch(t, i) - '0');
+    if (i == at + 2 || t->n - i != 6 || ch(t, i) != '(' || ch(t, i + 1) != ')' || ch(t, i + 2) != ';' || ch(t, i + 3) != '\n' || ch(t, i + 4) != '}' || ch(t, i + 5) != '\n') return -1;
+    return (int)fn;
+}
+
+/* Whether the n bytes of a from at are those of b from from. */
+static int equal_at(const Text *a, size_t at, const Text *b, size_t from, size_t n) {
+    if (!a->s || a->n > a->cap || at > a->n || n > a->n - at) return 0;
+    if (!b->s || b->n > b->cap || from > b->n || n > b->n - from) return 0;
+    return !memcmp(&a->s[at], &b->s[from], n);
+}
+
+/* The function written before, of the text body is but for its number (from to to) and its hash, or -1. */
+static int written(const ManyanCompUnit *u, const Text *body, size_t from, size_t to, size_t hash) {
+    for (size_t i = 0; u->bodies && i < u->nbody && i < u->capbody; i++) {
+        Body b = u->bodies[i];
+        if (b.hash != hash || b.n != body->n || b.at > u->code.n || b.n > u->code.n - b.at || !u->code.s) continue;
+        size_t bfrom, bto;
+        number_of(&u->code, b.at, b.n, &bfrom, &bto);
+        if (bfrom == from && bto == to && equal_at(&u->code, b.at, body, 0, from) && equal_at(&u->code, b.at + to, body, to, body->n - to)) return b.fn;
+    }
+    return -1;
+}
+
+/* body's text written as function fn, its header first in protos, and kept by its hash. */
+static void write_fn(ManyanCompUnit *u, const Text *body, int fn, size_t hash) {
+    if (!u->bodies || u->nbody >= u->capbody) {
+        if (u->capbody > INT_MAX / 2) { u->code.oom = 1; return; }
+        int cap = u->capbody ? 2 * (int)u->capbody : 64;
+        Body *_Owned _Nullable more = calloc((size_t)cap, sizeof *more);
+        if (!more) { u->code.oom = 1; return; }
+        for (int i = 0; i < cap; i++) {
+            if (!u->bodies || (size_t)i >= u->capbody || (size_t)i >= u->nbody) break;
+            more[i] = u->bodies[i];
+        }
+        free(_Take(u->bodies));
+        u->capbody = (size_t)cap;
+        u->bodies = more;
+    }
+    size_t head = 0;   /* the header's line, its brace and the line's end not in the prototype */
+    while (ch(body, head) != '\n' && ch(body, head) >= 0) head++;
+    if (head < 2 || head > body->cap || !body->s) { u->code.oom = 1; return; }
+    add(&u->protos, body->s, head - 2);
+    add(&u->protos, ";\n", 2);
+    size_t i = u->nbody;
+    if (!u->bodies || i >= u->capbody) { u->code.oom = 1; return; }
+    u->bodies[i] = (Body){u->code.n, body->n, hash, fn};
+    u->nbody = i + 1;
     add_text(&u->code, body);
+}
+
+/* The function whose text is body's: the one written before with the same text (but for its number), the one a text that only calls another is, else fn, now written. */
+static int fn_end(ManyanCompUnit *u, Text *_Empties body, int fn) {
+    int found = -1;
+    put(body, "}\n");
+    if (!body->oom && body->s && body->n <= body->cap) {
+        size_t from, to;
+        number_of(body, 0, body->n, &from, &to);
+        if (from > 0 && ch(body, from - 1) == 'g' && ch(body, 7) == 'v') found = forwards(body);   /* "static void g" */
+        size_t hash = 14695981039346656037u;
+        for (size_t i = 0; i < body->n; i++)
+            if (i < from || i >= to) hash = (hash ^ (unsigned)ch(body, i)) * 1099511628211u;
+        if (found < 0) found = written(u, body, from, to, hash);
+        if (found < 0) write_fn(u, body, fn, hash), found = fn;
+    }
     u->code.oom |= body->oom;
     free(_Take(body->s));
+    return found < 0 ? fn : found;
 }
 
 /* x's place, in w and at. */
@@ -463,8 +553,8 @@ static void w_kept(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
 static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     int fn = u->nfn++;
     Text body = {0};
-    if (x->op == LN_INT || x->op == LN_DOT || x->op == LN_TOINT || x->op == LN_EVAL || (x->op == LN_READ && !x->atom)) fn_start(u, &body, "int64_t", 'e', fn);
-    else fn_start(u, &body, "int", 'e', fn);
+    if (x->op == LN_INT || x->op == LN_DOT || x->op == LN_TOINT || x->op == LN_EVAL || (x->op == LN_READ && !x->atom)) fn_start(&body, "int64_t", 'e', fn);
+    else fn_start(&body, "int", 'e', fn);
     switch (x->op) {
     case LN_READ: w_read(u, tr, &body, x); break;
     case LN_INT: w_int(u, tr, &body, x); break;
@@ -478,7 +568,7 @@ static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
     case LN_KEPT: w_kept(u, tr, &body, x); break;
     case LN_EVAL: w_eval(u, tr, &body, x); break;
     }
-    fn_end(u, &body);
+    fn = fn_end(u, &body, fn);
     put(t, "e%d()", fn);
 }
 
@@ -547,7 +637,6 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
     long long nw = (s->bits + 63) / 64;
     int fn = u->nfn++;
     Text b = {0};
-    put(&u->protos, "static void a%d(uint64_t *d);\n", fn);
     put(&b, "static void a%d(uint64_t *d) {\n", fn);
     int step = r->op == LN_APPEND || r->op == LN_TAIL;   /* a sequence's Append or Tail: the checker's, in place */
     for (int i = 1; r->op == LN_EXCEPT && i < r->n; i += 2) step |= arg(tr, r, i + 1)->op == LN_APPEND || arg(tr, r, i + 1)->op == LN_TAIL;
@@ -586,8 +675,7 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
         put(&b, "for (int j = 0; j < %lld; j++) d[j] = 0;\n", nw);
         write_value(u, tr, &b, s, "d", "0", r);
     }
-    fn_end(u, &b);
-    return fn;
+    return fn_end(u, &b, fn);
 }
 
 /* ly_cont: k's rest, every variable being assigned or not. */
@@ -634,11 +722,11 @@ static void cont_body(ManyanCompUnit *u, const Tree *tr, Text *t, const Kont *__
 static int cont_fn(ManyanCompUnit *u, const Tree *tr, const Kont *__counted_by(nk) k, int nk) {
     int fn, was = made(u, key_of(u, tr, 'k', NULL, 0, k, nk), &fn);
     if (was >= 0) return was;
+    size_t entry = u->nmade - 1;
     Text body = {0};
-    fn_start(u, &body, "void", 'g', fn);
+    fn_start(&body, "void", 'g', fn);
     cont_body(u, tr, &body, k, nk);
-    fn_end(u, &body);
-    return fn;
+    return made_as(u, entry, fn_end(u, &body, fn));
 }
 
 /* s, then k, by the interpreter (ly_gen), k its chain of LyK. */
@@ -730,11 +818,11 @@ static void gen_body(ManyanCompUnit *u, const Tree *tr, Text *t, int si, const K
 static int gen_fn(ManyanCompUnit *u, const Tree *tr, int s, const Kont *__counted_by(nk) k, int nk) {
     int fn, was = made(u, key_of(u, tr, 'g', node(tr, s), 0, k, nk), &fn);
     if (was >= 0) return was;
+    size_t entry = u->nmade - 1;
     Text body = {0};
-    fn_start(u, &body, "void", 'g', fn);
+    fn_start(&body, "void", 'g', fn);
     gen_body(u, tr, &body, s, k, nk);
-    fn_end(u, &body);
-    return fn;
+    return made_as(u, entry, fn_end(u, &body, fn));
 }
 
 /* ly_formula_by: s as a formula, every variable assigned or not as vars say. */
@@ -774,21 +862,21 @@ static void formula_body(ManyanCompUnit *u, const Tree *tr, Text *t, const Manya
 static int formula_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s, int by_gen) {
     int fn, was = made(u, key_of(u, tr, 'f', s, by_gen, &(Kont){0, 0}, 0), &fn);
     if (was >= 0) return was;
+    size_t entry = u->nmade - 1;
     Text body = {0};
-    fn_start(u, &body, "int", 'f', fn);
+    fn_start(&body, "int", 'f', fn);
     formula_body(u, tr, &body, s, by_gen);
-    fn_end(u, &body);
-    return fn;
+    return made_as(u, entry, fn_end(u, &body, fn));
 }
 
 int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name) {
     Tree tr = {node, n};
     int nfn = u->nfn;
-    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nln = u->nln;
+    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nbody = u->nbody, nln = u->nln;
     int fn = gen_fn(u, &tr, 0, &(Kont){0, 0}, 0);
     put(&u->code, "void %s(void) { g%d(); }\n", name, fn);
     if (!u->code.oom && !u->protos.oom && !u->keys.oom) return 1;
-    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nln = nln;   /* as before it */
+    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nbody = nbody, u->nln = nln;   /* as before it */
     u->code.oom = u->protos.oom = u->keys.oom = 0;
     return 0;
 }
@@ -797,7 +885,7 @@ int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) 
    arguments: 1 if it holds of the state (CUR), else 0. */
 int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) nodes, int n, const char *__null_terminated name) {
     Tree tr = {nodes, n};
-    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nln = u->nln;
+    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nbody = u->nbody, nln = u->nln;
     int nfn = u->nfn;
     Text body = {0};
     put(&body, "int %s(void) { return ", name);
@@ -807,7 +895,7 @@ int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n)
     u->code.oom |= body.oom;
     free(_Take(body.s));
     if (!u->code.oom && !u->protos.oom && !u->keys.oom) return 1;
-    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nln = nln;
+    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nbody = nbody, u->nln = nln;
     u->code.oom = u->protos.oom = u->keys.oom = 0;
     return 0;
 }
