@@ -87,7 +87,8 @@ struct ManyanCompNode {
     int *_Owned _Nullable __counted_by(ndom) dom;   /* SN_UNCHANGED: its variables */
     /* The checker's, for the code: LN_DOT, LN_TOINT, LN_RANK: where it keeps
        its int * table of what it found, and the table's int length; LN_TOINT:
-       its int64_t * of each rank's integer. Its node; a place's layout,
+       its int64_t * of each rank's integer. LN_KEPT: its int value, its
+       unsigned stamp and the checker's (tab, ntab, ival). Its node; a place's layout,
        LN_READ's; a subset's elements'. */
     void *_Unchecked tab, *_Unchecked ntab, *_Unchecked ival, *_Unchecked ln, *_Unchecked _Nullable layout, *_Unchecked _Nullable sub;
 };

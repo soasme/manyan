@@ -449,6 +449,15 @@ static void w_rank(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
     put(t, "; (*(int **)T[%d])[r] = v; }\nreturn (*(int **)T[%d])[r] - 1;\n", tnum(u, x->tab), tnum(u, x->tab));
 }
 
+/* A definition the checks share: its value for the state kept, by the
+   stamp of the state it is of, as ly_b keeps it. */
+static void w_kept(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
+    put(t, "if (*(unsigned *)T[%d] != *(unsigned *)T[%d]) { int v = ", tnum(u, x->ntab), tnum(u, x->ival));
+    expr_b(u, tr, t, arg(tr, x, 0));
+    put(t, "; *(int *)T[%d] = v; *(unsigned *)T[%d] = *(unsigned *)T[%d]; }\nreturn *(int *)T[%d];\n",
+        tnum(u, x->tab), tnum(u, x->ntab), tnum(u, x->ival), tnum(u, x->tab));
+}
+
 /* An expression, as a function of its own: for an order the C does not
    fix, or a loop. */
 static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
@@ -466,6 +475,7 @@ static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
     case LN_TOINT: w_toint(u, tr, &body, x); break;
     case LN_IN: w_in(u, tr, &body, x); break;
     case LN_RANK: w_rank(u, tr, &body, x); break;
+    case LN_KEPT: w_kept(u, tr, &body, x); break;
     case LN_EVAL: w_eval(u, tr, &body, x); break;
     }
     fn_end(u, &body);
@@ -475,7 +485,7 @@ static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
 static void expr_b(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     switch (x->op) {
     case LN_IN: helper(u, tr, t, x); return;
-    case LN_RANK: helper(u, tr, t, x); return;
+    case LN_RANK: case LN_KEPT: helper(u, tr, t, x); return;
     case LN_CONST: put(t, "%d", (int)x->k); return;
     case LN_NOT: put(t, "!"); expr_b(u, tr, t, arg(tr, x, 0)); return;
     case LN_AND: case LN_OR:
