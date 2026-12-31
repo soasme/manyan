@@ -1557,7 +1557,6 @@ theorem den_except1 {ρ ρ' : Scope U} {g kk cc : Expr} (hg : M.den ρ g = M.den
   rw [den, den, denUpdates_eq, denUpdates_eq, hg]
   simp only [List.map_cons, List.map_nil, hk, hc]
 
-set_option maxHeartbeats 400000 in
 omit h in
 mutual
 /-- Where `f` is applied only at `x - 1`, its meaning reads of `f` only
