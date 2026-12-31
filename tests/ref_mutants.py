@@ -421,6 +421,17 @@ MUTANTS = [
      '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
     ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
      "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+    ("an instance's marked ENABLED under a bounded \\A read as under \\E", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "      | .all => M.bAll (semIn M ι κ defs ρ s m) B\n      | _ => M.bEx (semIn M ι κ defs ρ s m) B",
+     "      | .all => M.bEx (semIn M ι κ defs ρ s m) B\n      | _ => M.bAll (semIn M ι κ defs ρ s m) B"),
+    ("an instance's marked ENABLED under a quantifier read with the set evaluated in no values", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "      | .all => M.bAll (semIn M ι κ defs ρ s m) B\n      | _ => M.bEx (semIn M ι κ defs ρ s m) B",
+     "      | .all => M.bAll (semIn M ι κ defs [] s m) B\n      | _ => M.bEx (semIn M ι κ defs [] s m) B"),
+    ("an instance's marked ENABLED under a bounded \\E not read through the twin of its action", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "  | .all, s | .ex, s => !(s matches .name \"$any\")", "  | .all, s => !(s matches .name \"$any\")\n  | .ex, _ => false"),
+    ("a definition whose body is a quantifier read as its body where a name of one that is ENABLED stands between", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "  match nameMark defs defs.length y, defs.lookup y with\n  | none, some ([], .bind b x s body) =>",
+     "  match nameMark defs defs.length y, defs.lookup y with\n  | _, some ([], .bind b x s body) =>"),
 ]
 
 def failing():

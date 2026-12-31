@@ -239,6 +239,10 @@ OpArgRecursive
 ActCdot
 InstEnabledAtom
 InstEnabledAtomBad
+InstEnabledQuant
+InstEnabledQuantFalse
+InstEnabledQuantOpen
+InstEnabledQuantParam
 CaseAgree
 UndefInstName
 UndefName
