@@ -1134,7 +1134,11 @@ means the same (`finSet_pinned`, `staged_pinned`). It is no operator's
 argument (`Kinds.recs`), and manyan-sem does not take one for a constant
 (`constLevel`). The states manyan-sem enumerates through one are
 all the model's: where none is, the action is FALSE, so FALSE at each
-expansion and fixed so (`states_none`). Open: of
+expansion and fixed so (`states_none`). `ENABLED A` and `A \cdot B` are proved only where the module has
+no recursive operator or function (`Kinds.flat`): ref answers them from a search at a depth of its own, and
+`EnvRep.raise` moves an environment to that depth only where no definition's meaning depends on depth.
+A recursive operator that neither `A` nor `B` reads is not yet set aside (`ActCdotBad`): `DefsRep` and
+`OpMeans` fix its meaning at one depth `N` through an `H` that need not agree at a greater one. Open: of
 `R(n) == {x \in Nat : x = n \/ x \in R(n + 1)}`, no finite expansion
 fixes `R(0)`, yet TLC and `manyan-sem model` find `3 \in R(0)`, and the guide
 leaves its precise definition unpublished. A fixed point exists there (the
