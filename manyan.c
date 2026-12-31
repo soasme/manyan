@@ -27922,6 +27922,7 @@ typedef struct LnCold {
     uint64_t *fyes, *fno;
     int **lists;         /* LN_ELEMS: each set's elements' ids, by its id, where tab holds their number + 1 */
     unsigned stamp;      /* LN_KEPT: the state its value k2 is of */
+    struct Ln *folded;   /* what ly_fold_consts made of it */
     int k2;
     int64_t *ival;       /* LN_TOINT of an atom read: each rank's integer, where tab is 1 */
     /* LN_FILTER, LN_IMAGE: the bound slots it reads (ndeps -1: it reads the
@@ -28269,6 +28270,7 @@ static Ln *ly_int(Ln *x) {
     if (x->t == LT_I) return x;
     if (x->t != LT_ID) ly_fail();
     if (x->op == LN_CONST && lid_v[x->k]->kind == V_INT) return ln_const(LT_I, lid_v[x->k]->u.i);   /* a constant's integer, once */
+    if (x->op == LN_IF) return ly_if(x->a[0], ly_int(x->a[1]), ly_int(x->a[2]));   /* each arm's integer: a CASE of constants is of integers, which the C writes */
     Ln *r = ln_new(LN_TOINT, LT_I, 1);
     r->a[0] = x;
     return r;
@@ -29863,6 +29865,53 @@ static LyAct **ly_acts;   /* each action's, NULL if it does not lower */
 static int *ly_why;       /* for each that does not, where lowering failed */
 static int ly_words;      /* of a state's words: each variable's, a whole number of words */
 
+/* x, its operands' constants computed now where the engine's order would
+   compute them first: a node of constants alone (but one that fails, left
+   to fail as it runs), an IF of a constant guard its arm, an AND or OR
+   decided by its leading constants. Nothing that runs after a node that
+   is not a constant is dropped, so an error the engine meets stays. */
+static Ln *ly_fold_here(Ln *x);
+static Ln *ly_fold_consts(Ln *x) {
+    if (!x) return x;
+    if (!x->z->folded) {
+        x->z->folded = x;   /* a node it reaches again, as it runs: itself */
+        for (int i = 0; i < x->n; i++) x->a[i] = ly_fold_consts(x->a[i]);
+        x->z->folded = ly_fold_here(x);
+    }
+    return x->z->folded;
+}
+
+static Ln *ly_fold_here(Ln *x) {
+    int all = 1;
+    for (int i = 0; i < x->n; i++) all &= x->a[i] && x->a[i]->op == LN_CONST;
+    switch (x->op) {
+    case LN_IF:
+        if (x->a[0]->op == LN_CONST) return x->a[x->a[0]->k ? 1 : 2];
+        return x;
+    case LN_AND: case LN_OR:
+        for (int i = 0; i < x->n && x->a[i]->op == LN_CONST; i++)
+            if (!x->a[i]->k == (x->op == LN_AND)) return ln_const(LT_B, x->op == LN_OR);
+        if (!all) return x;
+        return ln_const(LT_B, x->op == LN_AND);
+    case LN_IMPLIES:
+        if (x->a[0]->op == LN_CONST && !x->a[0]->k) return ln_const(LT_B, 1);
+        break;
+    case LN_NOT: case LN_INT: case LN_EQ: case LN_NEQ: case LN_EQUIV: case LN_TOINT: case LN_INSET: break;
+    default: return x;
+    }
+    if (!all || !x->n) return x;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = ly_fail_to, *hwas = handler;
+    int silent = silent_errors;
+    volatile int64_t v = 0;
+    volatile int ok = 0;
+    ly_fail_to = &here, handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset();
+    else v = x->t == LT_B ? ly_b(x) : ly_id(x), ok = 1;
+    ly_fail_to = was, handler = hwas, silent_errors = silent;
+    return ok ? ln_const(x->t, v) : x;
+}
+
 static LyAct *ly_lower_action(Action *a) {
     if (a->c.inst) return NULL;
     sigjmp_buf here, *was = ly_fail_to;
@@ -29874,7 +29923,7 @@ static LyAct *ly_lower_action(Action *a) {
     ly_fail_kind = -1;
     if (sigsetjmp(here, 0)) ly_why[a - actions] = ly_fail_line, ly_why[nactions + (a - actions)] = ly_fail_kind;
     else {
-        Ln *root = ly_stmt(a->e, a->c, NULL);
+        Ln *root = ly_fold_consts(ly_stmt(a->e, a->c, NULL));
         r = xcalloc(1, sizeof *r);
         r->root = root, r->nslots = ly_nslots;
         Ln *g = root->op == SN_AND && root->n ? root->a[0] : root;
@@ -30573,7 +30622,7 @@ static __attribute__((noinline)) int ly_invariants_lower_now(void) {
         for (; i < nconstraints + ninvariants + naction_props; i++) {
             Check *k = i < nconstraints ? &constraints[i] : i < nconstraints + ninvariants ? &invariants[i - nconstraints] : &action_props[i - nconstraints - ninvariants];
             if (k->possible || k->ctx.inst) ly_fail();
-            ly_invs[i] = ly_lower_b(k->expr, k->ctx, NULL);
+            ly_invs[i] = ly_fold_consts(ly_lower_b(k->expr, k->ctx, NULL));
         }
     ly_fail_to = was;
     ly_sharing = 0;
