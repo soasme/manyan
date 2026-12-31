@@ -213,3 +213,14 @@ TRUE
 TRUE
 Nat
 FALSE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+{{}, {1}}
+unknown: CASE among true arms of different values: that is the choice function's
+TRUE
+{{}, {1}}
+<a set or function not enumerated>

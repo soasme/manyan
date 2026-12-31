@@ -213,3 +213,14 @@ LET F(S) == 3 \in S IN F(Nat)
 LET Id(S) == S IN 3 \in Id(Nat)
 LET Id(S) == S IN Id(Nat)
 LET F(S) == -1 \in S IN F(Nat)
+{SUBSET {1}} = {{{}, {1}}}
+{[{1} -> {2}]} = {{<<2>>}}
+{[a : {2}]} = {{[a |-> 2]}}
+{{1} \X {2}} = {{<<1, 2>>}}
+{SUBSET {1}} # {{{}, {2}}}
+{SUBSET {1}, {{}, {1}}} = {SUBSET {1}}
+CASE 1 = 1 -> SUBSET {1} [] OTHER -> {}
+CASE 1 = 1 -> SUBSET {1} [] TRUE -> {}
+<<SUBSET {1}>> \notin [Nat -> SUBSET {1}]
+LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, {1})
+LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, Nat)

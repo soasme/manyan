@@ -18,9 +18,6 @@ open Manyanlib.Ref
 universe u
 variable {U : Type u}
 
-/-- The connectives `Pos` reads. -/
-def posOps : List _root_.String := ["/\\", "\\/", "\\in", "{}"]
-
 /-- `e` uses the operator `x` only positively: not at all, or under `/\`
 and `\/`, `\E` over a set that does not use it, and as `t \in x(a, ...)`
 of `t` and arguments that do not. -/

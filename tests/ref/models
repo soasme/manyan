@@ -48,6 +48,8 @@ Flip
 Order
 PrimedEnabled
 PrimedEnabled U
+PrimedEnabledRec
+PrimedEnabledRecBad
 Undecided
 Undecided U
 Lazy U
@@ -61,10 +63,15 @@ InstanceParams
 InstanceDeclared
 ConstrainedProps
 ConstrainedFair
+SpecTrueFair U
 ConstrainedParts
 OpenEnabled
 UnboundKept
 AssumeNamedFalse
+AssumeOp
+AssumeOpBad
+AssumeChoose
+AssumeChooseBad
 Keeps
 OverrideIn
 LetInstances
@@ -129,6 +136,9 @@ Cycle
 Fwd
 FwdInst
 InstStd
+InstStdConst
+InstStdExt
+InstStdDeep
 InstEarlier
 InstOwn
 InstVar
@@ -206,6 +216,7 @@ ClashDecl
 ActionTemporal
 ActionStutter
 OpenArrow
+ArrowCase
 OpenUnfair
 OpenCycle
 Spliced
@@ -224,6 +235,7 @@ ExtOwnInst
 ExtOwnInstMore
 ExtOwnInstParams
 OpArgHigher
+OpArgRecursive
 ActCdot
 InstEnabledAtom
 CaseAgree
@@ -261,6 +273,8 @@ FragPartLazy
 FragPartCup
 FragPartFun
 FragPartCap
+FragSetsEq
+FragSetOps
 CfgRows
 OverrideOpInstSeq
 CfgNamesArg
@@ -291,3 +305,20 @@ FcnLazyEqBad
 FcnLazyEqOpen
 FcnLazyRcd
 FcnLazyRcdBad
+InstAssumeUndef
+InstAssumeUndefEmpty
+InstAssumeDef
+InstAssumeLocal
+SpecFalseConjunct
+Fib
+FibBadZero
+FibBadFar
+FibBadGuard
+RecursiveUnfixedNotVia
+RecursiveUnfixedGuarded
+RecursiveUnfixedKept
+RecursiveUnfixedKeptBad
+RecursiveUnfixedMutual
+RecursiveUnfixedFcn
+RecursiveFiniteDomain
+RecursiveUnfixedDomain
