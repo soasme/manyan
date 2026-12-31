@@ -23427,7 +23427,7 @@ static void print_trace_states(StateId s1, Value **s2, int action, int print) {
     if (n > 1) { if (!lost) st[n - 1] = rebuilt(st[n - 2], st[n - 1], s1, n - 1, bug, &acts[n - 1]); }
     else if (print) {   /* as TLC made it, quietly */
         const EvalFn *fns = eval_fns;
-        if (s2) eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
+        eval_fns = eval_kind;   /* TLC does not: -coverage counts nothing */
         reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0, bug, &acts[0]), reprinting--;
         eval_fns = fns;
     }
@@ -37205,7 +37205,6 @@ static int search(void) {
            counterexample in the states expanded before, as [][]P false on
            one, before it. */
         if (ntemporal_props && live_cut_in(expanding)) return cut_reported(MANYAN_VIOLATION_SAFETY);
-        Value **from = decode_state(expanding);
         print_next_failure(expanding, NULL, 0, status);
         /* TLC goes on to find the state deadlocked, its error already
            reported, and rebuilds the behavior; then it replays the error.
@@ -37254,7 +37253,7 @@ static int search(void) {
            the actions before the one that fails (#1694). */
         if (keep_going) nreplay_bad = 0, replay_dumped = 0, replay_counting = 1;
         int graphs = keep_going && !replayed && !nfp && !unresolved ? tlc_next_again(expanding) : 0;
-        int threw = replay_error(from, NULL);
+        int threw = replay_error(decode_state(expanding), NULL);   /* decoded now: the checks above reset the scratch arena it lives in */
         replay_counting = 0;
         if (graphs) {   /* TLC's graphs add the state again, Next failing there: its call stack, where the second time too, then the error, ahead of the replay's */
             ErrorState last = error_save();

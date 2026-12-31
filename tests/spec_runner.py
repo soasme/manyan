@@ -120,6 +120,7 @@ ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
 # Tests the oracle cannot run whatever their options, and why.
 NO_ORACLE = {
     "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
+    "checking/coverage_step_error.tla": "TLC counts its replay of the failing step in -coverage, which Manyan leaves out (docs/manual.md)",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
 
