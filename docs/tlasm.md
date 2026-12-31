@@ -339,7 +339,8 @@ prints `tlasm: waiting for another command on this project` and waits.
   missing or out of date. A continuous integration run uses this.
 - `-sync -frozen` installs the lock as it is, without comparing it with the
   manifest. It fails if there is no lock, and on a broken lock, which it does
-  not install as an empty one: tlasm removes nothing it cannot show it put there.
+  not install as an empty one: tlasm removes nothing it cannot show it put there. A lock with no package at all,
+  where the manifest of the root or a member requires one, fails too.
 
 ### Backends
 
