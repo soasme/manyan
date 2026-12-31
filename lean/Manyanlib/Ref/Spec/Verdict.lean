@@ -402,6 +402,20 @@ theorem fragment_holds_in (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
   cases asBool_ok eb
   exact holds_of_rep (fragment_rep_in h hι mo hw hwd hwv hE hs hρ ce ev)
 
+/-- What ref finds TRUE or FALSE of an expression of the fragment, evaluated with an environment `ρ` that stands for the
+scope `ρ'`, every model finds as `den` reads it in `ρ'`. -/
+theorem fragment_holds_env (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
+    (mo : ModOk θ Γ defs vars S Rs) {w : World} (hwv : w.vars = vars) (hE : EnabledOk M ι θ w.defs w)
+    {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {n : _root_.Nat}
+    (hr : EnvRep M ι θ w.defs w n (opsOf defs S) Rs ρ ρ')
+    {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {b : Bool}
+    (ev : ((tie Oracle.exec w n).ev σ ρ e >>= asBool) = .ok b) :
+    M.holds (M.den ρ' e m) ↔ b = true := by
+  obtain ⟨v, ev, eb⟩ := bind_ok ev
+  cases asBool_ok eb
+  subst hwv
+  exact holds_of_rep (ev_sound h hι (w := w) rfl mo.hv hE (N := n) hs hr (Nat.le_refl _) ce ev)
+
 /-- What ref gives an expression of the fragment in the module, at a
 moment its state stands for, every model gives it. -/
 theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
