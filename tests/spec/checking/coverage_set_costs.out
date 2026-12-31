@@ -1,0 +1,43 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<s line 6, col 14 to line 6, col 14 of module coverage_set_costs>: 6
+<x line 6, col 11 to line 6, col 11 of module coverage_set_costs>: 1
+<Init line 8, col 1 to line 8, col 4 of module coverage_set_costs>: 1:1
+  line 8, col 9 to line 8, col 23 of module coverage_set_costs: 1
+<Next line 9, col 1 to line 9, col 4 of module coverage_set_costs>: 6:14
+  line 9, col 12 to line 9, col 16 of module coverage_set_costs: 7
+  line 10, col 27 to line 10, col 43 of module coverage_set_costs: 14
+  |line 10, col 32 to line 10, col 43 of module coverage_set_costs: 14
+  ||line 10, col 32 to line 10, col 32 of module coverage_set_costs: 14
+  ||line 10, col 41 to line 10, col 43 of module coverage_set_costs: 14:24
+  |||line 10, col 42 to line 10, col 42 of module coverage_set_costs: 14
+  line 10, col 21 to line 10, col 23 of module coverage_set_costs: 7
+  |line 7, col 8 to line 7, col 21 of module coverage_set_costs: 7:21
+  ||line 7, col 9 to line 7, col 13 of module coverage_set_costs: 7
+  ||line 7, col 16 to line 7, col 20 of module coverage_set_costs: 7
+  line 11, col 12 to line 15, col 33 of module coverage_set_costs: 14
+  |line 11, col 17 to line 15, col 33 of module coverage_set_costs: 14
+  ||line 11, col 20 to line 14, col 58 of module coverage_set_costs: 14
+  |||line 11, col 23 to line 11, col 51 of module coverage_set_costs: 14
+  ||||line 11, col 47 to line 11, col 51 of module coverage_set_costs: 42
+  ||||line 11, col 32 to line 11, col 43 of module coverage_set_costs: 14:56
+  |||line 12, col 23 to line 12, col 62 of module coverage_set_costs: 14
+  ||||line 12, col 58 to line 12, col 62 of module coverage_set_costs: 84
+  ||||line 12, col 32 to line 12, col 37 of module coverage_set_costs: 14:140
+  ||||line 12, col 46 to line 12, col 54 of module coverage_set_costs: 14:56
+  |||line 13, col 23 to line 13, col 59 of module coverage_set_costs: 14
+  ||||line 13, col 23 to line 13, col 28 of module coverage_set_costs: 14:18
+  ||||line 13, col 40 to line 13, col 59 of module coverage_set_costs: 14
+  |||||line 13, col 40 to line 13, col 42 of module coverage_set_costs: 14
+  |||||line 13, col 51 to line 13, col 59 of module coverage_set_costs: 14:56
+  |||line 14, col 23 to line 14, col 58 of module coverage_set_costs: 2
+  ||||line 14, col 24 to line 14, col 53 of module coverage_set_costs: 2
+  |||||line 14, col 49 to line 14, col 53 of module coverage_set_costs: 4
+  |||||line 14, col 37 to line 14, col 45 of module coverage_set_costs: 2:4
+  ||line 15, col 22 to line 15, col 26 of module coverage_set_costs: 2
+  ||line 15, col 33 to line 15, col 33 of module coverage_set_costs: 12
+End of statistics.
+15 states generated, 7 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 0
