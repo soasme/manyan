@@ -37491,9 +37491,11 @@ static int sim_violates(States *trace) {
     sigjmp_buf here, *outer = handler;
     handler = &here;
     if (sigsetjmp(here, 0)) {   /* the error TLC meets first */
-        handler = outer;
         ErrorState first = error_save();
-        live_eval(0, (int)nstates, 0);
+        sigjmp_buf again;
+        handler = &again;
+        if (!sigsetjmp(again, 0)) live_eval(0, (int)nstates, 0);
+        handler = outer;
         error_restore(&first);
         view_expr = view, unmerged_view = NULL, nsymmetry = symmetries, sim_tlc = 0;
         raise_error();
