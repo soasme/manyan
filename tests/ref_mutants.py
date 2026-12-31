@@ -380,6 +380,23 @@ MUTANTS = [
      '!c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x', '!c.w.vars.contains x && ["Nat", "Int", "BOOLEAN"].contains x'),
     ("-+-> of a property: the CASE of its right side read as if its guards leave no value open at each step", 'Manyanlib/Ref/Check.lean',
      '| .error _ => toLtl md.c [] false e 0 (Graph.settledAt md.c g)', '| .error _ => toLtl md.c [] false e 0 Calm.assumed'),
+    ("a recursive set that uses itself inside its predicate not cut", 'Manyanlib/Ref/Unfixed.lean',
+     '!(ps.drop k).isEmpty && !back.isEmpty &&', '!(ps.drop k).isEmpty && false &&'),
+    ("a recursive set that only grows not kept", 'Manyanlib/Ref/Unfixed.lean',
+     '| .bind .filter y S p => unf? x (x ++ "!1") (x ++ "!2") y ps S p && back.all (· == x)', '| .bind .filter y S p => false'),
+    ("a recursive set that comes back to itself through another operator kept", 'Manyanlib/Ref/Unfixed.lean',
+     'back.all (· == x)', 'true'),
+    ("a recursive set that uses itself through a helper taken as not using itself", 'Manyanlib/Ref/Unfixed.lean',
+     '(lazyNames ρ d).filter fun y => reaches ρ x 32 [y]', '(lazyNames ρ d).filter fun y => y == x'),
+    ("a function formed from elements, or a set's map, read as one that expands finitely", 'Manyanlib/Ref/Unfixed.lean',
+     '| .bind .filter _ S b | .bind .map _ S b | .bind .fcn _ S b | .bind .recfcn _ S b => if lazySet ρ S then namesIn b else []',
+     '| .bind .filter _ S b => if lazySet ρ S then namesIn b else []'),
+    ("a set formed from the elements of a finite set read as one that may be kept unevaluated", 'Manyanlib/Ref/Unfixed.lean',
+     'if lazySet ρ S then namesIn b else []', 'namesIn b'),
+    ("a set that may be kept unevaluated not followed through the definitions that name it", 'Manyanlib/Ref/Unfixed.lean',
+     'reaches ρ o 32 (namesIn S)', 'namesIn S |>.contains o'),
+    ("a RECURSIVE operator with no fixed point shown answered unknown by undefined", 'Manyanlib/Ref/Check.lean',
+     'unknown s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point', 'undef s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point'),
 ]
 
 def failing():

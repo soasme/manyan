@@ -8,6 +8,7 @@ import Manyanlib.Ref.Gen
 import Manyanlib.Ref.Mono
 import Manyanlib.Ref.Const
 import Manyanlib.Ref.Guide
+import Manyanlib.Ref.Unfixed
 
 /-!
 # What a model's verdict is
@@ -931,14 +932,17 @@ where
 
 /-- No parameter of a recursive operator primed, as SANY checks: its
 level checking assumes none is ("Argument 1 of recursive operator R is
-primed"). The operators are those `m` and the modules it extends declare
-`RECURSIVE` (`recs`), `fm` the module flattened. -/
+primed"); and a fixed point shown of each (`unfixed?`), else `unknown`. The
+operators are those `m` and the modules it extends declare `RECURSIVE`
+(`recs`), `fm` the module flattened. -/
 def checkRecursive (fm : Module) (recs : List (String × Nat)) : M Unit := do
   for (x, k) in recs do
     let some (_, ps, d) := fm.defs.find? (·.1 == x) | continue
     for (p, i) in (ps.drop k).zipIdx do
       if primedIn fm.defs [x] p d then
         undef s!"argument {i + 1} of the recursive operator {(x.splitOn "$").head!} is primed, which SANY rejects"
+    if unfixed? fm.defs x k then
+      unknown s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point is not shown to exist"
 
 /-- `flattenParts` of the modules with the parts of definitions they
 name (`withParts`), parameters named apart (`paramsApart`); no
