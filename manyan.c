@@ -13942,11 +13942,12 @@ static Env *mk_arg(Def *d, Expr *e, Ctx c, Env *next) {
    body reads what it reads later, the states are those it was made in. */
 #define MADE_IN USHRT_MAX
 #define PRIMED (USHRT_MAX - 1)
+#define COUNTED (USHRT_MAX - 5)   /* a primed value kept for -coverage alone: force's to read */
 #define MADE_OUTER (USHRT_MAX - 2)   /* with a lazy value, in the current state unshifted, with no next */
 #define ACTED (USHRT_MAX - 3)        /* an impure binding's, kept in an action (force_impure) */
 static int holds(Env *b) {
     if (!b->v || !b->stateful) return !!b->v;
-    if (b->stateful == ACTED) return 0;   /* force_impure's to say */
+    if (b->stateful == ACTED || b->stateful == COUNTED) return 0;   /* force_impure's to say, or force's */
     if (b->stateful == MADE_IN) return made_in_these(b->made_in);
     if (b->stateful == MADE_OUTER) return !shifted && !next_state && (!b->state || (cur_state && !memcmp(b->state, cur_state, sizeof(Value *) * (size_t)nvars)));
     if (b->stateful == PRIMED) return b->primed == prime_now;
@@ -14067,6 +14068,11 @@ static Value *force(Env *b) {
     if (b->v && !b->stateful) return b->v;
     Value *was = kept_value(b);
     if (was) return was;
+    /* under -coverage a primed argument is charged once, as TLC's LazyValue */
+    if (__builtin_expect(cov_at != NULL, 0) && b->v && b->stateful == COUNTED && !enabled_now && !shifted && forced_in_target(b)) {
+        read_state();
+        return b->v;
+    }
     unsigned long reads = state_reads, moving = moving_reads, lazies = lazies_made;
     Ctx c = {b->ctx_env, b->ctx_inst};
     Arena *saved = keeping(b->perm);
@@ -14094,6 +14100,8 @@ static Value *force(Env *b) {
             b->state = b->perm || (gen_init && gen_target) ? snapshot(cur_state) : NULL;
         } else if (prime_now && !enabled_now && !(b->v && b->stateful == 1))   /* TLC keeps the unprimed value, not a primed one over it */
             b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
+        else if (at && !b->perm && !prime_now && !enabled_now && !shifted && moving != moving_reads)
+            b->v = v, b->stateful = COUNTED;
         if (b->v == v) b->assigned = snapshot(gen_target);
     }
     arena = saved;
