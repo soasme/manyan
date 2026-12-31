@@ -269,8 +269,17 @@ Left to address, in the order they cost:
    take about 30G instructions more than the engine's, with the same edges
    and decodes; fp_encoded unpacks a packed state each time it is printed
    or hashed for TLC.
-3. **Initial states.** Each is packed variable by variable, with a jump
-   point each; MCBakery's 655200 are a quarter of its run.
+3. **Initial states.** An Init of `x \in S` for each variable and a filter
+   after them is counted through packed words under `-jit`
+   ([specs/init-enum](../specs/init-enum/InitEnum.tla)): each variable's
+   values are listed once, in the order the engine's generator gives them,
+   and the filter and the invariants run as lowered code on the words, so no
+   candidate is built as values (MCBakery's 655200 states, 27.3 G
+   instructions to 9.0 G). Fewer than 65536 candidates are the engine's.
+   At a filter that cannot say, or a state that violates an invariant, none
+   is kept and the engine computes Init. Other Inits (a filter between the
+   generators, a set that is not constant, constraints, SYMMETRY) are the
+   engine's, packed variable by variable with a jump point each.
 4. **Reach.** Workers, simulation, and a check's second run in one process
    untested (layout_reset is checked by a driver, not by a test); PGO is
    trained on the engine alone, so the layout code is built cold.
