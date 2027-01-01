@@ -27683,7 +27683,7 @@ typedef struct Layout {
     struct LyIds *ids;     /* LY_ATOM: its ranks' ids and its ids' ranks, once lowered code runs */
     int *kslot, nkslot;    /* LY_FCN: the slot of each id class + 1, -1 none, 0 not yet known */
     int irange;            /* LY_ATOM: 1 if its universe is the integers ilo.., 2 not, 0 not known */
-    struct LyWords *wc;    /* a value of a word or less: its packed word, by id */
+    struct LyWords *wc;    /* a value of LY_WORDS_BITS or less: its packed words, by id */
     uint64_t *wh;          /* a value of LY_SMALL bits or less: its hash by its bits, where whas */
     char *whas;
     size_t nwc, capwc;
@@ -27691,7 +27691,8 @@ typedef struct Layout {
 } Layout;
 
 typedef struct LyEnc { char *s; int n; } LyEnc;
-typedef struct LyWords { int id; uint64_t w; } LyWords;
+typedef struct LyWords { int id; union { uint64_t w; uint64_t *p; } u; } LyWords;   /* u.w: a value of a word or less, packed; u.p: of up to LY_WORDS_BITS, its words */
+#define LY_WORDS_BITS 2048
 
 static Layout **layouts;   /* each variable's, NULL if none */
 static const char **layout_why;   /* why a variable has none */
@@ -30695,8 +30696,8 @@ static void ly_write(Layout *l, uint64_t *w, int64_t at, int id) {
         if (s + l->bits > 64) w[i + 1] = (w[i + 1] & ~(m >> (64 - s))) | (uint64_t)r >> (64 - s);
         return;
     }
-    LyWords *c = l->bits <= 64 ? ly_words_of(l, id) : NULL;   /* a value of a word or less: packed once */
-    if (c && c->id == id) ly_copy(w, at, &c->w, 0, l->bits);
+    LyWords *c = l->bits <= LY_WORDS_BITS ? ly_words_of(l, id) : NULL;   /* a value of 2048 bits or less: packed once */
+    if (c && c->id == id) ly_copy(w, at, l->bits > 64 ? c->u.p : &c->u.w, 0, l->bits);
     else ly_write_new(l, w, at, id, c);
 }
 
@@ -30717,7 +30718,9 @@ static __attribute__((noinline)) void ly_write_new(Layout *l, uint64_t *w, int64
     if (ok && c) {
         c = ly_words_of(l, id);   /* again: packing may have grown the table */
         if (c->id != id) l->nwc++;
-        c->id = id, c->w = t[0];
+        c->id = id;
+        if (l->bits > 64) c->u.p = xmalloc(sizeof(uint64_t) * (size_t)((l->bits + 63) / 64)), memcpy(c->u.p, t, sizeof(uint64_t) * (size_t)((l->bits + 63) / 64));
+        else c->u.w = t[0];
     }
     if (t != tmp) xfree(t);
     if (!ok) ly_fail();
