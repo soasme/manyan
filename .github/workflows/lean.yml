@@ -25,8 +25,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A push to lean-fast only builds and saves .lake, for its pull requests to restore.
+  lake-cache:
+    if: github.event_name == 'push' && github.ref_name == 'lean-fast'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: lake
+        shell: bash
+        run: echo "prefix=lake-$RUNNER_OS-$(cat lean-toolchain lake-manifest.json | shasum -a 256 | cut -c1-16)-" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: .lake
+          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.lake.outputs.prefix }}
+      - uses: leanprover/lean-action@v1
+        with:
+          use-github-cache: false
+          auto-config: false
+          build: true
+          test: false
+          check-reservoir-eligibility: false
+      - uses: actions/cache/save@v6
+        with:
+          path: .lake
+          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
+
   sem:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-'))
+    if: (github.event_name != 'push' || github.ref_name != 'lean-fast') && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-')))
     strategy:
       matrix:
         # A pull request into lean-fast runs on Linux alone (fast mode); lean-fast's own
@@ -39,7 +65,7 @@ jobs:
           fetch-depth: 0
       # .lake from the newest push to the base branch with the same toolchain and
       # manifest; lake rebuilds by its traces what the change touches. Only pushes save,
-      # so a pull request adds no cache entry.
+      # so a pull request adds no cache entry: only lake-cache saves, on lean-fast's pushes.
       - id: lake
         shell: bash
         run: echo "prefix=lake-$RUNNER_OS-$(cat lean-toolchain lake-manifest.json | shasum -a 256 | cut -c1-16)-" >> "$GITHUB_OUTPUT"
@@ -56,12 +82,6 @@ jobs:
           # its curl of the SPDX list fails a job when rate-limited: pushes only
           check-reservoir-eligibility: ${{ github.event_name == 'push' }}
       - run: make test-sem
-      # the build the tests passed, for the base branch's pull requests to restore
-      - if: github.event_name == 'push' && runner.os == 'Linux'
-        uses: actions/cache/save@v6
-        with:
-          path: .lake
-          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
       - name: Does the change reach what manyan-sem answers?
         id: answers
         if: runner.os == 'Linux'
