@@ -984,21 +984,14 @@ def Config.allConsts (cfg : Config) : List (String × Expr) :=
 
 /-- The world of a module and its configuration: the configuration's
 constants and substitutions over the module's definitions; a constant's
-names that nothing defines are model values. -/
+names that nothing defines are model values. Its rows are not read: they are
+definitions by then (`Spec.Model.rowsAsDefs`). -/
 def mkWorld (m : Module) (cfg : Config) : M World := do
   let defs : Env := m.defs.map fun (x, ps, e) => (x, if ps.isEmpty then .expr e [] else .op ps e [])
   let base : World := { defs, vars := m.vars }
   let c := world .exec base
   let consts ← cfg.allConsts.mapM fun (x, e) => do pure (x, Def.val (← c.ev .empty (modelValues [] e) e))
-  -- F(a) = e, F(b) = d: F(p) == CASE p = a -> e [] p = b -> d
-  let ops := (cfg.rows.map (·.1)).eraseDups.map fun f =>
-    let rows := cfg.rows.filter (·.1 == f)
-    let ps := (List.range ((rows.head?.map (·.2.1.length)).getD 0)).map (s!"#{·}")
-    let guard (args : List Expr) : Expr :=
-      (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
-    let body := Expr.case (rows.map fun (_, args, e) => (guard args, e)) none
-    (f, Def.op ps body (modelValues [] body))
-  let substs ← cfg.allSubsts.mapM fun (x, y) => match (consts ++ ops ++ defs).lookup y with
+  let substs ← cfg.allSubsts.mapM fun (x, y) => match (consts ++ defs).lookup y with
     | some d => pure (x, d)
     | none =>
       -- an operator of the language or a standard module: Plus <- +, PLen <- Len
@@ -1006,7 +999,7 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
       if !binary && (builtinModule y).isNone then undef s!"{x} <- {y}, which nothing defines" else
       let ps := (List.range (if binary then 2 else (m.arities.lookup x).getD 0)).map (s!"${·}")
       pure (x, if ps.isEmpty then Def.expr (.name y) [] else Def.op ps (.op y (ps.map .name)) [])
-  pure { base with defs := consts ++ ops ++ substs ++ defs }
+  pure { base with defs := consts ++ substs ++ defs }
 
 /-! ## Linear-time temporal logic -/
 

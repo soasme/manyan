@@ -1,6 +1,6 @@
 ---- MODULE CfgRowsSubst ----
-\* Rows for an operator the configuration also substitutes, `F <- G`: the
-\* rows stay (they are not made definitions) and the arguments tell them apart.
+\* Rows for an operator the configuration also substitutes, `F <- G`: as in
+\* TLC, `G` replaces the rows. Here `G` agrees with them (CfgRowsSubstWins: not).
 EXTENDS Naturals
 CONSTANTS F(_)
 VARIABLE x

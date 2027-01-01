@@ -191,7 +191,7 @@ universe u
 every model of TLAPS's axioms along each behavior of `md`, where `ref model` finds no violation of it in
 the renamed module (`h`, `hx`). `m`'s definitions, as `m.uniq`'s, mention none after them (`hl`, `hl'`),
 and the constants have the values the renamed module's world gives them (`w'`: nothing says the module's own world would give the same). -/
-theorem model_invariant_holds_uniq {θ : Kinds} {m : Module} {cfg : Config} (hs : cfg.spec = none) (h3 : cfg.rows = [])
+theorem model_invariant_holds_uniq {θ : Kinds} {m : Module} {cfg : Config} (hs : cfg.spec = none)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.uniq.defs.map (·.1))) = true)
     {w' : World} (hw' : mkWorld m.uniq cfg = .ok w') {md' : Ref.Model} (hmd' : mkModel m.uniq cfg none = .ok md')
     {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
@@ -221,7 +221,7 @@ theorem model_invariant_holds_uniq {θ : Kinds} {m : Module} {cfg : Config} (hs 
   have hdefs := defsUniq_readDefs m cfg order
   have hxe' : (x, e) ∈ md'.invariants := by rw [hinvs']; rw [hinvs] at hxe; exact hxe
   intro V M hM ι hι b hinit hstep k
-  have key := model_invariant_holds (θ := θ) h3 hsub hw' hmd' hord hok hspec h hxe' hinv hx V M hM ι hι b ?_ ?_ k
+  have key := model_invariant_holds (θ := θ) hsub hw' hmd' hord hok hspec h hxe' hinv hx V M hM ι hι b ?_ ?_ k
   · rw [sem_uniq hdefs hl hl'] at key
     exact key
   · unfold modelInit at hinit ⊢
@@ -242,7 +242,7 @@ theorem model_invariant_holds_uniq {θ : Kinds} {m : Module} {cfg : Config} (hs 
 /-- `model_invariant_violated` of the renamed module `m.uniq`, said of `m`: where `ref model` reports
 the invariant `x` violated of the renamed module, a behavior of `md` reaches a state it fails at, in every
 model of TLAPS's axioms. -/
-theorem model_invariant_violated_uniq {θ : Kinds} {m : Module} {cfg : Config} (hs : cfg.spec = none) (h3 : cfg.rows = [])
+theorem model_invariant_violated_uniq {θ : Kinds} {m : Module} {cfg : Config} (hs : cfg.spec = none)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.uniq.defs.map (·.1))) = true)
     {w' : World} (hw' : mkWorld m.uniq cfg = .ok w') {md' : Ref.Model} (hmd' : mkModel m.uniq cfg none = .ok md')
     {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
@@ -268,7 +268,7 @@ theorem model_invariant_violated_uniq {θ : Kinds} {m : Module} {cfg : Config} (
   obtain rfl : i' = i := Option.some.inj (hi0'.symm.trans hi0)
   obtain rfl : n' = n := Option.some.inj (hn0'.symm.trans hn0)
   have hdefs := defsUniq_readDefs m cfg order
-  obtain ⟨e, hxe, k, p, hk⟩ := model_invariant_violated (θ := θ) h3 hsub hw' hmd' hord hok hspec h hinv
+  obtain ⟨e, hxe, k, p, hk⟩ := model_invariant_violated (θ := θ) hsub hw' hmd' hord hok hspec h hinv
   refine ⟨e, by rw [hinvs]; rw [hinvs'] at hxe; exact hxe, k, p, fun V M hM ι hι => ?_⟩
   obtain ⟨k1, k2, k3⟩ := hk V M hM ι hι
   have hsys : specSys M ι (constsOf w'.defs (substDefs cfg.allSubsts m.uniq.defs ++ m.uniq.defs).length)

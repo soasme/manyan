@@ -1,8 +1,8 @@
 ---- MODULE ExceptPart ----
 \* [f EXCEPT ![k] = e] of a tuple, a record or a function written out whose components are sets ref keeps
 \* unevaluated ({n} \X {2}, [{1} -> {n}], [b : {n}]), then read: e a set that does not name `@` (Tuple, Record,
-\* FcnSet, RecSet, Fcn, Kept, Other). AtOld names `@`, the old set kept unevaluated, and Filter's e is no plain
-\* set: outside the fragment.
+\* FcnSet, RecSet, Fcn, Kept, Other). AtOld's e is `@`, the old set kept unevaluated, which stands for itself;
+\* Filter's e is a filter of a set written out by a plain test, which `plain` reads.
 EXTENDS Naturals
 VARIABLE n
 Init == n = 1

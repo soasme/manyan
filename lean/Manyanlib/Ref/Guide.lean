@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Mono
 import Manyanlib.Ref.Fast
+import Manyanlib.Ref.Unbind
 
 /-!
 # A step checked along the part of the action that gave it
@@ -194,8 +195,10 @@ theorem chk_sound {w L tb} (ht : (tie .exec w L).Table tb) :
       split at hc
       · next v hv =>
         apply ev_succ_true
+        have hS' := ev_up (show L ≤ m by omega) hS
+        simp only [Ctx.eval, tie_unbind_of_ev_ok hS']
         show (do (tie .exec w m).binder σ ρ .ex x (← (tie .exec w m).ev σ ρ S >>= (tie .exec w m).force) body) = _
-        rw [ev_up (show L ≤ m by omega) hS]
+        rw [hS']
         simp only [bind, Except.bind, Ctx.force, Ctx.binder, pure, Except.pure]
         rw [Ctx.anyOf_of_mem_true (List.mem_map.2 ⟨v, List.mem_of_getElem? hv, by
           rw [ih _ _ _ _ hc m hm']; rfl⟩)]
