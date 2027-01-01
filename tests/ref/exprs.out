@@ -285,3 +285,5 @@ FALSE
 FALSE
 unknown: two values TLA⁺ leaves open, which may be one
 undefined: the operator k without its arguments
+TRUE
+unknown: two values TLA⁺ leaves open, which may be one
