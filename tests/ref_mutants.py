@@ -453,6 +453,12 @@ MUTANTS = [
      "        | some z => m.cur z\n        | none => m.cur x,\n      nxt := n }))\n\n/-- What an atom of a temporal formula means as `atomIn` has it, and so too an instance's marked `ENABLED` that a"),
     ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
      '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
+    ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Decide.lean',
+     ["propAtomKOk? θ O R vars defs k [] d\n    | _, _ => false\n  | _ => false", "      exact .defName hρ (mem_of_lookup hlk) (ih h)",
+      "      | k + 1, some ([], d) => propAtomKOk? θ O R vars defs k [] d\n      | _, _ => false) = true → PropAtomK"],
+     ["(match d with | .name _ => false | _ => propAtomKOk? θ O R vars defs k [] d)\n    | _, _ => false\n  | _ => false",
+      "      exact .defName hρ (mem_of_lookup hlk) (ih (by cases d <;> simp_all))",
+      "      | k + 1, some ([], d) => (match d with | .name _ => false | _ => propAtomKOk? θ O R vars defs k [] d)\n      | _, _ => false) = true → PropAtomK"]),
 ]
 
 def failing():
