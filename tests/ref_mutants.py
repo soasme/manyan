@@ -8,7 +8,7 @@ is caught by them; one that breaks its own file is a bad mutant. A
 mutant's text may be a list, each part changed alike.
 The source is restored after each. Arguments keep only the mutants whose
 names hold one of them, MUTANTS_SINCE=REF only those of the lean/ files that
-differ from REF, MUTANTS_SHARD=I/N every Nth from the Ith, and MUTANTS_COUNT=1
+differ from REF, MUTANTS_SHARD=I/N every Nth from the Ith (I from 0 to N-1), and MUTANTS_COUNT=1
 only prints how many that leaves.
 Exits 1 if one survives."""
 import os, pathlib, re, subprocess, sys
@@ -38,6 +38,8 @@ MUTANTS = [
      '  | .op "<<>>" _ => true\n  | .record _ => true\n  | _ => false', '  | _ => false'),
     ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
      'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("a line that says its subject is not of the fragment kept where the model answers unknown", 'Manyanlib/Ref/Spec/Report.lean',
+     '|| line.endsWith " is not of the fragment" then', 'then'),
     ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
      '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
     ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
@@ -448,6 +450,8 @@ MUTANTS = [
      '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
     ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
      "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+    ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
+     '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
 ]
 
 def failing():
@@ -506,7 +510,10 @@ if since:
     MUTANTS = [m for m in MUTANTS if 'lean/' + m[1] in changed]
     print(f'{len(MUTANTS)} mutants of the lean/ files changed since {since}', file=sys.stderr, flush=True)
 shard = os.environ.get('MUTANTS_SHARD')   # I/N: every Nth mutant from the Ith, a job of CI's matrix
-if shard: MUTANTS = MUTANTS[int(shard.split('/')[0])::int(shard.split('/')[1])]
+if shard:
+    i, n = map(int, shard.split('/'))
+    if not 0 <= i < n: sys.exit(f'MUTANTS_SHARD={shard}: I runs from 0 to N-1, so N shards cover every mutant')
+    MUTANTS = MUTANTS[i::n]
 
 if os.environ.get('MUTANTS_COUNT'):   # how many this run would build, for CI's plan
     print(len(MUTANTS)); sys.exit(0)
