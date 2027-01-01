@@ -3,6 +3,9 @@ stopped prints, but the initial states, which it does not compute again.
 
 usage: recover_runner.py MANYAN
 
+With RECOVER_SHARD=I/N it runs every Nth case from the Ith (from 0), for
+jobs that split the cases between them.
+
 Each case checks MODEL with checkpoints (-checkpoint), is killed after
 one, and goes on from it (-recover), with the options of each
 side: other workers, a compressed checkpoint (-gzip), the states in files
@@ -332,6 +335,9 @@ def main():
     cases = CASES if forks(engine) else [c for c in CASES if "-coordinator" not in c[1] and isinstance(c[2], int)]
     if len(cases) < len(CASES):   # nor limits a file's size, or runs a shell's gzip
         print(f"recover: {len(CASES) - len(cases)} cases with -coordinator or a checkpoint not written left out: this build cannot fork")
+    shard, shards = map(int, os.environ.get("RECOVER_SHARD", "0/1").split("/"))
+    mine = lambda i: i % shards == shard
+    cases = [c for i, c in enumerate(cases) if mine(i)]
     passed = 0
     for config, checkpointing, last, recovering in cases:
         # "fails" and "leads" checkpoint before a check of liveness fails them:
@@ -359,7 +365,9 @@ def main():
                 print(f"FAIL {config} {' '.join(checkpointing)} / {' '.join(recovering)}: " + (f"{got[:3]} {err}" if run else f"no checkpoint {last}"))
     os.environ.pop("MANYAN_LIVE_LEVEL", None)
     total = len(cases)
-    for name, test in (("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("picked", picked), ("simulated", simulated), ("disk full", disk_full)):
+    for i, (name, test) in enumerate((("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("picked", picked), ("simulated", simulated), ("disk full", disk_full))):
+        if not mine(len(CASES) + i):
+            continue
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL.replace("x < 60 /\\ y < 60 /\\ w < 60", "x < 600 /\\ y < 600 /\\ w < 600") if name == "disk full" else MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS["deadlock" if name == "disk full" else "invariant"])
