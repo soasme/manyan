@@ -1250,3 +1250,13 @@ invariant Kept proved as written
 invariant Other proved as written
 invariant AtOld not proved: <<{n} \X {2}>> is not of the fragment
 invariant Filter not proved: <<{n} \X {2}>> is not of the fragment
+MapProduct
+invariant NotEmpty proved as written
+invariant Written proved as written
+invariant Other proved as written
+invariant Single proved as written
+invariant Pair proved as written
+invariant Sides proved as written
+invariant Empty proved as written
+MapProductOpen
+invariant Infinite not proved: manyan-sem model says unknown: the equality of a set not enumerated
