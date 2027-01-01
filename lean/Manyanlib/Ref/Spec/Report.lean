@@ -704,3 +704,5 @@ def onTraceProofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_
     else ["not proved: a value of the trace whose functions' arguments = leaves open"]
 
 end Manyanlib.Ref.Spec.Model
+
+-- cache test: a comment only
