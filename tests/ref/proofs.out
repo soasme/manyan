@@ -83,7 +83,7 @@ scope/Deep
 invariant Three proved as written
 deadlock proved as written
 localstd/LocalStd
-invariant Inv not proved: CS is not of the fragment
+invariant Inv not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 recprimed/RecFrame
 undefined: argument 1 of the recursive operator Frame is primed, which SANY rejects
@@ -852,7 +852,7 @@ InstEnabledQuantOpen
 invariant Inf not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
 deadlock not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
 InstEnabledQuantParam
-invariant Par not proved: J!E(i) is not of the fragment
+invariant Par not proved: manyan-sem model says unknown: the name y^2.InstEnabledN
 deadlock not proved: manyan-sem model says unknown: the name y^2.InstEnabledN
 CaseAgree
 deadlock proved as written

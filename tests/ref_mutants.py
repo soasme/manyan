@@ -410,6 +410,12 @@ MUTANTS = [
      '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
     ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
      '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
+    ("an invariant outside the fragment, that the model answers nothing of, reported as not of the fragment", 'Manyanlib/Ref/Spec/Report.lean',
+     '''        (match noInvariant x with
+          | some why => s!"invariant {x} not proved: {why}"
+          | none => s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment")) ++''', '''        (match noInvariant x with
+          | some _ => s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
+          | none => s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment")) ++'''),
     ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
      '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
           | none =>
