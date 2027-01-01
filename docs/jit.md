@@ -40,6 +40,25 @@ runs it. `tests/lowered.py` fails a test that says its actions lower if
 one is given up. `MANYAN_LAYOUT=compare` with `-jit` checks each lowered action's successors against the engine's. Goal and progress:
 [#1645](https://github.com/soasme/manyan/issues/1645).
 
+## Tried: small sets as bit words, no gain
+
+Lowering `\in`, `\cup`, `\cap`, `\`, `\subseteq`, `Cardinality`, `SUBSET`
+and quantifiers over a set of model values (or `1..N`) to one word per set
+was measured before it was built. With `-workers 1` and `MANYAN_JIT_AFTER=0`
+under `valgrind --tool=cachegrind`, the Ir of every function that works on
+sets (`mk_set`, `set_normalize`, `element_of`, `n_cardinality`, `gn_exists`,
+`enum_set`, `set_union` and the rest) is the most such a change could save:
+
+| run | set functions' Ir | total Ir | share |
+|---|---|---|---|
+| Raft, `MaxElections = 1` (10062 states generated) | 45 M | 1 971 M | 2.3% |
+| RaftWithReconfigJointConsensus (280147 states generated) | 3.3 G | 98.3 G | 3.4% |
+
+Both counts are of `-jit` with #2103 (SYMMETRY without rebuilding states);
+without it the share is smaller. What is left is SYMMETRY (`permute_build`,
+`vcmp`, `permute_value`, `list_add`, `mk_fcn_from`: over 60% of Ir) and the
+fingerprint, not the sets. Work on the least permutation of a state first.
+
 ## Next: the whole step as code
 
 Today the code is the action alone: each successor's words go back to
