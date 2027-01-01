@@ -21901,7 +21901,13 @@ static Value *permute(Value *v, Value *perm) {
     return v;
 }
 
-static Value *permute_value(Value *v, Value *perm);
+static Value *permute_composite(Value *v, Value *perm);
+
+/* What perm makes of v. */
+static inline Value *permute_value(Value *v, Value *perm) {
+    if (v->kind <= V_MODEL) return v->kind == V_MODEL ? permute(v, perm) : v;
+    return permute_composite(v, perm);
+}
 
 /* The values of f, of atoms for keys, each moved to the place of its
    key's image under perm, or NULL if an image is no key of f. Where the
@@ -22049,8 +22055,7 @@ typedef struct { Value *v, *perm, *out; unsigned frees, closes; int depth; } Per
 #define PERM_MEMO (1 << 14)
 static PermMemo perm_memo[PERM_MEMO];
 
-static Value *permute_value(Value *v, Value *perm) {
-    if (v->kind <= V_MODEL) return v->kind == V_MODEL ? permute(v, perm) : v;
+static Value *permute_composite(Value *v, Value *perm) {
     if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return permute_build(v, perm);
     PermMemo *m = &perm_memo[(((uintptr_t)v >> 4) * 31 + ((uintptr_t)perm >> 4)) & (PERM_MEMO - 1)];
     if (m->v == v && m->perm == perm && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->out;
